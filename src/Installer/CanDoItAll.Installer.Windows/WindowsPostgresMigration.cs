@@ -85,13 +85,7 @@ public static class WindowsPostgresMigration {
             if (targetIdentity is null) {
                 targetIdentity = await target.PrepareAsync(settings, null, ct);
                 await using var initial = await target.OpenExclusiveInventoryAsync(settings, ct);
-                await using var virgin = new NpgsqlCommand("""
-                    SELECT EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace)
-                    OR EXISTS(SELECT FROM pg_largeobject_metadata) OR EXISTS(SELECT FROM pg_proc WHERE pronamespace='public'::regnamespace)
-                    """, initial);
-                if (await virgin.ExecuteScalarAsync(ct) is not false) {
-                    throw new InvalidOperationException("The staging database already contains objects. A migration cannot replace existing data.");
-                }
+                await RequireEmptyStagingAsync(initial, ct);
                 job = job with { Target = targetIdentity, EmptyTargetDigest = await PostgresDataFingerprint.ReadAsync(initial, ct) };
                 Store(journalPath, job);
             } else {
@@ -110,6 +104,7 @@ public static class WindowsPostgresMigration {
                     if (observed != job.EmptyTargetDigest) {
                         throw new InvalidOperationException("The staged database acquired independent writes. It will not be overwritten.");
                     }
+                    await RequireEmptyStagingAsync(destination, ct);
                     await new PostgresCheckpoint(targetFiles, tools, settings, targetIdentity).RestoreAsync(destination, archive, _ => Task.CompletedTask, ct, sourceIdentity);
                 }
                 if (await PostgresDataFingerprint.ReadAsync(destination, ct) != job.SourceDigest
@@ -128,6 +123,16 @@ public static class WindowsPostgresMigration {
     private static bool IsWithin(string parent, string child) =>
         string.Equals(parent, child, StringComparison.OrdinalIgnoreCase)
         || child.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    private static async Task RequireEmptyStagingAsync(NpgsqlConnection connection, CancellationToken ct) {
+        await using var objects = new NpgsqlCommand("""
+            SELECT EXISTS(SELECT FROM pg_depend WHERE refclassid='pg_namespace'::regclass AND refobjid='public'::regnamespace)
+                OR EXISTS(SELECT FROM pg_largeobject_metadata)
+            """, connection);
+        if (await objects.ExecuteScalarAsync(ct) is not false) {
+            throw new InvalidOperationException("The staging database already contains objects. A migration cannot replace existing data.");
+        }
+    }
 
     private static bool IsNewStagingRoot(PostgresFiles files, string state) {
         string stateParent = Path.GetDirectoryName(state)!;

@@ -68,7 +68,7 @@ public sealed class PostgresMajorMigrationTests {
             await SqlAsync($"CREATE ROLE candoitall_app LOGIN PASSWORD '{appPassword}'", admin);
             await SqlAsync("CREATE DATABASE candoitall OWNER candoitall_app", admin);
             admin.Database = "candoitall";
-            await SqlAsync("SET ROLE candoitall_app; CREATE TABLE upgrade_probe(id serial PRIMARY KEY,payload text); INSERT INTO upgrade_probe(payload) VALUES ('original')", admin);
+            await SqlAsync("SET ROLE candoitall_app; CREATE EXTENSION pg_trgm; CREATE TABLE upgrade_probe(id serial PRIMARY KEY,payload text); INSERT INTO upgrade_probe(payload) VALUES ('original')", admin);
             var manifest = new { schemaVersion = 1, engine = "native", host = "127.0.0.1", port = sourcePort, databaseName = "candoitall",
                 appUsername = "candoitall_app", appPasswordFile = @"secrets\app-password.dpapi",
                 native = new { binPath = @"native\pgsql\bin", dataPath = @"native\data", logPath = @"native\logs\postgresql.log" } };
@@ -94,6 +94,7 @@ public sealed class PostgresMajorMigrationTests {
             await candidate.StartAsync(settings, staged, default);
             var restored = new NpgsqlConnectionStringBuilder(candidate.GetProductEnvironment(settings)["Database__ConnectionString"]) { Pooling = false };
             Assert.Equal("original", await SqlAsync("SELECT payload FROM upgrade_probe WHERE id=1", restored));
+            Assert.Equal("candoitall_app", await SqlAsync("SELECT pg_get_userbyid(extowner) FROM pg_extension WHERE extname='pg_trgm' AND extversion='1.6'", restored));
             Assert.Equal(2, await SqlAsync("INSERT INTO upgrade_probe(payload) VALUES ('target only') RETURNING id", restored));
             Assert.Equal(1L, await SqlAsync("SELECT count(*) FROM upgrade_probe", admin));
         } finally {

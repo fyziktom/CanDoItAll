@@ -35,6 +35,11 @@ internal static class PostgresDataFingerprint {
         }
         await AppendAsync("""
             SELECT row_to_json(t)::text FROM (
+                SELECT extname::text,extversion,pg_get_userbyid(extowner)::text AS owner
+                FROM pg_extension WHERE extname='pg_trgm') t
+            """);
+        await AppendAsync("""
+            SELECT row_to_json(t)::text FROM (
                 SELECT c.relname::text,a.attname::text,a.attnum,a.attnotnull,a.attidentity::text,
                        pg_catalog.format_type(a.atttypid,a.atttypmod) AS data_type
                 FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace

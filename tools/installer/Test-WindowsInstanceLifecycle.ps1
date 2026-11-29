@@ -210,6 +210,14 @@ function Interrupt-Update {
     Save-Progress
 }
 
+function Get-FixtureDockerResources([string] $OwnerLabel) {
+    $containers = @(docker ps -aq --filter "label=com.candoitall.owner=$OwnerLabel")
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect fixture containers.' }
+    $volumes = @(docker volume ls -q --filter "label=com.candoitall.owner=$OwnerLabel")
+    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect fixture volumes.' }
+    return @{ containers = $containers; volumes = $volumes }
+}
+
 $success = $false
 try {
     if (Test-Path -LiteralPath $progressPath -PathType Leaf) {
@@ -333,25 +341,23 @@ try {
         Complete-Stage 8 'final uninstall'
     }
     $success = $true
-    Write-Host "PASS ${Backend}: fresh install, health, checkpoint, repair, real worker interruption/resume, restore and reinstall."
 } finally {
     if ($success) {
         if ($Backend -eq 'Docker') {
             $registered = (Get-Content -Raw -LiteralPath (Join-Path $instance 'instance.json') | ConvertFrom-Json).id
             $key = ([guid]$registered).ToString('N')
             $ownerLabel = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value + '/' + $key
-            $containers = @(docker ps -aq --filter "label=com.candoitall.owner=$ownerLabel")
-            $volumes = @(docker volume ls -q --filter "label=com.candoitall.owner=$ownerLabel")
-            foreach ($cid in $containers) {
+            $resources = Get-FixtureDockerResources $ownerLabel
+            foreach ($cid in $resources.containers) {
                 docker rm $cid | Out-Null
                 if ($LASTEXITCODE) { throw 'Could not remove registered fixture container.' }
             }
-            foreach ($volume in $volumes) {
+            foreach ($volume in $resources.volumes) {
                 docker volume rm $volume | Out-Null
                 if ($LASTEXITCODE) { throw 'Could not remove registered fixture volume.' }
             }
-            if (@(docker ps -aq --filter "label=com.candoitall.owner=$ownerLabel").Count -or
-                @(docker volume ls -q --filter "label=com.candoitall.owner=$ownerLabel").Count) { throw 'A fixture Docker resource remains.' }
+            $remaining = Get-FixtureDockerResources $ownerLabel
+            if ($remaining.containers.Count -or $remaining.volumes.Count) { throw 'A fixture Docker resource remains.' }
         }
         $tree = Get-Item -LiteralPath $owned
         $ownerCheck = Get-Content -Raw -LiteralPath $ownerPath | ConvertFrom-Json
@@ -364,3 +370,4 @@ try {
         Write-Host "Retained failing owned fixture for diagnosis and recovery: $owned"
     }
 }
+Write-Host "PASS ${Backend}: fresh install, health, checkpoint, repair, real worker interruption/resume, restore, reinstall and cleanup."
