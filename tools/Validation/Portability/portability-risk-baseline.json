@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-11-29T13:08:47.460623+00:00",
+  "generated_utc": "2026-11-29T13:20:46.481639+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16248,
+  "allowance_count": 16249,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -87970,25 +87970,25 @@
     {
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "external-tool",
+      "source_fingerprint": "2a92619c6c0878f0b1283b59bcbd6e8447c01dda04d5e5c988ceda10b38f2b97",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "external-tool",
       "source_fingerprint": "2e5254e470453783ca05c1ce62c78fb930a47abfb3c6964697957f2c0923923c",
       "count": 1
     },
     {
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "external-tool",
-      "source_fingerprint": "72968b4959c50027e549224eb867c37ed9a3d9abdd795bded6965b64b4264b94",
-      "count": 1
-    },
-    {
-      "path": "tools/installer/Publish-WindowsCandidate.ps1",
-      "category": "external-tool",
-      "source_fingerprint": "7d719f43fc561c62ad961f687dccb55cc2f10f15727d56515c9af54623fb88d4",
-      "count": 1
-    },
-    {
-      "path": "tools/installer/Publish-WindowsCandidate.ps1",
-      "category": "external-tool",
       "source_fingerprint": "c8f84c1dff58618af606df47084dd2d96bef36d64c8e70697bdea6db4c7e9011",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "external-tool",
+      "source_fingerprint": "f49ffd94f2427ab94f087a2674a4157bffcdb5bb6aa80da7ed47305f2a5f8288",
       "count": 1
     },
     {
@@ -88043,6 +88043,12 @@
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "windows-executable",
       "source_fingerprint": "a0c2213d79005bb1bd4c01aba0f3d4e71d203f8699ac167526851687d8c03a1c",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "cc4e5cba8343317e36ff195f730d3db8e74db155c0d88dafa841d4515f133d14",
       "count": 1
     },
     {

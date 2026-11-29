@@ -42,9 +42,10 @@ $sourceParent = (Get-Item -LiteralPath ([IO.Path]::GetTempPath())).FullName.Trim
 $sourceName = 'cdi-src-' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $sources = Join-Path $sourceParent $sourceName
 $createdSources = $false
-$source = Join-Path $sources 'CanDoItAll'
-$components = Join-Path $sources 'CanDoItAll.Components'
-$fileTools = Join-Path $sources 'CanDoItAll.FileTools'
+$subst = Join-Path ([Environment]::GetFolderPath('System')) 'subst.exe'
+$drive = $null
+$driveOwner = [guid]::NewGuid().ToString('N')
+$markerName = '.candoitall-packaging-owner'
 
 function Copy-Commit([string] $Repository, [string] $Commit, [string] $Target) {
     $origin = (Get-Item -LiteralPath $Repository).FullName.TrimEnd('\')
@@ -78,7 +79,7 @@ function Get-CiPin([string] $Name) {
 function Publish-Project([string] $Project, [string] $Output, [string[]] $Properties = @()) {
     Push-Location -LiteralPath $source
     try {
-        dotnet publish $Project --configuration Release --runtime win-x64 --self-contained true --output $Output -m:1 -nr:false -p:CopyOutputSymbolsToPublishDirectory=false "-p:CanDoItAllComponentsRepositoryRoot=$components" "-p:CanDoItAllFileToolsRepositoryRoot=$fileTools" --nologo @Properties
+        dotnet publish $Project --configuration Release --runtime win-x64 --self-contained true --output $Output -m:1 -nr:false -p:CopyRepositoryTemplatesToOutput=false -p:CopyOutputSymbolsToPublishDirectory=false "-p:CanDoItAllComponentsRepositoryRoot=$components" "-p:CanDoItAllFileToolsRepositoryRoot=$fileTools" --nologo @Properties
         if ($LASTEXITCODE -ne 0) {
             throw "Publication failed for $Project."
         }
@@ -100,6 +101,30 @@ try {
     [IO.Directory]::CreateDirectory($sources) | Out-Null
     $createdSources = $true
     Write-Host "Owned temporary sources: $sources"
+    [IO.File]::WriteAllText((Join-Path $sources $markerName), $driveOwner)
+    foreach ($letter in 'Z'..'E') {
+        $candidate = [string]$letter + ':'
+        if ([IO.DriveInfo]::GetDrives().Name -contains ($candidate + '\')) {
+            continue
+        }
+        & $subst $candidate $sources | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            $drive = $candidate
+            break
+        }
+    }
+    if (!$drive) {
+        throw 'A free temporary build drive letter is required for Windows toolchain path limits.'
+    }
+    $driveRoot = $drive + '\'
+    $driveMarker = [IO.Path]::Combine($driveRoot, $markerName)
+    if ([IO.File]::ReadAllText($driveMarker) -cne $driveOwner) {
+        throw "Cannot establish ownership of the temporary drive $drive."
+    }
+    Write-Host "Owned build drive: $drive for $sources"
+    $source = Join-Path $driveRoot 'CanDoItAll'
+    $components = Join-Path $driveRoot 'CanDoItAll.Components'
+    $fileTools = Join-Path $driveRoot 'CanDoItAll.FileTools'
     Copy-Commit $repo $revision $source
     $workflow = Get-Content -Raw -LiteralPath (Join-Path $source '.github/workflows/ci.yml')
     $componentOrigin = $env:CanDoItAllComponentsRepositoryRoot ?? (Join-Path $repo '../CanDoItAll.Components')
@@ -195,6 +220,16 @@ try {
     Move-Item -LiteralPath $staging -Destination $destination
     Write-Host "Unsigned internal candidate: $destination"
 } finally {
+    if ($drive) {
+        if (![IO.File]::Exists($driveMarker) -or [IO.File]::ReadAllText($driveMarker) -cne $driveOwner) {
+            throw "The temporary drive identity changed. Inspect $drive and $sources."
+        }
+        & $subst $drive /D | Out-Null
+        if ($LASTEXITCODE -ne 0 -or [IO.File]::Exists($driveMarker)) {
+            throw "The owned build drive $drive could not be released. Inspect $sources."
+        }
+        Write-Host "Released build drive: $drive"
+    }
     if ($createdSources -and (Test-Path -LiteralPath $sources)) {
         $checkout = Get-Item -LiteralPath $sources
         if ($checkout.Parent.FullName -ine $sourceParent -or $checkout.Name -cne $sourceName -or
