@@ -6,6 +6,8 @@ The Windows recovery process uses this library to provision or adopt a PostgreSQ
 
 Fresh setup takes an explicit native or Docker selection. Both use the existing Windows database setup script. The recovery executable checks its shipped copy against the embedded script before invocation. Native setup verifies the pinned PostgreSQL 18.6 archive and preserves its complete distribution and notices. Docker requires a local named-pipe Linux engine and pins the daemon, immutable image, container and volume. New installations use a per-instance resource name and a Windows SID ownership label.
 
+The native PostgreSQL root must be on a local drive. PostgreSQL's Windows tools require an ASCII path or an available ASCII short-name alias on volumes with 8.3 names enabled. Application and workspace paths are tracked separately.
+
 Adoption uses the existing manifest and the original current-user DPAPI credentials. A physical cluster identity and the live database OID accompany the endpoint and application role. An unavailable server, inaccessible Docker daemon or missing data stops the operation. Repair can refresh managed native PostgreSQL 18 binaries to the pinned version. Docker repair can restart the recorded container on its pinned image. A different Docker image or backend requires a separately supported data transfer.
 
 ## Checkpoints
