@@ -299,8 +299,7 @@ internal static class ProductMaintenanceCommand {
             var persisted = new NpgsqlConnectionStringBuilder(selection.Profile.ConnectionString);
             if (selection.Profile.Profile.Id != request.InstanceId || persisted.Host != pg.Host || persisted.Port != pg.Port ||
                 persisted.Database != pg.Database || persisted.Username != pg.Username || persisted.SslMode != pg.SslMode ||
-                !Path.GetFullPath(workspace).Equals(Path.GetFullPath(selection.Profile.Profile.Storage.WorkspaceRoot),
-                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) {
+                !string.Equals(Path.GetFullPath(workspace), Path.GetFullPath(selection.Profile.Profile.Storage.WorkspaceRoot), StringComparison.Ordinal)) {
                 throw new InvalidOperationException("The saved profile does not bind the reviewed database and workspace.");
             }
         }

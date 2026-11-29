@@ -13,34 +13,37 @@ $owned = Join-Path ([IO.Path]::GetTempPath()) $ownedName
 [IO.Directory]::CreateDirectory($owned) | Out-Null
 Write-Host "Owned GUI smoke directory: $owned"
 
-function Test-RenderedWizard([int] $Port) {
-    try {
-        $pages = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/json/list" -TimeoutSec 2 -NoProxy
-    } catch [Net.Http.HttpRequestException] {
-        return $false
-    }
-    $page = $pages | Where-Object { $_.type -eq 'page' -and $_.title -eq 'CanDoItAll Instance Manager' } | Select-Object -First 1
-    if (!$page) {
-        return $false
-    }
-    $address = [uri]$page.webSocketDebuggerUrl
-    if (!$address.IsLoopback -or $address.Port -ne $Port -or $address.Scheme -ne 'ws') {
-        throw 'Unexpected WebView diagnostic endpoint.'
-    }
+function Test-RenderedWizard([int] $Port, [Net.Http.HttpClient] $Client, [Threading.CancellationToken] $Deadline) {
+    $timeout = [Threading.CancellationTokenSource]::CreateLinkedTokenSource($Deadline)
+    $timeout.CancelAfter(5000)
     $socket = [Net.WebSockets.ClientWebSocket]::new()
-    $timeout = [Threading.CancellationTokenSource]::new(3000)
     try {
+        $json = $Client.GetStringAsync([uri]"http://127.0.0.1:$Port/json/list", $timeout.Token).GetAwaiter().GetResult()
+        $pages = ConvertFrom-Json -InputObject $json
+        $page = $pages | Where-Object { $_.type -eq 'page' -and $_.title -eq 'CanDoItAll Instance Manager' } | Select-Object -First 1
+        if (!$page) {
+            return $false
+        }
+        $address = [uri]$page.webSocketDebuggerUrl
+        if (!$address.IsLoopback -or $address.Port -ne $Port -or $address.Scheme -ne 'ws') {
+            throw 'Unexpected WebView diagnostic endpoint.'
+        }
         [void]$socket.ConnectAsync($address, $timeout.Token).GetAwaiter().GetResult()
         $query = @{ id=1; method='Runtime.evaluate'; params=@{ expression="document.querySelector('h2')?.textContent"; returnByValue=$true } } | ConvertTo-Json -Depth 4 -Compress
         $bytes = [Text.Encoding]::UTF8.GetBytes($query)
         [void]$socket.SendAsync([ArraySegment[byte]]::new($bytes), [Net.WebSockets.WebSocketMessageType]::Text, $true, $timeout.Token).GetAwaiter().GetResult()
         $buffer = [byte[]]::new(8192)
         $answer = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $timeout.Token).GetAwaiter().GetResult()
+        if ($answer.MessageType -eq [Net.WebSockets.WebSocketMessageType]::Close) {
+            return $false
+        }
         if (!$answer.EndOfMessage) {
             throw 'Unexpectedly large WebView response.'
         }
         $reply = [Text.Encoding]::UTF8.GetString($buffer, 0, $answer.Count) | ConvertFrom-Json -AsHashtable
         return $reply['id'] -eq 1 -and $reply['result']['result']['value'] -eq 'Choose an instance'
+    } catch [OperationCanceledException], [Net.Http.HttpRequestException], [Net.WebSockets.WebSocketException] {
+        return $false
     } finally {
         $timeout.Dispose()
         $socket.Dispose()
@@ -49,8 +52,11 @@ function Test-RenderedWizard([int] $Port) {
 
 function Assert-WindowContent([string] $Expected, [hashtable] $Environment, [int] $DebugPort = 0) {
     $process = Start-Process -FilePath $desktop -WorkingDirectory (Split-Path -Parent $desktop) -Environment $Environment -WindowStyle Hidden -PassThru
+    $handler = [Net.Http.HttpClientHandler]::new()
+    $handler.UseProxy = $false
+    $client = [Net.Http.HttpClient]::new($handler)
+    $deadline = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(90))
     try {
-        $deadline = [datetime]::UtcNow.AddSeconds(90)
         $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Expected)
         do {
             [Threading.Thread]::Sleep(250)
@@ -62,7 +68,7 @@ function Assert-WindowContent([string] $Expected, [hashtable] $Environment, [int
                 continue
             }
             if ($DebugPort -gt 0) {
-                $found = Test-RenderedWizard $DebugPort
+                $found = Test-RenderedWizard $DebugPort $client $deadline.Token
             } else {
                 $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
                 $found = $null -ne $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
@@ -71,9 +77,11 @@ function Assert-WindowContent([string] $Expected, [hashtable] $Environment, [int
                 Write-Host "Verified manager window: $Expected"
                 return
             }
-        } while ([datetime]::UtcNow -lt $deadline)
+        } while (!$deadline.IsCancellationRequested)
         throw "The published manager did not show '$Expected'."
     } finally {
+        $deadline.Dispose()
+        $client.Dispose()
         $process.Refresh()
         if (!$process.HasExited) {
             [void]$process.CloseMainWindow()

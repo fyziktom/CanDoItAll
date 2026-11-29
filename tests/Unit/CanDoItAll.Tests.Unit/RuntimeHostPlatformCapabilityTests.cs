@@ -580,6 +580,8 @@ public sealed class RuntimeHostPlatformCapabilityTests
             "src/Foundation/CanDoItAll.Infrastructure/FileSystem/ExistingPrivateFileReader.cs",
             "src/Foundation/CanDoItAll.Infrastructure/FileSystem/PhysicalFileSystemPathPolicy.cs",
             "src/Foundation/CanDoItAll.Infrastructure/Storage/ExternalTargetPathRegistry.cs",
+            "src/Installer/CanDoItAll.Installer.Cli/Program.cs",
+            "src/Installer/CanDoItAll.Installer.Core/InstallationFiles.cs",
             "src/Integration/CanDoItAll.SharedProviders.Http/SharedProviderSourceUriPolicy.cs",
             "src/MAF/Common/CanDoItAll.AgentFramework.Core/Mcp/PlaywrightMcpLaunchResolver.cs",
             "src/MAF/Common/CanDoItAll.AgentFramework.Core/Providers/ProviderServices.cs",
@@ -625,6 +627,12 @@ public sealed class RuntimeHostPlatformCapabilityTests
         string root = FindRepositoryRoot();
         string[] expectedMainRepositoryOwners =
         [
+            "src/Installer/CanDoItAll.Installer.Cli/ProductHost.cs",
+            "src/Installer/CanDoItAll.Installer.Cli/Program.cs",
+            "src/Installer/CanDoItAll.Installer.Cli/WindowsHostProcess.cs",
+            "src/Installer/CanDoItAll.Installer.Desktop/WindowsInstallerClient.cs",
+            "src/Installer/CanDoItAll.Installer.Windows/LegacyScriptSession.cs",
+            "src/Installer/CanDoItAll.Installer.Windows/PostgresTools.cs",
             "src/MAF/Common/CanDoItAll.AgentFramework.Core/Workspace/Process/LocalWorkspaceProcessHost.cs",
             "src/Modules/CanDoItAll.Modules.Security/NativeSecretVaults.cs",
             "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectStructureRuntimeAdapters.cs"
@@ -654,6 +662,7 @@ public sealed class RuntimeHostPlatformCapabilityTests
         {
             string source = File.ReadAllText(path);
             return source.Contains("Process.Start(", StringComparison.Ordinal) ||
+                source.Contains("CreateProcessW", StringComparison.Ordinal) ||
                 System.Text.RegularExpressions.Regex.IsMatch(
                     source,
                     @"\bnew\s+(?:System\.Diagnostics\.)?Process\s*[\{\(]",

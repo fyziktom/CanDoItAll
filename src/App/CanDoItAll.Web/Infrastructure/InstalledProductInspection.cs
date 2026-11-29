@@ -50,7 +50,7 @@ internal static class InstalledProductInspection {
         if (!includeInventory) {
             return new(true, "verified", profile.Profile.Id, selection.Fingerprint, DatasetNamespace: local.Namespace.Value);
         }
-        var roots = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal) {
+        var roots = new HashSet<string>(StringComparer.Ordinal) {
             profile.Profile.Storage.WorkspaceRoot, paths.ResolveRootPathForRead(),
             ControlPlanePathDefaults.ResolveDataProtectionKeysPath(host, configured)
         };

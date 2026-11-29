@@ -6840,7 +6840,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
       "path": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
-      "sha256_lf": "8d0125f5bf1d7fc3b3530f831e1f83af969e9a8a1dd3c12e2239b549ac973b4b",
+      "sha256_lf": "c1df1ed08d518dc11fe4a62df932c8622bba02002f3573f3c1d65e64ef81fbd7",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "ProductMaintenanceCommand",

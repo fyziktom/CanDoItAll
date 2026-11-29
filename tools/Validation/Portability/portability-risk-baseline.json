@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-11-29T12:33:22.264846+00:00",
+  "generated_utc": "2026-11-29T13:08:47.460623+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16246,
+  "allowance_count": 16248,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -8193,12 +8193,6 @@
     },
     {
       "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductInspection.cs",
-      "category": "case-policy",
-      "source_fingerprint": "295cb4e1c79e85786192b0d1d83ef38e70836c4f2fe17ad3eb242be003151cb9",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductInspection.cs",
       "category": "dataprotection",
       "source_fingerprint": "26ea238e8f614debe4c112831d4b3316a051d5dfa9caaa571695208141160726",
       "count": 1
@@ -8213,12 +8207,6 @@
       "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductInspection.cs",
       "category": "link-reparse",
       "source_fingerprint": "439168963355ea719ba77ce10e4e91b811d96dc96199ae7a13b4fd9ab52f9f16",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductInspection.cs",
-      "category": "os-branch",
-      "source_fingerprint": "8c1a9cffa513c1bd24aa54ddfb2f012280c0b1c6cc7c1eabad145f239b34d9ea",
       "count": 1
     },
     {
@@ -8320,14 +8308,14 @@
     {
       "path": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
       "category": "absolute-path-field",
-      "source_fingerprint": "150fdffaff8444c98dcff0ec2a702cec519030ebd574b92b70f64ad37039e20f",
-      "count": 1
+      "source_fingerprint": "3502554b83cdbef6815001072ad0f23c4f076da72b493a7cc62e8a3785133038",
+      "count": 2
     },
     {
       "path": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
       "category": "absolute-path-field",
-      "source_fingerprint": "3502554b83cdbef6815001072ad0f23c4f076da72b493a7cc62e8a3785133038",
-      "count": 2
+      "source_fingerprint": "37e6839827a928684f43fea2127b2e7f7b28eb28ff343898bb82a2f153545c97",
+      "count": 1
     },
     {
       "path": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
@@ -8361,12 +8349,6 @@
     },
     {
       "path": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
-      "category": "case-policy",
-      "source_fingerprint": "5b0ebe63688170790521a27a513083fe1a61015b097d7d74381b99e0d714821e",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
       "category": "external-tool",
       "source_fingerprint": "94ba168fba61c7653b3642afe1236c68f514d0e4521d1f7ad07bb2ba036a4c89",
       "count": 1
@@ -8379,8 +8361,8 @@
     },
     {
       "path": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
-      "category": "os-branch",
-      "source_fingerprint": "052115ab82d37d59002551adc7e31ffb81edde7ec370ecd99d40b43848c51e86",
+      "category": "path-api",
+      "source_fingerprint": "0c110ce3b198d332cf15845a4506624d660d035836eebfb16181bcbe7eba2f7c",
       "count": 1
     },
     {
@@ -8393,12 +8375,6 @@
       "path": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
       "category": "path-api",
       "source_fingerprint": "cbb01c686f14c9c1b1d3dee5fa51da9db905f01eb6778e73db2db4ff5cd67b69",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
-      "category": "path-api",
-      "source_fingerprint": "d7784eee86b614a41a8b6532e5a22f5dbc931e3498693af1ae0e7ce3f7c5440a",
       "count": 1
     },
     {
@@ -87993,6 +87969,30 @@
     },
     {
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "external-tool",
+      "source_fingerprint": "2e5254e470453783ca05c1ce62c78fb930a47abfb3c6964697957f2c0923923c",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "external-tool",
+      "source_fingerprint": "72968b4959c50027e549224eb867c37ed9a3d9abdd795bded6965b64b4264b94",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "external-tool",
+      "source_fingerprint": "7d719f43fc561c62ad961f687dccb55cc2f10f15727d56515c9af54623fb88d4",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "external-tool",
+      "source_fingerprint": "c8f84c1dff58618af606df47084dd2d96bef36d64c8e70697bdea6db4c7e9011",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "link-reparse",
       "source_fingerprint": "4ca2e5752bc34023f5e4c03c4650b1a1a5a58fcd1d47ff53897657b240469fac",
       "count": 1
@@ -88001,6 +88001,12 @@
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "link-reparse",
       "source_fingerprint": "50bcbb6a324022614649ea25f6dded82dd36f5df3606ac6a9f60f9b897211368",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "link-reparse",
+      "source_fingerprint": "a04311bce53b0b878db6a754b36c175d86a8bce002b5e92f15a7ce72c3e112de",
       "count": 1
     },
     {
@@ -88055,6 +88061,12 @@
       "path": "tools/installer/README.md",
       "category": "external-tool",
       "source_fingerprint": "64747cb3c687034922d1a537c844cdacd2f8b5fec43b07a7a1a4db7a28607777",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/README.md",
+      "category": "external-tool",
+      "source_fingerprint": "e6b4c7ea60f4c358e529e9ce266070e13a16832e17b3f5bf369b0535341ffb11",
       "count": 1
     },
     {

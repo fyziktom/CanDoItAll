@@ -13,23 +13,20 @@ if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
 }
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$revision = git -C $repo rev-parse --verify HEAD
+if ($LASTEXITCODE -ne 0 -or $revision -cnotmatch '^[a-f0-9]{40}$') {
+    throw 'A Git checkout with a verified source commit is required to package an installer.'
+}
+if ($Release -match '^[a-f0-9]{40}$' -and $Release -cne $revision) {
+    throw 'The requested release commit must match the checked-out HEAD.'
+}
+if (!$Release) {
+    $Release = $revision
+}
 if (!$OutputRoot) {
     $OutputRoot = Join-Path $repo 'artifacts/installer/windows-x64'
 }
 $OutputRoot = [IO.Path]::GetFullPath($OutputRoot)
-if (!$Release) {
-    $Release = git -C $repo rev-parse --verify HEAD
-    if ($LASTEXITCODE -ne 0 -or $Release -notmatch '^[a-f0-9]{40}$') {
-        throw 'Supply a release identity or use a Git checkout with a verified HEAD.'
-    }
-    $sourceChanges = git -C $repo status --porcelain --untracked-files=all -- src tests/Installer tools/installer tools/install Templates Directory.Build.props Directory.Build.targets
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Cannot inspect the build inputs.'
-    }
-    if ($sourceChanges) {
-        $Release += '-worktree'
-    }
-}
 
 $destination = Join-Path $OutputRoot $Release
 if (Test-Path -LiteralPath $destination) {
@@ -41,11 +38,52 @@ $staging = Join-Path $OutputRoot ('.partial-' + [guid]::NewGuid().ToString('N'))
 Write-Host "Owned staging directory: $staging"
 $package = Join-Path $staging 'package'
 $distribution = Join-Path $staging 'distribution'
+$sourceParent = (Get-Item -LiteralPath ([IO.Path]::GetTempPath())).FullName.TrimEnd('\')
+$sourceName = 'cdi-src-' + [guid]::NewGuid().ToString('N').Substring(0,12)
+$sources = Join-Path $sourceParent $sourceName
+$createdSources = $false
+$source = Join-Path $sources 'CanDoItAll'
+$components = Join-Path $sources 'CanDoItAll.Components'
+$fileTools = Join-Path $sources 'CanDoItAll.FileTools'
+
+function Copy-Commit([string] $Repository, [string] $Commit, [string] $Target) {
+    $origin = (Get-Item -LiteralPath $Repository).FullName.TrimEnd('\')
+    $top = git -C $origin rev-parse --show-toplevel
+    if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($top) -ine $origin) {
+        throw "A Git repository containing the requested commit is required at $origin."
+    }
+    git -c core.longpaths=true clone --quiet --shared --no-checkout -- $origin $Target
+    if ($LASTEXITCODE -ne 0) {
+        throw "Cannot open a clean source checkout for $origin."
+    }
+    git -C $Target -c core.longpaths=true -c "core.hooksPath=$sources" checkout --quiet --detach $Commit
+    if ($LASTEXITCODE -ne 0) {
+        throw "The required source revision $Commit is unavailable in $origin."
+    }
+    $verified = git -C $Target rev-parse --verify HEAD
+    if ($LASTEXITCODE -ne 0 -or $verified -cne $Commit) {
+        throw "The temporary checkout does not match $Commit."
+    }
+    Write-Host "Verified source: $([IO.Path]::GetFileName($Target)) $Commit"
+}
+
+function Get-CiPin([string] $Name) {
+    $pins = [regex]::Matches($workflow, "(?m)^  ${Name}: *([0-9a-f]{40})\s*$")
+    if ($pins.Count -ne 1) {
+        throw "Cannot identify the reviewed $Name revision in the committed CI workflow."
+    }
+    return $pins[0].Groups[1].Value
+}
 
 function Publish-Project([string] $Project, [string] $Output, [string[]] $Properties = @()) {
-    dotnet publish (Join-Path $repo $Project) --configuration Release --runtime win-x64 --self-contained true --output $Output -m:1 -p:CopyOutputSymbolsToPublishDirectory=false --nologo @Properties
-    if ($LASTEXITCODE -ne 0) {
-        throw "Publication failed for $Project."
+    Push-Location -LiteralPath $source
+    try {
+        dotnet publish $Project --configuration Release --runtime win-x64 --self-contained true --output $Output -m:1 -nr:false -p:CopyOutputSymbolsToPublishDirectory=false "-p:CanDoItAllComponentsRepositoryRoot=$components" "-p:CanDoItAllFileToolsRepositoryRoot=$fileTools" --nologo @Properties
+        if ($LASTEXITCODE -ne 0) {
+            throw "Publication failed for $Project."
+        }
+    } finally {
+        Pop-Location
     }
 }
 
@@ -56,6 +94,18 @@ function Assert-File([string] $File) {
 }
 
 try {
+    if (Test-Path -LiteralPath $sources) {
+        throw 'The temporary source location is already in use.'
+    }
+    [IO.Directory]::CreateDirectory($sources) | Out-Null
+    $createdSources = $true
+    Write-Host "Owned temporary sources: $sources"
+    Copy-Commit $repo $revision $source
+    $workflow = Get-Content -Raw -LiteralPath (Join-Path $source '.github/workflows/ci.yml')
+    $componentOrigin = $env:CanDoItAllComponentsRepositoryRoot ?? (Join-Path $repo '../CanDoItAll.Components')
+    $fileToolsOrigin = $env:CanDoItAllFileToolsRepositoryRoot ?? (Join-Path $repo '../CanDoItAll.FileTools')
+    Copy-Commit $componentOrigin (Get-CiPin 'CANDOITALL_COMPONENTS_COMMIT') $components
+    Copy-Commit $fileToolsOrigin (Get-CiPin 'CANDOITALL_FILETOOLS_COMMIT') $fileTools
     Publish-Project 'src/Installer/CanDoItAll.Installer.Desktop/CanDoItAll.Installer.Desktop.csproj' $package
     $recovery = Join-Path $package 'recovery'
     $payload = Join-Path $package 'payload'
@@ -75,11 +125,11 @@ try {
         Assert-File (Join-Path $package $file)
     }
 
-    Copy-Item -LiteralPath (Join-Path $repo 'LICENSE'),(Join-Path $repo 'THIRD-PARTY-NOTICES.md') -Destination $package
+    Copy-Item -LiteralPath (Join-Path $source 'LICENSE'),(Join-Path $source 'THIRD-PARTY-NOTICES.md') -Destination $package
     $notices = Join-Path $package 'licenses'
     [IO.Directory]::CreateDirectory($notices) | Out-Null
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'licenses/Velopack-LICENSE.txt') -Destination $notices
-    $assets = Get-Content -Raw -LiteralPath (Join-Path $repo 'src/Installer/CanDoItAll.Installer.Desktop/obj/project.assets.json') | ConvertFrom-Json -AsHashtable
+    Copy-Item -LiteralPath (Join-Path $source 'tools/installer/licenses/Velopack-LICENSE.txt') -Destination $notices
+    $assets = Get-Content -Raw -LiteralPath (Join-Path $source 'src/Installer/CanDoItAll.Installer.Desktop/obj/project.assets.json') | ConvertFrom-Json -AsHashtable
     foreach ($library in $assets.libraries.Values) {
         if ($library.type -ne 'package') {
             continue
@@ -118,7 +168,7 @@ try {
     Assert-File (Join-Path $recovery 'CanDoItAll.Installer.Cli.exe')
     Assert-File (Join-Path $recovery 'coreclr.dll')
 
-    Push-Location -LiteralPath $PSScriptRoot
+    Push-Location -LiteralPath (Join-Path $source 'tools/installer')
     try {
         dotnet tool restore
         if ($LASTEXITCODE -ne 0) {
@@ -145,6 +195,14 @@ try {
     Move-Item -LiteralPath $staging -Destination $destination
     Write-Host "Unsigned internal candidate: $destination"
 } finally {
+    if ($createdSources -and (Test-Path -LiteralPath $sources)) {
+        $checkout = Get-Item -LiteralPath $sources
+        if ($checkout.Parent.FullName -ine $sourceParent -or $checkout.Name -cne $sourceName -or
+                ($checkout.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Unexpected temporary source identity; inspect $sources."
+        }
+        Remove-Item -LiteralPath $checkout.FullName -Recurse -Force
+    }
     if (Test-Path -LiteralPath $staging) {
         $owned = Get-Item -LiteralPath $staging
         if ($owned.Parent.FullName -ne $OutputRoot -or $owned.Name -notmatch '^\.partial-[a-f0-9]{32}$' -or

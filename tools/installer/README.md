@@ -14,9 +14,9 @@ dotnet build ./src/Installer/CanDoItAll.Installer.slnx --configuration Release /
 ./tools/installer/Publish-WindowsCandidate.ps1
 ```
 
-The build script publishes the MAUI/WinUI shell, Web host and recovery executable for win-x64. It inventories the complete distributable Web payload and embeds the resulting catalog in the matching recovery binary. Velopack removes debugging symbols and the runtime crash-dump helper during packaging, so they are excluded before computing the catalog. Every shipped application file can be verified after extraction.
+The build script creates private, temporary Git checkouts of the application commit and the two dependency commits identified by its CI workflow. The sibling Git repositories must contain those objects. Set `CanDoItAllComponentsRepositoryRoot` and `CanDoItAllFileToolsRepositoryRoot` to Git repository roots when they are outside the standard sibling locations. Commit intended build inputs before packaging. Only committed sources enter the self-contained MAUI, Web and recovery publications. The build uses the pinned local Velopack tool manifest. It inventories the distributable Web payload and embeds the catalog in the matching recovery binary. Velopack removes debugging symbols and the runtime crash-dump helper during packaging, so they are excluded before computing the catalog.
 
-Artifacts are written under `artifacts/installer/windows-x64/<release>/distribution`. The internal candidate includes a setup EXE, portable ZIP and SHA-256 checksums. An uncommitted application working tree receives a distinct default release identifier. The script requires a new destination and leaves prior distributions intact.
+Artifacts are written under `artifacts/installer/windows-x64/<release>/distribution`. The internal candidate includes a setup EXE, portable ZIP and SHA-256 checksums. The release identity defaults to the application commit. A full SHA supplied through `-Release` must match HEAD. To verify a custom artifact label, use the same source commit that produced it. The verifier also compares the templates in the actual archive with the committed Git inventory.
 
 ```powershell
 $release = git rev-parse HEAD

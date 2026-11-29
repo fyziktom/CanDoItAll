@@ -8,6 +8,13 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$sourceRevision = if ($ExpectedRelease -cmatch '^[0-9a-f]{40}$') { $ExpectedRelease } else { 'HEAD' }
+$paths = @(git -C $repo -c core.quotePath=false ls-tree -r --name-only $sourceRevision -- Templates)
+if ($LASTEXITCODE -ne 0 -or $paths -cnotcontains 'Templates/Agents/manifest.json') {
+    throw 'The committed application template inventory is required for candidate verification.'
+}
+$expectedTemplates = [Collections.Generic.HashSet[string]]::new([string[]]$paths, [StringComparer]::Ordinal)
 $root = (Get-Item -LiteralPath $CandidateRoot).FullName
 $distribution = Join-Path $root 'distribution'
 $setup = @(Get-ChildItem -LiteralPath $distribution -File -Filter '*Setup.exe')
@@ -49,6 +56,13 @@ try {
         throw 'The archived application has a different release identity.'
     }
     $payloadPrefix = $prefix + 'payload/'
+    $templatePrefix = $payloadPrefix + 'Templates/'
+    $templates = [string[]]@($names.Keys | Where-Object {
+        $_.StartsWith($templatePrefix, [StringComparison]::OrdinalIgnoreCase) -and !$_.EndsWith('/')
+    } | ForEach-Object { $_.Substring($payloadPrefix.Length) })
+    if (!$expectedTemplates.SetEquals($templates)) {
+        throw "The archive must contain exactly the $($expectedTemplates.Count) template files tracked by the source revision."
+    }
     $archivedCount = @($names.Keys | Where-Object { $_.StartsWith($payloadPrefix, [StringComparison]::Ordinal) -and !$_.EndsWith('/') }).Count
     if ($manifest.files.Count -ne $archivedCount -or $archivedCount -eq 0) {
         throw 'The archived application inventory is incomplete.'
