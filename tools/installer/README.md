@@ -23,7 +23,7 @@ $release = git rev-parse HEAD
 ./tools/installer/Test-WindowsCandidate.ps1 -CandidateRoot "artifacts/installer/windows-x64/$release" -ExpectedRelease $release
 ```
 
-Add `-InstallSetup` on a clean Windows user account to exercise the actual per-user bootstrapper in a temporary folder, verify the installed CLI and uninstall the shell. `Test-WindowsInstallerProjects.ps1` runs filtered installer tests and the isolated native PostgreSQL checkpoint test. The full CI dispatch builds and validates its own candidate for the checked-out commit.
+Add `-InstallSetup` on a clean Windows user account to install the actual package, verify the independent CLI, render both startup views and uninstall the shell. The installed executable's `--verify-startup-view` switch emits fixed read-only diagnostics on an inherited output pipe. The normal view queries its own WebView2 controller for the rendered wizard heading and controls. The missing-runtime view checks the loaded WinUI text and recovery location. On a local interactive desktop, add `-RequireNativeAutomation` to independently read both native labels through Windows UI Automation. `Test-WindowsInstallerProjects.ps1` runs filtered installer tests and the isolated native PostgreSQL checkpoint test. The full CI dispatch builds and validates its own candidate for the checked-out commit.
 
 ## Project and servicing boundaries
 

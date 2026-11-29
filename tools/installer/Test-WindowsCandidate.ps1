@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)] [string] $CandidateRoot,
     [Parameter(Mandatory)] [string] $ExpectedRelease,
-    [switch] $InstallSetup
+    [switch] $InstallSetup,
+    [switch] $RequireNativeAutomation
 )
 
 Set-StrictMode -Version Latest
@@ -139,7 +140,7 @@ try {
     if ($LASTEXITCODE -ne 0 -or $plan.outcome -ne 'completed' -or !$plan.planToken -or (Test-Path -LiteralPath $absent)) {
         throw 'The installed CLI could not verify its own packaged application and create a read-only plan.'
     }
-    & (Join-Path $PSScriptRoot 'Test-WindowsWizard.ps1') -PackageRoot $installed
+    & (Join-Path $PSScriptRoot 'Test-WindowsWizard.ps1') -PackageRoot $installed -RequireNativeAutomation:$RequireNativeAutomation
 } finally {
     $updater = Join-Path $installRoot 'Update.exe'
     if (Test-Path -LiteralPath $updater -PathType Leaf) {

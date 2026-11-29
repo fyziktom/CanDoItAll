@@ -33,6 +33,10 @@ For external PostgreSQL, an application update validates the candidate against t
 
 ### CanDoItAll.IPFS dependency handoff
 
+The external-endpoint test on Windows used upstream commit `1869a78e45ea6591a7c5acb24ac83f7401685711`. Its engine reported version `0.42.0` and repository format `1`. With peering disabled, the product registered the endpoint as read-only and read a locally supplied CID with the same SHA-256 as the original bytes.
+
+The same test exposed a configuration persistence defect. After clearing the bootstrap list and shortening the swarm configuration, `ConfigApi.SaveAsync` left 23 bytes of the previous JSON after the new document. The upstream owner should atomically replace the configuration and verify a cold reopen after writing a shorter document. See [the upstream config writer](https://github.com/fyziktom/CanDoItAll.IPFS/blob/1869a78e45ea6591a7c5acb24ac83f7401685711/src/CanDoItAll.IPFS.Engine/CoreApi/ConfigApi.cs#L102).
+
 The upstream Windows engine supports version discovery, but starting it can migrate repository data. Managed node creation, format changes, rollback and repair require a pinned native artifact, an offline read-only format probe and a resumable migration contract from the node owner. The upstream validation must reject unknown formats without resetting settings or pins, and verify blocks, pin state, peer identity, recoverable keys and NodeControl state after a cold restore. Until those capabilities ship and pass against the pinned artifact, the Windows wizard supports an existing endpoint. See the [upstream engine](https://github.com/fyziktom/CanDoItAll.IPFS/tree/1869a78e45ea6591a7c5acb24ac83f7401685711/src/CanDoItAll.IPFS.Engine) and [NodeControl](https://github.com/fyziktom/CanDoItAll.IPFS/tree/1869a78e45ea6591a7c5acb24ac83f7401685711/src/CanDoItAll.IPFS.NodeControl).
 
 ## Recovery console

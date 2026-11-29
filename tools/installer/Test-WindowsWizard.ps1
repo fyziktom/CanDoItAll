@@ -1,129 +1,206 @@
 #requires -Version 7.4
 [CmdletBinding()]
-param([Parameter(Mandatory)] [string] $PackageRoot)
+param(
+    [Parameter(Mandatory)] [string] $PackageRoot,
+    [switch] $RequireNativeAutomation
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient
-Add-Type -AssemblyName UIAutomationTypes
 $desktop = (Get-Item -LiteralPath (Join-Path $PackageRoot 'CanDoItAll.Installer.Desktop.exe')).FullName
 $recovery = (Get-Item -LiteralPath (Join-Path $PackageRoot 'recovery/CanDoItAll.Installer.Cli.exe')).FullName
 $ownedName = 'CanDoItAll-webview-' + [guid]::NewGuid().ToString('N')
 $owned = Join-Path ([IO.Path]::GetTempPath()) $ownedName
 [IO.Directory]::CreateDirectory($owned) | Out-Null
 Write-Host "Owned GUI smoke directory: $owned"
+Write-Host "Launcher PID=$PID session=$([Diagnostics.Process]::GetCurrentProcess().SessionId) interactive=$([Environment]::UserInteractive)"
 
-function Test-RenderedWizard([int] $Port, [Net.Http.HttpClient] $Client, [Threading.CancellationToken] $Deadline) {
-    $timeout = [Threading.CancellationTokenSource]::CreateLinkedTokenSource($Deadline)
-    $timeout.CancelAfter(5000)
-    $socket = [Net.WebSockets.ClientWebSocket]::new()
+if (!('CanDoItAll.Installer.Proof.WindowOwner' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+namespace CanDoItAll.Installer.Proof {
+    public static class WindowOwner {
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetThreadDesktop(uint thread);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern bool GetUserObjectInformationW(IntPtr handle, int index, StringBuilder text, int bytes, out int needed);
+        [DllImport("user32.dll")]
+        private static extern bool PostMessageW(IntPtr handle, uint message, IntPtr wParam, IntPtr lParam);
+
+        public static string Desktop(long handle, int pid) {
+            uint owner;
+            var thread = GetWindowThreadProcessId(new IntPtr(handle), out owner);
+            if (thread == 0 || owner != pid) {
+                throw new InvalidOperationException("Unexpected native window owner.");
+            }
+            var name = new StringBuilder(256);
+            int needed;
+            return GetUserObjectInformationW(GetThreadDesktop(thread), 2, name, name.Capacity * 2, out needed)
+                ? name.ToString() : "unavailable";
+        }
+
+        public static bool Close(long handle, int pid) {
+            var hwnd = new IntPtr(handle);
+            uint owner;
+            return GetWindowThreadProcessId(hwnd, out owner) != 0 && owner == pid &&
+                PostMessageW(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
+}
+'@
+}
+
+function Assert-NativeAutomation([long] $Handle) {
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    $window = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new($Handle))
+    foreach ($text in 'WebView2 Runtime required',$recovery) {
+        $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $text)
+        if (!$window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)) {
+            throw 'Windows UI Automation could not see the prerequisite notice and installed recovery path.'
+        }
+    }
+    Write-Host 'Windows UI Automation confirmed the native prerequisite notice and recovery path.'
+}
+
+function Assert-WindowContent([string] $Expected, [string] $Profile, [string] $RuntimeFolder) {
+    $start = [Diagnostics.ProcessStartInfo]::new($desktop)
+    $start.WorkingDirectory = [IO.Path]::GetDirectoryName($desktop)
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.ArgumentList.Add('--verify-startup-view')
+    $start.Environment['WEBVIEW2_USER_DATA_FOLDER'] = $Profile
+    if ($RuntimeFolder) {
+        $start.Environment['WEBVIEW2_BROWSER_EXECUTABLE_FOLDER'] = $RuntimeFolder
+    }
+    $process = [Diagnostics.Process]::Start($start)
+    $browser = $null
+    $handle = 0L
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    $phase = 'StartingProcess'
     try {
-        $json = $Client.GetStringAsync([uri]"http://127.0.0.1:$Port/json/list", $timeout.Token).GetAwaiter().GetResult()
-        $pages = ConvertFrom-Json -InputObject $json
-        $page = $pages | Where-Object { $_.type -eq 'page' -and $_.title -eq 'CanDoItAll Instance Manager' } | Select-Object -First 1
-        if (!$page) {
-            return $false
+        $drain = $process.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
+        $lineTask = $process.StandardOutput.ReadLineAsync()
+        while ($deadline.Elapsed.TotalSeconds -lt 90) {
+            if (!$lineTask.Wait(250)) {
+                if ($process.HasExited) {
+                    throw "Manager exited before rendering $Expected (code $($process.ExitCode), last stage $phase)."
+                }
+                continue
+            }
+            $line = $lineTask.GetAwaiter().GetResult()
+            if ($null -eq $line) {
+                throw "Manager output closed before rendering $Expected (last stage $phase)."
+            }
+            $lineTask = $process.StandardOutput.ReadLineAsync()
+            if (!$line.StartsWith('CanDoItAll.View ', [StringComparison]::Ordinal)) {
+                continue
+            }
+            $report = $line.Substring('CanDoItAll.View '.Length) | ConvertFrom-Json
+            if ($report.version -ne 1 -or $report.pid -ne $process.Id -or $report.session -ne $process.SessionId) {
+                throw 'The startup report belongs to an incompatible process.'
+            }
+            $phase = $report.phase
+            Write-Host "Manager $phase PID=$($report.pid) session=$($report.session) HWND=$($report.hwnd) title=$($report.title) runtime=$($report.runtime) origin=$($report.origin) browserPID=$($report.browserPid) error=$($report.error) HRESULT=$($report.hresult)"
+            if ($report.dom) {
+                Write-Host "Installed DOM matches: title=$($report.dom.title) heading=$($report.dom.heading) instance-folder=$($report.dom.folder) check-status=$($report.dom.status)"
+            }
+            if (!$browser -and $report.browserPid -gt 0) {
+                $browser = [Diagnostics.Process]::GetProcessById([int]$report.browserPid)
+                if ($browser.ProcessName -ine 'msedgewebview2' -or $browser.SessionId -ne $process.SessionId) {
+                    throw 'The native WebView controller reported an unexpected browser process.'
+                }
+            }
+            if ($phase -in 'DomTimeout','NativeTimeout','WebProbeFailed','NativeProbeFailed') {
+                throw "The installed manager reported $phase while verifying $Expected."
+            }
+            if ($phase -notin 'WebRendered','NativeRendered') {
+                continue
+            }
+            if ($phase -ne $Expected -or $report.hwnd -eq 0 -or $report.title -cne 'CanDoItAll Instance Manager') {
+                throw 'The published manager did not render the expected view in its native window.'
+            }
+            $handle = [long]$report.hwnd
+            Write-Host "Verified Windows desktop: $([CanDoItAll.Installer.Proof.WindowOwner]::Desktop($handle, $process.Id))"
+            if ($Expected -eq 'WebRendered') {
+                if (!$browser -or $report.runtime -notmatch '^\d+\.\d+\.\d+\.\d+' -or $report.origin -cne 'https://0.0.0.1' -or
+                        !$report.dom.title -or !$report.dom.heading -or !$report.dom.folder -or !$report.dom.status) {
+                    throw 'The actual WebView did not contain the initialized installer workspace.'
+                }
+            } elseif ($RequireNativeAutomation) {
+                Assert-NativeAutomation $report.hwnd
+            }
+            return
         }
-        $address = [uri]$page.webSocketDebuggerUrl
-        if (!$address.IsLoopback -or $address.Port -ne $Port -or $address.Scheme -ne 'ws') {
-            throw 'Unexpected WebView diagnostic endpoint.'
-        }
-        [void]$socket.ConnectAsync($address, $timeout.Token).GetAwaiter().GetResult()
-        $query = @{ id=1; method='Runtime.evaluate'; params=@{ expression="document.querySelector('h2')?.textContent"; returnByValue=$true } } | ConvertTo-Json -Depth 4 -Compress
-        $bytes = [Text.Encoding]::UTF8.GetBytes($query)
-        [void]$socket.SendAsync([ArraySegment[byte]]::new($bytes), [Net.WebSockets.WebSocketMessageType]::Text, $true, $timeout.Token).GetAwaiter().GetResult()
-        $buffer = [byte[]]::new(8192)
-        $answer = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $timeout.Token).GetAwaiter().GetResult()
-        if ($answer.MessageType -eq [Net.WebSockets.WebSocketMessageType]::Close) {
-            return $false
-        }
-        if (!$answer.EndOfMessage) {
-            throw 'Unexpectedly large WebView response.'
-        }
-        $reply = [Text.Encoding]::UTF8.GetString($buffer, 0, $answer.Count) | ConvertFrom-Json -AsHashtable
-        return $reply['id'] -eq 1 -and $reply['result']['result']['value'] -eq 'Choose an instance'
-    } catch [OperationCanceledException], [Net.Http.HttpRequestException], [Net.WebSockets.WebSocketException] {
-        return $false
+        throw "Timed out waiting for $Expected (PID $($process.Id), session $($process.SessionId), last stage $phase)."
     } finally {
-        $timeout.Dispose()
-        $socket.Dispose()
+        try {
+            if (!$process.HasExited) {
+                if (!$handle -or ![CanDoItAll.Installer.Proof.WindowOwner]::Close($handle, $process.Id)) {
+                    [void]$process.CloseMainWindow()
+                }
+                if (!$process.WaitForExit(8000)) {
+                    $process.Kill()
+                    $process.WaitForExit()
+                }
+            }
+            if ($browser -and !$browser.HasExited -and !$browser.WaitForExit(20000)) {
+                $record = Get-CimInstance Win32_Process -Filter "ProcessId = $($browser.Id)"
+                $pattern = '(?:^|\s)"?--user-data-dir="?' + [regex]::Escape($Profile) + '(?:\\EBWebView)?(?:"|\s|$)'
+                if (!$record -or $record.Name -ine 'msedgewebview2.exe' -or $record.CommandLine -notmatch $pattern) {
+                    throw 'The isolated WebView browser did not release its profile and its ownership cannot be confirmed.'
+                }
+                $browser.Kill($true)
+                if (!$browser.WaitForExit(5000)) {
+                    throw 'The isolated WebView browser did not exit.'
+                }
+            }
+        } finally {
+            if ($browser) {
+                $browser.Dispose()
+            }
+            $process.Dispose()
+        }
     }
 }
 
-function Assert-WindowContent([string] $Expected, [hashtable] $Environment, [int] $DebugPort = 0) {
-    $process = Start-Process -FilePath $desktop -WorkingDirectory (Split-Path -Parent $desktop) -Environment $Environment -WindowStyle Hidden -PassThru
-    $handler = [Net.Http.HttpClientHandler]::new()
-    $handler.UseProxy = $false
-    $client = [Net.Http.HttpClient]::new($handler)
-    $deadline = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(90))
-    try {
-        $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Expected)
-        do {
-            [Threading.Thread]::Sleep(250)
-            $process.Refresh()
-            if ($process.HasExited) {
-                throw "The published manager exited before showing '$Expected' (code $($process.ExitCode))."
+function Remove-OwnedProfile([string] $Directory, [string] $ExpectedName) {
+    $target = Get-Item -LiteralPath $Directory
+    if ($target.Name -cne $ExpectedName -or $target.FullName -ine [IO.Path]::GetFullPath($Directory) -or
+            $target.Parent.FullName -ine ([IO.Path]::GetTempPath()).TrimEnd('\') -or
+            ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Unexpected GUI smoke directory.'
+    }
+    $timeout = [Diagnostics.Stopwatch]::StartNew()
+    while (Test-Path -LiteralPath $target.FullName) {
+        try {
+            Remove-Item -LiteralPath $target.FullName -Recurse -Force -ErrorAction Stop
+        } catch [IO.IOException], [UnauthorizedAccessException] {
+            if ($timeout.Elapsed.TotalSeconds -ge 30) {
+                throw
             }
-            if ($process.MainWindowHandle -eq [IntPtr]::Zero) {
-                continue
-            }
-            if ($DebugPort -gt 0) {
-                $found = Test-RenderedWizard $DebugPort $client $deadline.Token
-            } else {
-                $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
-                $found = $null -ne $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
-            }
-            if ($found) {
-                Write-Host "Verified manager window: $Expected"
-                return
-            }
-        } while (!$deadline.IsCancellationRequested)
-        throw "The published manager did not show '$Expected'."
-    } finally {
-        $deadline.Dispose()
-        $client.Dispose()
-        $process.Refresh()
-        if (!$process.HasExited) {
-            [void]$process.CloseMainWindow()
-            if (!$process.WaitForExit(10000)) {
-                $process.Kill()
-                $process.WaitForExit()
-            }
+            [Threading.Thread]::Sleep(300)
         }
-        $process.Dispose()
     }
 }
 
 try {
-    $profile = Join-Path $owned 'browser'
-    $socket = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
-    $socket.Start()
-    $port = $socket.LocalEndpoint.Port
-    $socket.Stop()
-    Assert-WindowContent 'Choose an instance' @{ WEBVIEW2_USER_DATA_FOLDER=$profile; WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-address=127.0.0.1 --remote-debugging-port=$port" } $port
+    Assert-WindowContent 'WebRendered' (Join-Path $owned 'browser') ''
     $emptyRuntime = Join-Path $owned 'empty-runtime'
     [IO.Directory]::CreateDirectory($emptyRuntime) | Out-Null
-    Assert-WindowContent 'WebView2 Runtime required' @{ WEBVIEW2_USER_DATA_FOLDER=$profile; WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=$emptyRuntime }
+    Assert-WindowContent 'NativeRendered' (Join-Path $owned 'missing-browser') $emptyRuntime
     $instance = Join-Path $owned 'unconfigured'
     $status = & $recovery status $instance | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $status.phase -ne 'Absent' -or (Test-Path -LiteralPath $instance)) {
         throw 'Independent recovery failed with the desktop shell stopped.'
     }
 } finally {
-    $target = Get-Item -LiteralPath $owned
-    if ($target.Name -cne $ownedName -or $target.FullName -ne [IO.Path]::GetFullPath($owned) -or
-            ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-        throw 'Unexpected GUI smoke directory.'
-    }
-    for ($attempt = 0; $attempt -lt 10; $attempt++) {
-        try {
-            Remove-Item -LiteralPath $target.FullName -Recurse -Force -ErrorAction Stop
-            break
-        } catch [IO.IOException] {
-            if ($attempt -eq 9) {
-                throw
-            }
-            [Threading.Thread]::Sleep(300)
-        }
-    }
+    Remove-OwnedProfile $owned $ownedName
 }

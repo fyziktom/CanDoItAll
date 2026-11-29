@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-11-29T13:20:46.481639+00:00",
+  "generated_utc": "2026-11-29T14:03:07.078463+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16249,
+  "allowance_count": 16254,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -88228,7 +88228,7 @@
     {
       "path": "tools/installer/Test-WindowsWizard.ps1",
       "category": "absolute-path-field",
-      "source_fingerprint": "1399dafddc6c24c6440218bb2726bf60991ae5c498eb7e42f087c7c53470ccba",
+      "source_fingerprint": "0af74c5391e65ef3774fd5a47cb1735988eac2dc6927f058652ba13aa3297c52",
       "count": 1
     },
     {
@@ -88241,6 +88241,24 @@
       "path": "tools/installer/Test-WindowsWizard.ps1",
       "category": "process-start",
       "source_fingerprint": "5c6aad48cc9c777b951d70f875a47c6ed32bc9bba71b28e8a791177286e989c7",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsWizard.ps1",
+      "category": "process-start",
+      "source_fingerprint": "887ea1a6aa5b4d3d8c19da6301ac7d6991b09dbb261fafffea232ebb89e73bf5",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsWizard.ps1",
+      "category": "process-start",
+      "source_fingerprint": "95f6737fbeec62f9b3b31a2617e900bf008e1e2cd56dd20697a52fa76a646e20",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsWizard.ps1",
+      "category": "shell-elevation",
+      "source_fingerprint": "c358167907c2e15afc53acfdd80726d4ec938c160ca513cd8d5ec19ee3a5f8a1",
       "count": 1
     },
     {
@@ -88259,6 +88277,18 @@
       "path": "tools/installer/Test-WindowsWizard.ps1",
       "category": "windows-executable",
       "source_fingerprint": "3acf996d9db9f6712f43cc0316edf534b7a78859a8afb94a95678755e8cfc190",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsWizard.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "7a93a84914b84123f1ed0e455cec634957600b891f8def4ede93e68b74263ef6",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsWizard.ps1",
+      "category": "windows-path",
+      "source_fingerprint": "9f1969ae9ba48fdb54c93349805920dceb87e2692bb0792935b05530fc341aac",
       "count": 1
     },
     {
