@@ -61,7 +61,7 @@ public sealed class WizardTests {
         page.FindAll("button").Single(button => button.TextContent.Trim() == "Check status").Click();
         Assert.Equal(["Resume"], Actions());
 
-        string?[] Actions() => page.FindAll("select option").Select(option => option.GetAttribute("value")).ToArray();
+        string[] Actions() => page.FindAll("select option").Select(option => option.GetAttribute("value")!).ToArray();
     }
 
     [Fact]
