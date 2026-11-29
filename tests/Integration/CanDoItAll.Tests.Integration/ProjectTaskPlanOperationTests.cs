@@ -265,21 +265,32 @@ public sealed class ProjectTaskPlanOperationTests {
         await using var fixture = await ProjectTaskPlanOperationFixture.CreateAsync();
         var command = await fixture.CommandAsync();
         await using var holder = await fixture.ContextAsync();
-        await using var transaction = await holder.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
-        await SerializableMutationScope.AcquireRelationalScopeLocksAsync(holder, [ProjectMutationScopeKeys.ForProject(fixture.Project.ProjectId)], CancellationToken.None);
-        var holderPid = ((NpgsqlConnection)holder.Database.GetDbConnection()).ProcessID;
-        await holder.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "Infrastructure_FiniteOperationEpochs" SET "AdmissionClosesAtUtc" = clock_timestamp() + interval '3 seconds'
-            WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value} AND "Epoch" = {command.Operation.Epoch}
-            """);
-        // Publish must see the shortened promise, so release only the metadata transaction and reacquire P separately.
-        await transaction.CommitAsync();
         await using var held = await holder.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         await SerializableMutationScope.AcquireRelationalScopeLocksAsync(holder, [ProjectMutationScopeKeys.ForProject(fixture.Project.ProjectId)], CancellationToken.None);
+        var holderPid = ((NpgsqlConnection)holder.Database.GetDbConnection()).ProcessID;
+        await using var epochWriter = await fixture.ContextAsync();
+        await using var epochTransaction = await epochWriter.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        await epochWriter.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT "Epoch" FROM "Infrastructure_FiniteOperationEpochs"
+            WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value} AND "Epoch" = {command.Operation.Epoch}
+            FOR UPDATE
+            """);
         fixture.Probe.Reset();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var write = fixture.Publisher().PublishAsync(command, fixture.Invocation, deadline.Token);
         try {
+            // Start the promise only when PostgreSQL has queued the publisher's epoch snapshot.
+            while (!await epochWriter.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM pg_locks
+                    WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))) AS "Value"
+                """).SingleAsync(deadline.Token)) {
+                await Task.Delay(TimeSpan.FromMilliseconds(10), deadline.Token);
+            }
+            Assert.Equal(1, await epochWriter.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE "Infrastructure_FiniteOperationEpochs" SET "AdmissionClosesAtUtc" = clock_timestamp() + interval '3 seconds'
+                WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value} AND "Epoch" = {command.Operation.Epoch}
+                """, deadline.Token));
+            await epochTransaction.CommitAsync(deadline.Token);
             await fixture.WaitForProjectWaiterAsync(holderPid, deadline.Token);
             while (await holder.Database.SqlQuery<bool>($"""
                 SELECT clock_timestamp() < "AdmissionClosesAtUtc" AS "Value" FROM "Infrastructure_FiniteOperationEpochs"
