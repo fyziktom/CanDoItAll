@@ -34,6 +34,9 @@ internal sealed class AgentFrameworkOrganizationCatalogRepairService(
 
     private async Task EnsureCurrentOrganizationCatalogCoreAsync(CancellationToken cancellationToken)
     {
+        if (WorkspaceStarterContent.UsesExplicitImports(workspaceFactory.GetWorkspaceRoot())) {
+            return;
+        }
         var currentWorkspace = workspaceFactory.GetWorkspaceService(workspaceFactory.GetOrganizationScope());
         var currentCatalog = (await currentWorkspace.LoadCatalogSnapshotAsync(cancellationToken)).Snapshot.Catalog;
         var currentAgents = currentCatalog.Agents.Where(agent => !agent.IsTemplate).ToList();

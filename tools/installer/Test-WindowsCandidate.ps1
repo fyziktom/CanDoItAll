@@ -1,0 +1,156 @@
+#requires -Version 7.2
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $CandidateRoot,
+    [Parameter(Mandatory)] [string] $ExpectedRelease,
+    [switch] $InstallSetup
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$root = (Get-Item -LiteralPath $CandidateRoot).FullName
+$distribution = Join-Path $root 'distribution'
+$setup = @(Get-ChildItem -LiteralPath $distribution -File -Filter '*Setup.exe')
+$portable = @(Get-ChildItem -LiteralPath $distribution -File -Filter '*.zip')
+if ($setup.Count -ne 1 -or $portable.Count -ne 1) {
+    throw 'Expected one Windows setup executable and one portable archive.'
+}
+$archive = [IO.Compression.ZipFile]::OpenRead($portable[0].FullName)
+try {
+    $names = [Collections.Generic.Dictionary[string, IO.Compression.ZipArchiveEntry]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $archive.Entries) {
+        $name = $entry.FullName.Replace('\','/')
+        if (!$names.TryAdd($name, $entry)) {
+            throw "Duplicate archive path: $name"
+        }
+    }
+    $manifests = @($names.Keys | Where-Object { $_ -match '(^|/)release\.json$' } | Where-Object {
+        $prefix = $_.Substring(0, $_.Length - 'release.json'.Length)
+        $names.ContainsKey($prefix + 'CanDoItAll.Installer.Desktop.exe')
+    })
+    if ($manifests.Count -ne 1) {
+        throw 'The actual portable archive has no unique installable release.'
+    }
+    $metadata = $manifests[0]
+    $prefix = $metadata.Substring(0, $metadata.Length - 'release.json'.Length)
+    foreach ($required in 'recovery/CanDoItAll.Installer.Cli.exe','recovery/coreclr.dll','coreclr.dll','Microsoft.ui.xaml.dll',
+            'wwwroot/index.html','wwwroot/_framework/blazor.webview.js','wwwroot/_content/CanDoItAll.Installer.Ui/wizard.css') {
+        if (!$names.ContainsKey($prefix + $required)) {
+            throw "Incomplete Windows archive: $required"
+        }
+    }
+    $reader = [IO.StreamReader]::new($names[$metadata].Open())
+    try {
+        $manifest = ConvertFrom-Json -InputObject $reader.ReadToEnd()
+    } finally {
+        $reader.Dispose()
+    }
+    if ($manifest.version -ne 1 -or $manifest.release -cne $ExpectedRelease) {
+        throw 'The archived application has a different release identity.'
+    }
+    $payloadPrefix = $prefix + 'payload/'
+    $archivedCount = @($names.Keys | Where-Object { $_.StartsWith($payloadPrefix, [StringComparison]::Ordinal) -and !$_.EndsWith('/') }).Count
+    if ($manifest.files.Count -ne $archivedCount -or $archivedCount -eq 0) {
+        throw 'The archived application inventory is incomplete.'
+    }
+    foreach ($file in $manifest.files) {
+        $key = $payloadPrefix + $file.path
+        if (!$names.ContainsKey($key) -or $names[$key].Length -ne $file.length) {
+            throw "Missing or changed archived file: $($file.path)"
+        }
+        $stream = $names[$key].Open()
+        try {
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))
+            if ($hash -ine $file.sha256) {
+                throw "Content hash mismatch: $($file.path)"
+            }
+        } finally {
+            $stream.Dispose()
+        }
+    }
+} finally {
+    $archive.Dispose()
+}
+
+$absent = Join-Path ([IO.Path]::GetTempPath()) ('CanDoItAll-absent-' + [guid]::NewGuid().ToString('N'))
+$cli = Join-Path $root 'package/recovery/CanDoItAll.Installer.Cli.exe'
+$reply = & $cli status $absent | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $null -eq $reply -or $reply.version -ne 1 -or (Test-Path -LiteralPath $absent)) {
+    throw 'A status-only request must return a versioned result without creating an instance.'
+}
+Write-Host "Verified $archivedCount payload files from the distributable archive and independent CLI status for $ExpectedRelease."
+
+if (!$InstallSetup) {
+    return
+}
+
+$defaultPackage = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'CanDoItAll.InstanceManager'
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CanDoItAll.InstanceManager'
+if ((Test-Path -LiteralPath $defaultPackage) -or (Test-Path -LiteralPath $uninstallKey)) {
+    throw 'An instance manager shell is already installed for this user. Use a clean Windows account for setup verification.'
+}
+$ownedName = 'CanDoItAll-setup-' + [guid]::NewGuid().ToString('N')
+$ownedRoot = Join-Path ([IO.Path]::GetTempPath()) $ownedName
+$installRoot = Join-Path $ownedRoot 'CanDoItAll installé'
+[IO.Directory]::CreateDirectory($ownedRoot) | Out-Null
+Write-Host "Owned setup fixture: $ownedRoot"
+
+function Invoke-InstallerTool([string] $File, [string[]] $Arguments) {
+    $start = [Diagnostics.ProcessStartInfo]::new($File)
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    foreach ($argument in $Arguments) {
+        $start.ArgumentList.Add($argument)
+    }
+    $child = [Diagnostics.Process]::Start($start)
+    try {
+        if (!$child.WaitForExit(300000) -or $child.ExitCode -ne 0) {
+            throw "Setup verification tool failed: $([IO.Path]::GetFileName($File))."
+        }
+    } finally {
+        $child.Dispose()
+    }
+}
+
+try {
+    Invoke-InstallerTool $setup[0].FullName @('--silent','--installto',$installRoot)
+    $installed = Join-Path $installRoot 'current'
+    $installedCli = Join-Path $installed 'recovery/CanDoItAll.Installer.Cli.exe'
+    $installedStatus = & $installedCli status $absent | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $installedStatus.phase -ne 'Absent' -or (Test-Path -LiteralPath $absent)) {
+        throw 'The installed recovery tool failed its read-only preflight.'
+    }
+    $request = @{ version=1; action='plan'; plannedAction='install'; operationId=[guid]::NewGuid(); instanceRoot=$absent }
+    $plan = $request | ConvertTo-Json -Compress | & $installedCli plan | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $plan.outcome -ne 'completed' -or !$plan.planToken -or (Test-Path -LiteralPath $absent)) {
+        throw 'The installed CLI could not verify its own packaged application and create a read-only plan.'
+    }
+    & (Join-Path $PSScriptRoot 'Test-WindowsWizard.ps1') -PackageRoot $installed
+} finally {
+    $updater = Join-Path $installRoot 'Update.exe'
+    if (Test-Path -LiteralPath $updater -PathType Leaf) {
+        Invoke-InstallerTool $updater @('--silent','uninstall')
+    }
+    if ((Test-Path -LiteralPath (Join-Path $installRoot 'current/CanDoItAll.Installer.Desktop.exe')) -or (Test-Path -LiteralPath $uninstallKey)) {
+        throw "Shell uninstall requires attention. Owned setup fixture: $ownedRoot"
+    }
+    $owned = Get-Item -LiteralPath $ownedRoot
+    if ($owned.FullName -ne [IO.Path]::GetFullPath($ownedRoot) -or $owned.Name -cne $ownedName -or
+            ($owned.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Unexpected setup fixture identity.'
+    }
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        try {
+            if (Test-Path -LiteralPath $owned.FullName) {
+                Remove-Item -LiteralPath $owned.FullName -Recurse -Force -ErrorAction Stop
+            }
+            break
+        } catch [IO.IOException] {
+            if ($attempt -eq 29) {
+                throw
+            }
+            [Threading.Thread]::Sleep(500)
+        }
+    }
+}
+Write-Host 'Verified per-user setup, installed release verification, WebView2 and degraded startup, and shell uninstall.'

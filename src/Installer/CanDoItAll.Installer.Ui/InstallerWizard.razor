@@ -1,0 +1,156 @@
+@inject IInstallerClient Client
+@implements IDisposable
+
+<ThemeHost>
+    <Layout FitViewport="true" LockOverflow="true">
+        <Body FillHeight="true" Scrollable="true">
+            <PageScaffold Class="wizard-page" MaxWidthClass="max-w-4xl">
+                <Header>
+                    <header class="wizard-header">
+                        <p>CanDoItAll for Windows</p>
+                        <h1>Local instance manager</h1>
+                    </header>
+                </Header>
+                <ChildContent>
+                    <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                        @if (page == Page.Instance) {
+                            <h2>Choose an instance</h2>
+                            <FolderField Label="Instance folder" @bind-Value="draft.InstanceRoot" @bind-Value:after="ForgetStatus" />
+                            <Stack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" GapScale="LayoutGap.Small">
+                                <Button Text="Check status" Click="InspectAsync" Disabled="@busy" />
+                                @if (status?.Phase is { } phase) {
+                                    <strong>@phase</strong>
+                                }
+                            </Stack>
+                            @if (status is not null) {
+                                <p role="status">@status.Message</p>
+                                @if (VerifiedApplicationUri(status) is { } activeUri) {
+                                    <Button Text="Open CanDoItAll" Click="@(() => OpenApplicationAsync(activeUri))" />
+                                }
+                            }
+                            @if (AvailableActions.Count > 0) {
+                                <label>Operation
+                                    <select @bind:get="draft.Action" @bind:set="SelectAction">
+                                        @foreach (var action in AvailableActions) {
+                                            <option value="@action">@ActionLabel(action)</option>
+                                        }
+                                    </select>
+                                </label>
+                            }
+                            @if (draft.Action == InstallerAction.Adopt) {
+                                <FolderField Label="Existing script installation folder" @bind-Value="draft.LegacyInstallRoot" />
+                                <p>The manager checks the existing PostgreSQL backend and data identity before taking control.</p>
+                            }
+                            @if (draft.Action == InstallerAction.Backup || draft.Action == InstallerAction.Restore) {
+                                <label>@(draft.Action == InstallerAction.Backup ? "New checkpoint folder" : "Existing checkpoint folder")<input @bind="draft.CheckpointPath" /></label>
+                                <p>Checkpoints use this Windows account for protected keys. Keep a copy on a separate disk.</p>
+                            }
+                            @if (draft.Action == InstallerAction.Restore) {
+                                <label class="wizard-check"><input type="checkbox" @bind="draft.ConfirmRestore" /> I understand that restoring this checkpoint replaces changes made after it.</label>
+                            }
+                            @if (draft.Action == InstallerAction.Uninstall) {
+                                <p>Remove the managed application while retaining its data for later recovery.</p>
+                            }
+                        } else if (page == Page.Storage) {
+                            <h2>Instance and storage</h2>
+                            <FormRow Split="true">
+                                <label>Instance name<input @bind="draft.DisplayName" /></label>
+                                <label>Local application port<input type="number" min="1" max="65535" @bind="draft.WebPort" /></label>
+                            </FormRow>
+                            <FolderField Label="Data folder (optional)" @bind-Value="draft.DataRoot" Placeholder="Use the instance default" />
+                            <label>PostgreSQL
+                                <select @bind="draft.DatabaseMode">
+                                    <option value="@PostgresMode.Native">Dedicated native PostgreSQL</option>
+                                    <option value="@PostgresMode.Docker">Dedicated Docker component</option>
+                                    <option value="@PostgresMode.External">Connect to an existing database</option>
+                                </select>
+                            </label>
+                            @if (draft.DatabaseMode == PostgresMode.External) {
+                                <label>PostgreSQL connection string<input type="password" autocomplete="off" spellcheck="false" @bind="draft.ExternalConnectionString" /></label>
+                                <label class="wizard-check"><input type="checkbox" @bind="draft.AllowExternalSchemaChanges" /> Allow CanDoItAll to initialize or migrate this dedicated application database.</label>
+                            } else {
+                                <label>PostgreSQL port<input type="number" min="1" max="65535" @bind="draft.DatabasePort" /></label>
+                            }
+                            @if (draft.DatabaseMode == PostgresMode.Native) {
+                                <details>
+                                    <summary>Use a downloaded PostgreSQL archive</summary>
+                                    <label>Verified PostgreSQL ZIP (optional)<input @bind="draft.NativePostgresArchive" placeholder="Full file path" /></label>
+                                </details>
+                            }
+                            <label>Existing CanDoItAll.IPFS endpoint (optional)<input type="url" @bind="draft.IpfsEndpoint" placeholder="Leave empty to skip IPFS" /></label>
+                            <p>File and process access belongs to your Windows account. Other local accounts can reach a loopback web port. API accounts and JWTs govern API access only.</p>
+                        } else if (page == Page.Workspace) {
+                            <WorkspaceOptions Draft="draft" />
+                        } else if (page == Page.Review) {
+                            <h2>Review @ActionLabel(draft.Action).ToLowerInvariant()</h2>
+                            <dl class="wizard-review">
+                                <dt>Instance folder</dt><dd>@draft.InstanceRoot</dd>
+                                @if (draft.Action == InstallerAction.Install) {
+                                    <dt>Application</dt><dd>@draft.DisplayName · port @draft.WebPort</dd>
+                                    <dt>Data folder</dt><dd>@(string.IsNullOrWhiteSpace(draft.DataRoot) ? "Instance default" : draft.DataRoot)</dd>
+                                    <dt>PostgreSQL</dt><dd>@draft.DatabaseMode</dd>
+                                    @if (draft.DatabaseMode == PostgresMode.Native && !string.IsNullOrWhiteSpace(draft.NativePostgresArchive)) {
+                                        <dt>PostgreSQL archive</dt><dd>@draft.NativePostgresArchive</dd>
+                                    }
+                                    <dt>IPFS</dt><dd>@(string.IsNullOrWhiteSpace(draft.IpfsEndpoint) ? "Disabled" : "External endpoint")</dd>
+                                }
+                                @if (draft.HasOnboarding) {
+                                    @if (draft.Action == InstallerAction.Configure && !string.IsNullOrWhiteSpace(draft.IpfsEndpoint)) {
+                                        <dt>IPFS</dt><dd>Change the external endpoint</dd>
+                                    }
+                                    @if (draft.ApplyWorkspaceSettings) {
+                                        <dt>Workspace</dt><dd>@draft.WorkspaceName · @draft.CurrencyCode (@draft.CurrencyCultureName) · @draft.PromptOutputFormat</dd>
+                                    }
+                                    <dt>AI provider</dt><dd>@(draft.ProviderKind is null ? "Configure later" : $"{draft.ProviderName} · {draft.Model}")</dd>
+                                    <dt>Starter teams</dt><dd>@(draft.TeamKeys.Count == 0 ? "None" : string.Join(", ", draft.TeamKeys.Order(StringComparer.Ordinal)))</dd>
+                                    @if (draft.ConfigureApiAccess) {
+                                        <dt>API administrator</dt><dd>@draft.ApiAdminName · HTTP account management @(draft.EnableHttpAdministration ? "enabled" : "disabled")</dd>
+                                    }
+                                }
+                                @if (draft.Action is InstallerAction.Backup or InstallerAction.Restore) {
+                                    <dt>Checkpoint</dt><dd>@draft.CheckpointPath</dd>
+                                }
+                                @if (draft.Action == InstallerAction.Adopt) {
+                                    <dt>Existing installation</dt><dd>@draft.LegacyInstallRoot</dd>
+                                }
+                            </dl>
+                            <p role="status">@preview?.Message</p>
+                        } else {
+                            <h2>@(busy ? "Operation in progress" : ActionLabel(draft.Action))</h2>
+                            @if (busy) {
+                                <p role="status">@progress You can close this window and check the same instance later.</p>
+                            }
+                            @if (result is not null) {
+                                <p role="status"><strong>@result.Outcome</strong> · @result.Message</p>
+                                @if (result.CheckpointPath is not null) {
+                                    <label>Checkpoint<output>@result.CheckpointPath</output></label>
+                                }
+                                @if (draft.Action == InstallerAction.Install && draft.ProviderKind is null && result.Outcome == InstallerOutcome.Ready) {
+                                    <p>You can add an AI provider later through Configure workspace and AI.</p>
+                                }
+                                @if (VerifiedApplicationUri(result) is { } appUri) {
+                                    <Button Text="Open CanDoItAll" Click="@(() => OpenApplicationAsync(appUri))" />
+                                }
+                            }
+                        }
+                        @if (error is not null) {
+                            <p role="alert" class="wizard-error">@error</p>
+                        }
+                        <Stack Orientation="Orientation.Horizontal" GapScale="LayoutGap.Small">
+                            @if (page != Page.Instance && page != Page.Operation) {
+                                <Button Text="Back" Click="Back" Disabled="@busy" />
+                            }
+                            @if (page == Page.Review) {
+                                <Button Text="@ActionLabel(draft.Action)" Click="ApplyAsync" Disabled="@(busy || preview is null || preview.Outcome == InstallerOutcome.Refused || preview.Outcome == InstallerOutcome.RecoveryRequired)" />
+                            } else if (page == Page.Operation) {
+                                <Button Text="Return to instance" Click="ReturnAsync" Disabled="@busy" />
+                            } else {
+                                <Button Text="Continue" Click="NextAsync" Disabled="@(busy || page == Page.Instance && AvailableActions.Count == 0)" />
+                            }
+                        </Stack>
+                    </Stack>
+                </ChildContent>
+            </PageScaffold>
+        </Body>
+    </Layout>
+</ThemeHost>

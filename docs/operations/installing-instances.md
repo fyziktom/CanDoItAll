@@ -86,6 +86,9 @@ for vault and Data Protection choices.
 
 ## Windows
 
+The [Windows local instance manager](windows-instance-manager.md) installs a prebuilt
+x64 release, adopts a supported script installation and manages same-account recovery.
+
 ### Direct Development
 
 Use the sibling-source layout from the root README, start PostgreSQL, and run:

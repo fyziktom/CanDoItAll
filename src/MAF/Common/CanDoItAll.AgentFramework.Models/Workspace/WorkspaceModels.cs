@@ -44,6 +44,9 @@ public sealed record SandboxWorkspaceDocument(
 {
     public CatalogDataRevision CatalogDataRevision { get; init; }
     public IReadOnlyList<AgentTeamDefinition> AgentTeams { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<StarterTeamImport>? StarterTeamImports { get; init; }
     public IReadOnlyList<ExecutionRunRecord> ExecutionRuns { get; init; } = [];
     public IReadOnlyList<ExecutionApprovalRecord> ExecutionApprovals { get; init; } = [];
     public IReadOnlyList<ExecutionArtifactRecord> ExecutionArtifacts { get; init; } = [];
@@ -80,6 +83,7 @@ public sealed record SandboxWorkspaceDocument(
         {
             CatalogDataRevision = CatalogDataRevision,
             AgentTeams = AgentTeams,
+            StarterTeamImports = StarterTeamImports,
             AgentPackageImportOperations = AgentPackageImportOperations,
             AgentExternalBindings = AgentExternalBindings,
             RemoteTemplateBindings = RemoteTemplateBindings,
@@ -125,6 +129,7 @@ public sealed record SandboxWorkspaceDocument(
         {
             CatalogDataRevision = catalog.CatalogDataRevision,
             AgentTeams = catalog.AgentTeams,
+            StarterTeamImports = catalog.StarterTeamImports,
             AgentPackageImportOperations = catalog.AgentPackageImportOperations,
             AgentExternalBindings = catalog.AgentExternalBindings,
             RemoteTemplateBindings = catalog.RemoteTemplateBindings,
@@ -140,6 +145,8 @@ public sealed record SandboxWorkspaceDocument(
     }
 }
 
+public sealed record StarterTeamImport(string TeamKey, string PackVersion, Guid? ProviderId, string Model);
+
 public sealed record SandboxWorkspaceCatalog(
     string Version,
     IReadOnlyList<AgentDefinition> Agents,
@@ -149,6 +156,9 @@ public sealed record SandboxWorkspaceCatalog(
 {
     public CatalogDataRevision CatalogDataRevision { get; init; }
     public IReadOnlyList<AgentTeamDefinition> AgentTeams { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<StarterTeamImport>? StarterTeamImports { get; init; }
     public IReadOnlyList<AgentPackageImportOperationRecord> AgentPackageImportOperations { get; init; } = [];
     public IReadOnlyList<AgentExternalBindingRecord> AgentExternalBindings { get; init; } = [];
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -8,7 +8,7 @@ namespace CanDoItAll.AgentFramework.Persistence;
 
 internal static class SandboxWorkspaceSeedBuilder
 {
-    private const string LatestVersion = "3.0";
+    internal const string LatestVersion = "3.0";
     private const string SeriousDeliveryManagedSeedVersion = "2026-08-agent-template-teams-v72";
     private static readonly DateTimeOffset SeedTimestamp = new(2026, 4, 10, 0, 0, 0, TimeSpan.Zero);
 
@@ -38,8 +38,8 @@ internal static class SandboxWorkspaceSeedBuilder
     internal static SandboxWorkspaceDocument Build(
         string? capabilityTemplatePackRoot = null,
         string? agentTemplatePackRoot = null,
-        Func<string, string>? readText = null)
-    {
+        Func<string, string>? readText = null,
+        bool definitionsOnly = false) {
         var now = SeedTimestamp;
 
         var openAiProviderId = CreateStableGuid("providers/openai-default");
@@ -228,6 +228,11 @@ internal static class SandboxWorkspaceSeedBuilder
             capabilities,
             agentTemplatePackRoot,
             readText);
+        if (definitionsOnly) {
+            return new SandboxWorkspaceDocument(LatestVersion, agentSeed.Agents, [], capabilities, [], [], [], []) {
+                AgentTeams = agentSeed.Teams
+            };
+        }
         var agentIdsByTemplateKey = agentSeed.Agents.ToDictionary(
             item => item.TemplateKey,
             item => item.Id,
@@ -641,7 +646,7 @@ internal static class SandboxWorkspaceSeedBuilder
         });
     }
 
-    private static Guid CreateStableGuid(string key)
+    internal static Guid CreateStableGuid(string key)
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
         Span<byte> buffer = stackalloc byte[16];

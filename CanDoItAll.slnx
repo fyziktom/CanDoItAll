@@ -1,4 +1,9 @@
 <Solution>
+  <Folder Name="/src/Installer/">
+    <Project Path="src/Installer/CanDoItAll.Installer.Contracts/CanDoItAll.Installer.Contracts.csproj" />
+    <Project Path="src/Installer/CanDoItAll.Installer.Core/CanDoItAll.Installer.Core.csproj" />
+    <Project Path="src/Installer/CanDoItAll.Installer.ProviderCatalog/CanDoItAll.Installer.ProviderCatalog.csproj" />
+  </Folder>
   <Folder Name="/src/Sandboxes/">
     <Project Path="src/Sandboxes/CanDoItAll.Processes.UiSandbox/CanDoItAll.Processes.UiSandbox.csproj" />
     <Project Path="src/Sandboxes/CanDoItAll.Workbench.Planning.UiSandbox/CanDoItAll.Workbench.Planning.UiSandbox.csproj" />

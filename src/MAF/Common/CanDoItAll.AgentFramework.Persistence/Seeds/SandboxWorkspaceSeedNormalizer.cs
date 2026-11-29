@@ -82,7 +82,6 @@ internal static class SandboxWorkspaceSeedNormalizer
 
     internal static SandboxWorkspaceExecutionState NormalizeExecutionState(SandboxWorkspaceExecutionState executionState)
     {
-        var seeded = SandboxWorkspaceSeedFactory.Create();
         var normalizedRuns = NormalizeExecutionRuns(executionState.ExecutionRuns);
         var compatibilityRuns = CreateLegacySessionCompatibilityRuns(executionState.ChatSessions, normalizedRuns);
         if (compatibilityRuns.Count > 0)
@@ -93,7 +92,7 @@ internal static class SandboxWorkspaceSeedNormalizer
         var latestRunBySessionId = BuildLatestRunBySessionId(normalizedRuns);
         return executionState with
         {
-            Version = seeded.Version,
+            Version = SandboxWorkspaceSeedBuilder.LatestVersion,
             ChatSessions = NormalizeChatSessions(executionState.ChatSessions, latestRunBySessionId),
             ExecutionLog = (executionState.ExecutionLog ?? []).OrderByDescending(item => item.CreatedAtUtc).ToList(),
             Metrics = (executionState.Metrics ?? []).OrderByDescending(item => item.CreatedAtUtc).ToList(),

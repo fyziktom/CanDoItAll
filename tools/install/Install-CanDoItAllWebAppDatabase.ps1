@@ -3,11 +3,21 @@ param(
     [string]$InstallRoot = "",
     [int]$Port = 55432,
     [string]$DatabaseName = "candoitall",
-    [string]$AppUsername = "candoitall_app"
+    [string]$AppUsername = "candoitall_app",
+    [ValidateSet("Auto", "Native", "Docker")][string]$EngineChoice = "Auto",
+    [guid]$InstanceId = [guid]::Empty,
+    [ValidateSet("Setup", "Inspect", "Status", "Start", "Stop", "Repair")][string]$Operation = "Setup",
+    [string]$ExpectedResource = ""
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+if ($PSVersionTable.PSVersion.Major -le 5) {
+    $windowsModules = Join-Path $PSHOME "Modules"
+    if ($windowsModules -notin @($env:PSModulePath -split ';')) {
+        $env:PSModulePath = "$windowsModules;$env:PSModulePath"
+    }
+}
 
 $script:SchemaVersion = 1
 $script:DatabaseHost = "127.0.0.1"
@@ -36,6 +46,12 @@ $script:EdBArchiveName = "postgresql-18.6-4-windows-x64-binaries.zip"
 $script:EdBArchiveLength = [int64]382815572
 $script:EdBArchiveSha256 = "1DF55002AFE95B945D934C078B13E82C1603FA546731E511D068AA983B4EAD28"
 $script:DockerExe = $null
+if ($InstanceId -ne [guid]::Empty) {
+    $suffix = $InstanceId.ToString("N")
+    $script:DockerContainerName = "candoitall-$suffix-db"
+    $script:DockerVolumeName = "candoitall-$suffix-db-data"
+    $script:DockerOwnerLabelValue = "$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)/$suffix"
+}
 
 function Write-Status {
     param(
@@ -111,6 +127,16 @@ function Assert-PathHasNoReparsePoints {
     }
 }
 
+function Get-ExtendedDirectoryPath {
+    param([Parameter(Mandatory = $true)][string]$PathValue)
+
+    $resolved = [System.IO.Path]::GetFullPath($PathValue)
+    if ($resolved.StartsWith("\\", [StringComparison]::Ordinal)) {
+        return "\\?\UNC\" + $resolved.Substring(2)
+    }
+    return "\\?\" + $resolved
+}
+
 function Assert-DirectoryTreeHasNoReparsePoints {
     param(
         [Parameter(Mandatory = $true)]
@@ -125,16 +151,17 @@ function Assert-DirectoryTreeHasNoReparsePoints {
     }
 
     $pendingDirectories = New-Object System.Collections.Generic.Stack[string]
-    $pendingDirectories.Push([System.IO.Path]::GetFullPath($PathValue))
+    $pendingDirectories.Push((Get-ExtendedDirectoryPath -PathValue $PathValue))
     while ($pendingDirectories.Count -gt 0) {
         $currentDirectory = $pendingDirectories.Pop()
-        foreach ($child in @(Get-ChildItem -LiteralPath $currentDirectory -Force -ErrorAction Stop)) {
-            if (($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
-                throw "$Description contains reparse point '$($child.FullName)'. Refusing recursive removal."
+        foreach ($child in [IO.Directory]::EnumerateFileSystemEntries($currentDirectory)) {
+            $attributes = [IO.File]::GetAttributes($child)
+            if (($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw "$Description contains reparse point '$child'. Refusing recursive removal."
             }
 
-            if ($child.PSIsContainer) {
-                $pendingDirectories.Push($child.FullName)
+            if (($attributes -band [IO.FileAttributes]::Directory) -ne 0) {
+                $pendingDirectories.Push($child)
             }
         }
     }
@@ -153,6 +180,72 @@ function Assert-NativeInstallPathSupported {
 
     if ($resolved.Length -gt 120) {
         throw "The native PostgreSQL fallback requires the database path to be at most 120 characters so the pinned archive can be extracted safely. Choose a shorter InstallRoot."
+    }
+}
+
+function Get-NativePostgreSqlShortPath {
+    param([Parameter(Mandatory = $true)][string]$PathValue)
+
+    $fileSystem = New-Object -ComObject Scripting.FileSystemObject
+    try {
+        if ([IO.Directory]::Exists($PathValue)) {
+            return $fileSystem.GetFolder($PathValue).ShortPath
+        }
+        return $fileSystem.GetFile($PathValue).ShortPath
+    }
+    finally {
+        [Runtime.InteropServices.Marshal]::ReleaseComObject($fileSystem) | Out-Null
+    }
+}
+
+function Get-NativePostgreSqlArgumentPath {
+    param([Parameter(Mandatory = $true)][string]$PathValue)
+
+    Assert-PathHasNoReparsePoints -PathValue $PathValue -Description "Native PostgreSQL argument path"
+    if ($PathValue -notmatch '[^\x00-\x7F]') {
+        return $PathValue
+    }
+    $shortPath = Get-NativePostgreSqlShortPath -PathValue $PathValue
+    if ([string]::IsNullOrWhiteSpace($shortPath) -or $shortPath -match '[^\x00-\x7F]') {
+        throw "PostgreSQL on this Windows volume requires an ASCII path or an existing ASCII short-name alias for the selected native database directory."
+    }
+    return $shortPath
+}
+
+function Test-NativePostgreSqlIdentityPath {
+    param([string]$Observed, [Parameter(Mandatory = $true)][string]$Expected)
+
+    if ([string]::IsNullOrWhiteSpace($Observed) -or $Observed -notmatch '^[A-Za-z]:[\\/]') {
+        return $false
+    }
+    $path = [IO.Path]::GetFullPath($Observed)
+    Assert-PathHasNoReparsePoints -PathValue $Expected -Description "Expected native PostgreSQL ownership path"
+    if ($path -eq [IO.Path]::GetFullPath($Expected)) {
+        return $true
+    }
+    return $path -eq (Get-NativePostgreSqlShortPath -PathValue $Expected)
+}
+
+function Assert-NativePostmasterIdentity {
+    param([string]$BinPath, [string]$DataPath, [int]$ExpectedPort)
+
+    $marker = Join-Path $DataPath "postmaster.pid"
+    Assert-PathHasNoReparsePoints -PathValue $marker -Description "Native postmaster identity"
+    if ((Get-Item -LiteralPath $marker -ErrorAction Stop).Length -gt 16384) {
+        throw "The native postmaster identity exceeds its supported size."
+    }
+    # EDB on Windows writes path bytes in the active system ANSI code page, independent of the PowerShell host.
+    $record = [IO.File]::ReadAllLines($marker, [Text.Encoding]::GetEncoding(0))
+    if ($record.Count -lt 4) {
+        throw "The native postmaster identity is incomplete."
+    }
+    $postmaster = Get-Process -Id ([int]$record[0]) -ErrorAction Stop
+    $startEpoch = [DateTimeOffset]::FromUnixTimeSeconds([long]$record[2])
+    if (-not (Test-NativePostgreSqlIdentityPath -Observed $postmaster.Path -Expected (Join-Path $BinPath 'postgres.exe')) -or
+        -not (Test-NativePostgreSqlIdentityPath -Observed $record[1] -Expected $DataPath) -or
+        ($ExpectedPort -ne 0 -and [int]$record[3] -ne $ExpectedPort) -or
+        [Math]::Abs(($postmaster.StartTime.ToUniversalTime() - $startEpoch.UtcDateTime).TotalSeconds) -gt 10) {
+        throw "The running postmaster does not match the recorded cluster and executable."
     }
 }
 
@@ -958,7 +1051,13 @@ function Set-RestrictedAcl {
         [void]$acl.AddAccessRule($rule)
     }
 
-    Set-Acl -LiteralPath $Path -AclObject $acl
+    $entry = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if ($PSVersionTable.PSEdition -eq "Core") {
+        [System.IO.FileSystemAclExtensions]::SetAccessControl($entry, $acl)
+    }
+    else {
+        $entry.SetAccessControl($acl)
+    }
 }
 
 function Write-Utf8NoBomFile {
@@ -1833,7 +1932,7 @@ function Remove-SafeNativePgsqlDirectory {
     Assert-DirectoryTreeHasNoReparsePoints `
         -PathValue $actual `
         -Description "Native PostgreSQL replacement target"
-    Remove-Item -LiteralPath $actual -Recurse -Force
+    [IO.Directory]::Delete((Get-ExtendedDirectoryPath -PathValue $actual), $true)
 }
 
 function Stop-NativePostgreSqlForBinaryReplacement {
@@ -1867,7 +1966,8 @@ function Stop-NativePostgreSqlForBinaryReplacement {
     }
 
     try {
-        $status = Invoke-ExternalProbe -FilePath $pgCtlPath -Arguments @("status", "-D", $DataPath)
+        $dataArgument = Get-NativePostgreSqlArgumentPath -PathValue $DataPath
+        $status = Invoke-ExternalProbe -FilePath $pgCtlPath -Arguments @("status", "-D", $dataArgument)
     }
     catch {
         if (Test-Path -LiteralPath $postmasterPidPath -PathType Leaf) {
@@ -1878,11 +1978,12 @@ function Stop-NativePostgreSqlForBinaryReplacement {
 
     switch ($status.ExitCode) {
         0 {
+            Assert-NativePostmasterIdentity -BinPath $BinPath -DataPath $DataPath
             Write-Status "Stopping native PostgreSQL before replacing its binary distribution"
             Invoke-CheckedExternal -FilePath $pgCtlPath -Arguments @(
                 "stop",
                 "-D",
-                $DataPath,
+                $dataArgument,
                 "-m",
                 "fast",
                 "-w",
@@ -1908,16 +2009,24 @@ function Start-NativePostgreSqlProcess {
         [Parameter(Mandatory = $true)][string]$LogPath
     )
 
-    $arguments = 'start -D "{0}" -l "{1}" -w -t 120' -f $DataPath, $LogPath
-    $process = Start-Process -FilePath $PgCtlPath -ArgumentList $arguments -WindowStyle Hidden `
-        -RedirectStandardOutput "$LogPath.startup.stdout" -RedirectStandardError "$LogPath.startup.stderr" -PassThru
+    $dataArgument = Get-NativePostgreSqlArgumentPath -PathValue $DataPath
+    $logFolder = Get-NativePostgreSqlArgumentPath -PathValue (Split-Path -Parent $LogPath)
+    $logArgument = Join-Path $logFolder ([IO.Path]::GetFileName($LogPath))
+    $arguments = 'start -D "{0}" -l "{1}" -w -t 120' -f $dataArgument, $logArgument
+    # A persistent postmaster must not keep the recovery worker's redirected pipes open.
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = Get-NativePostgreSqlArgumentPath -PathValue $PgCtlPath
+    $start.Arguments = $arguments
+    $start.UseShellExecute = $true
+    $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+    $process = [System.Diagnostics.Process]::Start($start)
     try {
         $process.Handle | Out-Null
         if (-not $process.WaitForExit(130000)) {
             throw "Native PostgreSQL startup did not finish within 130 seconds. Inspect '$LogPath' and the startup diagnostics before retrying."
         }
         if ($process.ExitCode -ne 0) {
-            throw "Native PostgreSQL startup failed with exit code $($process.ExitCode). Inspect '$LogPath.startup.stderr'."
+            throw "Native PostgreSQL startup failed with exit code $($process.ExitCode). Inspect '$LogPath'."
         }
     }
     finally {
@@ -2016,7 +2125,7 @@ function Ensure-NativePostgreSqlBinaries {
                 Assert-DirectoryTreeHasNoReparsePoints `
                     -PathValue $previousDistribution.FullName `
                     -Description "Completed native PostgreSQL replacement backup"
-                Remove-Item -LiteralPath $previousDistribution.FullName -Recurse -Force
+                [IO.Directory]::Delete((Get-ExtendedDirectoryPath -PathValue $previousDistribution.FullName), $true)
             }
             catch {
                 Write-Warning "The validated native PostgreSQL distribution is ready, but its completed replacement backup could not be removed: $($_.Exception.Message)"
@@ -2054,7 +2163,9 @@ function Ensure-NativePostgreSqlBinaries {
         Assert-PathHasNoReparsePoints `
             -PathValue $stagingRoot `
             -Description "Native PostgreSQL extraction staging path"
-        Expand-Archive -LiteralPath $archivePath -DestinationPath $stagingRoot
+        $windowsTar = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::System)) "tar.exe"
+        New-Item -ItemType Directory -Path $stagingRoot -Force | Out-Null
+        Invoke-CheckedExternal -FilePath $windowsTar -Arguments @("-xf", $archivePath, "-C", $stagingRoot) | Out-Null
         $stagedPgsql = Join-Path $stagingRoot "pgsql"
         $stagedBin = Join-Path $stagedPgsql "bin"
         Assert-DirectoryTreeHasNoReparsePoints `
@@ -2162,7 +2273,7 @@ function Ensure-NativePostgreSqlBinaries {
                     Assert-DirectoryTreeHasNoReparsePoints `
                         -PathValue $failedPgsqlPath `
                         -Description "Failed native PostgreSQL quarantine cleanup"
-                    Remove-Item -LiteralPath $failedPgsqlPath -Recurse -Force
+                    [IO.Directory]::Delete((Get-ExtendedDirectoryPath -PathValue $failedPgsqlPath), $true)
                 }
                 catch {
                     Write-Warning "Native PostgreSQL rollback state was preserved, but failed replacement quarantine cleanup did not complete: $($_.Exception.Message)"
@@ -2183,7 +2294,7 @@ function Ensure-NativePostgreSqlBinaries {
                 Assert-DirectoryTreeHasNoReparsePoints `
                     -PathValue $previousPgsqlPath `
                     -Description "Previous native PostgreSQL distribution"
-                Remove-Item -LiteralPath $previousPgsqlPath -Recurse -Force
+                [IO.Directory]::Delete((Get-ExtendedDirectoryPath -PathValue $previousPgsqlPath), $true)
             }
             catch {
                 Write-Warning "The native PostgreSQL replacement is valid, but its previous distribution could not be removed: $($_.Exception.Message)"
@@ -2196,7 +2307,7 @@ function Ensure-NativePostgreSqlBinaries {
                 Assert-DirectoryTreeHasNoReparsePoints `
                     -PathValue $stagingRoot `
                     -Description "Native PostgreSQL extraction staging target"
-                Remove-Item -LiteralPath $stagingRoot -Recurse -Force
+                [IO.Directory]::Delete((Get-ExtendedDirectoryPath -PathValue $stagingRoot), $true)
             }
             catch {
                 Write-Warning "Native PostgreSQL extraction staging cleanup did not complete: $($_.Exception.Message)"
@@ -2323,7 +2434,7 @@ function Get-NativePostgreSqlStatus {
         [string]$DataPath
     )
 
-    $result = Invoke-ExternalProbe -FilePath $PgCtlPath -Arguments @("status", "-D", $DataPath)
+    $result = Invoke-ExternalProbe -FilePath $PgCtlPath -Arguments @("status", "-D", (Get-NativePostgreSqlArgumentPath -PathValue $DataPath))
     switch ($result.ExitCode) {
         0 { return "Running" }
         3 { return "Stopped" }
@@ -2474,12 +2585,15 @@ function Invoke-NativeDatabaseSetup {
 
         Set-RestrictedAcl -Path $DataPath -IsDirectory $true
         Write-Status "Initializing native PostgreSQL data"
-        Invoke-CheckedExternal -FilePath $initDbPath -Arguments @(
+        $initShare = Join-Path (Split-Path -Parent $BinPath) "share"
+        Invoke-CheckedExternal -FilePath (Get-NativePostgreSqlArgumentPath -PathValue $initDbPath) -Arguments @(
             "-D",
-            $DataPath,
+            (Get-NativePostgreSqlArgumentPath -PathValue $DataPath),
+            "-L",
+            (Get-NativePostgreSqlArgumentPath -PathValue $initShare),
             "-U",
             $script:AdminUsername,
-            "--pwfile=$AdminPasswordPath",
+            ("--pwfile=" + (Get-NativePostgreSqlArgumentPath -PathValue $AdminPasswordPath)),
             "--auth-host=scram-sha-256",
             "--auth-local=scram-sha-256",
             "--encoding=UTF8"
@@ -2502,10 +2616,11 @@ function Invoke-NativeDatabaseSetup {
     $status = Get-NativePostgreSqlStatus -PgCtlPath $pgCtlPath -DataPath $DataPath
     if ($status -eq "Running" -and $configurationChanged) {
         Write-Status "Restarting native PostgreSQL to apply managed connection settings"
+        Assert-NativePostmasterIdentity -BinPath $BinPath -DataPath $DataPath -ExpectedPort $ConfiguredPort
         Invoke-CheckedExternal -FilePath $pgCtlPath -Arguments @(
             "stop",
             "-D",
-            $DataPath,
+            (Get-NativePostgreSqlArgumentPath -PathValue $DataPath),
             "-m",
             "fast",
             "-w",
@@ -2695,13 +2810,16 @@ $adminPasswordRelative = "secrets\admin-password.dpapi"
 $nativeBinRelative = $script:NativeBinRelativePath
 $nativeDataRelative = $script:NativeDataRelativePath
 $nativeLogRelative = $script:NativeLogRelativePath
-$appInstallMutex = New-Object System.Threading.Mutex(
-    $false,
-    "Global\CanDoItAll.WebApp.Install.v1")
+$installMutexName = "Global\CanDoItAll.WebApp.Install.v1"
+$databaseMutexName = "Global\CanDoItAll.WebApp.DatabaseInstall.v1"
+if ($InstanceId -ne [guid]::Empty) {
+    $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $installMutexName = "Local\CanDoItAll.WebApp.Install.$owner.$($InstanceId.ToString('N'))"
+    $databaseMutexName = "Local\CanDoItAll.WebApp.DatabaseInstall.$owner.$($InstanceId.ToString('N'))"
+}
+$appInstallMutex = New-Object System.Threading.Mutex($false, $installMutexName)
 $appInstallMutexAcquired = $false
-$databaseInstallMutex = New-Object System.Threading.Mutex(
-    $false,
-    "Global\CanDoItAll.WebApp.DatabaseInstall.v1")
+$databaseInstallMutex = New-Object System.Threading.Mutex($false, $databaseMutexName)
 $databaseInstallMutexAcquired = $false
 try {
     try {
@@ -2733,6 +2851,9 @@ foreach ($managedStatePath in @($runtimeRoot, $databaseRoot, $manifestPath, $pen
 }
 
 $manifest = Read-DatabaseManifest -ManifestPath $manifestPath -DatabaseRoot $databaseRoot
+if ($Operation -ne "Setup" -and $null -eq $manifest) {
+    throw "The recorded database manifest is missing. Restore or recover the existing installation."
+}
 $pendingState = if ($null -eq $manifest) {
     Read-PendingDatabaseState -Path $pendingEnginePath
 }
@@ -2780,6 +2901,9 @@ if ($null -ne $manifest) {
     $DatabaseName = $manifestDatabaseName
     $AppUsername = $manifestAppUsername
     $engine = [string]$manifest.engine
+    if ($EngineChoice -ne "Auto" -and $engine -ne $EngineChoice) {
+        throw "The selected backend conflicts with the installed database manifest."
+    }
     $appPasswordRelative = [string]$manifest.appPasswordFile
 
     if ($engine -eq "native") {
@@ -2795,7 +2919,10 @@ else {
         -ConfiguredAppUsername $AppUsername
     $appPasswordRelative = $defaultAppPasswordRelative
     $dockerPath = Find-DockerExecutable
-    $dockerAvailable = Test-LinuxDockerEngine -DockerPath $dockerPath
+    $dockerAvailable = $EngineChoice -ne "Native" -and (Test-LinuxDockerEngine -DockerPath $dockerPath)
+    if ($EngineChoice -eq "Docker" -and -not $dockerAvailable) {
+        throw "The selected Linux Docker engine is unavailable. Database setup cannot proceed."
+    }
     if ($dockerAvailable) {
         $script:DockerExe = $dockerPath
         $dockerStateExists = (Test-DockerVolumeExists -Name $script:DockerVolumeName) -or
@@ -2821,6 +2948,9 @@ else {
     }
 
     if ($null -ne $pendingEngine) {
+        if ($EngineChoice -ne "Auto" -and $EngineChoice -ne $pendingEngine) {
+            throw "The selected backend conflicts with the interrupted operation."
+        }
         if ($pendingEngine -eq "docker" -and $nativeStateExists) {
             throw "The interrupted setup selected Docker, but native database state was also found. Refusing to switch or overwrite either backend."
         }
@@ -2832,6 +2962,9 @@ else {
         $engine = $pendingEngine
     }
     elseif ($nativeStateExists) {
+        if ($EngineChoice -eq "Docker") {
+            throw "Native database state already exists in the selected installation."
+        }
         $engine = "native"
     }
     elseif ($dockerAvailable) {
@@ -2891,6 +3024,110 @@ if ($engine -eq "docker") {
 }
 elseif (-not [Environment]::Is64BitOperatingSystem) {
     throw "The selected native PostgreSQL fallback requires 64-bit Windows."
+}
+
+if ($Operation -ne "Setup") {
+    if ($engine -eq "docker") {
+        $container = Get-DockerContainerInspect -Name $script:DockerContainerName
+        $volume = Get-DockerVolumeInspect -Name $script:DockerVolumeName
+        Assert-ManagedDockerContainer -Inspect $container -ConfiguredPort $Port
+        Assert-ManagedDockerVolume -Inspect $volume
+        $engineId = [string](Invoke-CheckedDocker -Arguments @("info", "--format", "{{.ID}}"))
+        if ([string]::IsNullOrWhiteSpace($engineId) -or [string]::IsNullOrWhiteSpace($container.Id) -or
+            [string]::IsNullOrWhiteSpace($volume.CreatedAt)) {
+            throw "The Docker engine, container and volume identity could not be verified."
+        }
+        $invariant = [Globalization.CultureInfo]::InvariantCulture
+        $created = if ($volume.CreatedAt -is [datetime]) {
+            [DateTimeOffset]::new($volume.CreatedAt)
+        }
+        else {
+            [DateTimeOffset]::Parse([string]$volume.CreatedAt, $invariant, [Globalization.DateTimeStyles]::RoundtripKind)
+        }
+        $timestamp = $created.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", $invariant)
+        $resource = "$($engineId.Trim())/$($container.Id)/$($volume.Name)/$timestamp"
+    }
+    else {
+        Assert-SupportedNativeDataVersion -DataPath $nativeDataPath -RequireInitialized
+        foreach ($path in @($nativeBinPath, $nativeLogPath)) {
+            Assert-PathHasNoReparsePoints -PathValue $path -Description "Native PostgreSQL maintenance path"
+        }
+        $control = [System.IO.File]::Open((Join-Path $nativeDataPath "global\pg_control"),
+            [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try {
+            $reader = New-Object System.IO.BinaryReader($control)
+            $resource = $reader.ReadUInt64().ToString([Globalization.CultureInfo]::InvariantCulture)
+        }
+        finally {
+            $control.Dispose()
+        }
+    }
+    if ($ExpectedResource -and $resource -cne $ExpectedResource) {
+        throw "The observed PostgreSQL resource identity differs from the reviewed installation."
+    }
+    if ($Operation -eq "Inspect") {
+        Write-Output $resource
+        return
+    }
+    if (-not $ExpectedResource) {
+        throw "Changing an existing PostgreSQL process requires its reviewed resource identity."
+    }
+    if ($engine -eq "docker") {
+        if ($Operation -eq "Status") {
+            if ($container.State.Running) { Write-Output "Running" }
+            else { Write-Output "Stopped" }
+            return
+        }
+        if ($Operation -eq "Stop") {
+            if ($container.State.Running) {
+                Invoke-CheckedDocker -Arguments @("stop", [string]$container.Id) | Out-Null
+            }
+            return
+        }
+        if (-not $container.State.Running) {
+            if ((Get-DockerVolumeState) -ne "Initialized") {
+                throw "Refusing to start a replacement PostgreSQL database in an empty volume."
+            }
+            Invoke-CheckedDocker -Arguments @("start", [string]$container.Id) | Out-Null
+        }
+        Wait-DockerDatabaseReady -ContainerName $container.Id
+        return
+    }
+    if ($Operation -eq "Status" -and -not (Test-Path -LiteralPath (Join-Path $nativeDataPath "postmaster.pid"))) {
+        Write-Output "Stopped"
+        return
+    }
+    if ($Operation -eq "Repair") {
+        $nativeRoot = Split-Path -Parent (Split-Path -Parent $nativeBinPath)
+        $serverBinary = Join-Path $nativeBinPath "postgres.exe"
+        if (Test-Path -LiteralPath $serverBinary -PathType Leaf) {
+            $observedVersion = (Get-Item -LiteralPath $serverBinary -Force).VersionInfo.ProductVersion
+            $installedVersion = $null
+            if ([version]::TryParse($observedVersion, [ref]$installedVersion) -and $installedVersion -gt [version]"18.6") {
+                throw "The installed PostgreSQL binaries are newer than the pinned 18.6 release. Refusing a downgrade during repair."
+            }
+        }
+        Ensure-NativePostgreSqlBinaries -DatabaseRoot $databaseRoot -NativeRoot $nativeRoot -BinPath $nativeBinPath -DataPath $nativeDataPath -LogPath $nativeLogPath
+    }
+    $pgCtl = Join-Path $nativeBinPath "pg_ctl.exe"
+    Assert-PathHasNoReparsePoints -PathValue $pgCtl -Description "Native PostgreSQL control program"
+    $status = Get-NativePostgreSqlStatus -PgCtlPath $pgCtl -DataPath $nativeDataPath
+    if ($status -eq "Running") {
+        Assert-NativePostmasterIdentity -BinPath $nativeBinPath -DataPath $nativeDataPath -ExpectedPort $Port
+    }
+    if ($Operation -eq "Status") {
+        Write-Output $status
+        return
+    }
+    if ($status -eq "Running") {
+        if ($Operation -eq "Stop") {
+            Invoke-CheckedExternal -FilePath $pgCtl -Arguments @("stop", "-D", (Get-NativePostgreSqlArgumentPath -PathValue $nativeDataPath), "-m", "fast", "-w", "-t", "120") | Out-Null
+        }
+    }
+    elseif ($Operation -ne "Stop") {
+        Start-NativePostgreSqlProcess -PgCtlPath $pgCtl -DataPath $nativeDataPath -LogPath $nativeLogPath
+    }
+    return
 }
 
 if ($engine -eq "docker") {

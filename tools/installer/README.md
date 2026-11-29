@@ -1,0 +1,35 @@
+# Windows instance manager distribution
+
+The Windows x64 setup installs the instance manager for the current user and adds it to the Start menu. Open the manager, choose the instance folder, review the plan and apply it. The installed application opens in the system browser. For adoption, repair, restoration and interrupted operations, see the [operator guide](../../docs/operations/windows-instance-manager.md).
+
+The portable archive contains the complete distribution. Extract it before running the manager or the independent `recovery\CanDoItAll.Installer.Cli.exe`. Run `status "<instance folder>"` to inspect an instance with its web host and PostgreSQL offline. An installed product release also retains recovery binaries outside the replaceable manager installation.
+
+## Build a candidate
+
+Use a Windows x64 development machine with the repository SDK, Windows MAUI workload and the Components and FileTools revisions pinned by CI. These are build dependencies. The customer receives self-contained binaries. Desktop rendering needs Microsoft's WebView2 Evergreen runtime. The per-user setup checks this prerequisite.
+
+```powershell
+dotnet workload install maui-windows
+dotnet build ./src/Installer/CanDoItAll.Installer.slnx --configuration Release /m:1
+./tools/installer/Publish-WindowsCandidate.ps1
+```
+
+The build script publishes the MAUI/WinUI shell, Web host and recovery executable for win-x64. It inventories the complete distributable Web payload and embeds the resulting catalog in the matching recovery binary. Velopack removes debugging symbols and the runtime crash-dump helper during packaging, so they are excluded before computing the catalog. Every shipped application file can be verified after extraction.
+
+Artifacts are written under `artifacts/installer/windows-x64/<release>/distribution`. The internal candidate includes a setup EXE, portable ZIP and SHA-256 checksums. An uncommitted application working tree receives a distinct default release identifier. The script requires a new destination and leaves prior distributions intact.
+
+```powershell
+$release = git rev-parse HEAD
+./tools/installer/Test-WindowsCandidate.ps1 -CandidateRoot "artifacts/installer/windows-x64/$release" -ExpectedRelease $release
+```
+
+Add `-InstallSetup` on a clean Windows user account to exercise the actual per-user bootstrapper in a temporary folder, verify the installed CLI and uninstall the shell. `Test-WindowsInstallerProjects.ps1` runs filtered installer tests and the isolated native PostgreSQL checkpoint test. The full CI dispatch builds and validates its own candidate for the checked-out commit.
+
+## Project and servicing boundaries
+
+- `CanDoItAll.Installer.Ui` owns the Razor workflow and in-memory draft. It depends on typed installation requests, the canonical model catalog and a client interface for OS operations. Team choices come from the selected distribution's agent catalog.
+- `CanDoItAll.Installer.Desktop` hosts trusted bundled Razor assets in WebView2. It launches the CLI with inherited standard streams, keeps credentials off the command line, remembers only the last instance folder and opens the verified loopback URL in the system browser. Closing the window releases its view of the operation. The separate worker owns progress and the operation journal.
+- `CanDoItAll.Installer.slnx` inside `src/Installer` is the Windows desktop entry point. The main solution continues to restore independently of MAUI.
+- Velopack owns the per-user shell. The default automatic update application is disabled. The lifecycle manager owns product releases, migration, checkpoints and the point at which the application resumes writes. Complete or recover pending maintenance before replacing the manager shell.
+
+The build produces an **unsigned internal candidate**. A public release requires the distributor's Authenticode credentials and verification of the signed bootstrapper, binaries and release artifacts. No feed is published by these scripts. The Velopack tool and runtime versions match. Their retained MIT notice comes from the [upstream source revision](https://github.com/velopack/velopack/blob/92d6a1c91716729d449034df5c50307dcce39493/LICENSE). Microsoft package notices and the application's license and third-party notices accompany the binaries.

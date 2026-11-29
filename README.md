@@ -125,6 +125,9 @@ adds direct project references for the active build graph.
 
 ## Install An Instance
 
+For the Windows x64 desktop wizard, independent recovery console, and data-preserving
+maintenance procedures, see [Windows local instance manager](docs/operations/windows-instance-manager.md).
+
 All supported deployment choices, common prerequisites, default data locations, and
 platform-specific settings are collected in [Installing instances](docs/operations/installing-instances.md):
 

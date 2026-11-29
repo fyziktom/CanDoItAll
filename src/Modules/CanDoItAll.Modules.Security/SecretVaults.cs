@@ -695,6 +695,26 @@ public abstract class FileBackedSecretVault : ISecretVault
             providerFolder);
     }
 
+    public async Task<string> VerifyBackupFileAsync(string key, CancellationToken cancellationToken) {
+        string normalized = NormalizeKey(key);
+        string path = ResolvePayloadPath(normalized);
+        var policy = new PhysicalFileSystemPathPolicyFactory().Create(VaultRoot);
+        policy.EnsureSafePath(path);
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length is 0 or > 4 * 1024 * 1024) {
+            throw new InvalidDataException("The vault payload exceeds the supported checkpoint size.");
+        }
+        using var reader = new StreamReader(stream);
+        var ciphertext = Convert.FromBase64String(await reader.ReadToEndAsync(cancellationToken));
+        try {
+            byte[] plaintext = Unprotect(normalized, ciphertext);
+            CryptographicOperations.ZeroMemory(plaintext);
+        } finally {
+            CryptographicOperations.ZeroMemory(ciphertext);
+        }
+        return path;
+    }
+
     private string ResolvePayloadPath(string key)
     {
         var fileName = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key))).ToLowerInvariant();

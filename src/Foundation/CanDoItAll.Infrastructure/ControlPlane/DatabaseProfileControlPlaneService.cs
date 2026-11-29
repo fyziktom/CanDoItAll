@@ -569,8 +569,7 @@ public sealed class DatabaseProfileControlPlaneService(
 
         var profile = new DatabaseProfileRecord
         {
-            Id = CreateDeterministicGuid(
-                $"postgres-override:{builder.Host}:{builder.Port}:{builder.Database}:{builder.Username}"),
+            Id = GetConfiguredPostgreSqlProfileId(builder),
             DisplayName = "Configured PostgreSQL override",
             ProviderKind = DatabaseProviderKind.PostgreSql,
             SourceKind = DatabaseProfileSourceKind.PostgresConnection,
@@ -717,6 +716,7 @@ public sealed class DatabaseProfileControlPlaneService(
                     AdminDatabaseName = string.IsNullOrWhiteSpace(model.PostgresAdminDatabaseName)
                         ? null
                         : model.PostgresAdminDatabaseName.Trim(),
+                    SslMode = model.PostgresSslMode ?? existing?.PostgreSql?.SslMode,
                     TrustServerCertificate = model.PostgresTrustServerCertificate
                 };
                 profile.Storage = new DatabaseProfileStorageDescriptor
@@ -805,6 +805,7 @@ public sealed class DatabaseProfileControlPlaneService(
                 ? string.Empty
                 : secretProtector.Unprotect(profile.PostgreSql.EncryptedPassword),
             PostgresAdminDatabaseName = profile.PostgreSql?.AdminDatabaseName,
+            PostgresSslMode = profile.PostgreSql?.SslMode,
             PostgresTrustServerCertificate = profile.PostgreSql?.TrustServerCertificate ?? false,
             IsRuntimeLocked = profile.Runtime.LockedByRuntimeOverride
         };
@@ -1240,6 +1241,9 @@ public sealed class DatabaseProfileControlPlaneService(
 
         document.Profiles.Add(profile);
     }
+
+    public static Guid GetConfiguredPostgreSqlProfileId(NpgsqlConnectionStringBuilder connection) =>
+        CreateDeterministicGuid($"postgres-override:{connection.Host}:{connection.Port}:{connection.Database}:{connection.Username}");
 
     private static Guid CreateDeterministicGuid(string value)
     {

@@ -29,6 +29,7 @@ public sealed partial class FileSandboxWorkspaceStore :
     private readonly FileSandboxWorkspaceStorageLayout layout;
     private readonly FileSandboxWorkspaceJsonStore jsonStore;
     private readonly FileSandboxWorkspaceCatalogNormalizer catalogNormalizer;
+    private readonly WorkspaceStarterContent starterContent;
     private readonly FileSandboxWorkspaceExecutionSliceStore executionSliceStore;
     private readonly FileSandboxWorkspaceChatProjectionStore chatProjectionStore;
     private readonly FileSandboxWorkspaceCrossProcessLock crossProcessLock;
@@ -122,7 +123,9 @@ public sealed partial class FileSandboxWorkspaceStore :
             durableFileWriter,
             layout.RootPath,
             new FileProviderHistoryJournal(layout, historyCommitBoundary));
-        catalogNormalizer = new(jsonStore.RequiresSave, jsonStore.CanRetainCatalogSnapshot);
+        starterContent = new(workspaceRoot);
+        catalogNormalizer = new(jsonStore.RequiresSave, jsonStore.CanRetainCatalogSnapshot,
+            starterContent.IsExplicit ? starterContent.NormalizeRead : null);
         executionSliceStore = new FileSandboxWorkspaceExecutionSliceStore(layout, jsonStore);
         jsonStore.UsageIndex = new FileProviderUsageIndex(layout, jsonStore);
         chatProjectionStore = new FileSandboxWorkspaceChatProjectionStore(layout, jsonStore);
@@ -137,6 +140,8 @@ public sealed partial class FileSandboxWorkspaceStore :
         this.catalogMutationPolicy = catalogMutationPolicy;
         this.catalogCommits = catalogCommits;
     }
+
+    internal bool HasExplicitStarterPolicy => starterContent.IsExplicit;
 
     public async Task<SandboxWorkspaceDocument> LoadAsync(CancellationToken cancellationToken = default)
         => (await LoadSnapshotAsync(cancellationToken)).Document;
@@ -310,14 +315,14 @@ public sealed partial class FileSandboxWorkspaceStore :
             }
 
             var currentCatalog = await LoadCatalogCoreAsync(cancellationToken);
-            var currentForUpdate = SandboxWorkspaceSeedFactory.NormalizeCatalog(currentCatalog) with
+            var currentForUpdate = starterContent.NormalizeCatalog(currentCatalog) with
             {
                 CatalogDataRevision = currentCatalog.CatalogDataRevision.IsAssigned
                     ? currentCatalog.CatalogDataRevision
                     : CatalogDataRevision.Initial
             };
             var updatedCatalog = FileSandboxWorkspacePreparedValues.Freeze(
-                SandboxWorkspaceSeedFactory.NormalizeCatalog(update(FileSandboxWorkspacePreparedValues.Freeze(currentForUpdate))));
+                starterContent.NormalizeCatalog(update(FileSandboxWorkspacePreparedValues.Freeze(currentForUpdate))));
             SandboxWorkspaceDocumentInvariantValidator.Validate(
                 SandboxWorkspaceDocument.Combine(updatedCatalog, SandboxWorkspaceExecutionState.Empty));
 
@@ -1625,7 +1630,7 @@ public sealed partial class FileSandboxWorkspaceStore :
             !File.Exists(layout.LegacyExecutionPath) &&
             !executionSliceStore.ExecutionStorageExists())
         {
-            var seeded = SandboxWorkspaceSeedFactory.Normalize(SandboxWorkspaceSeedFactory.Create());
+            var seeded = starterContent.Create();
             try {
                 await SaveCoreAsync(operation, SandboxWorkspaceDocument.Empty, seeded, currentRevision: 0L, cancellationToken,
                     AgentCatalogMutationReason.ReadNormalization);
@@ -1645,7 +1650,7 @@ public sealed partial class FileSandboxWorkspaceStore :
         {
             if (!File.Exists(layout.CatalogPath))
             {
-                var seededCatalog = SandboxWorkspaceSeedFactory.Normalize(SandboxWorkspaceSeedFactory.Create()).ToCatalog();
+                var seededCatalog = starterContent.Create().ToCatalog();
                 await SaveCatalogCoreAsync(operation, seededCatalog, cancellationToken, AgentCatalogMutationReason.ReadNormalization);
             }
 
@@ -1658,7 +1663,7 @@ public sealed partial class FileSandboxWorkspaceStore :
             var legacyDocument = await TryLoadLegacyWorkspaceDocumentAsync(cancellationToken);
             if (legacyDocument is not null)
             {
-                var normalized = SandboxWorkspaceSeedFactory.Normalize(legacyDocument);
+                var normalized = starterContent.NormalizeDocument(legacyDocument);
                 await SaveCoreAsync(operation, SandboxWorkspaceDocument.Empty, normalized, currentRevision: 0L, cancellationToken,
                     AgentCatalogMutationReason.ReadNormalization);
                 return;
@@ -1667,7 +1672,7 @@ public sealed partial class FileSandboxWorkspaceStore :
 
         if (!File.Exists(layout.CatalogPath))
         {
-            var seededCatalog = SandboxWorkspaceSeedFactory.Normalize(SandboxWorkspaceSeedFactory.Create()).ToCatalog();
+            var seededCatalog = starterContent.Create().ToCatalog();
             await SaveCatalogCoreAsync(operation, seededCatalog, cancellationToken, AgentCatalogMutationReason.ReadNormalization);
         }
 
@@ -1696,7 +1701,7 @@ public sealed partial class FileSandboxWorkspaceStore :
         {
             if (!File.Exists(layout.CatalogPath))
             {
-                var seededCatalog = SandboxWorkspaceSeedFactory.Normalize(SandboxWorkspaceSeedFactory.Create()).ToCatalog();
+                var seededCatalog = starterContent.Create().ToCatalog();
                 await SaveCatalogCoreAsync(operation, seededCatalog, cancellationToken, AgentCatalogMutationReason.ReadNormalization);
             }
 
@@ -2261,9 +2266,9 @@ public sealed partial class FileSandboxWorkspaceStore :
         }
     }
 
-    private static SandboxWorkspaceDocument NormalizeAndValidateDocument(SandboxWorkspaceDocument document)
+    private SandboxWorkspaceDocument NormalizeAndValidateDocument(SandboxWorkspaceDocument document)
     {
-        var normalized = SandboxWorkspaceSeedFactory.Normalize(document);
+        var normalized = starterContent.NormalizeDocument(document);
         SandboxWorkspaceDocumentInvariantValidator.Validate(normalized);
         return normalized;
     }

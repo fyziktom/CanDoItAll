@@ -66,6 +66,9 @@ public sealed class PostgreSqlDatabaseProfileConnection
     public string? AdminDatabaseName { get; set; }
 
     public bool TrustServerCertificate { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Npgsql.SslMode? SslMode { get; set; }
 }
 
 public sealed class InMemoryDatabaseProfileConnection
@@ -193,6 +196,8 @@ public sealed class DatabaseProfileEditorModel
     public string? PostgresAdminDatabaseName { get; set; }
 
     public bool PostgresTrustServerCertificate { get; set; }
+
+    public Npgsql.SslMode? PostgresSslMode { get; set; }
 
     public bool IsRuntimeLocked { get; set; }
 }

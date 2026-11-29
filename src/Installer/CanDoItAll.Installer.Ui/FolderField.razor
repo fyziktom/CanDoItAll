@@ -1,0 +1,30 @@
+@inject IInstallerClient Client
+
+<Stack Orientation="Orientation.Horizontal" GapScale="LayoutGap.Small" Class="wizard-folder">
+    <label>@Label<input value="@Value" @onchange="Changed" placeholder="@Placeholder" /></label>
+    <Button Text="Browse…" Click="ChooseAsync" />
+</Stack>
+@if (issue is not null) {
+    <p class="wizard-error" role="alert">@issue</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    private string? issue;
+
+    private Task Changed(ChangeEventArgs args) => ValueChanged.InvokeAsync(args.Value as string ?? "");
+
+    private async Task ChooseAsync() {
+        issue = null;
+        try {
+            if (await Client.ChooseFolderAsync() is { } path) {
+                await ValueChanged.InvokeAsync(path);
+            }
+        } catch (Exception) {
+            issue = "Windows could not open the folder picker. Enter the full folder path.";
+        }
+    }
+}

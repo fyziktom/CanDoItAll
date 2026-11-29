@@ -11,6 +11,7 @@ internal static class FileSandboxWorkspacePreparedValues {
             Providers = Copy(value.Providers, Freeze),
             Capabilities = Copy(value.Capabilities, capability => capability with { Tags = Copy(capability.Tags) }),
             Memory = Copy(value.Memory),
+            StarterTeamImports = value.StarterTeamImports is { } imports ? Copy(imports) : null,
             AgentTeams = Copy(value.AgentTeams, team => team with { AgentIds = Copy(team.AgentIds) }),
             AgentPackageImportOperations = Copy(value.AgentPackageImportOperations, operation => operation with {
                 Receipt = operation.Receipt is null ? null! : operation.Receipt with {
@@ -36,6 +37,7 @@ internal static class FileSandboxWorkspacePreparedValues {
             Capabilities = catalog.Capabilities,
             Memory = catalog.Memory,
             AgentTeams = catalog.AgentTeams,
+            StarterTeamImports = catalog.StarterTeamImports,
             AgentPackageImportOperations = catalog.AgentPackageImportOperations,
             AgentExternalBindings = catalog.AgentExternalBindings,
             RemoteTemplateBindings = catalog.RemoteTemplateBindings,

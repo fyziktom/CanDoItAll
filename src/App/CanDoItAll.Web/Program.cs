@@ -1,3 +1,4 @@
+using CanDoItAll.Installer.Contracts;
 using CanDoItAll.AppComponents;
 using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Components.Charts;
@@ -39,6 +40,18 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using System.Diagnostics;
 
+if (args.FirstOrDefault() == ProductProtocol.Command) {
+    Environment.ExitCode = args.Length == 1 ? await ProductMaintenanceCommand.RunAsync() : 2;
+    return;
+}
+
+var installedConfiguration = new ConfigurationBuilder().AddEnvironmentVariables().Build();
+var installedBinding = InstalledHostAdmission.ReadBinding(installedConfiguration);
+if (installedBinding is not null && args.Length != 0) {
+    throw new InvalidOperationException("Use the installed instance manager for maintenance.");
+}
+using var installedAdmission = InstalledHostAdmission.Enter(installedBinding);
+
 if (args.FirstOrDefault() == ProjectDeletionRecoveryCommand.CommandName) {
     Environment.ExitCode = await ProjectDeletionRecoveryCommand.RunSelectedAsync(args);
     return;
@@ -50,6 +63,23 @@ if (DatasetActivationCommand.Parse(args) is { } activationCommand) {
 }
 
 var builder = WebApplication.CreateBuilder(args);
+if (installedAdmission is not null) {
+    InstalledHostAdmission.ConfigureExplicitContent(builder.Configuration);
+    var profile = await InstalledDatabaseProfile.InspectAsync(builder.Configuration, builder.Environment, CancellationToken.None);
+    if (!Guid.TryParse(builder.Configuration[$"{InstalledHostAdmission.Config}:ProfileId"], out var expectedProfile) ||
+        expectedProfile != profile.Profile.Profile.Id ||
+        builder.Configuration[$"{InstalledHostAdmission.Config}:ProfileFingerprint"] != profile.Fingerprint) {
+        throw new InvalidOperationException("The installed database profile identity changed.");
+    }
+    if (!CanDoItAll.AgentFramework.Persistence.WorkspaceStarterContent.UsesExplicitImports(profile.Profile.Profile.Storage.WorkspaceRoot)) {
+        throw new InvalidDataException("The installed workspace starter content policy is missing.");
+    }
+    var inventory = await InstalledProductInspection.ReadAsync(builder.Configuration, builder.Environment, profile, true, CancellationToken.None, includeInventory: false);
+    if (!Guid.TryParse(builder.Configuration[$"{InstalledHostAdmission.Config}:DatasetNamespace"], out var expectedDataset) ||
+        expectedDataset != inventory.DatasetNamespace) {
+        throw new InvalidOperationException("The installed dataset activation changed.");
+    }
+}
 builder.WebHost.UseStaticWebAssets();
 DatabasePasswordFileConfiguration.Apply(builder.Configuration, builder.Environment.ContentRootPath);
 ApiAuthorizationSigningKeyFileConfiguration.Apply(
@@ -117,6 +147,7 @@ if (webHostOptions.AllowedOrigins.Length > 0) {
 }
 
 var app = builder.Build();
+installedAdmission?.Observe(app.Lifetime);
 
 app.Use(async (context, next) =>
 {
@@ -176,8 +207,16 @@ await using (var scope = app.Services.CreateAsyncScope())
     var readiness = scope.ServiceProvider.GetRequiredService<IRuntimeReadinessService>();
     readiness.MarkStarting(app.Environment.EnvironmentName, app.Urls.Count > 0 ? app.Urls : ["https://localhost"]);
 
-    var bootstrapper = scope.ServiceProvider.GetRequiredService<IAppDatabaseBootstrapper>();
-    await bootstrapper.EnsureCurrentProfileReadyAsync();
+    if (installedAdmission is null) {
+        var bootstrapper = scope.ServiceProvider.GetRequiredService<IAppDatabaseBootstrapper>();
+        await bootstrapper.EnsureCurrentProfileReadyAsync();
+    } else {
+        var profile = scope.ServiceProvider.GetRequiredService<IDatabaseProfileRuntimeAccessor>().ResolveCurrentProfile();
+        await scope.ServiceProvider.GetRequiredService<DatasetActivationCoordinator>().VerifyExistingAsync(profile, CancellationToken.None);
+        foreach (var initializer in scope.ServiceProvider.GetServices<IProviderRuntimeProfileSnapshotInitializer>()) {
+            await initializer.InitializeAsync(CancellationToken.None);
+        }
+    }
     await ApiAuthorityReadiness.PrepareAsync(scope.ServiceProvider);
 
     readiness.MarkReady(app.Environment.EnvironmentName, urls: app.Urls.Count > 0 ? app.Urls : ["https://localhost"]);

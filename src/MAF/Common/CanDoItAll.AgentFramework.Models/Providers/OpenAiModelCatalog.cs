@@ -24,6 +24,9 @@ public static class OpenAiModelIds
         GptImage1Mini
     ];
 
+    public static bool SupportsChatTransport(string model, ProviderTransportKind transport) =>
+        OpenAiThinkingEffortModelRegistry.Find(model)?.AllowedTransports.Contains(transport) == true;
+
     public static bool SupportsExtendedImageQuality(string model) {
         var normalized = NormalizeKnownModelOrSnapshot(model);
         return normalized is GptImage25Sunburst or GptImage25Flare;

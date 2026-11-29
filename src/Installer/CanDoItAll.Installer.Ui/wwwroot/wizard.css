@@ -1,0 +1,29 @@
+:root {
+    color-scheme: light;
+    font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+    color: #1d3143;
+    background: #f8fafb;
+}
+body { margin: 0; }
+.wizard-page { width: 100%; max-width: 64rem; margin-inline: auto; padding: 0 clamp(1rem, 4vw, 3rem) 2.25rem; }
+.wizard-header { padding-block: 1.75rem 1rem; border-bottom: 1px solid #b4c1cb; }
+.wizard-header p { font-size: .95rem; font-weight: 600; color: #40586a; }
+.wizard-header h1 { font-size: 2.25rem; font-weight: 650; letter-spacing: -.04em; }
+h2 { font-size: 1.45rem; font-weight: 650; }
+label { display: grid; gap: .25rem; font-weight: 600; }
+label input:not([type=checkbox]), label select {
+    font: inherit; font-weight: 400; padding: .55rem .75rem; color: #152f45;
+    background: white; border: 1px solid #899cab; border-radius: .4rem; min-width: 0; width: 100%;
+}
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid #006c84; outline-offset: 2px; }
+fieldset { border: 1px solid #bac7ce; border-radius: .5rem; padding: .65rem 1rem; }
+legend { font-weight: 650; padding-inline: .25rem; }
+.wizard-check { display: flex; gap: .65rem; align-items: baseline; padding-block: .2rem; font-weight: 400; }
+.wizard-check input { accent-color: #006575; }
+.wizard-folder label { flex: 1; }
+.wizard-folder button { align-self: flex-end; }
+.wizard-review { display: grid; grid-template-columns: minmax(9rem, 1fr) 3fr; gap: .45rem 1.2rem; }
+.wizard-review dt { font-weight: 650; }
+.wizard-review dd, output { overflow-wrap: anywhere; }
+.wizard-error { padding: .5rem .8rem; border-left: 4px solid #a22b20; color: #802117; }
+#blazor-error-ui { display: none; padding: 1rem; background: #ffece5; }

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" />
+    <Content Include="../../../tools/install/Install-CanDoItAllWebAppDatabase.ps1" Link="scripts/Install-CanDoItAllWebAppDatabase.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../../tools/install/Install-CanDoItAllWebAppDatabase.ps1" LogicalName="CanDoItAll.Database.Setup.ps1" />
+  </ItemGroup>
+</Project>

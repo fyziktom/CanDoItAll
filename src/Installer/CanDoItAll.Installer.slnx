@@ -1,0 +1,14 @@
+<Solution>
+  <Project Path="CanDoItAll.Installer.Contracts/CanDoItAll.Installer.Contracts.csproj" />
+  <Project Path="CanDoItAll.Installer.ProviderCatalog/CanDoItAll.Installer.ProviderCatalog.csproj" />
+  <Project Path="CanDoItAll.Installer.Core/CanDoItAll.Installer.Core.csproj" />
+  <Project Path="CanDoItAll.Installer.Windows/CanDoItAll.Installer.Windows.csproj" />
+  <Project Path="CanDoItAll.Installer.Cli/CanDoItAll.Installer.Cli.csproj" />
+  <Project Path="CanDoItAll.Installer.Ui/CanDoItAll.Installer.Ui.csproj" />
+  <Project Path="CanDoItAll.Installer.Desktop/CanDoItAll.Installer.Desktop.csproj" />
+  <Folder Name="/Tests/">
+    <Project Path="../../tests/Installer/CanDoItAll.Installer.Tests/CanDoItAll.Installer.Tests.csproj" />
+    <Project Path="../../tests/Installer/CanDoItAll.Installer.Database.Tests/CanDoItAll.Installer.Database.Tests.csproj" />
+    <Project Path="../../tests/Installer/CanDoItAll.Installer.Ui.Tests/CanDoItAll.Installer.Ui.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -34,6 +34,18 @@ public sealed class DatasetActivationCoordinator(DatasetActivationService files,
         return sql.Binding;
     }
 
+    public async Task<DatasetActivationBinding> VerifyExistingAsync(ResolvedDatabaseProfile profile, CancellationToken cancellationToken) {
+        RequirePostgreSql(profile);
+        var local = await files.ObserveActiveBindingAsync(profile.Profile.Id, cancellationToken);
+        var stores = CreateStores(profile);
+        var sql = await stores.Lifecycle.ReadAsync(cancellationToken);
+        if (sql is not { State: DatasetLifecycleState.Active } || sql.Binding != local.Record.Plan.Binding) {
+            throw new InvalidOperationException("The file and database activation identities differ.");
+        }
+        await RequireReadyAsync(stores, sql.Binding, cancellationToken);
+        return sql.Binding;
+    }
+
     public async Task<DatasetActivationBinding> AttachAsync(ResolvedDatabaseProfile profile,
         CancellationToken cancellationToken = default) {
         RequirePostgreSql(profile);

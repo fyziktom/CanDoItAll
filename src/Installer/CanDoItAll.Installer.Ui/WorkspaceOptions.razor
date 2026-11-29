@@ -1,0 +1,134 @@
+@implements IDisposable
+@inject IInstallerClient Client
+
+<h2>Workspace and AI</h2>
+@if (Draft.Action == InstallerAction.Configure) {
+    <label class="wizard-check"><input type="checkbox" @bind="Draft.EditExistingWorkspaceSettings" /> Change the workspace name, currency or output format.</label>
+    <label>New CanDoItAll.IPFS endpoint (optional)<input type="url" @bind="Draft.IpfsEndpoint" placeholder="Leave empty to keep the current setting" /></label>
+}
+@if (Draft.ApplyWorkspaceSettings) {
+    <label>Workspace name<input @bind="Draft.WorkspaceName" /></label>
+    <FormRow Split="true">
+        <label>Currency code<input maxlength="3" @bind="Draft.CurrencyCode" /></label>
+        <label>Currency culture<input placeholder="en-US" @bind="Draft.CurrencyCultureName" /></label>
+    </FormRow>
+    <label>Default prompt output format<input maxlength="40" @bind="Draft.PromptOutputFormat" /></label>
+}
+<label>AI provider
+    <select value="@Draft.ProviderKind" @onchange="SetProvider">
+        <option value="">Configure later</option>
+        <option value="@ProductProviderKind.OpenAi">OpenAI-compatible</option>
+        <option value="@ProductProviderKind.Ollama">Ollama</option>
+    </select>
+</label>
+@if (Draft.ProviderKind is not null) {
+    <FormRow Split="true">
+        <label>Provider name<input @bind="Draft.ProviderName" /></label>
+        <label>Provider endpoint<input type="url" @bind="Draft.Endpoint" @bind:after="Draft.InvalidateModels" /></label>
+    </FormRow>
+    @if (Draft.ProviderKind == ProductProviderKind.OpenAi) {
+        <label>API key<input type="password" autocomplete="off" @bind="Draft.ApiKey" @bind:after="Draft.InvalidateModels" /></label>
+    }
+    <Stack Orientation="Orientation.Horizontal" GapScale="LayoutGap.Small" AlignItems="AlignItems.Center">
+        <Button Text="Load available models" Click="LoadModelsAsync" Disabled="@loading" />
+        <span>Queries the provider's model catalog. No inference request is sent.</span>
+    </Stack>
+    @if (Draft.Models.Count > 0) {
+        <label>Default model
+            <select @bind="Draft.Model">
+                <option value="">Select a model</option>
+                @foreach (var model in Draft.Models) {
+                    <option value="@model">@model</option>
+                }
+            </select>
+        </label>
+    }
+    @if (error is not null) {
+        <p role="alert" class="wizard-error">@error</p>
+    }
+}
+<fieldset>
+    <legend>Starter teams</legend>
+    <p>Selected teams import agent definitions. You can finish with none.</p>
+    @if (catalogError is not null) {
+        <p role="alert" class="wizard-error">@catalogError</p>
+    }
+    @foreach (var team in teams) {
+        <label class="wizard-check" @key="team.Key">
+            <input type="checkbox" checked="@Draft.TeamKeys.Contains(team.Key)" @onchange="@(e => SelectTeam(team.Key, e.Value is true))" />
+            <span>@team.Name<br /><small>@team.Description</small></span>
+        </label>
+    }
+</fieldset>
+<details>
+    <summary>API access and accounts</summary>
+    <label class="wizard-check"><input type="checkbox" @bind="Draft.ConfigureApiAccess" @bind:after="ApiAccessChanged" /> Set up an administrator for the HTTP API.</label>
+    @if (Draft.ConfigureApiAccess) {
+        <FormRow Split="true">
+            <label>API administrator name<input autocomplete="off" @bind="Draft.ApiAdminName" /></label>
+            <label>API administrator password<input type="password" autocomplete="new-password" @bind="Draft.ApiAdminPassword" /></label>
+        </FormRow>
+        <label class="wizard-check"><input type="checkbox" @bind="Draft.EnableHttpAdministration" /> Enable HTTP administration of API accounts and tokens.</label>
+        <p>These credentials protect supported API operations. The web interface continues to use its existing local-operator access.</p>
+    }
+</details>
+
+@code {
+    [Parameter, EditorRequired] public WizardDraft Draft { get; set; } = null!;
+
+    private IReadOnlyList<StarterTeam> teams = [];
+    private string? catalogError;
+
+    private readonly CancellationTokenSource lifetime = new();
+    private bool loading;
+    private string? error;
+
+    private void ApiAccessChanged() {
+        if (!Draft.ConfigureApiAccess) {
+            Draft.ApiAdminPassword = "";
+            Draft.EnableHttpAdministration = false;
+        }
+    }
+
+    protected override void OnInitialized() {
+        try {
+            teams = Client.ReadStarterTeams();
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) {
+            catalogError = "The packaged team catalog could not be read. Reopen a complete package to select teams.";
+        }
+    }
+
+    private void SetProvider(ChangeEventArgs args) {
+        var kind = Enum.TryParse<ProductProviderKind>(args.Value as string, out var selected) ? selected : (ProductProviderKind?)null;
+        Draft.SelectProvider(kind);
+        error = null;
+    }
+
+    private void SelectTeam(string key, bool add) {
+        if (add) {
+            Draft.TeamKeys.Add(key);
+        } else {
+            Draft.TeamKeys.Remove(key);
+        }
+    }
+
+    private async Task LoadModelsAsync() {
+        loading = true;
+        error = null;
+        try {
+            await Draft.DiscoverModelsAsync(lifetime.Token);
+        } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) {
+            error = ex.Message;
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception) {
+            error = "The model catalog could not be read. Check the endpoint, credentials and network, or choose Configure later.";
+        } finally {
+            loading = false;
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

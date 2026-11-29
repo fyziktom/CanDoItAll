@@ -154,6 +154,9 @@ public static class DatabaseProfileStartupConnectionResolver
             Username = descriptor.Username
         };
 
+        if (descriptor.SslMode is { } sslMode) {
+            builder.SslMode = sslMode;
+        }
         if (!string.IsNullOrWhiteSpace(descriptor.EncryptedPassword))
         {
             builder.Password = UnprotectControlPlaneSecret(

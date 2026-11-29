@@ -38,6 +38,55 @@ public sealed class ExistingDatabaseProfileReader(IControlPlanePathResolver path
     private const int MaximumDirectoryEntries = 256;
     internal static readonly JsonSerializerOptions SerializerOptions = CreateSerializerOptions();
 
+    public static async Task<(Guid? Active, Guid[] ProfileIds)> ReadSelectionAsync(IControlPlanePathResolver paths,
+        DurableFileWriter files, CancellationToken cancellationToken) {
+        string root = paths.ResolveRootPathForRead();
+        string folder = Path.Combine(root, "database-profiles");
+        string catalog = Path.Combine(folder, "catalog.json");
+        string active = Path.Combine(folder, "active-profile.json");
+        if (!Exists(catalog) && !Exists(active)) {
+            return (null, []);
+        }
+        await using var lease = await ControlPlaneFileCoordination.AcquireExistingAsync(files, root,
+            ControlPlaneCoordinationScope.DatabaseProfiles, cancellationToken);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var document = ReadDocument(root, catalog, MaximumCatalogBytes, hash);
+        if (document.RootElement.GetProperty("schemaVersion").GetInt32() != 2) {
+            throw new InvalidDataException("A current database profile catalog is required.");
+        }
+        var entries = document.RootElement.GetProperty("profiles");
+        if (entries.GetArrayLength() > MaximumProfiles) {
+            throw new InvalidDataException("The database profile catalog exceeds its bound.");
+        }
+        var ids = entries.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToArray();
+        if (ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length) {
+            throw new InvalidDataException("The database profile catalog contains an ambiguous identity.");
+        }
+        if (ids.Length == 0 && !Exists(active)) {
+            return (null, ids);
+        }
+        using var selection = ReadDocument(root, active, MaximumCatalogBytes, hash);
+        Guid? selected = selection.RootElement.Deserialize<DatabaseActiveProfileState>(SerializerOptions)?.ActiveProfileId;
+        if (selected is null && ids.Length == 0) {
+            return (null, ids);
+        }
+        if (!selected.HasValue || !ids.Contains(selected.Value)) {
+            throw new InvalidDataException("An explicit active database profile is required.");
+        }
+        return (selected, ids);
+
+        static bool Exists(string path) {
+            try {
+                _ = File.GetAttributes(path);
+                return true;
+            } catch (FileNotFoundException) {
+                return false;
+            } catch (DirectoryNotFoundException) {
+                return false;
+            }
+        }
+    }
+
     public async Task<ExistingDatabaseProfileSnapshot> ReadAsync(Guid profileId, CancellationToken cancellationToken = default) {
         if (profileId == Guid.Empty) {
             throw new ArgumentException("Recovery requires an explicit profile ID.", nameof(profileId));

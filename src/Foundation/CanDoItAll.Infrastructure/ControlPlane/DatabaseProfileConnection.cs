@@ -24,6 +24,9 @@ internal static class DatabaseProfileConnection {
             Database = descriptor.DatabaseName,
             Username = descriptor.Username
         };
+        if (descriptor.SslMode is { } sslMode) {
+            builder.SslMode = sslMode;
+        }
         if (!string.IsNullOrWhiteSpace(descriptor.EncryptedPassword)) {
             builder.Password = secrets.Unprotect(descriptor.EncryptedPassword);
         }

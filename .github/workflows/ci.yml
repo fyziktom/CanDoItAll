@@ -641,6 +641,52 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  installer-windows:
+    name: installer-windows-x64
+    needs: dependencies
+    if: github.event_name == 'workflow_dispatch' && inputs.platform-scope == 'full'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: CanDoItAll
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: CanDoItAll
+      - uses: actions/checkout@v6
+        with:
+          repository: fyziktom/CanDoItAll.Components
+          ref: ${{ needs.dependencies.outputs.components-commit }}
+          path: CanDoItAll.Components
+      - uses: actions/checkout@v6
+        with:
+          repository: fyziktom/CanDoItAll.FileTools
+          ref: ${{ env.CANDOITALL_FILETOOLS_COMMIT }}
+          path: CanDoItAll.FileTools
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: CanDoItAll/global.json
+      - name: Install Windows desktop workload
+        run: dotnet workload install maui-windows --skip-manifest-update
+      - name: Discover and run installer tests
+        run: ./tools/installer/Test-WindowsInstallerProjects.ps1
+      - name: Build unsigned per-user setup and recovery archive
+        run: ./tools/installer/Publish-WindowsCandidate.ps1 -Release $env:GITHUB_SHA
+      - name: Verify the packaged release and independent recovery CLI
+        run: ./tools/installer/Test-WindowsCandidate.ps1 -CandidateRoot "artifacts/installer/windows-x64/$env:GITHUB_SHA" -ExpectedRelease $env:GITHUB_SHA -InstallSetup
+      - uses: actions/upload-artifact@v6
+        with:
+          name: CanDoItAll-internal-windows-x64-${{ github.sha }}
+          path: |
+            CanDoItAll/artifacts/installer/windows-x64/*/distribution/*Setup.exe
+            CanDoItAll/artifacts/installer/windows-x64/*/distribution/*.zip
+            CanDoItAll/artifacts/installer/windows-x64/*/distribution/SHA256SUMS.txt
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
   containers:
     needs: dependencies
     name: containers

@@ -240,7 +240,8 @@ public static class RuntimeHostServiceCollectionExtensions
 
     public static IServiceCollection AddCanDoItAllRuntimeDatabaseSwitching(this IServiceCollection services)
     {
-        services.AddSingleton<IAppDatabaseBootstrapper, AppDatabaseBootstrapper>();
+        services.AddSingleton<AppDatabaseBootstrapper>();
+        services.AddSingleton<IAppDatabaseBootstrapper>(provider => provider.GetRequiredService<AppDatabaseBootstrapper>());
         services.AddSingleton<DatasetActivationCoordinator>();
         services.AddSingleton<IDatabaseSwitchCoordinator, DatabaseSwitchCoordinator>();
         return services;
@@ -299,6 +300,11 @@ public sealed class AppDatabaseBootstrapper(
 
     public async Task EnsureProfileReadyAsync(ResolvedDatabaseProfile profile, CancellationToken cancellationToken = default)
     {
+        await driverRegistry.Resolve(profile.Profile.ProviderKind).EnsureDatabaseAsync(profile, cancellationToken);
+        await PrepareExistingProfileAsync(profile, cancellationToken);
+    }
+
+    public async Task PrepareExistingProfileAsync(ResolvedDatabaseProfile profile, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(receiptMaintenance);
         logger.LogInformation(
             "Ensuring runtime database profile {ProfileId} ({DisplayName}) is ready. Provider={ProviderKind}, Source={SourceKind}.",
@@ -307,8 +313,6 @@ public sealed class AppDatabaseBootstrapper(
             profile.Profile.ProviderKind,
             profile.Profile.SourceKind);
 
-        await driverRegistry.Resolve(profile.Profile.ProviderKind)
-            .EnsureDatabaseAsync(profile, cancellationToken);
         await using var dbContext = await dbContextFactory.CreateDbContextForProfileAsync(profile, cancellationToken);
         if (!dbContext.Database.IsRelational())
         {
@@ -328,6 +332,7 @@ public sealed class AppDatabaseBootstrapper(
             return;
         }
 
+        await dbContext.Database.OpenConnectionAsync(cancellationToken);
         logger.LogInformation(
             "Applying EF migrations for profile {ProfileId}.",
             profile.Profile.Id);

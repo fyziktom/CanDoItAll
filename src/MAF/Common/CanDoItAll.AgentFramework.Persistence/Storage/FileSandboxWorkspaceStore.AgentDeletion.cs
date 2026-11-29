@@ -231,7 +231,7 @@ public sealed partial class FileSandboxWorkspaceStore
             CancellationToken.None);
     }
 
-    private static SandboxWorkspaceCatalog CreateTargetCatalog(
+    private SandboxWorkspaceCatalog CreateTargetCatalog(
         SandboxWorkspaceCatalog currentCatalog,
         Guid agentId,
         DateTimeOffset updatedAtUtc)
@@ -265,7 +265,7 @@ public sealed partial class FileSandboxWorkspaceStore
                 .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList()
         };
-        return SandboxWorkspaceSeedFactory.NormalizeCatalog(candidate);
+        return starterContent.NormalizeCatalog(candidate);
     }
 
     private static ExecutionChatIndex CreateTargetChatIndex(

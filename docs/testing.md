@@ -886,6 +886,12 @@ select both when changing that helper. Native three-instance History and canonic
 remain separate from synthetic sandbox checks. See the [PP3 record](architecture/provider-history-ui-pp3.md)
 for source/dependency provenance, retained attempts and closure status.
 
+## Windows installer
+
+Build the desktop solution with the Windows MAUI workload separately from the main solution. On Windows, `tools/installer/Test-WindowsInstallerProjects.ps1` verifies discovery before running the focused installer, wizard and PostgreSQL driver cases. `Test-WindowsCandidate.ps1 -CandidateRoot <release directory> -ExpectedRelease <commit> -InstallSetup` checks the distributed payload, actual per-user setup and its WebView2 recovery path. Run these scripts from `tools/installer`.
+
+Use `Test-WindowsInstanceLifecycle.ps1 -PackageRoot <release directory>/package -Backend Native` or `-Backend Docker` for the real install, health, repair, interrupted update, restore and reinstall path. The native lane accepts a pinned archive via `-NativePostgresArchive`. Each lane registers a private temporary root, verifies its instance identity and cleans up its own resources after success. For a failed lane keep the reported owner record and journal until it has been diagnosed. See [Windows packaging](../tools/installer/README.md).
+
 ## Broad Stable Gate
 
 The Workbench Structure renderer suite is included in Components, Stable and all
