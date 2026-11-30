@@ -6,7 +6,7 @@ param(
     [string]$AppUsername = "candoitall_app",
     [ValidateSet("Auto", "Native", "Docker")][string]$EngineChoice = "Auto",
     [guid]$InstanceId = [guid]::Empty,
-    [ValidateSet("Setup", "Inspect", "Status", "Start", "Stop", "Repair")][string]$Operation = "Setup",
+    [ValidateSet("Setup", "Inspect", "Status", "Start", "Stop", "Repair", "PurgeDocker")][string]$Operation = "Setup",
     [string]$ExpectedResource = ""
 )
 
@@ -764,6 +764,52 @@ function Assert-ManagedDockerVolume {
     if ($owner -ne $script:DockerOwnerLabelValue -or $schema -ne [string]$script:SchemaVersion) {
         throw "Docker volume '$($script:DockerVolumeName)' already exists but is not owned by this installed-web-app database setup."
     }
+}
+
+function Get-VolumeCreationStamp([object]$Volume) {
+    $invariant = [Globalization.CultureInfo]::InvariantCulture
+    $created = if ($Volume.CreatedAt -is [datetime]) { [DateTimeOffset]::new($Volume.CreatedAt) }
+    else { [DateTimeOffset]::Parse([string]$Volume.CreatedAt, $invariant, [Globalization.DateTimeStyles]::RoundtripKind) }
+    return $created.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", $invariant)
+}
+
+function Remove-RegisteredDockerDatabase {
+    $physical = $ExpectedResource -split '/'
+    $engineId = ([string](Invoke-CheckedDocker -Arguments @("info", "--format", "{{.ID}}"))).Trim()
+    if ($InstanceId -eq [guid]::Empty -or $physical.Count -ne 4 -or $physical[0] -cne $engineId -or
+        $physical[1] -cnotmatch '^[a-f0-9]{64}$' -or $physical[2] -cne $script:DockerVolumeName) {
+        throw "The Docker purge requires an exact per-user engine, container and volume registration."
+    }
+    $hasContainer = Test-DockerContainerExists -Name $script:DockerContainerName
+    $hasVolume = Test-DockerVolumeExists -Name $script:DockerVolumeName
+    if ($hasContainer) {
+        $container = Get-DockerContainerInspect -Name $script:DockerContainerName
+        Assert-ManagedDockerContainer -Inspect $container -ConfiguredPort $Port
+        if (-not $hasVolume -or $container.Id -cne $physical[1] -or $container.State.Running) {
+            throw "The registered container must be stopped and attached to its retained volume."
+        }
+    }
+    if (-not $hasVolume) {
+        return
+    }
+    $volume = Get-DockerVolumeInspect -Name $script:DockerVolumeName
+    Assert-ManagedDockerVolume -Inspect $volume
+    if ($volume.Name -cne $physical[2] -or (Get-VolumeCreationStamp $volume) -cne $physical[3]) {
+        throw "The Docker volume generation has changed since registration."
+    }
+    $mounts = @(Invoke-CheckedDocker -Arguments @("ps", "-aq", "--no-trunc", "--filter", "volume=$($volume.Name)"))
+    if ($mounts.Count -gt 0 -and (-not $hasContainer -or $mounts.Count -ne 1 -or $mounts[0] -cne $physical[1])) {
+        throw "Another container is attached to the registered data volume."
+    }
+    if ($hasContainer) {
+        Invoke-CheckedDocker -Arguments @("rm", $physical[1]) | Out-Null
+    }
+    $volume = Get-DockerVolumeInspect -Name $script:DockerVolumeName
+    Assert-ManagedDockerVolume -Inspect $volume
+    if ($volume.Name -cne $physical[2] -or (Get-VolumeCreationStamp $volume) -cne $physical[3]) {
+        throw "The Docker volume changed during purge."
+    }
+    Invoke-CheckedDocker -Arguments @("volume", "rm", $volume.Name) | Out-Null
 }
 
 function Assert-ManagedDockerContainer {
@@ -3027,6 +3073,13 @@ elseif (-not [Environment]::Is64BitOperatingSystem) {
 }
 
 if ($Operation -ne "Setup") {
+    if ($Operation -eq "PurgeDocker") {
+        if ($engine -ne "docker") {
+            throw "Only the per-user Docker backend supports resource purge here."
+        }
+        Remove-RegisteredDockerDatabase
+        return
+    }
     if ($engine -eq "docker") {
         $container = Get-DockerContainerInspect -Name $script:DockerContainerName
         $volume = Get-DockerVolumeInspect -Name $script:DockerVolumeName
@@ -3037,14 +3090,7 @@ if ($Operation -ne "Setup") {
             [string]::IsNullOrWhiteSpace($volume.CreatedAt)) {
             throw "The Docker engine, container and volume identity could not be verified."
         }
-        $invariant = [Globalization.CultureInfo]::InvariantCulture
-        $created = if ($volume.CreatedAt -is [datetime]) {
-            [DateTimeOffset]::new($volume.CreatedAt)
-        }
-        else {
-            [DateTimeOffset]::Parse([string]$volume.CreatedAt, $invariant, [Globalization.DateTimeStyles]::RoundtripKind)
-        }
-        $timestamp = $created.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", $invariant)
+        $timestamp = Get-VolumeCreationStamp $volume
         $resource = "$($engineId.Trim())/$($container.Id)/$($volume.Name)/$timestamp"
     }
     else {

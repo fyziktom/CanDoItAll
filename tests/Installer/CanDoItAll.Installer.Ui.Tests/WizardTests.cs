@@ -11,9 +11,8 @@ namespace CanDoItAll.Installer.Ui.Tests;
 public sealed class WizardTests {
     [Fact]
     public void Install_from_the_rendered_wizard_submits_the_reviewed_options_and_worker_token() {
-        using var context = new BunitContext();
+        using var context = CreateContext();
         var client = new RecordingClient();
-        context.Services.AddCanDoItAllBaseLib();
         context.Services.AddSingleton<IInstallerClient>(client);
         var page = context.Render<InstallerWizard>();
 
@@ -23,13 +22,16 @@ public sealed class WizardTests {
         Input("Create a desktop shortcut").Change(true);
         Input("Create a Start menu shortcut").Change(false);
         Button("Continue").Click();
-        page.Find("input[type=checkbox]").Change(true);
+        Team().Change(true);
         page.FindAll("label").Single(label => label.TextContent.Contains("API listening address"))
             .QuerySelector("select")!.Change(nameof(ProductApiAddress.AllIPv4));
         Input("Dedicated API port").Change("6059");
         Input("Set up an administrator for the HTTP API.").Change(true);
         Input("API administrator name").Change("operator");
         Input("API administrator password").Change("synthetic-private");
+        Button("Continue").Click();
+        Assert.NotEmpty(page.FindAll("[role=alert]"));
+        Team().Change(false);
         Button("Continue").Click();
         Assert.Contains("Engineering", page.Markup);
         Assert.Contains("Docker", page.Markup);
@@ -40,7 +42,7 @@ public sealed class WizardTests {
         Assert.Equal("Engineering", request.DisplayName);
         Assert.Equal(PostgresMode.Docker, request.DatabaseMode);
         Assert.Equal(new InstanceShellOptions(true, false, new(ProductApiAddress.AllIPv4, 6059)), request.Shell);
-        Assert.Equal(["team-from-distribution"], request.Onboarding!.TeamKeys);
+        Assert.Empty(request.Onboarding!.TeamKeys);
         Assert.Null(request.Onboarding.Provider);
         Assert.Equal(new ProductApiSetup("operator", false), request.Onboarding.ApiAccess);
         Assert.Equal("synthetic-private", request.ApiAdminPassword);
@@ -48,17 +50,17 @@ public sealed class WizardTests {
         Assert.Equal(client.Requests.Single(item => item.Action == InstallerAction.Plan).OperationId, request.OperationId);
 
         AngleSharp.Dom.IElement Button(string text) => page.FindAll("button").Single(item => item.TextContent.Trim() == text);
+        AngleSharp.Dom.IElement Team() => page.FindAll("label").Single(label => label.TextContent.Contains("Example team")).QuerySelector("input")!;
         AngleSharp.Dom.IElement Input(string label) => page.FindAll("label").Single(item =>
             item.TextContent.Trim() == label).QuerySelector("input")!;
     }
 
     [Fact]
     public void Recovery_options_follow_the_worker_before_and_after_write_admission() {
-        using var context = new BunitContext();
+        using var context = CreateContext();
         var client = new RecordingClient {
             Inspection = new(InstallerOutcome.RecoveryRequired, "Adoption interrupted", Guid.NewGuid(), "Closed") { CanRollback = true }
         };
-        context.Services.AddCanDoItAllBaseLib();
         context.Services.AddSingleton<IInstallerClient>(client);
         var page = context.Render<InstallerWizard>();
         Assert.Equal(["Resume", "Rollback"], Actions());
@@ -109,7 +111,7 @@ public sealed class WizardTests {
 
     [Fact]
     public void Discovery_selects_the_exact_instance_for_uninstall_and_prefills_legacy_adoption() {
-        using var context = new BunitContext();
+        using var context = CreateContext();
         var custom = Path.Combine(Path.GetTempPath(), "custom instance");
         var original = Path.Combine(Path.GetTempPath(), "WebApp");
         var client = new RecordingClient {
@@ -117,7 +119,6 @@ public sealed class WizardTests {
             InspectRoot = root => root == custom ? new(InstallerOutcome.Completed, "Stopped", Phase: "Stopped") :
                 new(InstallerOutcome.Completed, "New instance", Phase: "Absent")
         };
-        context.Services.AddCanDoItAllBaseLib();
         context.Services.AddSingleton<IInstallerClient>(client);
         var page = context.Render<InstallerWizard>();
         Assert.Equal(2, page.FindAll(".instance-list li").Count);
@@ -137,10 +138,9 @@ public sealed class WizardTests {
 
     [Fact]
     public async Task Confirming_installation_shows_progress_before_the_worker_finishes() {
-        using var context = new BunitContext();
+        using var context = CreateContext();
         var worker = new TaskCompletionSource<InstallerReply>(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new RecordingClient { InstallWorker = worker.Task };
-        context.Services.AddCanDoItAllBaseLib();
         context.Services.AddSingleton<IInstallerClient>(client);
         var page = context.Render<InstallerWizard>();
         for (var step = 0; step < 3; step++) {
@@ -165,14 +165,13 @@ public sealed class WizardTests {
 
     [Fact]
     public async Task Reopening_an_active_operation_follows_its_journal_and_exports_only_support_fields() {
-        using var context = new BunitContext();
+        using var context = CreateContext();
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
         var trace = new OperationTrace(id, InstallerAction.Install, [new(OperationPhase.Closed, now)]);
         var client = new RecordingClient {
             Inspection = new(InstallerOutcome.Pending, "synthetic-private-worker-message", id, "Closed") { Trace = trace }
         };
-        context.Services.AddCanDoItAllBaseLib();
         context.Services.AddSingleton<IInstallerClient>(client);
         var page = context.Render<InstallerWizard>();
         page.WaitForAssertion(() => Assert.Equal("Checking and staging application files", page.Find("[role=progressbar]").GetAttribute("aria-valuetext")));
@@ -191,8 +190,126 @@ public sealed class WizardTests {
         Assert.DoesNotContain(client.Requests, item => item.Action == InstallerAction.Install);
     }
 
+    [Fact]
+    public void Import_uses_the_native_picker_and_reviews_only_the_new_host_and_restored_workspace() {
+        using var context = CreateContext();
+        var path = Path.Combine(Path.GetTempPath(), "transport.zip");
+        var client = new RecordingClient { ArchivePath = path };
+        context.Services.AddSingleton<IInstallerClient>(client);
+        var page = context.Render<InstallerWizard>();
+        Click("Continue");
+        Input("Import a portable workspace ZIP").Change(true);
+        page.Find("button[aria-label='Browse for Portable workspace ZIP']").Click();
+        Assert.Equal(ArchivePickerMode.Open, client.PickerMode);
+        Input("Archive password").Change("archive-credential");
+        Assert.True(page.Find($"option[value='{PostgresMode.External}']").HasAttribute("disabled"));
+        Click("Continue");
+        Assert.Contains("Review install", page.Find("h2").TextContent);
+        Assert.Equal("-1", page.Find("h2").GetAttribute("tabindex"));
+        Assert.DoesNotContain("archive-credential", page.Markup);
+        Assert.Contains("access policy from portable workspace", page.Markup);
+        var plan = Assert.Single(client.Requests, r => r.Action == InstallerAction.Plan);
+        Assert.Equal(path, plan.PortablePath);
+        Assert.Null(plan.Onboarding);
+        Click("Back");
+        Assert.Equal("Instance and storage", page.Find("h2").TextContent);
+        Click("Continue");
+        Click("Install a new instance");
+        var request = Assert.Single(client.Requests, r => r.Action == InstallerAction.Install);
+        Assert.Equal("archive-credential", request.ArchivePassword);
+        Assert.Equal(path, request.PortablePath);
+        Assert.Null(request.ProviderApiKey);
+        Assert.Null(request.Onboarding);
+        Assert.Equal("reviewed-state", request.PlanToken);
+
+        void Click(string text) => page.FindAll("button").Single(x => x.TextContent.Trim() == text).Click();
+        AngleSharp.Dom.IElement Input(string label) => page.FindAll("label").Single(x => x.TextContent.Trim() == label).QuerySelector("input")!;
+    }
+
+    [Fact]
+    public void Retained_actions_export_to_the_selected_new_file_and_require_a_review_before_permanent_removal() {
+        using var context = CreateContext();
+        var path = Path.Combine(Path.GetTempPath(), "portable.zip");
+        var client = new RecordingClient {
+            ArchivePath = path,
+            Inspection = new(InstallerOutcome.Completed, "Retained", Phase: "Removed") { InstanceName = "Engineering" }
+        };
+        context.Services.AddSingleton<IInstallerClient>(client);
+        var page = context.Render<InstallerWizard>();
+        Assert.Equal(["Repair", "ExportPortable", "Purge"], page.FindAll("option").Select(x => x.GetAttribute("value")));
+        page.Find("select").Change(nameof(InstallerAction.ExportPortable));
+        page.Find("button[aria-label='Browse for New portable ZIP']").Click();
+        Assert.Equal(ArchivePickerMode.Save, client.PickerMode);
+        page.Find("input[type=password]").Change("portable-password");
+        Click("Continue");
+        Assert.DoesNotContain("portable-password", page.Markup);
+        Assert.Contains(path, page.Find("dl").TextContent);
+        Click("Export retained data to a portable ZIP");
+        Assert.Equal(path, page.Find("output").TextContent);
+        Click("Return to instance");
+        page.Find("select").Change(nameof(InstallerAction.Purge));
+        Assert.Contains("Engineering", page.Markup);
+        Click("Continue");
+        Assert.NotEmpty(page.FindAll("[role='alert']"));
+        page.Find("input[spellcheck=false]").Change("Engineering");
+        client.DeclinePurge = true;
+        Click("Continue");
+        Assert.True(page.FindAll("button").Single(x => x.TextContent.Trim() == "Permanently delete the retained instance").HasAttribute("disabled"));
+        Assert.Contains("Adopted storage", page.Markup);
+        Assert.DoesNotContain(client.Requests, r => r.Action == InstallerAction.Purge);
+        Click("Back");
+        client.DeclinePurge = false;
+        Click("Continue");
+        Click("Permanently delete the retained instance");
+        var deletion = Assert.Single(client.Requests, r => r.Action == InstallerAction.Purge);
+        Assert.Equal("Engineering", deletion.ConfirmInstanceName);
+        Assert.Equal("reviewed-state", deletion.PlanToken);
+        Assert.Null(deletion.ArchivePassword);
+
+        void Click(string text) => page.FindAll("button").Single(x => x.TextContent.Trim() == text).Click();
+    }
+
+    [Fact]
+    public void Portable_validation_rejects_external_database_owned_paths_and_invalid_passwords() {
+        var root = Path.Combine(Path.GetTempPath(), "instance");
+        var data = Path.Combine(Path.GetTempPath(), "other-data");
+        var draft = new WizardDraft { InstanceRoot = root, DataRoot = data, ImportPortable = true,
+            PortablePath = Path.Combine(Path.GetTempPath(), "workspace.zip"), ArchivePassword = new string('x', 12) };
+        var operation = Guid.NewGuid();
+        draft.DatabaseMode = PostgresMode.External;
+        Assert.Throws<ArgumentException>(() => draft.CreateRequest(true, operation));
+        draft.DatabaseMode = PostgresMode.Docker;
+        foreach (var folder in new[] { root, data }) {
+            draft.PortablePath = Path.Combine(folder, "owned.zip");
+            Assert.Throws<ArgumentException>(() => draft.CreateRequest(true, operation));
+        }
+        draft.PortablePath = Path.Combine(Path.GetTempPath(), "workspace.zip");
+        foreach (var length in new[] { 11, 257 }) {
+            draft.ArchivePassword = new string('x', length);
+            Assert.Throws<InvalidDataException>(() => draft.CreateRequest(true, operation));
+        }
+        draft.ArchivePassword = new string(' ', 12);
+        Assert.Throws<InvalidDataException>(() => draft.CreateRequest(true, operation));
+        draft.ImportPortable = false;
+        var request = draft.CreateRequest(true, operation);
+        Assert.Null(request.ArchivePassword);
+        Assert.Null(request.PortablePath);
+        Assert.NotNull(request.Onboarding);
+    }
+
+    private static BunitContext CreateContext() {
+        var context = new BunitContext();
+        context.Services.AddCanDoItAllBaseLib();
+        var navigation = context.JSInterop.SetupModule("./_content/CanDoItAll.Installer.Ui/wizard-navigation.js");
+        navigation.SetupVoid("focusStep", _ => true).SetVoidResult();
+        return context;
+    }
+
     private sealed class RecordingClient : IInstallerClient {
         internal List<InstallerRequest> Requests { get; } = [];
+        internal string? ArchivePath { get; init; }
+        internal ArchivePickerMode? PickerMode { get; private set; }
+        internal bool DeclinePurge { get; set; }
         internal InstallerReply? Inspection { get; set; }
         public DiscoveryResult Found { get; init; } = new([], 0);
         public Func<string, InstallerReply>? InspectRoot { get; init; }
@@ -207,11 +324,21 @@ public sealed class WizardTests {
             return Task.FromResult(true);
         }
         public Task<string?> ChooseFolderAsync() => Task.FromResult<string?>(null);
+        public Task<string?> ChooseArchivePathAsync(ArchivePickerMode mode) {
+            PickerMode = mode;
+            return Task.FromResult(ArchivePath);
+        }
         public void RememberInstance(string instanceRoot) { }
         public IReadOnlyList<StarterTeam> ReadStarterTeams() => [new("team-from-distribution", "Example team", "Seeded test definition")];
         public Task OpenApplicationAsync(Uri applicationUrl) => throw new InvalidOperationException();
         public Task<InstallerReply> SendAsync(InstallerRequest request) {
             Requests.Add(request);
+            if (request.Action == InstallerAction.ExportPortable) {
+                return Task.FromResult(new InstallerReply(InstallerOutcome.Completed, "Exported", request.OperationId, CheckpointPath: request.PortablePath));
+            }
+            if (request.PlannedAction == InstallerAction.Purge && DeclinePurge) {
+                return Task.FromResult(new InstallerReply(InstallerOutcome.Refused, "Adopted storage", request.OperationId));
+            }
             if (request.Action == InstallerAction.Install && InstallWorker is not null) {
                 return InstallWorker;
             }

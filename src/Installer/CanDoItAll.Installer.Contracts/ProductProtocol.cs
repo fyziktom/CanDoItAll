@@ -37,14 +37,28 @@ public sealed record ProductApiSetup(string AdminName, bool EnableHttpAdministra
 
 public sealed record ProductOnboarding(string WorkspaceName, string CurrencyCode, string CurrencyCultureName,
     string PromptOutputFormat, string[] TeamKeys, ProductProvider? Provider = null, ProductApiSetup? ApiAccess = null,
-    bool UpdateWorkspaceSettings = true);
+    bool UpdateWorkspaceSettings = true) {
+    public void ValidateStarterSelection() {
+        if (TeamKeys is null || TeamKeys.Length > 64 || TeamKeys.Any(string.IsNullOrWhiteSpace)) {
+            throw new ArgumentException("Invalid starter team selection.");
+        }
+        if (TeamKeys.Length > 0 && (Provider is null || !Enum.IsDefined(Provider.Kind) || string.IsNullOrWhiteSpace(Provider.Model))) {
+            throw new ArgumentException("Select OpenAI or Ollama and a model to import starter teams, or clear the team selection.");
+        }
+    }
+}
 
-public enum ProductMaintenanceAction { Initialize, Inspect, Migrate, Validate, ApplyOnboarding, Reactivate }
+public enum ProductMaintenanceAction { Initialize, Inspect, Migrate, Validate, ApplyOnboarding, Reactivate, InspectTransfer, ExportTransfer, ImportTransfer }
+
+public sealed record ProductTransferRequest(string Directory, Guid SourceInstanceId, Guid SourceProfileId,
+    Guid SourceDatasetNamespace, string SourceFingerprint, string? MaterialKey = null) {
+    public override string ToString() => $"Product transfer ({SourceInstanceId})";
+}
 
 public sealed record ProductMaintenanceRequest(int Version, ProductMaintenanceAction Action, Guid InstanceId,
     Guid OperationId, ProductOnboarding? Onboarding = null, string? ProviderApiKey = null,
     Guid? ExpectedProfileId = null, string? ExpectedProfileFingerprint = null, Guid? ExpectedDatasetNamespace = null,
-    string? IpfsEndpoint = null, bool AllowSchemaChanges = true, string? ApiAdminPassword = null) {
+    string? IpfsEndpoint = null, bool AllowSchemaChanges = true, string? ApiAdminPassword = null, ProductTransferRequest? Transfer = null) {
     public override string ToString() => $"{Action} ({OperationId})";
 }
 

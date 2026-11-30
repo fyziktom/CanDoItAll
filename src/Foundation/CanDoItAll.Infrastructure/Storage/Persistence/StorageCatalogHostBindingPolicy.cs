@@ -2,7 +2,7 @@ namespace CanDoItAll.Infrastructure.Storage;
 
 public static class StorageCatalogHostBindingPolicy
 {
-    internal static void BindCurrent(
+    public static void BindCurrent(
         StorageCatalogRecord storage,
         string rootPath,
         DateTimeOffset validatedAtUtc)

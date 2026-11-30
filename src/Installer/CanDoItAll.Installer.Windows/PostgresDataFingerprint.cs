@@ -6,10 +6,16 @@ namespace CanDoItAll.Installer.Windows;
 
 internal static class PostgresDataFingerprint {
     public static async Task<string> ReadAsync(NpgsqlConnection connection, CancellationToken ct) {
+        await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        string result = await ReadAsync(connection, transaction, ct);
+        await transaction.CommitAsync(ct);
+        return result;
+    }
+
+    internal static async Task<string> ReadAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken ct) {
         await using (var configure = new NpgsqlCommand("SET TIME ZONE 'UTC'; SET DateStyle='ISO,YMD'; SET bytea_output=hex; SET extra_float_digits=3", connection)) {
             await configure.ExecuteNonQueryAsync(ct);
         }
-        await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var identifiers = new NpgsqlCommandBuilder();
         List<(string Name, string Kind)> objects = [];
@@ -63,7 +69,6 @@ internal static class PostgresDataFingerprint {
         }
         await AppendAsync("SELECT oid::text FROM pg_largeobject_metadata ORDER BY oid");
         await AppendAsync("SELECT loid::text || ':' || pageno::text || ':' || encode(data,'hex') FROM pg_largeobject ORDER BY loid,pageno");
-        await transaction.CommitAsync(ct);
         return Convert.ToHexString(digest.GetHashAndReset());
     }
 }

@@ -55,7 +55,10 @@ internal static class ProductMaintenanceCommand {
                 throw new InvalidOperationException("The release is not admitted for this operation.");
             }
             stage = "profile";
-            if (request.Action == ProductMaintenanceAction.Initialize) {
+            if (request.Action is ProductMaintenanceAction.InspectTransfer or ProductMaintenanceAction.ExportTransfer or ProductMaintenanceAction.ImportTransfer) {
+                stage = "portable";
+                result = await new InstalledProductTransfer(builder, request).RunAsync(token);
+            } else if (request.Action == ProductMaintenanceAction.Initialize) {
                 stage = "initialize";
                 result = await InitializeAsync(builder, request, token);
             } else {
@@ -121,6 +124,7 @@ internal static class ProductMaintenanceCommand {
                             await InstalledProductInspection.ReadAsync(configuration, builder.Environment, inspected, true, token, includeInventory: false);
                             WorkspaceStarterContent.EnableExplicitImports(profile.Profile.Storage.WorkspaceRoot, services.GetRequiredService<DurableFileWriter>());
                         }
+                        await InstalledProductOnboarding.InitializeEmptyUsageIndexAsync(profile, token);
                     } else if (request.Action == ProductMaintenanceAction.ApplyOnboarding) {
                         stage = "onboarding";
                         await InstalledProductOnboarding.ApplyAsync(services, profile, request, token);

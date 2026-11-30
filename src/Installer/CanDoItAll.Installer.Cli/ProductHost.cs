@@ -104,7 +104,7 @@ internal sealed class ProductHost(InstanceState state, InstanceIdentity instance
 
     public async Task<ProductMaintenanceResult> BridgeAsync(string slot, string release, ProductMaintenanceRequest request, CancellationToken ct) {
         var info = StartInfo(slot, release, request.ExpectedProfileId, request.ExpectedProfileFingerprint, request.ExpectedDatasetNamespace,
-            request.Action == ProductMaintenanceAction.Initialize || instance.LegacyRoot is not null);
+            request.Action is ProductMaintenanceAction.Initialize or ProductMaintenanceAction.ImportTransfer || instance.LegacyRoot is not null);
         info.ArgumentList.Add("--installer-maintenance");
         info.RedirectStandardInput = true;
         info.RedirectStandardOutput = true;

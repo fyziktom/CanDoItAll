@@ -110,7 +110,7 @@ function Assert-WindowContent([string] $Expected, [string] $Profile, [string] $R
             $phase = $report.phase
             Write-Host "Manager $phase PID=$($report.pid) session=$($report.session) HWND=$($report.hwnd) title=$($report.title) runtime=$($report.runtime) origin=$($report.origin) browserPID=$($report.browserPid) error=$($report.error) HRESULT=$($report.hresult)"
             if ($report.dom) {
-                Write-Host "Installed DOM matches: title=$($report.dom.title) heading=$($report.dom.heading) instance-folder=$($report.dom.folder) check-status=$($report.dom.status)"
+                Write-Host "Installed DOM matches: title=$($report.dom.title) heading=$($report.dom.heading) instance-folder=$($report.dom.folder) check-status=$($report.dom.status) branded=$($report.dom.branded) full-width=$($report.dom.fullWidth)"
             }
             if (!$browser -and $report.browserPid -gt 0) {
                 $browser = [Diagnostics.Process]::GetProcessById([int]$report.browserPid)
@@ -131,7 +131,7 @@ function Assert-WindowContent([string] $Expected, [string] $Profile, [string] $R
             Write-Host "Verified Windows desktop: $([CanDoItAll.Installer.Proof.WindowOwner]::Desktop($handle, $process.Id))"
             if ($Expected -eq 'WebRendered') {
                 if (!$browser -or $report.runtime -notmatch '^\d+\.\d+\.\d+\.\d+' -or $report.origin -cne 'https://0.0.0.1' -or
-                        !$report.dom.title -or !$report.dom.heading -or !$report.dom.folder -or !$report.dom.status -or !$report.dom.branded) {
+                        !$report.dom.title -or !$report.dom.heading -or !$report.dom.folder -or !$report.dom.status -or !$report.dom.branded -or !$report.dom.fullWidth) {
                     throw 'The actual WebView did not contain the initialized installer workspace.'
                 }
             } elseif ($RequireNativeAutomation) {

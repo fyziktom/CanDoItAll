@@ -2,7 +2,7 @@
 
 <Stack Orientation="Orientation.Horizontal" GapScale="LayoutGap.Small" Class="wizard-folder">
     <label>@Label<input value="@Value" @onchange="Changed" placeholder="@Placeholder" disabled="@Disabled" /></label>
-    <Button Text="Browse…" Click="ChooseAsync" Disabled="@Disabled" />
+    <Button Text="Browse…" aria-label="@($"Browse for {Label}")" Click="ChooseAsync" Disabled="@Disabled" />
 </Stack>
 @if (issue is not null) {
     <p class="wizard-error" role="alert">@issue</p>
@@ -12,6 +12,7 @@
     [Parameter, EditorRequired] public string Label { get; set; } = "";
     [Parameter] public string? Placeholder { get; set; }
     [Parameter] public bool Disabled { get; set; }
+    [Parameter] public ArchivePickerMode? Archive { get; set; }
     [Parameter] public string Value { get; set; } = "";
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
     private string? issue;
@@ -21,11 +22,12 @@
     private async Task ChooseAsync() {
         issue = null;
         try {
-            if (await Client.ChooseFolderAsync() is { } path) {
+            var chosen = Archive is { } mode ? await Client.ChooseArchivePathAsync(mode) : await Client.ChooseFolderAsync();
+            if (chosen is { } path) {
                 await ValueChanged.InvokeAsync(path);
             }
         } catch (Exception) {
-            issue = "Windows could not open the folder picker. Enter the full folder path.";
+            issue = "Windows could not open the picker. Enter the full path.";
         }
     }
 }

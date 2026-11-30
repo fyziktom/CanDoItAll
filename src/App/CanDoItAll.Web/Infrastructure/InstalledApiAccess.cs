@@ -78,6 +78,17 @@ internal static class InstalledApiAccess {
         }
     }
 
+    internal static void RebindTransferred(string privateControlRoot, IDataProtectionProvider provider, Guid sourceInstance,
+        Guid targetInstance, DurableFileWriter files) {
+        if (Read(privateControlRoot) is not { } envelope) {
+            return;
+        }
+        var settings = Decode(provider, sourceInstance, envelope);
+        string protectedSettings = provider.CreateProtector(Purpose, targetInstance.ToString("D")).Protect(JsonSerializer.Serialize(settings, ProductProtocol.Json));
+        files.WriteText(privateControlRoot, Path.Combine(privateControlRoot, FileName),
+            JsonSerializer.Serialize(new Envelope(ProductProtocol.Version, protectedSettings), ProductProtocol.Json), DurableFileWriteOptions.Private);
+    }
+
     private static Settings Decode(IDataProtectionProvider provider, Guid instanceId, Envelope envelope) {
         if (envelope.Version != ProductProtocol.Version) {
             throw new InvalidDataException("Unsupported installed API account settings.");

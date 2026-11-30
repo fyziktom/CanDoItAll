@@ -21,6 +21,26 @@ public sealed class FileProviderUsageIndexMaintenance {
         workspaceLock = new(layout.RootPath, layout.WorkspaceLockPath, writer);
     }
 
+    public async Task InitializeEmptyAsync(CancellationToken cancellationToken = default) {
+        await using var lease = await workspaceLock.AcquireAsync(cancellationToken);
+        if (File.Exists(index.HeaderPath) || File.Exists(index.CursorPath) || File.Exists(layout.LegacyExecutionPath) ||
+            File.Exists(layout.CatalogPath) && !layout.ExecutionStorageExists() ||
+            HasEntries(layout.ExecutionRunsRoot) || HasEntries(layout.OrphanUsageRoot)) {
+            return;
+        }
+        await index.WriteHeaderAsync(FileUsageIndexHeader.New() with {
+            Complete = true, CoverageVerifiedAtUtc = DateTimeOffset.UtcNow
+        }, cancellationToken);
+    }
+
+    private static bool HasEntries(string directory) {
+        try {
+            return Directory.EnumerateFileSystemEntries(directory).Any();
+        } catch (DirectoryNotFoundException) {
+            return false;
+        }
+    }
+
     public async Task<FileUsageIndexProgress> ProcessAsync(int maximumRecords = 100, bool rebuild = false,
         CancellationToken cancellationToken = default) {
         if (maximumRecords is < 1 or > 1000) {

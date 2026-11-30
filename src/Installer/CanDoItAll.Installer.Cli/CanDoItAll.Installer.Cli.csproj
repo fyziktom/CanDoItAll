@@ -10,6 +10,7 @@
     <Using Include="CanDoItAll.Installer.Core.OperationPhase" Alias="Phase" />
     <EmbeddedResource Include="$(CanDoItAllInstallerReleaseManifest)" LogicalName="CanDoItAll.Installer.Release.json" Condition="'$(CanDoItAllInstallerReleaseManifest)' != ''" />
     <ProjectReference Include="../CanDoItAll.Installer.Core/CanDoItAll.Installer.Core.csproj" />
+    <ProjectReference Include="../CanDoItAll.Installer.ProviderCatalog/CanDoItAll.Installer.ProviderCatalog.csproj" />
     <ProjectReference Include="../CanDoItAll.Installer.Windows/CanDoItAll.Installer.Windows.csproj" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" />
   </ItemGroup>

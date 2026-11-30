@@ -1,7 +1,10 @@
 <aside class="getting-started" aria-label="Getting started with CanDoItAll">
     <p class="section-label">Getting started</p>
-    <h3>@Topics[topic].Title</h3>
-    <p>@Topics[topic].Text</p>
+    <div class="tip-content" aria-live="polite" aria-atomic="true">
+        <h3>@Topics[topic].Title</h3>
+        <p>@Topics[topic].Text</p>
+        <p>@Topics[topic].Next</p>
+    </div>
     <nav aria-label="Tutorial topics">
         <Button Text="Previous topic" Disabled="@(topic == 0)" Click="@(() => Change(-1))" />
         <span>@(topic + 1) of @Topics.Length</span>
@@ -10,11 +13,19 @@
 </aside>
 
 @code {
-    private static readonly (string Title, string Text)[] Topics = [
-        ("Providers and models", "A provider connects CanDoItAll to a model service. In the instance manager, enter the endpoint and choose a model from the provider’s catalog. You can do this after installation."),
-        ("Agents and teams", "An agent brings together instructions, a model and a set of tools. A starter team imports its member definitions so you can review and adapt them in your workspace."),
-        ("Simple Chats", "Open Simple Chats for a conversation with a model. A chat definition sets the defaults, and each conversation keeps its own message history."),
-        ("Project structure", "A project groups related work. Use its structure to organize the project’s items and files before you ask an agent to work with them.")
+    private static readonly (string Title, string Text, string Next)[] Topics = [
+        ("Providers and models", "A provider connects your workspace to a model service. You can finish setup without one and explore the application first.",
+            "When you are ready, choose Configure workspace and AI, enter the service endpoint and load its catalog. Select a model the service offers for chat."),
+        ("Agents and teams", "An agent combines instructions, a model and tools for a particular job. A starter team imports a group of related agent definitions into your workspace.",
+            "Open an imported agent to review its instructions and tools before using it. You can also start with an empty catalog and add a team later."),
+        ("Simple Chats", "Use Simple Chats to try a model with a short request. A chat definition supplies the defaults, while the conversation keeps the messages you exchange.",
+            "Start a new conversation when you change tasks. Reopen an earlier conversation to continue with its existing history."),
+        ("Project structure", "A project groups related work and gives its files a place in the workspace. A clear folder structure makes it easier to identify which material an agent should use.",
+            "Start with one project and a few relevant files. Refer to the specific project and item when asking an agent to work on them."),
+        ("Checkpoints and recovery", "Create a checkpoint before a change you may want to undo. It records the workspace and database together for recovery using the same Windows account.",
+            "Restoring replaces changes made after that checkpoint. If the desktop manager cannot open, the recovery CLI in the installation’s recovery folder can inspect the instance."),
+        ("Moving to another computer", "Uninstall and retain the source instance, then export its retained data to a portable workspace ZIP. Keep the archive password somewhere you can access on the new computer.",
+            "Choose a new instance on the destination computer, enable Import a portable workspace ZIP and select a dedicated native or Docker database. Check the imported workspace before deleting the source.")
     ];
     private int topic;
     private void Change(int delta) => topic = Math.Clamp(topic + delta, 0, Topics.Length - 1);

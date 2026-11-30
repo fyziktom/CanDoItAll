@@ -86,7 +86,7 @@ public sealed class AgentsWorkspaceQuery(
         try {
             if (agents.SingleOrDefault(HrAgentIdentity.Matches) is { } agent) {
                 hr = new(agent.Id, agent.Name, agent.AvatarImageUrl);
-            } else {
+            } else if (!readGuard.HasExplicitStarterPolicy) {
                 failures |= AgentsHeaderFailure.HrAgent;
                 logger.LogWarning("Managed HR agent {AgentId} is unavailable in the header catalog.", HrAgentIdentity.AgentId);
             }

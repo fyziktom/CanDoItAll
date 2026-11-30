@@ -3,6 +3,7 @@ using CanDoItAll.Installer.Core;
 namespace CanDoItAll.Installer.Ui;
 
 public sealed record StarterTeam(string Key, string Name, string Description);
+public enum ArchivePickerMode { Open, Save }
 
 public interface IInstallerClient {
     StringComparer PathComparer { get; }
@@ -12,6 +13,7 @@ public interface IInstallerClient {
     Task<bool> SaveDiagnosticAsync(InstallerDiagnostic diagnostic);
     void RememberInstance(string instanceRoot);
     Task<string?> ChooseFolderAsync();
+    Task<string?> ChooseArchivePathAsync(ArchivePickerMode mode);
     IReadOnlyList<StarterTeam> ReadStarterTeams();
     Task<InstallerReply> SendAsync(InstallerRequest request);
     Task OpenApplicationAsync(Uri applicationUrl);

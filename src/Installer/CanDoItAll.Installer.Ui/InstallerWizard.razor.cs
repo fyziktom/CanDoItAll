@@ -1,4 +1,6 @@
 using CanDoItAll.Installer.Core;
+using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 
 namespace CanDoItAll.Installer.Ui;
 
@@ -13,6 +15,16 @@ public partial class InstallerWizard {
 
     private WizardDraft draft = new();
     private Page page;
+    private ElementReference stepHeading;
+    private bool focusStep;
+    [Inject] private IJSRuntime JavaScript { get; set; } = null!;
+    private string Heading => page switch {
+        Page.Instance => "Choose an instance",
+        Page.Storage => "Instance and storage",
+        Page.Workspace => "Workspace and AI",
+        Page.Review => $"Review {ActionLabel(draft.Action).ToLowerInvariant()}",
+        _ => OperationHeading
+    };
     private InstallerReply? status;
     private InstallerReply? preview;
     private InstallerReply? result;
@@ -46,12 +58,35 @@ public partial class InstallerWizard {
                 (InstallerOutcome.RecoveryRequired, _) when status?.CanRollback == true =>
                     [InstallerAction.Resume, InstallerAction.Rollback],
                 (InstallerOutcome.RecoveryRequired, _) => [InstallerAction.Resume],
-                (_, StatusPhase.Removed) => [InstallerAction.Repair],
+                (_, StatusPhase.Removed) => [InstallerAction.Repair, InstallerAction.ExportPortable, InstallerAction.Purge],
                 (_, StatusPhase.Original) => [InstallerAction.Adopt],
                 (InstallerOutcome.Ready, _) => [InstallerAction.Stop, .. Maintenance],
                 (_, StatusPhase.Stopped) => [InstallerAction.Start, .. Maintenance],
                 _ => [InstallerAction.Install, InstallerAction.Adopt]
             };
+        }
+    }
+
+    private void NavigateTo(Page target) {
+        if (target != page) {
+            page = target;
+            focusStep = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (!focusStep) {
+            return;
+        }
+        focusStep = false;
+        var expected = page;
+        try {
+            await using var module = await JavaScript.InvokeAsync<IJSObjectReference>("import", "./_content/CanDoItAll.Installer.Ui/wizard-navigation.js");
+            if (!disposed && page == expected) {
+                await module.InvokeVoidAsync("focusStep", stepHeading);
+            }
+        } catch (JSDisconnectedException) {
+            // The window closed during navigation.
         }
     }
 
@@ -133,6 +168,18 @@ public partial class InstallerWizard {
         error = null;
     }
 
+    private void ImportChanged() {
+        if (draft.ImportPortable && draft.DatabaseMode == PostgresMode.External) {
+            draft.DatabaseMode = PostgresMode.Native;
+            draft.ExternalConnectionString = "";
+            draft.AllowExternalSchemaChanges = false;
+        }
+        if (!draft.ImportPortable) {
+            draft.PortablePath = "";
+            draft.ArchivePassword = "";
+        }
+    }
+
     private Task InspectAsync() => InspectAsync(true);
 
     private async Task InspectAsync(bool remember) {
@@ -153,7 +200,7 @@ public partial class InstallerWizard {
                 draft.Action = status.Trace?.Action ?? InstallerAction.Resume;
                 live = status;
                 result = null;
-                page = Page.Operation;
+                NavigateTo(Page.Operation);
                 StateHasChanged();
                 await MonitorAsync(draft.InstanceRoot, null);
             }
@@ -162,12 +209,12 @@ public partial class InstallerWizard {
 
     private async Task NextAsync() {
         if (page == Page.Instance && draft.Action == InstallerAction.Install) {
-            page = Page.Storage;
+            NavigateTo(Page.Storage);
             error = null;
             return;
         }
         if (page != Page.Workspace && draft.HasOnboarding) {
-            page = Page.Workspace;
+            NavigateTo(Page.Workspace);
             error = null;
             return;
         }
@@ -181,14 +228,14 @@ public partial class InstallerWizard {
             var request = draft.CreateRequest(preview: true, operationId);
             preview = await Client.SendAsync(request);
             Client.RememberInstance(request.InstanceRoot);
-            page = Page.Review;
+            NavigateTo(Page.Review);
         });
     }
 
     private async Task ApplyAsync() {
         await RunAsync(async () => {
             var request = draft.CreateRequest(preview: false, operationId, preview?.PlanToken);
-            page = Page.Operation;
+            NavigateTo(Page.Operation);
             live = null;
             result = null;
             exportMessage = null;
@@ -200,6 +247,7 @@ public partial class InstallerWizard {
                 draft.ApiKey = "";
                 draft.ExternalConnectionString = "";
                 draft.ApiAdminPassword = "";
+                draft.ArchivePassword = "";
             }
         });
     }
@@ -273,7 +321,7 @@ public partial class InstallerWizard {
     }
 
     private async Task ReturnAsync() {
-        page = Page.Instance;
+        NavigateTo(Page.Instance);
         result = null;
         live = null;
         monitorMessage = null;
@@ -283,11 +331,12 @@ public partial class InstallerWizard {
     }
 
     private void Back() {
-        page = page switch {
+        NavigateTo(page switch {
             Page.Review when draft.HasOnboarding => Page.Workspace,
+            Page.Review when draft.Action == InstallerAction.Install => Page.Storage,
             Page.Workspace when draft.Action == InstallerAction.Install => Page.Storage,
             _ => Page.Instance
-        };
+        });
         error = null;
         preview = null;
     }
@@ -337,6 +386,8 @@ public partial class InstallerWizard {
         InstallerAction.Restore => "Restore a checkpoint",
         InstallerAction.Update => "Update from this package",
         InstallerAction.Uninstall => "Uninstall and retain data",
+        InstallerAction.ExportPortable => "Export retained data to a portable ZIP",
+        InstallerAction.Purge => "Permanently delete the retained instance",
         InstallerAction.Resume => "Resume interrupted maintenance",
         InstallerAction.Rollback => "Recover the previous release before activation",
         _ => throw new ArgumentOutOfRangeException(nameof(action))
@@ -349,5 +400,6 @@ public partial class InstallerWizard {
         draft.ApiKey = "";
         draft.ExternalConnectionString = "";
         draft.ApiAdminPassword = "";
+        draft.ArchivePassword = "";
     }
 }

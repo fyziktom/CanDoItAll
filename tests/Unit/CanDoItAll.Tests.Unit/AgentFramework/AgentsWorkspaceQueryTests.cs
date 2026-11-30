@@ -74,16 +74,19 @@ public sealed class AgentsWorkspaceQueryTests {
         Assert.Equal(AgentsHeaderFailure.BoundResources, header.Failures);
     }
 
-    [Fact]
-    public async Task Missing_hr_does_not_erase_other_agent_avatars() {
+    [Theory]
+    [InlineData(false, AgentsHeaderFailure.HrAgent)]
+    [InlineData(true, AgentsHeaderFailure.None)]
+    public async Task Missing_hr_only_warns_when_the_workspace_expects_a_seeded_agent(bool explicitImport, AgentsHeaderFailure expected) {
         var query = CreateQuery(out var workspace, out _, out _);
+        workspace.HasExplicitStarterPolicy = explicitImport;
         var id = Guid.NewGuid();
         workspace.Agents = [Agent(id, "ordinary-agent")];
         var header = await query.ReadHeaderAsync();
         Assert.Null(header.HrAgent);
         Assert.Contains(id.ToString("D"), header.AvatarImageUrls.Keys);
         Assert.Equal(7, header.BoundResourceCount);
-        Assert.Equal(AgentsHeaderFailure.HrAgent, header.Failures);
+        Assert.Equal(expected, header.Failures);
     }
 
     private static AgentDefinition Agent(Guid id, string templateKey) => new(
@@ -103,6 +106,7 @@ public sealed class AgentsWorkspaceQueryTests {
     }
 
     public class WorkspaceReads : DispatchProxy, IIndexedWorkspaceReadGuard {
+        public bool HasExplicitStarterPolicy { get; set; }
         public bool FailReadiness { get; set; }
         public Task EnsureReadyAsync(bool requireSummaryIndex = false, CancellationToken cancellationToken = default)
             => FailReadiness ? throw new InvalidOperationException("Migration required.") : Task.CompletedTask;

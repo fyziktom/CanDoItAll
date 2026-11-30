@@ -1,0 +1,172 @@
+#requires -Version 7.2
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('Export','Import')][string] $Stage,
+    [Parameter(Mandatory)][string] $PackageRoot,
+    [Parameter(Mandatory)][string] $Exchange,
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]{6,64}$')][string] $TestId,
+    [string] $NativePostgresArchive,
+    [ValidateSet('Native','Docker')][string] $Backend = 'Native',
+    [switch] $RequireDifferentMachine
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$cli = (Get-Item -LiteralPath (Join-Path $PackageRoot 'recovery/CanDoItAll.Installer.Cli.exe')).FullName
+$exchangeRoot = (Get-Item -LiteralPath $Exchange).FullName
+$archive = Join-Path $exchangeRoot 'retained.zip'
+$summary = Join-Path $exchangeRoot 'expected.json'
+$fixtureId = [guid]::NewGuid().ToString('N')
+$tmp = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath())
+$owned = Join-Path $tmp ('cdit-' + $fixtureId.Substring(0,10))
+$instance = Join-Path $owned 'instance'
+$data = Join-Path $owned 'data for migration'
+$name = "Transfer $Stage $($fixtureId.Substring(0,8))"
+$marker = Join-Path $owned 'fixture-owner.json'
+if (Test-Path -LiteralPath $owned) { throw 'Fixture path already exists.' }
+$null = [IO.Directory]::CreateDirectory($owned)
+@{id=$fixtureId;root=$owned} | ConvertTo-Json | Set-Content -LiteralPath $marker
+Write-Host "Owned $Stage fixture $owned"
+
+function Invoke-Worker([hashtable] $Request, [string] $Command = 'execute', [int] $ExitCode = 0) {
+    $Request.version = 1
+    $Request.instanceRoot = $instance
+    if (!$Request.ContainsKey('operationId')) { $Request.operationId = [guid]::NewGuid() }
+    $lines = $Request | ConvertTo-Json -Compress -Depth 8 | & $cli $Command
+    $reply = $lines | ConvertFrom-Json
+    if ($LASTEXITCODE -ne $ExitCode) { throw "$Stage $($Request.action) returned $($reply.outcome) at $($reply.phase): $($reply.message)" }
+    return $reply
+}
+
+function Get-Port {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    try {
+        $listener.Start()
+        return $listener.LocalEndpoint.Port
+    } finally { $listener.Stop() }
+}
+
+function Test-ShortcutMigration([guid] $InstanceId) {
+    $desktop = [Environment]::GetFolderPath('DesktopDirectory')
+    $plain = Join-Path $desktop "$name.lnk"
+    $legacy = Join-Path $desktop "$name ($($InstanceId.ToString('N').Substring(0,8))).lnk"
+    $numbered = Join-Path $desktop "$name (2).lnk"
+    if ((Test-Path -LiteralPath $legacy) -or (Test-Path -LiteralPath $numbered)) { throw 'The shortcut fixture requires unused names.' }
+    $shell = New-Object -ComObject WScript.Shell
+    try {
+        $actual = $shell.CreateShortcut($plain)
+        try {
+            if ($actual.Arguments -cne ('launch "' + $instance + '"')) { throw 'Missing the owned, hash-free desktop shortcut.' }
+        } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($actual) }
+        Move-Item -LiteralPath $plain -Destination $legacy
+        $foreign = $shell.CreateShortcut($plain)
+        try {
+            $foreign.TargetPath = Join-Path ([Environment]::GetFolderPath('System')) 'notepad.exe'
+            $foreign.Description = $fixtureId
+            $foreign.Save()
+        } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($foreign) }
+        $before = (Get-FileHash -LiteralPath $plain).Hash
+        try {
+            $null = Invoke-Worker @{action='stop'}
+            $null = Invoke-Worker @{action='start'}
+            $replacement = $shell.CreateShortcut($numbered)
+            try {
+                if ($replacement.Arguments -cne ('launch "' + $instance + '"') -or (Test-Path -LiteralPath $legacy) -or
+                    (Get-FileHash -LiteralPath $plain).Hash -cne $before) { throw 'Legacy or colliding shortcut ownership was lost.' }
+            } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($replacement) }
+        } finally {
+            if ((Get-FileHash -LiteralPath $plain).Hash -cne $before) { throw 'The test shortcut was changed by another writer.' }
+            Remove-Item -LiteralPath $plain
+        }
+    } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
+}
+
+$ports = [Collections.Generic.HashSet[int]]::new()
+while ($ports.Count -lt 3) { $null = $ports.Add((Get-Port)) }
+$web, $database, $api = @($ports)
+$apiUri = "http://127.0.0.1:$api/api"
+$phrase = "Synthetic transfer test $TestId"
+$adminSecret = "Synthetic account test $TestId"
+$workspace = "Portable workspace $TestId"
+$ownerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$machine = (Get-ItemPropertyValue 'HKLM:\SOFTWARE\Microsoft\Cryptography' 'MachineGuid')
+$machineDigest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($machine)))
+$install = @{action='install';displayName=$name;dataRoot=$data;databaseMode=$Backend;webPort=$web;databasePort=$database
+    shell=@{desktopShortcut=$false;startMenuShortcut=$false;api=@{address='loopback';port=$api}}}
+if ($NativePostgresArchive) { $install.nativePostgresArchive = (Get-Item -LiteralPath $NativePostgresArchive).FullName }
+$completed = $false
+try {
+    if ($Stage -eq 'Export') {
+        if ((Test-Path -LiteralPath $archive) -or (Test-Path -LiteralPath $summary)) { throw 'Use an empty exchange directory.' }
+        $install.apiAdminPassword = $adminSecret
+        $install.shell.desktopShortcut = $true
+        $install.onboarding = @{workspaceName=$workspace;currencyCode='CZK';currencyCultureName='cs-CZ';promptOutputFormat='Markdown';teamKeys=@()
+            apiAccess=@{adminName='transfer-admin';enableHttpAdministration=$false}}
+    } else {
+        $source = Get-Content -Raw -LiteralPath $summary | ConvertFrom-Json
+        if ($source.testId -cne $TestId -or ($RequireDifferentMachine -and $source.machine -eq $machineDigest)) {
+            throw 'The export evidence must match the test and originate from the required source machine.'
+        }
+        $install.portablePath = $archive
+        $install.archivePassword = $phrase + ' wrong'
+        $null = Invoke-Worker $install 'plan' 2
+        if (Test-Path -LiteralPath $instance) { throw 'An incorrect transfer phrase created an instance.' }
+        $install.archivePassword = $phrase
+    }
+    $install.planToken = (Invoke-Worker $install 'plan').planToken
+    $ready = Invoke-Worker $install
+    if ($ready.outcome -ne 'ready') { throw 'The instance did not reach readiness.' }
+    $selection = Get-Content -LiteralPath (Join-Path $instance 'state/selection.json') -Raw | ConvertFrom-Json
+    $identity = Get-Content -LiteralPath (Join-Path $instance 'instance.json') -Raw | ConvertFrom-Json
+    $login = Invoke-RestMethod -Method Post -Uri "$apiUri/access/login" -ContentType 'application/json' -Body (
+        @{userName='transfer-admin';password=$adminSecret} | ConvertTo-Json)
+    $settings = Invoke-RestMethod -Uri "$apiUri/settings/workspace" -Headers @{Authorization="Bearer $($login.token)"}
+    if (!$selection.requireApiAccess -or $settings.values.workspaceName -cne $workspace) { throw 'The workspace or API account was not preserved.' }
+    $sample = Join-Path $data 'workspace/move-proof.txt'
+    if ($Stage -eq 'Export') {
+        $TestId | Set-Content -LiteralPath $sample
+        Test-ShortcutMigration $identity.id
+        $null = Invoke-Worker @{action='purge';confirmInstanceName=$name} 'plan' 2
+    } elseif ($source.profile -ne $selection.profileId -or $source.dataset -ne $selection.datasetNamespace -or
+        $source.cluster -eq $selection.database.systemIdentifier -or $source.instance -eq $identity.id -or
+        $source.fileDigest -cne (Get-FileHash -LiteralPath $sample).Hash) {
+        throw 'Imported identity, PostgreSQL independence or workspace contents differ.'
+    }
+    $null = Invoke-Worker @{action='uninstall'}
+    if ($Stage -eq 'Export') {
+        $export = Invoke-Worker @{action='exportPortable';portablePath=$archive;archivePassword=$phrase}
+        if ($export.checkpointPath -ne $archive -or (Invoke-Worker @{action='inspect'} 'status').phase -ne 'Removed') {
+            throw 'Export must leave the saved ZIP and a retired source.'
+        }
+        @{testId=$TestId;machine=$machineDigest;profile=$selection.profileId;dataset=$selection.datasetNamespace
+            cluster=$selection.database.systemIdentifier;instance=$identity.id;fileDigest=(Get-FileHash -LiteralPath $sample).Hash} |
+            ConvertTo-Json | Set-Content -LiteralPath $summary
+    }
+    $null = Invoke-Worker @{action='purge';confirmInstanceName='unconfirmed'} 'plan' 2
+    $purge = @{action='purge';confirmInstanceName=$name}
+    $purge.planToken = (Invoke-Worker $purge 'plan').planToken
+    $null = Invoke-Worker $purge
+    $discovered = & $cli discover $instance | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $instance) -or (Test-Path -LiteralPath $data) -or
+        @($discovered.instances | Where-Object root -eq $instance).Count -or !(Test-Path -LiteralPath $archive)) {
+        throw 'Purge must remove the owned instance, its separate data and its registration, and keep the transfer ZIP.'
+    }
+    if ($Backend -eq 'Docker') {
+        $label = 'com.candoitall.owner=' + $ownerSid + '/' + ([guid]$identity.id).ToString('N')
+        $containers = @(docker ps -aq --filter "label=$label")
+        if ($LASTEXITCODE -or $containers.Count) { throw 'Owned Docker container remains.' }
+        $volumes = @(docker volume ls -q --filter "label=$label")
+        if ($LASTEXITCODE -or $volumes.Count) { throw 'Owned Docker volume remains.' }
+    }
+    $completed = $true
+} finally {
+    if ($completed) {
+        $entry = Get-Item -LiteralPath $owned
+        $receipt = Get-Content -Raw -LiteralPath $marker | ConvertFrom-Json
+        if ($entry.FullName -ne $receipt.root -or $receipt.id -ne $fixtureId -or $entry.Parent.FullName -ne $tmp -or
+            ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Fixture ownership changed.' }
+        Remove-Item -LiteralPath $marker
+        [IO.Directory]::Delete($entry.FullName)
+    } else { Write-Host "Preserved owned fixture for diagnosis: $owned" }
+}
+Write-Host "PASS $Stage on $Backend, including database and key migration evidence and permanent removal."

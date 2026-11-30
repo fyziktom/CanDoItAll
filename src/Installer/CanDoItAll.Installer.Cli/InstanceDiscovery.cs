@@ -11,6 +11,16 @@ internal static class InstanceDiscovery {
     private static string Home => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CanDoItAll");
     private static string Index => Path.Combine(Home, "Installer", "RegisteredInstances");
 
+    public static void Forget(Guid id, string root) {
+        var pointer = InstallationFiles.Below(Index, id.ToString("N") + ".json");
+        if (File.Exists(pointer)) {
+            InstanceState.SecureDirectory(Index, false);
+            if (string.Equals(InstallationFiles.Read<string>(pointer), root, StringComparison.OrdinalIgnoreCase)) {
+                File.Delete(pointer);
+            }
+        }
+    }
+
     public static bool TryRemember(InstanceIdentity instance) {
         try {
             InstanceState.SecureDirectory(Index, true);
@@ -30,6 +40,11 @@ internal static class InstanceDiscovery {
         var found = new Dictionary<string, FoundInstallation>(StringComparer.OrdinalIgnoreCase);
         var adopted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unreadable = 0;
+        Try(() => {
+            foreach (var root in RetainedRemoval.PendingRoots()) {
+                found.TryAdd(root, new(root, Path.GetFileName(root), InstallationKind.Interrupted));
+            }
+        });
         Try(() => Inspect(Path.Combine(Home, "WebApp")));
         if (!string.IsNullOrWhiteSpace(lastRoot)) {
             Try(() => Inspect(lastRoot));

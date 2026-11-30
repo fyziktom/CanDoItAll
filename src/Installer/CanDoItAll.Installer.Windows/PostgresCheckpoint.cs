@@ -92,7 +92,7 @@ internal sealed class PostgresCheckpoint(PostgresFiles files, PostgresTools tool
         await RestoreLimitAsync(admin, fence, ct);
     }
 
-    private async Task WithFenceAsync(NpgsqlConnection admin, Func<Task> action, CancellationToken ct) {
+    internal async Task WithFenceAsync(NpgsqlConnection admin, Func<Task> action, CancellationToken ct) {
         int limit = await ReadLimitAndLockAsync(admin, ct);
         Fence fence;
         if (File.Exists(PostgresFiles.CheckedPath(files.FenceFile))) {

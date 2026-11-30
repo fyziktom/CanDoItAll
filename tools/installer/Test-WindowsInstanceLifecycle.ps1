@@ -227,8 +227,7 @@ function Test-DiscoveredInstance([string] $Kind) {
 
 function Test-InstanceLinks([bool] $Installed) {
     $identity = Read-Json (Join-Path $instance 'instance.json')
-    $key = ([guid]$identity.id).ToString('N').Substring(0,8)
-    $name = "$($identity.name) ($key).lnk"
+    $name = "$($identity.name).lnk"
     $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) $name
     $menu = Join-Path ([Environment]::GetFolderPath('Programs')) "CanDoItAll/$name"
     Assert-Value (Test-Path -LiteralPath $desktop -PathType Leaf) $Installed 'Requested desktop shortcut'
@@ -296,7 +295,7 @@ try {
         $install = @{
             action='install';displayName='Lifecycle verification';webPort=$progress.webPort
             databaseMode=$Backend;databasePort=$progress.databasePort
-            onboarding=@{workspaceName='Lifecycle verification';currencyCode='CZK';currencyCultureName='cs-CZ';promptOutputFormat='Markdown';teamKeys=@('dotnet-delivery')}
+            onboarding=@{workspaceName='Lifecycle verification';currencyCode='CZK';currencyCultureName='cs-CZ';promptOutputFormat='Markdown';teamKeys=@()}
         }
         if ($progress.Contains('apiPort')) {
             $install.shell = @{desktopShortcut=$true; startMenuShortcut=$false; api=@{address='loopback';port=$progress.apiPort}}

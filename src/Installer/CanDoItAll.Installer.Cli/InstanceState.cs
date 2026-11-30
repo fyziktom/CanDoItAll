@@ -19,9 +19,10 @@ internal sealed record Operation(int Version, Guid Id, InstallerAction Action, P
     string? TargetRelease = null, string? TargetSlot = null, string? ManifestHash = null, PostgresIdentity? Database = null,
     string? Checkpoint = null, Guid? ProfileId = null, string? ProfileFingerprint = null, Guid? DatasetNamespace = null,
     bool WasRunning = false, string? RestoreSource = null, bool RecoverPrevious = false, PostgresIdentity? ReviewedExternal = null,
-    Guid? RecoveryId = null, bool PreviousRestored = false, bool PreviousReactivated = false, bool RequireApiAccess = false) {
-    public bool CanRecoverPrevious() => Phase < Phase.WritesEnabled && (Previous is not null ?
-        Phase < Phase.CheckpointReady || Checkpoint is not null || IsExternalApplicationUpdate() : Action == InstallerAction.Adopt && Phase < Phase.CheckpointReady);
+    Guid? RecoveryId = null, bool PreviousRestored = false, bool PreviousReactivated = false, bool RequireApiAccess = false,
+    string? PortableFingerprint = null) {
+    public bool CanRecoverPrevious() => Action != InstallerAction.Purge && Phase < Phase.WritesEnabled && (Previous is not null ?
+        Action == InstallerAction.ExportPortable || Phase < Phase.CheckpointReady || Checkpoint is not null || IsExternalApplicationUpdate() : Action == InstallerAction.Adopt && Phase < Phase.CheckpointReady);
     public bool IsExternalApplicationUpdate() => Action == InstallerAction.Update && Previous?.Database.Backend == PostgresBackend.External;
 }
 

@@ -50,6 +50,16 @@ internal sealed class WindowsInstallerClient : IInstallerClient {
         return (await picker.PickSingleFolderAsync())?.Path;
     }
 
+    public async Task<string?> ChooseArchivePathAsync(ArchivePickerMode mode) {
+        if (mode == ArchivePickerMode.Save) {
+            return await MainThread.InvokeOnMainThreadAsync(() => ArchiveSavePicker.Choose(WindowHandle()));
+        }
+        var picker = new global::Windows.Storage.Pickers.FileOpenPicker();
+        picker.FileTypeFilter.Add(".zip");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WindowHandle());
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
     public async Task<InstallerReply> SendAsync(InstallerRequest request) {
         var command = request.Action switch {
             InstallerAction.Inspect => "status", InstallerAction.Plan => "plan", _ => "execute"

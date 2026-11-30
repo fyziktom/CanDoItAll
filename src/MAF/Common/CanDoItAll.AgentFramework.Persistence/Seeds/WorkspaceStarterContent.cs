@@ -69,6 +69,9 @@ public sealed class WorkspaceStarterContent {
         if (teamKeys.Count == 0) {
             return;
         }
+        if (providerId is null || providerId == Guid.Empty || string.IsNullOrWhiteSpace(model)) {
+            throw new ArgumentException("Choose a configured provider and model before importing starter teams.");
+        }
         var pack = new AgentTemplatePackLoader().Load();
         var selected = teamKeys.Distinct(StringComparer.Ordinal).Select(key =>
             pack.Teams.SingleOrDefault(team => team.Key == key) ??
@@ -79,11 +82,24 @@ public sealed class WorkspaceStarterContent {
             var teams = catalog.AgentTeams.ToList();
             var agents = catalog.Agents.ToList();
             foreach (var source in selected) {
-                if (receipts.Any(item => item.TeamKey == source.Key)) {
-                    continue;
-                }
                 var team = definitions.AgentTeams.Single(item =>
                     item.Id == SandboxWorkspaceSeedBuilder.CreateStableGuid(source.StableIdKey));
+                var receiptIndex = receipts.FindIndex(item => item.TeamKey == source.Key);
+                if (receiptIndex >= 0) {
+                    var receipt = receipts[receiptIndex];
+                    if (receipt.ProviderId is null && string.IsNullOrWhiteSpace(receipt.Model)) {
+                        var members = teams.SingleOrDefault(item => item.Id == team.Id)?.AgentIds;
+                        for (int i = 0; members is not null && i < agents.Count; i++) {
+                            var agent = agents[i];
+                            if (agent.IsTemplate && agent.ProviderProfileId is null && string.IsNullOrWhiteSpace(agent.Model) &&
+                                members.Contains(agent.Id) && team.AgentIds.Contains(agent.Id)) {
+                                agents[i] = agent with { ProviderProfileId = providerId, Model = model };
+                            }
+                        }
+                        receipts[receiptIndex] = receipt with { ProviderId = providerId, Model = model };
+                    }
+                    continue;
+                }
                 if (teams.Any(item => item.Id == team.Id || item.Name.Equals(team.Name, StringComparison.OrdinalIgnoreCase))) {
                     throw new InvalidOperationException("An existing team uses the selected starter team's identity.");
                 }

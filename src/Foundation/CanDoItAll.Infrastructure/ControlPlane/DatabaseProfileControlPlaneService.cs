@@ -1245,6 +1245,27 @@ public sealed class DatabaseProfileControlPlaneService(
     public static Guid GetConfiguredPostgreSqlProfileId(NpgsqlConnectionStringBuilder connection) =>
         CreateDeterministicGuid($"postgres-override:{connection.Host}:{connection.Port}:{connection.Database}:{connection.Username}");
 
+    public static void WriteTransferredCatalog(string privateControlRoot, DurableFileWriter files, IControlPlaneSecretProtector protector,
+        Guid profileId, string displayName, DatabaseProfileAuditMetadata audit, string workspace, NpgsqlConnectionStringBuilder target) {
+        if (profileId == Guid.Empty || string.IsNullOrWhiteSpace(displayName) || string.IsNullOrEmpty(target.Password) ||
+            string.IsNullOrEmpty(target.Host) || string.IsNullOrEmpty(target.Username) || string.IsNullOrEmpty(target.Database)) {
+            throw new InvalidDataException("An identified profile and a complete target connection are required.");
+        }
+        var profile = new DatabaseProfileRecord {
+            Id = profileId, DisplayName = displayName, Audit = audit,
+            Storage = new() { WorkspaceRoot = workspace },
+            PostgreSql = new() {
+                Host = target.Host, Port = target.Port, DatabaseName = target.Database, Username = target.Username,
+                SslMode = target.SslMode, EncryptedPassword = protector.Protect(target.Password)
+            }
+        };
+        profile.Audit.ConfigurationRevision = Guid.NewGuid();
+        profile.Runtime.Fingerprint = BuildFingerprint(profile);
+        var path = Path.Combine(privateControlRoot, "database-profiles", "catalog.json");
+        files.WriteText(privateControlRoot, path, JsonSerializer.Serialize(new DatabaseProfileCatalogDocument { Profiles = [profile] }, SerializerOptions),
+            DurableFileWriteOptions.CreateNew with { RequirePrivateUnixMode = true });
+    }
+
     private static Guid CreateDeterministicGuid(string value)
     {
         var hash = MD5.HashData(Encoding.UTF8.GetBytes(value));

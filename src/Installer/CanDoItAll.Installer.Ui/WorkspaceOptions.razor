@@ -1,7 +1,6 @@
 @implements IDisposable
 @inject IInstallerClient Client
 
-<h2>Workspace and AI</h2>
 @if (Draft.Action == InstallerAction.Configure) {
     <label class="wizard-check"><input type="checkbox" @bind="Draft.EditExistingWorkspaceSettings" /> Change the workspace name, currency or output format.</label>
     <label>New CanDoItAll.IPFS endpoint (optional)<input type="url" @bind="Draft.IpfsEndpoint" placeholder="Leave empty to keep the current setting" /></label>
@@ -49,7 +48,10 @@
 }
 <fieldset>
     <legend>Starter teams</legend>
-    <p>Selected teams import agent definitions. You can finish with none.</p>
+    <p>Starter teams import draft agent templates with the provider and model selected above. Leave teams unchecked to start with an empty workspace.</p>
+    @if (Draft.TeamKeys.Count > 0 && (Draft.ProviderKind is null || string.IsNullOrWhiteSpace(Draft.Model))) {
+        <p role="status">Choose OpenAI or Ollama, load its models and select the default model for these templates.</p>
+    }
     @if (catalogError is not null) {
         <p role="alert" class="wizard-error">@catalogError</p>
     }

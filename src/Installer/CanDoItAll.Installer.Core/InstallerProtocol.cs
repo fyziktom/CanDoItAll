@@ -5,7 +5,7 @@ using CanDoItAll.Installer.Contracts;
 namespace CanDoItAll.Installer.Core;
 
 public enum InstallerAction {
-    Inspect, Plan, Install, Adopt, Start, Stop, Repair, Update, Backup, Restore, Configure, Uninstall, Resume, Rollback
+    Inspect, Plan, Install, Adopt, Start, Stop, Repair, Update, Backup, Restore, Configure, Uninstall, Resume, Rollback, ExportPortable, Purge
 }
 
 public enum PostgresMode {
@@ -32,6 +32,9 @@ public sealed record InstallerRequest {
     public string? ExternalConnectionString { get; init; }
     public string? LegacyInstallRoot { get; init; }
     public string? CheckpointPath { get; init; }
+    public string? PortablePath { get; init; }
+    public string? ArchivePassword { get; init; }
+    public string? ConfirmInstanceName { get; init; }
     public bool ConfirmRestore { get; init; }
     public bool AllowExternalSchemaChanges { get; init; }
     public string? IpfsEndpoint { get; init; }
@@ -66,6 +69,7 @@ public sealed record InstallerReply(
     public string? PlanToken { get; init; }
     public bool CanRollback { get; init; }
     public OperationTrace? Trace { get; init; }
+    public string? InstanceName { get; init; }
     public InstanceShellOptions? Shell { get; init; }
 }
 

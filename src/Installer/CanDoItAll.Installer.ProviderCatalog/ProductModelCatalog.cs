@@ -10,8 +10,18 @@ public static class ProductModelCatalog {
         Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 2 * 1024 * 1024
     };
 
-    public static async Task<IReadOnlyList<string>> DiscoverAsync(ProductProviderKind kind, Uri endpoint,
-        string? apiKey, CancellationToken token = default) {
+    public static Task<IReadOnlyList<string>> DiscoverAsync(ProductProviderKind kind, Uri endpoint,
+        string? apiKey, CancellationToken token = default) => QueryAsync(kind, endpoint, apiKey, null, token);
+
+    public static async Task RequireAvailableAsync(ProductProvider provider, string? apiKey, CancellationToken token) {
+        if (string.IsNullOrWhiteSpace(provider.Model) ||
+            (await QueryAsync(provider.Kind, provider.Endpoint, apiKey, provider.Model, token)).Count == 0) {
+            throw new InvalidOperationException("The selected model is unavailable for chat on this provider. Reload its model catalog.");
+        }
+    }
+
+    private static async Task<IReadOnlyList<string>> QueryAsync(ProductProviderKind kind, Uri endpoint,
+        string? apiKey, string? selectedModel, CancellationToken token) {
         if (!Enum.IsDefined(kind) || !endpoint.IsAbsoluteUri || endpoint.UserInfo.Length != 0 ||
             endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 ||
             !(endpoint.Scheme == Uri.UriSchemeHttps || endpoint.IsLoopback && endpoint.Scheme == Uri.UriSchemeHttp)) {
@@ -34,7 +44,8 @@ public static class ProductModelCatalog {
         using var catalog = await ReadAsync(request, deadline.Token);
         var list = catalog.RootElement.GetProperty(openAi ? "data" : "models");
         var models = list.EnumerateArray().Select(item => item.GetProperty(openAi ? "id" : "name").GetString())
-            .OfType<string>().Where(id => id.Length is > 0 and <= 512 && !id.Any(char.IsControl))
+            .OfType<string>().Where(id => id.Length is > 0 and <= 512 && !id.Any(char.IsControl) &&
+                (selectedModel is null || id == selectedModel))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         if (openAi) {
             return models.Where(id => OpenAiModelIds.SupportsChatTransport(id, ProviderTransportKind.Responses)).ToArray();

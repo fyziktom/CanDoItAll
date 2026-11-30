@@ -20,6 +20,8 @@ internal sealed class PostgresFiles {
     public string ManifestPath => Path.Combine(DatabaseDirectory, "database-manifest.json");
     public string DockerEndpointFile => Path.Combine(stateDirectory, "docker-endpoint.json");
     public string FenceFile => Path.Combine(stateDirectory, "checkpoint-fence.dpapi");
+    public string PurgeIntent => Path.Combine(stateDirectory, "purge.dpapi");
+    public string ImportIntent => Path.Combine(stateDirectory, "portable-import.dpapi");
     private string ExternalPasswordFile => Path.Combine(stateDirectory, "external.dpapi");
 
     public PostgresFiles(string installRoot, Guid instanceId, string? legacyInstallRoot) {

@@ -14,6 +14,9 @@ internal sealed class LifecycleOperation(InstanceState state, InstanceIdentity i
     private readonly CheckpointStore checkpoints = new(state, instance, db);
 
     public async Task<InstallerReply> RunAsync(CancellationToken ct) {
+        if (job.Action == InstallerAction.ExportPortable) {
+            return await ExportRetainedAsync(ct);
+        }
         if (job.RecoverPrevious) {
             return await RecoverPreviousAsync(ct);
         }
@@ -48,7 +51,7 @@ internal sealed class LifecycleOperation(InstanceState state, InstanceIdentity i
                 // A previous worker's product subprocess can outlive the worker. Refuse until it releases ownership.
                 using (state.Lock(state.AdmissionPath + ".bridge")) {
                 }
-                if (interruptedCapture) {
+                if (interruptedCapture || request.PortablePath is not null && job.Phase >= Phase.DatabaseReady && job.Database is not null) {
                     await db.StartAsync(instance.Postgres, job.Database!, ct);
                 }
                 var adopting = job.Action == InstallerAction.Adopt;
@@ -102,7 +105,7 @@ internal sealed class LifecycleOperation(InstanceState state, InstanceIdentity i
         if (job.Phase >= Phase.Staged) {
             return Task.CompletedTask;
         }
-        if (job.Action is InstallerAction.Install or InstallerAction.Adopt or InstallerAction.Repair or InstallerAction.Update) {
+        if (job.Action is InstallerAction.Install or InstallerAction.Adopt or InstallerAction.Repair or InstallerAction.Update or InstallerAction.ExportPortable) {
             releases.Stage(instance, job);
         } else if (job.Action is not (InstallerAction.Stop or InstallerAction.Uninstall)) {
             releases.Verify(job.TargetSlot!, job.ManifestHash!, job.TargetRelease!);
@@ -183,6 +186,9 @@ internal sealed class LifecycleOperation(InstanceState state, InstanceIdentity i
             return;
         }
         switch (job.Action) {
+            case InstallerAction.Install when request.PortablePath is not null:
+                await ImportAsync(ct);
+                break;
             case InstallerAction.Install:
                 RequireIdentity(await BridgeAsync(ProductMaintenanceAction.Initialize, ct));
                 state.Save(job);
@@ -209,6 +215,57 @@ internal sealed class LifecycleOperation(InstanceState state, InstanceIdentity i
                 break;
         }
         Advance(Phase.Applied);
+    }
+
+    private async Task<InstallerReply> ExportRetainedAsync(CancellationToken ct) {
+        var selected = job.Previous!;
+        state.Gate(instance, selected.Release, false);
+        using var hostLock = state.Lock(state.HostLock);
+        using (state.Lock(state.AdmissionPath + ".bridge")) {
+        }
+        using var transfer = new PortableTransfer(state, instance, job, request, db);
+        if (!job.RecoverPrevious && job.Phase < Phase.Applied) {
+            if (job.Phase < Phase.Closed) {
+                Advance(Phase.Closed);
+            }
+            await PrepareReleaseAsync(ct);
+            try {
+                await db.StartAsync(instance.Postgres, selected.Database, ct);
+                Advance(Phase.DatabaseReady);
+                await transfer.ExportAsync((action, descriptor, token) => BridgeAsync(action, token, transfer: descriptor), ct);
+                job = job with { Checkpoint = InstallationFiles.Physical(request.PortablePath!) };
+                Advance(Phase.Applied);
+            } finally {
+                await db.StopAsync(instance.Postgres, selected.Database, ct);
+            }
+        } else {
+            await db.StopAsync(instance.Postgres, selected.Database, ct);
+        }
+        state.Gate(instance, selected.Release, false);
+        Advance(Phase.Finished);
+        File.Delete(InstallationFiles.Physical(state.IntentPath(job.Id)));
+        return new(InstallerOutcome.Completed, job.RecoverPrevious ? "Export ended. The source remains retired." :
+            "The transfer ZIP is ready. Keep its passphrase separately. The source remains retired.", job.Id, job.Phase.ToString(), CheckpointPath: job.Checkpoint);
+    }
+
+    private async Task ImportAsync(CancellationToken ct) {
+        using var transfer = new PortableTransfer(state, instance, job, request, db);
+        var source = transfer.OpenImport();
+        if (job.Phase < Phase.DataRestored) {
+            if (job.ProfileId is null) {
+                RequireIdentity(await BridgeAsync(ProductMaintenanceAction.Initialize, ct));
+                state.Save(job);
+            }
+            await transfer.ImportDatabaseAsync(source, job.DatasetNamespace ?? throw new InvalidDataException("The target dataset is missing."), ct);
+            Advance(Phase.DataRestored);
+        }
+        var restored = await BridgeAsync(ProductMaintenanceAction.ImportTransfer, ct, transfer: transfer.Descriptor(source));
+        if (restored.ProfileId != source.Profile || restored.DatasetNamespace != source.Dataset ||
+            string.IsNullOrEmpty(restored.ProfileFingerprint) || source.RequireApiAccess && !restored.ApiAccountsConfigured) {
+            throw new InvalidDataException("The import did not confirm the source profile, history namespace and API account policy.");
+        }
+        job = job with { ProfileId = restored.ProfileId, DatasetNamespace = restored.DatasetNamespace, ProfileFingerprint = restored.ProfileFingerprint,
+            RequireApiAccess = restored.ApiAccountsConfigured || source.RequireApiAccess };
     }
 
     private async Task<InstallerReply> RecoverPreviousAsync(CancellationToken ct) {
@@ -270,14 +327,15 @@ internal sealed class LifecycleOperation(InstanceState state, InstanceIdentity i
     }
 
     private Task<ProductMaintenanceResult> BridgeAsync(ProductMaintenanceAction action, CancellationToken ct,
-        ProductOnboarding? onboarding = null, bool usePrevious = false) {
+        ProductOnboarding? onboarding = null, bool usePrevious = false, ProductTransferRequest? transfer = null) {
         var previous = usePrevious ? job.Previous : null;
+        var importing = action == ProductMaintenanceAction.ImportTransfer;
         var message = new ProductMaintenanceRequest(ProductProtocol.Version, action, instance.Id, job.RecoveryId ?? job.Id, onboarding,
             action == ProductMaintenanceAction.ApplyOnboarding ? request.ProviderApiKey : null,
-            job.ProfileId, job.ProfileFingerprint, job.DatasetNamespace,
+            importing ? null : job.ProfileId, importing ? null : job.ProfileFingerprint, importing ? transfer!.SourceDatasetNamespace : job.DatasetNamespace,
             action == ProductMaintenanceAction.ApplyOnboarding ? request.IpfsEndpoint : null,
             AllowSchemaChanges: instance.Postgres.Backend != PostgresBackend.External || instance.Postgres.AllowExternalSchemaChanges,
-            ApiAdminPassword: action == ProductMaintenanceAction.ApplyOnboarding ? request.ApiAdminPassword : null);
+            ApiAdminPassword: action == ProductMaintenanceAction.ApplyOnboarding ? request.ApiAdminPassword : null, Transfer: transfer);
         var release = previous?.Release ?? job.TargetRelease!;
         state.Gate(instance, release, false);
         return host.BridgeAsync(previous?.Slot ?? job.TargetSlot!, release, message, ct);

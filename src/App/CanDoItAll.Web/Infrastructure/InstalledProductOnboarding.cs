@@ -22,9 +22,7 @@ internal static class InstalledProductOnboarding {
     internal static async Task ApplyAsync(IServiceProvider services, ResolvedDatabaseProfile profile,
         ProductMaintenanceRequest request, CancellationToken token) {
         var setup = request.Onboarding ?? throw new InvalidDataException("Missing onboarding settings.");
-        if (setup.TeamKeys is null || setup.TeamKeys.Length > 64 || setup.TeamKeys.Any(string.IsNullOrWhiteSpace)) {
-            throw new InvalidDataException("Invalid team selection.");
-        }
+        setup.ValidateStarterSelection();
         var files = services.GetRequiredService<DurableFileWriter>();
         WorkspaceStarterContent.EnableExplicitImports(profile.Profile.Storage.WorkspaceRoot, files);
         var workspace = services.GetRequiredService<WorkspaceService>();
@@ -72,6 +70,7 @@ internal static class InstalledProductOnboarding {
         if (request.IpfsEndpoint is { } endpoint) {
             await ConfigureIpfsAsync(workspace, request.InstanceId, endpoint, token);
         }
+        await InitializeEmptyUsageIndexAsync(profile, token);
         if (setup.TeamKeys.Length != 0) {
             if (services.GetRequiredService<ISandboxWorkspaceStore>() is not FileSandboxWorkspaceStore store) {
                 throw new InvalidOperationException("The selected workspace does not support the installed starter content policy.");
@@ -81,6 +80,10 @@ internal static class InstalledProductOnboarding {
         files.WriteText(root, path, JsonSerializer.Serialize(intent with { Completed = true }, ProductProtocol.Json),
             DurableFileWriteOptions.Private);
     }
+
+    internal static Task InitializeEmptyUsageIndexAsync(ResolvedDatabaseProfile profile, CancellationToken token) =>
+        new FileProviderUsageIndexMaintenance(profile.Profile.Storage.WorkspaceRoot,
+            WorkspaceScopeDescriptor.Organization(profile.Profile.Id.ToString("N"))).InitializeEmptyAsync(token);
 
     private static async Task<Guid> ConfigureProviderAsync(IServiceProvider services, ProductMaintenanceRequest request,
         ProductProvider provider, CancellationToken token) {
@@ -98,10 +101,7 @@ internal static class InstalledProductOnboarding {
             }
             return id;
         }
-        var models = await ProductModelCatalog.DiscoverAsync(provider.Kind, provider.Endpoint, request.ProviderApiKey, token);
-        if (!models.Contains(provider.Model, StringComparer.Ordinal)) {
-            throw new InvalidOperationException("The chosen model is no longer in the provider catalog.");
-        }
+        await ProductModelCatalog.RequireAvailableAsync(provider, request.ProviderApiKey, token);
         if (cloud) {
             var secrets = services.GetRequiredService<SecretService>();
             var existing = await secrets.GetEditorAsync(secretId, token);

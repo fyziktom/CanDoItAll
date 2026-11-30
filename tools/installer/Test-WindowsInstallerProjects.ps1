@@ -24,7 +24,8 @@ function Test-Selection([string] $Project, [string] $Filter, [int] $Expected) {
 }
 
 Test-Selection 'CanDoItAll.Installer.Tests' 'FullyQualifiedName~CanDoItAll.Installer.Tests.InstallerIntegrityTests' 5
-Test-Selection 'CanDoItAll.Installer.Ui.Tests' 'FullyQualifiedName~CanDoItAll.Installer.Ui.Tests.WizardTests' 7
+Test-Selection 'CanDoItAll.Installer.Tests' 'FullyQualifiedName~PortableArchiveTests' 2
+Test-Selection 'CanDoItAll.Installer.Ui.Tests' 'FullyQualifiedName~CanDoItAll.Installer.Ui.Tests.WizardTests' 10
 Test-Selection 'CanDoItAll.Installer.Database.Tests' 'FullyQualifiedName~WindowsPostgresTests&FullyQualifiedName!~CheckpointRoundTrip' 4
 $previousLane = $env:CANDOITALL_INSTALLER_DATABASE_TEST
 try {

@@ -141,7 +141,7 @@ public sealed partial class FileSandboxWorkspaceStore :
         this.catalogCommits = catalogCommits;
     }
 
-    internal bool HasExplicitStarterPolicy => starterContent.IsExplicit;
+    public bool HasExplicitStarterPolicy => starterContent.IsExplicit;
 
     public async Task<SandboxWorkspaceDocument> LoadAsync(CancellationToken cancellationToken = default)
         => (await LoadSnapshotAsync(cancellationToken)).Document;

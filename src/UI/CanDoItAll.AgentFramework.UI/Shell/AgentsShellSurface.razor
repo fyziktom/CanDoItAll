@@ -43,14 +43,16 @@
                             Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.RetryHeader)))"
                             data-testid="agents-header-retry" />
                 }
-                <AgentAvatarActionButton AgentName="@rendered.HrAgentName"
-                                         AvatarImageUrl="@rendered.HrAgentAvatar"
-                                         FallbackText="HR"
-                                         Label="@($"Open {rendered.HrAgentName}")"
-                                         Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.OpenHrAgent)))"
-                                         Disabled="@(!rendered.HrReady || rendered.OpeningHrAgent)"
-                                         TestId="agents-hr-agent-open-header"
-                                         TooltipTestId="agents-hr-agent-tooltip" />
+                @if (rendered.HrReady || rendered.HeaderLoading || rendered.HeaderFailure is not null) {
+                    <AgentAvatarActionButton AgentName="@rendered.HrAgentName"
+                                             AvatarImageUrl="@rendered.HrAgentAvatar"
+                                             FallbackText="HR"
+                                             Label="@($"Open {rendered.HrAgentName}")"
+                                             Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.OpenHrAgent)))"
+                                             Disabled="@(!rendered.HrReady || rendered.OpeningHrAgent)"
+                                             TestId="agents-hr-agent-open-header"
+                                             TooltipTestId="agents-hr-agent-tooltip" />
+                }
                 <HelpPopover RootClass="pf-help-popover inline-flex items-center"
                              ToggleClass="pf-help-popover__toggle pf-help-popover__toggle--compact"
                              OpenOnHover="true"

@@ -4,7 +4,7 @@
 <ThemeHost ThemeKey="@CadThemes.Dark" Class="installer-shell">
     <Layout FitViewport="true" LockOverflow="true">
         <Body FillHeight="true">
-            <PageScaffold Class="wizard-page" MaxWidthClass="max-w-4xl">
+            <PageScaffold Class="wizard-page" MaxWidthClass="max-w-full">
                 <Header>
                     <header class="wizard-header">
                         <img src="_content/CanDoItAll.Installer.Ui/brand-logo.svg" alt="AICanDoItAll" width="190" height="45" />
@@ -14,8 +14,8 @@
                 </Header>
                 <ChildContent>
                     <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                        <h2 tabindex="-1" @ref="stepHeading">@Heading</h2>
                         @if (page == Page.Instance) {
-                            <h2>Choose an instance</h2>
                             @if (discovering) {
                                 <p role="status">Looking for installations on this computer…</p>
                             } else if (found.Instances.Length > 0) {
@@ -34,7 +34,7 @@
                             @if (discoveryError is not null || found.Unreadable > 0) {
                                 <p role="status">@(discoveryError ?? "Some installation records could not be read. You can select their folders manually.")</p>
                             }
-                            <FolderField Label="Instance folder" @bind-Value="draft.InstanceRoot" @bind-Value:after="ForgetStatus" Disabled="@(busy || discovering)" />
+                            <PathField Label="Instance folder" @bind-Value="draft.InstanceRoot" @bind-Value:after="ForgetStatus" Disabled="@(busy || discovering)" />
                             <Stack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" GapScale="LayoutGap.Small">
                                 <Button Text="Check status" Click="InspectAsync" Disabled="@(busy || discovering)" />
                                 <Button Text="Find instances" Click="RefreshAsync" Disabled="@(busy || discovering)" />
@@ -59,7 +59,7 @@
                                 </label>
                             }
                             @if (draft.Action == InstallerAction.Adopt) {
-                                <FolderField Label="Existing script installation folder" @bind-Value="draft.LegacyInstallRoot" />
+                                <PathField Label="Existing script installation folder" @bind-Value="draft.LegacyInstallRoot" />
                                 <p>Stop the original web host first. Adoption keeps its database and files. Once adopted, the instance can be uninstalled from this manager.</p>
                                 <ShortcutOptions Draft="draft" />
                             }
@@ -73,18 +73,40 @@
                             @if (draft.Action == InstallerAction.Uninstall) {
                                 <p>Remove the managed application while retaining its data for later recovery.</p>
                             }
+                            @if (draft.Action == InstallerAction.ExportPortable) {
+                                <p>Move this workspace to another Windows computer. Choose a new ZIP outside the instance and data folders. Keep the password separately for import.</p>
+                                <PathField Label="New portable ZIP" Archive="ArchivePickerMode.Save" @bind-Value="draft.PortablePath" />
+                                <label>Archive password (12–256 characters)<input type="password" autocomplete="new-password" minlength="12" maxlength="256" @bind="draft.ArchivePassword" /></label>
+                            }
+                            @if (draft.Action == InstallerAction.Purge) {
+                                <p class="wizard-error">This permanently deletes the retained instance and its owned data. Export a portable copy first if you need it later. The worker checks ownership and refuses deletion for adopted or external storage.</p>
+                                <label>Type the instance name to confirm permanent removal
+                                    @if (status?.InstanceName is { } name) {
+                                        <strong>@name</strong>
+                                    }
+                                    <input autocomplete="off" spellcheck="false" @bind="draft.ConfirmInstanceName" />
+                                </label>
+                            }
                         } else if (page == Page.Storage) {
-                            <h2>Instance and storage</h2>
                             <FormRow Split="true">
                                 <label>Instance name<input @bind="draft.DisplayName" /></label>
                                 <label>Local application port<input type="number" min="1" max="65535" @bind="draft.WebPort" /></label>
                             </FormRow>
-                            <FolderField Label="Data folder (optional)" @bind-Value="draft.DataRoot" Placeholder="Use the instance default" />
+                            <PathField Label="Data folder (optional)" @bind-Value="draft.DataRoot" Placeholder="Use the instance default" />
+                            <fieldset>
+                                <legend>Initial workspace</legend>
+                                <label class="wizard-check"><input type="checkbox" @bind="draft.ImportPortable" @bind:after="ImportChanged" /> Import a portable workspace ZIP</label>
+                                @if (draft.ImportPortable) {
+                                    <p>Select a ZIP exported from a retained instance and enter its password. The new instance restores the workspace, including its saved history and API access policy.</p>
+                                    <PathField Label="Portable workspace ZIP" Archive="ArchivePickerMode.Open" @bind-Value="draft.PortablePath" />
+                                    <label>Archive password<input type="password" autocomplete="off" minlength="12" maxlength="256" @bind="draft.ArchivePassword" /></label>
+                                }
+                            </fieldset>
                             <label>PostgreSQL
                                 <select @bind="draft.DatabaseMode">
                                     <option value="@PostgresMode.Native">Dedicated native PostgreSQL</option>
                                     <option value="@PostgresMode.Docker">Dedicated Docker component</option>
-                                    <option value="@PostgresMode.External">Connect to an existing database</option>
+                                    <option value="@PostgresMode.External" disabled="@draft.ImportPortable">Connect to an existing database</option>
                                 </select>
                             </label>
                             @if (draft.DatabaseMode == PostgresMode.External) {
@@ -96,23 +118,37 @@
                             @if (draft.DatabaseMode == PostgresMode.Native) {
                                 <details>
                                     <summary>Use a downloaded PostgreSQL archive</summary>
-                                    <label>Verified PostgreSQL ZIP (optional)<input @bind="draft.NativePostgresArchive" placeholder="Full file path" /></label>
+                                    <PathField Label="Verified PostgreSQL ZIP (optional)" Archive="ArchivePickerMode.Open" @bind-Value="draft.NativePostgresArchive" Placeholder="Full file path" />
                                 </details>
                             }
-                            <label>Existing CanDoItAll.IPFS endpoint (optional)<input type="url" @bind="draft.IpfsEndpoint" placeholder="Leave empty to skip IPFS" /></label>
+                            @if (draft.ImportPortable) {
+                                <FormRow Split="true">
+                                    <label>API listening address
+                                        <select @bind="draft.ApiAddress">
+                                            <option value="@ProductApiAddress.Loopback">Localhost only (127.0.0.1)</option>
+                                            <option value="@ProductApiAddress.AllIPv4">All IPv4 interfaces (0.0.0.0)</option>
+                                        </select>
+                                    </label>
+                                    <label>Dedicated API port<input type="number" min="1" max="65535" @bind="draft.ApiPort" /></label>
+                                </FormRow>
+                                @if (draft.ApiAddress == ProductApiAddress.AllIPv4) {
+                                    <p class="network-notice">Devices that can reach this port will use the API access policy restored from the archive.</p>
+                                }
+                            } else {
+                                <label>Existing CanDoItAll.IPFS endpoint (optional)<input type="url" @bind="draft.IpfsEndpoint" placeholder="Leave empty to skip IPFS" /></label>
+                            }
                             <ShortcutOptions Draft="draft" />
                             <p>File and process access belongs to your Windows account. Other local accounts can reach a loopback web port. API accounts and JWTs govern API access only.</p>
                         } else if (page == Page.Workspace) {
                             <WorkspaceOptions Draft="draft" />
                         } else if (page == Page.Review) {
-                            <h2>Review @ActionLabel(draft.Action).ToLowerInvariant()</h2>
                             <dl class="wizard-review">
                                 <dt>Instance folder</dt><dd>@draft.InstanceRoot</dd>
                                 @if (draft.Action is InstallerAction.Install or InstallerAction.Adopt) {
                                     <dt>Shortcuts</dt><dd>Desktop @(draft.DesktopShortcut ? "on" : "off") · Start menu @(draft.StartMenuShortcut ? "on" : "off")</dd>
                                 }
                                 @if (draft.Action == InstallerAction.Install) {
-                                    <dt>HTTP API</dt><dd>@(draft.ApiAddress == ProductApiAddress.Loopback ? "127.0.0.1" : "0.0.0.0"):@draft.ApiPort · @(draft.ConfigureApiAccess ? "API accounts enabled" : "open access")</dd>
+                                    <dt>HTTP API</dt><dd>@(draft.ApiAddress == ProductApiAddress.Loopback ? "127.0.0.1" : "0.0.0.0"):@draft.ApiPort · @(draft.ImportPortable ? "access policy from portable workspace" : draft.ConfigureApiAccess ? "API accounts enabled" : "open access")</dd>
                                 }
                                 @if (draft.Action == InstallerAction.Install) {
                                     <dt>Application</dt><dd>@draft.DisplayName · port @draft.WebPort</dd>
@@ -121,7 +157,15 @@
                                     @if (draft.DatabaseMode == PostgresMode.Native && !string.IsNullOrWhiteSpace(draft.NativePostgresArchive)) {
                                         <dt>PostgreSQL archive</dt><dd>@draft.NativePostgresArchive</dd>
                                     }
-                                    <dt>IPFS</dt><dd>@(string.IsNullOrWhiteSpace(draft.IpfsEndpoint) ? "Disabled" : "External endpoint")</dd>
+                                    @if (!draft.ImportPortable) {
+                                        <dt>IPFS</dt><dd>@(string.IsNullOrWhiteSpace(draft.IpfsEndpoint) ? "Disabled" : "External endpoint")</dd>
+                                    }
+                                }
+                                @if (draft.Action == InstallerAction.ExportPortable || draft.Action == InstallerAction.Install && draft.ImportPortable) {
+                                    <dt>@(draft.ImportPortable ? "Import from ZIP" : "Export to ZIP")</dt><dd>@draft.PortablePath</dd>
+                                }
+                                @if (draft.Action == InstallerAction.Purge) {
+                                    <dt>Permanent removal</dt><dd>@draft.ConfirmInstanceName</dd>
                                 }
                                 @if (draft.HasOnboarding) {
                                     @if (draft.Action == InstallerAction.Configure && !string.IsNullOrWhiteSpace(draft.IpfsEndpoint)) {
@@ -148,8 +192,7 @@
                                 <Button Text="Save installation log…" Click="@(() => ExportAsync(preview))" Disabled="@exporting" />
                             }
                         } else {
-                            <h2>@OperationHeading</h2>
-                            <OperationProgress Trace="@(result?.Trace ?? live?.Trace)" Active="@(result is null && busy)"
+                            <OperationProgress Trace="@(result?.Trace ?? live?.Trace)" Active="@(result is null && busy)" Importing="@draft.ImportPortable"
                                                Completed="@(result?.Outcome is InstallerOutcome.Ready or InstallerOutcome.Completed)" />
                             @if (monitorMessage is not null) {
                                 <p role="status">@monitorMessage</p>
@@ -157,9 +200,9 @@
                             @if (result is not null) {
                                 <p role="status">@result.Message</p>
                                 @if (result.CheckpointPath is not null) {
-                                    <label>Checkpoint<output>@result.CheckpointPath</output></label>
+                                    <label>@(draft.Action == InstallerAction.ExportPortable ? "Portable workspace ZIP" : "Checkpoint")<output>@result.CheckpointPath</output></label>
                                 }
-                                @if (draft.Action == InstallerAction.Install && draft.ProviderKind is null && result.Outcome == InstallerOutcome.Ready) {
+                                @if (draft.Action == InstallerAction.Install && !draft.ImportPortable && draft.ProviderKind is null && result.Outcome == InstallerOutcome.Ready) {
                                     <p>You can add an AI provider later through Configure workspace and AI.</p>
                                 }
                                 @if (VerifiedApplicationUri(result) is { } appUri) {
@@ -182,7 +225,7 @@
                                 <Button Text="Back" Click="Back" Disabled="@busy" />
                             }
                             @if (page == Page.Review) {
-                                <Button Text="@ActionLabel(draft.Action)" Click="ApplyAsync" Disabled="@(busy || preview is null || preview.Outcome == InstallerOutcome.Refused || preview.Outcome == InstallerOutcome.RecoveryRequired)" />
+                                <Button Text="@ActionLabel(draft.Action)" Click="ApplyAsync" Disabled="@(busy || preview?.Outcome != InstallerOutcome.Completed || string.IsNullOrWhiteSpace(preview.PlanToken))" />
                             } else if (page == Page.Operation) {
                                 <Button Text="Return to instance" Click="ReturnAsync" Disabled="@busy" />
                             } else {

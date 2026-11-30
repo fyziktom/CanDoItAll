@@ -19,7 +19,7 @@ internal static class Program {
                 "  rollback <instance-root>   Recover a previous checkpoint before write admission\n" +
                 "  migrate-postgres           Stage supported PostgreSQL 16 data on a separate PostgreSQL 18 instance using JSON on stdin\n" +
                 "  plan | execute | status    Read a version 1 JSON request on standard input\n" +
-                "Use the desktop wizard or the operator guide to create, adopt, update, repair, configure, back up, restore or retire an instance.");
+                "Use the desktop wizard or the operator guide to install, transfer, repair, restore, retire or permanently remove an instance.");
             return 0;
         }
         if (!OperatingSystem.IsWindows()) {
@@ -52,9 +52,8 @@ internal static class Program {
                 };
                 state = new(args[1]);
                 var id = Guid.NewGuid();
-                if (action is InstallerAction.Resume or InstallerAction.Rollback && File.Exists(state.IdentityPath)) {
-                    _ = state.ReadIdentity();
-                    id = state.ReadOperation()?.Id ?? id;
+                if (action is InstallerAction.Resume or InstallerAction.Rollback) {
+                    id = new InstallerCoordinator(state).Status().OperationId ?? id;
                 }
                 request = new() { Action = action, InstanceRoot = state.Root, OperationId = id };
             } else if (args is ["execute" or "status" or "plan"]) {
@@ -82,6 +81,11 @@ internal static class Program {
             }
             return Reply(result);
         } catch (Exception ex) when (ex is not OutOfMemoryException) {
+            if (state is not null && new RetainedRemoval(state) is { Pending: true } removal) {
+                var remaining = removal.Status();
+                return Reply(remaining with { Message = "Permanent removal is incomplete. Close files in the owned folders and resume. " +
+                    (ex is IOException ? "Windows could not move or remove a file." : SafeMessage(ex, request)) });
+            }
             Operation? job = null;
             if (state is not null && File.Exists(state.IdentityPath)) {
                 try {
@@ -114,6 +118,7 @@ internal static class Program {
         if (message.Length > 480 || message.Any(char.IsControl) || message.Contains('=') || message.Contains("password", StringComparison.OrdinalIgnoreCase) ||
             (request?.ProviderApiKey is { Length: > 0 } key && message.Contains(key, StringComparison.Ordinal)) ||
             (request?.ApiAdminPassword is { Length: > 0 } password && message.Contains(password, StringComparison.Ordinal)) ||
+            (request?.ArchivePassword is { Length: > 0 } passphrase && message.Contains(passphrase, StringComparison.Ordinal)) ||
             (request?.ExternalConnectionString is { Length: > 0 } connection && message.Contains(connection, StringComparison.Ordinal))) {
             return "The installation owner rejected this operation. Inspect the database, files and recovery status.";
         }

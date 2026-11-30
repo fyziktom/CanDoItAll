@@ -676,6 +676,17 @@ jobs:
         run: ./tools/installer/Publish-WindowsCandidate.ps1 -Release $env:GITHUB_SHA
       - name: Verify the packaged release and independent recovery CLI
         run: ./tools/installer/Test-WindowsCandidate.ps1 -CandidateRoot "artifacts/installer/windows-x64/$env:GITHUB_SHA" -ExpectedRelease $env:GITHUB_SHA -InstallSetup
+      - name: Export a retained test instance for transfer to another PC
+        run: |
+          $exchange = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'transfer-fixture')
+          ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Export -Exchange $exchange.FullName -TestId $env:GITHUB_RUN_ID -PackageRoot "artifacts/installer/windows-x64/$env:GITHUB_SHA/package"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: synthetic-transfer-${{ github.run_id }}
+          path: ${{ runner.temp }}/transfer-fixture
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
           name: CanDoItAll-internal-windows-x64-${{ github.sha }}
@@ -686,6 +697,31 @@ jobs:
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
+
+  installer-transfer-import:
+    name: installer-transfer-on-second-pc
+    needs: installer-windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: CanDoItAll-internal-windows-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@v7
+        with:
+          name: synthetic-transfer-${{ github.run_id }}
+          path: ${{ runner.temp }}/transfer-fixture
+      - name: Import, verify the account and workspace, then purge the new instance
+        shell: pwsh
+        run: |
+          $archive = Get-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'candidate/CanDoItAll.InstanceManager-win-Portable.zip')
+          $extracted = Join-Path $env:RUNNER_TEMP 'manager'
+          [IO.Compression.ZipFile]::ExtractToDirectory($archive.FullName, $extracted)
+          $apps = @(Get-ChildItem -LiteralPath $extracted -Recurse -File -Filter 'CanDoItAll.Installer.Desktop.exe')
+          if ($apps.Count -ne 1) { throw 'Expected one desktop manager in the candidate.' }
+          ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Import -Exchange (Join-Path $env:RUNNER_TEMP 'transfer-fixture') -TestId $env:GITHUB_RUN_ID -PackageRoot $apps[0].DirectoryName -RequireDifferentMachine
 
   containers:
     needs: dependencies

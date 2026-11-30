@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Npgsql;
 
@@ -224,6 +225,82 @@ public sealed class WindowsPostgres {
             throw new InvalidOperationException("The external database owner must coordinate its backup and restore. The installer cannot fence other clients or replace server-owned data.");
         }
     }
+
+    public async Task PurgeAsync(PostgresSettings settings, PostgresIdentity expected, CancellationToken ct) {
+        if (settings.Backend != expected.Backend || files.IsLegacy) {
+            throw new InvalidOperationException("Purging requires an installer-owned database registration.");
+        }
+        if (settings.Backend == PostgresBackend.External) {
+            return;
+        }
+        if (!File.Exists(PostgresFiles.CheckedPath(files.PurgeIntent))) {
+            if (await IsRunningAsync(settings, expected, ct)) {
+                throw new InvalidOperationException("Stop the registered PostgreSQL instance before purging.");
+            }
+            if (settings.Backend == PostgresBackend.Native) {
+                return;
+            }
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(expected);
+            PostgresFiles.WriteOnce(files.PurgeIntent, ProtectedData.Protect(bytes, files.InstanceId.ToByteArray(), DataProtectionScope.CurrentUser));
+        }
+        var proof = ProtectedData.Unprotect(await File.ReadAllBytesAsync(PostgresFiles.CheckedPath(files.PurgeIntent), ct),
+            files.InstanceId.ToByteArray(), DataProtectionScope.CurrentUser);
+        if (JsonSerializer.Deserialize<PostgresIdentity>(proof) != expected || settings.Backend != PostgresBackend.Docker) {
+            throw new InvalidDataException("The pending purge belongs to another database.");
+        }
+        await tools.ManagedAsync(settings, PostgresTools.Operation.PurgeDocker, expected.ResourceIdentity, false, ct);
+    }
+
+    private sealed record ImportIntent(Guid OperationId, Guid EmptyDataset, Guid SourceDataset, PostgresIdentity Database);
+
+    public async Task ExportPortableAsync(PostgresSettings settings, PostgresIdentity expected, Stream destination,
+        Func<CancellationToken, Task> captureFiles, CancellationToken ct) {
+        RequireManagedCheckpoint(settings);
+        await RequireCheckpointIdentityAsync(settings, expected, ct);
+        await using var db = await OpenExclusiveInventoryAsync(settings, ct);
+        var checkpoint = new PostgresCheckpoint(files, tools, settings, expected);
+        await checkpoint.WithFenceAsync(db, async () => {
+            await captureFiles(ct);
+            await PortablePostgresData.ExportAsync(db, await SchemaDumpAsync(settings, expected, ct), destination, ct);
+        }, ct);
+    }
+
+    public async Task ImportPortableAsync(PostgresSettings settings, PostgresIdentity expected, Stream source,
+        Guid operationId, Guid expectedTargetDataset, Guid sourceDataset, CancellationToken ct) {
+        RequireManagedCheckpoint(settings);
+        if (files.IsLegacy || operationId == Guid.Empty || expectedTargetDataset == Guid.Empty ||
+            sourceDataset == Guid.Empty || expectedTargetDataset == sourceDataset) {
+            throw new InvalidDataException("Import requires a new installation and distinct, reviewed dataset identities.");
+        }
+        await RequireCheckpointIdentityAsync(settings, expected, ct);
+        await using var db = await OpenExclusiveInventoryAsync(settings, ct);
+        var checkpoint = new PostgresCheckpoint(files, tools, settings, expected);
+        await checkpoint.WithFenceAsync(db, async () => {
+            var observed = await PortablePostgresData.DatasetAsync(db, ct);
+            var intent = new ImportIntent(operationId, expectedTargetDataset, sourceDataset, expected);
+            var intentPath = PostgresFiles.CheckedPath(files.ImportIntent);
+            if (File.Exists(intentPath)) {
+                var record = ProtectedData.Unprotect(await File.ReadAllBytesAsync(intentPath, ct), files.InstanceId.ToByteArray(), DataProtectionScope.CurrentUser);
+                if (JsonSerializer.Deserialize<ImportIntent>(record) != intent) {
+                    throw new InvalidOperationException("This portable import belongs to another operation or database.");
+                }
+                if (observed == sourceDataset) {
+                    return;
+                }
+            } else if (observed == expectedTargetDataset) {
+                var record = ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(intent), files.InstanceId.ToByteArray(), DataProtectionScope.CurrentUser);
+                PostgresFiles.WriteOnce(intentPath, record);
+            }
+            if (observed != expectedTargetDataset) {
+                throw new InvalidOperationException("The import target no longer contains its freshly initialized dataset.");
+            }
+            await PortablePostgresData.ImportAsync(db, await SchemaDumpAsync(settings, expected, ct), source, sourceDataset, ct);
+        }, ct);
+    }
+
+    private Task<System.Diagnostics.ProcessStartInfo> SchemaDumpAsync(PostgresSettings settings, PostgresIdentity expected, CancellationToken ct) =>
+        tools.ClientAsync(settings, "pg_dump", files.GetConnection(settings, admin: true),
+            ["--schema-only", "--restrict-key=CanDoItAllSchemaFingerprintV1", "--encoding=UTF8"], expected.ResourceIdentity, ct);
 
     private async Task RequireCheckpointIdentityAsync(PostgresSettings settings, PostgresIdentity expected, CancellationToken ct) {
         if (!File.Exists(PostgresFiles.CheckedPath(files.FenceFile))) {

@@ -4,7 +4,7 @@ using CanDoItAll.Installer.Core;
 
 namespace CanDoItAll.Installer.Ui;
 
-public sealed class WizardDraft {
+public sealed partial class WizardDraft {
     public InstallerAction Action { get; set; } = InstallerAction.Install;
     public string InstanceRoot { get; set; } = "";
     public string DisplayName { get; set; } = "CanDoItAll";
@@ -40,7 +40,7 @@ public sealed class WizardDraft {
     public string ApiKey { get; set; } = "";
     public string Model { get; set; } = "";
     public IReadOnlyList<string> Models { get; private set; } = [];
-    public bool HasOnboarding => Action is InstallerAction.Install or InstallerAction.Configure;
+    public bool HasOnboarding => Action == InstallerAction.Configure || Action == InstallerAction.Install && !ImportPortable;
 
     public void SelectProvider(ProductProviderKind? kind) {
         if (ProviderKind == kind) {
@@ -88,6 +88,7 @@ public sealed class WizardDraft {
         if (string.IsNullOrWhiteSpace(InstanceRoot) || !Path.IsPathFullyQualified(InstanceRoot.Trim())) {
             throw new ArgumentException("Enter an absolute instance folder.");
         }
+        ValidatePortable();
         if (Action == InstallerAction.Adopt && !Path.IsPathFullyQualified(LegacyInstallRoot)) {
             throw new ArgumentException("Choose the existing installation folder.");
         }
@@ -129,6 +130,7 @@ public sealed class WizardDraft {
             }
             onboarding = new(WorkspaceName.Trim(), CurrencyCode.Trim().ToUpperInvariant(), CurrencyCultureName.Trim(),
                 PromptOutputFormat.Trim(), TeamKeys.Order(StringComparer.Ordinal).ToArray(), provider, api, ApplyWorkspaceSettings);
+            onboarding.ValidateStarterSelection();
         }
 
         return new InstallerRequest {
@@ -136,6 +138,9 @@ public sealed class WizardDraft {
             PlannedAction = preview ? Action : null,
             OperationId = operationId,
             PlanToken = planToken,
+            PortablePath = RequestPortablePath,
+            ArchivePassword = RequestArchivePassword,
+            ConfirmInstanceName = RequestConfirmation,
             InstanceRoot = InstanceRoot.Trim(),
             DisplayName = DisplayName.Trim(),
             DataRoot = Optional(DataRoot),

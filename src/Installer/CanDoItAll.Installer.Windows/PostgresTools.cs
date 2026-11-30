@@ -33,7 +33,8 @@ internal sealed class PostgresTools(PostgresFiles files) {
         Status,
         Start,
         Stop,
-        Repair
+        Repair,
+        PurgeDocker
     }
 
     private static ProcessStartInfo Command(string executable, IEnumerable<string> arguments) {

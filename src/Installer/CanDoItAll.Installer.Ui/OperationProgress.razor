@@ -34,16 +34,26 @@
     [Parameter] public OperationTrace? Trace { get; set; }
     [Parameter] public bool Active { get; set; }
     [Parameter] public bool Completed { get; set; }
+    [Parameter] public bool Importing { get; set; }
     private OperationPhase? Last => Trace?.Steps.LastOrDefault()?.Phase;
+    private bool IsImport => Trace?.Action == InstallerAction.Install && (Importing || Trace.Steps.Any(s => s.Phase == OperationPhase.DataRestored));
     private OperationPhase[] Stages => Trace?.Action switch {
+        InstallerAction.Purge => [OperationPhase.Selected, OperationPhase.Finished],
+        InstallerAction.ExportPortable => [OperationPhase.Closed, OperationPhase.Staged, OperationPhase.DatabaseReady, OperationPhase.Applied, OperationPhase.Finished],
         InstallerAction.Uninstall or InstallerAction.Stop => [OperationPhase.Closed, OperationPhase.Staged, OperationPhase.DatabaseReady, OperationPhase.Finished],
-        InstallerAction.Restore => [OperationPhase.Closed, OperationPhase.Staged, OperationPhase.DatabaseReady, OperationPhase.CheckpointReady,
+        _ when Trace?.Action == InstallerAction.Restore || IsImport => [OperationPhase.Closed, OperationPhase.Staged, OperationPhase.DatabaseReady, OperationPhase.CheckpointReady,
             OperationPhase.DataRestored, OperationPhase.Applied, OperationPhase.Validated, OperationPhase.Selected, OperationPhase.WritesEnabled, OperationPhase.Finished],
         _ => [OperationPhase.Closed, OperationPhase.Staged, OperationPhase.DatabaseReady, OperationPhase.CheckpointReady,
             OperationPhase.Applied, OperationPhase.Validated, OperationPhase.Selected, OperationPhase.WritesEnabled, OperationPhase.Finished]
     };
     private int Position => Stages.Count(item => item <= Last);
     private string CurrentStep => Last switch {
+        OperationPhase.Planned when Trace?.Action == InstallerAction.Purge => "Checking ownership before permanent removal",
+        OperationPhase.Selected when Trace?.Action == InstallerAction.Purge => "Removing the instance and its owned data",
+        OperationPhase.DatabaseReady when Trace?.Action == InstallerAction.ExportPortable => "Capturing and encrypting the portable workspace ZIP",
+        OperationPhase.Applied when Trace?.Action == InstallerAction.ExportPortable => "Stopping the retained database after export",
+        OperationPhase.CheckpointReady when IsImport => "Restoring the portable workspace database",
+        OperationPhase.DataRestored when IsImport => "Importing workspace files and checking the restored identity",
         OperationPhase.Planned => "Preparing the instance for maintenance",
         OperationPhase.Closed => "Checking and staging application files",
         OperationPhase.Staged => "Preparing PostgreSQL",
@@ -60,7 +70,10 @@
         OperationPhase.Finished => "Finished",
         _ => "Preparing maintenance"
     };
-    private static string Recorded(OperationPhase phase) => phase switch {
+    private string Recorded(OperationPhase phase) => phase switch {
+        OperationPhase.Selected when Trace?.Action == InstallerAction.Purge => "Ownership verified and removal recorded",
+        OperationPhase.Applied when Trace?.Action == InstallerAction.ExportPortable => "Portable ZIP created",
+        OperationPhase.DataRestored when IsImport => "Portable database restored",
         OperationPhase.Planned => "Operation recorded",
         OperationPhase.Closed => "Application writes paused",
         OperationPhase.Staged => "Application files checked",

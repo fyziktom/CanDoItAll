@@ -11,7 +11,8 @@ body { margin: 0; }
     color: var(--aicandoitall-text-main);
     background: radial-gradient(ellipse at 90% 0%, #242c7260, transparent 52%), var(--aicandoitall-deep-ink);
 }
-.wizard-page { width: 100%; max-width: 64rem; margin-inline: auto; padding: 0 clamp(1rem, 4vw, 3rem) 2.25rem; }
+.wizard-page { box-sizing: border-box; width: 100%; max-width: 100%; padding: 0 clamp(1rem, 4vw, 3rem) 2.25rem; }
+.wizard-page p { max-inline-size: 82ch; }
 .wizard-header {
     display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1.5rem;
     margin-inline: calc(-1 * clamp(1rem, 4vw, 3rem)); padding: 1.35rem clamp(1rem, 4vw, 3rem);
@@ -22,6 +23,7 @@ body { margin: 0; }
 .wizard-header p, .section-label { color: var(--aicandoitall-cyan); font-size: .85rem; font-weight: 600; }
 .wizard-page h2 { font-size: clamp(1.6rem, 4vw, 2.1rem); font-weight: 650; line-height: 1.2; letter-spacing: -.03em; padding-top: .6rem; }
 .wizard-page h3 { font-size: 1.2rem; font-weight: 650; }
+.wizard-page h2:focus-visible { outline: 2px solid var(--aicandoitall-cyan); outline-offset: .25rem; }
 .wizard-page label { display: grid; gap: .3rem; font-weight: 600; }
 .wizard-page label input:not([type=checkbox]), .wizard-page label select {
     font: inherit; font-weight: 400; padding: .6rem .8rem; color: var(--aicandoitall-text-main);
@@ -59,6 +61,7 @@ body { margin: 0; }
 .work-history li { margin-block: .35rem; }
 .work-history time { margin-inline-end: .55rem; }
 .getting-started { background: linear-gradient(105deg, #202957, #111c35); }
+.tip-content p { margin-block: .4rem; color: var(--aicandoitall-text-soft); }
 .getting-started nav { justify-content: flex-start; margin-top: .75rem; }
 #blazor-error-ui { display: none; padding: 1rem; background: #4b2830; color: white; }
 @media (max-width: 44rem) {
