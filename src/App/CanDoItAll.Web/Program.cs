@@ -147,7 +147,10 @@ if (webHostOptions.AllowedOrigins.Length > 0) {
 }
 
 var app = builder.Build();
-installedAdmission?.Observe(app.Lifetime);
+if (installedAdmission is not null) {
+    InstalledApiListener.Attach(app, builder.Configuration);
+    installedAdmission.Observe(app.Lifetime);
+}
 
 app.Use(async (context, next) =>
 {
@@ -160,18 +163,21 @@ app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseWhen(context => !ApiTransportMiddleware.IsApiRequest(context), branch =>
+    app.UseWhen(InstalledApiListener.IsOperatorRequest, branch =>
         branch.UseExceptionHandler("/Error", createScopeForErrors: true));
     app.UseHsts();
 }
 
-app.UseWhen(context => !ApiTransportMiddleware.IsApiRequest(context), branch =>
+app.UseWhen(InstalledApiListener.IsOperatorRequest, branch =>
     branch.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
 app.UseMiddleware<ApiTransportMiddleware>();
 if (webHostOptions.HttpsRedirectionEnabled) {
     app.UseHttpsRedirection();
 }
 app.UseRouting();
+if (installedAdmission is not null) {
+    app.Use(InstalledApiListener.ServeMappedEndpoint);
+}
 if (webHostOptions.AllowedOrigins.Length > 0) {
     app.UseCors();
 }

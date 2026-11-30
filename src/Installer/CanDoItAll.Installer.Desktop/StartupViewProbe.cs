@@ -15,6 +15,9 @@ internal static class StartupViewProbe {
     private const string Query = """
         (() => ({
             title: document.title === 'CanDoItAll Instance Manager',
+            branded: [...document.querySelectorAll('.wizard-header img')].some(img =>
+                img.complete && img.naturalWidth > 0 && img.getBoundingClientRect().width >= 160) &&
+                getComputedStyle(document.querySelector('.wizard-header') || document.body).backgroundImage.includes('gradient'),
             heading: document.querySelector('#app h2')?.textContent.trim() === 'Choose an instance',
             folder: [...document.querySelectorAll('#app label')].some(label =>
                 label.textContent.trim() === 'Instance folder' && label.querySelector('input') !== null),
@@ -53,7 +56,7 @@ internal static class StartupViewProbe {
                         continue;
                     }
                     dom = JsonSerializer.Deserialize<WebDom>(await ReadDomAsync(core).WaitAsync(timeout.Token), Json);
-                    if (dom is { Title: true, Heading: true, Folder: true, Status: true }) {
+                    if (dom is { Title: true, Heading: true, Folder: true, Status: true, Branded: true }) {
                         Write(Phase.WebRendered, version, origin, dom, core.BrowserProcessId);
                         return;
                     }
@@ -122,5 +125,5 @@ internal static class StartupViewProbe {
         }
     }
 
-    private sealed record WebDom(bool Title, bool Heading, bool Folder, bool Status);
+    private sealed record WebDom(bool Title, bool Heading, bool Folder, bool Status, bool Branded);
 }

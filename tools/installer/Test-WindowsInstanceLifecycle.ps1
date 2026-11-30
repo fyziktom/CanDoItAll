@@ -218,6 +218,35 @@ function Get-FixtureDockerResources([string] $OwnerLabel) {
     return @{ containers = $containers; volumes = $volumes }
 }
 
+function Test-DiscoveredInstance([string] $Kind) {
+    $inventory = & $cli discover | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { throw 'Instance discovery failed.' }
+    $matches = @($inventory.instances | Where-Object { $_.root -eq $instance })
+    if ($matches.Count -ne 1 -or $matches[0].kind -ne $Kind) { throw "Expected one $Kind registration for the owned instance." }
+}
+
+function Test-InstanceLinks([bool] $Installed) {
+    $identity = Read-Json (Join-Path $instance 'instance.json')
+    $key = ([guid]$identity.id).ToString('N').Substring(0,8)
+    $name = "$($identity.name) ($key).lnk"
+    $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) $name
+    $menu = Join-Path ([Environment]::GetFolderPath('Programs')) "CanDoItAll/$name"
+    Assert-Value (Test-Path -LiteralPath $desktop -PathType Leaf) $Installed 'Requested desktop shortcut'
+    Assert-Value (Test-Path -LiteralPath $menu -PathType Leaf) $false 'Unselected Start menu shortcut'
+    if ($Installed) {
+        $shell = New-Object -ComObject WScript.Shell
+        try {
+            $link = $shell.CreateShortcut($desktop)
+            try {
+                Assert-Value $link.Arguments ('launch "' + $instance + '"') 'Shortcut instance'
+                $icon = Join-Path $instance 'state/CanDoItAll.ico'
+                Assert-Value ($link.IconLocation -replace ',\s*0$','') $icon 'Shortcut branded icon'
+                Assert-Value (Get-FileHash -LiteralPath $icon).Hash (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot '../../src/Installer/Brand/CanDoItAll.ico')).Hash 'Corporate icon'
+            } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($link) }
+        } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
+    }
+}
+
 $success = $false
 try {
     if (Test-Path -LiteralPath $progressPath -PathType Leaf) {
@@ -230,7 +259,9 @@ try {
         while ($dbPort -eq $webPort) {
             $dbPort = New-Port
         }
-        $progress = @{owner=$resourceId.ToString('D'); backend=$Backend; completed=0; webPort=$webPort; databasePort=$dbPort
+        $apiPort = New-Port
+        while ($apiPort -in $webPort,$dbPort) { $apiPort = New-Port }
+        $progress = @{owner=$resourceId.ToString('D'); backend=$Backend; completed=0; webPort=$webPort; databasePort=$dbPort; apiPort=$apiPort
             operations=@{}; interruptionRequested=$false; interruptionConfirmed=$false}
         if ($ResumeFixture) {
             $identity = Read-Json (Join-Path $instance 'instance.json')
@@ -267,12 +298,23 @@ try {
             databaseMode=$Backend;databasePort=$progress.databasePort
             onboarding=@{workspaceName='Lifecycle verification';currencyCode='CZK';currencyCultureName='cs-CZ';promptOutputFormat='Markdown';teamKeys=@('dotnet-delivery')}
         }
+        if ($progress.Contains('apiPort')) {
+            $install.shell = @{desktopShortcut=$true; startMenuShortcut=$false; api=@{address='loopback';port=$progress.apiPort}}
+        }
         if ($NativePostgresArchive) {
             $install.nativePostgresArchive = (Get-Item -LiteralPath $NativePostgresArchive).FullName
         }
         $installed = Invoke-Step 'install' $install
         Assert-Value $installed.outcome 'ready' 'Fresh install'
         Require-Health
+        if ($progress.Contains('apiPort')) {
+            $api = "http://127.0.0.1:$($progress.apiPort)"
+            Assert-Value (Invoke-RestMethod -Uri "$api/api/access/status").apiEnabled $true 'Dedicated open API'
+            Assert-Value (Invoke-WebRequest -Uri "$api/" -SkipHttpErrorCheck).StatusCode 404 'Operator UI excluded from API port'
+            Assert-Value $installed.trace.steps[-1].phase 'finished' 'Final journal phase'
+            Test-DiscoveredInstance 'managed'
+            Test-InstanceLinks $true
+        }
         $first = Read-Json $selectionPath
         if (!$first.profileId -or !$first.datasetNamespace) { throw 'Missing activated product identities.' }
         $progress.profile = $first.profileId
@@ -338,6 +380,10 @@ try {
     if ($progress.completed -lt 8) {
         $null = Invoke-Step 'finalRetire' @{action='uninstall'}
         Assert-Value (Measure-Cutoff) $cutoff 'Final uninstall retains data'
+        if ($progress.Contains('apiPort')) {
+            Test-DiscoveredInstance 'retained'
+            Test-InstanceLinks $false
+        }
         Complete-Stage 8 'final uninstall'
     }
     $success = $true
@@ -364,6 +410,13 @@ try {
         if ($tree.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -or
             $ownerCheck.id -ne $resourceId -or $tree.FullName -ne $ownerCheck.root -or $tree.Name -notmatch '^cdiw-[0-9a-f]{8}$' -or
             $tree.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Fixture ownership no longer matches.' }
+        $identity = Read-Json (Join-Path $instance 'instance.json')
+        $index = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'CanDoItAll/Installer/RegisteredInstances'
+        $pointer = Join-Path $index (([guid]$identity.id).ToString('N') + '.json')
+        if (Test-Path -LiteralPath $pointer) {
+            if ((Get-Content -Raw -LiteralPath $pointer | ConvertFrom-Json) -ne $instance) { throw 'Fixture registration ownership changed.' }
+            Remove-Item -LiteralPath $pointer
+        }
         Remove-Item -LiteralPath $tree.FullName -Recurse -Force
         if (Test-Path -LiteralPath $owned) { throw 'Fixture cleanup did not complete.' }
     } else {

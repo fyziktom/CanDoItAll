@@ -1,0 +1,21 @@
+<aside class="getting-started" aria-label="Getting started with CanDoItAll">
+    <p class="section-label">Getting started</p>
+    <h3>@Topics[topic].Title</h3>
+    <p>@Topics[topic].Text</p>
+    <nav aria-label="Tutorial topics">
+        <Button Text="Previous topic" Disabled="@(topic == 0)" Click="@(() => Change(-1))" />
+        <span>@(topic + 1) of @Topics.Length</span>
+        <Button Text="Next topic" Disabled="@(topic == Topics.Length - 1)" Click="@(() => Change(1))" />
+    </nav>
+</aside>
+
+@code {
+    private static readonly (string Title, string Text)[] Topics = [
+        ("Providers and models", "A provider connects CanDoItAll to a model service. In the instance manager, enter the endpoint and choose a model from the provider’s catalog. You can do this after installation."),
+        ("Agents and teams", "An agent brings together instructions, a model and a set of tools. A starter team imports its member definitions so you can review and adapt them in your workspace."),
+        ("Simple Chats", "Open Simple Chats for a conversation with a model. A chat definition sets the defaults, and each conversation keeps its own message history."),
+        ("Project structure", "A project groups related work. Use its structure to organize the project’s items and files before you ask an agent to work with them.")
+    ];
+    private int topic;
+    private void Change(int delta) => topic = Math.Clamp(topic + delta, 0, Topics.Length - 1);
+}

@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>../Brand/CanDoItAll.ico</ApplicationIcon>
     <UseMaui>true</UseMaui>
     <SingleProject>true</SingleProject>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -22,6 +23,7 @@
     <ApplicationVersion>1</ApplicationVersion>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../Brand/setup-logo.png" LogicalName="CanDoItAll.SetupLogo" />
     <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.20" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="10.0.20" />
     <PackageReference Include="Velopack" Version="1.2.161" />

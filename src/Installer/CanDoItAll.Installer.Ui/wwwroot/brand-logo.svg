@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="180" viewBox="0 0 760 180" role="img" aria-label="AICanDoItAll logo">
+
+    <defs>
+      <linearGradient id="seg0" x1="112" y1="24" x2="206" y2="84" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#8EF3FF"/>
+        <stop offset="0.48" stop-color="#4BD5EE"/>
+        <stop offset="1" stop-color="#5BC5F8"/>
+      </linearGradient>
+      <linearGradient id="seg1" x1="214" y1="74" x2="205" y2="184" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#4BD5EE"/>
+        <stop offset="0.48" stop-color="#42B9F0"/>
+        <stop offset="1" stop-color="#3D8BEF"/>
+      </linearGradient>
+      <linearGradient id="seg2" x1="207" y1="174" x2="128" y2="232" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#3D8BEF"/>
+        <stop offset="0.58" stop-color="#3269E8"/>
+        <stop offset="1" stop-color="#3047C8"/>
+      </linearGradient>
+      <linearGradient id="seg3" x1="128" y1="232" x2="45" y2="176" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#315FE8"/>
+        <stop offset="0.52" stop-color="#344FCC"/>
+        <stop offset="1" stop-color="#2A327D"/>
+      </linearGradient>
+      <linearGradient id="seg4" x1="42" y1="180" x2="43" y2="76" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#2D61CF"/>
+        <stop offset="0.45" stop-color="#38A7E8"/>
+        <stop offset="1" stop-color="#4DDBEF"/>
+      </linearGradient>
+      <linearGradient id="seg5" x1="48" y1="76" x2="128" y2="24" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#42BFD8"/>
+        <stop offset="0.54" stop-color="#55E0EA"/>
+        <stop offset="1" stop-color="#75F1F3"/>
+      </linearGradient>
+      <linearGradient id="monoWhite" x1="40" y1="40" x2="216" y2="216" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#FFFFFF"/>
+        <stop offset="1" stop-color="#D9E5FF"/>
+      </linearGradient>
+      <linearGradient id="monoBlack" x1="40" y1="40" x2="216" y2="216" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#05070D"/>
+        <stop offset="1" stop-color="#0A1148"/>
+      </linearGradient>
+      <linearGradient id="logoBg" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#2A327D"/>
+        <stop offset="1" stop-color="#242C72"/>
+      </linearGradient>
+      <radialGradient id="logoBubble" cx="30%" cy="28%" r="70%">
+        <stop offset="0" stop-color="#A6B5FF" stop-opacity="0.46"/>
+        <stop offset="0.48" stop-color="#5E74FF" stop-opacity="0.24"/>
+        <stop offset="1" stop-color="#5E74FF" stop-opacity="0"/>
+      </radialGradient>
+      <filter id="softShadow" x="-22%" y="-22%" width="144%" height="144%">
+        <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#061124" flood-opacity="0.48"/>
+      </filter>
+      <filter id="softGlow" x="-35%" y="-35%" width="170%" height="170%">
+        <feGaussianBlur stdDeviation="5" result="blur"/>
+        <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.28  0 0 0 0 0.66  0 0 0 0 1.00  0 0 0 0.38 0" result="glow"/>
+        <feMerge>
+          <feMergeNode in="glow"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+    </defs>
+
+<g transform="translate(27 20) scale(0.54)">
+<g filter="url(#softShadow)">
+<polygon points="128.753,26.941 215.144,76.819 176.183,99.312 128.753,71.928" fill="url(#seg0)" stroke="#E6ECFF" stroke-opacity="0.14" stroke-width="0.9"/>
+<polygon points="128.753,26.941 215.144,76.819 176.183,99.312" fill="#FFFFFF" opacity="0.08"/>
+<polygon points="128.753,26.941 128.753,71.928 176.183,99.312" fill="#061124" opacity="0.08"/>
+<polygon points="215.897,78.122 215.897,177.878 176.935,155.384 176.935,100.616" fill="url(#seg1)" stroke="#E6ECFF" stroke-opacity="0.14" stroke-width="0.9"/>
+<polygon points="215.897,78.122 215.897,177.878 176.935,155.384" fill="#FFFFFF" opacity="0.08"/>
+<polygon points="215.897,78.122 176.935,100.616 176.935,155.384" fill="#061124" opacity="0.08"/>
+<polygon points="215.144,179.181 128.753,229.060 128.753,184.071 176.183,156.688" fill="url(#seg2)" stroke="#E6ECFF" stroke-opacity="0.14" stroke-width="0.9"/>
+<polygon points="215.144,179.181 128.753,229.060 128.753,184.071" fill="#FFFFFF" opacity="0.08"/>
+<polygon points="215.144,179.181 176.183,156.688 128.753,184.071" fill="#061124" opacity="0.08"/>
+<polygon points="127.247,229.060 40.856,179.181 79.817,156.688 127.247,184.071" fill="url(#seg3)" stroke="#E6ECFF" stroke-opacity="0.14" stroke-width="0.9"/>
+<polygon points="127.247,229.060 40.856,179.181 79.817,156.688" fill="#FFFFFF" opacity="0.08"/>
+<polygon points="127.247,229.060 127.247,184.071 79.817,156.688" fill="#061124" opacity="0.08"/>
+<polygon points="40.103,177.878 40.103,78.122 79.065,100.616 79.065,155.384" fill="url(#seg4)" stroke="#E6ECFF" stroke-opacity="0.14" stroke-width="0.9"/>
+<polygon points="40.103,177.878 40.103,78.122 79.065,100.616" fill="#FFFFFF" opacity="0.08"/>
+<polygon points="40.103,177.878 79.065,155.384 79.065,100.616" fill="#061124" opacity="0.08"/>
+<polygon points="40.856,76.819 127.247,26.941 127.247,71.928 79.817,99.312" fill="url(#seg5)" stroke="#E6ECFF" stroke-opacity="0.14" stroke-width="0.9"/>
+<polygon points="40.856,76.819 127.247,26.941 127.247,71.928" fill="#FFFFFF" opacity="0.08"/>
+<polygon points="40.856,76.819 79.817,99.312 127.247,71.928" fill="#061124" opacity="0.08"/>
+</g>
+</g>
+<text x="176" y="112" font-family="Inter Display, Inter, Segoe UI, Arial, sans-serif" font-weight="700" font-size="76" letter-spacing="-2.1" fill="#F7F8FF">AICanDoItAll</text>
+</svg>

@@ -23,6 +23,7 @@ public sealed record InstallerRequest {
     public InstallerAction? PlannedAction { get; init; }
     public string InstanceRoot { get; init; } = "";
     public string? DisplayName { get; init; }
+    public InstanceShellOptions? Shell { get; init; }
     public string? DataRoot { get; init; }
     public int WebPort { get; init; } = 5082;
     public PostgresMode DatabaseMode { get; init; }
@@ -41,6 +42,19 @@ public sealed record InstallerRequest {
     public override string ToString() => $"{Action} ({OperationId})";
 }
 
+public sealed record InstanceShellOptions(bool DesktopShortcut = false, bool StartMenuShortcut = true, ProductApiListener? Api = null);
+public enum InstallationKind { Managed, Retained, Legacy, Interrupted }
+public sealed record FoundInstallation(string Root, string Name, InstallationKind Kind);
+public sealed record DiscoveryResult(FoundInstallation[] Instances, int Unreadable);
+
+public enum OperationPhase { Planned, Closed, Staged, DatabaseReady, CheckpointReady, DataRestored, Applied, Validated, Selected, WritesEnabled, Finished }
+public enum InstallerFault { AccessDenied, ProtectedData, InvalidMetadata, UnavailableFile, FileSystem, Network, Database, Rejected, Unexpected }
+public sealed record PhaseObservation(OperationPhase Phase, DateTimeOffset At);
+public sealed record OperationFailure(InstallerFault Kind, int HResult, DateTimeOffset At, string? CodeLocation = null,
+    int? NativeError = null, int? HttpStatus = null, string? SqlState = null);
+public sealed record OperationTrace(Guid OperationId, InstallerAction Action, PhaseObservation[] Steps,
+    OperationFailure? Failure = null, bool PartialHistory = false);
+
 public sealed record InstallerReply(
     InstallerOutcome Outcome,
     string Message,
@@ -51,6 +65,8 @@ public sealed record InstallerReply(
     int Version = 1) {
     public string? PlanToken { get; init; }
     public bool CanRollback { get; init; }
+    public OperationTrace? Trace { get; init; }
+    public InstanceShellOptions? Shell { get; init; }
 }
 
 public static class InstallerJson {

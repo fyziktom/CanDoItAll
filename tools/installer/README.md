@@ -1,6 +1,6 @@
 # Windows instance manager distribution
 
-The Windows x64 setup installs the instance manager for the current user and adds it to the Start menu. Open the manager, choose the instance folder, review the plan and apply it. The installed application opens in the system browser. For adoption, repair, restoration and interrupted operations, see the [operator guide](../../docs/operations/windows-instance-manager.md).
+The Windows x64 setup installs and opens the instance manager for the current user. Choose a discovered installation or a new folder, review the plan and apply it. The wizard offers independent desktop and Start menu shortcuts for the browser application. To manage the instance again, launch the installed manager executable from the setup installation's `current` folder or open the manager from the portable distribution. For adoption, repair, diagnostic export and recovery, see the [operator guide](../../docs/operations/windows-instance-manager.md).
 
 The portable archive contains the complete distribution. Extract it before running the manager or the independent `recovery\CanDoItAll.Installer.Cli.exe`. Run `status "<instance folder>"` to inspect an instance with its web host and PostgreSQL offline. An installed product release also retains recovery binaries outside the replaceable manager installation.
 

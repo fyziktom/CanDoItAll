@@ -1,0 +1,10 @@
+<fieldset>
+    <legend>Application shortcuts</legend>
+    <p>Open this instance in your browser from either location.</p>
+    <label class="wizard-check"><input type="checkbox" @bind="Draft.DesktopShortcut" /> Create a desktop shortcut</label>
+    <label class="wizard-check"><input type="checkbox" @bind="Draft.StartMenuShortcut" /> Create a Start menu shortcut</label>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public WizardDraft Draft { get; set; } = null!;
+}

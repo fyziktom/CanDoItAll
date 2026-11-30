@@ -11,6 +11,9 @@ internal static class LegacyInstallation {
     public static void Inspect(string root) {
         var manifest = InstallationFiles.Physical(Path.Combine(root, "install-manifest.json"));
         using var file = File.OpenRead(manifest);
+        if (file.Length is 0 or > 65536) {
+            throw new InvalidDataException("The original installation manifest has an invalid size.");
+        }
         using var json = JsonDocument.Parse(file);
         var value = json.RootElement;
         RequirePath("installRoot", root);

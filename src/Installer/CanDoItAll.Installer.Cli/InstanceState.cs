@@ -14,7 +14,6 @@ internal sealed record InstanceIdentity(int Version, Guid Id, string OwnerSid, s
 internal sealed record Selection(string Release, string Slot, string ManifestHash, PostgresIdentity Database,
     Guid ProfileId, string ProfileFingerprint, Guid? DatasetNamespace, bool Removed = false, bool RequireApiAccess = false);
 
-internal enum Phase { Planned, Closed, Staged, DatabaseReady, CheckpointReady, DataRestored, Applied, Validated, Selected, WritesEnabled, Finished }
 
 internal sealed record Operation(int Version, Guid Id, InstallerAction Action, Phase Phase, Selection? Previous,
     string? TargetRelease = null, string? TargetSlot = null, string? ManifestHash = null, PostgresIdentity? Database = null,
@@ -114,7 +113,18 @@ internal sealed class InstanceState {
     public Operation? ReadOperation() => File.Exists(OperationPath) ? InstallationFiles.Read<Operation>(OperationPath) : null;
     public string SlotPath(string slot) => InstallationFiles.Below(Releases, ReleaseStore.Identifier(slot));
     public string Executable(string slot) => InstallationFiles.Below(SlotPath(slot), "payload/CanDoItAll.Web.exe");
-    public void Save(Operation job) => InstallationFiles.Write(OperationPath, job);
+    public InstanceShellOptions ShellOptions() {
+        var path = InstallationFiles.Physical(Path.Combine(State, "shell.json"));
+        return File.Exists(path) ? InstallationFiles.Read<InstanceShellOptions>(path) : new();
+    }
+
+    public void SaveShell(InstanceShellOptions options) =>
+        InstallationFiles.Write(Path.Combine(State, "shell.json"), options);
+
+    public void Save(Operation job) {
+        InstallationFiles.Write(OperationPath, job);
+        OperationDiagnostics.Observe(this, job);
+    }
     public void Gate(InstanceIdentity instance, string? release, bool open) =>
         InstallationFiles.Write(AdmissionPath, new Admission(instance.Id, release ?? "", open));
 

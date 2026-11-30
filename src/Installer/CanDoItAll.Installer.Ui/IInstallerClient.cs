@@ -5,7 +5,11 @@ namespace CanDoItAll.Installer.Ui;
 public sealed record StarterTeam(string Key, string Name, string Description);
 
 public interface IInstallerClient {
+    StringComparer PathComparer { get; }
+    string DefaultInstanceRoot { get; }
     string LastInstanceRoot { get; }
+    Task<DiscoveryResult> DiscoverAsync();
+    Task<bool> SaveDiagnosticAsync(InstallerDiagnostic diagnostic);
     void RememberInstance(string instanceRoot);
     Task<string?> ChooseFolderAsync();
     IReadOnlyList<StarterTeam> ReadStarterTeams();

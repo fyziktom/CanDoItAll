@@ -16,6 +16,19 @@ public static class ProductProtocol {
     };
 }
 
+public enum ProductApiAddress { Loopback, AllIPv4 }
+
+public sealed record ProductApiListener(ProductApiAddress Address, int Port) {
+    public const string AddressSetting = "CanDoItAllInstaller:ApiAddress";
+    public const string PortSetting = "CanDoItAllInstaller:ApiPort";
+
+    public void Validate(int webPort, int? databasePort = null) {
+        if (!Enum.IsDefined(Address) || Port is < 1 or > 65535 || Port == webPort || Port == databasePort) {
+            throw new InvalidDataException("Choose a valid dedicated API port distinct from the application and PostgreSQL ports.");
+        }
+    }
+}
+
 public enum ProductProviderKind { OpenAi, Ollama }
 
 public sealed record ProductProvider(ProductProviderKind Kind, string Name, Uri Endpoint, string Model);

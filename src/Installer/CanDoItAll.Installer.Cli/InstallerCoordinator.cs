@@ -28,7 +28,9 @@ internal sealed class InstallerCoordinator(InstanceState state) {
             }
             return new InstallerReply(running ? InstallerOutcome.Pending : InstallerOutcome.RecoveryRequired,
                 running ? $"The {job.Action} worker is active." : $"Resume the interrupted {job.Action} operation.",
-                job.Id, job.Phase.ToString(), CheckpointPath: job.Checkpoint) { CanRollback = !running && job.CanRecoverPrevious() };
+                job.Id, job.Phase.ToString(), CheckpointPath: job.Checkpoint) {
+                CanRollback = !running && job.CanRecoverPrevious(), Trace = OperationDiagnostics.Read(state, job), Shell = state.ShellOptions()
+            };
         }
         if (selected is null && job is { RecoverPrevious: true, Action: InstallerAction.Adopt }) {
             return new(InstallerOutcome.Completed, "The original script installation is available. Adoption can be reviewed again.", job.Id, "Original");
@@ -39,7 +41,9 @@ internal sealed class InstallerCoordinator(InstanceState state) {
         return new(ready ? InstallerOutcome.Ready : InstallerOutcome.Completed,
             ready ? "CanDoItAll is running." : selected?.Removed == true ? "The installation is retired. Its data and recovery tools are retained." :
             selected is null ? "Setup is incomplete." : "The instance is stopped.", job?.Id, ready ? "Running" : selected?.Removed == true ? "Removed" : "Stopped",
-            ready ? Host(instance).Address.ToString() : null, job?.Checkpoint);
+            ready ? Host(instance).Address.ToString() : null, job?.Checkpoint) {
+            Trace = job is null ? null : OperationDiagnostics.Read(state, job), Shell = state.ShellOptions()
+        };
     }
 
     private WindowsPostgres Database(InstanceIdentity instance) => new(state.Root, instance.Id, instance.LegacyRoot);
@@ -81,6 +85,7 @@ internal sealed class InstallerCoordinator(InstanceState state) {
         if (Directory.Exists(dataRoot) && Directory.EnumerateFileSystemEntries(dataRoot).Any()) {
             throw new InvalidDataException("New installations require an empty dedicated data location. Use Adopt to preserve an existing installation.");
         }
+        req.Shell?.Api?.Validate(req.WebPort, database.Backend == PostgresBackend.External ? null : database.Port);
         var endpoint = ValidateEndpoint(req.IpfsEndpoint);
         return new(1, Guid.NewGuid(), InstanceState.OwnerSid, state.Root, name, dataRoot, req.WebPort, database, legacy, endpoint?.AbsoluteUri);
     }
@@ -114,6 +119,10 @@ internal sealed class InstallerCoordinator(InstanceState state) {
                 throw new InvalidOperationException("This location already identifies an installation. Choose repair, configure or resume.");
             }
             var desired = CreateIdentity(req with { Action = action });
+            CheckAvailablePort(IPAddress.Loopback, desired.WebPort);
+            if (req.Shell?.Api is { } listener) {
+                CheckAvailablePort(listener.Address == ProductApiAddress.Loopback ? IPAddress.Loopback : IPAddress.Any, listener.Port);
+            }
             if (instance is not null && desired with { Id = instance.Id } != instance) {
                 throw new InvalidOperationException("Use the originally registered name, locations and backend to resume setup.");
             }
@@ -126,6 +135,9 @@ internal sealed class InstallerCoordinator(InstanceState state) {
         }
         if (instance?.Postgres.Backend == PostgresBackend.External && action is InstallerAction.Backup or InstallerAction.Restore) {
             throw new InvalidOperationException("Database backups and restoration require coordination with the external PostgreSQL administrator.");
+        }
+        if (req.Shell is not null && action is not (InstallerAction.Install or InstallerAction.Adopt)) {
+            throw new InvalidDataException("Choose launcher and API listener settings during installation or adoption.");
         }
         if (req.IpfsEndpoint is { Length: > 0 } ipfs && action is InstallerAction.Install or InstallerAction.Configure) {
             await VerifyIpfsAsync(ipfs, ct);
@@ -143,7 +155,7 @@ internal sealed class InstallerCoordinator(InstanceState state) {
         var capture = new {
             action, req.InstanceRoot, req.DisplayName, req.DataRoot, req.WebPort, req.DatabaseMode, req.DatabasePort,
             req.LegacyInstallRoot, req.CheckpointPath, req.IpfsEndpoint, req.AllowExternalSchemaChanges, req.Onboarding, req.NativePostgresArchive,
-            existingInstance = previous is null ? (Guid?)null : instance!.Id, previous, package, external, restoreOperation = restore?.OperationId
+            req.Shell, existingInstance = previous is null ? (Guid?)null : instance!.Id, previous, package, external, restoreOperation = restore?.OperationId
         };
         var token = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(capture, InstallerJson.Options)));
         var message = action switch {
@@ -235,7 +247,32 @@ internal sealed class InstallerCoordinator(InstanceState state) {
         }
         var database = Database(instance);
         var operation = new LifecycleOperation(state, instance, request, pending, database);
-        return await database.WithOriginalLeaseAsync(operation.RunAsync, ct);
+        try {
+            if (request.Action is InstallerAction.Install or InstallerAction.Adopt && request.Shell is not null) {
+                state.SaveShell(request.Shell);
+            }
+            var registered = request.Action is not (InstallerAction.Install or InstallerAction.Adopt or InstallerAction.Update or InstallerAction.Repair)
+                || InstanceDiscovery.TryRemember(instance);
+            OperationDiagnostics.Observe(state, pending);
+            var result = await database.WithOriginalLeaseAsync(operation.RunAsync, ct);
+            return result with {
+                Message = registered ? result.Message : result.Message + " Windows could not save the discovery record. Open this instance by folder.",
+                Trace = OperationDiagnostics.Read(state, state.ReadOperation()!), Shell = state.ShellOptions()
+            };
+        } catch (Exception error) when (error is not OutOfMemoryException) {
+            OperationDiagnostics.Fail(state, state.ReadOperation()!, error);
+            throw;
+        }
+    }
+
+    private static void CheckAvailablePort(IPAddress address, int port) {
+        using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,
+            System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp) { ExclusiveAddressUse = true };
+        try {
+            socket.Bind(new IPEndPoint(address, port));
+        } catch (System.Net.Sockets.SocketException error) {
+            throw new InvalidOperationException($"Windows could not reserve port {port} on {address}. Choose another free port.", error);
+        }
     }
 
     private static bool NeedsDistribution(InstallerAction action) => action is

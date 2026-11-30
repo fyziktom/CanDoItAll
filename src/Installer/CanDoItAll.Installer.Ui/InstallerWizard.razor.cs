@@ -18,7 +18,23 @@ public partial class InstallerWizard {
     private InstallerReply? result;
     private Guid operationId;
     private string? error;
-    private string progress = "";
+    private InstallerReply? live;
+    private DiscoveryResult found = new([], 0);
+    private string? discoveryError;
+    private string? monitorMessage;
+    private string? exportMessage;
+    private bool discovering = true;
+    private bool exporting;
+    private readonly CancellationTokenSource lifetime = new();
+    private string OperationHeading => result?.Outcome switch {
+        InstallerOutcome.Completed or InstallerOutcome.Ready => "Operation complete",
+        InstallerOutcome.RecoveryRequired => "Recovery required",
+        InstallerOutcome.Refused => "Operation could not proceed",
+        _ when !busy => "Check the operation status",
+        _ when draft.Action == InstallerAction.Install => "Installing CanDoItAll",
+        _ when draft.Action == InstallerAction.Adopt => "Adopting your installation",
+        _ => ActionLabel(draft.Action)
+    };
     private bool busy;
     private bool disposed;
     private IReadOnlyList<InstallerAction> AvailableActions {
@@ -41,11 +57,73 @@ public partial class InstallerWizard {
 
     protected override async Task OnInitializedAsync() {
         draft.InstanceRoot = Client.LastInstanceRoot;
+        await DiscoverAsync();
+        var selected = found.Instances.FirstOrDefault(i => SameRoot(i.Root, draft.InstanceRoot)) ??
+            (found.Instances.Length == 1 ? found.Instances[0] : null);
+        if (selected is not null) {
+            await ChooseAsync(selected);
+        } else {
+            await InspectAsync(false);
+        }
+    }
+
+    private async Task DiscoverAsync() {
+        discovering = true;
+        discoveryError = null;
+        try {
+            found = await Client.DiscoverAsync();
+        } catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException or UnauthorizedAccessException) {
+            discoveryError = "Automatic discovery could not finish. Select an instance folder or try Find instances again.";
+        } finally {
+            discovering = false;
+        }
+    }
+
+    private bool SameRoot(string first, string second) =>
+        Client.PathComparer.Equals(Path.TrimEndingDirectorySeparator(first), Path.TrimEndingDirectorySeparator(second));
+
+    private static string KindLabel(InstallationKind kind) => kind switch {
+        InstallationKind.Retained => "Uninstalled · data retained",
+        InstallationKind.Interrupted => "Maintenance recorded",
+        InstallationKind.Legacy => "Original script installation",
+        _ => "Managed instance"
+    };
+
+    private string NewRoot() {
+        var initial = Client.DefaultInstanceRoot;
+        var candidate = initial;
+        for (var number = 2; found.Instances.Any(item => SameRoot(item.Root, candidate)); number++) {
+            candidate = initial + "-" + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return candidate;
+    }
+
+    private async Task ChooseAsync(FoundInstallation item) {
+        draft.InstanceRoot = item.Kind == InstallationKind.Legacy ? NewRoot() : item.Root;
+        ForgetStatus();
+        await InspectAsync(false);
+        if (item.Kind == InstallationKind.Legacy) {
+            SelectAction(InstallerAction.Adopt);
+            draft.LegacyInstallRoot = item.Root;
+        } else {
+            Client.RememberInstance(item.Root);
+        }
+    }
+
+    private async Task NewInstanceAsync() {
+        draft.InstanceRoot = NewRoot();
+        ForgetStatus();
+        await InspectAsync(false);
+    }
+
+    private async Task RefreshAsync() {
+        await DiscoverAsync();
         await InspectAsync(false);
     }
 
     private void ForgetStatus() {
         status = null;
+        exportMessage = null;
         SelectAction(InstallerAction.Install);
     }
 
@@ -69,6 +147,15 @@ public partial class InstallerWizard {
             }
             if (remember) {
                 Client.RememberInstance(draft.InstanceRoot);
+            }
+            if (status is { Outcome: InstallerOutcome.Pending, OperationId: { } id }) {
+                operationId = id;
+                draft.Action = status.Trace?.Action ?? InstallerAction.Resume;
+                live = status;
+                result = null;
+                page = Page.Operation;
+                StateHasChanged();
+                await MonitorAsync(draft.InstanceRoot, null);
             }
         });
     }
@@ -102,28 +189,13 @@ public partial class InstallerWizard {
         await RunAsync(async () => {
             var request = draft.CreateRequest(preview: false, operationId, preview?.PlanToken);
             page = Page.Operation;
+            live = null;
             result = null;
-            progress = "Contacting the maintenance worker.";
+            exportMessage = null;
+            monitorMessage = null;
             StateHasChanged();
             try {
-                var worker = Client.SendAsync(request);
-                while (!disposed && await Task.WhenAny(worker, Task.Delay(TimeSpan.FromSeconds(3))) != worker) {
-                    if (disposed) {
-                        break;
-                    }
-                    try {
-                        var observed = await Client.SendAsync(new() { Action = InstallerAction.Inspect, InstanceRoot = request.InstanceRoot });
-                        if (observed.OperationId == request.OperationId) {
-                            progress = observed.Phase is null ? observed.Message : $"{observed.Phase}. {observed.Message}";
-                        }
-                    } catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Text.Json.JsonException) {
-                        progress = "Live status is unavailable. Waiting for the worker's result.";
-                    }
-                    if (!disposed) {
-                        StateHasChanged();
-                    }
-                }
-                result = await worker;
+                await MonitorAsync(request.InstanceRoot, Client.SendAsync(request));
             } finally {
                 draft.ApiKey = "";
                 draft.ExternalConnectionString = "";
@@ -132,10 +204,81 @@ public partial class InstallerWizard {
         });
     }
 
+    private async Task MonitorAsync(string root, Task<InstallerReply>? worker) {
+        while (!disposed) {
+            var tick = Task.Delay(TimeSpan.FromSeconds(1.5), lifetime.Token);
+            if (worker is not null && await Task.WhenAny(worker, tick) == worker) {
+                try {
+                    result = await worker;
+                    if (result.Outcome != InstallerOutcome.Pending) {
+                        monitorMessage = null;
+                        return;
+                    }
+                    live = result;
+                    result = null;
+                } catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException) {
+                    monitorMessage = "The worker connection ended. Checking the recorded operation.";
+                }
+                worker = null;
+            } else {
+                await tick;
+            }
+            if (disposed) {
+                return;
+            }
+            try {
+                var observed = await Client.SendAsync(new() { Action = InstallerAction.Inspect, InstanceRoot = root });
+                if (observed.OperationId == operationId) {
+                    live = observed;
+                    monitorMessage = null;
+                    if (worker is null && observed.Outcome != InstallerOutcome.Pending) {
+                        result = observed;
+                        return;
+                    }
+                } else if (worker is null) {
+                    monitorMessage = "The selected operation is no longer current. Check the instance before starting another operation.";
+                    return;
+                }
+            } catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException) {
+                monitorMessage = "Live status is unavailable. The last confirmed stage is shown.";
+                if (worker is null) {
+                    return;
+                }
+            }
+            if (!disposed) {
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task ExportAsync(InstallerReply? reply) {
+        if (exporting) {
+            return;
+        }
+        exporting = true;
+        try {
+            var id = reply?.OperationId ?? operationId;
+            var action = reply?.Trace?.Action ?? draft.Action;
+            var diagnostic = new InstallerDiagnostic(1, DateTimeOffset.UtcNow, id, action, reply?.Outcome ?? InstallerOutcome.Pending,
+                action == InstallerAction.Install && preview is not null ? draft.DatabaseMode : null, reply?.Trace,
+                typeof(InstallerWizard).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                    .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().SingleOrDefault()?.InformationalVersion ?? "unknown",
+                Environment.OSVersion.VersionString);
+            exportMessage = await Client.SaveDiagnosticAsync(diagnostic) ? "Installation log saved." : null;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException) {
+            exportMessage = "Windows could not save the log. Choose another local folder and try again.";
+        } finally {
+            exporting = false;
+        }
+    }
+
     private async Task ReturnAsync() {
         page = Page.Instance;
         result = null;
+        live = null;
+        monitorMessage = null;
         ForgetStatus();
+        await DiscoverAsync();
         await InspectAsync();
     }
 
@@ -169,6 +312,9 @@ public partial class InstallerWizard {
         busy = true;
         try {
             await action();
+        } catch (OperationCanceledException) when (disposed) {
+        } catch (InvalidDataException ex) {
+            error = ex.Message;
         } catch (ArgumentException ex) {
             error = ex.Message;
         } catch (InvalidOperationException ex) {
@@ -198,6 +344,8 @@ public partial class InstallerWizard {
 
     public void Dispose() {
         disposed = true;
+        lifetime.Cancel();
+        lifetime.Dispose();
         draft.ApiKey = "";
         draft.ExternalConnectionString = "";
         draft.ApiAdminPassword = "";

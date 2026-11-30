@@ -28,15 +28,21 @@ internal sealed class ManagerApplication : Application {
             page.Content = web;
         } catch (Exception ex) when (ex is FileNotFoundException or DllNotFoundException ||
                 ex.HResult is unchecked((int)0x80070002) or unchecked((int)0x80070003) or unchecked((int)0x80040154)) {
-            var heading = new Label { Text = "WebView2 Runtime required", FontSize = 28 };
-            var recovery = new Label { Text = WindowsInstallerClient.RecoveryExecutable };
+            page.BackgroundColor = Color.FromArgb("#061124");
+            var text = Color.FromArgb("#F7F8FF");
+            var heading = new Label { Text = "WebView2 Runtime required", TextColor = text, FontSize = 28 };
+            var recovery = new Label { Text = WindowsInstallerClient.RecoveryExecutable, TextColor = Color.FromArgb("#4BD5EE") };
             StartupViewProbe.ObserveNative(page, heading, recovery);
             page.Content = new VerticalStackLayout {
                 Padding = 32,
                 Spacing = 12,
                 Children = {
+                    new Image {
+                        Source = ImageSource.FromStream(() => typeof(ManagerApplication).Assembly.GetManifestResourceStream("CanDoItAll.SetupLogo")!),
+                        WidthRequest = 240, HeightRequest = 57, Aspect = Aspect.AspectFit, HorizontalOptions = LayoutOptions.Start
+                    },
                     heading,
-                    new Label { Text = "Install Microsoft Edge WebView2 Evergreen Runtime to use the wizard. Your instance and any pending operation can be inspected with the independent recovery executable." },
+                    new Label { TextColor = text, Text = "Install Microsoft Edge WebView2 Evergreen Runtime to use the wizard. Your instance and any pending operation can be inspected with the independent recovery executable." },
                     recovery
                 }
             };

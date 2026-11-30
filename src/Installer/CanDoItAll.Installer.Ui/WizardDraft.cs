@@ -10,6 +10,10 @@ public sealed class WizardDraft {
     public string DisplayName { get; set; } = "CanDoItAll";
     public string DataRoot { get; set; } = "";
     public int WebPort { get; set; } = 5082;
+    public bool DesktopShortcut { get; set; }
+    public bool StartMenuShortcut { get; set; } = true;
+    public ProductApiAddress ApiAddress { get; set; } = ProductApiAddress.Loopback;
+    public int ApiPort { get; set; } = 5083;
     public PostgresMode DatabaseMode { get; set; }
     public int DatabasePort { get; set; } = 55432;
     public string NativePostgresArchive { get; set; } = "";
@@ -94,6 +98,12 @@ public sealed class WizardDraft {
             throw new ArgumentException("Confirm the replacement of changes made after this checkpoint.");
         }
 
+        InstanceShellOptions? shell = null;
+        if (Action is InstallerAction.Install or InstallerAction.Adopt) {
+            var listener = Action == InstallerAction.Install ? new ProductApiListener(ApiAddress, ApiPort) : null;
+            listener?.Validate(WebPort, DatabaseMode == PostgresMode.External ? null : DatabasePort);
+            shell = new(DesktopShortcut, StartMenuShortcut, listener);
+        }
         ProductOnboarding? onboarding = null;
         if (HasOnboarding) {
             ProductProvider? provider = null;
@@ -130,6 +140,7 @@ public sealed class WizardDraft {
             DisplayName = DisplayName.Trim(),
             DataRoot = Optional(DataRoot),
             WebPort = WebPort,
+            Shell = shell,
             DatabaseMode = DatabaseMode,
             DatabasePort = DatabasePort,
             NativePostgresArchive = Action == InstallerAction.Install && DatabaseMode == PostgresMode.Native ? Optional(NativePostgresArchive) : null,

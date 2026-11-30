@@ -131,7 +131,7 @@ function Assert-WindowContent([string] $Expected, [string] $Profile, [string] $R
             Write-Host "Verified Windows desktop: $([CanDoItAll.Installer.Proof.WindowOwner]::Desktop($handle, $process.Id))"
             if ($Expected -eq 'WebRendered') {
                 if (!$browser -or $report.runtime -notmatch '^\d+\.\d+\.\d+\.\d+' -or $report.origin -cne 'https://0.0.0.1' -or
-                        !$report.dom.title -or !$report.dom.heading -or !$report.dom.folder -or !$report.dom.status) {
+                        !$report.dom.title -or !$report.dom.heading -or !$report.dom.folder -or !$report.dom.status -or !$report.dom.branded) {
                     throw 'The actual WebView did not contain the initialized installer workspace.'
                 }
             } elseif ($RequireNativeAutomation) {

@@ -11,6 +11,7 @@ internal static class Program {
     public static async Task<int> Main(string[] args) {
         if (args is [] or ["--help"] or ["help"]) {
             Console.WriteLine("CanDoItAll Windows instance manager\n" +
+                "  discover                   List this user's managed and original installations\n" +
                 "  status <instance-root>     Inspect without PostgreSQL or the desktop shell\n" +
                 "  launch <instance-root>     Start the verified instance and open its browser\n" +
                 "  stop <instance-root>       Stop the registered instance\n" +
@@ -32,6 +33,11 @@ internal static class Program {
         InstanceState? state = null;
         InstallerRequest? request = null;
         try {
+            if (args is ["discover"] or ["discover", _]) {
+                var discovery = InstanceDiscovery.Find(args.Length == 2 ? args[1] : null);
+                Console.WriteLine(JsonSerializer.Serialize(discovery, InstallerJson.Options));
+                return 0;
+            }
             if (args is ["migrate-postgres"]) {
                 using var input = Console.OpenStandardInput();
                 var migrated = await WindowsPostgresMigration.RunAsync(input, CancellationToken.None);
@@ -86,6 +92,7 @@ internal static class Program {
                 }
             }
             var pending = job is { Phase: not Phase.Finished };
+            var sameJob = job is not null && job.Id == request?.OperationId;
             var explanation = ex switch {
                 JsonException => "The request or recorded manifest does not match the supported protocol.",
                 UnauthorizedAccessException => "Access was denied. Check the Windows owner and the selected paths.",
@@ -95,7 +102,10 @@ internal static class Program {
                 _ => $"The operation failed ({ex.GetType().Name}). Check the selected paths, available space, database and current operation status."
             };
             return Reply(new(pending ? InstallerOutcome.RecoveryRequired : InstallerOutcome.Refused, explanation,
-                job?.Id ?? request?.OperationId, job?.Phase.ToString(), CheckpointPath: job?.Checkpoint));
+                request?.OperationId, sameJob ? job!.Phase.ToString() : null, CheckpointPath: sameJob ? job!.Checkpoint : null) {
+                Trace = sameJob && state is not null ? OperationDiagnostics.Read(state, job!) with { Failure = OperationDiagnostics.Classify(ex) } :
+                    request is null ? null : new(request.OperationId, request.PlannedAction ?? request.Action, [], OperationDiagnostics.Classify(ex))
+            });
         }
     }
 

@@ -199,8 +199,14 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw 'The pinned Velopack tool could not be restored.'
         }
-        $version = '0.1.0-internal.g' + ($Release -replace '[^a-zA-Z0-9-]', '-')
-        dotnet tool run vpk -- pack --packId CanDoItAll.InstanceManager --packVersion $version --packTitle 'CanDoItAll Instance Manager' --packAuthors CanDoItAll --runtime win-x64 --packDir $package --mainExe CanDoItAll.Installer.Desktop.exe --outputDir $distribution --framework webview2 --instLocation PerUser --shortcuts StartMenuRoot --delta None
+        $committedAt = git -C $source show -s --format=%ct HEAD
+        if ($LASTEXITCODE -ne 0 -or $committedAt -notmatch '^[0-9]+$') {
+            throw 'Cannot identify the package revision timestamp.'
+        }
+        $version = '0.2.0-internal.' + $committedAt + '.g' + ($Release -replace '[^a-zA-Z0-9-]', '-')
+        $icon = Join-Path $source 'src/Installer/Brand/CanDoItAll.ico'
+        $splash = Join-Path $source 'src/Installer/Brand/setup-logo.png'
+        dotnet tool run vpk -- pack --packId CanDoItAll.InstanceManager --packVersion $version --packTitle 'CanDoItAll Instance Manager' --packAuthors CanDoItAll --runtime win-x64 --packDir $package --mainExe CanDoItAll.Installer.Desktop.exe --outputDir $distribution --framework webview2 --instLocation PerUser --icon $icon --splashImage $splash --splashProgressColor '#4BD5EE' --shortcuts None --delta None
         if ($LASTEXITCODE -ne 0) {
             throw 'The Windows installer package could not be produced.'
         }

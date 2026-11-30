@@ -162,6 +162,11 @@ internal sealed class ProductHost(InstanceState state, InstanceIdentity instance
         info.Environment["DOTNET_ENVIRONMENT"] = "Production";
         info.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
         info.Environment["ASPNETCORE_URLS"] = Address.ToString().TrimEnd('/');
+        if (state.ShellOptions().Api is { } api) {
+            api.Validate(instance.WebPort, instance.Postgres.Backend == PostgresBackend.External ? null : instance.Postgres.Port);
+            info.Environment[ProductApiListener.AddressSetting.Replace(":", "__")] = api.Address.ToString();
+            info.Environment[ProductApiListener.PortSetting.Replace(":", "__")] = api.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         info.Environment["CanDoItAllInstaller__AdmissionFile"] = state.AdmissionPath;
         info.Environment["CanDoItAllInstaller__InstanceId"] = instance.Id.ToString("D");
         info.Environment["CanDoItAllInstaller__Release"] = release;

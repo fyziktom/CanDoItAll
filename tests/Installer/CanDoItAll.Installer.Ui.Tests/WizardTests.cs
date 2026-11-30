@@ -20,8 +20,13 @@ public sealed class WizardTests {
         Button("Continue").Click();
         page.FindAll("label").Single(label => label.TextContent.Contains("Instance name")).QuerySelector("input")!.Change("Engineering");
         page.Find("select").Change(nameof(PostgresMode.Docker));
+        Input("Create a desktop shortcut").Change(true);
+        Input("Create a Start menu shortcut").Change(false);
         Button("Continue").Click();
         page.Find("input[type=checkbox]").Change(true);
+        page.FindAll("label").Single(label => label.TextContent.Contains("API listening address"))
+            .QuerySelector("select")!.Change(nameof(ProductApiAddress.AllIPv4));
+        Input("Dedicated API port").Change("6059");
         Input("Set up an administrator for the HTTP API.").Change(true);
         Input("API administrator name").Change("operator");
         Input("API administrator password").Change("synthetic-private");
@@ -34,6 +39,7 @@ public sealed class WizardTests {
         var request = Assert.Single(client.Requests, item => item.Action == InstallerAction.Install);
         Assert.Equal("Engineering", request.DisplayName);
         Assert.Equal(PostgresMode.Docker, request.DatabaseMode);
+        Assert.Equal(new InstanceShellOptions(true, false, new(ProductApiAddress.AllIPv4, 6059)), request.Shell);
         Assert.Equal(["team-from-distribution"], request.Onboarding!.TeamKeys);
         Assert.Null(request.Onboarding.Provider);
         Assert.Equal(new ProductApiSetup("operator", false), request.Onboarding.ApiAccess);
@@ -101,16 +107,117 @@ public sealed class WizardTests {
         Assert.Null(request.ExternalConnectionString);
     }
 
+    [Fact]
+    public void Discovery_selects_the_exact_instance_for_uninstall_and_prefills_legacy_adoption() {
+        using var context = new BunitContext();
+        var custom = Path.Combine(Path.GetTempPath(), "custom instance");
+        var original = Path.Combine(Path.GetTempPath(), "WebApp");
+        var client = new RecordingClient {
+            Found = new([new(custom, "Engineering", InstallationKind.Managed), new(original, "Original", InstallationKind.Legacy)], 0),
+            InspectRoot = root => root == custom ? new(InstallerOutcome.Completed, "Stopped", Phase: "Stopped") :
+                new(InstallerOutcome.Completed, "New instance", Phase: "Absent")
+        };
+        context.Services.AddCanDoItAllBaseLib();
+        context.Services.AddSingleton<IInstallerClient>(client);
+        var page = context.Render<InstallerWizard>();
+        Assert.Equal(2, page.FindAll(".instance-list li").Count);
+        Click("Manage");
+        page.Find("select").Change(nameof(InstallerAction.Uninstall));
+        Click("Continue");
+        Assert.Equal(custom, client.Requests.Last().InstanceRoot);
+        Assert.Equal(InstallerAction.Uninstall, client.Requests.Last().PlannedAction);
+        Click("Back");
+        Click("Adopt");
+        Assert.Equal(original, page.FindAll("label").Single(label => label.TextContent.Trim() == "Existing script installation folder")
+            .QuerySelector("input")!.GetAttribute("value"));
+        Assert.DoesNotContain(original, page.FindAll("label").Single(label => label.TextContent.Trim() == "Instance folder").InnerHtml);
+
+        void Click(string text) => page.FindAll("button").Single(button => button.TextContent.Trim() == text).Click();
+    }
+
+    [Fact]
+    public async Task Confirming_installation_shows_progress_before_the_worker_finishes() {
+        using var context = new BunitContext();
+        var worker = new TaskCompletionSource<InstallerReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new RecordingClient { InstallWorker = worker.Task };
+        context.Services.AddCanDoItAllBaseLib();
+        context.Services.AddSingleton<IInstallerClient>(client);
+        var page = context.Render<InstallerWizard>();
+        for (var step = 0; step < 3; step++) {
+            Button("Continue").Click();
+        }
+        var apply = Button("Install a new instance").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("progress")));
+        var id = client.Requests.Single(request => request.Action == InstallerAction.Install).OperationId;
+        var trace = new OperationTrace(id, InstallerAction.Install, [new(OperationPhase.Staged, DateTimeOffset.UtcNow)]);
+        client.Inspection = new(InstallerOutcome.Pending, "Worker active", id, "Staged") { Trace = trace };
+        await page.WaitForAssertionAsync(() => Assert.Equal("Preparing PostgreSQL", page.Find("[role=progressbar]").GetAttribute("aria-valuetext")),
+            TimeSpan.FromSeconds(8));
+        worker.SetResult(new(InstallerOutcome.Ready, "Install completed.", id, "Finished", "http://127.0.0.1:5082/") {
+            Trace = trace with { Steps = [.. trace.Steps, new(OperationPhase.Finished, DateTimeOffset.UtcNow)] }
+        });
+        await apply;
+        Assert.Contains("Operation complete", page.Markup);
+        Assert.NotNull(Button("Open CanDoItAll"));
+
+        AngleSharp.Dom.IElement Button(string text) => page.FindAll("button").Single(item => item.TextContent.Trim() == text);
+    }
+
+    [Fact]
+    public async Task Reopening_an_active_operation_follows_its_journal_and_exports_only_support_fields() {
+        using var context = new BunitContext();
+        var id = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var trace = new OperationTrace(id, InstallerAction.Install, [new(OperationPhase.Closed, now)]);
+        var client = new RecordingClient {
+            Inspection = new(InstallerOutcome.Pending, "synthetic-private-worker-message", id, "Closed") { Trace = trace }
+        };
+        context.Services.AddCanDoItAllBaseLib();
+        context.Services.AddSingleton<IInstallerClient>(client);
+        var page = context.Render<InstallerWizard>();
+        page.WaitForAssertion(() => Assert.Equal("Checking and staging application files", page.Find("[role=progressbar]").GetAttribute("aria-valuetext")));
+        Assert.DoesNotContain(">Closed<", page.Markup);
+        page.FindAll("button").Single(b => b.TextContent.Trim() == "Next topic").Click();
+        Assert.Contains("Agents and teams", page.Markup);
+        var failed = trace with { Failure = new(InstallerFault.FileSystem, 32, now) };
+        client.Inspection = new(InstallerOutcome.RecoveryRequired, "synthetic-private-worker-message", id, "Closed") { Trace = failed };
+        await page.WaitForAssertionAsync(() => Assert.Contains("Recovery required", page.Markup), TimeSpan.FromSeconds(8));
+        page.FindAll("button").Single(b => b.TextContent.Trim() == "Save installation log…").Click();
+        var report = Assert.IsType<InstallerDiagnostic>(client.Exported);
+        Assert.Equal(id, report.OperationId);
+        Assert.Equal(failed, report.Trace);
+        Assert.DoesNotContain("synthetic-private", System.Text.Json.JsonSerializer.Serialize(report));
+        Assert.DoesNotContain(client.LastInstanceRoot, System.Text.Json.JsonSerializer.Serialize(report));
+        Assert.DoesNotContain(client.Requests, item => item.Action == InstallerAction.Install);
+    }
+
     private sealed class RecordingClient : IInstallerClient {
         internal List<InstallerRequest> Requests { get; } = [];
         internal InstallerReply? Inspection { get; set; }
-        public string LastInstanceRoot => Path.GetTempPath();
+        public DiscoveryResult Found { get; init; } = new([], 0);
+        public Func<string, InstallerReply>? InspectRoot { get; init; }
+        public InstallerDiagnostic? Exported { get; private set; }
+        public Task<InstallerReply>? InstallWorker { get; init; }
+        public StringComparer PathComparer => StringComparer.Ordinal;
+        public string DefaultInstanceRoot => Path.Combine(Path.GetTempPath(), "instances", "default");
+        public string LastInstanceRoot => DefaultInstanceRoot;
+        public Task<DiscoveryResult> DiscoverAsync() => Task.FromResult(Found);
+        public Task<bool> SaveDiagnosticAsync(InstallerDiagnostic diagnostic) {
+            Exported = diagnostic;
+            return Task.FromResult(true);
+        }
         public Task<string?> ChooseFolderAsync() => Task.FromResult<string?>(null);
         public void RememberInstance(string instanceRoot) { }
         public IReadOnlyList<StarterTeam> ReadStarterTeams() => [new("team-from-distribution", "Example team", "Seeded test definition")];
         public Task OpenApplicationAsync(Uri applicationUrl) => throw new InvalidOperationException();
         public Task<InstallerReply> SendAsync(InstallerRequest request) {
             Requests.Add(request);
+            if (request.Action == InstallerAction.Install && InstallWorker is not null) {
+                return InstallWorker;
+            }
+            if (request.Action == InstallerAction.Inspect && InspectRoot is not null) {
+                return Task.FromResult(InspectRoot(request.InstanceRoot));
+            }
             if (request.Action == InstallerAction.Inspect && Inspection is not null) {
                 return Task.FromResult(Inspection);
             }

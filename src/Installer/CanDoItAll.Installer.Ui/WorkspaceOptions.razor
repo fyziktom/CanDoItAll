@@ -60,8 +60,24 @@
         </label>
     }
 </fieldset>
-<details>
-    <summary>API access and accounts</summary>
+<fieldset>
+    <legend>HTTP API access</legend>
+    @if (Draft.Action == InstallerAction.Install) {
+        <FormRow Split="true">
+            <label>API listening address
+                <select @bind="Draft.ApiAddress">
+                    <option value="@ProductApiAddress.Loopback">Localhost only (127.0.0.1)</option>
+                    <option value="@ProductApiAddress.AllIPv4">All IPv4 interfaces (0.0.0.0)</option>
+                </select>
+            </label>
+            <label>Dedicated API port<input type="number" min="1" max="65535" @bind="Draft.ApiPort" /></label>
+        </FormRow>
+        @if (Draft.ApiAddress == ProductApiAddress.AllIPv4) {
+            <p class="network-notice">Devices that can reach this port can use the open API. Enable API accounts below to require credentials. Remote credentials require HTTPS through a trusted deployment. The operator interface stays on localhost.</p>
+        } else {
+            <p>The open API is available on this computer. Add an administrator below to require API credentials.</p>
+        }
+    }
     <label class="wizard-check"><input type="checkbox" @bind="Draft.ConfigureApiAccess" @bind:after="ApiAccessChanged" /> Set up an administrator for the HTTP API.</label>
     @if (Draft.ConfigureApiAccess) {
         <FormRow Split="true">
@@ -71,7 +87,7 @@
         <label class="wizard-check"><input type="checkbox" @bind="Draft.EnableHttpAdministration" /> Enable HTTP administration of API accounts and tokens.</label>
         <p>These credentials protect supported API operations. The web interface continues to use its existing local-operator access.</p>
     }
-</details>
+</fieldset>
 
 @code {
     [Parameter, EditorRequired] public WizardDraft Draft { get; set; } = null!;

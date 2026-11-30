@@ -1,10 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <ApplicationIcon>../Brand/CanDoItAll.ico</ApplicationIcon>
     <TargetFramework>net10.0</TargetFramework>
     <CopyRepositoryTemplatesToOutput>false</CopyRepositoryTemplatesToOutput>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../Brand/CanDoItAll.ico" LogicalName="CanDoItAll.InstanceIcon" />
+    <Using Include="CanDoItAll.Installer.Core.OperationPhase" Alias="Phase" />
     <EmbeddedResource Include="$(CanDoItAllInstallerReleaseManifest)" LogicalName="CanDoItAll.Installer.Release.json" Condition="'$(CanDoItAllInstallerReleaseManifest)' != ''" />
     <ProjectReference Include="../CanDoItAll.Installer.Core/CanDoItAll.Installer.Core.csproj" />
     <ProjectReference Include="../CanDoItAll.Installer.Windows/CanDoItAll.Installer.Windows.csproj" />

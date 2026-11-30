@@ -1,0 +1,13 @@
+:root {
+  --aicandoitall-indigo-top: #2A327D;
+  --aicandoitall-indigo-bottom: #242C72;
+  --aicandoitall-deep-ink: #061124;
+  --aicandoitall-midnight: #02081B;
+  --aicandoitall-text-main: #F7F8FF;
+  --aicandoitall-text-soft: #E6ECFF;
+  --aicandoitall-cyan: #4BD5EE;
+  --aicandoitall-sky: #5BC5F8;
+  --aicandoitall-blue: #3269E8;
+  --aicandoitall-royal: #3047C8;
+  --aicandoitall-web-bg: linear-gradient(180deg, var(--aicandoitall-indigo-top), var(--aicandoitall-indigo-bottom));
+}

@@ -62,7 +62,7 @@ public static class InstallationFiles {
     }
 
     public static T Read<T>(string path) {
-        using var file = File.OpenRead(Physical(path));
+        using var file = new FileStream(Physical(path), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         if (file.Length > 64L * 1024 * 1024) {
             throw new InvalidDataException("The manifest exceeds its supported size.");
         }

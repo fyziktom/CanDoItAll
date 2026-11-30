@@ -1,0 +1,86 @@
+@if (Last is null && Active) {
+    <p class="work-title" role="status">Contacting the maintenance worker…</p>
+    <progress class="work-wait" aria-label="Waiting for the first recorded step"></progress>
+} else if (Last is { } step) {
+    <div class="work-summary" role="status">
+        <strong>@(Active ? CurrentStep : Completed ? "Finished" : "Maintenance needs attention")</strong>
+        <span>@Position / @Stages.Length stages</span>
+    </div>
+    <ProgressBar Class="work-progress" Value="@Position" Max="@Stages.Length" role="progressbar" aria-label="Recorded installation stages"
+                 aria-valuemin="0" aria-valuenow="@Position" aria-valuemax="@Stages.Length" aria-valuetext="@CurrentStep" />
+    @if (Active) {
+        <small class="stage-age">Worker active · stage recorded at @Trace!.Steps[^1].At.ToLocalTime().ToString("T")</small>
+    }
+    @if (!Active && !Completed) {
+        <p>Last recorded stage: @CurrentStep. Return to the instance to review recovery options.</p>
+    }
+    <details class="work-history">
+        <summary>Recorded steps</summary>
+        @if (Trace!.PartialHistory) {
+            <p>Only the available journal steps are shown.</p>
+        }
+        <ol>
+            @foreach (var item in Trace!.Steps) {
+                <li><time datetime="@item.At.ToString("O")">@item.At.ToLocalTime().ToString("HH:mm:ss")</time> @Recorded(item.Phase)</li>
+            }
+        </ol>
+    </details>
+}
+@if (Trace?.Failure is { } failure) {
+    <p class="wizard-error" role="alert">@FaultMessage(failure.Kind) <small>@failure.Kind · 0x@(failure.HResult.ToString("X8"))</small></p>
+}
+
+@code {
+    [Parameter] public OperationTrace? Trace { get; set; }
+    [Parameter] public bool Active { get; set; }
+    [Parameter] public bool Completed { get; set; }
+    private OperationPhase? Last => Trace?.Steps.LastOrDefault()?.Phase;
+    private OperationPhase[] Stages => Trace?.Action switch {
+        InstallerAction.Uninstall or InstallerAction.Stop => [OperationPhase.Closed, OperationPhase.Staged, OperationPhase.DatabaseReady, OperationPhase.Finished],
+        InstallerAction.Restore => [OperationPhase.Closed, OperationPhase.Staged, OperationPhase.DatabaseReady, OperationPhase.CheckpointReady,
+            OperationPhase.DataRestored, OperationPhase.Applied, OperationPhase.Validated, OperationPhase.Selected, OperationPhase.WritesEnabled, OperationPhase.Finished],
+        _ => [OperationPhase.Closed, OperationPhase.Staged, OperationPhase.DatabaseReady, OperationPhase.CheckpointReady,
+            OperationPhase.Applied, OperationPhase.Validated, OperationPhase.Selected, OperationPhase.WritesEnabled, OperationPhase.Finished]
+    };
+    private int Position => Stages.Count(item => item <= Last);
+    private string CurrentStep => Last switch {
+        OperationPhase.Planned => "Preparing the instance for maintenance",
+        OperationPhase.Closed => "Checking and staging application files",
+        OperationPhase.Staged => "Preparing PostgreSQL",
+        OperationPhase.DatabaseReady when Trace?.Action is InstallerAction.Stop or InstallerAction.Uninstall => "Stopping instance resources",
+        OperationPhase.DatabaseReady when Trace?.Action is InstallerAction.Update or InstallerAction.Restore or InstallerAction.Backup or InstallerAction.Adopt
+            => "Capturing the recovery checkpoint",
+        OperationPhase.DatabaseReady => "Checking storage and preparing the workspace",
+        OperationPhase.CheckpointReady when Trace?.Action == InstallerAction.Restore => "Restoring the database and workspace files",
+        OperationPhase.CheckpointReady or OperationPhase.DataRestored => "Applying application and workspace changes",
+        OperationPhase.Applied => "Validating the database and workspace",
+        OperationPhase.Validated => "Selecting the release and updating shortcuts",
+        OperationPhase.Selected => "Enabling the verified release",
+        OperationPhase.WritesEnabled => "Finishing activation and checking the web host",
+        OperationPhase.Finished => "Finished",
+        _ => "Preparing maintenance"
+    };
+    private static string Recorded(OperationPhase phase) => phase switch {
+        OperationPhase.Planned => "Operation recorded",
+        OperationPhase.Closed => "Application writes paused",
+        OperationPhase.Staged => "Application files checked",
+        OperationPhase.DatabaseReady => "Database preparation complete",
+        OperationPhase.CheckpointReady => "Checkpoint requirements satisfied",
+        OperationPhase.DataRestored => "Database and files restored",
+        OperationPhase.Applied => "Product changes applied",
+        OperationPhase.Validated => "Product verified",
+        OperationPhase.Selected => "Release selected",
+        OperationPhase.WritesEnabled => "Release admitted",
+        OperationPhase.Finished => "Maintenance finished",
+        _ => "Unknown stage"
+    };
+    private static string FaultMessage(InstallerFault fault) => fault switch {
+        InstallerFault.AccessDenied => "Check that this Windows account owns the instance and can write to the selected folders.",
+        InstallerFault.ProtectedData => "Open recovery under the Windows account and machine that protected these credentials.",
+        InstallerFault.UnavailableFile or InstallerFault.InvalidMetadata => "Check the installation package and the recorded instance files.",
+        InstallerFault.FileSystem => "Check available space, file access and other processes using the instance files.",
+        InstallerFault.Network => "Check the connection to the selected dependency and its endpoint.",
+        InstallerFault.Database => "Check the availability and identity of the selected PostgreSQL instance.",
+        _ => "Review the worker's result and the recorded steps before resuming."
+    };
+}
