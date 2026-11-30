@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-11-30T23:49:09.465393+00:00",
+  "generated_utc": "2026-11-30T23:57:39.174505+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16426,
+  "allowance_count": 16427,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -89219,6 +89219,12 @@
       "path": "tools/installer/Test-WindowsPortableTransfer.ps1",
       "category": "link-reparse",
       "source_fingerprint": "c968920e00fb1d1773f0b69b36d448125ee68409e2e22b5b0ea33d27161e477b",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsPortableTransfer.ps1",
+      "category": "link-reparse",
+      "source_fingerprint": "ca74187d8e3c4dc80f6c4daf8904cfa0bc3ccf63a23a0667e97d53d563a2dda5",
       "count": 1
     },
     {

@@ -158,7 +158,9 @@ try {
         Set-Acl -LiteralPath $generation -AclObject (Get-Acl -LiteralPath $data)
     }
     Copy-Item -LiteralPath (Join-Path $data 'instance-owner.json') -Destination $prior
-    [guid]::NewGuid().ToString('D') | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $other 'instance-owner.json')
+    $otherMarker = Join-Path $other 'instance-owner.json'
+    $testOwner = ([guid]$fixtureId).ToString('D')
+    $testOwner | ConvertTo-Json | Set-Content -LiteralPath $otherMarker
     $purge = @{action='purge';confirmInstanceName=$name}
     $purge.planToken = (Invoke-Worker $purge 'plan').planToken
     $readerLock = [IO.File]::Open((Join-Path $data 'instance-owner.json'), 'Open', 'Read', 'Read')
@@ -171,7 +173,7 @@ try {
     $null = Invoke-Worker @{action='resume';operationId=$purge.operationId}
     $discovered = & $cli discover $instance | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $instance) -or (Test-Path -LiteralPath $data) -or
-        (Test-Path -LiteralPath $prior) -or !(Test-Path -LiteralPath (Join-Path $other 'instance-owner.json')) -or
+        (Test-Path -LiteralPath $prior) -or !(Test-Path -LiteralPath $otherMarker) -or
         @($discovered.instances | Where-Object root -eq $instance).Count -or !(Test-Path -LiteralPath $archive)) {
         throw 'Purge must remove the owned instance, its separate data and its registration, and keep the transfer ZIP.'
     }
@@ -189,6 +191,11 @@ try {
         $receipt = Get-Content -Raw -LiteralPath $marker | ConvertFrom-Json
         if ($entry.FullName -ne $receipt.root -or $receipt.id -ne $fixtureId -or $entry.Parent.FullName -ne $tmp -or
             ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Fixture ownership changed.' }
+        $survivor = Get-Item -LiteralPath $other
+        if ($survivor.Parent.FullName -ne $entry.FullName -or $survivor.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -or
+            (Get-Content -Raw -LiteralPath $otherMarker | ConvertFrom-Json) -cne $testOwner) { throw 'The synthetic neighboring folder changed ownership.' }
+        Remove-Item -LiteralPath $otherMarker
+        [IO.Directory]::Delete($survivor.FullName)
         Remove-Item -LiteralPath $marker
         [IO.Directory]::Delete($entry.FullName)
     } else { Write-Host "Preserved owned fixture for diagnosis: $owned" }
