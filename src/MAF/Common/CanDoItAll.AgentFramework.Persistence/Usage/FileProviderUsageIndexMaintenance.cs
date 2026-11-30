@@ -23,9 +23,13 @@ public sealed class FileProviderUsageIndexMaintenance {
 
     public async Task InitializeEmptyAsync(CancellationToken cancellationToken = default) {
         await using var lease = await workspaceLock.AcquireAsync(cancellationToken);
-        if (File.Exists(index.HeaderPath) || File.Exists(index.CursorPath) || File.Exists(layout.LegacyExecutionPath) ||
+        if (HasEntries(index.Root) || File.Exists(layout.LegacyExecutionPath) ||
             File.Exists(layout.CatalogPath) && !layout.ExecutionStorageExists() ||
             HasEntries(layout.ExecutionRunsRoot) || HasEntries(layout.OrphanUsageRoot)) {
+            return;
+        }
+        var summary = await storage.ReadJsonAsync<ExecutionStorageIndex>(layout.ExecutionIndexPath, cancellationToken);
+        if (summary is not null && (summary.RunCount != 0 || summary.UsageObservationCount != 0)) {
             return;
         }
         await index.WriteHeaderAsync(FileUsageIndexHeader.New() with {
@@ -35,8 +39,11 @@ public sealed class FileProviderUsageIndexMaintenance {
 
     private static bool HasEntries(string directory) {
         try {
+            if ((File.GetAttributes(directory) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory) {
+                return true;
+            }
             return Directory.EnumerateFileSystemEntries(directory).Any();
-        } catch (DirectoryNotFoundException) {
+        } catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException) {
             return false;
         }
     }

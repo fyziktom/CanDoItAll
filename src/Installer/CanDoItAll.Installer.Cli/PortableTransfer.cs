@@ -48,9 +48,10 @@ internal sealed class PortableTransfer(InstanceState state, InstanceIdentity ins
 
     public PortableManifest OpenImport() {
         PrepareStaging();
-        PortableArchive.Extract(Archive, Passphrase, job.PortableFingerprint!, Staging);
+        var verified = PortableArchive.Extract(Archive, Passphrase, job.PortableFingerprint!, Staging);
         var manifest = InstallationFiles.Read<PortableManifest>(InstallationFiles.Below(Staging, Manifest));
-        if (manifest.Version != 1 || manifest.Instance == Guid.Empty || manifest.Profile == Guid.Empty || manifest.Dataset == Guid.Empty ||
+        if (manifest.Version != 1 || manifest.Instance == Guid.Empty || manifest.Instance != verified.Instance ||
+            manifest.Profile == Guid.Empty || manifest.Dataset == Guid.Empty ||
             manifest.MaterialSalt is not { Length: 16 } || string.IsNullOrEmpty(manifest.Fingerprint) ||
             !Directory.Exists(Product) || !File.Exists(InstallationFiles.Below(Staging, Dump))) {
             throw new InvalidDataException("The transfer does not contain a complete product workspace and database.");

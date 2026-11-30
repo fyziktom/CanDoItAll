@@ -56,6 +56,59 @@ public class WindowsPostgresTests {
     [WindowsDatabaseFact("docker")]
     public Task DockerCheckpointRoundTrip() => CheckpointRoundTripAsync(PostgresBackend.Docker);
 
+    [WindowsDatabaseFact("docker")]
+    public async Task PortableRowsPreserveHistoryAndCanResumeBeforeOwnedPurge() {
+        using var tree = new TestTree();
+        Guid instance = Guid.NewGuid(), source = Guid.NewGuid(), target = Guid.NewGuid(), operation = Guid.NewGuid();
+        var settings = new PostgresSettings(PostgresBackend.Docker, FreePort());
+        tree.Record(instance, settings);
+        var driver = new WindowsPostgres(tree.Root, instance);
+        using var budget = new CancellationTokenSource(TimeSpan.FromMinutes(8));
+        var ct = budget.Token;
+        try {
+            var identity = await driver.PrepareAsync(settings, null, ct);
+            var configuration = new NpgsqlConnectionStringBuilder(driver.GetProductEnvironment(settings)["Database__ConnectionString"]) { Pooling = false };
+            async Task<object?> Sql(string sql) {
+                await using var db = new NpgsqlConnection(configuration.ConnectionString);
+                await db.OpenAsync(ct);
+                await using var command = new NpgsqlCommand(sql, db);
+                return await command.ExecuteScalarAsync(ct);
+            }
+            await Sql($"""
+                CREATE TABLE "Infrastructure_DatasetLifecycle"("Id" int PRIMARY KEY,"NamespaceId" uuid NOT NULL,"State" int NOT NULL);
+                INSERT INTO "Infrastructure_DatasetLifecycle" VALUES (1,'{source:D}',1);
+                CREATE TABLE witness(id serial PRIMARY KEY, parent_id int REFERENCES witness(id), payload text);
+                INSERT INTO witness(payload) VALUES ('preserved');
+                INSERT INTO witness(parent_id,payload) VALUES (1,'history');
+                SELECT lo_from_bytea(33000,'material'::bytea);
+                """);
+            using var archive = new MemoryStream();
+            await driver.ExportPortableAsync(settings, identity, archive, async _ => {
+                var blocked = await Assert.ThrowsAsync<PostgresException>(() => Sql("SELECT 1"));
+                Assert.Equal(PostgresErrorCodes.TooManyConnections, blocked.SqlState);
+            }, ct);
+            await Sql($"""UPDATE "Infrastructure_DatasetLifecycle" SET "NamespaceId"='{target:D}'; DELETE FROM witness; SELECT lo_unlink(33000);""");
+            var damaged = archive.ToArray();
+            damaged[40] ^= 1;
+            await Assert.ThrowsAsync<InvalidDataException>(() => driver.ImportPortableAsync(settings, identity, new MemoryStream(damaged), operation, target, source, ct));
+            await driver.StopAsync(settings, identity, ct);
+            await driver.StartAsync(settings, identity, ct);
+            Assert.Equal(target, await Sql("""SELECT "NamespaceId" FROM "Infrastructure_DatasetLifecycle" """));
+            archive.Position = 0;
+            await driver.ImportPortableAsync(settings, identity, archive, operation, target, source, ct);
+            archive.Position = 0;
+            await driver.ImportPortableAsync(settings, identity, archive, operation, target, source, ct);
+            Assert.Equal("history", await Sql("SELECT payload FROM witness WHERE parent_id=1"));
+            Assert.Equal("material", await Sql("SELECT convert_from(lo_get(33000), 'UTF8')"));
+            Assert.Equal(3L, await Sql("SELECT nextval('witness_id_seq')"));
+            await driver.StopAsync(settings, identity, ct);
+            await driver.PurgeAsync(settings, identity, ct);
+            await driver.PurgeAsync(settings, identity, ct);
+        } finally {
+            await tree.RemoveBackendAsync(instance, PostgresBackend.Docker);
+        }
+    }
+
     private static async Task CheckpointRoundTripAsync(PostgresBackend backend) {
         using var tree = new TestTree();
         var instance = Guid.NewGuid();

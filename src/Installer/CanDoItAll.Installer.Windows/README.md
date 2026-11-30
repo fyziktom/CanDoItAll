@@ -20,6 +20,16 @@ These operations cover the standard product schema and its `pg_trgm` 1.6 extensi
 
 Supply a single PG18 primary and an existing non-privileged application login. Remote hosts require SSL Mode=VerifyFull with a trusted server certificate. The server owner can grant execute on pg_catalog.pg_control_system() to the specified login so the installer can verify the PostgreSQL cluster identity. A successful connection does not authorize schema changes. The installer stores credentials protected for the Windows account and never administers the external server. Its owner controls database backups, exclusion and restore.
 
+## Portable product data
+
+Export a retained installer-owned Windows instance while its web host is stopped. A validated export starts its registered database temporarily and closes application connections while copying files and PostgreSQL data. The outer transfer archive protects the copied data with the operator's passphrase. Product Data Protection keys and referenced vault secrets have a separate authenticated wrapping key derived for that archive.
+
+Import creates a fresh managed PostgreSQL 18 target and applies the installed product migrations first. It requires matching schema definitions and imports streamed table data into that schema. Foreign keys remain checked. A transaction preserves rows, sequences and large objects, and verifies the source data digest and dataset namespace before committing. Recovery recognizes the same operation, target cluster and completed source namespace. An external database, an additional database or user, custom server integrations, unsupported large-object ownership or a differing schema requires its operator's migration process.
+
+The web maintenance bridge preserves the logical database profile, activation record and dataset history. It binds the destination connection and owned storage paths to the recipient instance, rewraps the supported Windows DPAPI keyring and locally stored secrets, and binds installed API account settings to the new instance ID. External storage, host-specific access grants and shared or unclassified authoritative roots require separate handling. Retain the source until the imported product has passed verification.
+
+Purge verifies the registered physical resource and exclusive inventory before removing an owned Docker container and its volume. Every retry uses the registered engine, immutable container identity, volume labels and creation stamp. Another mount or changed resource blocks removal. The CLI removes verified native files under the dedicated instance root after the adapter checks the stopped cluster.
+
 ## Stage a native PostgreSQL 16 database on PostgreSQL 18.6
 
 The migrate-postgres recovery command accepts a single versioned JSON object on stdin. It covers script-created native clusters with the standard database and role names, one application database and the standard product schema. Choose a separate target root and free port. An empty target can use a preloaded, hash-verified EDB archive in its runtime/database/downloads directory.

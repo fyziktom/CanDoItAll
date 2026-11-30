@@ -3,6 +3,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using CanDoItAll.Installer.Core;
 using CanDoItAll.Installer.Windows;
 
@@ -20,7 +21,8 @@ internal sealed record Operation(int Version, Guid Id, InstallerAction Action, P
     string? Checkpoint = null, Guid? ProfileId = null, string? ProfileFingerprint = null, Guid? DatasetNamespace = null,
     bool WasRunning = false, string? RestoreSource = null, bool RecoverPrevious = false, PostgresIdentity? ReviewedExternal = null,
     Guid? RecoveryId = null, bool PreviousRestored = false, bool PreviousReactivated = false, bool RequireApiAccess = false,
-    string? PortableFingerprint = null) {
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PortableFingerprint = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid[]? RemovalGenerations = null) {
     public bool CanRecoverPrevious() => Action != InstallerAction.Purge && Phase < Phase.WritesEnabled && (Previous is not null ?
         Action == InstallerAction.ExportPortable || Phase < Phase.CheckpointReady || Checkpoint is not null || IsExternalApplicationUpdate() : Action == InstallerAction.Adopt && Phase < Phase.CheckpointReady);
     public bool IsExternalApplicationUpdate() => Action == InstallerAction.Update && Previous?.Database.Backend == PostgresBackend.External;

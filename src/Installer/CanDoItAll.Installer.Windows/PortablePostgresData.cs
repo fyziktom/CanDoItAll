@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Data;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
@@ -73,11 +74,13 @@ internal static class PortablePostgresData {
             if (encoded[8] > 1) {
                 throw new InvalidDataException("Invalid portable sequence value.");
             }
-            await using var command = new NpgsqlCommand("SELECT pg_catalog.setval($1::regclass,$2,$3)", db, tx);
-            command.Parameters.AddWithValue(sequence);
-            command.Parameters.AddWithValue(BinaryPrimitives.ReadInt64BigEndian(encoded));
-            command.Parameters.AddWithValue(encoded[8] == 1);
-            await command.ExecuteNonQueryAsync(ct);
+            string lastValue = BinaryPrimitives.ReadInt64BigEndian(encoded).ToString(CultureInfo.InvariantCulture);
+            await Execute($"ALTER SEQUENCE {sequence} RESTART WITH {lastValue}");
+            if (encoded[8] == 1) {
+                await using var command = new NpgsqlCommand("SELECT pg_catalog.nextval($1::regclass)", db, tx);
+                command.Parameters.AddWithValue(sequence);
+                await command.ExecuteNonQueryAsync(ct);
+            }
         }
         await Execute("""
             CREATE TEMP TABLE cdi_portable_lo(id oid PRIMARY KEY, owner_name text NOT NULL) ON COMMIT DROP;

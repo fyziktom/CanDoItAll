@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-11-30T04:21:28.937717+00:00",
+  "generated_utc": "2026-11-30T23:49:09.465393+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16279,
+  "allowance_count": 16426,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -119,7 +119,7 @@
       "path": ".github/workflows/ci.yml",
       "category": "shell-elevation",
       "source_fingerprint": "169474ed3ed740281cc4bb3d19b54beeaaef4f70b989caddbbb49e292d447a78",
-      "count": 37
+      "count": 38
     },
     {
       "path": ".github/workflows/ci.yml",
@@ -143,6 +143,12 @@
       "path": ".github/workflows/ci.yml",
       "category": "windows-executable",
       "source_fingerprint": "23c3eb54ec6a9f24f4cfcc9eb2bcdf93f312a454fddbdd59918d98dc211238fc",
+      "count": 1
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "category": "windows-executable",
+      "source_fingerprint": "96fb97a0cf87560dfa6ccc432162f337d0fa6ec6986c96f234a9cfc81d6947d5",
       "count": 1
     },
     {
@@ -8044,6 +8050,12 @@
     {
       "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledApiAccess.cs",
       "category": "dataprotection",
+      "source_fingerprint": "8158295b54fd63c6a19c93498b09ed0ce4b97a16cca4ee5363806a00fac3b4c6",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledApiAccess.cs",
+      "category": "dataprotection",
       "source_fingerprint": "82c2436985729f13f7c717ec86997ab9e9cf134a3821cc0c764d29d5b5a84b50",
       "count": 1
     },
@@ -8057,6 +8069,12 @@
       "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledApiAccess.cs",
       "category": "dataprotection",
       "source_fingerprint": "f5c57276736bcbd1d8e1b68bcb86be34723912cb753bb36a304a57221664723e",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledApiAccess.cs",
+      "category": "path-api",
+      "source_fingerprint": "443883df87deccb03d8627faaa18b6dd3fb43b6f2e19e5578ae76e5f70d79660",
       "count": 1
     },
     {
@@ -8277,6 +8295,12 @@
     },
     {
       "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductOnboarding.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "33b558e00ca0dfa77a085e1a805df52c33b7239794415f53bb657e5a092a1507",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductOnboarding.cs",
       "category": "path-api",
       "source_fingerprint": "513428bec695fe493d0ecba3e795bcc3b7aadeb2a2703803e89aea245b1dd695",
       "count": 1
@@ -8294,9 +8318,495 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "925e31ce26477bc90c232f581a8fb8538d327c1a4d42eb1c001fa5ab629ca4db",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "e23a6d9f6d82bf8ee6305a723c87f0d5344437c41adb9777283b8e58c3ab541e",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "30b202253f0e4a24e767ec5eff80518e27009768471bba5c37bab8392afb89d0",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "95a0d5cf754368b069a70bc3abc747ee44eceea5aa99885648be4b092fd7d21e",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "cfa03d9ce2a77ea6ac69e2f28ed2a823f7b6f5a6c908ae0a1cac8eba6fdc9305",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "case-policy",
+      "source_fingerprint": "1bfeb23fa511d71cabfbdd24f7ea25e0465493173efd2447cb3b312e078d3856",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "case-policy",
+      "source_fingerprint": "27a8da884f71cbd29c6d777fcab62894e40ae674308dfb1a28ca3563d415291e",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "case-policy",
+      "source_fingerprint": "2816e2672d67d89e5d55437b99f71949b458a4d411d39e76a472d8bd199a267c",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "case-policy",
+      "source_fingerprint": "3b69775e22d1b0d093f9a009ea9acbd4e9d0874ecb0ba5b7739bc4a9bd21710d",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "case-policy",
+      "source_fingerprint": "4734583004fc7a8fc493ac6b6ec130e09e153e9526c4d92f32e0afbc60fbac86",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "case-policy",
+      "source_fingerprint": "68dfb042f0762861532619b98c7ae13efea7aa19011b6eadc594d905c0b84196",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "case-policy",
+      "source_fingerprint": "7dd2d1f0ba277a4a2a335cfa8cf3f5755e69602383fd1e4d9370feca75d639c5",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "case-policy",
+      "source_fingerprint": "adc60678dc9713cd7c11b66bf55ad05ebd29b64cb71a26912c4ccc6c35d6fdd6",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "case-policy",
+      "source_fingerprint": "be5483fd19ebd8f4dd59f1cb2e851ac9c330b221d2210993700f2bfb4ec17467",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "case-policy",
+      "source_fingerprint": "e4a8dbaaed3522c57d8f87f6c7e2de2b7f35e2555aa66e86d78322857010cbab",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "dataprotection",
+      "source_fingerprint": "23916a431c14a13ccca3cee6dddd1a87a1de42237b93d3b7ac16f0d0bbff49a8",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "dataprotection",
+      "source_fingerprint": "64f7b9f8f5697f8fc35711b83751481a8c8a1d0eb6e24ef3eae5eb08a3068ec3",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "filesystem-enumeration",
+      "source_fingerprint": "0757d4210a2942afa5c420137e963235012f4051de259dac10dc59adc9c508d7",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "filesystem-enumeration",
+      "source_fingerprint": "272fcb58639f1ad86b01107ded668d81c63936a22fae88ba9077568682987218",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "filesystem-enumeration",
+      "source_fingerprint": "7490b67460d54994a18c6cfa96515a671c1131d896ba8671104f2befb792d326",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "filesystem-enumeration",
+      "source_fingerprint": "ba01f8d9d14883c7e6c049be389b54107f41d39d81db6fdae2ae1094e5978c58",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "filesystem-enumeration",
+      "source_fingerprint": "de53df090351ba462cb11cc6a7cd8ca21850a16b4ca0d028d5c390e2792c1b54",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "os-branch",
+      "source_fingerprint": "eaec2b41b56df8cec03972a05ca2cb3e87c30ea87f766e4e8d261b54d091efd4",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "009f7b2ea8d4a065fb096a7f7482d4dc65baf3ec687a63a8b4ebe960a7d9b2ea",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "00d68e06ae8f5d5c4015f57c95242ba53e5e37ec8a688f2225f991594edbbf28",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "0445c810cf12b0228edd8704f4a91fa015db87783fb8e27a20e5fc95d086d7be",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "0664b6ec663942592ed0f6bdee600393ceff8bd077c877ac1fb4c5eba0ed5389",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "177ce6e23209ad8d0b024bf1821a631d647d959ea385fdb1bf5cbd9b8a47fe13",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "182ebf19a5c9f03becd5d358a9f7bee0920e888d07407c3f3d5b1d4cd71e74df",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "218bc879cc4565fa889daaf1da19ff9f38e6bc03efd3e672287c858abd6a05a1",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "33bd91ba8b9adb2696d3f38d0d5c8db40fc78c49b84553cc8da1a3663a84d86e",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "3bd97e40018cb4e686b87fee4ecfa23fadeb86373abd0835610e4362964f6e81",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "3c1753a247f418d4933c6d58b61933d06281d181087f2c77c60d60152db7d76c",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "3fc29c241f7bcec5b48d648163241b14a2cb5485744f77c65a42546c6c442898",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "49795ebfa24500cd2decd1c64a06ec830547150abca14656353923ac29bb104b",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "5a6e5041f82265268427e823c7252bd6a1f33c52c4d6145f5c92b1ffa4035139",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "5cd23479e3e2bcd18b8d53946a1d5ddbbc66131c3882e8e9130e0c44ed9696c7",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "6125922589a387bf9bcbf97d8f58ac2601157528d1b61b021083cf712d204484",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "6498705542132fbf8767a4117f544732e0a7915c2a1cd93f7d60801dbf76a556",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "6da7f5257ec4e4127c16bfc55cefa01bb43ea9da04553c68cb693a6f1efdab3d",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "7ad9ba7cfca96db99dfac1595b5581c97fbf8ad5693ec5aa9127d1bf429b03d3",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "826e4507b9c2a9ad262482ab2d7b80e6ea99b26b558d6c414c1a2b5d2b1dad5f",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "8a4b6f610f9dfc1a2caeb5eddc9b258d08f3205c621e2f1d10513348dfb2003c",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "8f48c60ab0a56eeec29a58b8c8ade24c522d17a623a3504fb3af990a8ff2dfe2",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "9861b2ebf8ba31382a7b1a97469328c4c3c3e362f8d8039f323e480d7e76f0d6",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "9f5ece8e324c8c23182bfb0364fc4e38c3b920b9f7a02f896ab0591163c93263",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "b35fa471e25c41a0f8fa4f2295f0528778d75ea673d965a756251d26ee7708f6",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "b540504213319c5143bc9d25fea0f16b6e795a12ef31ebd99d5f133404aaeb70",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "b896b0cc4c62447c83329dd4cb4464b3acd9937043aedc8ce40e8f6bc37072be",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "bd59402d3b0484130d64c082d534381b698a226741f8599b9e620588a17f5fd8",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "cc10df6353f9483e5b1d93245603287dc50fd233aff1919b7db3c8499ff3049c",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "d264cb312713c4f4b37af0ac86910fb9234f70ac106ffea0c5105f094d690c6f",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "d858ce91234a555d575d6b25ccdee5bc21db2f04ca8d732886e1ef7acd0f3ab7",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "d921a451a06a44ee3233e46b2b0cbcb72519a1e7346187471e320bcc65ba0518",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "dd75f98b72717623c008bc04fb502dc1974b3f9f61be63ae54b8a67816ffe414",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "dfd7081b62dbf314ec7e2ad2ab45abf43d60ea15c7154b9621b3e7c70a3464cb",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "e2762bba9eb5d6b95f7010fd19c6079920eb566a8fd4894960d3357f45446b18",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "e9c294d51168266ebeca5af7f50b8a13adb35656880333f90521cecf5b540a52",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "ed2ecba54902c9352af99f07df99de56ef27d6362fc8f21d09fc6135eb5caf36",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "f31514e24e1503d521815175d61fea82c695cdeb25da3e99ecacbb6b01743466",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "f36520e3faa4ffd2d078994d545ed20584b1e548f95967efc6d8220d6baadff3",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "f4eace662f17581b7dbab7d1cd18134c71384f099e86bce0101b2309266ea4c5",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "path-api",
+      "source_fingerprint": "fd8f329163fabdd7c7704b71946ff1e219d29eba1c123bb3a50bafccef2aba82",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "secret-provider",
+      "source_fingerprint": "4aa5e6a6dd2d7ededd5b0a74d9f07d804795003f3959d3e159a1ea6d4fc16814",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "secret-provider",
+      "source_fingerprint": "563711340b385cd2b4e71a1364bbd4ec7331f067ef7d9c249e3dc55535b98869",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "secret-provider",
+      "source_fingerprint": "89553cc016c6c060a82725864803629f3e40c0fbb3e0252a0f3aded46db24b23",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "secret-provider",
+      "source_fingerprint": "b167e68336a627afbf4b9c8ba3f7d184cb57b67ad08f0aa848269d69c7037f33",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "secret-provider",
+      "source_fingerprint": "bad99e1e2c7dee6edc75920ff6c875270ed80857631fa960f73a672b5a718de8",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
+      "category": "windows-path",
+      "source_fingerprint": "3748a2cfecf47847cc0c6969bde34fa159bd5368bcec8e8e63943cddf49d56b6",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Infrastructure/ManagedFilesEndpointRoutes.cs",
       "category": "external-tool",
       "source_fingerprint": "dd528ec6dac0eb723e4238a5ae464d13b47ae772ba9fe162bdb329ce255a8029",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductReferences.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "b513e808942b2d702735b2672466a87edc0f17784b42c3c5e1b4b9d3945a31a0",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductReferences.cs",
+      "category": "case-policy",
+      "source_fingerprint": "1a2796fb08b8e19bc1726b6a621073694a2d31ff04bcaf00516ab54887c8f9cd",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductReferences.cs",
+      "category": "path-api",
+      "source_fingerprint": "80ace6d61203e28f2ca2a5bf706602d71cb8501d40a8161f5285019530f5a339",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductReferences.cs",
+      "category": "path-api",
+      "source_fingerprint": "d62850a15e2b2c1c70b251470b238036d14deae259b9bc50a72129d59b3523e4",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductReferences.cs",
+      "category": "windows-path",
+      "source_fingerprint": "ff57f01d8a04eeae988a13281287e4b59edc7a18efac362db4298509b1f7ed0a",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductSecrets.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "0fd370950322478522b8100f80ad6b7c08017e423d72f9175ef8aac606b88a16",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductSecrets.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "15500979fd2a0924099b6bb14ff86934093130de6f34598a257ce5276047cf5f",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductSecrets.cs",
+      "category": "case-policy",
+      "source_fingerprint": "8f2b845f325a64bb16ad0ba7ad3b56b564dcd3845b80ff3a786407fcf027671b",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductSecrets.cs",
+      "category": "case-policy",
+      "source_fingerprint": "df8fe69d20d7c2f19adb45b2755ba58770eb53e86682bacf008de0ee3748d101",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductSecrets.cs",
+      "category": "case-policy",
+      "source_fingerprint": "fa68bf6b001ef38f9a05e255db28ed7c8738be0820cc99b43397692cda1c05b3",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductSecrets.cs",
+      "category": "os-branch",
+      "source_fingerprint": "46e4d694b91c5572c30a8950dcc9fc0c74fe2e488ace4be9aa667240e822cf9c",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductSecrets.cs",
+      "category": "os-branch",
+      "source_fingerprint": "4cee5f19c3558924191178b67cc7350cf400de0a9024454369cbbf4f9bac35ac",
       "count": 1
     },
     {
@@ -9706,6 +10216,12 @@
     {
       "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/DatabaseProfileControlPlaneService.cs",
       "category": "absolute-path-field",
+      "source_fingerprint": "b7651742cc9f097b21247abdd3fc9c8da6b9e0513128327fbfd0a929aa19e2a8",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/DatabaseProfileControlPlaneService.cs",
+      "category": "absolute-path-field",
       "source_fingerprint": "bf5826d53cf05d709a2fd35e7f7a857484195bf217fe74abbc77ed2d51869e60",
       "count": 1
     },
@@ -9803,6 +10319,12 @@
       "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/DatabaseProfileControlPlaneService.cs",
       "category": "path-api",
       "source_fingerprint": "1553bcd41cc8975ab8b6942ccd2b81b0435b4357b686c5e2d4450ab6177a0d36",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/DatabaseProfileControlPlaneService.cs",
+      "category": "path-api",
+      "source_fingerprint": "163051dc9e352619e12bb5e4a36698c003e29a65bef5074212245638723306bb",
       "count": 1
     },
     {
@@ -15388,6 +15910,12 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/InstallerCoordinator.cs",
       "category": "case-policy",
+      "source_fingerprint": "55ca27452ba1c0235831be9fb18370c9b3d780b4ca79ffb7cb8ee77f63ef915a",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/InstallerCoordinator.cs",
+      "category": "case-policy",
       "source_fingerprint": "8d0583728b4849f2ebe14625753372148aebe2ca16942da9e40a9f77a1c9d8e3",
       "count": 1
     },
@@ -15417,6 +15945,12 @@
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/InstanceDiscovery.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "4ee090bd0cfccfad69438646e64e4cae30051cef801bc74e753b9a3ba844d2b6",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/InstanceDiscovery.cs",
       "category": "case-policy",
       "source_fingerprint": "03df227870b2fb1014a3f78ece3d297bc18d05fc9abef135a12eb55c98d0e0e6",
       "count": 1
@@ -15425,6 +15959,12 @@
       "path": "src/Installer/CanDoItAll.Installer.Cli/InstanceDiscovery.cs",
       "category": "case-policy",
       "source_fingerprint": "a86b15b4551e82e4a558601db661d607040a1dbb17d3d64ee2e63edaf84cefd1",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/InstanceDiscovery.cs",
+      "category": "case-policy",
+      "source_fingerprint": "a8d998629e8122157c32f5e0190fe52fee098a98f9aaf8a44d808a6bb04514fc",
       "count": 1
     },
     {
@@ -15586,55 +16126,115 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
       "category": "atomic-write",
-      "source_fingerprint": "708ba6dd88c5a30c792d6ac2e8c4c679a00557891892fdce191edd19672d95dc",
+      "source_fingerprint": "3b811ad78ccc9d8f17c7c3455f80e9d073cb06b8bc60f1c143f181f6d022a96e",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "543d3e73381991ddd1bd0d4f880a0714b30b282f33675c29067b07bae215a209",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "737b12c8775eb59de6501d906247218d599d69224711e87ccd7ef762841b0ce6",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "e19b4ddb00cb94cd833324ddeb73a0fa09b4422da5294c94b093ccbadfa31459",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
       "category": "case-policy",
-      "source_fingerprint": "d14296995eb2c5b1fd96b964707c9243125e899adf032e20354260c6d902d071",
+      "source_fingerprint": "4a8d0334fba0bc3538c4cd344f0fada370f502ad453ec5df5895b4a7f3ce1765",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
       "category": "case-policy",
-      "source_fingerprint": "d8c324243ede68f3ba158baa5c0b5936496b2d13047294a4b9f50957c1ce7989",
+      "source_fingerprint": "7235f77635b52c578c5c3aa1574d086f8253a0a0d9c7584b892be14789b67d00",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
+      "category": "case-policy",
+      "source_fingerprint": "80cd1069e80fdc59a2e2f1a2a875e915548e9073b6df6b5a5d7a1e3168c9f3e3",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
+      "category": "case-policy",
+      "source_fingerprint": "a125998ffb53c72dc0843eb2b9f31b3cd84458cb5d2f5ad79da5e436f7300b3a",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
+      "category": "case-policy",
+      "source_fingerprint": "ba271329ee345e6876f8b7ab689dd1215d3369f0b63520edc6d3beeb3d3ba15f",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
+      "category": "case-policy",
+      "source_fingerprint": "bc5ff7034c433d905513f331aeef7b5a649bc8da23b44ad1c4e8502f847a643a",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
+      "category": "case-policy",
+      "source_fingerprint": "c6ee5f6d3018597faab84e577fecec70dafff2fe20a2c7a0dc751e4e02f7f3e1",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
       "category": "environment",
-      "source_fingerprint": "cbe53a8e0256501c0560c25721d9564f1cb9386ea957aeb6e9b3d01cdf81ca7f",
+      "source_fingerprint": "9d3857ddab5697d52f3fad4193f85b2f2c6648a839dc8ea8f40c04d6c2d7fe81",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
+      "category": "filesystem-enumeration",
+      "source_fingerprint": "ec2efecd8910317b51849e811eb428f2d781b4348489b126bad8622ce01b4448",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
       "category": "link-reparse",
-      "source_fingerprint": "04825efebaf97a197ac8d80556144925698bef9a88aed0d0ae4fb3e64ee32af1",
+      "source_fingerprint": "1455c0a495b9bce14ed0161c6b9106719b419b5c7585634e292fe4f04bf91f05",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
       "category": "link-reparse",
-      "source_fingerprint": "f6282d847fd3e6f3205b896da672e8ef5c7a33bc4f5edbd43b2069be93f3e97f",
+      "source_fingerprint": "9d18210db648127e2782414a4d67c2a0cf09643d7c4fe7b3070584a782545159",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
       "category": "path-api",
-      "source_fingerprint": "178ce3140f445fae61927c15f94d84b857911c7e7262292423d3f2a8a3e1a185",
+      "source_fingerprint": "04c3c24b5585879cce004f8e30f0933189fcb0946b58ee12da682cd3a21b2bb0",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
       "category": "path-api",
-      "source_fingerprint": "c3c04f0847f4f2f54740f34cf9921085075cbce0840df72c96569e26cf43e758",
+      "source_fingerprint": "b69ebadb7cc85f5e26aee2b5c4a44293f0d8af783d9993f1c60a3653a5dea605",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
+      "category": "path-api",
+      "source_fingerprint": "cc3e470b38f23a08827766b6d1d23176e3c1ed142c4117bb2e449b9962fec892",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/LaunchShortcut.cs",
       "category": "windows-executable",
-      "source_fingerprint": "967ce207bfce13038bccca224243df5b2a757fd6caa2e1c997be873374679595",
+      "source_fingerprint": "9c12d3b5c1be06ff7dd302aeb081e113913ade02fbfead6f45492bfb208ba06c",
       "count": 1
     },
     {
@@ -15785,7 +16385,7 @@
       "path": "src/Installer/CanDoItAll.Installer.Cli/LifecycleOperation.cs",
       "category": "atomic-write",
       "source_fingerprint": "42ce6c19a1144b0f35fc006a18b455d243e2920789ab4dfda65d24ad584757e8",
-      "count": 2
+      "count": 3
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/LifecycleOperation.cs",
@@ -15821,6 +16421,12 @@
       "path": "src/Installer/CanDoItAll.Installer.Cli/OperationDiagnostics.cs",
       "category": "path-api",
       "source_fingerprint": "a2f26e86789e830ee1b5fbc4cc5205028b466e7845d119bfcf2dc87003f64615",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/PortableTransfer.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "ae07ad41e51f49d5676a6adc91b2feb79f5441b166945924d607394aea11ac92",
       "count": 1
     },
     {
@@ -16088,6 +16694,90 @@
       "count": 1
     },
     {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "2df7666e28f826ab92eb55f8aaf655199f00fb12457a19893d96c1a2460789f0",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "86bb9561f6eef79f41e9933493fc7a0f920675f09351891f7aed28417740df55",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "a6513048db2f4a3dcfabec6f7ca33575f033fee99ba07253746a54481378e7af",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "d0f1f1ac3e8bb2ca3b452b7c73a2d9fa40b80825ffbb3fc7c86dd667c561ec59",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "e30624a5af45a80d6afa6902e0d4b955811c41d52be981a6c172827e312f96d5",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "fbcda85dbd98e65acbd57d3d0560616d1a055837462529a8a27058c4d7891f47",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "case-policy",
+      "source_fingerprint": "5778dff146a8e8d162c1a9e59d55268994e8fd7a2c9e5c814a477efdcf4543f5",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "case-policy",
+      "source_fingerprint": "60304644c7f2464a1ed5cbdb29ef940b1d3764bed501bff66faac46d0a95f781",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "case-policy",
+      "source_fingerprint": "e26c90cd104b88483ade415922ab2b2ea388872969f03731cc8a857f482f8bb0",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "case-policy",
+      "source_fingerprint": "eb0628d86c8d51760cacdd51ad0f21d5bd8d7e1f11ebac624229c90f377f4f8f",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "environment",
+      "source_fingerprint": "a287f1052b7612523d2c5a0932a3cb408f6cd019aa3f4781ffe2f5c3b92d6b70",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "filesystem-enumeration",
+      "source_fingerprint": "f24084fab9af264e39e2c329b0b582c993f8a4ef531c9d514dea39bebee826fe",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "f8c83d5408a231a22014c9d5acb1343acef5017b6e3bf3a7e74371fe8bc82820",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/RetainedRemoval.cs",
+      "category": "path-api",
+      "source_fingerprint": "f75ea89ecab9c6313c6e0f674f88a4b86bdbaf11afe96827ef036060ef0bd3a2",
+      "count": 1
+    },
+    {
       "path": "src/Installer/CanDoItAll.Installer.Cli/WindowsHostProcess.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "11ec6e1c3d83869da9b72990cd41c1dbb945ebfea8997c938751ecb09326dc0f",
@@ -16298,6 +16988,54 @@
       "count": 1
     },
     {
+      "path": "src/Installer/CanDoItAll.Installer.Core/PortableArchive.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "a31c0424142b8f8098366e4da6576dffd6e54560599b38b4e06b8af15091f4cd",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Core/PortableArchive.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "a7cee98849623fc41e9a226f071663a74c30182d577480fa7dc5c7577bb939ba",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Core/PortableArchive.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "c2699576848976cf5b6f391145fccc6ac1add73c6131139f6c05e0b6e9c9ef99",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Core/PortableArchive.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "f14bfe00b2c5475b904ef1f131fe4bc18dcb2a77ede210c90ea33ea5b94bdd12",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Core/PortableArchive.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "f1e918354e31187590834a16a29e83f2fe5ffceadefd1fe7a2f4fb3a956988a8",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Core/PortableArchive.cs",
+      "category": "case-policy",
+      "source_fingerprint": "1ab18459c31727d1f90d27f14a50e7c57d5952c289015d688b341f5042cd1e31",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Core/PortableArchive.cs",
+      "category": "path-api",
+      "source_fingerprint": "b1891956c93a27b80489c1350bd33ef2a0600438a0d071f3328e84dcaaf9fad1",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Core/PortableArchive.cs",
+      "category": "path-normalization",
+      "source_fingerprint": "1afabf24d54c458e0c555f14e97f6309f407203d1bb67fc1f56f42e5988bcc21",
+      "count": 1
+    },
+    {
       "path": "src/Installer/CanDoItAll.Installer.Desktop/ManagerApplication.cs",
       "category": "environment",
       "source_fingerprint": "3504996a31289f8c2ed0aff57f2ed6f0141d6486acf0c843455bb654e39bcda0",
@@ -16376,6 +17114,12 @@
       "count": 1
     },
     {
+      "path": "src/Installer/CanDoItAll.Installer.Ui/WizardDraft.Portable.cs",
+      "category": "case-policy",
+      "source_fingerprint": "18e13a31702a687135974688ff4b29eae5bebea7a4a1384cfe7f611292f49b27",
+      "count": 1
+    },
+    {
       "path": "src/Installer/CanDoItAll.Installer.Windows/CanDoItAll.Installer.Windows.csproj",
       "category": "dpapi",
       "source_fingerprint": "9f6f86f556a9e4cf5e20c97d377fa230e02cdbc825ea7965dc2943a55da4594a",
@@ -16415,6 +17159,24 @@
       "path": "src/Installer/CanDoItAll.Installer.Windows/LegacyScriptSession.cs",
       "category": "windows-executable",
       "source_fingerprint": "76ece8fc7cd0a1e9e23ca4aba1611ec88d3622a28f3726bf24fad8eb1d4665d6",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/PortablePostgresData.cs",
+      "category": "process-start",
+      "source_fingerprint": "84efdd1ff0fbf1994ead492adb7b428466a5c678163fed1a6391a5f3ee556289",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/PortablePostgresData.cs",
+      "category": "process-start",
+      "source_fingerprint": "a7ab299d8a62303b41e238cd587c9c36fa27e41d7968c3443dfe7cff372b49a6",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/PortablePostgresData.cs",
+      "category": "process-start",
+      "source_fingerprint": "ab3feae8c85e0548ee7e8898162da90d52def85d2ae6d3097d51e93f897b58dc",
       "count": 1
     },
     {
@@ -16534,6 +17296,12 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Windows/PostgresFiles.cs",
       "category": "path-api",
+      "source_fingerprint": "3868256d61f17119f3714762776ec52e7541acaf9469d0025c05afea4a91a2ac",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/PostgresFiles.cs",
+      "category": "path-api",
       "source_fingerprint": "4e7041d6dcccf1359a6d3ff60a68ab73d3068f7c95cddc95b7aaaab204012918",
       "count": 1
     },
@@ -16559,6 +17327,12 @@
       "path": "src/Installer/CanDoItAll.Installer.Windows/PostgresFiles.cs",
       "category": "path-api",
       "source_fingerprint": "9b6ee39572157463b6b1973ec38b68474dbc1028b9e45a693e404c9818fb7cc8",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/PostgresFiles.cs",
+      "category": "path-api",
+      "source_fingerprint": "af883ea71efa912a9624f63b0e3f04d84179153a6fcc3f3f4d794e41959ca1d4",
       "count": 1
     },
     {
@@ -16755,6 +17529,48 @@
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
+      "category": "dpapi",
+      "source_fingerprint": "0bad2587b71191a971b190d0a28ca9cdf7333a5a2305fa0ef19b8cfd57c2152b",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
+      "category": "dpapi",
+      "source_fingerprint": "6e1122031537cada214921981531601704aac634fd9a6ce72c48dfbdcffacbf6",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
+      "category": "dpapi",
+      "source_fingerprint": "7afb85323059aa1363b4e21a050e238c51b6b8e9e20824650df70c2aab16e0a4",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
+      "category": "dpapi",
+      "source_fingerprint": "7bb41d833b6d3e2ce7c4268e3276ea9d6965fa0431a556f69f1178efdeb89188",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
+      "category": "dpapi",
+      "source_fingerprint": "c1dfe824d7e2631adbc97e2a89629af53ca845b1efdb3e414ebbcda21b9f0ad9",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
+      "category": "dpapi",
+      "source_fingerprint": "cd8cb13371227e547dab20092e779db717c711db1ac17c4e71466ea127de64d5",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
+      "category": "dpapi",
+      "source_fingerprint": "d585c0af0288ebbdb75ed7f2fb9562f1a033b87a17342bdbb28cabfaad427ae0",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
       "category": "filesystem-enumeration",
       "source_fingerprint": "a1d17516a31fcc0622925290decdb301ec380ec7aa99956202c53442b46b0fdd",
       "count": 1
@@ -16762,7 +17578,19 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
       "category": "path-api",
+      "source_fingerprint": "b589e0f4e90c575f51b4ce0e0b812658a76f2073ee47fa91a90e391bf2629768",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
+      "category": "path-api",
       "source_fingerprint": "e8ac1281f95355965a26071eeb9960923a2ab6cfae641b51a4c236912de1cd41",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Windows/WindowsPostgres.cs",
+      "category": "process-start",
+      "source_fingerprint": "27ecb3e25210fb1d726f41335766c6ae7085ed43aa6b935af9b225600fd7e153",
       "count": 1
     },
     {
@@ -39017,6 +39845,18 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Usage/FileProviderUsageIndexMaintenance.cs",
       "category": "filesystem-enumeration",
       "source_fingerprint": "ac3fbae1c5f4c5ed21720a8098952bfc76ca577e9338204110940919f3259183",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Usage/FileProviderUsageIndexMaintenance.cs",
+      "category": "filesystem-enumeration",
+      "source_fingerprint": "f44a3091114e499741f662623a6e9372496444379fedc3addacb07bac07ada76",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Usage/FileProviderUsageIndexMaintenance.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "5fa40b537fc002bf667ec964414cea4706295079d652e0fda039fd922eb44f2d",
       "count": 1
     },
     {
@@ -88373,6 +89213,36 @@
       "path": "tools/installer/Test-WindowsInstanceLifecycle.ps1",
       "category": "windows-executable",
       "source_fingerprint": "2aa19ca7d2209bee9f82f517efd682a2567a8a6573be416ffeefe914e500641c",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsPortableTransfer.ps1",
+      "category": "link-reparse",
+      "source_fingerprint": "c968920e00fb1d1773f0b69b36d448125ee68409e2e22b5b0ea33d27161e477b",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsPortableTransfer.ps1",
+      "category": "shell-elevation",
+      "source_fingerprint": "49a791f29045e812baa579c2e5b8f48b86827554a27c2e3b204d49b3ca7c3f4f",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsPortableTransfer.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "9d08a2d7849c11752f6ca61db800e963c736f31858cda96bbcc1f522087160e3",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsPortableTransfer.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "ae5965b77330b3eb7a99f798484818994057be2d00c21610002fd4969ed84648",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsPortableTransfer.ps1",
+      "category": "windows-path",
+      "source_fingerprint": "1c347c45f3d4c99465c79d0cea2675705ce2bb8393b1e2717692106cb6bf7e9a",
       "count": 1
     },
     {

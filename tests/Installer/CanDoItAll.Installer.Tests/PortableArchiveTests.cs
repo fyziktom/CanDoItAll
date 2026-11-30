@@ -18,7 +18,12 @@ public sealed class PortableArchiveTests : IDisposable {
         var archive = Path.Combine(root, "portable.zip");
         var operation = Guid.NewGuid();
         var instance = Guid.NewGuid();
+        var otherFile = archive + "." + operation.ToString("N") + ".partial";
+        File.WriteAllText(otherFile, "unrelated");
         PortableArchive.Write(archive, source, operation, instance, phrase);
+        Assert.Equal("unrelated", File.ReadAllText(otherFile));
+        Assert.Throws<IOException>(() => PortableArchive.Write(archive, source, operation, instance, phrase));
+        Assert.Empty(Directory.EnumerateFiles(root, ".candoitall-transfer-*.partial"));
         var confirmed = PortableArchive.Inspect(archive, phrase);
         Assert.Equal(instance, confirmed.Instance);
         Assert.Equal(operation, confirmed.Operation);

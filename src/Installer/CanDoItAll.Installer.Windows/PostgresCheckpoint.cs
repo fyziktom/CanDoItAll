@@ -92,6 +92,14 @@ internal sealed class PostgresCheckpoint(PostgresFiles files, PostgresTools tool
         await RestoreLimitAsync(admin, fence, ct);
     }
 
+    internal async Task VerifyFenceAsync(NpgsqlConnection admin, CancellationToken ct) {
+        int limit = await ReadLimitAndLockAsync(admin, ct);
+        var fence = await ReadFenceAsync(ct);
+        if (limit != 0 && limit != fence.OriginalLimit) {
+            throw new InvalidOperationException("The pending database admission boundary changed independently.");
+        }
+    }
+
     internal async Task WithFenceAsync(NpgsqlConnection admin, Func<Task> action, CancellationToken ct) {
         int limit = await ReadLimitAndLockAsync(admin, ct);
         Fence fence;

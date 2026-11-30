@@ -303,6 +303,22 @@ try {
         if ($NativePostgresArchive) {
             $install.nativePostgresArchive = (Get-Item -LiteralPath $NativePostgresArchive).FullName
         }
+        if (!(Read-Job)) {
+            $unbound = $install.Clone()
+            $unbound.onboarding = $install.onboarding.Clone()
+            $unbound.onboarding.teamKeys = @('dotnet-delivery')
+            foreach ($command in 'plan', 'execute') {
+                try {
+                    $null = Invoke-Request $unbound $command
+                    throw "The installer accepted starter teams without a provider during $command."
+                } catch {
+                    if ($_.Exception.Message -notlike '*Select OpenAI or Ollama and a model*') { throw }
+                }
+                if (Test-Path -LiteralPath (Join-Path $instance 'instance.json')) {
+                    throw 'A rejected starter selection registered an instance.'
+                }
+            }
+        }
         $installed = Invoke-Step 'install' $install
         Assert-Value $installed.outcome 'ready' 'Fresh install'
         Require-Health

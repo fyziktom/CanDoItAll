@@ -8,7 +8,8 @@ namespace CanDoItAll.Installer.Cli;
 
 [SupportedOSPlatform("windows")]
 internal sealed class RetainedRemoval(InstanceState state) {
-    private sealed record Receipt(Guid Operation, Guid Instance, string Owner, string Root, string? SeparateData, DateTimeOffset Started, bool Moved = false);
+    private sealed record Receipt(Guid Operation, Guid Instance, string Owner, string Root, string? SeparateData, Guid[] PreviousGenerations,
+        DateTimeOffset Started, bool Moved = false);
     private const string Stamp = ".candoitall-removal.json";
     private static string Receipts => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CanDoItAll", "Installer", "PendingRemovals");
@@ -16,11 +17,12 @@ internal sealed class RetainedRemoval(InstanceState state) {
         Encoding.UTF8.GetBytes(state.Root.ToUpperInvariant()))) + ".json");
     public bool Pending => File.Exists(Record);
 
-    public void Check(InstanceIdentity instance, Selection selected, string? confirmation) {
+    public Guid[] Check(InstanceIdentity instance, Selection selected, string? confirmation) {
         if (!selected.Removed || !string.Equals(confirmation, instance.Name, StringComparison.Ordinal)) {
             throw new InvalidOperationException("Retire the instance and type its exact display name to permanently remove it.");
         }
-        if (InstallationFiles.Within(state.Root, AppContext.BaseDirectory) || InstallationFiles.Within(state.Root, Receipts) ||
+        if (InstallationFiles.Within(state.Root, AppContext.BaseDirectory) || InstallationFiles.Within(instance.DataRoot, AppContext.BaseDirectory) ||
+            InstallationFiles.Within(state.Root, Receipts) ||
             InstallationFiles.Within(instance.DataRoot, Receipts)) {
             throw new InvalidOperationException("Open the separate Windows installer to remove this instance.");
         }
@@ -29,6 +31,7 @@ internal sealed class RetainedRemoval(InstanceState state) {
         } else {
             ValidateData(instance.DataRoot, instance.Id);
         }
+        var generations = PreviousGenerations(instance);
         var discovered = InstanceDiscovery.Find(null);
         foreach (var other in discovered.Instances.Where(other => !string.Equals(other.Root, state.Root, StringComparison.OrdinalIgnoreCase))) {
             if (InsideRemoval(other.Root) || other.Kind != InstallationKind.Legacy && File.Exists(new InstanceState(other.Root).IdentityPath) &&
@@ -36,9 +39,11 @@ internal sealed class RetainedRemoval(InstanceState state) {
                 throw new InvalidOperationException("Another installation uses a folder selected for removal.");
             }
         }
+        return generations;
 
         bool InsideRemoval(string path) => InstallationFiles.Within(instance.Root, path) ||
-            instance.LegacyRoot is null && InstallationFiles.Within(instance.DataRoot, path);
+            instance.LegacyRoot is null && (InstallationFiles.Within(instance.DataRoot, path) ||
+                generations.Any(id => InstallationFiles.Within(CheckpointStore.BeforeRestore(instance.DataRoot, id), path)));
     }
 
     public async Task PrepareAsync(InstanceIdentity instance, Selection selected, Operation operation,
@@ -50,24 +55,20 @@ internal sealed class RetainedRemoval(InstanceState state) {
         using var hostLock = state.Lock(state.HostLock);
         using var bridgeLock = state.Lock(state.AdmissionPath + ".bridge");
         var separate = instance.LegacyRoot is not null || InstallationFiles.Within(state.Root, instance.DataRoot) ? null : instance.DataRoot;
-        var receipt = new Receipt(operation.Id, instance.Id, InstanceState.OwnerSid, state.Root, separate, DateTimeOffset.UtcNow);
-        CheckTree(state.Root);
-        if (separate is not null) {
-            CheckTree(separate);
+        var generations = PreviousGenerations(instance);
+        if (!generations.SequenceEqual(operation.RemovalGenerations ?? [])) {
+            throw new InvalidDataException("The owned pre-restore directories have changed since confirmation.");
         }
+        var receipt = new Receipt(operation.Id, instance.Id, InstanceState.OwnerSid, state.Root, separate, generations, DateTimeOffset.UtcNow);
         if (instance.LegacyRoot is null) {
             ValidateData(instance.DataRoot, instance.Id);
         }
-        if (Quarantines(receipt).Any(item => Directory.Exists(item.Target) || File.Exists(item.Target))) {
+        var locations = Quarantines(receipt);
+        if (locations.Any(item => Directory.Exists(item.Target) || File.Exists(item.Target))) {
             throw new InvalidOperationException("A removal staging path is already occupied.");
         }
-        LaunchShortcut.Set(state, instance, selected);
-        if (instance.LegacyRoot is not null) {
-            LegacyInstallation.ReleaseOriginal(instance);
-        } else if (instance.Postgres.Backend != PostgresBackend.External) {
-            await database.PurgeAsync(instance.Postgres, selected.Database, ct);
-        }
-        foreach (var item in Quarantines(receipt)) {
+        foreach (var item in locations) {
+            CheckTree(item.Source);
             var marker = InstallationFiles.Below(item.Source, Stamp);
             if (File.Exists(marker) && InstallationFiles.Read<Guid>(marker) != operation.Id) {
                 throw new InvalidDataException("A directory has a different removal receipt.");
@@ -75,6 +76,12 @@ internal sealed class RetainedRemoval(InstanceState state) {
             InstallationFiles.Write(marker, operation.Id);
         }
         InstanceState.SecureDirectory(Receipts, true);
+        LaunchShortcut.Set(state, instance, selected);
+        if (instance.LegacyRoot is not null) {
+            LegacyInstallation.ReleaseOriginal(instance);
+        } else if (instance.Postgres.Backend != PostgresBackend.External) {
+            await database.PurgeAsync(instance.Postgres, selected.Database, ct);
+        }
         InstallationFiles.Write(Record, receipt);
     }
 
@@ -178,7 +185,31 @@ internal sealed class RetainedRemoval(InstanceState state) {
             (InstallationFiles.Physical(root), InstallationFiles.Below(Path.GetDirectoryName(root)!,
                 ".candoitall-removing-" + receipt.Instance.ToString("N") + suffix));
         var instance = Location(receipt.Root, "-instance");
-        return receipt.SeparateData is { } data ? [Location(data, "-data"), instance] : [instance];
+        if (receipt.SeparateData is not { } data) {
+            return [instance];
+        }
+        return [.. receipt.PreviousGenerations.Select(id => Location(CheckpointStore.BeforeRestore(data, id), "-before-" + id.ToString("N"))),
+            Location(data, "-data"), instance];
+    }
+
+    private static Guid[] PreviousGenerations(InstanceIdentity instance) {
+        if (instance.LegacyRoot is not null || InstallationFiles.Within(instance.Root, instance.DataRoot)) {
+            return [];
+        }
+        var prefix = Path.GetFileName(instance.DataRoot) + ".before-";
+        var parent = Path.GetDirectoryName(instance.DataRoot)!;
+        var result = new List<Guid>();
+        foreach (var entry in new DirectoryInfo(parent).EnumerateDirectories(prefix + "*")) {
+            if (!entry.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !Guid.TryParseExact(entry.Name[prefix.Length..], "N", out var operation)) {
+                continue;
+            }
+            var marker = InstallationFiles.Below(entry.FullName, "instance-owner.json");
+            if (File.Exists(marker) && InstallationFiles.Read<Guid>(marker) == instance.Id) {
+                ValidateData(entry.FullName, instance.Id);
+                result.Add(operation);
+            }
+        }
+        return [.. result.Order()];
     }
 
     private static void ValidateData(string directory, Guid id) {

@@ -136,6 +136,8 @@ internal static class ProductMaintenanceCommand {
             }
         } catch (MissingDatasetFilesException) {
             result = new(false, "existing-dataset-needs-original-files");
+        } catch (ProductTransferException transfer) {
+            result = new(false, transfer.Code);
         } catch (Exception exception) when (exception is not (OutOfMemoryException or StackOverflowException)) {
             var cause = exception is AggregateException aggregate ? aggregate.Flatten().InnerExceptions[0] : exception.GetBaseException();
             var frames = new System.Diagnostics.StackTrace(cause).GetFrames();

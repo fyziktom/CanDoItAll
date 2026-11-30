@@ -32,9 +32,12 @@ public static class PortableArchive {
         operation.TryWriteBytes(header.AsSpan(32, 16));
         instance.TryWriteBytes(header.AsSpan(48, 16));
         var keys = Derive(passphrase, header);
-        var partial = InstallationFiles.Physical(target + "." + operation.ToString("N") + ".partial");
+        var partial = InstallationFiles.Below(Path.GetDirectoryName(InstallationFiles.Physical(target))!,
+            ".candoitall-transfer-" + Guid.NewGuid().ToString("N") + ".partial");
+        var created = false;
         try {
-            using (var file = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None)) {
+            using (var file = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                created = true;
                 using (var outer = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true)) {
                     using var mac = new HMACSHA256(keys[32..]);
                     using var aes = Aes.Create();
@@ -53,13 +56,16 @@ public static class PortableArchive {
             }
             Inspect(partial, passphrase);
             File.Move(partial, target);
+            created = false;
         } finally {
             CryptographicOperations.ZeroMemory(keys);
-            File.Delete(partial);
+            if (created) {
+                File.Delete(partial);
+            }
         }
     }
 
-    public static void Extract(string path, string passphrase, string expectedFingerprint, string directory) {
+    public static TransferHeader Extract(string path, string passphrase, string expectedFingerprint, string directory) {
         using var file = File.OpenRead(InstallationFiles.Physical(path));
         using var outer = new ZipArchive(file, ZipArchiveMode.Read);
         var verified = Authenticate(outer, passphrase);
@@ -80,6 +86,7 @@ public static class PortableArchive {
             inner.Position = 0;
             using var archive = new ZipArchive(inner, ZipArchiveMode.Read);
             ExtractTree(archive, directory);
+            return verified;
         } finally {
             CryptographicOperations.ZeroMemory(keys);
         }
@@ -100,13 +107,18 @@ public static class PortableArchive {
             mac.AppendData(header);
             var buffer = new byte[81920];
             int count;
+            long size = HeaderSize;
             while ((count = input.Read(buffer)) != 0) {
+                size += count;
+                if (size > payload.Length) {
+                    throw new InvalidDataException("The transfer payload exceeds its declared length.");
+                }
                 mac.AppendData(buffer, 0, count);
             }
             using var signature = tag.Open();
             Span<byte> expected = stackalloc byte[32];
             signature.ReadExactly(expected);
-            if (!CryptographicOperations.FixedTimeEquals(expected, mac.GetHashAndReset())) {
+            if (size != payload.Length || !CryptographicOperations.FixedTimeEquals(expected, mac.GetHashAndReset())) {
                 throw new InvalidDataException("The transfer passphrase is incorrect or the archive is damaged.");
             }
             return new(new Guid(header.AsSpan(32, 16)), new Guid(header.AsSpan(48, 16)), Convert.ToHexString(expected));
@@ -151,6 +163,7 @@ public static class PortableArchive {
         }
         long total = 0;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var buffer = new byte[81920];
         foreach (var entry in archive.Entries) {
             var isDirectory = entry.FullName.EndsWith('/');
             var name = isDirectory ? entry.FullName[..^1] : entry.FullName;
@@ -166,7 +179,6 @@ public static class PortableArchive {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             using var input = entry.Open();
-            var buffer = new byte[81920];
             int count;
             while ((count = input.Read(buffer)) != 0) {
                 if (output.Length + count > entry.Length) {

@@ -129,8 +129,14 @@ public sealed class WindowsPostgres {
         if (!await IsRunningAsync(settings, expected, ct)) {
             return;
         }
-        await RequireIdentityAsync(settings, expected, ct);
+        bool fenced = File.Exists(PostgresFiles.CheckedPath(files.FenceFile));
+        if (!fenced) {
+            await RequireIdentityAsync(settings, expected, ct);
+        }
         await using var admin = await OpenExclusiveInventoryAsync(settings, ct);
+        if (fenced) {
+            await new PostgresCheckpoint(files, tools, settings, expected).VerifyFenceAsync(admin, ct);
+        }
         await admin.CloseAsync();
         await tools.ManagedAsync(settings, PostgresTools.Operation.Stop, expected.ResourceIdentity, false, ct);
     }
@@ -233,22 +239,41 @@ public sealed class WindowsPostgres {
         if (settings.Backend == PostgresBackend.External) {
             return;
         }
+        string ownerPath = PostgresFiles.CheckedPath(Path.Combine(files.DatabaseDirectory, "installation-owner.json"));
+        if (!File.ReadAllBytes(ownerPath).SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(new { files.InstanceId, settings.Backend, settings.Port }))) {
+            throw new InvalidOperationException("The retained database directory belongs to a different installation.");
+        }
+        byte[] ticket = JsonSerializer.SerializeToUtf8Bytes(expected);
+        string verified = PostgresFiles.CheckedPath(files.PurgeIntent + ".verified");
         if (!File.Exists(PostgresFiles.CheckedPath(files.PurgeIntent))) {
             if (await IsRunningAsync(settings, expected, ct)) {
                 throw new InvalidOperationException("Stop the registered PostgreSQL instance before purging.");
             }
-            if (settings.Backend == PostgresBackend.Native) {
-                return;
-            }
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(expected);
-            PostgresFiles.WriteOnce(files.PurgeIntent, ProtectedData.Protect(bytes, files.InstanceId.ToByteArray(), DataProtectionScope.CurrentUser));
+            PostgresFiles.WriteOnce(files.PurgeIntent, ProtectedData.Protect(ticket, files.InstanceId.ToByteArray(), DataProtectionScope.CurrentUser));
         }
         var proof = ProtectedData.Unprotect(await File.ReadAllBytesAsync(PostgresFiles.CheckedPath(files.PurgeIntent), ct),
             files.InstanceId.ToByteArray(), DataProtectionScope.CurrentUser);
-        if (JsonSerializer.Deserialize<PostgresIdentity>(proof) != expected || settings.Backend != PostgresBackend.Docker) {
+        if (!proof.SequenceEqual(ticket)) {
             throw new InvalidDataException("The pending purge belongs to another database.");
         }
-        await tools.ManagedAsync(settings, PostgresTools.Operation.PurgeDocker, expected.ResourceIdentity, false, ct);
+        if (!File.Exists(verified)) {
+            try {
+                await StartAsync(settings, expected, ct);
+                await using var exclusive = await OpenExclusiveInventoryAsync(settings, ct);
+                await PostgresCheckpoint.CheckSupportedObjectsAsync(exclusive, ct);
+            } finally {
+                await tools.ManagedAsync(settings, PostgresTools.Operation.Stop, expected.ResourceIdentity, false, CancellationToken.None);
+            }
+            PostgresFiles.WriteOnce(verified, ProtectedData.Protect(ticket, files.InstanceId.ToByteArray(), DataProtectionScope.CurrentUser));
+        }
+        if (!ProtectedData.Unprotect(await File.ReadAllBytesAsync(verified, ct), files.InstanceId.ToByteArray(), DataProtectionScope.CurrentUser).SequenceEqual(ticket)) {
+            throw new InvalidDataException("The physical purge verification changed.");
+        }
+        if (settings.Backend == PostgresBackend.Docker) {
+            await tools.ManagedAsync(settings, PostgresTools.Operation.PurgeDocker, expected.ResourceIdentity, false, ct);
+        } else if (await IsRunningAsync(settings, expected, ct)) {
+            throw new InvalidOperationException("The native database was restarted after its purge verification.");
+        }
     }
 
     private sealed record ImportIntent(Guid OperationId, Guid EmptyDataset, Guid SourceDataset, PostgresIdentity Database);
@@ -259,10 +284,16 @@ public sealed class WindowsPostgres {
         await RequireCheckpointIdentityAsync(settings, expected, ct);
         await using var db = await OpenExclusiveInventoryAsync(settings, ct);
         var checkpoint = new PostgresCheckpoint(files, tools, settings, expected);
-        await checkpoint.WithFenceAsync(db, async () => {
-            await captureFiles(ct);
-            await PortablePostgresData.ExportAsync(db, await SchemaDumpAsync(settings, expected, ct), destination, ct);
-        }, ct);
+        try {
+            await checkpoint.WithFenceAsync(db, async () => {
+                await captureFiles(ct);
+                await PortablePostgresData.ExportAsync(db, await SchemaDumpAsync(settings, expected, ct), destination, ct);
+            }, ct);
+        } catch {
+            // Export never changes source data. Release its own authenticated connection fence so the source can be stopped.
+            await checkpoint.ReconcileFenceAsync(db, CancellationToken.None);
+            throw;
+        }
     }
 
     public async Task ImportPortableAsync(PostgresSettings settings, PostgresIdentity expected, Stream source,

@@ -87,6 +87,7 @@ $web, $database, $api = @($ports)
 $apiUri = "http://127.0.0.1:$api/api"
 $phrase = "Synthetic transfer test $TestId"
 $adminSecret = "Synthetic account test $TestId"
+$readerSecret = "Synthetic reader test $TestId"
 $workspace = "Portable workspace $TestId"
 $ownerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $machine = (Get-ItemPropertyValue 'HKLM:\SOFTWARE\Microsoft\Cryptography' 'MachineGuid')
@@ -101,7 +102,7 @@ try {
         $install.apiAdminPassword = $adminSecret
         $install.shell.desktopShortcut = $true
         $install.onboarding = @{workspaceName=$workspace;currencyCode='CZK';currencyCultureName='cs-CZ';promptOutputFormat='Markdown';teamKeys=@()
-            apiAccess=@{adminName='transfer-admin';enableHttpAdministration=$false}}
+            apiAccess=@{adminName='transfer-admin';enableHttpAdministration=$true}}
     } else {
         $source = Get-Content -Raw -LiteralPath $summary | ConvertFrom-Json
         if ($source.testId -cne $TestId -or ($RequireDifferentMachine -and $source.machine -eq $machineDigest)) {
@@ -120,7 +121,14 @@ try {
     $identity = Get-Content -LiteralPath (Join-Path $instance 'instance.json') -Raw | ConvertFrom-Json
     $login = Invoke-RestMethod -Method Post -Uri "$apiUri/access/login" -ContentType 'application/json' -Body (
         @{userName='transfer-admin';password=$adminSecret} | ConvertTo-Json)
-    $settings = Invoke-RestMethod -Uri "$apiUri/settings/workspace" -Headers @{Authorization="Bearer $($login.token)"}
+    if (!$login.isAdministrator) { throw 'The recorded administrator could not authenticate.' }
+    if ($Stage -eq 'Export') {
+        $null = Invoke-RestMethod -Method Post -Uri "$apiUri/access/users" -ContentType 'application/json' -Headers @{Authorization="Bearer $($login.token)"} -Body (
+            @{userName='transfer-reader';displayName='Workspace reader';password=$readerSecret;enabled=$true;scopes=@('api.settings.workspace.read')} | ConvertTo-Json)
+    }
+    $reader = Invoke-RestMethod -Method Post -Uri "$apiUri/access/login" -ContentType 'application/json' -Body (
+        @{userName='transfer-reader';password=$readerSecret} | ConvertTo-Json)
+    $settings = Invoke-RestMethod -Uri "$apiUri/settings/workspace" -Headers @{Authorization="Bearer $($reader.token)"}
     if (!$selection.requireApiAccess -or $settings.values.workspaceName -cne $workspace) { throw 'The workspace or API account was not preserved.' }
     $sample = Join-Path $data 'workspace/move-proof.txt'
     if ($Stage -eq 'Export') {
@@ -143,11 +151,27 @@ try {
             ConvertTo-Json | Set-Content -LiteralPath $summary
     }
     $null = Invoke-Worker @{action='purge';confirmInstanceName='unconfirmed'} 'plan' 2
+    $prior = $data + '.before-' + [guid]::NewGuid().ToString('N')
+    $other = $data + '.before-' + [guid]::NewGuid().ToString('N')
+    foreach ($generation in @($prior, $other)) {
+        $null = New-Item -ItemType Directory -Path $generation -ErrorAction Stop
+        Set-Acl -LiteralPath $generation -AclObject (Get-Acl -LiteralPath $data)
+    }
+    Copy-Item -LiteralPath (Join-Path $data 'instance-owner.json') -Destination $prior
+    [guid]::NewGuid().ToString('D') | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $other 'instance-owner.json')
     $purge = @{action='purge';confirmInstanceName=$name}
     $purge.planToken = (Invoke-Worker $purge 'plan').planToken
-    $null = Invoke-Worker $purge
+    $readerLock = [IO.File]::Open((Join-Path $data 'instance-owner.json'), 'Open', 'Read', 'Read')
+    try {
+        $blocked = Invoke-Worker $purge 'execute' 4
+        if ($blocked.outcome -ne 'recoveryRequired') { throw 'A locked owned file must leave a recoverable removal.' }
+    } finally { $readerLock.Dispose() }
+    $remaining = Invoke-Worker @{action='inspect'} 'status' 4
+    if ($remaining.operationId -ne $purge.operationId) { throw 'Removal lost the confirmed operation identity.' }
+    $null = Invoke-Worker @{action='resume';operationId=$purge.operationId}
     $discovered = & $cli discover $instance | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $instance) -or (Test-Path -LiteralPath $data) -or
+        (Test-Path -LiteralPath $prior) -or !(Test-Path -LiteralPath (Join-Path $other 'instance-owner.json')) -or
         @($discovered.instances | Where-Object root -eq $instance).Count -or !(Test-Path -LiteralPath $archive)) {
         throw 'Purge must remove the owned instance, its separate data and its registration, and keep the transfer ZIP.'
     }

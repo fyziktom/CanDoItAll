@@ -4,6 +4,8 @@ The Windows x64 setup installs and opens the instance manager for the current us
 
 The portable archive contains the complete distribution. Extract it before running the manager or the independent `recovery\CanDoItAll.Installer.Cli.exe`. Run `status "<instance folder>"` to inspect an instance with its web host and PostgreSQL offline. An installed product release also retains recovery binaries outside the replaceable manager installation.
 
+The full Windows CI exports a synthetic retained workspace on the packaging runner. A second Windows runner downloads the distribution and the encrypted test ZIP, imports it into its own PostgreSQL cluster, signs in to the recovered API accounts, verifies database and file contents, then permanently removes its test instance. The test ZIP and its workspace contain synthetic data. See [the transfer verification](Test-WindowsPortableTransfer.ps1).
+
 ## Build a candidate
 
 Use a Windows x64 development machine with the repository SDK, Windows MAUI workload and the Components and FileTools revisions pinned by CI. These are build dependencies. The customer receives self-contained binaries. Desktop rendering needs Microsoft's WebView2 Evergreen runtime. The per-user setup checks this prerequisite.

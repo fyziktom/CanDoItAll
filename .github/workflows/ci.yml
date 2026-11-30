@@ -716,9 +716,10 @@ jobs:
       - name: Import, verify the account and workspace, then purge the new instance
         shell: pwsh
         run: |
-          $archive = Get-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'candidate/CanDoItAll.InstanceManager-win-Portable.zip')
+          $archives = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'candidate') -Recurse -File -Filter 'CanDoItAll.InstanceManager-win-Portable.zip')
+          if ($archives.Count -ne 1) { throw 'Expected one Windows portable distribution in the downloaded CI artifact.' }
           $extracted = Join-Path $env:RUNNER_TEMP 'manager'
-          [IO.Compression.ZipFile]::ExtractToDirectory($archive.FullName, $extracted)
+          [IO.Compression.ZipFile]::ExtractToDirectory($archives[0].FullName, $extracted)
           $apps = @(Get-ChildItem -LiteralPath $extracted -Recurse -File -Filter 'CanDoItAll.Installer.Desktop.exe')
           if ($apps.Count -ne 1) { throw 'Expected one desktop manager in the candidate.' }
           ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Import -Exchange (Join-Path $env:RUNNER_TEMP 'transfer-fixture') -TestId $env:GITHUB_RUN_ID -PackageRoot $apps[0].DirectoryName -RequireDifferentMachine

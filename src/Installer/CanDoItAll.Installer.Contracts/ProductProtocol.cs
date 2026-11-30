@@ -40,10 +40,10 @@ public sealed record ProductOnboarding(string WorkspaceName, string CurrencyCode
     bool UpdateWorkspaceSettings = true) {
     public void ValidateStarterSelection() {
         if (TeamKeys is null || TeamKeys.Length > 64 || TeamKeys.Any(string.IsNullOrWhiteSpace)) {
-            throw new ArgumentException("Invalid starter team selection.");
+            throw new InvalidDataException("Invalid starter team selection.");
         }
         if (TeamKeys.Length > 0 && (Provider is null || !Enum.IsDefined(Provider.Kind) || string.IsNullOrWhiteSpace(Provider.Model))) {
-            throw new ArgumentException("Select OpenAI or Ollama and a model to import starter teams, or clear the team selection.");
+            throw new InvalidDataException("Select OpenAI or Ollama and a model to import starter teams, or clear the team selection.");
         }
     }
 }
@@ -58,7 +58,8 @@ public sealed record ProductTransferRequest(string Directory, Guid SourceInstanc
 public sealed record ProductMaintenanceRequest(int Version, ProductMaintenanceAction Action, Guid InstanceId,
     Guid OperationId, ProductOnboarding? Onboarding = null, string? ProviderApiKey = null,
     Guid? ExpectedProfileId = null, string? ExpectedProfileFingerprint = null, Guid? ExpectedDatasetNamespace = null,
-    string? IpfsEndpoint = null, bool AllowSchemaChanges = true, string? ApiAdminPassword = null, ProductTransferRequest? Transfer = null) {
+    string? IpfsEndpoint = null, bool AllowSchemaChanges = true, string? ApiAdminPassword = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProductTransferRequest? Transfer = null) {
     public override string ToString() => $"{Action} ({OperationId})";
 }
 

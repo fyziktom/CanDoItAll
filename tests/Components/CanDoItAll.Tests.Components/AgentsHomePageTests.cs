@@ -4,10 +4,13 @@ using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using Bunit;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Persistence;
 using CanDoItAll.AgentFramework.Usage;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Components;
 using CanDoItAll.AppComponents;
 using CanDoItAll.Components.BaseLib;
+using CanDoItAll.Infrastructure;
+using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.AgentFramework.Pages;
 using CanDoItAll.Modules.AgentFramework.Pages.Components;
 using CanDoItAll.Tests.Support;
@@ -19,6 +22,30 @@ namespace CanDoItAll.Tests.Components.AgentFramework;
 
 public sealed class AgentsHomePageTests
 {
+    [Fact]
+    public async Task Clean_installed_workspace_renders_complete_zero_counts_without_an_hr_retry() {
+        await using var environment = CanDoItAllTestEnvironment.Create("installed-agents-page");
+        var profile = environment.CreatePostgreSqlProfile("clean");
+        WorkspaceStarterContent.EnableExplicitImports(profile.WorkspaceRootPath, new DurableFileWriter(new PhysicalFileSystemPathPolicyFactory()));
+        await using var harness = await ComponentTestHarness.CreateAsync(options: new() {
+            TestEnvironment = environment, ActiveProfile = profile, ConfigurationOverrides = new Dictionary<string, string?> {
+                ["AgentFramework:Providers:SeedDefaults"] = "false",
+                ["AgentFramework:ProcessMockAgents:Enabled"] = "false",
+                ["Workflows:ExampleSeed:Enabled"] = "false"
+            }
+        });
+        var current = harness.Context.Services.GetRequiredService<IDatabaseProfileRuntimeAccessor>().ResolveCurrentProfile();
+        var scope = WorkspaceScopeDescriptor.Organization(current.Profile.Id.ToString("N"));
+        await new FileProviderUsageIndexMaintenance(profile.WorkspaceRootPath, scope).InitializeEmptyAsync();
+        harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo("/agents");
+        var page = harness.Context.Render<AgentsHomePage>();
+        page.WaitForDashboardLoaded();
+        page.WaitForElement("[data-testid='agents-overview-window']", TimeSpan.FromSeconds(10));
+        Assert.All(page.FindComponent<PageHeader>().FindComponents<CompactStat>(),
+            statistic => Assert.Equal("0", statistic.Instance.Value));
+        Assert.Empty(page.FindAll("[data-testid='agents-hr-agent-open-header'], [data-testid='agents-header-retry'], [data-testid='agents-overview-usage-partial']"));
+    }
+
     [Fact]
     public async Task Leaving_simple_chats_keeps_its_owner_and_unsent_input_until_navigation_is_accepted() {
         var original = LlmChats.LlmChatConversationWorkspaceTests.CreateConversation();

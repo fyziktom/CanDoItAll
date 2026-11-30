@@ -82,9 +82,13 @@ internal static class Program {
             return Reply(result);
         } catch (Exception ex) when (ex is not OutOfMemoryException) {
             if (state is not null && new RetainedRemoval(state) is { Pending: true } removal) {
-                var remaining = removal.Status();
-                return Reply(remaining with { Message = "Permanent removal is incomplete. Close files in the owned folders and resume. " +
-                    (ex is IOException ? "Windows could not move or remove a file." : SafeMessage(ex, request)) });
+                try {
+                    var remaining = removal.Status();
+                    return Reply(remaining with { Message = "Permanent removal is incomplete. Close files in the owned folders and resume. " +
+                        (ex is IOException ? "Windows could not move or remove a file." : SafeMessage(ex, request)) });
+                } catch (Exception receiptError) when (receiptError is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or InvalidOperationException) {
+                    return Reply(new(InstallerOutcome.RecoveryRequired, "The removal receipt could not be verified. Check status again and inspect the recorded ownership before resuming."));
+                }
             }
             Operation? job = null;
             if (state is not null && File.Exists(state.IdentityPath)) {

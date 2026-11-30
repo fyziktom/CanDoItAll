@@ -48,7 +48,10 @@
 }
 <fieldset>
     <legend>Starter teams</legend>
-    <p>Starter teams import draft agent templates with the provider and model selected above. Leave teams unchecked to start with an empty workspace.</p>
+    <p>Starter teams import draft agent templates with the provider and model selected above.
+        @(Draft.Action == InstallerAction.Configure
+            ? "Leave teams unchecked to keep your current catalog. Reselect a previously unconfigured team to bind its remaining unconfigured templates."
+            : "Leave teams unchecked to start with an empty workspace.")</p>
     @if (Draft.TeamKeys.Count > 0 && (Draft.ProviderKind is null || string.IsNullOrWhiteSpace(Draft.Model))) {
         <p role="status">Choose OpenAI or Ollama, load its models and select the default model for these templates.</p>
     }

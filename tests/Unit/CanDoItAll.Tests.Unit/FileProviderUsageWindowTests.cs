@@ -15,6 +15,31 @@ public sealed class FileProviderUsageWindowTests(ITestOutputHelper output) {
     private static readonly DateTimeOffset Now = new(2026, 9, 27, 12, 0, 0, TimeSpan.Zero);
     private static readonly ProviderUsageWindow Window = new(Now.AddDays(-7), Now);
 
+    [Fact]
+    public async Task Onboarding_can_certify_a_new_empty_index_but_preserves_existing_unindexed_evidence() {
+        using var fresh = new Files();
+        var maintenance = new FileProviderUsageIndexMaintenance(fresh.Root);
+        await maintenance.InitializeEmptyAsync();
+        var empty = await fresh.Store.LoadProviderUsageWindowAsync(Window);
+        Assert.Equal(ProviderUsageSourceState.Complete, empty.State);
+        Assert.Empty(empty.Evidence.ProviderUsageObservations);
+        var observation = Observation(Now.AddDays(-1));
+        var history = SandboxWorkspaceExecutionState.Empty with { ProviderUsageObservations = [observation] };
+        await fresh.Store.SaveExecutionAsync(history);
+        await maintenance.InitializeEmptyAsync();
+        var covered = await fresh.NewStore().LoadProviderUsageWindowAsync(Window);
+        Assert.Equal(ProviderUsageSourceState.Complete, covered.State);
+        Assert.Equal(observation.Id, Assert.Single(covered.Evidence.ProviderUsageObservations).Id);
+
+        using var old = new Files();
+        await old.Store.SaveExecutionAsync(history);
+        await new FileProviderUsageIndexMaintenance(old.Root).InitializeEmptyAsync();
+        Assert.Equal(ProviderUsageSourceState.Indexing, (await old.Store.LoadProviderUsageWindowAsync(Window)).State);
+        await old.IndexAsync();
+        var rebuilt = await old.NewStore().LoadProviderUsageWindowAsync(Window);
+        Assert.Equal(observation.Id, Assert.Single(rebuilt.Evidence.ProviderUsageObservations).Id);
+    }
+
     [Theory]
     [InlineData(20)]
     [InlineData(400)]

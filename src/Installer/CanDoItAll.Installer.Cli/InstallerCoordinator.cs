@@ -104,7 +104,7 @@ internal sealed class InstallerCoordinator(InstanceState state) {
         return (await ReviewAsync(request, ct)).Reply;
     }
 
-    private async Task<(InstallerReply Reply, PostgresIdentity? External, string? PortableFingerprint)> ReviewAsync(InstallerRequest req, CancellationToken ct) {
+    private async Task<(InstallerReply Reply, PostgresIdentity? External, string? PortableFingerprint, Guid[]? RemovalGenerations)> ReviewAsync(InstallerRequest req, CancellationToken ct) {
         var action = req.Action == InstallerAction.Plan ? req.PlannedAction ?? throw new InvalidDataException("Choose an action for this plan.") : req.Action;
         var instance = File.Exists(state.IdentityPath) ? state.ReadIdentity() : null;
         var previous = instance is null ? null : state.ReadSelection();
@@ -120,7 +120,7 @@ internal sealed class InstallerCoordinator(InstanceState state) {
                 throw new InvalidOperationException("Recovery of the previous release is unavailable at this phase.");
             }
             return (new(InstallerOutcome.Completed, action == InstallerAction.Resume ? "Resume the recorded operation." :
-                "Recover the previous release before write admission.", job.Id, job.Phase.ToString()), null, null);
+                "Recover the previous release before write admission.", job.Id, job.Phase.ToString()), null, null, null);
         }
         if (action is InstallerAction.Install or InstallerAction.Adopt) {
             var releasedAdoption = action == InstallerAction.Adopt && job is
@@ -145,9 +145,7 @@ internal sealed class InstallerCoordinator(InstanceState state) {
             throw new InvalidOperationException("Repair the retained instance before running this operation.");
         }
         var portable = ReviewTransfer(req, action, instance!, previous);
-        if (action == InstallerAction.Purge) {
-            removal.Check(instance!, previous!, req.ConfirmInstanceName);
-        }
+        var previousGenerations = action == InstallerAction.Purge ? removal.Check(instance!, previous!, req.ConfirmInstanceName) : null;
         if (instance?.Postgres.Backend == PostgresBackend.External && action is InstallerAction.Backup or InstallerAction.Restore) {
             throw new InvalidOperationException("Database backups and restoration require coordination with the external PostgreSQL administrator.");
         }
@@ -176,7 +174,7 @@ internal sealed class InstallerCoordinator(InstanceState state) {
         var capture = new {
             action, req.InstanceRoot, req.DisplayName, req.DataRoot, req.WebPort, req.DatabaseMode, req.DatabasePort,
             req.LegacyInstallRoot, req.CheckpointPath, req.IpfsEndpoint, req.AllowExternalSchemaChanges, req.Onboarding, req.NativePostgresArchive,
-            req.Shell, req.PortablePath, portable, req.ConfirmInstanceName,
+            req.Shell, req.PortablePath, portable, req.ConfirmInstanceName, previousGenerations,
             existingInstance = previous is null ? (Guid?)null : instance!.Id, previous, package, external, restoreOperation = restore?.OperationId
         };
         var token = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(capture, InstallerJson.Options)));
@@ -187,7 +185,8 @@ internal sealed class InstallerCoordinator(InstanceState state) {
             InstallerAction.Uninstall => "Retire the launcher and stop the owned application and database. Retain data, checkpoints and the recovery executable.",
             InstallerAction.Purge when instance!.LegacyRoot is not null => $"Remove management of {instance.Name} and delete the private manager folder {state.Root}. " +
                 "Hand the original launcher back to the script installation. Its database and files stay with that installation.",
-            InstallerAction.Purge => $"Permanently remove {instance!.Name}, its managed files, and all checkpoints inside {state.Root}. " +
+            InstallerAction.Purge => $"Permanently remove {instance!.Name}, its owned data at {instance.DataRoot}, and checkpoints inside {state.Root}. " +
+                (previousGenerations is { Length: > 0 } ? $"Also remove {previousGenerations.Length} owned file generations from earlier restores. " : "") +
                 (instance.Postgres.Backend == PostgresBackend.External ? "The external database remains with its administrator." : "The dedicated database will be deleted."),
             InstallerAction.ExportPortable => "Temporarily start the retained database, export its workspace and database to a passphrase-protected transfer ZIP, then stop it again.",
             InstallerAction.Install when portable is not null => "Create a new instance and import the authenticated workspace, database and API policy. Keep the transfer ZIP.",
@@ -198,7 +197,7 @@ internal sealed class InstallerCoordinator(InstanceState state) {
             InstallerAction.Repair => "Reinstall verified immutable application files and repair the recorded backend. Retain data, keys and provider settings.",
             _ => $"{action} instance {instance!.Name} at {instance.Root}."
         };
-        return (new InstallerReply(InstallerOutcome.Completed, message, req.OperationId, "Planned") { PlanToken = token }, external, portable);
+        return (new InstallerReply(InstallerOutcome.Completed, message, req.OperationId, "Planned") { PlanToken = token }, external, portable, previousGenerations);
     }
 
     private static string? ReviewTransfer(InstallerRequest request, InstallerAction action, InstanceIdentity instance, Selection? previous) {
@@ -280,7 +279,7 @@ internal sealed class InstallerCoordinator(InstanceState state) {
             if (request.Action == InstallerAction.Resume) {
                 throw new InvalidOperationException("No operation requires resumption.");
             }
-            var (plan, reviewedExternal, portableFingerprint) = await ReviewAsync(request, ct);
+            var (plan, reviewedExternal, portableFingerprint, generations) = await ReviewAsync(request, ct);
             if ((request.PlanToken is not null || request.Action == InstallerAction.Purge) && request.PlanToken != plan.PlanToken) {
                 throw new InvalidOperationException("The reviewed installation plan has changed. Review a new plan.");
             }
@@ -302,7 +301,7 @@ internal sealed class InstallerCoordinator(InstanceState state) {
                 package?.Digest ?? previous?.ManifestHash, previous?.Database, ProfileId: previous?.ProfileId,
                 ProfileFingerprint: previous?.ProfileFingerprint, DatasetNamespace: previous?.DatasetNamespace, WasRunning: process is not null,
                 RestoreSource: request.Action == InstallerAction.Restore ? InstallationFiles.Physical(request.CheckpointPath!) : null,
-                ReviewedExternal: reviewedExternal, PortableFingerprint: portableFingerprint);
+                ReviewedExternal: reviewedExternal, PortableFingerprint: portableFingerprint, RemovalGenerations: generations);
             state.SaveIntent(request, instance.Id);
             state.Save(pending);
         }

@@ -79,7 +79,7 @@
                                 <label>Archive password (12–256 characters)<input type="password" autocomplete="new-password" minlength="12" maxlength="256" @bind="draft.ArchivePassword" /></label>
                             }
                             @if (draft.Action == InstallerAction.Purge) {
-                                <p class="wizard-error">This permanently deletes the retained instance and its owned data. Export a portable copy first if you need it later. The worker checks ownership and refuses deletion for adopted or external storage.</p>
+                                <p class="wizard-error">This permanently deletes the retained instance and its owned data. Export a portable copy first if you need it later. Adopted files and external databases stay with their original owners. Review the removal plan before confirming.</p>
                                 <label>Type the instance name to confirm permanent removal
                                     @if (status?.InstanceName is { } name) {
                                         <strong>@name</strong>

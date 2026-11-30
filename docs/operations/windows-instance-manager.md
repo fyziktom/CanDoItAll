@@ -15,6 +15,8 @@ The internal Windows x64 candidate contains a per-user setup executable and a po
 
 Windows access controls protect installer state, secrets and maintenance operations. Local users can still connect to a loopback HTTP listener. API accounts, tokens and JWT settings apply to the HTTP API. The Blazor operator interface keeps its existing trust model. Manage accounts and credentials using Settings → API access. See [API access](../api-user-access.md).
 
+For templates imported by an earlier installer without a provider, open **Configure workspace and AI**, connect OpenAI or Ollama, select a listed chat model and reselect the original starter team. The product binds its unconfigured templates and preserves existing model choices, instructions, team membership and history.
+
 ## Existing installations
 
 **Adopt** takes the original script install root and a separate new management root. The old manifest, dedicated database, actual profile, dataset binding, storage paths and referenced credentials must be readable. Stop the original Web host with its launcher first. The manager coordinates with the original install mutex and preserves its executable under a name ending in the instance ID. Adoption keeps the original data paths. An unavailable database, an unknown profile, shared authoritative data outside the supported scope or a changed resource identity requires reconciliation.
@@ -29,7 +31,7 @@ Windows access controls protect installer state, secrets and maintenance operati
 
 The transfer targets a single managed profile with a compatible PostgreSQL 18 product schema. Archive contents are encrypted and authenticated. The target receives its own physical database, Windows protection and local paths. External databases and independently managed storage require their owners' transfer procedures. The setup distribution ZIP contains software. The ZIP produced by the instance manager contains data.
 
-To permanently remove a retained, installer-created instance, open the separate instance manager, choose permanent removal, type the exact display name and review the listed operation. This deletes the private instance folder, its owned data directory, internal checkpoints and the dedicated native database or labelled Docker resources. A separate external PostgreSQL database and independently saved ZIPs or checkpoints stay with their owners. If deletion is interrupted, reopen the manager and choose **Resume**. Adopted script installations retain their original ownership.
+To permanently remove a retained, installer-created instance, open the separate instance manager, choose permanent removal, type the exact display name and review the listed operation. This deletes the private instance folder, its owned data directory and previous restore generations, internal checkpoints and the dedicated native database or labelled Docker resources. A separate external PostgreSQL database and independently saved ZIPs or checkpoints stay with their owners. If deletion is interrupted, reopen the manager and choose **Resume**. Adopted script installations retain their original ownership.
 
 ## Backup, restore and update
 
@@ -64,6 +66,12 @@ $instance = Join-Path $env:LOCALAPPDATA 'CanDoItAll/MyInstance'
 ```
 
 Use `plan` and `execute` with a version 1 JSON request on standard input for the other wizard operations. Use a new operation UUID for each intent and the same UUID when resuming it. Keep API keys and database credentials in a protected interactive client. The command line and shell history are unsuitable for secrets.
+
+| Operation | JSON request fields |
+| --- | --- |
+| Export a retained instance | `action: "exportPortable"`, a new absolute `portablePath` ending in `.zip` and `archivePassword`. |
+| Import into a new instance | `action: "install"`, the new instance and database settings, the existing `portablePath` and `archivePassword`. The archived workspace supplies onboarding and API account settings. |
+| Permanently remove a retained instance | `action: "purge"`, the exact `confirmInstanceName`, and the `planToken` from planning the same request. Use the recovery executable from the separate distribution. |
 
 ```powershell
 $request = @{

@@ -16,6 +16,10 @@ using Npgsql;
 
 namespace CanDoItAll.Web.Infrastructure;
 
+internal sealed class ProductTransferException(string step, Exception cause) : Exception("Portable product operation failed.", cause) {
+    internal string Code => "portable-" + step + "-" + GetBaseException().GetType().Name;
+}
+
 internal sealed class InstalledProductTransfer {
     private sealed record Mount(Guid Id, string RelativePath);
     private sealed record Inventory(int Version, Guid Instance, Guid Profile, Guid Dataset, string Fingerprint, string DataRoot,
@@ -31,6 +35,7 @@ internal sealed class InstalledProductTransfer {
     private readonly ProductTransferRequest transfer;
     private readonly string data;
     private readonly string staging;
+    private string step = "layout";
 
     internal InstalledProductTransfer(WebApplicationBuilder builder, ProductMaintenanceRequest request) {
         configuration = builder.Configuration;
@@ -59,6 +64,14 @@ internal sealed class InstalledProductTransfer {
     }
 
     internal async Task<ProductMaintenanceResult> RunAsync(CancellationToken ct) {
+        try {
+            return await TransferAsync(ct);
+        } catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException or OperationCanceledException)) {
+            throw new ProductTransferException(step, ex);
+        }
+    }
+
+    private async Task<ProductMaintenanceResult> TransferAsync(CancellationToken ct) {
         ct.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows()) {
             throw new PlatformNotSupportedException("Windows product transfer requires a current-user keyring and vault.");
@@ -70,6 +83,7 @@ internal sealed class InstalledProductTransfer {
             request.ExpectedProfileFingerprint != transfer.SourceFingerprint || request.ExpectedDatasetNamespace != transfer.SourceDatasetNamespace) {
             throw new InvalidDataException("Portable export must bind the reviewed installation, profile and dataset.");
         }
+        step = "source-profile";
         var profile = await InstalledDatabaseProfile.InspectAsync(configuration, host, ct);
         if (profile.ProfileCount != 1 || profile.Profile.Profile.Id != transfer.SourceProfileId ||
             profile.Fingerprint != transfer.SourceFingerprint ||
@@ -77,6 +91,7 @@ internal sealed class InstalledProductTransfer {
             throw new InvalidDataException("Portable export requires its one reviewed persisted database profile.");
         }
         if (request.Action == ProductMaintenanceAction.InspectTransfer) {
+            step = "source-inventory";
             var inspected = await InstalledProductInspection.ReadAsync(configuration, host, profile, true, ct);
             if (inspected.DatasetNamespace != transfer.SourceDatasetNamespace || inspected.RequiresExternalBackup || inspected.HasRemoteStorage ||
                 inspected.AuthoritativeRoots is null || inspected.AuthoritativeRoots.Any(root => !Within(data, Physical(root)))) {
@@ -89,6 +104,7 @@ internal sealed class InstalledProductTransfer {
             var payloads = await db.Set<SecretRecord>().AsNoTracking().Select(row => row.EncryptedPayload).ToArrayAsync(ct);
             var vaultKeys = payloads.Select(value => SecretVaultRecordReference.TryParse(value, out var key) ? key : null)
                 .OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            step = "source-keyring";
             var keyFiles = KeyFiles();
             if (keyFiles.Length == 0) {
                 throw new InvalidDataException("A verified source Data Protection keyring is required.");
@@ -96,32 +112,42 @@ internal sealed class InstalledProductTransfer {
             foreach (var key in keyFiles) {
                 CryptographicOperations.ZeroMemory(PortableProductSecrets.PortableKey(Path.Combine(data, Control, Keys, key)));
             }
+            step = "source-vault";
             await VerifyVaultAsync(vaultKeys, ct);
+            step = "source-references";
             await PortableProductReferences.ValidateOrRebindAsync(db, data, null, ct);
             var inventory = new Inventory(1, request.InstanceId, transfer.SourceProfileId, transfer.SourceDatasetNamespace,
                 profile.Fingerprint, data, profile.Profile.Profile.DisplayName, profile.Profile.Profile.Audit,
                 [.. mounts.Select(row => new Mount(row.Id, Relative(data, Physical(row.EndpointOrRoot))))], vaultKeys, keyFiles);
             Directory.CreateDirectory(staging);
-            files.WriteText(staging, Path.Combine(staging, InventoryName), JsonSerializer.Serialize(inventory, ProductProtocol.Json), DurableFileWriteOptions.Private);
+            // This disposable directory has one journal owner. Its archive must not contain a durable-writer lock file.
+            await using var manifest = new FileStream(Physical(Path.Combine(staging, InventoryName)), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            await JsonSerializer.SerializeAsync(manifest, inventory, ProductProtocol.Json, ct);
+            manifest.Flush(flushToDisk: true);
             return inspected;
         }
         var existing = ReadInventory();
+        step = "capture-layout";
         RequireOwnedLayout();
         if (!Same(existing.DataRoot, data) || !KeyFiles().SequenceEqual(existing.Keys, StringComparer.Ordinal)) {
             throw new InvalidDataException("The reviewed product file inventory changed.");
         }
+        step = "capture-vault";
         await VerifyVaultAsync(existing.VaultKeys, ct);
         var material = Physical(Path.Combine(staging, "material"));
         Directory.CreateDirectory(material);
         using var cipher = new PortableProductSecrets(transfer);
+        step = "capture-keyring";
         foreach (var name in existing.Keys) {
             cipher.Seal(Path.Combine(material, name), "key/" + name, PortableProductSecrets.PortableKey(Path.Combine(data, Control, Keys, name)));
         }
+        step = "capture-secrets";
         var vault = Vault(Path.Combine(data, "vault"));
         foreach (string key in existing.VaultKeys) {
             var value = await vault.GetAsync(key, ct) ?? throw new InvalidDataException("A referenced vault payload disappeared.");
             cipher.Seal(Path.Combine(material, VaultFile(key)), "vault/" + key, Encoding.UTF8.GetBytes(value));
         }
+        step = "capture-files";
         var content = Physical(Path.Combine(staging, "files"));
         Directory.CreateDirectory(content);
         foreach (var name in Directories.Where(name => name != "vault")) {
@@ -159,6 +185,7 @@ internal sealed class InstalledProductTransfer {
                 Directory.CreateDirectory(next);
                 using var cipher = new PortableProductSecrets(transfer);
                 string incoming = Physical(Path.Combine(staging, "files"));
+                step = "restore-files";
                 foreach (var name in Directories) {
                     Directory.CreateDirectory(Path.Combine(next, name));
                     if (name != "vault") {
@@ -173,10 +200,12 @@ internal sealed class InstalledProductTransfer {
                 string control = Path.Combine(next, Control);
                 string ring = Path.Combine(control, Keys);
                 Directory.CreateDirectory(ring);
+                step = "restore-keyring";
                 foreach (var key in inventory.Keys) {
                     string encrypted = Physical(Path.Combine(staging, "material", key));
                     PortableProductSecrets.InstallKey(Path.Combine(ring, key), cipher.Open(encrypted, "key/" + key));
                 }
+                step = "restore-vault";
                 var vault = Vault(Path.Combine(next, "vault"));
                 foreach (var key in inventory.VaultKeys) {
                     byte[] clear = cipher.Open(Physical(Path.Combine(staging, "material", VaultFile(key))), "vault/" + key);
@@ -187,17 +216,20 @@ internal sealed class InstalledProductTransfer {
                     }
                 }
                 var services = new ServiceCollection();
+                step = "restore-profile";
                 DataProtectionKeyRingProtection.ConfigureExistingReader(services.AddDataProtection(), configuration, host, ring);
                 using var reader = services.BuildServiceProvider();
                 var keys = reader.GetRequiredService<IDataProtectionProvider>();
                 DatabaseProfileControlPlaneService.WriteTransferredCatalog(control, files, new ControlPlaneSecretProtector(keys),
                     inventory.Profile, inventory.DisplayName, inventory.Audit, Path.Combine(data, "workspace"), pg);
+                step = "restore-api";
                 InstalledApiAccess.RebindTransferred(control, keys, inventory.Instance, request.InstanceId, files);
                 files.WriteText(work, ready, identity, DurableFileWriteOptions.Private);
             }
             if (File.ReadAllText(Physical(ready)) != identity) {
                 throw new InvalidDataException("The staged product files belong to another transfer.");
             }
+            step = "activate-files";
             Directory.CreateDirectory(previous);
             foreach (var name in Directories) {
                 var pending = Physical(Path.Combine(next, name));
@@ -218,6 +250,7 @@ internal sealed class InstalledProductTransfer {
         } else if (File.ReadAllText(done) != identity) {
             throw new InvalidDataException("Another transfer claimed this product activation.");
         }
+        step = "verify-profile";
         var selected = await InstalledDatabaseProfile.InspectAsync(configuration, host, ct);
         var actual = new NpgsqlConnectionStringBuilder(selected.Profile.ConnectionString);
         if (selected.ProfileCount != 1 || selected.Profile.Profile.Id != inventory.Profile ||
@@ -225,6 +258,7 @@ internal sealed class InstalledProductTransfer {
             actual.Password != pg.Password || actual.SslMode != pg.SslMode) {
             throw new InvalidDataException("The transferred product selected a different destination.");
         }
+        step = "rebind-storage";
         await using var db = Database(selected.Profile);
         await using (var tx = await db.Database.BeginTransactionAsync(ct)) {
             var sql = await db.Set<DatasetLifecycleRecord>().AsNoTracking().SingleAsync(ct);
@@ -249,6 +283,7 @@ internal sealed class InstalledProductTransfer {
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
+        step = "verify-dataset";
         var verified = await InstalledProductInspection.ReadAsync(configuration, host, selected, true, ct);
         if (verified.DatasetNamespace != inventory.Dataset || verified.RequiresExternalBackup || verified.HasRemoteStorage) {
             throw new InvalidDataException("The transferred product inventory failed validation.");
@@ -277,12 +312,12 @@ internal sealed class InstalledProductTransfer {
         foreach (var key in keys) {
             wanted.Add(Physical(await vault.VerifyBackupFileAsync(key, ct)));
         }
-        if (Directory.Exists(path) && !wanted.SetEquals(Directory.EnumerateFileSystemEntries(path).Select(Physical))) {
+        if (Directory.Exists(path) && !wanted.SetEquals(Directory.EnumerateFileSystemEntries(path).Select(Physical).Where(path => !CoordinationFile(path)))) {
             throw new InvalidDataException("The vault has material outside the selected database.");
         }
     }
 
-    private string[] KeyFiles() => Directory.EnumerateFileSystemEntries(Physical(Path.Combine(data, Control, Keys)))
+    private string[] KeyFiles() => Directory.EnumerateFileSystemEntries(Physical(Path.Combine(data, Control, Keys))).Where(path => !CoordinationFile(Physical(path)))
         .Select(path => Directory.Exists(Physical(path)) || !path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
             ? throw new InvalidDataException("Unknown files in product key ring.") : Path.GetFileName(path)).Order(StringComparer.Ordinal).ToArray();
 
@@ -313,7 +348,8 @@ internal sealed class InstalledProductTransfer {
         var result = JsonSerializer.Deserialize<Inventory>(File.ReadAllBytes(path), ProductProtocol.Json);
         if (result is not { Version: 1 } || result.Instance != transfer.SourceInstanceId || result.Profile != transfer.SourceProfileId ||
             result.Dataset != transfer.SourceDatasetNamespace || result.Fingerprint != transfer.SourceFingerprint || !Path.IsPathFullyQualified(result.DataRoot) ||
-            result.Keys.Length == 0 || result.Keys.Any(key => key != Path.GetFileName(key) || !key.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) ||
+            result.Keys.Length == 0 || result.Keys.Any(key => key.Length is < 6 or > 128 || !key.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) ||
+                key.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.'))) ||
             result.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != result.Keys.Length ||
             result.VaultKeys.Any(key => string.IsNullOrEmpty(key) || key.Length > 1024) || result.Audit is null) {
             throw new InvalidDataException("The product transfer inventory does not bind the reviewed dataset.");
@@ -338,6 +374,9 @@ internal sealed class InstalledProductTransfer {
             foreach (var entry in Directory.EnumerateFileSystemEntries(directory)) {
                 ct.ThrowIfCancellationRequested();
                 string relative = Path.GetRelativePath(source, Physical(entry));
+                if (CoordinationFile(entry)) {
+                    continue;
+                }
                 if (include is not null && !include(relative)) {
                     continue;
                 }
@@ -353,8 +392,19 @@ internal sealed class InstalledProductTransfer {
         }
     }
 
+    private static bool CoordinationFile(string path) {
+        if (!path.EndsWith(".candoitall.lock", StringComparison.OrdinalIgnoreCase)) {
+            return false;
+        }
+        using var check = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        if (check.Length != 0) {
+            throw new InvalidDataException("A durable-file coordination marker contains unexpected data.");
+        }
+        return true;
+    }
+
     internal static bool Within(string root, string path) => Same(root, path) ||
-        path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        path.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     internal static bool Same(string left, string right) => string.Equals(Path.TrimEndingDirectorySeparator(left),
         Path.TrimEndingDirectorySeparator(right), StringComparison.OrdinalIgnoreCase);
@@ -374,7 +424,8 @@ internal sealed class InstalledProductTransfer {
             throw new InvalidDataException("A local, absolute product transfer path is required.");
         }
         var absolute = Path.GetFullPath(path);
-        new PhysicalFileSystemPathPolicyFactory().Create(Path.GetPathRoot(absolute)!).EnsureSafePath(absolute, allowMissingLeaf: true);
+        new PhysicalFileSystemPathPolicyFactory().Create(Path.GetPathRoot(absolute)!, PhysicalFileSystemCaseSensitivity.Insensitive)
+            .EnsureSafePath(absolute, allowMissingLeaf: true);
         return absolute;
     }
 

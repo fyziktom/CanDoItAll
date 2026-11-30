@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Persistence;
+using CanDoItAll.AgentFramework.Usage;
 using CanDoItAll.Infrastructure;
 using CanDoItAll.Installer.Contracts;
 using CanDoItAll.Tests.Support;
@@ -32,7 +33,16 @@ public sealed class InstalledProductMaintenanceTests {
         Assert.Empty(empty.Memory);
         Assert.Empty(empty.ExecutionLog);
         Assert.Empty(empty.Metrics);
-        await WorkspaceStarterContent.ImportAsync(workspace, ["dotnet-delivery"], null, string.Empty);
+        await Assert.ThrowsAsync<ArgumentException>(() => WorkspaceStarterContent.ImportAsync(workspace, ["dotnet-delivery"], null, string.Empty));
+        var firstProvider = Guid.NewGuid();
+        var nextProvider = Guid.NewGuid();
+        var cloud = new ProviderProfile(firstProvider, "Cloud", ProviderKind.OpenAi, "https://example.invalid/v1", "", "gpt-4o-mini",
+            ProviderTransportKind.Responses, true, true, false, true, false, "{}", "", "Unknown", null, ["gpt-4o-mini"]);
+        await workspace.UpdateCatalogAsync(catalog => catalog with {
+            Providers = [cloud, cloud with { Id = nextProvider, Name = "Local", Kind = ProviderKind.Ollama, BaseUrl = "http://127.0.0.1:11434",
+                DefaultModel = "llama3.2:3b", Transport = ProviderTransportKind.ChatCompletions, SuggestedModels = ["llama3.2:3b"] }]
+        });
+        await WorkspaceStarterContent.ImportAsync(workspace, ["dotnet-delivery"], firstProvider, "gpt-4o-mini");
         var selected = await workspace.LoadCatalogAsync();
         var team = Assert.Single(selected.AgentTeams);
         var receipt = Assert.Single(selected.StarterTeamImports!);
@@ -43,18 +53,30 @@ public sealed class InstalledProductMaintenanceTests {
             Assert.True(agent.IsTemplate);
             Assert.Equal(AgentLifecycleStatus.Draft, agent.Status);
             Assert.False(agent.Permissions.CanUseTools);
+            Assert.Equal(firstProvider, agent.ProviderProfileId);
+            Assert.Equal("gpt-4o-mini", agent.Model);
         });
         Guid original = team.AgentIds[0];
+        Guid edited = team.AgentIds[1];
+        Guid removed = team.AgentIds[2];
         await workspace.UpdateCatalogAsync(catalog => catalog with {
-            AgentTeams = [team with { Name = "My team", AgentIds = [original] }],
-            Agents = catalog.Agents.Select(agent => agent.Id == original ? agent with { Instructions = "My instructions" } : agent).ToArray()
+            AgentTeams = [team with { Name = "My team", AgentIds = [original, edited] }],
+            StarterTeamImports = [receipt with { ProviderId = null, Model = "" }],
+            Agents = catalog.Agents.Select(agent => agent.Id == edited ? agent with { Model = "my-model" } :
+                agent with { ProviderProfileId = null, Model = "", Instructions = "My instructions" }).ToArray()
         });
         var reopened = new FileSandboxWorkspaceStore(root);
-        await WorkspaceStarterContent.ImportAsync(reopened, ["dotnet-delivery"], null, string.Empty);
+        await WorkspaceStarterContent.ImportAsync(reopened, ["dotnet-delivery"], nextProvider, "llama3.2:3b");
+        await WorkspaceStarterContent.ImportAsync(reopened, ["dotnet-delivery"], firstProvider, "gpt-4o-mini");
         var retained = await reopened.LoadAsync();
-        Assert.Equal("My instructions", retained.Agents.Single(agent => agent.Id == original).Instructions);
+        var rebound = retained.Agents.Single(agent => agent.Id == original);
+        Assert.Equal("My instructions", rebound.Instructions);
+        Assert.Equal(nextProvider, rebound.ProviderProfileId);
+        Assert.Equal("llama3.2:3b", rebound.Model);
+        Assert.Equal("my-model", retained.Agents.Single(agent => agent.Id == edited).Model);
+        Assert.Null(retained.Agents.Single(agent => agent.Id == removed).ProviderProfileId);
         Assert.Equal("My team", Assert.Single(retained.AgentTeams).Name);
-        Assert.Equal([original], retained.AgentTeams[0].AgentIds);
+        Assert.Equal([original, edited], retained.AgentTeams[0].AgentIds);
         Assert.Empty(retained.ExecutionRuns);
         Assert.Single(retained.StarterTeamImports!);
         var anotherScope = await new FileSandboxWorkspaceStore(root, WorkspaceScopeDescriptor.Organization(Guid.NewGuid().ToString("N"))).LoadAsync();
@@ -90,33 +112,54 @@ public sealed class InstalledProductMaintenanceTests {
         var inspect = await RunAsync(New(ProductMaintenanceAction.Inspect));
         Assert.True(inspect.Succeeded, inspect.Code);
         Assert.Equal(initialized.ProfileFingerprint, inspect.ProfileFingerprint);
-        var setup = new ProductOnboarding("Test workspace", "EUR", "de-DE", "Markdown", ["business-and-research"]);
+        var setup = new ProductOnboarding("Test workspace", "EUR", "de-DE", "Markdown", []);
         var apply = New(ProductMaintenanceAction.ApplyOnboarding) with {
             Onboarding = setup, ExpectedProfileId = instance, ExpectedProfileFingerprint = inspect.ProfileFingerprint,
             ExpectedDatasetNamespace = inspect.DatasetNamespace
         };
+        Assert.False((await RunAsync(apply with { Onboarding = setup with { TeamKeys = ["business-and-research"] } })).Succeeded);
         var applied = await RunAsync(apply);
         Assert.True(applied.Succeeded, applied.Code);
         Assert.True((await RunAsync(apply)).Succeeded);
         Assert.False((await RunAsync(apply with { Onboarding = setup with { WorkspaceName = "Changed replay" } })).Succeeded);
         var store = new FileSandboxWorkspaceStore(profile.WorkspaceRootPath, WorkspaceScopeDescriptor.Organization(instance.ToString("N")));
-        Assert.Equal("business-and-research", Assert.Single((await store.LoadCatalogAsync()).StarterTeamImports!).TeamKey);
+        Assert.Empty((await store.LoadCatalogAsync()).Agents);
+        var now = DateTimeOffset.UtcNow;
+        var usage = await store.LoadProviderUsageWindowAsync(new(now.AddDays(-7), now));
+        Assert.Equal(ProviderUsageSourceState.Complete, usage.State);
+        Assert.Empty(usage.Evidence.ProviderUsageObservations);
         string apiPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
         string providerKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
         await using var catalogHost = await StartCatalogAsync(providerKey);
         var endpoint = new Uri(catalogHost.Urls.Single());
         Assert.Equal(["gpt-4o-mini"], await ProductModelCatalog.DiscoverAsync(ProductProviderKind.OpenAi, endpoint, providerKey));
-        Assert.Equal(["chat:local"], await ProductModelCatalog.DiscoverAsync(ProductProviderKind.Ollama, endpoint, null));
+        Assert.Equal(["llama3.2:3b"], await ProductModelCatalog.DiscoverAsync(ProductProviderKind.Ollama, endpoint, null));
+        var local = new ProductProvider(ProductProviderKind.Ollama, "Local Ollama", endpoint, "llama3.2:3b");
+        var providerOnly = await RunAsync(apply with {
+            OperationId = Guid.NewGuid(), Onboarding = setup with {
+                Provider = local with { Name = "Standalone Ollama" }, UpdateWorkspaceSettings = false
+            }
+        });
+        Assert.True(providerOnly.Succeeded, providerOnly.Code);
+        Assert.Empty((await store.LoadCatalogAsync()).Agents);
         var provider = new ProductProvider(ProductProviderKind.OpenAi, "Test account", endpoint, "gpt-4o-mini");
         var configured = apply with {
             OperationId = Guid.NewGuid(), Onboarding = setup with {
-                Provider = provider, ApiAccess = new("fixture-admin", true), UpdateWorkspaceSettings = false,
+                Provider = provider, TeamKeys = ["business-and-research"], ApiAccess = new("fixture-admin", true), UpdateWorkspaceSettings = false,
                 CurrencyCode = "USD", CurrencyCultureName = "en-US", WorkspaceName = "Ignored wizard defaults"
             },
             ProviderApiKey = providerKey, ApiAdminPassword = apiPassword, IpfsEndpoint = endpoint.AbsoluteUri
         };
         var authorized = await RunAsync(configured);
         Assert.True(authorized.Succeeded, authorized.Code);
+        var selected = await store.LoadCatalogAsync();
+        var first = Assert.Single(selected.StarterTeamImports!);
+        Assert.Equal("business-and-research", first.TeamKey);
+        Assert.NotNull(first.ProviderId);
+        Assert.All(selected.Agents, agent => {
+            Assert.Equal(first.ProviderId, agent.ProviderProfileId);
+            Assert.Equal(provider.Model, agent.Model);
+        });
         Assert.True(authorized.ApiAccountsConfigured);
         Assert.True(authorized.HasRemoteStorage);
         if (OperatingSystem.IsWindows()) {
@@ -151,6 +194,26 @@ public sealed class InstalledProductMaintenanceTests {
             Assert.Equal(endpoint.AbsoluteUri.TrimEnd('/'), reader.GetString(5));
             Assert.False(await reader.ReadAsync());
         }
+        var ollama = apply with {
+            OperationId = Guid.NewGuid(), Onboarding = setup with {
+                Provider = local, TeamKeys = ["dotnet-delivery"], UpdateWorkspaceSettings = false
+            }
+        };
+        var embedded = await RunAsync(ollama with {
+            OperationId = Guid.NewGuid(), Onboarding = ollama.Onboarding! with { Provider = local with { Model = "nomic-embed-text:latest" } }
+        });
+        Assert.False(embedded.Succeeded);
+        Assert.Single((await store.LoadCatalogAsync()).AgentTeams);
+        var withLocal = await RunAsync(ollama);
+        Assert.True(withLocal.Succeeded, withLocal.Code);
+        var both = await store.LoadCatalogAsync();
+        var second = Assert.Single(both.StarterTeamImports!, item => item.TeamKey == "dotnet-delivery");
+        Assert.NotNull(second.ProviderId);
+        Assert.NotEqual(first.ProviderId, second.ProviderId);
+        Assert.Equal(local.Model, second.Model);
+        Assert.Equal(2, both.AgentTeams.Count);
+        Assert.NotEmpty(both.Agents.Where(agent => agent.ProviderProfileId == second.ProviderId && agent.Model == local.Model));
+        Assert.Equal(first, Assert.Single(both.StarterTeamImports!, item => item.TeamKey == first.TeamKey));
         await VerifyManagedLoginAsync();
         var rotation = New(ProductMaintenanceAction.Reactivate) with {
             ExpectedProfileId = instance, ExpectedProfileFingerprint = inspect.ProfileFingerprint, ExpectedDatasetNamespace = inspect.DatasetNamespace
@@ -268,9 +331,9 @@ public sealed class InstalledProductMaintenanceTests {
         app.MapGet("/v1/models", (HttpContext request) => request.Request.Headers.Authorization == $"Bearer {credential}" ?
             Results.Json(new { data = new[] { new { id = "gpt-image-2" }, new { id = "gpt-4o-mini" }, new { id = "unknown" } } }) :
             Results.Unauthorized());
-        app.MapGet("/api/tags", () => Results.Json(new { models = new[] { new { name = "chat:local" }, new { name = "vectors:local" } } }));
+        app.MapGet("/api/tags", () => Results.Json(new { models = new[] { new { name = "llama3.2:3b" }, new { name = "nomic-embed-text:latest" } } }));
         app.MapPost("/api/show", (JsonElement request) => Results.Json(new {
-            capabilities = new[] { request.GetProperty("model").GetString() == "chat:local" ? "completion" : "embedding" }
+            capabilities = new[] { request.GetProperty("model").GetString() == "llama3.2:3b" ? "completion" : "embedding" }
         }));
         await app.StartAsync();
         return app;

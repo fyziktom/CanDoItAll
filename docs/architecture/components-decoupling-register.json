@@ -6191,13 +6191,15 @@
       "project": "src/Installer/CanDoItAll.Installer.Cli/CanDoItAll.Installer.Cli.csproj",
       "boundary": "docs/operations/windows-instance-manager.md",
       "scenarios": [
-        "tools/installer/Test-WindowsInstanceLifecycle.ps1"
+        "tools/installer/Test-WindowsInstanceLifecycle.ps1",
+        "tools/installer/Test-WindowsPortableTransfer.ps1"
       ],
       "evaluated": false,
       "proof": "tools/installer/Test-WindowsInstanceLifecycle.ps1",
       "asset_inputs": [],
       "declared_project_references": [
         "src/Installer/CanDoItAll.Installer.Core/CanDoItAll.Installer.Core.csproj",
+        "src/Installer/CanDoItAll.Installer.ProviderCatalog/CanDoItAll.Installer.ProviderCatalog.csproj",
         "src/Installer/CanDoItAll.Installer.Windows/CanDoItAll.Installer.Windows.csproj"
       ],
       "boundary_test_projects": [
@@ -6271,13 +6273,15 @@
       "project": "src/Installer/CanDoItAll.Installer.Ui/CanDoItAll.Installer.Ui.csproj",
       "boundary": "docs/operations/windows-instance-manager.md",
       "scenarios": [
-        "tools/installer/Test-WindowsCandidate.ps1"
+        "tools/installer/Test-WindowsCandidate.ps1",
+        "tools/installer/Test-WindowsWizard.ps1"
       ],
       "evaluated": false,
       "proof": "tools/installer/Test-WindowsCandidate.ps1",
       "asset_inputs": [
         "src/Installer/CanDoItAll.Installer.Ui/wwwroot/brand-logo.svg",
         "src/Installer/CanDoItAll.Installer.Ui/wwwroot/brand-tokens.css",
+        "src/Installer/CanDoItAll.Installer.Ui/wwwroot/wizard-navigation.js",
         "src/Installer/CanDoItAll.Installer.Ui/wwwroot/wizard.css"
       ],
       "declared_project_references": [
@@ -6842,7 +6846,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
       "path": "src/App/CanDoItAll.Web/Infrastructure/ProductMaintenanceCommand.cs",
-      "sha256_lf": "c1df1ed08d518dc11fe4a62df932c8622bba02002f3573f3c1d65e64ef81fbd7",
+      "sha256_lf": "8c0a14de63aa41e474a36fe20308bb599bb9fe728a9a7be514d4b6f5b387c7ac",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "ProductMaintenanceCommand",
@@ -6857,7 +6861,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Runs the stdin product maintenance contract before normal web-host activation. OpenAsync is a database call."
+      "rationale": "Dispatches the stdin maintenance and transfer contracts before normal web-host activation. OpenAsync accesses the database."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Program.cs",
@@ -7183,7 +7187,7 @@
     {
       "identity": "src/Installer/CanDoItAll.Installer.Cli/CanDoItAll.Installer.Cli.csproj",
       "path": "src/Installer/CanDoItAll.Installer.Cli/CanDoItAll.Installer.Cli.csproj",
-      "sha256_lf": "f09b3f8078d03e9eda552b0464cdc977ab59a974dff056cd25a57dc93da0a4c3",
+      "sha256_lf": "44ff6c9b803bda13c1ee37e759871a92c994981df2aad207fe78083567beb6ef",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "MSBuild project",
@@ -7199,7 +7203,7 @@
       "assets": "CanDoItAll.Installer.Cli",
       "scenario": "CanDoItAll.Installer.Cli",
       "evidence": "CanDoItAll.Installer.Cli",
-      "rationale": "The recovery executable owns admission, the resumable operation journal, process supervision and invocation of the private product bridge."
+      "rationale": "The recovery executable owns admission, lifecycle journals, portable transfers, process supervision and invocation of the private product bridge."
     },
     {
       "identity": "src/Installer/CanDoItAll.Installer.Contracts/CanDoItAll.Installer.Contracts.csproj",
@@ -7326,32 +7330,9 @@
       "rationale": "The reusable Razor library owns the editable wizard draft and renders reviewed choices. The IInstallerClient boundary supplies external effects."
     },
     {
-      "identity": "src/Installer/CanDoItAll.Installer.Ui/FolderField.razor",
-      "path": "src/Installer/CanDoItAll.Installer.Ui/FolderField.razor",
-      "sha256_lf": "f93acb24dec4ee5570bbc749ec5d443cdbbc9b32e4f8f92b639f3fd3b4d5a288",
-      "kind": "RAZOR",
-      "role": "PRODUCT",
-      "type": "FolderField",
-      "project": "src/Installer/CanDoItAll.Installer.Ui/CanDoItAll.Installer.Ui.csproj",
-      "classification": "EXTRACTED_RENDERER",
-      "caller": [
-        "CanDoItAll.Installer.Desktop",
-        "CanDoItAll.Installer.Ui.Tests"
-      ],
-      "native_owner": "The reusable Razor library owns the editable wizard draft and renders reviewed choices. The IInstallerClient boundary supplies external effects.",
-      "visual_owner": "CanDoItAll.Installer.Ui",
-      "descendants": [
-        "Button"
-      ],
-      "assets": "CanDoItAll.Installer.Ui",
-      "scenario": "CanDoItAll.Installer.Ui",
-      "evidence": "CanDoItAll.Installer.Ui",
-      "rationale": "Renders and binds a path field and delegates native directory selection to the client."
-    },
-    {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/GettingStarted.razor",
       "path": "src/Installer/CanDoItAll.Installer.Ui/GettingStarted.razor",
-      "sha256_lf": "c7fad899362b6f44907961d2443ff48cfa0f5d4dc6627098e55382912d525e87",
+      "sha256_lf": "45304b375a0bd4a299b7fed8901e6d42b349e3fb967f63a9fd8f3c512b4b3f75",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "GettingStarted",
@@ -7369,12 +7350,12 @@
       "assets": "CanDoItAll.Installer.Ui",
       "scenario": "CanDoItAll.Installer.Ui",
       "evidence": "CanDoItAll.Installer.Ui",
-      "rationale": "Lets the operator browse four locally bundled product topics while maintenance continues."
+      "rationale": "Keeps the selected getting-started topic during progress updates and announces the next topic to assistive technology."
     },
     {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/InstallerWizard.razor",
       "path": "src/Installer/CanDoItAll.Installer.Ui/InstallerWizard.razor",
-      "sha256_lf": "8e003d31b17a048178d6822181162b41f30a7a9ced053b5061e1121bcfa55764",
+      "sha256_lf": "3639b6d2784f16378ee63870b058202cad298bdedea47870e990c95c2e25cf19",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "InstallerWizard",
@@ -7394,7 +7375,7 @@
         "Stack",
         "Button",
         "FormRow",
-        "FolderField",
+        "PathField",
         "ShortcutOptions",
         "WorkspaceOptions",
         "OperationProgress",
@@ -7403,12 +7384,12 @@
       "assets": "CanDoItAll.Installer.Ui",
       "scenario": "CanDoItAll.Installer.Ui",
       "evidence": "CanDoItAll.Installer.Ui",
-      "rationale": "Shows discovered instances, configuration, reviewed consent, detached worker progress, recovery and diagnostic export."
+      "rationale": "Renders instance discovery, workspace import, reviewed consent for retained export or removal, detached progress and recovery."
     },
     {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/InstallerWizard.razor.cs",
       "path": "src/Installer/CanDoItAll.Installer.Ui/InstallerWizard.razor.cs",
-      "sha256_lf": "84e3834640ea272a1b191eb7fc07073ae86e2c3b72ae8544b82c4e248f2def2e",
+      "sha256_lf": "d255c9cd0c3373378636de889faa6b253e260499e19f8e0ec90712caad83931b",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "InstallerWizard",
@@ -7424,12 +7405,12 @@
       "assets": "CanDoItAll.Installer.Ui",
       "scenario": "CanDoItAll.Installer.Ui",
       "evidence": "CanDoItAll.Installer.Ui",
-      "rationale": "The renderer owns draft transitions and cancels stale previews; effects pass through the host client."
+      "rationale": "Owns the selected operation and page transitions, updates focus after navigation and delegates plans and execution to the client."
     },
     {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/OperationProgress.razor",
       "path": "src/Installer/CanDoItAll.Installer.Ui/OperationProgress.razor",
-      "sha256_lf": "60772c33ca11c8cf92377aa22c30a1cb734bebba73f9cca95f8526b1554d6eb0",
+      "sha256_lf": "78c3bbd2b4547f7ffa8dbe8f1977762f4bf0025df3fc81d3981382b0d01c107d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "OperationProgress",
@@ -7447,7 +7428,31 @@
       "assets": "CanDoItAll.Installer.Ui",
       "scenario": "CanDoItAll.Installer.Ui",
       "evidence": "CanDoItAll.Installer.Ui",
-      "rationale": "Renders the last confirmed worker stage, its history and typed support diagnostics."
+      "rationale": "Presents recorded worker phases, including portable export, import and permanent removal, without advancing on a timer."
+    },
+    {
+      "identity": "src/Installer/CanDoItAll.Installer.Ui/PathField.razor",
+      "path": "src/Installer/CanDoItAll.Installer.Ui/PathField.razor",
+      "sha256_lf": "453e6665a40a07646cc5404fbd1bd52994a002e863e2b4ec2f8b1278597ba7f6",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "PathField",
+      "project": "src/Installer/CanDoItAll.Installer.Ui/CanDoItAll.Installer.Ui.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "CanDoItAll.Installer.Desktop",
+        "CanDoItAll.Installer.Ui.Tests"
+      ],
+      "native_owner": "The reusable Razor library owns the editable wizard draft and renders reviewed choices. The IInstallerClient boundary supplies external effects.",
+      "visual_owner": "CanDoItAll.Installer.Ui",
+      "descendants": [
+        "Stack",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Installer.Ui",
+      "scenario": "CanDoItAll.Installer.Ui",
+      "evidence": "CanDoItAll.Installer.Ui",
+      "rationale": "Binds the selected directory or ZIP path and delegates native open and save dialogs to the desktop client."
     },
     {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/ShortcutOptions.razor",
@@ -7473,7 +7478,7 @@
     {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/WorkspaceOptions.razor",
       "path": "src/Installer/CanDoItAll.Installer.Ui/WorkspaceOptions.razor",
-      "sha256_lf": "ab59cbaec46e75c41dfb8f96201a29de586fd62a66717f20b4c2ef6df9c661f5",
+      "sha256_lf": "3b56f5a3ebe76df0257b8f3f611cbb5ce851e7f8723fd89eb7b23368ef25abd2",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "WorkspaceOptions",
@@ -7486,12 +7491,14 @@
       "native_owner": "The reusable Razor library owns the editable wizard draft and renders reviewed choices. The IInstallerClient boundary supplies external effects.",
       "visual_owner": "CanDoItAll.Installer.Ui",
       "descendants": [
+        "FormRow",
+        "Stack",
         "Button"
       ],
       "assets": "CanDoItAll.Installer.Ui",
       "scenario": "CanDoItAll.Installer.Ui",
       "evidence": "CanDoItAll.Installer.Ui",
-      "rationale": "Renders workspace, provider discovery, credentials and choices from the published team catalog."
+      "rationale": "Binds workspace defaults, published provider models, model-bound starter templates and API options. The wizard owns the heading and navigation."
     },
     {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/_Imports.razor",
@@ -7536,9 +7543,30 @@
       "rationale": "Provides the locally distributed AICanDoItAll Corporate Design v4 color tokens."
     },
     {
+      "identity": "src/Installer/CanDoItAll.Installer.Ui/wwwroot/wizard-navigation.js",
+      "path": "src/Installer/CanDoItAll.Installer.Ui/wwwroot/wizard-navigation.js",
+      "sha256_lf": "e87f3447ee7a321c7f9ea7d04ab7ec7ef940448fbab94a64727094750e9aab42",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "JavaScript module",
+      "project": "src/Installer/CanDoItAll.Installer.Ui/CanDoItAll.Installer.Ui.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "CanDoItAll.Installer.Desktop",
+        "CanDoItAll.Installer.Ui.Tests"
+      ],
+      "native_owner": "The reusable Razor library owns the editable wizard draft and renders reviewed choices. The IInstallerClient boundary supplies external effects.",
+      "visual_owner": "No rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Installer.Ui",
+      "scenario": "CanDoItAll.Installer.Ui",
+      "evidence": "CanDoItAll.Installer.Ui",
+      "rationale": "Focuses the new step heading and resets the wizard scroll owner only after an explicit page transition."
+    },
+    {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/wwwroot/wizard.css",
       "path": "src/Installer/CanDoItAll.Installer.Ui/wwwroot/wizard.css",
-      "sha256_lf": "84342e574dbe7968a6e74632cb86fc5c51675ed6bdfd7f670064eb7123bb0e4b",
+      "sha256_lf": "a98bcd498fde6b495f2f60a36f242deb14ce0a2cff05e4893f77f1a1fb3122e2",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "CSS stylesheet",
@@ -7554,7 +7582,7 @@
       "assets": "CanDoItAll.Installer.Ui",
       "scenario": "CanDoItAll.Installer.Ui",
       "evidence": "CanDoItAll.Installer.Ui",
-      "rationale": "The desktop BlazorWebView loads the wizard RCL stylesheet as a static web asset."
+      "rationale": "Supplies branded full-width wizard styles, keyboard focus, status and getting-started presentation."
     },
     {
       "identity": "src/Installer/CanDoItAll.Installer.Windows/CanDoItAll.Installer.Windows.csproj",
@@ -27801,7 +27829,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Shell/AgentsShellSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Shell/AgentsShellSurface.razor",
-      "sha256_lf": "c76c16304de4392de3ab6a3044d363c2ef12312d6dd3ffedfba90939158fc2fc",
+      "sha256_lf": "4e89d232eb988747334f01c28e7bfe0d5d8e24e120bd64fcb7f537dd31a433fa",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Shell.AgentsShellSurface",
@@ -27819,7 +27847,7 @@
       "assets": "CanDoItAll.AgentFramework.UI",
       "scenario": "CanDoItAll.AgentFramework.UI",
       "evidence": "CanDoItAll.AgentFramework.UI",
-      "rationale": "Existing light value/intent or controlled-operation seam; no re-extraction."
+      "rationale": "Renders the host-provided agent header and available HR actions, including the empty workspace state."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Teams/TeamIconPicker.razor",
