@@ -79,7 +79,15 @@ public static class InstallationFiles {
                 stream.Write(bytes);
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(temp, target, overwrite: true);
+            if (!File.Exists(target)) {
+                try {
+                    File.Move(temp, target);
+                    return;
+                } catch (IOException) when (File.Exists(target)) {
+                    // Another writer published the first revision.
+                }
+            }
+            File.Replace(temp, target, destinationBackupFileName: null);
         } finally {
             File.Delete(temp);
         }

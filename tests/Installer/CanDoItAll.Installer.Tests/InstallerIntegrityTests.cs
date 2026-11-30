@@ -53,8 +53,10 @@ public sealed class InstallerIntegrityTests : IDisposable {
     public void DurableMetadataReplacementPublishesACompleteNewRevision() {
         string path = Path.Combine(root, "selection.json");
         InstallationFiles.Write(path, new InstallerReply(InstallerOutcome.Pending, "saved", Phase: "Closed"));
+        using var previous = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         InstallationFiles.Write(path, new InstallerReply(InstallerOutcome.Ready, "verified", Phase: "Finished"));
         Assert.Equal("Finished", InstallationFiles.Read<InstallerReply>(path).Phase);
+        Assert.Equal("Closed", JsonSerializer.Deserialize<InstallerReply>(previous, InstallerJson.Options)!.Phase);
         Assert.Single(Directory.EnumerateFiles(root));
     }
 

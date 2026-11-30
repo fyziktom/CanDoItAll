@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-11-30T03:42:03.828472+00:00",
+  "generated_utc": "2026-11-30T04:21:28.937717+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16278,
+  "allowance_count": 16279,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -16150,12 +16150,6 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Core/InstallationFiles.cs",
       "category": "atomic-write",
-      "source_fingerprint": "3d4516afd5e5b2823d52f5f5c9a734bc68a8f9836e226a70220900bb252e196a",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Core/InstallationFiles.cs",
-      "category": "atomic-write",
       "source_fingerprint": "537d1779f7eeca2446e1470e5a7bee1fc778f01c2e8ef53d4f81566876fd7579",
       "count": 2
     },
@@ -16168,7 +16162,19 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Core/InstallationFiles.cs",
       "category": "atomic-write",
+      "source_fingerprint": "c5850f62da4108ea4faf9afa55ffc2ff8c429c321f0008def793a2f5af75ee4f",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Core/InstallationFiles.cs",
+      "category": "atomic-write",
       "source_fingerprint": "d0db0d39917a8ba55ffce6c0b77569e18a1ce66bbd3c504a741d4b7e0a23d830",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Core/InstallationFiles.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "d8e50919f00ada964fb45b10975187feee998f86234575ce727cf4c652de2da9",
       "count": 1
     },
     {
