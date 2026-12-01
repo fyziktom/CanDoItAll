@@ -721,6 +721,13 @@ jobs:
         with:
           name: synthetic-transfer-${{ github.run_id }}
           path: ${{ runner.temp }}/transfer-fixture
+      - name: Verify the downloadable assets and checksum manifest
+        shell: bash
+        working-directory: ${{ runner.temp }}/candidate
+        run: |
+          test -s CanDoItAll.InstanceManager-win-Setup.exe
+          test -s CanDoItAll.InstanceManager-win-Portable.zip
+          sha256sum --check --strict SHA256SUMS.txt
       - name: Import, verify the account and workspace, then purge the new instance
         shell: pwsh
         run: |

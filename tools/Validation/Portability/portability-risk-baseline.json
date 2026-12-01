@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-01T15:27:46.106593+00:00",
+  "generated_utc": "2026-12-01T15:35:43.608359+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16120,
+  "allowance_count": 16121,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -161,6 +161,12 @@
       "path": ".github/workflows/ci.yml",
       "category": "windows-executable",
       "source_fingerprint": "d6bf65400d86423fa51a344b1c59dc11e5f13c1d0e4943f6972162aa487ffc02",
+      "count": 1
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "category": "windows-executable",
+      "source_fingerprint": "f665b4335a9a0d0c0995e30750788d276ca78fc68f5dd541fbeb6270a860f0e7",
       "count": 1
     },
     {
