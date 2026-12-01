@@ -6,7 +6,7 @@ param(
     [string]$AppUsername = "candoitall_app",
     [ValidateSet("Auto", "Native", "Docker")][string]$EngineChoice = "Auto",
     [guid]$InstanceId = [guid]::Empty,
-    [ValidateSet("Setup", "Inspect", "Status", "Start", "Stop", "Repair", "PurgeDocker")][string]$Operation = "Setup",
+    [ValidateSet("Setup", "Inspect", "Status", "Start", "Stop", "Repair", "PurgeDocker", "DownloadNativeArchive")][string]$Operation = "Setup",
     [string]$ExpectedResource = ""
 )
 
@@ -1805,6 +1805,7 @@ function Get-VerifiedEdBArchive {
         -PathValue $partialPath `
         -Description "Native PostgreSQL partial download path"
     Write-Status "Downloading the pinned EnterpriseDB PostgreSQL 18.6 Windows x64 archive"
+    $ProgressPreference = "SilentlyContinue"
     $previousSecurityProtocol = [Net.ServicePointManager]::SecurityProtocol
     try {
         [Net.ServicePointManager]::SecurityProtocol = $previousSecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -2835,6 +2836,9 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
 }
 
 if ([string]::IsNullOrWhiteSpace($InstallRoot)) {
+    if ($Operation -eq "DownloadNativeArchive") {
+        throw "Specify an InstallRoot for the verified native PostgreSQL archive."
+    }
     if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
         throw "LOCALAPPDATA is not available; specify -InstallRoot."
     }
@@ -2894,6 +2898,14 @@ foreach ($managedStatePath in @($runtimeRoot, $databaseRoot, $manifestPath, $pen
     Assert-PathHasNoReparsePoints `
         -PathValue $managedStatePath `
         -Description "Managed installed-web-app database state path"
+}
+
+if ($Operation -eq "DownloadNativeArchive") {
+    $downloads = Join-Path $databaseRoot "downloads"
+    if ($PSCmdlet.ShouldProcess($downloads, "Download and verify the pinned PostgreSQL archive")) {
+        Get-VerifiedEdBArchive -DownloadRoot $downloads
+    }
+    return
 }
 
 $manifest = Read-DatabaseManifest -ManifestPath $manifestPath -DatabaseRoot $databaseRoot

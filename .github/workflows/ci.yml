@@ -670,6 +670,11 @@ jobs:
           global-json-file: CanDoItAll/global.json
       - name: Install Windows desktop workload
         run: dotnet workload install maui-windows --skip-manifest-update
+      - name: Acquire the verified PostgreSQL archive for Windows tests
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'installer-postgres'
+          $archive = ./tools/install/Install-CanDoItAllWebAppDatabase.ps1 -InstallRoot $root -Operation DownloadNativeArchive
+          "CANDOITALL_INSTALLER_POSTGRES_ARCHIVE=$archive" >> $env:GITHUB_ENV
       - name: Discover and run installer tests
         run: ./tools/installer/Test-WindowsInstallerProjects.ps1
       - name: Build unsigned per-user setup and recovery archive
@@ -679,7 +684,7 @@ jobs:
       - name: Export a retained test instance for transfer to another PC
         run: |
           $exchange = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'transfer-fixture')
-          ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Export -Exchange $exchange.FullName -TestId $env:GITHUB_RUN_ID -PackageRoot "artifacts/installer/windows-x64/$env:GITHUB_SHA/package"
+          ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Export -Exchange $exchange.FullName -TestId $env:GITHUB_RUN_ID -PackageRoot "artifacts/installer/windows-x64/$env:GITHUB_SHA/package" -NativePostgresArchive $env:CANDOITALL_INSTALLER_POSTGRES_ARCHIVE
       - uses: actions/upload-artifact@v6
         with:
           name: synthetic-transfer-${{ github.run_id }}
@@ -722,7 +727,9 @@ jobs:
           [IO.Compression.ZipFile]::ExtractToDirectory($archives[0].FullName, $extracted)
           $apps = @(Get-ChildItem -LiteralPath $extracted -Recurse -File -Filter 'CanDoItAll.Installer.Desktop.exe')
           if ($apps.Count -ne 1) { throw 'Expected one desktop manager in the candidate.' }
-          ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Import -Exchange (Join-Path $env:RUNNER_TEMP 'transfer-fixture') -TestId $env:GITHUB_RUN_ID -PackageRoot $apps[0].DirectoryName -RequireDifferentMachine
+          $root = Join-Path $env:RUNNER_TEMP 'installer-postgres'
+          $postgres = ./tools/install/Install-CanDoItAllWebAppDatabase.ps1 -InstallRoot $root -Operation DownloadNativeArchive
+          ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Import -Exchange (Join-Path $env:RUNNER_TEMP 'transfer-fixture') -TestId $env:GITHUB_RUN_ID -PackageRoot $apps[0].DirectoryName -RequireDifferentMachine -NativePostgresArchive $postgres
 
   containers:
     needs: dependencies
