@@ -16,15 +16,13 @@ public sealed partial class ProcessPreparedLaunchPersistenceTests {
     [Theory]
     [InlineData(ReadBasisMode.StepSnapshot)]
     [InlineData(ReadBasisMode.RunSnapshot)]
-    public async Task Prepared_root_funding_is_original_immutable_and_blocks_unsafe_downgrade(ReadBasisMode mode) {
+    public async Task Prepared_root_funding_retains_its_original_immutable_value(ReadBasisMode mode) {
         await using var app = await TestApplication.CreateAsync(Harness());
         var services = app.Services;
         var original = FundedPreparation(services, mode);
         var saved = await Store(services).PrepareAsync(original);
         await using var context = new ProcessPersistenceDbContext(ProcessOptions(services));
         Assert.Empty(await context.DecisionBudgets.ToArrayAsync());
-        var downgrade = await Assert.ThrowsAsync<PostgresException>(() => ProcessDecisionFundingPersistenceTests.FundingMigrationAsync(context, true));
-        Assert.Equal(PostgresErrorCodes.RaiseException, downgrade.SqlState);
         var retained = (await Store(services).GetAsync(saved.Preparation.AdmissionId))!;
         var expected = ProcessDecisionRunAdmissionCodec.Serialize(original.InitialCommit.InitialRunDecisionAdmission!);
         Assert.Equal(expected, ProcessDecisionRunAdmissionCodec.Serialize(retained.Preparation.InitialCommit.InitialRunDecisionAdmission!));
@@ -74,7 +72,7 @@ public sealed partial class ProcessPreparedLaunchPersistenceTests {
     }
 
     [Fact]
-    public async Task Prepared_shared_scope_is_immutable_and_blocks_downgrade_before_runtime_admission() {
+    public async Task Prepared_shared_scope_is_immutable_before_runtime_admission() {
         await using var app = await TestApplication.CreateAsync(Harness());
         var original = FundedPreparation(app.Services, ReadBasisMode.RunSnapshot);
         var root = ProcessDecisionRunPolicyFixture.WithSharedScope(original.InitialCommit.InitialRunDecisionAdmission!);
@@ -86,8 +84,6 @@ public sealed partial class ProcessPreparedLaunchPersistenceTests {
         var saved = await Store(app.Services).PrepareAsync(original);
         await using var context = new ProcessPersistenceDbContext(ProcessOptions(app.Services));
         Assert.Empty(await context.DecisionRunScopes.ToArrayAsync());
-        var failure = await Assert.ThrowsAsync<PostgresException>(() => ProcessDecisionRunScopeRecoveryTests.MigrateAsync(context, true));
-        Assert.Equal(PostgresErrorCodes.RaiseException, failure.SqlState);
         var retained = (await Store(app.Services).GetAsync(saved.Preparation.AdmissionId))!;
         Assert.Equal(root.MaterialScope, retained.Preparation.InitialCommit.InitialRunDecisionAdmission!.MaterialScope);
         var row = await context.PreparedLaunches.SingleAsync(item => item.Id == saved.Preparation.AdmissionId.Value);

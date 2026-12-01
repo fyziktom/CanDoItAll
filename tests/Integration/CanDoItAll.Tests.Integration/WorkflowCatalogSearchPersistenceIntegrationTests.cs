@@ -26,9 +26,6 @@ namespace CanDoItAll.Tests.Integration.AgentFramework;
 public sealed class WorkflowCatalogSearchPersistenceIntegrationTests(ITestOutputHelper output) {
     private static readonly DateTimeOffset BaselineUtc = new(2026, 7, 19, 18, 0, 0, TimeSpan.Zero);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private const string PreviousMigration = "20261031225831_ProtectPartyRelationshipObservations";
-    private const string MetadataMigration = "20261104001801_AddWorkflowCatalogMetadata";
-
     [Fact]
     public async Task PostgreSql_SearchDefinitions_FiltersCurrentHeadAndExecutesStableBoundedCatalogPages()
     {
@@ -234,73 +231,6 @@ public sealed class WorkflowCatalogSearchPersistenceIntegrationTests(ITestOutput
         Assert.Equal([DefinitionSharingTags.Shared], Assert.Single(lookup, row => row.Id == seeded.MatchingIds[0]).Tags);
         Assert.Empty(Assert.Single(lookup, row => row.Id == seeded.MatchingIds[3]).Tags);
     }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Metadata_migration_backfills_without_changing_original_rows_and_survives_reopen(bool retained) {
-        AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
-        await using var database = PostgresTestDatabaseLease.Create("workflowcatalogmigration");
-        await using var context = new AppDbContext(database.CreateAppDbContextOptions());
-        await context.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-        var originals = new Dictionary<Guid, string>();
-        if (retained) {
-            foreach (var shape in Enum.GetValues<MetadataShape>()) {
-                var workflowId = Guid.NewGuid();
-                var versionId = Guid.NewGuid();
-                var json = JsonNode.Parse(CreateDefinitionJson(workflowId, versionId, "Legacy metadata",
-                    "Retained definition", WorkflowLifecycleStatus.Draft, BaselineUtc))!.AsObject();
-                foreach (var property in new[] { "templateKey", "templatePackKey", "templatePackVersion", "sourceHash", "externalNamespace", "externalKey" }) {
-                    if (shape == MetadataShape.Absent) {
-                        json.Remove(property);
-                    } else {
-                        json[property] = shape == MetadataShape.Null ? null : "legacy-" + property;
-                    }
-                }
-                json["unrecognizedSnapshot"] = new JsonObject { ["raw"] = "retained 漢字", ["nullable"] = null };
-                var payload = json.ToJsonString();
-                originals.Add(versionId, payload);
-                await context.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "AgentFramework_WorkflowDefinitions"
-                    ("WorkflowId", "VersionId", "Revision", "Name", "Description", "Status", "PreferredBackend",
-                     "DefinitionJson", "InstructionSnapshotSchemaVersion", "CreatedAtUtc", "UpdatedAtUtc")
-                    VALUES ({workflowId}, {versionId}, {1L}, {"Legacy metadata"}, {"Retained definition"}, {0}, {0},
-                            {payload}, {3}, {BaselineUtc.AddHours(-1)}, {BaselineUtc})
-                    """);
-            }
-        }
-        var before = await OriginalColumnsAsync(context);
-        for (var reopen = 0; reopen < 2; reopen++) {
-            await using var upgraded = new AppDbContext(database.CreateAppDbContextOptions());
-            await upgraded.GetService<IMigrator>().MigrateAsync(MetadataMigration);
-            Assert.False(upgraded.Database.HasPendingModelChanges());
-            Assert.Equal(before, await OriginalColumnsAsync(upgraded));
-            var records = await upgraded.Set<WorkflowDefinitionRecord>().AsNoTracking().ToArrayAsync();
-            Assert.Equal(originals.Count, records.Length);
-            foreach (var record in records) {
-                Assert.Equal(originals[record.VersionId], record.DefinitionJson);
-                var json = JsonNode.Parse(record.DefinitionJson)!;
-                Assert.Equal((json["templateKey"]?.GetValue<string>() ?? string.Empty,
-                    json["templatePackKey"]?.GetValue<string>() ?? string.Empty,
-                    json["templatePackVersion"]?.GetValue<string>() ?? string.Empty,
-                    json["sourceHash"]?.GetValue<string>() ?? string.Empty,
-                    json["externalNamespace"]?.GetValue<string>() ?? string.Empty,
-                    json["externalKey"]?.GetValue<string>() ?? string.Empty),
-                    (record.TemplateKey, record.TemplatePackKey, record.TemplatePackVersion,
-                        record.SourceHash, record.ExternalNamespace, record.ExternalKey));
-            }
-        }
-        await context.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-        Assert.Equal(before, await OriginalColumnsAsync(context));
-    }
-
-    private static Task<string[]> OriginalColumnsAsync(AppDbContext context) => context.Database.SqlQueryRaw<string>("""
-        SELECT (to_jsonb(w) - ARRAY['TemplateKey', 'TemplatePackKey', 'TemplatePackVersion',
-                                  'SourceHash', 'ExternalNamespace', 'ExternalKey'])::text AS "Value"
-        FROM "AgentFramework_WorkflowDefinitions" AS w ORDER BY "VersionId"
-        """).ToArrayAsync();
-
-    private enum MetadataShape { Full, Absent, Null }
 
     private static async Task<SeededCatalog> SeedCatalogAsync(AppDbContext dbContext)
     {

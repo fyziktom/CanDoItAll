@@ -6,7 +6,7 @@ user intent, object context, actions, state, and handoffs—not present layout o
 components.
 
 The route inventory comes from the maintained
-[`UI/UX Refactoring` page list](../../../CanDoItAll.Components/docs/ui-refactoring/app/README.md).
+[`UI/UX Refactoring` page list](https://github.com/fyziktom/CanDoItAll.Components/blob/1c24e9d3f54d3961f2fdd31db185fcfbe4329839/docs/ui-refactoring/app/README.md).
 That inventory is **Corroborated** by the routed Razor pages and component tests. A
 route appearing here does not by itself prove that a surface should remain a top-level
 destination in a future IA.

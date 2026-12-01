@@ -125,6 +125,8 @@ adds direct project references for the active build graph.
 
 ## Install An Instance
 
+Download the unsigned Windows x64 beta setup or portable ZIP and its SHA-256 checksums from [GitHub Releases](https://github.com/fyziktom/CanDoItAll/releases). Before upgrading an existing pre-beta database, follow the [PostgreSQL baseline adoption procedure](docs/operations/postgresql-beta-baseline.md).
+
 For the Windows x64 desktop wizard, independent recovery console, and data-preserving
 maintenance procedures, see [Windows local instance manager](docs/operations/windows-instance-manager.md).
 

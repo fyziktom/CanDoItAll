@@ -1,6 +1,6 @@
 # Windows local instance manager
 
-The internal Windows x64 candidate contains a per-user setup executable and a portable ZIP. Compare the download's SHA-256 with the value provided through your trusted distribution channel. Extract the entire portable ZIP into a folder writable only by your Windows account when using the recovery console. Both distributions include the .NET runtime, web application, templates and static assets. The desktop wizard uses WebView2. The recovery console works independently of it.
+Each Windows x64 beta in [GitHub Releases](https://github.com/fyziktom/CanDoItAll/releases) contains a per-user setup executable and a portable ZIP. The beta executables are unsigned. For pre-beta data, complete the [database adoption procedure](postgresql-beta-baseline.md) before starting the new version. Compare the download's SHA-256 with the value provided through your trusted distribution channel. Extract the entire portable ZIP into a folder writable only by your Windows account when using the recovery console. Both distributions include the .NET runtime, web application, templates and static assets. The desktop wizard uses WebView2. The recovery console works independently of it.
 
 ## Install and open
 

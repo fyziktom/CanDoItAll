@@ -17,108 +17,13 @@ using Npgsql;
 namespace CanDoItAll.Tests.Integration;
 
 public sealed class ProjectTaskPlanMigrationTests {
-    private const string PreviousMigration = "20261016233100_ExtractFiniteOperationEpochMetadata";
-    private const string MigrationName = "AddWorkbenchTaskPlanReceipts";
     private static readonly DateTimeOffset SavedAt = new(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task Fresh_and_active_upgrades_preserve_Projects_evidence_and_resume_the_exact_prepared_pool_set() {
-        foreach (var active in new[] { false, true }) {
-            await using var fixture = await Fixture.CreateAsync();
-            await using var context = fixture.Canonical();
-            DatasetActivationBinding? original = null;
-            if (active) {
-                original = await fixture.SeedHistoricalActivationAsync();
-                await SeedProjectsEvidenceAsync(context, fixture.Profile.Profile.Id, original);
-            }
-            var before = await ReadRetainedAsync(context, projectsOnly: true);
-            var originalFile = await fixture.ReadFileAsync();
-            await UpgradeAsync(context);
-            Assert.Equal(before, await ReadRetainedAsync(context, projectsOnly: true));
-            Assert.Equal(originalFile, await fixture.ReadFileAsync());
-            Assert.Empty(await context.Set<ProjectTaskPlanReceiptRecord>().ToArrayAsync());
-            await context.GetService<IMigrator>().MigrateAsync();
-            if (original is null) {
-                Assert.Empty(await context.Set<DatasetLifecycleRecord>().ToArrayAsync());
-                Assert.Empty(await context.Set<FiniteOperationStateRecord>().ToArrayAsync());
-                Assert.Empty(await context.Set<FiniteOperationEpochRecord>().ToArrayAsync());
-                await context.Database.ExecuteSqlRawAsync("""
-                    CREATE FUNCTION task_plan_activation_reject_epoch() RETURNS trigger LANGUAGE plpgsql AS $$
-                    BEGIN RAISE EXCEPTION 'Synthetic task-plan bootstrap interruption'; END $$;
-                    CREATE TRIGGER task_plan_activation_reject_epoch BEFORE INSERT ON "Infrastructure_FiniteOperationEpochs"
-                    FOR EACH ROW EXECUTE FUNCTION task_plan_activation_reject_epoch();
-                    """);
-                await Assert.ThrowsAsync<DbUpdateException>(() => fixture.Coordinator().EnsureReadyAsync(fixture.Profile));
-                var prepared = Assert.IsType<DatasetActivationFileRecord>(await fixture.ReadFileAsync());
-                Assert.Equal(DatasetActivationFileState.Prepared, prepared.State);
-                Assert.Empty(await context.Set<DatasetLifecycleRecord>().ToArrayAsync());
-                Assert.Empty(await context.Set<FiniteOperationStateRecord>().ToArrayAsync());
-                Assert.Empty(await context.Set<FiniteOperationEpochRecord>().ToArrayAsync());
-                await context.Database.ExecuteSqlRawAsync("DROP TRIGGER task_plan_activation_reject_epoch ON \"Infrastructure_FiniteOperationEpochs\"");
-                original = await fixture.Coordinator().ResumeAsync(fixture.Profile);
-                Assert.Equal(prepared.Plan.Binding, original);
-                Assert.Equal(prepared.Plan, (await fixture.ReadFileAsync())!.Plan);
-            }
-            await AssertInstalledAsync(context, original.Namespace.Value);
-            var installed = await ReadRetainedAsync(context, projectsOnly: false);
-            for (var restart = 0; restart < 2; restart++) {
-                await using var reopened = fixture.Canonical();
-                await reopened.GetService<IMigrator>().MigrateAsync();
-                Assert.Equal(original, await fixture.Coordinator().EnsureReadyAsync(fixture.Profile));
-                Assert.Equal(installed, await ReadRetainedAsync(reopened, projectsOnly: false));
-            }
-        }
-    }
-
-    [Fact]
-    public async Task Unsupported_predecessors_roll_back_and_older_or_incomplete_pool_sets_cannot_autoheal() {
-        foreach (var corruption in Enum.GetValues<Corruption>()) {
-            await using var fixture = await Fixture.CreateAsync();
-            var binding = await fixture.SeedHistoricalActivationAsync();
-            await using var context = fixture.Canonical();
-            await SeedProjectsEvidenceAsync(context, fixture.Profile.Profile.Id, binding);
-            await CorruptAsync(context, binding, corruption);
-            var before = await ReadRetainedAsync(context, projectsOnly: false);
-            var schema = await ReadPredecessorSchemaAsync(context);
-            var file = await fixture.ReadFileAsync();
-
-            var failure = await Assert.ThrowsAsync<PostgresException>(() => UpgradeAsync(context));
-
-            Assert.Equal(PostgresErrorCodes.RaiseException, failure.SqlState);
-            Assert.False(failure.IsTransient);
-            Assert.Contains("task-plan", failure.MessageText, StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(PreviousMigration, (await context.Database.GetAppliedMigrationsAsync()).Last());
-            Assert.Equal(before, await ReadRetainedAsync(context, projectsOnly: false));
-            Assert.Equal(schema, await ReadPredecessorSchemaAsync(context));
-            Assert.Equal(file, await fixture.ReadFileAsync());
-            Assert.False(await context.Database.SqlQueryRaw<bool>(
-                "SELECT to_regclass('\"Workbench_TaskPlanReceipts\"') IS NOT NULL AS \"Value\"").SingleAsync());
-        }
-
-        await using var valid = await Fixture.CreateAsync();
-        var original = await valid.SeedHistoricalActivationAsync();
-        await using var upgraded = valid.Canonical();
-        await UpgradeAsync(upgraded);
-        await upgraded.GetService<IMigrator>().MigrateAsync();
-        var intact = await ReadRetainedAsync(upgraded, projectsOnly: false);
-        await Assert.ThrowsAsync<FiniteOperationProtocolException>(() => valid.Coordinator(projectsOnly: true).EnsureReadyAsync(valid.Profile));
-        Assert.Equal(intact, await ReadRetainedAsync(upgraded, projectsOnly: false));
-        Assert.Equal(original, await valid.Coordinator().EnsureReadyAsync(valid.Profile));
-        await upgraded.Set<FiniteOperationEpochRecord>().Where(row => row.PoolId == WorkbenchTaskPlanFiniteOperations.Pool.Value).ExecuteDeleteAsync();
-        await upgraded.Set<FiniteOperationStateRecord>().Where(row => row.PoolId == WorkbenchTaskPlanFiniteOperations.Pool.Value).ExecuteDeleteAsync();
-        var incomplete = await ReadRetainedAsync(upgraded, projectsOnly: false);
-        var activeFile = await valid.ReadFileAsync();
-        await Assert.ThrowsAsync<FiniteOperationProtocolException>(() => valid.Coordinator().EnsureReadyAsync(valid.Profile));
-        await Assert.ThrowsAsync<FiniteOperationProtocolException>(() => valid.Coordinator().ResumeAsync(valid.Profile));
-        Assert.Equal(incomplete, await ReadRetainedAsync(upgraded, projectsOnly: false));
-        Assert.Equal(activeFile, await valid.ReadFileAsync());
-    }
-
-    [Fact]
-    public async Task Canonical_and_owner_receipt_schema_match_and_down_refuses_before_removing_evidence() {
+    public async Task Canonical_and_owner_receipt_schema_match_and_enforce_the_receipt_constraints() {
         await using var fixture = await Fixture.CreateAsync();
         await using var context = fixture.Canonical();
-        var migration = await UpgradeAsync(context);
+        await context.Database.MigrateAsync();
         Assert.False(context.Database.HasPendingModelChanges());
         CurrentDatabaseModelAssertions.Canonical(context.Model);
         await using var owner = fixture.Owner();
@@ -158,69 +63,7 @@ public sealed class ProjectTaskPlanMigrationTests {
             Assert.Equal(PostgresErrorCodes.CheckViolation, failure.SqlState);
             Assert.Single(await context.Set<ProjectTaskPlanReceiptRecord>().ToArrayAsync());
         }
-        var before = await ReadRetainedAsync(context, projectsOnly: false);
-        var receipt = await context.Database.SqlQueryRaw<string>("SELECT to_jsonb(r)::text AS \"Value\" FROM \"Workbench_TaskPlanReceipts\" r").SingleAsync();
-        var down = await Assert.ThrowsAsync<PostgresException>(() => context.GetService<IMigrator>().MigrateAsync(PreviousMigration));
-        Assert.Equal(PostgresErrorCodes.RaiseException, down.SqlState);
-        Assert.False(down.IsTransient);
-        Assert.Contains("task-plan", down.MessageText, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("downgrade is unsupported", down.MessageText, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(migration, (await context.Database.GetAppliedMigrationsAsync()).Last());
-        Assert.Equal(before, await ReadRetainedAsync(context, projectsOnly: false));
-        Assert.Equal(receipt, await context.Database.SqlQueryRaw<string>("SELECT to_jsonb(r)::text AS \"Value\" FROM \"Workbench_TaskPlanReceipts\" r").SingleAsync());
     }
-
-    private static async Task<string> UpgradeAsync(AppDbContext context) {
-        var migration = Assert.Single(context.Database.GetMigrations(), id => id.EndsWith("_" + MigrationName, StringComparison.Ordinal));
-        await context.GetService<IMigrator>().MigrateAsync(migration);
-        return migration;
-    }
-
-    private static async Task AssertInstalledAsync(AppDbContext context, Guid currentNamespace) {
-        Guid[] expected = [ProjectFiniteOperationPool.Pool.Value, WorkbenchTaskPlanFiniteOperations.Pool.Value];
-        var states = await context.Set<FiniteOperationStateRecord>().AsNoTracking().Where(row => row.NamespaceId == currentNamespace).ToArrayAsync();
-        Assert.Equal(expected.Order(), states.Select(row => row.PoolId).Order());
-        var workbench = Assert.Single(states, row => row.PoolId == WorkbenchTaskPlanFiniteOperations.Pool.Value);
-        Assert.Equal(1, workbench.CurrentEpoch);
-        Assert.Equal(0, workbench.RetiredThroughEpoch);
-        Assert.Equal(1, workbench.RetentionProtocolVersion);
-        var epoch = Assert.Single(await context.Set<FiniteOperationEpochRecord>().AsNoTracking()
-            .Where(row => row.PoolId == WorkbenchTaskPlanFiniteOperations.Pool.Value).ToArrayAsync());
-        Assert.Equal(currentNamespace, epoch.NamespaceId);
-        Assert.Equal(1, epoch.Epoch);
-        Assert.Equal(FiniteOperationEpochState.Open, epoch.State);
-        Assert.Null(epoch.ClosedAtUtc);
-        Assert.Equal(TimeSpan.FromDays(1), epoch.AdmissionClosesAtUtc - epoch.OpenedAtUtc);
-        Assert.Equal(30000, epoch.MutationDeadlineMilliseconds);
-        Assert.Equal(604800, epoch.ReplayRetentionSeconds);
-        Assert.Single(await context.Set<FiniteOperationStateRecord>().Where(row => row.PoolId == workbench.PoolId).ToArrayAsync());
-    }
-
-    private static Task<string[]> ReadRetainedAsync(AppDbContext context, bool projectsOnly) {
-        var pool = ProjectFiniteOperationPool.Pool.Value;
-        return context.Database.SqlQuery<string>($"""
-            SELECT "Value" FROM (
-                SELECT 'state:' || to_jsonb(s)::text AS "Value" FROM "Infrastructure_FiniteOperationState" s
-                WHERE NOT {projectsOnly} OR s."PoolId" = {pool}
-                UNION ALL SELECT 'epoch:' || to_jsonb(e)::text FROM "Infrastructure_FiniteOperationEpochs" e
-                WHERE NOT {projectsOnly} OR e."PoolId" = {pool}
-                UNION ALL SELECT 'receipt:' || to_jsonb(r)::text FROM "Projects_DefinitionReceipts" r
-                UNION ALL SELECT 'project:' || to_jsonb(p)::text FROM "Projects_Projects" p
-                UNION ALL SELECT 'lifecycle:' || to_jsonb(d)::text FROM "Infrastructure_DatasetLifecycle" d
-            ) retained ORDER BY "Value"
-            """).ToArrayAsync();
-    }
-
-    private static Task<string[]> ReadPredecessorSchemaAsync(AppDbContext context)
-        => context.Database.SqlQueryRaw<string>("""
-            SELECT "Value" FROM (
-                SELECT 'constraint:' || conname || ':' || pg_get_constraintdef(oid) AS "Value" FROM pg_constraint
-                WHERE conrelid IN ('"Infrastructure_FiniteOperationState"'::regclass, '"Infrastructure_FiniteOperationEpochs"'::regclass)
-                UNION ALL SELECT 'index:' || indexname || ':' || indexdef FROM pg_indexes
-                    WHERE schemaname = 'public' AND tablename IN ('Infrastructure_FiniteOperationState', 'Infrastructure_FiniteOperationEpochs')
-                UNION ALL SELECT 'history:' || to_jsonb(h)::text FROM "__EFMigrationsHistory" h
-            ) schema ORDER BY "Value"
-            """).ToArrayAsync();
 
     private static async Task SeedProjectsEvidenceAsync(AppDbContext context, Guid profileId, DatasetActivationBinding binding) {
         var project = new Project { Name = "Retained before task-plan installation", Slug = Guid.NewGuid().ToString("N") };
@@ -254,46 +97,6 @@ public sealed class ProjectTaskPlanMigrationTests {
         await context.SaveChangesAsync();
     }
 
-    private static Task CorruptAsync(AppDbContext context, DatasetActivationBinding binding, Corruption corruption) {
-        var active = binding.Namespace.Value;
-        var projects = ProjectFiniteOperationPool.Pool.Value;
-        return corruption switch {
-            Corruption.MissingCurrent => context.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM \"Infrastructure_FiniteOperationEpochs\" WHERE \"NamespaceId\" = {active}"),
-            Corruption.OrphanEpoch => context.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM \"Infrastructure_FiniteOperationState\" WHERE \"NamespaceId\" = {active}"),
-            Corruption.UnknownPool or Corruption.ExistingWorkbench => context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Infrastructure_FiniteOperationState" ("NamespaceId", "PoolId", "RetentionProtocolVersion", "CurrentEpoch", "RetiredThroughEpoch")
-                VALUES ({active}, {(corruption == Corruption.UnknownPool ? Guid.NewGuid() : WorkbenchTaskPlanFiniteOperations.Pool.Value)}, 1, 1, 0)
-                """),
-            Corruption.WrongProtocol => context.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Infrastructure_FiniteOperationState\" SET \"RetentionProtocolVersion\" = 2 WHERE \"PoolId\" = {projects}"),
-            Corruption.InactiveLifecycle => context.Database.ExecuteSqlRawAsync("UPDATE \"Infrastructure_DatasetLifecycle\" SET \"State\" = 2"),
-            Corruption.MissingActivePrefix => context.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Infrastructure_FiniteOperationEpochs" SET "State" = {(int)FiniteOperationEpochState.Closed}, "ClosedAtUtc" = "AdmissionClosesAtUtc"
-                WHERE "NamespaceId" = {active} AND "PoolId" = {projects};
-                INSERT INTO "Infrastructure_FiniteOperationEpochs" ("NamespaceId", "PoolId", "Epoch", "State", "OpenedAtUtc", "AdmissionClosesAtUtc",
-                    "ClosedAtUtc", "MutationDeadlineMilliseconds", "ReplayRetentionSeconds")
-                SELECT "NamespaceId", "PoolId", 3, {(int)FiniteOperationEpochState.Open}, "OpenedAtUtc", "AdmissionClosesAtUtc",
-                    NULL, "MutationDeadlineMilliseconds", "ReplayRetentionSeconds"
-                FROM "Infrastructure_FiniteOperationEpochs" WHERE "NamespaceId" = {active} AND "PoolId" = {projects} AND "Epoch" = 1;
-                UPDATE "Infrastructure_FiniteOperationState" SET "CurrentEpoch" = 3 WHERE "NamespaceId" = {active} AND "PoolId" = {projects}
-                """),
-            Corruption.ClosedActiveCurrent => context.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Infrastructure_FiniteOperationEpochs" SET "State" = {(int)FiniteOperationEpochState.Closed}, "ClosedAtUtc" = "AdmissionClosesAtUtc"
-                WHERE "NamespaceId" = {active} AND "PoolId" = {projects}
-                """),
-            Corruption.HistoricalOpen => context.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE "Infrastructure_FiniteOperationEpochs" SET "State" = {(int)FiniteOperationEpochState.Open}, "ClosedAtUtc" = NULL
-                WHERE "NamespaceId" <> {active} AND "PoolId" = {projects}
-                """),
-            Corruption.MissingLifecycle => context.Database.ExecuteSqlRawAsync("DELETE FROM \"Infrastructure_DatasetLifecycle\""),
-            Corruption.WeakenedCheck => context.Database.ExecuteSqlRawAsync("""
-                ALTER TABLE "Infrastructure_FiniteOperationEpochs" DROP CONSTRAINT "CK_Infrastructure_FiniteOperationEpoch_Number",
-                ADD CONSTRAINT "CK_Infrastructure_FiniteOperationEpoch_Number" CHECK ("Epoch" >= 0)
-                """),
-            Corruption.MissingOpenIndex => context.Database.ExecuteSqlRawAsync("DROP INDEX \"IX_Infrastructure_FiniteOperationEpochs_NamespaceId_PoolId\""),
-            _ => throw new ArgumentOutOfRangeException(nameof(corruption))
-        };
-    }
-
     private static Task InsertReceiptAsync(AppDbContext context, Guid namespaceId, InvalidReceipt? invalid = null)
         => context.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "Workbench_TaskPlanReceipts" ("NamespaceId", "Epoch", "CallerKind", "CallerKey", "OperationId",
@@ -307,10 +110,6 @@ public sealed class ProjectTaskPlanMigrationTests {
                 1, {new byte[32]}, {SavedAt}, {(invalid == InvalidReceipt.Payload ? Array.Empty<byte>() : new byte[] { 1 })})
             """);
 
-    private enum Corruption {
-        MissingCurrent, OrphanEpoch, UnknownPool, ExistingWorkbench, WrongProtocol, InactiveLifecycle,
-        MissingActivePrefix, ClosedActiveCurrent, HistoricalOpen, MissingLifecycle, WeakenedCheck, MissingOpenIndex
-    }
     private enum InvalidReceipt { Address, Caller, Digest, Interpretation, Target, Decision, Payload }
 
     private sealed class Fixture(PostgresTestDatabaseLease lease, CanDoItAllTestEnvironment environment) : IAsyncDisposable {
@@ -328,23 +127,6 @@ public sealed class ProjectTaskPlanMigrationTests {
             return await HistoricalDatasetActivation.SeedSharedRowsAsync(context, Files(), Profile.Profile.Id, SavedAt, pools);
         }
 
-        internal DatasetActivationCoordinator Coordinator(bool projectsOnly = false) {
-            var registrations = new ServiceCollection();
-            registrations.AddOptions<ProjectDefinitionOperationOptions>();
-            registrations.AddOptions<ProjectTaskPlanOperationOptions>();
-            registrations.AddFiniteOperationPools();
-            using var services = registrations.BuildServiceProvider();
-            var pools = services.GetServices<FiniteOperationPoolRegistration>().ToArray();
-            Assert.Equal(new[] { ProjectFiniteOperationPool.Pool.Value, WorkbenchTaskPlanFiniteOperations.Pool.Value }.Order(),
-                pools.Select(pool => pool.Pool.Value).Order());
-            return new(Files(), projectsOnly ? pools.Where(pool => pool.Pool == ProjectFiniteOperationPool.Pool).ToArray() : pools);
-        }
-
-        internal async Task<DatasetActivationFileRecord?> ReadFileAsync() {
-            using var file = Files().Acquire(Profile.Profile.Id);
-            return await file.ReadAsync();
-        }
-
         private DatasetActivationService Files() {
             var policies = new PhysicalFileSystemPathPolicyFactory();
             var writer = new DurableFileWriter(policies);
@@ -360,8 +142,6 @@ public sealed class ProjectTaskPlanMigrationTests {
             try {
                 environment = CanDoItAllTestEnvironment.Create("task-plan-migration");
                 var fixture = new Fixture(lease, environment);
-                await using var context = fixture.Canonical();
-                await context.GetService<IMigrator>().MigrateAsync(PreviousMigration);
                 return fixture;
             } catch {
                 try {

@@ -357,30 +357,6 @@ public sealed partial class ProcessDecisionMaterialPersistenceTests {
         material.RequireOriginal((await Reader(context, app.Services).ReadAsync(material.Scope, material.Reference))!);
     }
 
-    [Fact]
-    public async Task Empty_migration_round_trips_and_retained_material_blocks_downgrade() {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        await MigrateAsync(context, true);
-        await MigrateAsync(context, false);
-        var request = await OriginalAsync(context, app.Services);
-        await Owner(context, app.Services).CommitAsync(request);
-        var refusal = await Assert.ThrowsAsync<PostgresException>(() => MigrateAsync(context, true));
-        Assert.Equal(PostgresErrorCodes.RaiseException, refusal.SqlState);
-        var material = request.DecisionMaterial!;
-        material.RequireOriginal((await Reader(context, app.Services).ReadAsync(material.Scope, material.Reference))!);
-    }
-
-    [Fact]
-    public async Task Canonical_assignment_blocks_downgrade_before_its_first_capture_is_committed() {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        await OriginalAsync(context, app.Services);
-        Assert.Empty(await context.DecisionMaterials.ToArrayAsync());
-        var refusal = await Assert.ThrowsAsync<PostgresException>(() => MigrateAsync(context, true));
-        Assert.Equal(PostgresErrorCodes.RaiseException, refusal.SqlState);
-    }
-
     private static async Task<ProcessRuntimeCommitRequest> OriginalAsync(ProcessPersistenceDbContext context, IServiceProvider services,
         ReadBasisMode mode = ReadBasisMode.StepSnapshot, bool sharedContent = false, ProcessDecisionChildOwner executor = ProcessDecisionChildOwner.Agent) {
         var request = await StartRequestAsync(context, original => {
@@ -432,15 +408,6 @@ public sealed partial class ProcessDecisionMaterialPersistenceTests {
     private static ICanonicalRuntimeDatabase Database(IServiceProvider services) => services.GetRequiredService<ICanonicalRuntimeDatabase>();
     private static EfProcessRuntimeUnitOfWork Owner(ProcessPersistenceDbContext context, IServiceProvider services) => new(context, runtimeDatabase: Database(services));
     private static EfProcessDecisionMaterialStore Reader(ProcessPersistenceDbContext context, IServiceProvider services) => new(context, Database(services));
-
-    internal static Task MigrateAsync(ProcessPersistenceDbContext context, bool down, bool sharedOnly = false) {
-        Migration[] migrations = [new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessDecisionMaterials(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessSharedMaterialContracts(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessSharedRunMaterialScopes(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessRefreshAdmission(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessRefreshCaptureJournal()];
-        return ProcessDecisionMigrationFixture.ApplyAsync(context, down, sharedOnly ? migrations[1..] : migrations);
-    }
 
     private sealed class AfterMaterialFlush : SaveChangesInterceptor {
         public InvalidOperationException Failure { get; } = new("Injected failure after material SQL flush.");

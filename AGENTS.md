@@ -22,6 +22,12 @@ scan after source edits. Refresh intentional, reviewed baseline deltas in the sa
 change, inspect the diff, and require final enforcement without `--write-baseline`.
 Report that result alongside the focused tests; do not claim completion while it fails.
 
+## PostgreSQL migrations
+
+Append new migrations after the beta baseline. Use the complete design-time model in
+`CanDoItAll.Migrations.PostgreSql`. Follow the [pre-beta cutover procedure](docs/operations/postgresql-beta-baseline.md)
+for retained profiles before starting the new host or installer.
+
 ## Development Build And Fixture Reuse
 
 Use the standard `Debug` and `Release` configurations and refresh their existing `bin`

@@ -262,7 +262,7 @@ public sealed class ProviderHistoryPersistenceIntegrationTests {
     }
 
     [Fact]
-    public async Task ReviewedHeadToRepairs_PreservesSharingHistoryAndTransfer() {
+    public async Task RepeatedMigration_PreservesSharingHistoryAndTransfer() {
         await using var source = await HistoryPersistenceTestDatabase.CreateAsync(migrate: true);
         await using var target = await HistoryPersistenceTestDatabase.CreateAsync(migrate: true);
         var start = source.Start(await DetailedAsync(source));
@@ -313,7 +313,7 @@ public sealed class ProviderHistoryPersistenceIntegrationTests {
         sourceDb.AddRange(local, publication, secret, remote, imported, import);
         await sourceDb.SaveChangesAsync();
         var appliedBefore = (await sourceDb.Database.GetAppliedMigrationsAsync()).ToArray();
-        Assert.Equal("20260830104752_AddProviderHistoryExternalReference", appliedBefore.Last());
+        Assert.Equal(sourceDb.Database.GetMigrations(), appliedBefore);
         await sourceDb.Database.GetService<IMigrator>().MigrateAsync();
         var appliedCurrent = (await sourceDb.Database.GetAppliedMigrationsAsync()).ToArray();
         Assert.Equal(sourceDb.Database.GetMigrations(), appliedCurrent);

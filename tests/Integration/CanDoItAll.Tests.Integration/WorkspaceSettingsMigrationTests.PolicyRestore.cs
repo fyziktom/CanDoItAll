@@ -26,11 +26,11 @@ public sealed partial class WorkspaceSettingsMigrationTests {
     [Fact]
     [Trait("Category", "LiveProcess")]
     [Trait("Category", "HostPlatform")]
-    public Task Legacy_whole_archive_upgrade_keeps_all_values_and_revisions_with_explicit_policy_absence()
+    public Task Whole_archive_keeps_values_and_revisions_when_policy_is_unconfigured()
         => AssertPolicyArchiveAsync(configured: false);
 
     private static async Task AssertPolicyArchiveAsync(bool configured) {
-        var source = await Fixture.CreatePolicyPredecessorAsync();
+        var source = await Fixture.CreateAsync();
         Fixture? target = null;
         string? archive = null;
         Exception? primary = null;
@@ -43,9 +43,6 @@ public sealed partial class WorkspaceSettingsMigrationTests {
                     Category = "resource", Title = "Unrelated retained archive sentinel", Summary = "Exact untouched summary",
                     Body = "Retained sentinel 漢字 <raw>", Route = "/resources", UpdatedAtUtc = SavedAt });
                 await seed.SaveChangesAsync();
-                if (configured) {
-                    await UpgradePolicyAsync(seed);
-                }
             }
             var originalBinding = await source.SeedHistoricalPolicyActivationAsync();
             if (configured) {
@@ -89,13 +86,13 @@ public sealed partial class WorkspaceSettingsMigrationTests {
                 Assert.Equal(originalSchema, await PolicySchemaAsync(restored));
                 Assert.Equal(sentinel, await PolicySentinelAsync(restored));
                 Assert.Equal(originalLifecycle, await PolicyLifecycleAsync(restored));
-                await UpgradePolicyAsync(restored);
+                await restored.Database.MigrateAsync();
                 Assert.Equal(originalPayload, configured ? await PolicyFullPayloadsAsync(restored) : await PolicyPredecessorPayloadsAsync(restored));
                 if (!configured) {
                     Assert.All(await restored.Set<WorkspaceSettings>().AsNoTracking().ToArrayAsync(), row => Assert.Null(row.DecisionDataPolicyJson));
                 }
                 var installed = await PolicyFullPayloadsAsync(restored);
-                await UpgradePolicyAsync(restored);
+                await restored.Database.MigrateAsync();
                 Assert.Equal(installed, await PolicyFullPayloadsAsync(restored));
                 Assert.False(restored.Database.HasPendingModelChanges());
                 await restored.Database.MigrateAsync();

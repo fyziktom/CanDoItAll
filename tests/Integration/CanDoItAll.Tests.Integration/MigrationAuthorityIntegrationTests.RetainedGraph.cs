@@ -209,7 +209,7 @@ public sealed partial class MigrationAuthorityIntegrationTests {
         await using var projects = await services.GetRequiredService<IDbContextFactory<ProjectsDbContext>>().CreateDbContextAsync();
         var project = await projects.Set<Project>().AsNoTracking().SingleAsync(row => row.Id == graph.ProjectId);
         Assert.NotEqual(Guid.Empty, project.LifetimeId);
-        Assert.True(project.LegacyAgentAccessBindingEligible);
+        Assert.False(project.LegacyAgentAccessBindingEligible);
         Assert.Null(project.ExternalNamespace);
         Assert.Null(project.ExternalKey);
         if (previousLifetime.HasValue) {

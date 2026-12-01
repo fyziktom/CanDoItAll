@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -644,7 +644,10 @@ jobs:
   installer-windows:
     name: installer-windows-x64
     needs: dependencies
-    if: github.event_name == 'workflow_dispatch' && inputs.platform-scope == 'full'
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.platform-scope == 'full')
     runs-on: windows-latest
     timeout-minutes: 120
     defaults:
@@ -694,11 +697,11 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v6
         with:
-          name: CanDoItAll-internal-windows-x64-${{ github.sha }}
+          name: CanDoItAll-windows-x64-${{ github.sha }}
           path: |
-            CanDoItAll/artifacts/installer/windows-x64/*/distribution/*Setup.exe
-            CanDoItAll/artifacts/installer/windows-x64/*/distribution/*.zip
-            CanDoItAll/artifacts/installer/windows-x64/*/distribution/SHA256SUMS.txt
+            CanDoItAll/artifacts/installer/windows-x64/${{ github.sha }}/distribution/CanDoItAll.InstanceManager-win-Setup.exe
+            CanDoItAll/artifacts/installer/windows-x64/${{ github.sha }}/distribution/CanDoItAll.InstanceManager-win-Portable.zip
+            CanDoItAll/artifacts/installer/windows-x64/${{ github.sha }}/distribution/SHA256SUMS.txt
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
@@ -712,7 +715,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
         with:
-          name: CanDoItAll-internal-windows-x64-${{ github.sha }}
+          name: CanDoItAll-windows-x64-${{ github.sha }}
           path: ${{ runner.temp }}/candidate
       - uses: actions/download-artifact@v7
         with:
@@ -730,6 +733,47 @@ jobs:
           $root = Join-Path $env:RUNNER_TEMP 'installer-postgres'
           $postgres = ./tools/install/Install-CanDoItAllWebAppDatabase.ps1 -InstallRoot $root -Operation DownloadNativeArchive
           ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Import -Exchange (Join-Path $env:RUNNER_TEMP 'transfer-fixture') -TestId $env:GITHUB_RUN_ID -PackageRoot $apps[0].DirectoryName -RequireDifferentMachine -NativePostgresArchive $postgres
+
+  publish-windows:
+    name: publish-windows-beta
+    needs: [stable, tests-linux, tests-host, portability-static, containers, installer-transfer-import]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: CanDoItAll-windows-x64-${{ github.sha }}
+          path: distribution
+      - name: Publish verified Windows downloads
+        working-directory: distribution
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          setup=CanDoItAll.InstanceManager-win-Setup.exe
+          portable=CanDoItAll.InstanceManager-win-Portable.zip
+          assets=("$setup" "$portable" SHA256SUMS.txt)
+          sha256sum --check --strict SHA256SUMS.txt
+          tag="windows-beta-${GITHUB_SHA}"
+          if existing=$(gh release view "$tag" --json isDraft,targetCommitish); then
+            test "$(jq -r .targetCommitish <<< "$existing")" = "$GITHUB_SHA"
+            if [[ $(jq -r .isDraft <<< "$existing") == false ]]; then
+              # A published release keeps the originally verified binaries on a rerun.
+              gh release download "$tag" --dir published --pattern "$setup" --pattern "$portable" --pattern SHA256SUMS.txt
+              (cd published && sha256sum --check --strict SHA256SUMS.txt)
+              exit 0
+            fi
+          else
+            gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Windows x64 beta (${GITHUB_SHA:0:12})" \
+              --notes "Unsigned Windows x64 beta for commit $GITHUB_SHA. Download the per-user setup or the portable ZIP and verify it against SHA256SUMS.txt."
+          fi
+          gh release upload "$tag" "${assets[@]}" --clobber
+          gh release edit "$tag" --draft=false --prerelease --latest=false
 
   containers:
     needs: dependencies

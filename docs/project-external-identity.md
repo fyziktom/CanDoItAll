@@ -68,11 +68,10 @@ identity conflict handling.
 
 ## Persistence and transfer
 
-`20261007193102_AddProjectExternalIdentity` adds two nullable columns, a paired format
-constraint and a filtered unique index. Existing projects remain unbound, with their
-UUIDs and lifetimes unchanged. Application locks coordinate cooperating writers; the
-database also arbitrates independent writers. Downgrade refuses to remove assigned
-identities. Back up an authoritative database before upgrading it.
+The beta schema includes two nullable external identity columns, a paired format constraint
+and a filtered unique index. Retained projects keep their UUIDs, lifetimes and external
+bindings through [baseline adoption](operations/postgresql-beta-baseline.md). The database
+index arbitrates independent writers alongside the application's locks.
 
 Profile and project-package transfers preserve the external pair. As before, imported
 projects receive fresh target lifetimes. A target collision fails rather than silently

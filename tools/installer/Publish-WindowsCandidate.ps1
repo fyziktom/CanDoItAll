@@ -203,7 +203,7 @@ try {
         if ($LASTEXITCODE -ne 0 -or $committedAt -notmatch '^[0-9]+$') {
             throw 'Cannot identify the package revision timestamp.'
         }
-        $version = '0.2.0-internal.' + $committedAt + '.g' + ($Release -replace '[^a-zA-Z0-9-]', '-')
+        $version = '0.2.0-beta.' + $committedAt + '.g' + ($Release -replace '[^a-zA-Z0-9-]', '-')
         $icon = Join-Path $source 'src/Installer/Brand/CanDoItAll.ico'
         $splash = Join-Path $source 'src/Installer/Brand/setup-logo.png'
         dotnet tool run vpk -- pack --packId CanDoItAll.InstanceManager --packVersion $version --packTitle 'CanDoItAll Instance Manager' --packAuthors CanDoItAll --runtime win-x64 --packDir $package --mainExe CanDoItAll.Installer.Desktop.exe --outputDir $distribution --framework webview2 --instLocation PerUser --icon $icon --splashImage $splash --splashProgressColor '#4BD5EE' --shortcuts None --delta None
@@ -224,7 +224,7 @@ try {
     }
     $checksums | Set-Content -LiteralPath (Join-Path $distribution 'SHA256SUMS.txt') -Encoding ascii
     Move-Item -LiteralPath $staging -Destination $destination
-    Write-Host "Unsigned internal candidate: $destination"
+    Write-Host "Unsigned Windows beta: $destination"
 } finally {
     if ($drive) {
         if (![IO.File]::Exists($driveMarker) -or [IO.File]::ReadAllText($driveMarker) -cne $driveOwner) {

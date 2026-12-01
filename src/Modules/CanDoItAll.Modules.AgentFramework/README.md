@@ -39,9 +39,7 @@ for boundaries, retention and server-restart limits.
 
 Workflow catalog list, search and lookup project the current head's metadata without
 loading its graph JSON. Six provenance and external-identity columns are populated by
-the same version append as the complete immutable definition. Existing rows are backfilled
-by `20261104001801_AddWorkflowCatalogMetadata`; the graph remains authoritative and
-unchanged. Selected definition/version reads still load the complete document.
+the same version append as the complete immutable definition. The pre-beta chain backfills existing rows before baseline adoption. The graph remains authoritative. Selected definition/version reads still load the complete document.
 
 The native catalog page uses bounded search pages and an exact selected-ID metadata
 lookup. Committed definition create/content/status/delete changes publish dataset-scoped

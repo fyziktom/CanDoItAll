@@ -649,6 +649,8 @@ up its owned project and build outputs.
 
 ## PostgreSQL 18 migration and installer proof
 
+For the beta baseline, run the native `MigrationBootstrapIntegrationTests` filter and the migrations project's pending-model check. Verify preservation against the complete predecessor schema and history using the [cutover runbook](operations/postgresql-beta-baseline.md). Historical tests of individual pre-beta migrations can be run at the predecessor commit linked there.
+
 Set `CANDOITALL_TESTS_POSTGRES_CONNECTION` to a separately provisioned PostgreSQL 18
 fixture with permission to create/drop test databases. The availability helper requires
 this explicit setting and reports the observed server major; it never provisions Compose
@@ -887,6 +889,8 @@ remain separate from synthetic sandbox checks. See the [PP3 record](architecture
 for source/dependency provenance, retained attempts and closure status.
 
 ## Windows installer
+
+A push to main (including a merge) builds and tests the Windows x64 distribution. After the stable jobs, portability, containers and the verified import on a second Windows PC succeed, CI publishes the setup EXE, portable ZIP and SHA256SUMS.txt on [GitHub Releases](https://github.com/fyziktom/CanDoItAll/releases). Pull requests into main and full manual runs verify the same installer and retain the distribution as a CI artifact.
 
 Build the desktop solution with the Windows MAUI workload separately from the main solution. On Windows, `tools/installer/Test-WindowsInstallerProjects.ps1` verifies discovery before running the focused installer, wizard and PostgreSQL driver cases. `Test-WindowsCandidate.ps1 -CandidateRoot <release directory> -ExpectedRelease <commit> -InstallSetup` checks the distributed payload, actual per-user setup and its WebView2 recovery path. Run these scripts from `tools/installer`.
 

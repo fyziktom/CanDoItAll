@@ -17,52 +17,6 @@ namespace CanDoItAll.Tests.Integration;
 [Trait("Category", "FileSystemPortability")]
 public sealed class ProcessDecisionRefreshCaptureJournalMigrationTests {
     [Fact]
-    public async Task Empty_journal_can_be_removed_and_restored_without_changing_existing_runtime_or_receipt_bytes() {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        await StartAsync(context);
-        var before = await ExistingBytesAsync(context);
-        var migration = new AddProcessRefreshCaptureJournal();
-        await ProcessDecisionMigrationFixture.ApplyAsync(context, true, migration);
-        Assert.Equal(before, await ExistingBytesAsync(context));
-        await ProcessDecisionMigrationFixture.ApplyAsync(context, false, migration);
-        Assert.Equal(before, await ExistingBytesAsync(context));
-        Assert.Equal(0, await context.RefreshCaptures.CountAsync());
-        Assert.Equal(0, await context.RefreshCapturePayloads.CountAsync());
-    }
-
-    [Fact]
-    public async Task Downgrade_refuses_reserved_returned_and_settled_evidence_without_losing_payloads_or_receipts() {
-        await using var fixture = await ProjectTaskPlanReviewFixture.CreateAsync(ReadBasisMode.RunSnapshot, freezeClock: false);
-        var (admission, state) = await ProcessDecisionRefreshJournalFixture.StartAsync(fixture);
-        var store = fixture.Services.GetRequiredService<IProcessDecisionRefreshCaptureStore>();
-        CaptureProbe capturer = new(fixture.Services);
-        await Assert.ThrowsAsync<IOException>(() => Coordinator(fixture.Services, capturer, new InterruptedStore(store, Interruption.BeforeBegin))
-            .PrepareAsync(state, fixture.CommandContext, admission));
-        await using var context = Context(fixture.Services);
-        await RefuseAsync(ProcessDecisionRefreshCapturePhase.Reserved, 0);
-        await Assert.ThrowsAsync<IOException>(() => Coordinator(fixture.Services, capturer, new InterruptedStore(store, Interruption.AfterReturn))
-            .PrepareAsync(state, fixture.CommandContext, admission));
-        await RefuseAsync(ProcessDecisionRefreshCapturePhase.Returned, 1);
-        Assert.Equal(ProcessDecisionRefreshCaptureStatus.Advanced, (await Coordinator(fixture.Services, capturer)
-            .PrepareAsync(state, fixture.CommandContext, admission)).Status);
-        await RefuseAsync(ProcessDecisionRefreshCapturePhase.Settled, 0);
-        Assert.Equal(1, capturer.Calls);
-
-        async Task RefuseAsync(ProcessDecisionRefreshCapturePhase phase, int payloadCount) {
-            Assert.Equal(phase, (await SavedAsync(fixture.Services, state, admission, ReadBasisMode.RunSnapshot)).Phase);
-            var before = await SnapshotAsync(fixture.Services, state);
-            var payloads = JsonSerializer.Serialize(await context.RefreshCapturePayloads.AsNoTracking().ToArrayAsync());
-            Assert.Equal(payloadCount, await context.RefreshCapturePayloads.CountAsync());
-            var refusal = await Assert.ThrowsAsync<PostgresException>(() => ProcessDecisionMigrationFixture.ApplyAsync(context, true, new AddProcessRefreshCaptureJournal()));
-            Assert.Equal(PostgresErrorCodes.RaiseException, refusal.SqlState);
-            Assert.Contains("retained Process refresh invocation evidence", refusal.MessageText, StringComparison.Ordinal);
-            Assert.Equal(before, await SnapshotAsync(fixture.Services, state));
-            Assert.Equal(payloads, JsonSerializer.Serialize(await context.RefreshCapturePayloads.AsNoTracking().ToArrayAsync()));
-        }
-    }
-
-    [Fact]
     public async Task Database_rejects_invalid_phase_null_pairs_foreign_owners_and_unbounded_payloads() {
         await using var fixture = await ProjectTaskPlanReviewFixture.CreateAsync();
         var (admission, state) = await ProcessDecisionRefreshJournalFixture.StartAsync(fixture);
@@ -119,10 +73,4 @@ public sealed class ProcessDecisionRefreshCaptureJournalMigrationTests {
         Assert.DoesNotContain("RefreshCapture", JsonSerializer.Serialize(legacy), StringComparison.Ordinal);
     }
 
-    private static async Task<string> ExistingBytesAsync(ProcessPersistenceDbContext context)
-        => JsonSerializer.Serialize(new {
-            States = await context.RuntimeStates.AsNoTracking().OrderBy(row => row.RunId).ToArrayAsync(),
-            Generations = await context.DecisionGenerations.AsNoTracking().OrderBy(row => row.DecisionId).ThenBy(row => row.Generation).ToArrayAsync(),
-            Receipts = await context.IdempotencyKeys.AsNoTracking().OrderBy(row => row.CommandId).ToArrayAsync()
-        });
 }

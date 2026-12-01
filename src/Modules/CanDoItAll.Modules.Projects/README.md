@@ -131,12 +131,10 @@ new creations and saved-package restores default to false. The marker is omitted
 from compatible project JSON and cannot be changed by an ordinary editor. It does
 not itself authorize a grant or infer the history of a missing project.
 
-Migration 20260910183745_AddProjectLifetimes preserves existing business/recovery rows,
-assigns a distinct lifetime to every live project and retains legacy recovery metadata
-as null. Downgrade refuses retained retirements or lifetime-bound access recoveries.
-Before an otherwise empty-evidence downgrade, stop writers and discard old admission
-handles; re-upgrade assigns new lifetimes. Older binaries cannot enforce the new
-metadata and must be drained before activating lifetime-aware writers.
+Pre-beta developer databases acquire lifetime and recovery metadata through the original
+migration chain before [baseline adoption](../../../docs/operations/postgresql-beta-baseline.md).
+The beta schema assigns new projects distinct lifetimes and keeps legacy binding eligibility
+explicit. Restore the compatible backup and binary for rollback.
 
 Loaded editors retain ExpectedLifetimeId through the page's save clone and reject an
 

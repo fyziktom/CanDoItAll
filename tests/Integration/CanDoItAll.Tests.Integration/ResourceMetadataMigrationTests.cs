@@ -12,8 +12,6 @@ using Npgsql;
 namespace CanDoItAll.Tests.Integration;
 
 public sealed class ResourceMetadataMigrationTests {
-    private const string PreviousMigration = "20261017053554_AddWorkbenchTaskPlanReceipts";
-    private const string MigrationName = "AddResourceMetadataRevisions";
     private static readonly DateTimeOffset SavedAt = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
     private static readonly string[] LegacyNames = [
         "ConfigJson", "ConfigSchemaVersion", "ConnectorPluginKey", "CreatedAtUtc", "Description", "Id",
@@ -22,46 +20,10 @@ public sealed class ResourceMetadataMigrationTests {
     ];
 
     [Fact]
-    public async Task Predecessor_upgrade_preserves_every_retained_field_and_Search_with_one_stable_revision_per_row() {
-        foreach (var retained in new[] { false, true }) {
-            await using var fixture = await Fixture.CreateAsync();
-            await using var previous = fixture.Canonical();
-            if (retained) {
-                foreach (var row in RetainedRows()) {
-                    await InsertLegacyAsync(previous, row);
-                }
-                await SeedSearchAsync(previous);
-            }
-            var original = await RetainedAsync(previous);
-            var search = await SearchAsync(previous);
-            var columns = await ColumnsAsync(previous);
-            Assert.Equal(LegacyNames, columns.Select(column => column.Name));
-            RevisionObservation[]? revisions = null;
-            for (var restart = 0; restart < 2; restart++) {
-                await using var upgraded = fixture.Canonical();
-                var migration = await UpgradeAsync(upgraded);
-                Assert.Equal(migration, (await upgraded.Database.GetAppliedMigrationsAsync()).Last());
-                Assert.Equal(original, await RetainedAsync(upgraded));
-                Assert.Equal(search, await SearchAsync(upgraded));
-                Assert.Equal(columns, (await ColumnsAsync(upgraded)).Where(column => column.Name != nameof(ProjectResource.Revision)));
-                var current = await RevisionsAsync(upgraded);
-                Assert.Equal(retained ? 6 : 0, current.Length);
-                Assert.All(current, row => Assert.NotEqual(Guid.Empty, row.Revision));
-                Assert.Equal(current.Length, current.Select(row => row.Revision).Distinct().Count());
-                if (revisions is not null) {
-                    Assert.Equal(revisions, current);
-                }
-                revisions = current;
-                Assert.False(upgraded.Database.HasPendingModelChanges());
-            }
-        }
-    }
-
-    [Fact]
     public async Task Fresh_catalog_requires_explicit_nonempty_revisions_and_matches_the_single_owner_model() {
-        await using var fixture = await Fixture.CreateAsync(previous: false);
+        await using var fixture = Fixture.Create();
         await using var canonical = fixture.Canonical();
-        await UpgradeAsync(canonical);
+        await canonical.Database.MigrateAsync();
         Assert.False(canonical.Database.HasPendingModelChanges());
         CurrentDatabaseModelAssertions.Canonical(canonical.Model);
         await using var owner = fixture.Owner();
@@ -125,100 +87,6 @@ public sealed class ResourceMetadataMigrationTests {
         Assert.Equal(2, await owner.Set<ProjectResource>().CountAsync());
     }
 
-    [Fact]
-    public async Task Drift_partial_installation_lock_refusal_and_down_leave_history_and_retained_bytes_unchanged() {
-        await using var fixture = await Fixture.CreateAsync();
-        await using var context = fixture.Canonical();
-        await InsertLegacyAsync(context, RetainedRows()[0]);
-        await SeedSearchAsync(context);
-        foreach (var drift in Enum.GetValues<Drift>()) {
-            await SetDriftAsync(context, drift, enabled: true);
-            Exception? primaryFailure = null;
-            try {
-                var before = await RetainedAsync(context);
-                var search = await SearchAsync(context);
-                var schema = await SchemaAsync(context);
-                var failure = await Assert.ThrowsAsync<PostgresException>(() => UpgradeAsync(context));
-                RequirePermanentRefusal(failure);
-                Assert.Equal(PreviousMigration, (await context.Database.GetAppliedMigrationsAsync()).Last());
-                Assert.Equal(before, await RetainedAsync(context));
-                Assert.Equal(search, await SearchAsync(context));
-                Assert.Equal(schema, await SchemaAsync(context));
-            } catch (Exception failure) {
-                primaryFailure = failure;
-                throw;
-            } finally {
-                try {
-                    await SetDriftAsync(context, drift, enabled: false);
-                } catch (Exception cleanupFailure) when (primaryFailure is not null) {
-                    throw new AggregateException("Resource migration assertion and schema restoration both failed.", primaryFailure, cleanupFailure);
-                }
-            }
-        }
-
-        var original = await RetainedAsync(context);
-        var originalSearch = await SearchAsync(context);
-        var originalSchema = await SchemaAsync(context);
-        await using (var blocker = fixture.Canonical()) {
-            var held = await blocker.Database.BeginTransactionAsync();
-            await blocker.Database.ExecuteSqlRawAsync("LOCK TABLE \"Resources_ProjectResources\" IN ACCESS EXCLUSIVE MODE");
-            var holderPid = ((NpgsqlConnection)blocker.Database.GetDbConnection()).ProcessID;
-            await context.Database.OpenConnectionAsync();
-            var migrationPid = ((NpgsqlConnection)context.Database.GetDbConnection()).ProcessID;
-            var pending = UpgradeAsync(context);
-            Exception? primaryFailure = null;
-            try {
-                await fixture.RequireWaitAsync(migrationPid, holderPid);
-                var failure = await Record.ExceptionAsync(() => pending);
-                var databaseFailure = failure as PostgresException ?? Assert.IsType<PostgresException>(failure?.InnerException);
-                Assert.Equal(PostgresErrorCodes.LockNotAvailable, databaseFailure.SqlState);
-            } catch (Exception failure) {
-                primaryFailure = failure;
-                throw;
-            } finally {
-                try {
-                    await held.DisposeAsync();
-                } catch (Exception cleanupFailure) when (primaryFailure is not null) {
-                    throw new AggregateException("Resource migration lock assertion and blocker release both failed.", primaryFailure, cleanupFailure);
-                } finally {
-                    try {
-                        await pending;
-                    } catch {
-                    }
-                }
-            }
-            await context.Database.CloseConnectionAsync();
-        }
-        Assert.Equal(PreviousMigration, (await context.Database.GetAppliedMigrationsAsync()).Last());
-        Assert.Equal(original, await RetainedAsync(context));
-        Assert.Equal(originalSearch, await SearchAsync(context));
-        Assert.Equal(originalSchema, await SchemaAsync(context));
-
-        var migration = await UpgradeAsync(context);
-        var installed = await SchemaAsync(context);
-        var revisions = await RevisionsAsync(context);
-        var down = await Assert.ThrowsAsync<PostgresException>(() => context.GetService<IMigrator>().MigrateAsync(PreviousMigration));
-        RequirePermanentRefusal(down);
-        Assert.Contains("downgrade is unsupported", down.MessageText, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(migration, (await context.Database.GetAppliedMigrationsAsync()).Last());
-        Assert.Equal(original, await RetainedAsync(context));
-        Assert.Equal(originalSearch, await SearchAsync(context));
-        Assert.Equal(revisions, await RevisionsAsync(context));
-        Assert.Equal(installed, await SchemaAsync(context));
-    }
-
-    private static void RequirePermanentRefusal(PostgresException failure) {
-        Assert.Equal(PostgresErrorCodes.RaiseException, failure.SqlState);
-        Assert.False(failure.IsTransient);
-        Assert.Contains("resource", failure.MessageText, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static async Task<string> UpgradeAsync(AppDbContext context) {
-        var migration = Assert.Single(context.Database.GetMigrations(), id => id.EndsWith("_" + MigrationName, StringComparison.Ordinal));
-        await context.GetService<IMigrator>().MigrateAsync(migration);
-        return migration;
-    }
-
     private static RetainedRow[] RetainedRows() => [
         new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), ResourceConnectorPluginKeys.WebLink, " { \"url\" : \"https://example.invalid/source\" } ", "[]"),
         new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), ResourceConnectorPluginKeys.StorageObject, "{\"governed\":true}", "[]"),
@@ -239,19 +107,6 @@ public sealed class ResourceMetadataMigrationTests {
                 {SavedAt}, {SavedAt.AddTicks(10)})
             """);
 
-    private static async Task SeedSearchAsync(AppDbContext context) {
-        context.Add(new SearchDocument { SourceType = SearchDocument.ResourceSourceType, SourceKey = Guid.NewGuid().ToString("D"),
-            Category = "resource", Title = "Retained Search projection", Summary = "Unchanged summary", Body = "Retained body <raw> 漢字",
-            Route = "/resources", UpdatedAtUtc = SavedAt });
-        await context.SaveChangesAsync();
-    }
-
-    private static Task<string[]> RetainedAsync(AppDbContext context) => context.Database.SqlQueryRaw<string>("""
-        SELECT (to_jsonb(r) - 'Revision')::text AS "Value" FROM "Resources_ProjectResources" r ORDER BY r."Id"
-        """).ToArrayAsync();
-    private static Task<string[]> SearchAsync(AppDbContext context) => context.Database.SqlQueryRaw<string>("""
-        SELECT to_jsonb(s)::text AS "Value" FROM "Infrastructure_SearchDocuments" s ORDER BY s."Id"
-        """).ToArrayAsync();
     private static Task<RevisionObservation[]> RevisionsAsync(AppDbContext context) => context.Database.SqlQueryRaw<RevisionObservation>("""
         SELECT "Id", "Revision" FROM "Resources_ProjectResources" ORDER BY "Id"
         """).ToArrayAsync();
@@ -262,47 +117,6 @@ public sealed class ResourceMetadataMigrationTests {
         WHERE a.attrelid = '"Resources_ProjectResources"'::regclass AND a.attnum > 0 AND NOT a.attisdropped
         ORDER BY a.attname COLLATE "C"
         """).ToArrayAsync();
-    private static Task<string[]> SchemaAsync(AppDbContext context) => context.Database.SqlQueryRaw<string>("""
-        SELECT value AS "Value" FROM (
-            SELECT 'column:' || a.attnum || ':' || a.attname || ':' || format_type(a.atttypid, a.atttypmod) || ':' ||
-                a.attnotnull || ':' || coalesce(pg_get_expr(d.adbin, d.adrelid), '') AS value
-            FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-            WHERE a.attrelid = '"Resources_ProjectResources"'::regclass AND a.attnum > 0 AND NOT a.attisdropped
-            UNION ALL SELECT 'constraint:' || conname || ':' || pg_get_constraintdef(oid) || ':' || convalidated || ':' || conenforced
-            FROM pg_constraint WHERE conrelid = '"Resources_ProjectResources"'::regclass
-            UNION ALL SELECT 'index:' || pg_get_indexdef(indexrelid) || ':' || indisvalid || ':' || indisready
-            FROM pg_index WHERE indrelid = '"Resources_ProjectResources"'::regclass
-            UNION ALL SELECT 'trigger:' || pg_get_triggerdef(oid) FROM pg_trigger
-            WHERE tgrelid = '"Resources_ProjectResources"'::regclass AND NOT tgisinternal
-            UNION ALL SELECT 'relation:' || relkind::text || ':' || relrowsecurity || ':' || relforcerowsecurity FROM pg_class
-            WHERE oid = '"Resources_ProjectResources"'::regclass
-        ) observed ORDER BY value COLLATE "C"
-        """).ToArrayAsync();
-
-    private static Task SetDriftAsync(AppDbContext context, Drift drift, bool enabled) {
-        var sql = drift switch {
-            Drift.PartialRevision => enabled ? "ALTER TABLE \"Resources_ProjectResources\" ADD COLUMN \"Revision\" uuid" :
-                "ALTER TABLE \"Resources_ProjectResources\" DROP COLUMN \"Revision\"",
-            Drift.ColumnShape => enabled ? "ALTER TABLE \"Resources_ProjectResources\" ALTER COLUMN \"Name\" TYPE varchar(201)" :
-                "ALTER TABLE \"Resources_ProjectResources\" ALTER COLUMN \"Name\" TYPE varchar(200)",
-            Drift.MissingPrimaryKey => enabled ? "ALTER TABLE \"Resources_ProjectResources\" DROP CONSTRAINT \"PK_Resources_ProjectResources\"" :
-                "ALTER TABLE \"Resources_ProjectResources\" ADD CONSTRAINT \"PK_Resources_ProjectResources\" PRIMARY KEY (\"Id\")",
-            Drift.RowSecurity => enabled ? "ALTER TABLE \"Resources_ProjectResources\" ENABLE ROW LEVEL SECURITY" :
-                "ALTER TABLE \"Resources_ProjectResources\" DISABLE ROW LEVEL SECURITY",
-            Drift.UserTrigger => enabled ? """
-                CREATE FUNCTION resource_migration_probe() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
-                CREATE TRIGGER resource_migration_probe BEFORE UPDATE ON "Resources_ProjectResources"
-                FOR EACH ROW EXECUTE FUNCTION resource_migration_probe();
-                """ : """
-                DROP TRIGGER resource_migration_probe ON "Resources_ProjectResources";
-                DROP FUNCTION resource_migration_probe();
-                """,
-            _ => throw new ArgumentOutOfRangeException(nameof(drift))
-        };
-        return context.Database.ExecuteSqlRawAsync(sql);
-    }
-
-    private enum Drift { PartialRevision, ColumnShape, MissingPrimaryKey, RowSecurity, UserTrigger }
     private sealed record RetainedRow(Guid Id, Guid ProjectId, Guid? LifetimeId, string Connector, string Configuration, string SecretReferences);
     private sealed record RevisionObservation(Guid Id, Guid Revision);
     private sealed record ColumnObservation(string Name, string Type, bool NotNull, string? DefaultSql);
@@ -334,20 +148,9 @@ public sealed class ResourceMetadataMigrationTests {
             }
         }
 
-        internal static async Task<Fixture> CreateAsync(bool previous = true) {
+        internal static Fixture Create() {
             AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
-            var lease = PostgresTestDatabaseLease.Create("resource-metadata-migration");
-            try {
-                var fixture = new Fixture(lease);
-                if (previous) {
-                    await using var context = fixture.Canonical();
-                    await context.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-                }
-                return fixture;
-            } catch (Exception failure) {
-                await TestFixtureCleanup.DisposeAfterFailureAsync(failure, lease);
-                throw;
-            }
+            return new Fixture(PostgresTestDatabaseLease.Create("resource-metadata-migration"));
         }
 
         public ValueTask DisposeAsync() => lease.DisposeAsync();

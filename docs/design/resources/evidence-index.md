@@ -26,7 +26,7 @@ meaning was interpreted.
 | Workspace | Workspace models/services and settings page | database/storage/provider/secret settings tests |
 | Prompts/resources | `PromptGalleryApi.cs`, Prompt/Resource models | gallery, picker, composer and resource tests |
 | Plugins/memory/scheduler | respective API and module files | Plugins, Memory Provider and Scheduler Planner page tests |
-| Current page/dialog inventory | [`CanDoItAll.Components` UI/UX refactoring inventory](../../../../CanDoItAll.Components/docs/ui-refactoring/app/README.md) | route-level screen contracts and dialog ownership |
+| Current page/dialog inventory | [`CanDoItAll.Components` UI/UX refactoring inventory](https://github.com/fyziktom/CanDoItAll.Components/blob/1c24e9d3f54d3961f2fdd31db185fcfbe4329839/docs/ui-refactoring/app/README.md) | route-level screen contracts and dialog ownership |
 | Visual snapshot | sibling `CanDoItAll.Screenshots/current/desktop_light_default` | shallow empty-data frames only; use for current shell/page composition, not domain semantics |
 | Assertion-level UI tests | [Test scenario evidence](test-scenario-evidence.md) | reviewed test bodies, their confirmed UX behavior, and the remaining audit queue |
 | Product-owner intent | [walkthrough validation](product-owner-walkthrough-2026-08-23.validation.md), [raw timestamped transcript](product-owner-walkthrough-2026-08-23.transcript.md) | a 37-minute Czech end-to-end demonstration; automatic transcript is supporting evidence, with uncertain wording explicitly marked |

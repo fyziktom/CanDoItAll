@@ -20,7 +20,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace CanDoItAll.Tests.Integration.Persistence;
 
 public sealed partial class MigrationAuthorityIntegrationTests {
-    private const string StartingMigration = "20260830104752_AddProviderHistoryExternalReference";
+    private const string StartingMigration = PostgreSqlMigrationBaseline.CurrentMigrationId;
     private const string ApplicationName = "CanDoItAll.Tests.Integration";
     private const string LegacyGrantIndex = "IX_Plugins_CapabilityGrants_PluginId_Capability_RecipeId_ScopeK";
     private static readonly DateTimeOffset SavedAt = new(2026, 9, 10, 12, 0, 0, TimeSpan.Zero);
@@ -120,7 +120,7 @@ public sealed partial class MigrationAuthorityIntegrationTests {
     }
 
     [Fact]
-    public async Task Populated_task_start_schema_upgrades_and_restarts_without_rewriting_records_or_legacy_schema_extras() {
+    public async Task Populated_database_restarts_without_rewriting_records_or_schema_extras() {
         await using var environment = CanDoItAllTestEnvironment.Create("migration-authority-upgrade");
         var profile = environment.CreatePostgreSqlProfile("upgrade");
         var services = new ServiceCollection();
@@ -163,7 +163,7 @@ public sealed partial class MigrationAuthorityIntegrationTests {
             await using var context = await provider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
             await AssertCurrentMigrationsAsync(context);
             Assert.Equal(savedRecords, await ReadRecordsAsync(context, ids));
-            AssertRetainedSchema(legacySchema, await ReadSchemaAsync(context));
+            AssertSchemaEqual(legacySchema, await ReadSchemaAsync(context));
             Assert.Equal(savedGraphRows, await ReadRetainedGraphRowsAsync(context, graph));
             var revision = await context.Set<Project>().Where(row => row.Id == graph.ProjectId)
                 .Select(row => row.ConcurrencyToken).SingleAsync();
@@ -291,15 +291,6 @@ public sealed partial class MigrationAuthorityIntegrationTests {
 
     private static readonly ColumnDefinition SchedulerPlanRevision = new("SchedulerPlanner_Plans", nameof(SchedulerPlan.DefinitionRevision),
         "uuid", false, $"'{Guid.Empty:D}'::uuid", string.Empty, string.Empty);
-
-    private static void AssertRetainedSchema(SchemaSnapshot legacy, SchemaSnapshot current) {
-        var authority = new ColumnDefinition("SchedulerPlanner_Plans", nameof(SchedulerPlan.StructureAuthorityJson),
-            "text", true, null, string.Empty, string.Empty);
-        Assert.Equal([SchedulerPlanRevision, authority], current.Columns.Except(legacy.Columns));
-        Assert.Equal(legacy.Columns, current.Columns.Except([SchedulerPlanRevision, authority]));
-        Assert.Equal(legacy.Indexes, current.Indexes);
-        Assert.Equal(legacy.ForeignKeys, current.ForeignKeys);
-    }
 
     private static async Task AssertCurrentMigrationsAsync(AppDbContext context) {
         var known = context.Database.GetMigrations().ToArray();

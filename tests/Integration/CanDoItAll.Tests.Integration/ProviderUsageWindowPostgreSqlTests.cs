@@ -19,18 +19,12 @@ namespace CanDoItAll.Tests.Integration.LlmChats;
 [Trait("Category", "HostPlatform")]
 public sealed class ProviderUsageWindowPostgreSqlTests(ITestOutputHelper output) {
     [Fact]
-    public async Task Migration_and_real_query_prune_old_invocations_before_materialization() {
+    public async Task Baseline_index_and_real_query_prune_old_invocations_before_materialization() {
         await using var database = LlmChatsPostgreSqlTestDatabase.CreateUnmigrated("usage-window-sql");
         await using var context = database.CreateDbContext();
-        var migrations = context.Database.GetMigrations().ToArray();
-        var indexMigration = Assert.Single(migrations, migration => migration.EndsWith("_AddInvocationCompletionUsageIndex", StringComparison.Ordinal));
-        var indexMigrationPosition = Array.IndexOf(migrations, indexMigration);
-        Assert.True(indexMigrationPosition > 0);
-        await context.GetService<IMigrator>().MigrateAsync(migrations[indexMigrationPosition - 1]);
         await using var connection = new NpgsqlConnection(database.ConnectionString);
         await connection.OpenAsync();
         const string indexName = "IX_LlmChats_InvocationRecords_CompletedAtUtc";
-        Assert.Equal(0L, await CountIndexAsync());
         await context.Database.MigrateAsync();
         Assert.Equal(1L, await CountIndexAsync());
         var now = new DateTimeOffset(2026, 9, 27, 12, 0, 0, TimeSpan.Zero);

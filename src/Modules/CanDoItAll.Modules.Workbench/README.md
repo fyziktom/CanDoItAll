@@ -205,13 +205,9 @@ blocks a nonempty target as it did when stored in CRM; this cut does not add a n
 assignment export feature. Captured project-lifetime admission for every writer
 and the broader Work Management scheduling/reservation invariants remain required.
 
-Migration `20260911000227_MoveWorkItemAssignments` copies every direct Work row and
-all thirteen fields under exclusive locks before enforcing the CRM participation-only
-check. Existing native identities, duplicates, unavailable references and affiliation
-FKs survive. The populated Down restores those rows to CRM and refuses conflicting
-assignment IDs before changing data or constraints. Stop old/new writers during this
-cutover: old binaries cannot write Work assignments after Up, and new binaries require
-the Work table. Downgrading further remains subject to each earlier receipt gate.
+The beta schema keeps direct Work assignments in Workbench and CRM participation in CRM.
+Older developer databases move their existing assignments under the original migrations
+before [baseline adoption](../../../docs/operations/postgresql-beta-baseline.md).
 
 ## Ordinary Agent native authority
 

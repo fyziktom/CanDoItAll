@@ -13,7 +13,6 @@ using Npgsql;
 namespace CanDoItAll.Tests.Integration.Processes;
 
 internal static class ProcessRecoverySelectionIndexFixture {
-    internal const string Previous = "20261022080512_AddProcessCancellationRecovery";
     internal const string RuntimeIndex = "IX_process_runtime_states_RootRunId_RunId";
     internal const string DecisionIndex = "IX_process_decision_heads_RootRunId_DecisionId";
     internal static readonly Guid HotRoot = new("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -23,27 +22,6 @@ internal static class ProcessRecoverySelectionIndexFixture {
         AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
         return PostgresTestDatabaseLease.Create("recovery-selection-indexes");
     }
-
-    internal static string Migration(AppDbContext context) => Assert.Single(context.Database.GetMigrations(),
-        item => item.EndsWith("_IndexProcessCancellationSelections", StringComparison.Ordinal));
-
-    internal static Task UpgradeAsync(AppDbContext context) => context.GetService<IMigrator>().MigrateAsync(Migration(context));
-
-    internal static string Table(bool decision) => decision ? "process_decision_heads" : "process_runtime_states";
-    internal static string Key(bool decision) => decision ? "DecisionId" : "RunId";
-    internal static string Index(bool decision) => decision ? DecisionIndex : RuntimeIndex;
-    internal static string OldIndex(bool decision) => $"IX_{Table(decision)}_RootRunId";
-
-    internal static Task<bool> ExistsAsync(AppDbContext context, string index) => context.Database.SqlQuery<bool>(
-        $"SELECT to_regclass({"\"" + index + "\""}) IS NOT NULL AS \"Value\"").SingleAsync();
-
-    internal static Task<bool> ValidAsync(AppDbContext context, string index) => context.Database.SqlQuery<bool>(
-        $"SELECT indisvalid AND indisready AND indislive AS \"Value\" FROM pg_index WHERE indexrelid = to_regclass({"\"" + index + "\""})").SingleAsync();
-
-    internal static async Task<string[]> RowsAsync(AppDbContext context) => [
-        .. await context.Database.SqlQueryRaw<string>("""SELECT to_jsonb(r)::text AS "Value" FROM process_runtime_states r ORDER BY "RunId" """).ToArrayAsync(),
-        .. await context.Database.SqlQueryRaw<string>("""SELECT to_jsonb(h)::text AS "Value" FROM process_decision_heads h ORDER BY "DecisionId" """).ToArrayAsync()
-    ];
 
     internal static async Task SeedAsync(AppDbContext context, int start, int count) {
         var assignment = JsonSerializer.Serialize(new ProcessRuntimeStepAssignmentEntity {
@@ -71,19 +49,6 @@ internal static class ProcessRecoverySelectionIndexFixture {
             SELECT r."RunId", r."RootRunId", r."RunId", r."RunId", r."RunId", 1, 1
             FROM generate_series({start}, {start + count - 1}) ordinal JOIN process_runtime_states r ON r."RunId" = md5(ordinal::text)::uuid;
             """);
-    }
-
-    internal sealed class SchemaFault(int after) : DbCommandInterceptor {
-        private int completed;
-        internal int Completed => completed;
-        public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
-            int result, CancellationToken cancellationToken = default) {
-            if ((command.CommandText.StartsWith("CREATE INDEX CONCURRENTLY", StringComparison.Ordinal) ||
-                    command.CommandText.StartsWith("DROP INDEX CONCURRENTLY", StringComparison.Ordinal)) && ++completed == after) {
-                throw new IOException("Injected lost acknowledgement after a concurrent index command.");
-            }
-            return ValueTask.FromResult(result);
-        }
     }
 
     internal sealed class QueryProbe : DbCommandInterceptor {

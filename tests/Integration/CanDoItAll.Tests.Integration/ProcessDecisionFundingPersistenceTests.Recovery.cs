@@ -97,46 +97,6 @@ public sealed partial class ProcessDecisionFundingPersistenceTests {
         Assert.Equal(ProcessDecisionRunAdmissionCodec.Serialize(initial.InitialRunDecisionAdmission!), retained);
     }
 
-    [Fact]
-    public async Task Funding_migration_preserves_legacy_step_balances_and_exact_receipt_bytes() {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        var legacy = ProcessProjectAdmissionFixture.Initial();
-        var assignment = legacy.InitialAssignments!.Single();
-        legacy = legacy with { InitialAssignments = [assignment with {
-            DecisionDataPolicy = ProcessDecisionPolicyFixture.Create(legacy.InitialPlan!.Definition.VersionId, assignment.StepInstanceId)
-        }] };
-        var owner = Owner(context, app.Services);
-        var state = (await owner.CommitAsync(legacy)).State;
-        var request = Change(state, Reserve(Step(state), await BudgetAsync(context, state), 100));
-        var reserved = await owner.CommitAsync(request);
-        var before = (await context.IdempotencyKeys.AsNoTracking().SingleAsync(item => item.CommandId == request.CommandId.Value)).DecisionBudgetReceiptJson;
-        Assert.Equal(1, JsonNode.Parse(before!)!["version"]!.GetValue<int>());
-        Assert.DoesNotContain("funding", before!, StringComparison.Ordinal);
-        await FundingMigrationAsync(context, true);
-        await FundingMigrationAsync(context, false);
-        Assert.Equal(reserved.DecisionBudget, (await owner.CommitAsync(request)).DecisionBudget);
-        Assert.Equal(before, (await context.IdempotencyKeys.AsNoTracking().SingleAsync(item => item.CommandId == request.CommandId.Value)).DecisionBudgetReceiptJson);
-        Assert.Null((await context.DecisionBudgets.AsNoTracking().SingleAsync()).ParentBudgetId);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Root_admission_blocks_downgrade_before_and_after_any_allocation(bool allocated) {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        var owner = Owner(context, app.Services);
-        var state = (await owner.CommitAsync(Initial(app.Services))).State;
-        if (allocated) {
-            state = (await owner.CommitAsync(Change(state, Reserve(Step(state), await BudgetAsync(context, state), 100)))).State;
-        }
-        var before = await RootBudgetAsync(context, state);
-        var failure = await Assert.ThrowsAsync<PostgresException>(() => FundingMigrationAsync(context, true));
-        Assert.Equal(PostgresErrorCodes.RaiseException, failure.SqlState);
-        Assert.Equal(before, await RootBudgetAsync(context, state));
-    }
-
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -282,10 +242,6 @@ public sealed partial class ProcessDecisionFundingPersistenceTests {
         Assert.Equal(DecisionBudgetBalance.MaximumAllocations, (await RootBudgetAsync(context, state)).AllocationCount);
         Assert.Equal(local, await BudgetAsync(context, state));
     }
-
-    internal static Task FundingMigrationAsync(ProcessPersistenceDbContext context, bool down)
-        => ProcessDecisionMigrationFixture.ApplyAsync(context, down, new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessRunDecisionFunding(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessSharedRunMaterialScopes());
 
     [Theory]
     [InlineData(0)]

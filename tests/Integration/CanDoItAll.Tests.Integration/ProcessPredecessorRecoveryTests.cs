@@ -22,11 +22,11 @@ namespace CanDoItAll.Tests.Integration.Processes;
 [Trait("Category", "HostPlatform")]
 public sealed class ProcessPredecessorRecoveryTests {
     [Fact]
-    public async Task Authentic_predecessor_payload_and_assignments_survive_a_populated_canonical_schema_upgrade() {
+    public async Task Authentic_predecessor_payload_and_assignments_survive_repeated_canonical_schema_bootstrap() {
         AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
         await using var lease = PostgresTestDatabaseLease.Create("pc4-predecessor-upgrade");
         await using var application = new AppDbContext(lease.CreateAppDbContextOptions());
-        await application.GetService<IMigrator>().MigrateAsync("20261007193102_AddProjectExternalIdentity");
+        await application.Database.MigrateAsync();
         var options = new DbContextOptionsBuilder<ProcessPersistenceDbContext>().UseNpgsql(lease.ConnectionString).Options;
         var initial = ProcessPredecessorFixture.ReadInitialCommit();
         var plan = ProcessInstancePlanPersistenceMapper.ToEntity(initial.InitialPlan!);

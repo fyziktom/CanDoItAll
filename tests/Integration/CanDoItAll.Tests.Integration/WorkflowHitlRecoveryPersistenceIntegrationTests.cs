@@ -20,9 +20,6 @@ namespace CanDoItAll.Tests.Integration.AgentFramework;
 [Trait("Category", "HostPlatform")]
 public sealed class WorkflowHitlRecoveryPersistenceIntegrationTests
 {
-    private const string RecoveryMigrationId = "20260821021747_AddWorkflowHitlRecovery";
-    private const string NativeRequestUniquenessMigrationId =
-        "20260822013043_AddWorkflowNativeCheckpointRequestUniqueness";
     private static readonly DateTimeOffset TestTime =
         new(2026, 8, 20, 22, 0, 0, TimeSpan.Zero);
     private static readonly WorkspaceScopeDescriptor TestAuthorizationScope =
@@ -34,8 +31,7 @@ public sealed class WorkflowHitlRecoveryPersistenceIntegrationTests
         await using var fixture = await CreateFixtureAsync("workflowhitlmigration");
         await using var dbContext = fixture.Factory.CreateDbContext();
         var appliedMigrations = await dbContext.Database.GetAppliedMigrationsAsync();
-        Assert.Contains(RecoveryMigrationId, appliedMigrations);
-        Assert.Contains(NativeRequestUniquenessMigrationId, appliedMigrations);
+        Assert.Contains(PostgreSqlMigrationBaseline.CurrentMigrationId, appliedMigrations);
         Assert.False(await dbContext.Set<WorkflowBackendCheckpointSessionEntity>().AnyAsync());
         Assert.False(await dbContext.Set<WorkflowBackendCheckpointPayloadEntity>().AnyAsync());
         Assert.False(await dbContext.Set<WorkflowExternalRequestBoundaryEntity>().AnyAsync());

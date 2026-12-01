@@ -12,8 +12,6 @@ using Npgsql;
 namespace CanDoItAll.Tests.Integration;
 
 public sealed partial class OwnerLifetimeHistoryMigrationTests {
-    private const string PreviousMigration = "20260911010404_AddSourceBoundExecutionAdmissions";
-    private const string MigrationSuffix = "_BindOwnerLifetimesAndRetainedHistory";
     private static readonly DateTimeOffset SavedAt = new(2026, 9, 10, 11, 12, 13, TimeSpan.Zero);
 
     [Fact]
@@ -24,7 +22,7 @@ public sealed partial class OwnerLifetimeHistoryMigrationTests {
         await MigrateCurrentAsync(database);
         CurrentDatabaseModelAssertions.Canonical(database.Model);
         Assert.False(database.Database.HasPendingModelChanges());
-        Assert.Equal(CurrentMigration(database), (await database.Database.GetAppliedMigrationsAsync()).Last());
+        Assert.Equal(PostgreSqlMigrationBaseline.CurrentMigrationId, (await database.Database.GetAppliedMigrationsAsync()).Last());
         foreach (var table in new[] { EvidenceTable.ProcessAssets, EvidenceTable.WorkHistory }) {
             Assert.True(await database.Database.SqlQuery<bool>($"""
                 SELECT to_regclass({TableName(table)}) IS NOT NULL AS "Value"
@@ -101,56 +99,8 @@ public sealed partial class OwnerLifetimeHistoryMigrationTests {
     private static Task<AppDbContext> ContextAsync(ServiceProvider services)
         => services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
 
-    private static string CurrentMigration(AppDbContext database)
-        => Assert.Single(database.Database.GetMigrations(), migration => migration.EndsWith(MigrationSuffix, StringComparison.Ordinal));
-
     private static Task MigrateCurrentAsync(AppDbContext database)
-        => database.GetService<IMigrator>().MigrateAsync(CurrentMigration(database));
-
-    private static async Task AssertDownBlockedAsync(Func<AppDbContext, Task> seed, bool malformed = false) {
-        await using var environment = CanDoItAllTestEnvironment.Create("owner-lifetime-down-guard");
-        var profile = environment.CreatePostgreSqlProfile("retained");
-        string[] expected;
-        string[] schema;
-        string[] migrations;
-        await using (var services = CreateProvider(profile)) {
-            await using var database = await ContextAsync(services);
-            await MigrateCurrentAsync(database);
-            await seed(database);
-            Assert.Empty(await database.Set<Project>().Select(project => project.Id).ToArrayAsync());
-            Assert.Empty(await database.Set<ProjectObjectRecord>().ToArrayAsync());
-            expected = await SnapshotDataAsync(database);
-            Assert.NotEmpty(expected);
-            schema = await SnapshotSchemaAsync(database);
-            migrations = (await database.Database.GetAppliedMigrationsAsync()).ToArray();
-            var failure = await Assert.ThrowsAsync<PostgresException>(() => database.GetService<IMigrator>().MigrateAsync(PreviousMigration));
-            if (malformed) {
-                Assert.Contains(failure.SqlState, new[] { PostgresErrorCodes.RaiseException, PostgresErrorCodes.InvalidTextRepresentation });
-            } else {
-                Assert.Equal(PostgresErrorCodes.RaiseException, failure.SqlState);
-            }
-            Assert.Equal(expected, await SnapshotDataAsync(database));
-            Assert.Equal(schema, await SnapshotSchemaAsync(database));
-            Assert.Equal(migrations, (await database.Database.GetAppliedMigrationsAsync()).ToArray());
-        }
-        await using var restarted = CreateProvider(profile);
-        await using var readback = await ContextAsync(restarted);
-        Assert.Equal(expected, await SnapshotDataAsync(readback));
-        Assert.Equal(schema, await SnapshotSchemaAsync(readback));
-        Assert.Equal(migrations, (await readback.Database.GetAppliedMigrationsAsync()).ToArray());
-        Assert.False(readback.Database.HasPendingModelChanges());
-    }
-
-    private static Task<string[]> SnapshotSchemaAsync(AppDbContext database) => database.Database.SqlQueryRaw<string>("""
-        SELECT 'column:' || table_name || ':' || ordinal_position::text || ':' || column_name || ':' || data_type || ':' ||
-            is_nullable || ':' || COALESCE(column_default, '') AS "Value"
-        FROM information_schema.columns WHERE table_schema = 'public'
-        UNION ALL SELECT 'constraint:' || relation.relname || ':' || constraint_row.conname || ':' || pg_get_constraintdef(constraint_row.oid)
-            FROM pg_constraint constraint_row JOIN pg_class relation ON relation.oid = constraint_row.conrelid
-            JOIN pg_namespace space ON space.oid = relation.relnamespace WHERE space.nspname = 'public'
-        UNION ALL SELECT 'index:' || tablename || ':' || indexname || ':' || indexdef FROM pg_indexes WHERE schemaname = 'public'
-        ORDER BY "Value"
-        """).ToArrayAsync();
+        => database.Database.MigrateAsync();
 
     private static Task<string[]> SnapshotDataAsync(AppDbContext database, bool legacy = false, bool excludeMappedProjections = false) {
         var parts = Enum.GetValues<EvidenceTable>().Where(table => !legacy || table is not (EvidenceTable.ProcessAssets or EvidenceTable.WorkHistory))

@@ -76,7 +76,7 @@ internal sealed class HistoryPersistenceTestDatabase : IAsyncDisposable, ICanoni
         try {
             await using var db = result.Factory.CreateDbContext();
             if (migrate) {
-                await db.Database.GetService<IMigrator>().MigrateAsync("20260830104752_AddProviderHistoryExternalReference");
+                await db.Database.MigrateAsync();
             } else {
                 await db.Database.EnsureCreatedAsync();
             }

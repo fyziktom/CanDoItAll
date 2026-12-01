@@ -47,11 +47,6 @@ public sealed partial class ProcessPreparedLaunchPersistenceTests {
         var prepared = await Store(services).PrepareAsync(original with { InitialCommit = original.InitialCommit with {
             InitialAssignments = [assignment with { DecisionDataPolicy = admitted ? policy : null }]
         } });
-        if (canonicalMaterial) {
-            await using var pending = new ProcessPersistenceDbContext(ProcessOptions(services));
-            var refusal = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => ProcessDecisionMaterialPersistenceTests.MigrateAsync(pending, true));
-            Assert.Equal(Npgsql.PostgresErrorCodes.RaiseException, refusal.SqlState);
-        }
         await using (var context = new ProcessPersistenceDbContext(ProcessOptions(services))) {
             var owner = new EfProcessRuntimeUnitOfWork(context, coordinatedTransaction: Coordinator(services), launchAuthorityPolicy: new AuthorityPolicy());
             Assert.True((await owner.CommitAsync(ProcessPreparedLaunchFixture.Commit(prepared))).Succeeded);

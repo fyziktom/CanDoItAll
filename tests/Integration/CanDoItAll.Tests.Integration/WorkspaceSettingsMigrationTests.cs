@@ -19,7 +19,6 @@ namespace CanDoItAll.Tests.Integration;
 
 [Trait("Category", "HostPlatform")]
 public sealed partial class WorkspaceSettingsMigrationTests {
-    private const string PreviousMigration = "20261016163615_AddProjectDefinitionOperationLifecycle";
     private static readonly DateTimeOffset SavedAt = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
 
     [Fact]
@@ -65,54 +64,6 @@ public sealed partial class WorkspaceSettingsMigrationTests {
     }
 
     [Fact]
-    public async Task Retained_single_multiple_and_tied_rows_keep_all_values_and_choose_one_stable_original_head() {
-        var first = new Guid("00000000-0000-0000-0000-000000000001");
-        var second = new Guid("00000000-0000-0000-0000-000000000002");
-        var third = new Guid("00000000-0000-0000-0000-000000000003");
-        var cases = new[] {
-            new RetainedCase([new(second, SavedAt, null)], second),
-            new RetainedCase([new(first, SavedAt, null), new(second, SavedAt.AddSeconds(1), Guid.NewGuid())], second),
-            new RetainedCase([new(third, SavedAt.AddSeconds(1), Guid.NewGuid()), new(second, SavedAt, null),
-                new(first, SavedAt.AddSeconds(1), Guid.NewGuid())], first)
-        };
-        foreach (var scenario in cases) {
-            await using var fixture = await Fixture.CreateAsync();
-            string[] payloads;
-            await using (var previous = fixture.Canonical()) {
-                foreach (var row in scenario.Rows) {
-                    await InsertLegacyAsync(previous, row);
-                }
-                payloads = await PayloadsAsync(previous);
-            }
-            HeadObservation[]? firstUpgrade = null;
-            for (var restart = 0; restart < 2; restart++) {
-                await using var upgraded = fixture.Canonical();
-                await upgraded.Database.MigrateAsync();
-                Assert.False(upgraded.Database.HasPendingModelChanges());
-                Assert.Equal(payloads, await PayloadsAsync(upgraded));
-                Assert.All(await upgraded.Set<WorkspaceSettings>().AsNoTracking().ToArrayAsync(), row => Assert.Null(row.DecisionDataPolicyJson));
-                var rows = await upgraded.Set<WorkspaceSettings>().AsNoTracking().OrderBy(row => row.Id)
-                    .Select(row => new HeadObservation(row.Id, row.IsCurrent, row.ConcurrencyToken)).ToArrayAsync();
-                Assert.Equal(scenario.Rows.Length, rows.Length);
-                Assert.Equal(scenario.ExpectedHead, Assert.Single(rows, row => row.IsCurrent).Id);
-                Assert.All(rows, row => Assert.NotEqual(Guid.Empty, row.Revision));
-                Assert.Equal(rows.Length, rows.Select(row => row.Revision).Distinct().Count());
-                if (firstUpgrade is not null) {
-                    Assert.Equal(firstUpgrade, rows);
-                }
-                firstUpgrade = rows;
-                var binding = await fixture.Coordinator.EnsureReadyAsync(fixture.Profile);
-                Assert.Equal(binding, await fixture.Coordinator.EnsureReadyAsync(fixture.Profile));
-                Assert.Equal(payloads, await PayloadsAsync(upgraded));
-                await using var owner = fixture.Owner();
-                var selected = await owner.Set<WorkspaceSettings>().AsNoTracking().SingleAsync(row => row.IsCurrent);
-                Assert.Equal(scenario.ExpectedHead, selected.Id);
-                Assert.Equal(Assert.Single(rows, row => row.IsCurrent).Revision, selected.ConcurrencyToken);
-            }
-        }
-    }
-
-    [Fact]
     public async Task Filtered_unique_index_allows_inactive_rows_and_rejects_a_second_current_head_without_changing_the_first() {
         await using var fixture = await Fixture.CreateAsync();
         await using var context = fixture.Canonical();
@@ -140,14 +91,6 @@ public sealed partial class WorkspaceSettingsMigrationTests {
         Assert.Equal(current.Id, (await context.Set<WorkspaceSettings>().SingleAsync(row => row.IsCurrent)).Id);
     }
 
-    private static Task InsertLegacyAsync(AppDbContext context, LegacyRow row)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Workspace_Settings" ("Id", "WorkspaceName", "DefaultProviderProfileId", "DefaultPromptOutputFormat",
-                "CurrencyCode", "CurrencyCultureName", "Notes", "UpdatedAtUtc")
-            VALUES ({row.Id}, {"  Retained workspace  "}, {row.Provider}, {" JSON "}, {"CZK"}, {"cs-CZ"},
-                {"Retained first line\nSecond line — untouched"}, {row.UpdatedAtUtc})
-            """);
-
     private static Task InsertInactiveAsync(AppDbContext context, LegacyRow row)
         => context.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "Workspace_Settings" ("Id", "WorkspaceName", "DefaultProviderProfileId", "DefaultPromptOutputFormat",
@@ -156,16 +99,7 @@ public sealed partial class WorkspaceSettingsMigrationTests {
                 {"Retained first line\nSecond line — untouched"}, {row.UpdatedAtUtc}, false)
             """);
 
-    private static Task<string[]> PayloadsAsync(AppDbContext context)
-        => context.Database.SqlQueryRaw<string>("""
-            SELECT to_jsonb(legacy)::text AS "Value"
-            FROM (SELECT "Id", "WorkspaceName", "DefaultProviderProfileId", "DefaultPromptOutputFormat",
-                "CurrencyCode", "CurrencyCultureName", "Notes", "UpdatedAtUtc"
-                FROM "Workspace_Settings") AS legacy ORDER BY legacy."Id"
-            """).ToArrayAsync();
-
     private sealed record LegacyRow(Guid Id, DateTimeOffset UpdatedAtUtc, Guid? Provider);
-    private sealed record RetainedCase(LegacyRow[] Rows, Guid ExpectedHead);
     private sealed record HeadObservation(Guid Id, bool IsCurrent, Guid Revision);
 
     private sealed partial class Fixture(PostgresTestDatabaseLease lease, CanDoItAllTestEnvironment environment) : IAsyncDisposable {
@@ -189,8 +123,8 @@ public sealed partial class WorkspaceSettingsMigrationTests {
             }
         }
 
-        internal static Task<Fixture> CreateAsync() => CreateAtAsync(PreviousMigration);
-        internal static Task<Fixture> CreatePolicyPredecessorAsync() => CreateAtAsync(PolicyPreviousMigration);
+        internal static Task<Fixture> CreateAsync() => CreateAtAsync(PostgreSqlMigrationBaseline.CurrentMigrationId);
+
         internal static Task<Fixture> CreateEmptyAsync() => CreateAtAsync(null);
 
         private static async Task<Fixture> CreateAtAsync(string? migration) {
