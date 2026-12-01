@@ -1,18 +1,11 @@
 using CanDoItAll.Composition;
-using CanDoItAll.Infrastructure;
-using CanDoItAll.Infrastructure.Configuration;
 using CanDoItAll.Infrastructure.ControlPlane;
-using CanDoItAll.Infrastructure.FileSystem;
 using CanDoItAll.Infrastructure.Persistence;
-using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workspace;
 using CanDoItAll.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace CanDoItAll.Tests.Integration;
@@ -107,27 +100,12 @@ public sealed partial class WorkspaceSettingsMigrationTests {
             Id = Guid.NewGuid(), ProviderKind = DatabaseProviderKind.PostgreSql
         }, DatabaseProfileResolutionSource.ExplicitOverride, lease.ConnectionString);
         internal AppDbContext Canonical() => new(lease.CreateAppDbContextOptions());
-        internal AppDbContext Canonical(IInterceptor interceptor) => new(new DbContextOptionsBuilder<AppDbContext>(lease.CreateAppDbContextOptions())
-            .AddInterceptors(interceptor).Options);
         internal string ConnectionString => lease.ConnectionString;
         internal CanDoItAllTestEnvironment Environment => environment;
         internal WorkspaceSettingsDbContext Owner() => new(new DbContextOptionsBuilder<WorkspaceSettingsDbContext>()
             .UseNpgsql(lease.ConnectionString).Options);
-        internal DatasetActivationCoordinator Coordinator {
-            get {
-                var policies = new PhysicalFileSystemPathPolicyFactory();
-                var writer = new DurableFileWriter(policies);
-                var paths = new ControlPlanePathResolver(Options.Create(new ControlPlaneOptions { RootPath = environment.ControlPlaneRootPath }),
-                    environment.CreateHostEnvironment(nameof(WorkspaceSettingsMigrationTests)), writer);
-                return new(new(paths, writer, policies), [ProjectFiniteOperationPool.Create(new())]);
-            }
-        }
 
-        internal static Task<Fixture> CreateAsync() => CreateAtAsync(PostgreSqlMigrationBaseline.CurrentMigrationId);
-
-        internal static Task<Fixture> CreateEmptyAsync() => CreateAtAsync(null);
-
-        private static async Task<Fixture> CreateAtAsync(string? migration) {
+        internal static async Task<Fixture> CreateAsync(bool initializeSchema = true) {
             AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
             PostgresTestDatabaseLease? database = null;
             CanDoItAllTestEnvironment? files = null;
@@ -135,9 +113,9 @@ public sealed partial class WorkspaceSettingsMigrationTests {
                 database = PostgresTestDatabaseLease.Create("workspace-settings-migration");
                 files = CanDoItAllTestEnvironment.Create("workspace-settings-migration");
                 var fixture = new Fixture(database, files);
-                if (migration is not null) {
-                    await using var previous = fixture.Canonical();
-                    await previous.GetService<IMigrator>().MigrateAsync(migration);
+                if (initializeSchema) {
+                    await using var context = fixture.Canonical();
+                    await context.Database.MigrateAsync();
                 }
                 return fixture;
             } catch (Exception failure) {

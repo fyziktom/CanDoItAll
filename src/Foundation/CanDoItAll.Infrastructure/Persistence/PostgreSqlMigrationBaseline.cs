@@ -2,8 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CanDoItAll.Infrastructure.Persistence;
 
-public static class PostgreSqlMigrationBaseline
-{
+public static class PostgreSqlMigrationBaseline {
     public const string CurrentMigrationId = "20261201150509_InitialPostgreSqlBaseline";
 
     public static async Task ValidateHistoryAsync(AppDbContext context, CancellationToken cancellationToken) {

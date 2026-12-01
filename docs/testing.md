@@ -658,19 +658,21 @@ or probes a default development database. Keep credentials out of tracked files 
 command transcripts. `CANDOITALL_TESTS_POSTGRES_CREATE_STRATEGY=WAL_LOG` retains the
 ordinary stable-gate policy.
 
-`PostgreSqlProtocolRestoreTests` is a `LiveProcess` test because it runs real `pg_dump`
-and `pg_restore` executables. Place verified PostgreSQL 18 clients on the calling
-process's PATH, discover this exact filter, then run it against the isolated fixture:
+The logical-restore CI gate uses the PostgreSQL 18 `pg_dump` and `pg_restore` clients
+for the protocol and workspace archive tests. Place these executables on PATH and use
+the same filter against the isolated fixture.
 
 ```powershell
-dotnet test ./tests/Solutions/CanDoItAll.Tests.Integration.slnx --configuration Release --list-tests --filter "FullyQualifiedName~PostgreSqlProtocolRestoreTests" /m:1
-dotnet test ./tests/Solutions/CanDoItAll.Tests.Integration.slnx --configuration Release --no-build --no-restore --filter "FullyQualifiedName~PostgreSqlProtocolRestoreTests" /m:1
+$restoreFilter = 'FullyQualifiedName~PostgreSqlProtocolRestoreTests|(FullyQualifiedName~WorkspaceSettingsMigrationTests&Category=LiveProcess)'
+dotnet test ./tests/Solutions/CanDoItAll.Tests.Integration.slnx --configuration Release --list-tests --filter $restoreFilter /m:1
+dotnet test ./tests/Solutions/CanDoItAll.Tests.Integration.slnx --configuration Release --no-build --no-restore --filter $restoreFilter /m:1
 ```
 
-The case verifies legacy v1 and compressed v2 protocol envelopes, corrupt-payload
+The protocol case verifies legacy v1 and compressed v2 protocol envelopes, corrupt-payload
 rejection, stable run identity and a 256-batch journal through a real JSONB dump/restore.
-Its table is a transport fixture, not a new application storage contract. The existing
-`MafLongJournalIntegrationTests` separately covers the production filesystem journal.
+The workspace cases restore configured and unconfigured policy data, compare retained
+payloads and revisions, and require explicit reactivation on the target. The
+`MafLongJournalIntegrationTests` cover the production filesystem journal.
 
 On Windows, run the installer checks in Windows PowerShell 5.1:
 

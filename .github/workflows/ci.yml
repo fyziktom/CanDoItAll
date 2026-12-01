@@ -255,14 +255,14 @@ jobs:
           --results-directory "${{ runner.temp }}/test-results"
           -p:UseLocalCanDoItAllLibraries=true
 
-      - name: Run PostgreSQL 18 protocol logical-restore gate
+      - name: Run PostgreSQL 18 protocol and workspace logical-restore gate
         shell: pwsh
         env:
           CANDOITALL_TESTS_POSTGRES_CONNECTION: Host=127.0.0.1;Port=5432;Database=candoitall_development;Username=candoitall;Password=candoitall;Include Error Detail=true;Timeout=3;Command Timeout=15
         run: >-
           dotnet test ./tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj
           --configuration Release --no-build --no-restore
-          --filter "FullyQualifiedName~PostgreSqlProtocolRestoreTests"
+          --filter "FullyQualifiedName~PostgreSqlProtocolRestoreTests|(FullyQualifiedName~WorkspaceSettingsMigrationTests&Category=LiveProcess)"
           --logger "trx;LogFileName=postgresql-protocol-restore-${{ matrix.name }}.trx"
           --results-directory "${{ runner.temp }}/test-results"
           -p:UseLocalCanDoItAllLibraries=true /m:1

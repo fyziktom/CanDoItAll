@@ -1,16 +1,7 @@
-using System.Data;
-using System.Data.Common;
-using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.Workspace;
 using CanDoItAll.SharedKernel;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
-using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace CanDoItAll.Tests.Integration;
@@ -23,9 +14,9 @@ public sealed partial class WorkspaceSettingsMigrationTests {
     public async Task Policy_check_counts_encoded_bytes_and_reopen_preserves_configured_and_null_history() {
         await using var fixture = await Fixture.CreateAsync();
         await using var context = fixture.Canonical();
-        var ids = await SeedPolicyPredecessorAsync(context);
+        var ids = await SeedPolicyRowsAsync(context);
         await context.Database.MigrateAsync();
-        await fixture.SeedHistoricalPolicyActivationAsync();
+        await fixture.Coordinator.EnsureReadyAsync(fixture.Profile);
         var owner = fixture.PolicyWriter();
         Assert.Null((await owner.ReadV2Async()).DecisionDataPolicy);
         foreach (var text in new[] { "x", new string('x', 1024), new string('é', 512) }) {
@@ -55,13 +46,12 @@ public sealed partial class WorkspaceSettingsMigrationTests {
             var history = await PolicyHistoryAsync(context);
             await context.Database.MigrateAsync();
             Assert.Equal(payload, await PolicyFullPayloadsAsync(context));
-            Assert.Equal(payload, await PolicyFullPayloadsAsync(context));
             Assert.Equal(schema, await PolicySchemaAsync(context));
             Assert.Equal(history, await PolicyHistoryAsync(context));
         }
     }
 
-    private static async Task<PolicyRowIds> SeedPolicyPredecessorAsync(AppDbContext context) {
+    private static async Task<PolicyRowIds> SeedPolicyRowsAsync(AppDbContext context) {
         var ids = new PolicyRowIds(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         foreach (var id in new[] { ids.Current, ids.Inactive, ids.Legacy }) {
             await context.Database.ExecuteSqlInterpolatedAsync($"""
@@ -77,12 +67,6 @@ public sealed partial class WorkspaceSettingsMigrationTests {
     private static Task SetPolicyTextAsync(AppDbContext context, Guid id, string? text)
         => context.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Workspace_Settings\" SET \"DecisionDataPolicyJson\" = {text} WHERE \"Id\" = {id}");
 
-    private static Task<string[]> PolicyPredecessorPayloadsAsync(AppDbContext context) => context.Database.SqlQueryRaw<string>("""
-        SELECT to_jsonb(retained)::text AS "Value" FROM (
-            SELECT "Id", "WorkspaceName", "DefaultProviderProfileId", "DefaultPromptOutputFormat", "CurrencyCode",
-                "CurrencyCultureName", "Notes", "UpdatedAtUtc", "ConcurrencyToken", "IsCurrent" FROM "Workspace_Settings"
-        ) retained ORDER BY retained."Id"
-        """).ToArrayAsync();
     private static Task<string[]> PolicyFullPayloadsAsync(AppDbContext context) => context.Database.SqlQueryRaw<string>("""
         SELECT to_jsonb(retained)::text AS "Value" FROM "Workspace_Settings" retained ORDER BY retained."Id"
         """).ToArrayAsync();

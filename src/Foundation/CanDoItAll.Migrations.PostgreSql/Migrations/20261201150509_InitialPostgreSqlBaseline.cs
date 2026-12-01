@@ -4,16 +4,12 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace CanDoItAll.Migrations.PostgreSql.Migrations
-{
-    public partial class InitialPostgreSqlBaseline : Migration
-    {
-        protected override void Up(MigrationBuilder migrationBuilder)
-        {
+namespace CanDoItAll.Migrations.PostgreSql.Migrations {
+    public partial class InitialPostgreSqlBaseline : Migration {
+        protected override void Up(MigrationBuilder migrationBuilder) {
             migrationBuilder.CreateTable(
                 name: "AgentFramework_HistoryLocators",
-                columns: table => new
-                {
+                columns: table => new {
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     EvidenceId = table.Column<Guid>(type: "uuid", nullable: false),
                     OwnerId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -24,15 +20,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     IsDeleted = table.Column<bool>(type: "boolean", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_HistoryLocators", x => new { x.PartitionId, x.EvidenceId });
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_ProjectAccessRevocations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     Status = table.Column<int>(type: "integer", nullable: false),
@@ -47,8 +41,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CompletionId = table.Column<Guid>(type: "uuid", nullable: true),
                     CompletionNamespaceId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_ProjectAccessRevocations", x => x.Id);
                     table.CheckConstraint("CK_AF_ProjectAccessRevocations_Completion", "(\"CompletionNamespaceId\" IS NULL AND \"CompletionId\" IS NULL) OR (\"CompletionNamespaceId\" IS NOT NULL AND \"CompletionId\" IS NOT NULL AND \"CompletionNamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"CompletionId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"DatabaseProfileId\" IS NOT NULL AND \"ProjectLifetimeId\" IS NOT NULL)");
                     table.CheckConstraint("CK_AF_ProjectAccessRevocations_Lifetime", "(\"DatabaseProfileId\" IS NULL AND \"ProjectLifetimeId\" IS NULL) OR (\"DatabaseProfileId\" IS NOT NULL AND \"ProjectLifetimeId\" IS NOT NULL)");
@@ -56,8 +49,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowArtifacts",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     Kind = table.Column<int>(type: "integer", nullable: false),
@@ -68,15 +60,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Summary = table.Column<string>(type: "TEXT", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowArtifacts", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowDefinitions",
-                columns: table => new
-                {
+                columns: table => new {
                     VersionId = table.Column<Guid>(type: "uuid", nullable: false),
                     WorkflowId = table.Column<Guid>(type: "uuid", nullable: false),
                     Revision = table.Column<long>(type: "bigint", nullable: false),
@@ -95,15 +85,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     TemplatePackKey = table.Column<string>(type: "text", nullable: false, defaultValueSql: "''::text"),
                     TemplatePackVersion = table.Column<string>(type: "text", nullable: false, defaultValueSql: "''::text")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowDefinitions", x => x.VersionId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowEvents",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     Kind = table.Column<int>(type: "integer", nullable: false),
@@ -112,15 +100,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     PayloadJson = table.Column<string>(type: "TEXT", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowEvents", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowExecutorInvocations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ScopeKey = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     InvocationKey = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -150,15 +136,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowExecutorInvocations", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowExternalRequests",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     Kind = table.Column<int>(type: "integer", nullable: false),
@@ -169,15 +153,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     RespondedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowExternalRequests", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowCheckpoints",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     WorkflowId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -196,15 +178,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ResumedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowCheckpoints", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowLaunchIdempotency",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     CallerKey = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     WorkflowId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -225,15 +205,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ReplayCount = table.Column<int>(type: "integer", nullable: false),
                     LastReplayedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowLaunchIdempotency", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowRuns",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     WorkflowId = table.Column<Guid>(type: "uuid", nullable: false),
                     VersionId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -251,28 +229,24 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ReportingActivityAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     OriginProcessAssignmentId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowRuns", x => x.RunId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowSettings",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     SettingsJson = table.Column<string>(type: "TEXT", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowSettings", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowStructureOutputs",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     OccurrencePath = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Slot = table.Column<int>(type: "integer", nullable: false),
@@ -286,15 +260,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: true),
                     ProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowStructureOutputs", x => new { x.RunId, x.OccurrencePath, x.Slot });
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowUsageObservations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     WorkflowId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -336,15 +308,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     OriginProcessAssignmentId = table.Column<Guid>(type: "uuid", nullable: true),
                     HistoryEvidenceJson = table.Column<string>(type: "jsonb", nullable: false, defaultValue: "null")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowUsageObservations", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Collaboration_InboxItems",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ThreadId = table.Column<Guid>(type: "uuid", nullable: false),
                     ItemKind = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
@@ -357,15 +327,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Collaboration_InboxItems", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Collaboration_Messages",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ThreadId = table.Column<Guid>(type: "uuid", nullable: false),
                     Kind = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
@@ -376,15 +344,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RaisesEscalation = table.Column<bool>(type: "boolean", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Collaboration_Messages", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Collaboration_Participants",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ThreadId = table.Column<Guid>(type: "uuid", nullable: false),
                     ParticipantKind = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
@@ -393,15 +359,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RoleLabel = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     AddedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Collaboration_Participants", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Collaboration_Threads",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Subject = table.Column<string>(type: "character varying(240)", maxLength: 240, nullable: false),
                     ContextKind = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
@@ -415,15 +379,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     LastActivityAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Collaboration_Threads", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_AccountProfiles",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     AccountPartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     RelationshipStage = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -434,15 +396,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_AccountProfiles", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_AccountStakeholders",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     AccountPartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     RelatedPartyId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -452,15 +412,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_AccountStakeholders", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_AiAgentProfiles",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProviderProfileId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -473,15 +431,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Notes = table.Column<string>(type: "TEXT", nullable: false),
                     ExtendedDataJson = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_AiAgentProfiles", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_AiResourceBindings",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     TechnicalAgentId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -509,15 +465,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     SourceScopeKey = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false, defaultValueSql: "''::character varying"),
                     SourceScopeKind = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_AiResourceBindings", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_AiTechnicalProjectionCursors",
-                columns: table => new
-                {
+                columns: table => new {
                     DatabaseProfileId = table.Column<Guid>(type: "uuid", nullable: false),
                     SourceScopeKind = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                     SourceScopeKey = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -525,15 +479,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ProjectionSha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_AiTechnicalProjectionCursors", x => new { x.DatabaseProfileId, x.SourceScopeKind, x.SourceScopeKey });
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_AuditEntries",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     EntityType = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     EntityId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -544,15 +496,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     IsSensitive = table.Column<bool>(type: "boolean", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_AuditEntries", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_CapacityBlocks",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     BlockKind = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
@@ -562,15 +512,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RelatedProjectId = table.Column<Guid>(type: "uuid", nullable: true),
                     Notes = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_CapacityBlocks", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_ConfidentialNotes",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     Category = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
@@ -579,29 +527,25 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_ConfidentialNotes", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_InteractionParties",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     InteractionId = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     Role = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_InteractionParties", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_Interactions",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     InteractionType = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Subject = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -616,15 +560,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_Interactions", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_LookupOptions",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     CatalogKind = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Key = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
@@ -633,15 +575,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     IsSystemDefault = table.Column<bool>(type: "boolean", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_LookupOptions", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_OnboardingTasks",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     TaskKind = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
@@ -652,15 +592,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Notes = table.Column<string>(type: "TEXT", nullable: false),
                     RelatedProjectId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_OnboardingTasks", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_Opportunities",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Title = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Stage = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -681,29 +619,25 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_Opportunities", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_OpportunityParties",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     OpportunityId = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     Role = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_OpportunityParties", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_OpportunityStageHistory",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     OpportunityId = table.Column<Guid>(type: "uuid", nullable: false),
                     Stage = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -713,15 +647,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RecognizedAmount = table.Column<decimal>(type: "numeric", nullable: true),
                     RecognizedCurrencyCode = table.Column<string>(type: "character varying(3)", maxLength: 3, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_OpportunityStageHistory", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_Parties",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyType = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     LifecycleStatus = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -745,15 +677,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_Parties", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_PartyAddresses",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     AddressType = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
@@ -766,15 +696,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     IsPrimary = table.Column<bool>(type: "boolean", nullable: false),
                     Notes = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_PartyAddresses", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_PartyContactPoints",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     ContactType = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -786,15 +714,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     TagsJson = table.Column<string>(type: "TEXT", nullable: false, defaultValue: "[]"),
                     Notes = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_PartyContactPoints", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_PartyRelationships",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     SourcePartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     TargetPartyId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -805,15 +731,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Notes = table.Column<string>(type: "TEXT", nullable: false),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_PartyRelationships", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_PartyRoles",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     RoleKind = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
@@ -823,15 +747,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ValidToUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     Notes = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_PartyRoles", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_PartySkills",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     SkillId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -841,15 +763,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     LastValidatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     Notes = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_PartySkills", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_ProjectPartyAssignmentMoveReceipts",
-                columns: table => new
-                {
+                columns: table => new {
                     OperationId = table.Column<Guid>(type: "uuid", nullable: false),
                     SourceProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     TargetProjectId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -859,16 +779,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     SourceProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: true),
                     TargetProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_ProjectPartyAssignmentMoveReceipts", x => x.OperationId);
                     table.CheckConstraint("CK_CrmHr_ProjectPartyAssignmentMoveReceipts_Lifetimes", "(\"DatabaseProfileId\" IS NULL AND \"SourceProjectLifetimeId\" IS NULL AND \"TargetProjectLifetimeId\" IS NULL)\nOR (\"DatabaseProfileId\" IS NOT NULL AND \"SourceProjectLifetimeId\" IS NOT NULL AND \"TargetProjectLifetimeId\" IS NOT NULL\n    AND \"DatabaseProfileId\" <> '00000000-0000-0000-0000-000000000000'::uuid\n    AND \"SourceProjectLifetimeId\" <> '00000000-0000-0000-0000-000000000000'::uuid\n    AND \"TargetProjectLifetimeId\" <> '00000000-0000-0000-0000-000000000000'::uuid\n    AND \"SourceProjectId\" <> '00000000-0000-0000-0000-000000000000'::uuid\n    AND \"TargetProjectId\" <> '00000000-0000-0000-0000-000000000000'::uuid)");
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_RecruitmentApplications",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     TargetUnitPartyId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -883,15 +801,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_RecruitmentApplications", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_RecruitmentInterviews",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ApplicationId = table.Column<Guid>(type: "uuid", nullable: false),
                     ScheduledAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
@@ -901,30 +817,26 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Feedback = table.Column<string>(type: "TEXT", nullable: false),
                     Recommendation = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_RecruitmentInterviews", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_Skills",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
                     Category = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     Description = table.Column<string>(type: "TEXT", nullable: false),
                     IsActive = table.Column<bool>(type: "boolean", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_Skills", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_StaffingRequests",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: true),
                     RequestedByPartyId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -939,16 +851,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Notes = table.Column<string>(type: "TEXT", nullable: false),
                     ProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_StaffingRequests", x => x.Id);
                     table.CheckConstraint("CK_CrmHr_StaffingRequests_ProjectLifetime", "\"ProjectLifetimeId\" IS NULL OR (\n    \"ProjectLifetimeId\" <> '00000000-0000-0000-0000-000000000000'::uuid\n    AND \"ProjectId\" IS NOT NULL\n    AND \"ProjectId\" <> '00000000-0000-0000-0000-000000000000'::uuid)");
                 });
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_WorkforceProfiles",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     WorkforceKind = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -971,15 +881,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ExtendedDataJson = table.Column<string>(type: "TEXT", nullable: false),
                     Notes = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_WorkforceProfiles", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Infrastructure_BackgroundJobRecords",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     JobType = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     Description = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: false),
@@ -990,15 +898,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Infrastructure_BackgroundJobRecords", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Infrastructure_DatasetLifecycle",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<int>(type: "integer", nullable: false),
                     NamespaceId = table.Column<Guid>(type: "uuid", nullable: false),
                     MaintenanceId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -1006,8 +912,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     GuardProtocol = table.Column<int>(type: "integer", nullable: false),
                     State = table.Column<int>(type: "integer", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Infrastructure_DatasetLifecycle", x => x.Id);
                     table.CheckConstraint("CK_DatasetLifecycle_Maintenance", "\"MaintenanceId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("CK_DatasetLifecycle_Namespace", "\"NamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
@@ -1018,8 +923,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Infrastructure_FiniteOperationEpochs",
-                columns: table => new
-                {
+                columns: table => new {
                     NamespaceId = table.Column<Guid>(type: "uuid", nullable: false),
                     Epoch = table.Column<long>(type: "bigint", nullable: false),
                     State = table.Column<int>(type: "integer", nullable: false),
@@ -1030,8 +934,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ReplayRetentionSeconds = table.Column<long>(type: "bigint", nullable: false),
                     PoolId = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Infrastructure_FiniteOperationEpochs", x => new { x.NamespaceId, x.PoolId, x.Epoch });
                     table.CheckConstraint("CK_Infrastructure_FiniteOperationEpoch_Deadline", "\"MutationDeadlineMilliseconds\" > 0 AND \"ReplayRetentionSeconds\" > 0 AND \"AdmissionClosesAtUtc\" > \"OpenedAtUtc\"");
                     table.CheckConstraint("CK_Infrastructure_FiniteOperationEpoch_Namespace", "\"NamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
@@ -1042,16 +945,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Infrastructure_FiniteOperationState",
-                columns: table => new
-                {
+                columns: table => new {
                     NamespaceId = table.Column<Guid>(type: "uuid", nullable: false),
                     CurrentEpoch = table.Column<long>(type: "bigint", nullable: false),
                     RetiredThroughEpoch = table.Column<long>(type: "bigint", nullable: false),
                     PoolId = table.Column<Guid>(type: "uuid", nullable: false),
                     RetentionProtocolVersion = table.Column<int>(type: "integer", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Infrastructure_FiniteOperationState", x => new { x.NamespaceId, x.PoolId });
                     table.CheckConstraint("CK_Infrastructure_FiniteOperationState_Epoch", "\"CurrentEpoch\" > 0 AND \"RetiredThroughEpoch\" >= 0 AND \"RetiredThroughEpoch\" < \"CurrentEpoch\"");
                     table.CheckConstraint("CK_Infrastructure_FiniteOperationState_Namespace", "\"NamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
@@ -1061,8 +962,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Infrastructure_SearchDocuments",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     SourceType = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     SourceKey = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -1074,15 +974,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Route = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Infrastructure_SearchDocuments", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "LlmChats_Definitions",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Summary = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: false),
@@ -1093,15 +991,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<long>(type: "bigint", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_LlmChats_Definitions", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "LlmChats_Transcripts",
-                columns: table => new
-                {
+                columns: table => new {
                     ConversationId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProviderId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProviderName = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -1126,15 +1022,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     AccelerationModel = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     AccelerationPayloadJson = table.Column<string>(type: "text", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_LlmChats_Transcripts", x => x.ConversationId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Memory_EventInbox",
-                columns: table => new
-                {
+                columns: table => new {
                     InboxRecordId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProviderInstanceId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
                     DedupeKey = table.Column<string>(type: "character varying(260)", maxLength: 260, nullable: false),
@@ -1145,15 +1039,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ForgetAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     RecordJson = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Memory_EventInbox", x => x.InboxRecordId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Memory_EventOutbox",
-                columns: table => new
-                {
+                columns: table => new {
                     OutboxRecordId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProviderInstanceId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
                     DedupeKey = table.Column<string>(type: "character varying(260)", maxLength: 260, nullable: false),
@@ -1163,15 +1055,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     PayloadKind = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     RecordJson = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Memory_EventOutbox", x => x.OutboxRecordId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Memory_FeedbackLedger",
-                columns: table => new
-                {
+                columns: table => new {
                     FeedbackRecordId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProviderInstanceId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
                     Status = table.Column<int>(type: "integer", nullable: false),
@@ -1181,15 +1071,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ForgetAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     RecordJson = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Memory_FeedbackLedger", x => x.FeedbackRecordId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Memory_OperationLedger",
-                columns: table => new
-                {
+                columns: table => new {
                     RecordId = table.Column<Guid>(type: "uuid", nullable: false),
                     OperationId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProviderInstanceId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
@@ -1202,15 +1090,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ForgetAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     RecordJson = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Memory_OperationLedger", x => x.RecordId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Memory_ProviderProfiles",
-                columns: table => new
-                {
+                columns: table => new {
                     InstanceId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
                     DisplayName = table.Column<string>(type: "character varying(240)", maxLength: 240, nullable: false),
                     DriverKind = table.Column<int>(type: "integer", nullable: false),
@@ -1224,15 +1110,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Memory_ProviderProfiles", x => x.InstanceId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Memory_SourceRequests",
-                columns: table => new
-                {
+                columns: table => new {
                     JobId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProviderInstanceId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
                     Status = table.Column<int>(type: "integer", nullable: false),
@@ -1240,15 +1124,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     RecordJson = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Memory_SourceRequests", x => x.JobId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Memory_WorkerLeases",
-                columns: table => new
-                {
+                columns: table => new {
                     Phase = table.Column<int>(type: "integer", nullable: false)
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                     OwnerId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
@@ -1256,15 +1138,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     LeaseExpiresAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Memory_WorkerLeases", x => x.Phase);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Plugins_CapabilityGrants",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PluginId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
                     Capability = table.Column<int>(type: "integer", nullable: false),
@@ -1279,15 +1159,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Plugins_CapabilityGrants", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Plugins_Connections",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PluginId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
                     ConnectionKey = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
@@ -1300,15 +1178,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Plugins_Connections", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Plugins_Installations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PluginId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
                     PackageId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
@@ -1322,15 +1198,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Plugins_Installations", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Plugins_Logs",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PluginId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
                     PackageId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
@@ -1345,15 +1219,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Plugins_Logs", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Plugins_OAuthConnections",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ConnectionId = table.Column<Guid>(type: "uuid", nullable: false),
                     PluginId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
@@ -1371,15 +1243,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Plugins_OAuthConnections", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Plugins_OAuthSessions",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     StateHash = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     PluginId = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
@@ -1398,30 +1268,26 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ErrorDescription = table.Column<string>(type: "character varying(600)", maxLength: 600, nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Plugins_OAuthSessions", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_artifact_ledger_events",
-                columns: table => new
-                {
+                columns: table => new {
                     LedgerEventId = table.Column<Guid>(type: "uuid", nullable: false),
                     EventId = table.Column<Guid>(type: "uuid", nullable: false),
                     SlotId = table.Column<Guid>(type: "uuid", nullable: false),
                     ArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
                     ContentHash = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_artifact_ledger_events", x => x.LedgerEventId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_authoring_heads",
-                columns: table => new
-                {
+                columns: table => new {
                     DatabaseProfileId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -1436,8 +1302,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ContentJson = table.Column<string>(type: "text", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_authoring_heads", x => new { x.DatabaseProfileId, x.ProjectId, x.ProjectLifetimeId, x.DefinitionKey });
                     table.CheckConstraint("CK_process_authoring_heads_revision", "\"Revision\" > 0");
                     table.CheckConstraint("CK_process_authoring_heads_scope", "(\"ProjectId\" = '00000000-0000-0000-0000-000000000000'::uuid) = (\"ProjectLifetimeId\" = '00000000-0000-0000-0000-000000000000'::uuid)");
@@ -1445,8 +1310,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_authoring_publications",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     DatabaseProfileId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -1457,15 +1321,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ContentJson = table.Column<string>(type: "text", nullable: false),
                     PublishedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_authoring_publications", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_authoring_receipts",
-                columns: table => new
-                {
+                columns: table => new {
                     DatabaseProfileId = table.Column<Guid>(type: "uuid", nullable: false),
                     CallerId = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     OperationId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -1475,30 +1337,26 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RequestFingerprint = table.Column<string>(type: "character varying(71)", maxLength: 71, nullable: false),
                     ReceiptJson = table.Column<string>(type: "text", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_authoring_receipts", x => new { x.DatabaseProfileId, x.CallerId, x.OperationId });
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_cancellation_recovery_seed",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<int>(type: "integer", nullable: false),
                     LastRootRunId = table.Column<Guid>(type: "uuid", nullable: true),
                     Revision = table.Column<long>(type: "bigint", nullable: false),
                     Completed = table.Column<bool>(type: "boolean", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_cancellation_recovery_seed", x => x.Id);
                     table.CheckConstraint("CK_process_cancellation_recovery_seed", "\"Id\" = 1 AND \"Revision\" >= 0\nAND (\"LastRootRunId\" IS NULL OR (\"LastRootRunId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"Revision\" > 0))\nAND (NOT \"Completed\" OR \"Revision\" > 0)");
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_instance_plans",
-                columns: table => new
-                {
+                columns: table => new {
                     PlanId = table.Column<Guid>(type: "uuid", nullable: false),
                     RootPlanId = table.Column<Guid>(type: "uuid", nullable: false),
                     ParentPlanId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -1514,15 +1372,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     MigrationReason = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
                     PlanHashAlgorithmVersion = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_instance_plans", x => x.PlanId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_outbox_messages",
-                columns: table => new
-                {
+                columns: table => new {
                     MessageId = table.Column<Guid>(type: "uuid", nullable: false),
                     EventId = table.Column<Guid>(type: "uuid", nullable: false),
                     SubscriberKind = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -1536,15 +1392,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     DeliveredAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     LastErrorClass = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_outbox_messages", x => x.MessageId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_prepared_launches",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     CallerIntentId = table.Column<Guid>(type: "uuid", nullable: true),
                     AdmissionSequence = table.Column<long>(type: "bigint", nullable: false)
@@ -1569,16 +1423,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     AcceptedSourceHeaderJson = table.Column<string>(type: "text", nullable: true),
                     AcceptedSourceVersion = table.Column<int>(type: "integer", nullable: false, defaultValue: 0)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_prepared_launches", x => x.Id);
                     table.CheckConstraint("CK_process_prepared_launch_source", "(\"AcceptedSourceVersion\" = 0 AND \"AcceptedSourceHeaderJson\" IS NULL AND \"AcceptedSourceHeaderFingerprint\" IS NULL)\nOR (\"AcceptedSourceVersion\" = 1 AND \"AcceptedAtUtc\" IS NOT NULL\n    AND \"AcceptedSourceHeaderJson\" IS NOT NULL AND octet_length(\"AcceptedSourceHeaderJson\") BETWEEN 2 AND 1048576\n    AND \"AcceptedSourceHeaderFingerprint\" IS NOT NULL AND \"AcceptedSourceHeaderFingerprint\" ~ '^sha256:[0-9a-f]{64}$')");
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_projection_dead_letters",
-                columns: table => new
-                {
+                columns: table => new {
                     DeadLetterId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectorName = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     ShardKey = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
@@ -1589,15 +1441,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RetryPolicy = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     DeadLetteredAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_projection_dead_letters", x => x.DeadLetterId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_projection_history",
-                columns: table => new
-                {
+                columns: table => new {
                     ProjectorName = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     ProjectionKey = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
                     GlobalSequence = table.Column<long>(type: "bigint", nullable: false),
@@ -1610,15 +1460,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     PayloadHash = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     Sensitivity = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_projection_history", x => new { x.ProjectorName, x.ProjectionKey, x.GlobalSequence });
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_projection_snapshots",
-                columns: table => new
-                {
+                columns: table => new {
                     ProjectorName = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     ProjectionKey = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
                     SchemaVersion = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -1626,41 +1474,35 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     PayloadHash = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_projection_snapshots", x => new { x.ProjectorName, x.ProjectionKey });
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_projector_offsets",
-                columns: table => new
-                {
+                columns: table => new {
                     ProjectorName = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     ShardKey = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     GlobalSequence = table.Column<long>(type: "bigint", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_projector_offsets", x => new { x.ProjectorName, x.ShardKey });
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_run_record_participants",
-                columns: table => new
-                {
+                columns: table => new {
                     ParticipantId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     RunId = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_run_record_participants", x => new { x.ParticipantId, x.RunId });
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_run_records",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     RootRunId = table.Column<Guid>(type: "uuid", nullable: false),
                     ParentRunId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -1719,15 +1561,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     SchemaVersion = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_run_records", x => x.RunId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_runtime_events",
-                columns: table => new
-                {
+                columns: table => new {
                     GlobalSequence = table.Column<long>(type: "bigint", nullable: false)
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                     RootSequence = table.Column<long>(type: "bigint", nullable: false),
@@ -1744,15 +1584,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     EventType = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     PayloadHash = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_runtime_events", x => x.GlobalSequence);
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_runtime_idempotency_keys",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     CommandId = table.Column<Guid>(type: "uuid", nullable: false),
                     Outcome = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -1761,8 +1599,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     DecisionReceiptJson = table.Column<string>(type: "text", nullable: true),
                     DecisionRunScopeReceiptJson = table.Column<string>(type: "text", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_runtime_idempotency_keys", x => new { x.RunId, x.CommandId });
                     table.CheckConstraint("CK_process_idempotency_scope_receipt", "\"DecisionRunScopeReceiptJson\" IS NULL OR octet_length(\"DecisionRunScopeReceiptJson\") BETWEEN 1 AND 8192");
                     table.CheckConstraint("CK_process_runtime_idempotency_keys_decision", "\"DecisionReceiptJson\" IS NULL OR octet_length(\"DecisionReceiptJson\") BETWEEN 1 AND 16384");
@@ -1771,8 +1608,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_runtime_states",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     RootRunId = table.Column<Guid>(type: "uuid", nullable: false),
                     PlanId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -1786,16 +1622,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ProjectAdmissionLifetimeId = table.Column<Guid>(type: "uuid", nullable: true),
                     ProjectAdmissionProjectId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_runtime_states", x => x.RunId);
                     table.CheckConstraint("CK_process_runtime_states_project_admission", "(\"ProjectAdmissionDatabaseProfileId\" IS NULL AND \"ProjectAdmissionProjectId\" IS NULL AND \"ProjectAdmissionLifetimeId\" IS NULL)\nOR (\"ProjectAdmissionDatabaseProfileId\" IS NOT NULL AND \"ProjectAdmissionProjectId\" IS NOT NULL AND \"ProjectAdmissionLifetimeId\" IS NOT NULL\n    AND \"ProjectAdmissionDatabaseProfileId\" <> '00000000-0000-0000-0000-000000000000'::uuid\n    AND \"ProjectAdmissionProjectId\" <> '00000000-0000-0000-0000-000000000000'::uuid\n    AND \"ProjectAdmissionLifetimeId\" <> '00000000-0000-0000-0000-000000000000'::uuid)");
                 });
 
             migrationBuilder.CreateTable(
                 name: "process_runtime_step_assignments",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     StepInstanceId = table.Column<Guid>(type: "uuid", nullable: false),
                     PlanId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -1823,16 +1657,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     DecisionDataPolicyJson = table.Column<string>(type: "text", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_runtime_step_assignments", x => new { x.RunId, x.StepInstanceId });
                     table.CheckConstraint("CK_process_runtime_step_assignments_decision_policy", "\"DecisionDataPolicyJson\" IS NULL OR octet_length(\"DecisionDataPolicyJson\") BETWEEN 1 AND 32768");
                 });
 
             migrationBuilder.CreateTable(
                 name: "Projects_DefinitionReceipts",
-                columns: table => new
-                {
+                columns: table => new {
                     NamespaceId = table.Column<Guid>(type: "uuid", nullable: false),
                     Epoch = table.Column<long>(type: "bigint", nullable: false),
                     CallerKind = table.Column<int>(type: "integer", nullable: false),
@@ -1850,8 +1682,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     AcceptedPayload = table.Column<byte[]>(type: "bytea", nullable: false),
                     CreationFingerprint = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Projects_DefinitionReceipts", x => new { x.NamespaceId, x.Epoch, x.CallerKind, x.CallerKey, x.OperationId });
                     table.CheckConstraint("CK_Projects_DefinitionReceipt_Address", "\"NamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"OperationId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"Epoch\" > 0");
                     table.CheckConstraint("CK_Projects_DefinitionReceipt_Caller", "\"CallerKind\" IN (1, 2, 3, 4) AND octet_length(\"CallerKey\") = 32");
@@ -1864,8 +1695,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Projects_DeletionCompletions",
-                columns: table => new
-                {
+                columns: table => new {
                     NamespaceId = table.Column<Guid>(type: "uuid", nullable: false),
                     CompletionId = table.Column<Guid>(type: "uuid", nullable: false),
                     DatabaseProfileId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -1880,8 +1710,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RecoveryPayload = table.Column<byte[]>(type: "bytea", nullable: false),
                     RecoveryDigest = table.Column<byte[]>(type: "bytea", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Projects_DeletionCompletions", x => new { x.NamespaceId, x.CompletionId });
                     table.CheckConstraint("CK_Projects_DeletionCompletion_Address", "\"NamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"CompletionId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("CK_Projects_DeletionCompletion_Interpretation", "\"SchemaVersion\" = 1 AND \"OriginKind\" IN (1, 2, 3, 4)");
@@ -1893,8 +1722,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Projects_LifecycleReceipts",
-                columns: table => new
-                {
+                columns: table => new {
                     NamespaceId = table.Column<Guid>(type: "uuid", nullable: false),
                     Epoch = table.Column<long>(type: "bigint", nullable: false),
                     CallerKind = table.Column<int>(type: "integer", nullable: false),
@@ -1911,8 +1739,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     AcceptedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     AcceptedPayload = table.Column<byte[]>(type: "bytea", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Projects_LifecycleReceipts", x => new { x.NamespaceId, x.Epoch, x.CallerKind, x.CallerKey, x.OperationId });
                     table.CheckConstraint("CK_Projects_LifecycleReceipt_Address", "\"NamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"OperationId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"DatabaseProfileId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"Epoch\" > 0");
                     table.CheckConstraint("CK_Projects_LifecycleReceipt_Caller", "\"CallerKind\" IN (1, 2, 3, 4) AND octet_length(\"CallerKey\") = 32");
@@ -1925,8 +1752,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Projects_ProjectCreationReservations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     DatabaseProfileId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -1941,8 +1767,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ImportedHistory = table.Column<string>(type: "TEXT", nullable: true),
                     NamespaceId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Projects_ProjectCreationReservations", x => x.Id);
                     table.CheckConstraint("CK_Projects_CreationReservation_Namespace", "\"NamespaceId\" IS NULL OR \"NamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("CK_Projects_CreationReservation_Parent", "(\"ParentProjectId\" IS NULL AND \"ParentLifetimeId\" IS NULL) OR (\"ParentProjectId\" IS NOT NULL AND \"ParentLifetimeId\" IS NOT NULL)");
@@ -1950,37 +1775,32 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Projects_ProjectHierarchyLinks",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ParentProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     ChildProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Projects_ProjectHierarchyLinks", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Projects_ProjectOptionSelections",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     Category = table.Column<int>(type: "integer", nullable: false),
                     OptionName = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Notes = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Projects_ProjectOptionSelections", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Projects_ProjectPhases",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
@@ -1990,29 +1810,25 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     StartDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     EndDateUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Projects_ProjectPhases", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Projects_ProjectRetirements",
-                columns: table => new
-                {
+                columns: table => new {
                     LifetimeId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     RetiredAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ImportedHistory = table.Column<string>(type: "TEXT", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Projects_ProjectRetirements", x => x.LifetimeId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Projects_Projects",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Slug = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -2029,16 +1845,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ExternalNamespace = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false, defaultValueSql: "gen_random_uuid()")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Projects_Projects", x => x.Id);
                     table.CheckConstraint("CK_Projects_ExternalIdentity", "(\"ExternalNamespace\" IS NULL AND \"ExternalKey\" IS NULL) OR\n(\"ExternalNamespace\" IS NOT NULL AND \"ExternalKey\" IS NOT NULL AND\n \"ExternalNamespace\" COLLATE \"C\" ~ '^[a-z0-9]([a-z0-9._-]{0,98}[a-z0-9])?$' AND\n \"ExternalKey\" COLLATE \"C\" ~ '^[a-z0-9]([a-z0-9._-]{0,98}[a-z0-9])?$')");
                 });
 
             migrationBuilder.CreateTable(
                 name: "Prompts_PromptArtifacts",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: true),
                     CollectionId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -2067,54 +1881,46 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Prompts_PromptArtifacts", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Prompts_PromptCollections",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     Description = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Prompts_PromptCollections", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Prompts_PromptTags",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     NameKey = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Prompts_PromptTags", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_Partitions",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     OriginInstanceId = table.Column<Guid>(type: "uuid", nullable: false),
                     SecurityPartition = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_Partitions", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Resources_ProjectResources",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     OwnerPartyId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -2136,16 +1942,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: true),
                     Revision = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Resources_ProjectResources", x => x.Id);
                     table.CheckConstraint("CK_Resources_ProjectResources_Revision", "\"Revision\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                 });
 
             migrationBuilder.CreateTable(
                 name: "Security_SecretRecords",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Kind = table.Column<int>(type: "integer", nullable: false),
@@ -2156,30 +1960,26 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Security_SecretRecords", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Security_SecretReferences",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     SecretRecordId = table.Column<Guid>(type: "uuid", nullable: false),
                     ContextType = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
                     ContextId = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     Purpose = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Security_SecretReferences", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "SchedulerPlanner_FireAdmissions",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PlanId = table.Column<Guid>(type: "uuid", nullable: false),
                     DedupeKey = table.Column<string>(type: "character varying(260)", maxLength: 260, nullable: false),
@@ -2197,15 +1997,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_SchedulerPlanner_FireAdmissions", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "SchedulerPlanner_Plans",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(180)", maxLength: 180, nullable: false),
                     Description = table.Column<string>(type: "TEXT", nullable: false),
@@ -2231,15 +2029,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     StructureAuthorityJson = table.Column<string>(type: "TEXT", nullable: true),
                     DefinitionRevision = table.Column<Guid>(type: "uuid", nullable: false, defaultValueSql: "'00000000-0000-0000-0000-000000000000'::uuid")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_SchedulerPlanner_Plans", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Storage_Catalog",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     ProviderKind = table.Column<int>(type: "integer", nullable: false),
@@ -2264,15 +2060,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RootPathSyntax = table.Column<int>(type: "integer", nullable: false, defaultValueSql: "0"),
                     RootPlatformFamily = table.Column<int>(type: "integer", nullable: false, defaultValueSql: "0")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Storage_Catalog", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Storage_PlacementIntents",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     StorageId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -2286,15 +2080,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Storage_PlacementIntents", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Storage_RoutingRules",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     IsEnabled = table.Column<bool>(type: "boolean", nullable: false),
@@ -2317,15 +2109,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Storage_RoutingRules", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "TestLab_TestCases",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     TestPlanId = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -2333,15 +2123,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Status = table.Column<int>(type: "integer", nullable: false),
                     Notes = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_TestLab_TestCases", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "TestLab_TestEvidence",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     TestPlanId = table.Column<Guid>(type: "uuid", nullable: false),
                     EvidenceLabel = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -2349,15 +2137,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     EvidenceKind = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
                     Notes = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_TestLab_TestEvidence", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "TestLab_TestPlans",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: true),
                     ResponsiblePartyId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -2370,15 +2156,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: true),
                     DefinitionRevision = table.Column<Guid>(type: "uuid", nullable: false, defaultValueSql: "'00000000-0000-0000-0000-000000000000'::uuid")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_TestLab_TestPlans", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "TestLab_TestRuns",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     TestPlanId = table.Column<Guid>(type: "uuid", nullable: false),
                     ExecutedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
@@ -2386,15 +2170,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Result = table.Column<int>(type: "integer", nullable: false),
                     Summary = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_TestLab_TestRuns", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ProcessAssetContributions",
-                columns: table => new
-                {
+                columns: table => new {
                     IntentId = table.Column<Guid>(type: "uuid", nullable: false),
                     DatabaseProfileId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -2411,15 +2193,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     PreparedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ImportedHistory = table.Column<string>(type: "TEXT", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ProcessAssetContributions", x => x.IntentId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ProjectCrossModuleMutations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     ScopeNodeKey = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
@@ -2436,16 +2216,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CompletionId = table.Column<Guid>(type: "uuid", nullable: true),
                     CompletionNamespaceId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ProjectCrossModuleMutations", x => x.Id);
                     table.CheckConstraint("CK_Workbench_ProjectMutation_CompletionBinding", "(\"CompletionNamespaceId\" IS NULL AND \"CompletionId\" IS NULL) OR (\"CompletionNamespaceId\" IS NOT NULL AND \"CompletionId\" IS NOT NULL AND \"CompletionNamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"CompletionId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"MutationKind\" = 4)");
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ProjectObjectLinks",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     SourceNodeKey = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
@@ -2454,15 +2232,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     IsSystemManaged = table.Column<bool>(type: "boolean", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ProjectObjectLinks", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ProjectObjects",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     NodeKey = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
@@ -2487,15 +2263,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ProjectObjects", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ProjectProjectionLayouts",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     NodeKey = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
@@ -2504,15 +2278,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     IsHidden = table.Column<bool>(type: "boolean", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ProjectProjectionLayouts", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ProjectStructureLeases",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ScopeKind = table.Column<int>(type: "integer", nullable: false),
                     ScopeKey = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: false),
@@ -2528,15 +2300,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ExpiresAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ReleasedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ProjectStructureLeases", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ProjectStructureOperationAnalytics",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     OperationName = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -2558,15 +2328,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     WarningsJson = table.Column<string>(type: "TEXT", nullable: false),
                     OccurredAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ProjectStructureOperationAnalytics", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_TaskPlanReceipts",
-                columns: table => new
-                {
+                columns: table => new {
                     NamespaceId = table.Column<Guid>(type: "uuid", nullable: false),
                     Epoch = table.Column<long>(type: "bigint", nullable: false),
                     CallerKind = table.Column<int>(type: "integer", nullable: false),
@@ -2587,8 +2355,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     AcceptedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     AcceptedPayload = table.Column<byte[]>(type: "bytea", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_TaskPlanReceipts", x => new { x.NamespaceId, x.Epoch, x.CallerKind, x.CallerKey, x.OperationId });
                     table.CheckConstraint("CK_Workbench_TaskPlanReceipt_Address", "\"NamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"OperationId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"Epoch\" > 0");
                     table.CheckConstraint("CK_Workbench_TaskPlanReceipt_Caller", "\"CallerKind\" IN (1, 2) AND octet_length(\"CallerKey\") = 32");
@@ -2601,23 +2368,20 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ViewStates",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     SurfaceKind = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
                     StateJson = table.Column<string>(type: "TEXT", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ViewStates", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_WorkAssignmentHistory",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     AssignmentId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -2626,15 +2390,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     PayloadJson = table.Column<string>(type: "text", nullable: false),
                     ImportedHistory = table.Column<string>(type: "TEXT", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_WorkAssignmentHistory", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_WorkflowAdmissions",
-                columns: table => new
-                {
+                columns: table => new {
                     IntentId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     NodeId = table.Column<string>(type: "character varying(240)", maxLength: 240, nullable: false),
@@ -2651,15 +2413,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ImportedHistory = table.Column<string>(type: "TEXT", nullable: true),
                     ProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_WorkflowAdmissions", x => x.IntentId);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workbench_WorkflowContributionReceipts",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     OccurrencePath = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     Slot = table.Column<int>(type: "integer", nullable: false),
@@ -2675,15 +2435,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ImportedHistory = table.Column<string>(type: "TEXT", nullable: true),
                     ProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_WorkflowContributionReceipts", x => new { x.RunId, x.OccurrencePath, x.Slot });
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workspace_ConnectorCommands",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     ConnectorPluginKey = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
@@ -2704,15 +2462,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workspace_ConnectorCommands", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workspace_ProviderProfiles",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     ProviderKind = table.Column<int>(type: "integer", nullable: true),
@@ -2732,30 +2488,26 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ExtraSettingsJson = table.Column<string>(type: "TEXT", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workspace_ProviderProfiles", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workspace_RemoteTemplatePublications",
-                columns: table => new
-                {
+                columns: table => new {
                     Kind = table.Column<int>(type: "integer", nullable: false),
                     DefinitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedUtcTicks = table.Column<long>(type: "bigint", nullable: false),
                     ApiAvailable = table.Column<bool>(type: "boolean", nullable: false, defaultValue: true),
                     SharedTemplate = table.Column<bool>(type: "boolean", nullable: false, defaultValue: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workspace_RemoteTemplatePublications", x => new { x.Kind, x.DefinitionId, x.CreatedUtcTicks });
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workspace_Settings",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     WorkspaceName = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     DefaultProviderProfileId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -2768,37 +2520,32 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     IsCurrent = table.Column<bool>(type: "boolean", nullable: false),
                     DecisionDataPolicyJson = table.Column<string>(type: "TEXT", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workspace_Settings", x => x.Id);
                     table.CheckConstraint("CK_Workspace_Settings_DecisionDataPolicyJson", "\"DecisionDataPolicyJson\" IS NULL OR octet_length(\"DecisionDataPolicyJson\") BETWEEN 1 AND 1024");
                 });
 
             migrationBuilder.CreateTable(
                 name: "Workspace_SharedProviderServiceIdentity",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PublicId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workspace_SharedProviderServiceIdentity", x => x.Id);
                     table.CheckConstraint("CK_Workspace_SharedProviderServiceIdentity_Singleton", "\"Id\" = '7d5f45ad-9b13-4f1a-9284-260e2e07c92c'");
                 });
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowDefinitionHeads",
-                columns: table => new
-                {
+                columns: table => new {
                     WorkflowId = table.Column<Guid>(type: "uuid", nullable: false),
                     VersionId = table.Column<Guid>(type: "uuid", nullable: false),
                     ExternalNamespace = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     ExternalKey = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowDefinitionHeads", x => x.WorkflowId);
                     table.ForeignKey(
                         name: "FK_AgentFramework_WorkflowDefinitionHeads_AgentFramework_Workf~",
@@ -2810,8 +2557,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowExternalRequestBoundaries",
-                columns: table => new
-                {
+                columns: table => new {
                     RequestId = table.Column<Guid>(type: "uuid", nullable: false),
                     RequestVersion = table.Column<long>(type: "bigint", nullable: false),
                     State = table.Column<int>(type: "integer", nullable: false),
@@ -2822,8 +2568,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowExternalRequestBoundaries", x => x.RequestId);
                     table.ForeignKey(
                         name: "FK_AF_WfRequestBoundaries_Requests",
@@ -2835,8 +2580,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowBackendCheckpointSessions",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: false),
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     WorkflowId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -2848,8 +2592,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     TopologyFingerprint = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     NextCommitOrdinal = table.Column<long>(type: "bigint", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowBackendCheckpointSessions", x => x.Id);
                     table.ForeignKey(
                         name: "FK_AF_WfCheckpointSessions_Runs",
@@ -2861,8 +2604,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowExternalResponseOperations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     RequestId = table.Column<Guid>(type: "uuid", nullable: false),
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -2891,8 +2633,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     LastReplayedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowExternalResponseOperations", x => x.Id);
                     table.ForeignKey(
                         name: "FK_AF_WfResponseOperations_Requests",
@@ -2910,8 +2651,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_PartyOrganizationAffiliations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PersonPartyId = table.Column<Guid>(type: "uuid", nullable: false),
                     OrganizationPartyId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -2928,8 +2668,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_PartyOrganizationAffiliations", x => x.Id);
                     table.CheckConstraint("CK_CrmHr_PartyOrganizationAffiliations_PersonManager", "\"ManagerPartyId\" IS NULL OR \"PersonPartyId\" <> \"ManagerPartyId\"");
                     table.CheckConstraint("CK_CrmHr_PartyOrganizationAffiliations_PersonOrganization", "\"PersonPartyId\" <> \"OrganizationPartyId\"");
@@ -2963,8 +2702,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "LlmChats_DefinitionRevisions",
-                columns: table => new
-                {
+                columns: table => new {
                     DefinitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     Revision = table.Column<int>(type: "integer", nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -2988,8 +2726,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     Reason = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_LlmChats_DefinitionRevisions", x => new { x.DefinitionId, x.Revision });
                     table.ForeignKey(
                         name: "FK_LlmChats_DefinitionRevisions_LlmChats_Definitions_Definitio~",
@@ -3001,13 +2738,11 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "LlmChats_DefinitionTags",
-                columns: table => new
-                {
+                columns: table => new {
                     DefinitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     Tag = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_LlmChats_DefinitionTags", x => new { x.DefinitionId, x.Tag });
                     table.ForeignKey(
                         name: "FK_LlmChats_DefinitionTags_LlmChats_Definitions_DefinitionId",
@@ -3019,8 +2754,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "LlmChats_Messages",
-                columns: table => new
-                {
+                columns: table => new {
                     EntryId = table.Column<Guid>(type: "uuid", nullable: false),
                     ConversationId = table.Column<Guid>(type: "uuid", nullable: false),
                     Sequence = table.Column<long>(type: "bigint", nullable: false),
@@ -3033,8 +2767,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     OutputTokens = table.Column<int>(type: "integer", nullable: true),
                     CachedInputTokens = table.Column<int>(type: "integer", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_LlmChats_Messages", x => x.EntryId);
                     table.ForeignKey(
                         name: "FK_LlmChats_Messages_LlmChats_Transcripts_ConversationId",
@@ -3046,8 +2779,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_accepted_assignment_sources",
-                columns: table => new
-                {
+                columns: table => new {
                     AdmissionId = table.Column<Guid>(type: "uuid", nullable: false),
                     StepInstanceId = table.Column<Guid>(type: "uuid", nullable: false),
                     PayloadJson = table.Column<string>(type: "text", nullable: false),
@@ -3056,8 +2788,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     InputJson = table.Column<string>(type: "text", nullable: true),
                     InputVersion = table.Column<int>(type: "integer", nullable: false, defaultValueSql: "0")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_accepted_assignment_sources", x => new { x.AdmissionId, x.StepInstanceId });
                     table.CheckConstraint("CK_process_accepted_assignment_source", "\"StepInstanceId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND octet_length(\"PayloadJson\") BETWEEN 2 AND 1048576\nAND \"Fingerprint\" ~ '^sha256:[0-9a-f]{64}$'");
                     table.CheckConstraint("CK_process_accepted_execution_input", "(\"InputVersion\" = 0 AND \"InputJson\" IS NULL AND \"InputFingerprint\" IS NULL)\nOR (\"InputVersion\" IN (1, 2) AND \"InputJson\" IS NOT NULL\n    AND octet_length(\"InputJson\") BETWEEN 2 AND 4194304\n    AND \"InputFingerprint\" IS NOT NULL AND \"InputFingerprint\" ~ '^sha256:[0-9a-f]{64}$')");
@@ -3071,8 +2802,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_cancellation_recovery",
-                columns: table => new
-                {
+                columns: table => new {
                     RootRunId = table.Column<Guid>(type: "uuid", nullable: false),
                     Origin = table.Column<int>(type: "integer", nullable: false),
                     BarrierCommandId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -3089,8 +2819,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Pending = table.Column<int>(type: "integer", nullable: false),
                     Completed = table.Column<bool>(type: "boolean", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_cancellation_recovery", x => x.RootRunId);
                     table.CheckConstraint("CK_process_cancellation_recovery_identity", "\"RootRunId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND ((\"Origin\" = 0 AND \"BarrierCommandId\" IS NOT NULL AND \"BarrierCommandId\" <> '00000000-0000-0000-0000-000000000000'::uuid)\n    OR (\"Origin\" = 1 AND \"BarrierCommandId\" IS NULL))");
                     table.CheckConstraint("CK_process_cancellation_recovery_lease", "\"LeaseGeneration\" >= 0 AND \"ProgressRevision\" >= 0 AND \"Cycle\" >= 0\nAND ((\"LeaseToken\" IS NULL AND \"LeaseExpiresAtUtc\" IS NULL)\n    OR (\"LeaseToken\" IS NOT NULL AND \"LeaseToken\" <> '00000000-0000-0000-0000-000000000000'::uuid\n        AND \"LeaseGeneration\" > 0 AND \"LeaseExpiresAtUtc\" IS NOT NULL AND \"DueAtUtc\" = \"LeaseExpiresAtUtc\" AND NOT \"Completed\"))");
@@ -3105,8 +2834,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_refresh_delivery",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     AdmissionCommandId = table.Column<Guid>(type: "uuid", nullable: false),
                     RootRunId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3122,8 +2850,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Disposition = table.Column<int>(type: "integer", nullable: false),
                     Reason = table.Column<int>(type: "integer", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_refresh_delivery", x => new { x.RunId, x.AdmissionCommandId });
                     table.CheckConstraint("CK_process_refresh_delivery_identity", "\"ProtocolVersion\" = 1 AND \"RunId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"RootRunId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"AdmissionCommandId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
                     table.CheckConstraint("CK_process_refresh_delivery_lease", "\"LeaseGeneration\" >= 0 AND \"ProgressRevision\" >= 0 AND \"WakeRevision\" >= 0\nAND ((\"LeaseToken\" IS NULL AND \"LeaseExpiresAtUtc\" IS NULL)\n    OR (\"LeaseToken\" IS NOT NULL AND \"LeaseToken\" <> '00000000-0000-0000-0000-000000000000'::uuid\n        AND \"LeaseGeneration\" > 0 AND \"LeaseExpiresAtUtc\" IS NOT NULL\n        AND \"DueAtUtc\" = \"LeaseExpiresAtUtc\" AND \"Disposition\" = 0))");
@@ -3144,8 +2871,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_dispatch_claims",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     ClaimToken = table.Column<Guid>(type: "uuid", nullable: false),
                     StepInstanceId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3157,8 +2883,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RenewedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     ResultIdempotencyKey = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_dispatch_claims", x => new { x.RunId, x.ClaimToken });
                     table.ForeignKey(
                         name: "FK_process_dispatch_claims_process_runtime_states_RunId",
@@ -3170,13 +2895,11 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_runtime_available_artifact_slots",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     SlotId = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_runtime_available_artifact_slots", x => new { x.RunId, x.SlotId });
                     table.ForeignKey(
                         name: "FK_process_runtime_available_artifact_slots_process_runtime_st~",
@@ -3188,8 +2911,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_runtime_input_artifacts",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     ConsumerStepInstanceId = table.Column<Guid>(type: "uuid", nullable: false),
                     RequiredSlotId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3199,8 +2921,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ArtifactId = table.Column<Guid>(type: "uuid", nullable: true),
                     ContentHash = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_runtime_input_artifacts", x => new { x.RunId, x.ConsumerStepInstanceId, x.RequiredSlotId, x.ConnectionHash });
                     table.ForeignKey(
                         name: "FK_process_runtime_input_artifacts_process_runtime_states_RunId",
@@ -3212,8 +2933,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_runtime_steps",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     StepInstanceId = table.Column<Guid>(type: "uuid", nullable: false),
                     StepDefinitionId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3230,8 +2950,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CompletedResultKey = table.Column<Guid>(type: "uuid", nullable: true),
                     RequiredHostCapabilitiesJson = table.Column<string>(type: "text", nullable: false, defaultValue: "[]")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_runtime_steps", x => new { x.RunId, x.StepInstanceId });
                     table.ForeignKey(
                         name: "FK_process_runtime_steps_process_runtime_states_RunId",
@@ -3243,8 +2962,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_strategy_result_receipts",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     StepInstanceId = table.Column<Guid>(type: "uuid", nullable: false),
                     StrategyId = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
@@ -3258,8 +2976,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ProducedArtifactsJson = table.Column<string>(type: "text", nullable: false),
                     RecoveryDecisionJson = table.Column<string>(type: "text", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_strategy_result_receipts", x => new { x.RunId, x.StepInstanceId, x.StrategyId, x.IdempotencyKey });
                     table.ForeignKey(
                         name: "FK_process_strategy_result_receipts_process_runtime_states_Run~",
@@ -3271,8 +2988,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_budgets",
-                columns: table => new
-                {
+                columns: table => new {
                     BudgetId = table.Column<Guid>(type: "uuid", nullable: false),
                     RootRunId = table.Column<Guid>(type: "uuid", nullable: false),
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3291,8 +3007,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ParentBudgetId = table.Column<Guid>(type: "uuid", nullable: true),
                     RunAdmissionJson = table.Column<string>(type: "text", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_budgets", x => x.BudgetId);
                     table.CheckConstraint("CK_process_decision_budgets_balance", "\"MaximumWorkTicks\" > 0 AND \"MaximumReplans\" >= 0 AND \"MaximumBasisAgeTicks\" > 0\nAND \"ConsumedWorkTicks\" >= 0 AND \"ReservedWorkTicks\" >= 0 AND \"ConsumedReplans\" >= 0 AND \"ReservedReplans\" >= 0\nAND \"AllocationCount\" BETWEEN 0 AND 256 AND \"Revision\" >= \"AllocationCount\" + 1\nAND (\"AllocationCount\" > 0 OR (\"ConsumedWorkTicks\" = 0 AND \"ReservedWorkTicks\" = 0 AND \"ConsumedReplans\" = 0 AND \"ReservedReplans\" = 0 AND NOT \"OverrunDetected\"))\nAND (\"OverrunDetected\" OR (\"ReservedWorkTicks\" <= \"MaximumWorkTicks\" AND \"ConsumedWorkTicks\" <= \"MaximumWorkTicks\" - \"ReservedWorkTicks\"\nAND \"ReservedReplans\" <= \"MaximumReplans\" AND \"ConsumedReplans\" <= \"MaximumReplans\" - \"ReservedReplans\"))");
                     table.CheckConstraint("CK_process_decision_budgets_owner", "\"BudgetId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"RootRunId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"RunId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND ((\"StepInstanceId\" IS NULL AND \"RunId\" = \"RootRunId\" AND \"ParentBudgetId\" IS NULL\n    AND \"AdmissionCommandId\" IS NOT NULL AND \"RunAdmissionJson\" IS NOT NULL\n    AND octet_length(\"RunAdmissionJson\") BETWEEN 1 AND 32768)\nOR (\"StepInstanceId\" IS NOT NULL AND \"StepInstanceId\" <> '00000000-0000-0000-0000-000000000000'::uuid\n    AND \"AdmissionCommandId\" IS NULL AND \"RunAdmissionJson\" IS NULL\n    AND (\"ParentBudgetId\" IS NULL OR \"ParentBudgetId\" <> \"BudgetId\")))");
@@ -3324,8 +3039,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_material_scopes",
-                columns: table => new
-                {
+                columns: table => new {
                     ScopeId = table.Column<Guid>(type: "uuid", nullable: false),
                     DatabaseProfileId = table.Column<Guid>(type: "uuid", nullable: false),
                     WorkspaceNamespaceId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3337,8 +3051,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Executor = table.Column<int>(type: "integer", nullable: true),
                     MaterialProtocol = table.Column<int>(type: "integer", nullable: false, defaultValue: 1)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_material_scopes", x => x.ScopeId);
                     table.CheckConstraint("CK_process_decision_material_scopes_identity", "\"ScopeId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"DatabaseProfileId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"WorkspaceNamespaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"RootRunId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"OwnerRunId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND (\"StepInstanceId\" IS NULL OR \"StepInstanceId\" <> '00000000-0000-0000-0000-000000000000'::uuid)\nAND \"ContractId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"ContractVersion\" > 0\nAND ((\"MaterialProtocol\" = 1 AND \"Executor\" IS NOT NULL AND \"Executor\" BETWEEN 0 AND 1)\n    OR (\"MaterialProtocol\" = 2 AND \"Executor\" IS NULL))");
                     table.ForeignKey(
@@ -3357,15 +3070,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_AccountConnectionProjects",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     AccountConnectionId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_AccountConnectionProjects", x => x.Id);
                     table.ForeignKey(
                         name: "FK_CrmHr_AccountConnectionProjects_CrmHr_AccountStakeholders_A~",
@@ -3383,16 +3094,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Prompts_PromptCompatibilityWarningPreferences",
-                columns: table => new
-                {
+                columns: table => new {
                     PromptArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
                     Consumer = table.Column<int>(type: "integer", nullable: false),
                     IssueCode = table.Column<int>(type: "integer", nullable: false),
                     IsSuppressed = table.Column<bool>(type: "boolean", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Prompts_PromptCompatibilityWarningPreferences", x => new { x.PromptArtifactId, x.Consumer, x.IssueCode });
                     table.ForeignKey(
                         name: "FK_Prompts_PromptCompatibilityWarningPreferences_Prompts_Promp~",
@@ -3404,13 +3113,11 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Prompts_PromptSupportedConsumers",
-                columns: table => new
-                {
+                columns: table => new {
                     PromptArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
                     Consumer = table.Column<int>(type: "integer", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Prompts_PromptSupportedConsumers", x => new { x.PromptArtifactId, x.Consumer });
                     table.ForeignKey(
                         name: "FK_Prompts_PromptSupportedConsumers_Prompts_PromptArtifacts_Pr~",
@@ -3422,8 +3129,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Prompts_PromptSupportedProviderModels",
-                columns: table => new
-                {
+                columns: table => new {
                     PromptArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProviderKey = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
                     ModelKey = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -3431,8 +3137,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Model = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     IsPreferred = table.Column<bool>(type: "boolean", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Prompts_PromptSupportedProviderModels", x => new { x.PromptArtifactId, x.ProviderKey, x.ModelKey });
                     table.ForeignKey(
                         name: "FK_Prompts_PromptSupportedProviderModels_Prompts_PromptArtifac~",
@@ -3444,14 +3149,12 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Prompts_PromptTemplateTokens",
-                columns: table => new
-                {
+                columns: table => new {
                     PromptArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
                     NameKey = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Prompts_PromptTemplateTokens", x => new { x.PromptArtifactId, x.NameKey });
                     table.ForeignKey(
                         name: "FK_Prompts_PromptTemplateTokens_Prompts_PromptArtifacts_Prompt~",
@@ -3463,8 +3166,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Prompts_PromptUsageRecords",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PromptArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
                     PromptVersionNumber = table.Column<int>(type: "integer", nullable: true),
@@ -3478,8 +3180,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UsageNote = table.Column<string>(type: "TEXT", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Prompts_PromptUsageRecords", x => x.Id);
                     table.ForeignKey(
                         name: "FK_Prompts_PromptUsageRecords_Prompts_PromptArtifacts_PromptAr~",
@@ -3491,8 +3192,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Prompts_PromptVersions",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PromptArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
                     VersionNumber = table.Column<int>(type: "integer", nullable: false),
@@ -3508,8 +3208,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RecommendedTopPSnapshot = table.Column<double>(type: "double precision", nullable: true),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Prompts_PromptVersions", x => x.Id);
                     table.ForeignKey(
                         name: "FK_Prompts_PromptVersions_Prompts_PromptArtifacts_PromptArtifa~",
@@ -3521,13 +3220,11 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Prompts_PromptArtifactTags",
-                columns: table => new
-                {
+                columns: table => new {
                     PromptArtifactId = table.Column<Guid>(type: "uuid", nullable: false),
                     PromptTagId = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Prompts_PromptArtifactTags", x => new { x.PromptArtifactId, x.PromptTagId });
                     table.ForeignKey(
                         name: "FK_Prompts_PromptArtifactTags_Prompts_PromptArtifacts_PromptAr~",
@@ -3545,14 +3242,12 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_HostLeases",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     ExpiresAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_HostLeases", x => x.Id);
                     table.UniqueConstraint("AK_ProviderHistory_HostLeases_Id_PartitionId", x => new { x.Id, x.PartitionId });
                     table.ForeignKey(
@@ -3565,8 +3260,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_Checkpoints",
-                columns: table => new
-                {
+                columns: table => new {
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     SourceKind = table.Column<int>(type: "integer", nullable: false),
                     Coverage = table.Column<int>(type: "integer", nullable: false),
@@ -3577,8 +3271,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     LeaseUntilUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_Checkpoints", x => new { x.PartitionId, x.SourceKind });
                     table.ForeignKey(
                         name: "FK_ProviderHistory_Checkpoints_ProviderHistory_Partitions_Part~",
@@ -3590,8 +3283,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_Outbox",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
@@ -3600,8 +3292,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RetryAfterUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     FailureCode = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_Outbox", x => x.Id);
                     table.ForeignKey(
                         name: "FK_ProviderHistory_Outbox_ProviderHistory_Partitions_Partition~",
@@ -3613,8 +3304,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_Policies",
-                columns: table => new
-                {
+                columns: table => new {
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     CaptureMode = table.Column<int>(type: "integer", nullable: false),
                     MetadataRetentionDays = table.Column<int>(type: "integer", nullable: false),
@@ -3626,8 +3316,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Version = table.Column<long>(type: "bigint", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_Policies", x => x.PartitionId);
                     table.CheckConstraint("CK_ProviderHistory_Quota", "\"UsedDetailBytes\" >= 0 AND \"DetailQuotaBytes\" > 0 AND \"MetadataRetentionDays\" BETWEEN 1 AND 3650 AND \"DetailRetentionDays\" BETWEEN 1 AND \"MetadataRetentionDays\" AND \"MaximumTextBytes\" BETWEEN 1 AND 131072 AND \"BatchSize\" BETWEEN 1 AND 1000");
                     table.ForeignKey(
@@ -3640,8 +3329,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_PolicyAudit",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     Version = table.Column<long>(type: "bigint", nullable: false),
@@ -3650,8 +3338,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     AppliedShorterRetention = table.Column<bool>(type: "boolean", nullable: false),
                     Caller = table.Column<string>(type: "jsonb", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_PolicyAudit", x => x.Id);
                     table.ForeignKey(
                         name: "FK_ProviderHistory_PolicyAudit_ProviderHistory_Partitions_Part~",
@@ -3663,8 +3350,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_Sources",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     Kind = table.Column<int>(type: "integer", nullable: false),
@@ -3675,8 +3361,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     MutationHash = table.Column<string>(type: "text", nullable: true),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_Sources", x => x.Id);
                     table.UniqueConstraint("AK_ProviderHistory_Sources_Id_PartitionId", x => new { x.Id, x.PartitionId });
                     table.ForeignKey(
@@ -3689,13 +3374,11 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_StorageIdentity",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<int>(type: "integer", nullable: false),
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_StorageIdentity", x => x.Id);
                     table.ForeignKey(
                         name: "FK_ProviderHistory_StorageIdentity_ProviderHistory_Partitions_~",
@@ -3707,8 +3390,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Workspace_SharedProviderSources",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     BaseUri = table.Column<string>(type: "character varying(2048)", maxLength: 2048, nullable: false),
@@ -3725,8 +3407,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workspace_SharedProviderSources", x => x.Id);
                     table.ForeignKey(
                         name: "FK_Workspace_SharedProviderSources_Security_SecretRecords_ApiT~",
@@ -3738,8 +3419,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "SchedulerPlanner_Runs",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PlanId = table.Column<Guid>(type: "uuid", nullable: false),
                     DedupeKey = table.Column<string>(type: "character varying(260)", maxLength: 260, nullable: false),
@@ -3758,8 +3438,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_SchedulerPlanner_Runs", x => x.Id);
                     table.ForeignKey(
                         name: "FK_SchedulerPlanner_Runs_SchedulerPlanner_Plans_PlanId",
@@ -3771,8 +3450,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ProjectNodeBindings",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectObjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     Route = table.Column<string>(type: "TEXT", nullable: false),
@@ -3785,8 +3463,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ProjectNodeBindings", x => x.Id);
                     table.ForeignKey(
                         name: "FK_Workbench_ProjectNodeBindings_Workbench_ProjectObjects_Proj~",
@@ -3798,8 +3475,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ProjectNodeLifecycleEvents",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectObjectId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3815,8 +3491,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     TargetSnapshotJson = table.Column<string>(type: "TEXT", nullable: false),
                     OccurredAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ProjectNodeLifecycleEvents", x => x.Id);
                     table.ForeignKey(
                         name: "FK_Workbench_ProjectNodeLifecycleEvents_Workbench_ProjectObjec~",
@@ -3828,8 +3503,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Workbench_ProjectNodeReferences",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectObjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     ReferenceKind = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
@@ -3837,8 +3511,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     OrderIndex = table.Column<int>(type: "integer", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_ProjectNodeReferences", x => x.Id);
                     table.ForeignKey(
                         name: "FK_Workbench_ProjectNodeReferences_Workbench_ProjectObjects_Pr~",
@@ -3850,8 +3523,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Workspace_ConnectorCommandAudits",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ConnectorCommandId = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3861,8 +3533,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     DetailsJson = table.Column<string>(type: "TEXT", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workspace_ConnectorCommandAudits", x => x.Id);
                     table.ForeignKey(
                         name: "FK_Workspace_ConnectorCommandAudits_Workspace_ConnectorCommand~",
@@ -3874,8 +3545,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Workspace_ProviderSharePublications",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProviderProfileId = table.Column<Guid>(type: "uuid", nullable: false),
                     PublicId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3884,8 +3554,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workspace_ProviderSharePublications", x => x.Id);
                     table.UniqueConstraint("AK_Workspace_ProviderSharePublications_PublicId", x => x.PublicId);
                     table.UniqueConstraint("AK_Workspace_ProviderSharePublications_PublicId_ProviderProfil~", x => new { x.PublicId, x.ProviderProfileId });
@@ -3900,8 +3569,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowBackendCheckpointPayloads",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: false),
                     SessionId = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: false),
                     ParentCheckpointId = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: true),
@@ -3913,8 +3581,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     BackendRequestPortId = table.Column<string>(type: "character varying(300)", maxLength: 300, nullable: true),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowBackendCheckpointPayloads", x => x.Id);
                     table.ForeignKey(
                         name: "FK_WfBackendCheckpointPayloads_Parent",
@@ -3932,8 +3599,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "CrmHr_ProjectPartyAssignments",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3950,8 +3616,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     PartyOrganizationAffiliationId = table.Column<Guid>(type: "uuid", nullable: true),
                     ProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_CrmHr_ProjectPartyAssignments", x => x.Id);
                     table.CheckConstraint("CK_CrmHr_ProjectPartyAssignments_ParticipationRole", "\"AssignmentKind\" <> 'WorkItemAssignee'");
                     table.CheckConstraint("CK_CrmHr_ProjectPartyAssignments_ProjectLifetime", "\"ProjectLifetimeId\" IS NULL OR (\n    \"ProjectLifetimeId\" <> '00000000-0000-0000-0000-000000000000'::uuid\n    AND \"ProjectId\" <> '00000000-0000-0000-0000-000000000000'::uuid)");
@@ -3965,8 +3630,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Workbench_WorkAssignments",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ProjectId = table.Column<Guid>(type: "uuid", nullable: false),
                     PartyId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -3982,8 +3646,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Notes = table.Column<string>(type: "TEXT", nullable: false),
                     ProjectLifetimeId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workbench_WorkAssignments", x => x.Id);
                     table.CheckConstraint("CK_Workbench_WorkAssignments_ProjectLifetime", "\"ProjectLifetimeId\" IS NULL OR (\n    \"ProjectLifetimeId\" <> '00000000-0000-0000-0000-000000000000'::uuid\n    AND \"ProjectId\" <> '00000000-0000-0000-0000-000000000000'::uuid)");
                     table.ForeignKey(
@@ -3996,8 +3659,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "LlmChats_Conversations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     DefinitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     DefinitionRevision = table.Column<int>(type: "integer", nullable: false),
@@ -4008,8 +3670,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<long>(type: "bigint", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_LlmChats_Conversations", x => x.Id);
                     table.ForeignKey(
                         name: "FK_LlmChats_Conversations_LlmChats_DefinitionRevisions_Definit~",
@@ -4027,8 +3688,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "LlmChats_DefinitionCreateReceipts",
-                columns: table => new
-                {
+                columns: table => new {
                     Producer = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     Actor = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     HistoryNamespace = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
@@ -4040,8 +3700,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     OriginalConcurrencyToken = table.Column<long>(type: "bigint", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_LlmChats_DefinitionCreateReceipts", x => new { x.Producer, x.Actor, x.HistoryNamespace, x.IntentId });
                     table.ForeignKey(
                         name: "FK_LlmChats_CreateReceipt_OriginalRevision",
@@ -4053,8 +3712,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_budget_allocations",
-                columns: table => new
-                {
+                columns: table => new {
                     BudgetId = table.Column<Guid>(type: "uuid", nullable: false),
                     AllocationId = table.Column<Guid>(type: "uuid", nullable: false),
                     GrantedWorkTicks = table.Column<long>(type: "bigint", nullable: false),
@@ -4065,8 +3723,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     FundingAllocationId = table.Column<Guid>(type: "uuid", nullable: true),
                     FundingBudgetId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_budget_allocations", x => new { x.BudgetId, x.AllocationId });
                     table.CheckConstraint("CK_process_decision_budget_allocations_amounts", "\"GrantedWorkTicks\" >= 0 AND \"GrantedReplans\" >= 0 AND (\"GrantedWorkTicks\" > 0 OR \"GrantedReplans\" > 0)\nAND ((\"OwnerWorkRevision\" IS NULL AND \"ConsumedWorkTicks\" IS NULL AND \"ConsumedReplans\" IS NULL)\nOR (\"OwnerWorkRevision\" IS NOT NULL AND \"OwnerWorkRevision\" > 0 AND \"ConsumedWorkTicks\" IS NOT NULL AND \"ConsumedWorkTicks\" >= 0\nAND \"ConsumedReplans\" IS NOT NULL AND \"ConsumedReplans\" >= 0))");
                     table.CheckConstraint("CK_process_decision_budget_allocations_funding", "(\"FundingBudgetId\" IS NULL AND \"FundingAllocationId\" IS NULL)\nOR (\"FundingBudgetId\" IS NOT NULL AND \"FundingAllocationId\" IS NOT NULL AND \"FundingBudgetId\" <> \"BudgetId\")");
@@ -4086,8 +3743,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_materials",
-                columns: table => new
-                {
+                columns: table => new {
                     MaterialId = table.Column<Guid>(type: "uuid", nullable: false),
                     ScopeId = table.Column<Guid>(type: "uuid", nullable: false),
                     Generation = table.Column<int>(type: "integer", nullable: false),
@@ -4096,8 +3752,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     PayloadUtf8Bytes = table.Column<int>(type: "integer", nullable: false),
                     Fingerprint = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_materials", x => x.MaterialId);
                     table.CheckConstraint("CK_process_decision_materials_content", "\"MaterialId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"Generation\" BETWEEN 1 AND 32\nAND \"CapturedAtUtcTicks\" BETWEEN 1 AND 3155378975999999999\nAND \"PayloadUtf8Bytes\" BETWEEN 2 AND 1048576\nAND octet_length(\"PayloadJson\") = \"PayloadUtf8Bytes\"\nAND \"Fingerprint\" ~ '^[0-9A-F]{64}$'");
                     table.ForeignKey(
@@ -4110,8 +3765,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "AgentFramework_WorkflowComponents",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     Name = table.Column<string>(type: "character varying(240)", maxLength: 240, nullable: false),
                     ProviderProfileId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -4125,8 +3779,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     Revision = table.Column<Guid>(type: "uuid", nullable: false, defaultValueSql: "gen_random_uuid()")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_AgentFramework_WorkflowComponents", x => x.Id);
                     table.ForeignKey(
                         name: "FK_AgentFramework_WorkflowComponents_Prompts_PromptArtifacts_P~",
@@ -4144,8 +3797,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Workspace_SharedProviderImports",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     SourceId = table.Column<Guid>(type: "uuid", nullable: false),
                     RemotePublicationId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -4164,8 +3816,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ConcurrencyToken = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workspace_SharedProviderImports", x => x.Id);
                     table.ForeignKey(
                         name: "FK_Workspace_SharedProviderImports_Workspace_ProviderProfiles_~",
@@ -4183,8 +3834,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "Workspace_SharedProviderInvocations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     RequestId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     PublicationId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -4221,8 +3871,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ProviderNameSnapshot = table.Column<string>(type: "character varying(240)", maxLength: 240, nullable: false, defaultValue: ""),
                     AccessContextReferenceType = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_Workspace_SharedProviderInvocations", x => x.Id);
                     table.CheckConstraint("CK_Workspace_SharedProviderInvocations_Completion", "(\"Outcome\" = 'InProgress' AND \"CompletedAtUtc\" IS NULL AND \"DurationMilliseconds\" IS NULL) OR (\"Outcome\" <> 'InProgress' AND \"CompletedAtUtc\" IS NOT NULL AND \"DurationMilliseconds\" IS NOT NULL)");
                     table.CheckConstraint("CK_Workspace_SharedProviderInvocations_Usage", "(\"InputTokenCount\" IS NULL OR \"InputTokenCount\" >= 0) AND (\"OutputTokenCount\" IS NULL OR \"OutputTokenCount\" >= 0) AND (\"ImageCount\" IS NULL OR \"ImageCount\" BETWEEN 1 AND 16) AND ((\"UsageCompleteness\" = 'Unavailable' AND \"InputTokenCount\" IS NULL AND \"OutputTokenCount\" IS NULL AND \"ImageCount\" IS NULL AND \"Operation\" IN ('ChatCompletions', 'Responses', 'ImageGenerations')) OR (\"Operation\" IN ('ChatCompletions', 'Responses') AND \"ImageCount\" IS NULL AND ((\"UsageCompleteness\" = 'Partial' AND ((\"InputTokenCount\" IS NOT NULL AND \"OutputTokenCount\" IS NULL) OR (\"InputTokenCount\" IS NULL AND \"OutputTokenCount\" IS NOT NULL))) OR (\"UsageCompleteness\" = 'Complete' AND \"InputTokenCount\" IS NOT NULL AND \"OutputTokenCount\" IS NOT NULL))) OR (\"Operation\" = 'ImageGenerations' AND \"UsageCompleteness\" = 'Complete' AND \"InputTokenCount\" IS NULL AND \"OutputTokenCount\" IS NULL AND \"ImageCount\" IS NOT NULL))");
@@ -4236,8 +3885,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "LlmChats_Operations",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     ConversationId = table.Column<Guid>(type: "uuid", nullable: false),
                     Kind = table.Column<int>(type: "integer", nullable: false),
@@ -4267,8 +3915,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     AttributionScopeKind = table.Column<int>(type: "integer", nullable: true),
                     HistoryCaller = table.Column<string>(type: "jsonb", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_LlmChats_Operations", x => x.Id);
                     table.ForeignKey(
                         name: "FK_LlmChats_Operations_LlmChats_Conversations_ConversationId",
@@ -4280,8 +3927,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_run_scopes",
-                columns: table => new
-                {
+                columns: table => new {
                     ScopeId = table.Column<Guid>(type: "uuid", nullable: false),
                     BudgetId = table.Column<Guid>(type: "uuid", nullable: false),
                     Revision = table.Column<long>(type: "bigint", nullable: false),
@@ -4293,8 +3939,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CaptureMaterialId = table.Column<Guid>(type: "uuid", nullable: true),
                     CaptureKind = table.Column<int>(type: "integer", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_run_scopes", x => x.ScopeId);
                     table.CheckConstraint("CK_process_decision_run_scopes_state", "\"Revision\" >= 1 + \"TotalMemberships\" AND \"Phase\" BETWEEN 0 AND 5\nAND \"TotalMemberships\" BETWEEN 0 AND 256\nAND \"CurrentMemberships\" BETWEEN 0 AND \"TotalMemberships\"\nAND (\"CurrentMaterialId\" IS NOT NULL OR (\"TotalMemberships\" = 0 AND \"Phase\" NOT IN (2, 4)))\nAND (\"Phase\" <> 0 OR \"CurrentMaterialId\" IS NULL)\nAND ((\"Phase\" = 1 AND \"CaptureAllocationId\" IS NOT NULL AND \"CaptureMaterialId\" IS NOT NULL\n    AND \"CaptureKind\" IS NOT NULL AND \"CaptureKind\" BETWEEN 0 AND 2\n    AND ((\"CurrentMaterialId\" IS NULL) = (\"CaptureKind\" = 0)))\n    OR (\"Phase\" <> 1 AND \"CaptureAllocationId\" IS NULL AND \"CaptureMaterialId\" IS NULL AND \"CaptureKind\" IS NULL))");
                     table.ForeignKey(
@@ -4325,8 +3970,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "LlmChats_InvocationRecords",
-                columns: table => new
-                {
+                columns: table => new {
                     OperationId = table.Column<Guid>(type: "uuid", nullable: false),
                     Ordinal = table.Column<int>(type: "integer", nullable: false),
                     ProviderProfileId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -4353,8 +3997,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     UsageStatus = table.Column<int>(type: "integer", nullable: false, defaultValueSql: "0"),
                     HistoryAttemptsJson = table.Column<string>(type: "jsonb", nullable: false, defaultValue: "[]")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_LlmChats_InvocationRecords", x => new { x.OperationId, x.Ordinal });
                     table.ForeignKey(
                         name: "FK_LlmChats_InvocationRecords_LlmChats_Operations_OperationId",
@@ -4366,8 +4009,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "LlmChats_OperationEvents",
-                columns: table => new
-                {
+                columns: table => new {
                     OperationId = table.Column<Guid>(type: "uuid", nullable: false),
                     Sequence = table.Column<long>(type: "bigint", nullable: false),
                     Kind = table.Column<int>(type: "integer", nullable: false),
@@ -4384,8 +4026,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     OccurredAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     FinishReason = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false, defaultValueSql: "''::character varying")
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_LlmChats_OperationEvents", x => new { x.OperationId, x.Sequence });
                     table.ForeignKey(
                         name: "FK_LlmChats_OperationEvents_LlmChats_Operations_OperationId",
@@ -4397,8 +4038,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_heads",
-                columns: table => new
-                {
+                columns: table => new {
                     DecisionId = table.Column<Guid>(type: "uuid", nullable: false),
                     RootRunId = table.Column<Guid>(type: "uuid", nullable: false),
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -4408,8 +4048,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Revision = table.Column<long>(type: "bigint", nullable: false),
                     SharedRunScopeId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_heads", x => x.DecisionId);
                     table.CheckConstraint("CK_process_decision_heads_version", "\"CurrentGeneration\" BETWEEN 1 AND 32 AND \"Revision\" >= 2 * \"CurrentGeneration\" - 1");
                     table.ForeignKey(
@@ -4434,8 +4073,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_generations",
-                columns: table => new
-                {
+                columns: table => new {
                     DecisionId = table.Column<Guid>(type: "uuid", nullable: false),
                     Generation = table.Column<int>(type: "integer", nullable: false),
                     Revision = table.Column<long>(type: "bigint", nullable: false),
@@ -4448,8 +4086,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CanonicalMaterialId = table.Column<Guid>(type: "uuid", nullable: true),
                     RefreshCommandId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_generations", x => new { x.DecisionId, x.Generation });
                     table.CheckConstraint("CK_process_decision_generations_material", "\"CanonicalMaterialId\" IS NULL OR \"CanonicalMaterialId\" = \"MaterialId\"");
                     table.CheckConstraint("CK_process_decision_generations_refresh", "\"RefreshCommandId\" IS NULL OR (\"RefreshCommandId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"Phase\" >= 2)");
@@ -4476,8 +4113,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_children",
-                columns: table => new
-                {
+                columns: table => new {
                     DecisionId = table.Column<Guid>(type: "uuid", nullable: false),
                     Generation = table.Column<int>(type: "integer", nullable: false),
                     ChildId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -4488,8 +4124,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Outcome = table.Column<int>(type: "integer", nullable: true),
                     AcceptedReceiptId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_children", x => new { x.DecisionId, x.Generation, x.ChildId });
                     table.CheckConstraint("CK_process_decision_children_closure", "\"Owner\" BETWEEN 0 AND 1\nAND ((\"OwnerRevision\" IS NULL AND \"Outcome\" IS NULL AND \"AcceptedReceiptId\" IS NULL)\nOR (\"OwnerRevision\" IS NOT NULL AND \"OwnerRevision\" > 0 AND \"Outcome\" IS NOT NULL\nAND ((\"Outcome\" = 0 AND \"AcceptedReceiptId\" IS NOT NULL) OR (\"Outcome\" = 1 AND \"AcceptedReceiptId\" IS NULL))))");
                     table.ForeignKey(
@@ -4508,8 +4143,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_refresh_captures",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     ReservationCommandId = table.Column<Guid>(type: "uuid", nullable: false),
                     RootRunId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -4535,8 +4169,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     Disposition = table.Column<int>(type: "integer", nullable: true),
                     SettlementCommandId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_refresh_captures", x => new { x.RunId, x.ReservationCommandId });
                     table.CheckConstraint("CK_process_refresh_capture_identity", "\"ProtocolVersion\" = 1 AND \"RunId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"RootRunId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"ReservationCommandId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"AdmissionCommandId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"AdmissionCommandId\" <> \"ReservationCommandId\"\nAND \"MaterialId\" <> '00000000-0000-0000-0000-000000000000'::uuid\nAND \"MaterialGeneration\" BETWEEN 2 AND 32\nAND \"OriginalBudgetRevision\" > 0 AND \"GrantedWorkTicks\" BETWEEN 1 AND 100000000\nAND \"InputFingerprint\" ~ '^sha256:[0-9a-f]{64}$'");
                     table.CheckConstraint("CK_process_refresh_capture_outcome", "((\"Outcome\" IS NULL AND \"ConsumedWorkTicks\" IS NULL)\n    OR (\"Outcome\" IS NOT NULL AND \"Outcome\" BETWEEN 1 AND 7 AND \"ConsumedWorkTicks\" IS NOT NULL AND \"ConsumedWorkTicks\" >= 0))\nAND (\"Outcome\" IS NULL OR \"Outcome\" <> 7 OR \"ConsumedWorkTicks\" = 0)\nAND ((\"Outcome\" IS NOT NULL AND \"Outcome\" = 1 AND \"ConsumedWorkTicks\" <= \"GrantedWorkTicks\"\n        AND \"MaterialFingerprint\" IS NOT NULL AND \"MaterialFingerprint\" ~ '^[0-9A-F]{64}$'\n        AND \"CapturedAtUtcTicks\" IS NOT NULL AND \"CapturedAtUtcTicks\" BETWEEN 1 AND 3155378975999999999)\n    OR ((\"Outcome\" IS NULL OR \"Outcome\" <> 1) AND \"MaterialFingerprint\" IS NULL AND \"CapturedAtUtcTicks\" IS NULL))");
@@ -4587,8 +4220,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_run_scope_members",
-                columns: table => new
-                {
+                columns: table => new {
                     DecisionId = table.Column<Guid>(type: "uuid", nullable: false),
                     Generation = table.Column<int>(type: "integer", nullable: false),
                     ScopeId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -4596,8 +4228,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     StepInstanceId = table.Column<Guid>(type: "uuid", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_run_scope_members", x => new { x.DecisionId, x.Generation });
                     table.ForeignKey(
                         name: "FK_process_run_scope_member_assignment",
@@ -4627,14 +4258,12 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "process_decision_refresh_capture_payloads",
-                columns: table => new
-                {
+                columns: table => new {
                     RunId = table.Column<Guid>(type: "uuid", nullable: false),
                     ReservationCommandId = table.Column<Guid>(type: "uuid", nullable: false),
                     PayloadJson = table.Column<string>(type: "text", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_process_decision_refresh_capture_payloads", x => new { x.RunId, x.ReservationCommandId });
                     table.CheckConstraint("CK_process_refresh_capture_payload", "octet_length(\"PayloadJson\") BETWEEN 2 AND 1048576");
                     table.ForeignKey(
@@ -4647,8 +4276,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_Details",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     RequestId = table.Column<Guid>(type: "uuid", nullable: false),
@@ -4664,8 +4292,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     CapturedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     ExpiresAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_Details", x => x.Id);
                     table.UniqueConstraint("AK_ProviderHistory_Details_Id_PartitionId", x => new { x.Id, x.PartitionId });
                     table.CheckConstraint("CK_ProviderHistory_DetailPart", "(\"Part\" = 0 AND \"EntryId\" IS NULL) OR (\"Part\" = 1 AND \"EntryId\" IS NOT NULL)");
@@ -4679,8 +4306,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_Entries",
-                columns: table => new
-                {
+                columns: table => new {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     RequestId = table.Column<Guid>(type: "uuid", nullable: true),
@@ -4731,8 +4357,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     ExternalReferenceType = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     ExternalReferenceValue = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_Entries", x => x.Id);
                     table.UniqueConstraint("AK_ProviderHistory_Entries_Id_PartitionId", x => new { x.Id, x.PartitionId });
                     table.CheckConstraint("CK_ProviderHistory_Granularity", "(\"Granularity\" = 0 AND \"AttemptId\" IS NOT NULL AND \"StartedAtUtc\" IS NOT NULL) OR \"Granularity\" = 1");
@@ -4759,16 +4384,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
             migrationBuilder.CreateTable(
                 name: "ProviderHistory_Owners",
-                columns: table => new
-                {
+                columns: table => new {
                     SourceId = table.Column<Guid>(type: "uuid", nullable: false),
                     EntryId = table.Column<Guid>(type: "uuid", nullable: false),
                     PartitionId = table.Column<Guid>(type: "uuid", nullable: false),
                     Role = table.Column<int>(type: "integer", nullable: false),
                     State = table.Column<int>(type: "integer", nullable: false)
                 },
-                constraints: table =>
-                {
+                constraints: table => {
                     table.PrimaryKey("PK_ProviderHistory_Owners", x => new { x.SourceId, x.EntryId });
                     table.ForeignKey(
                         name: "FK_ProviderHistory_Owners_ProviderHistory_Entries_EntryId_Part~",
