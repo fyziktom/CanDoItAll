@@ -289,33 +289,6 @@ public sealed class ProcessDecisionPersistenceTests {
         Assert.Equal(ProcessDecisionPhase.Active, (await DecisionAsync(context, other.State)).Phase);
     }
 
-    [Fact]
-    public async Task Legacy_assignment_cannot_be_retrofitted_with_a_decision_and_empty_migration_round_trips() {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        var owner = new EfProcessRuntimeUnitOfWork(context);
-        var initial = ProcessProjectAdmissionFixture.Initial();
-        var state = (await owner.CommitAsync(initial)).State;
-        var request = Request(state, new ProcessDecisionStart(Step(state), new(Guid.NewGuid()), new(Guid.NewGuid())));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => owner.CommitAsync(request));
-        await ApplyMigrationAsync(context, true);
-        await ApplyMigrationAsync(context, false);
-        Assert.True((await owner.CommitAsync(initial)).Succeeded);
-        Assert.Equal(state.UpdatedAtUtc, (await owner.LoadAsync(state.RunId))!.UpdatedAtUtc);
-        Assert.Empty(await context.DecisionHeads.ToArrayAsync());
-    }
-
-    [Fact]
-    public async Task Migration_downgrade_refuses_retained_generation_and_command_receipt() {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        var started = await StartAsync(context);
-        var error = await Assert.ThrowsAsync<PostgresException>(() => ApplyMigrationAsync(context, true));
-        Assert.Equal(PostgresErrorCodes.RaiseException, error.SqlState);
-        Assert.Equal(started.Decision!.Current, await DecisionAsync(context, started.State));
-        Assert.Contains(await context.IdempotencyKeys.ToArrayAsync(), key => key.DecisionReceiptJson is not null);
-    }
-
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
@@ -463,13 +436,6 @@ public sealed class ProcessDecisionPersistenceTests {
             return error;
         }
     }
-
-    private static Task ApplyMigrationAsync(ProcessPersistenceDbContext context, bool downgrade)
-        => ProcessDecisionMigrationFixture.ApplyAsync(context, downgrade,
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessDecisionGenerations(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessSharedRunMaterialScopes(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessRefreshAdmission(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessRefreshCaptureJournal());
 
     private sealed class AfterFlushFault : SaveChangesInterceptor {
         public Exception Failure { get; } = new InvalidOperationException("Injected failure after generation SQL flush.");

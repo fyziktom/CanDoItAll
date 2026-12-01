@@ -50,36 +50,6 @@ public sealed partial class ProcessDecisionMaterialPersistenceTests {
     }
 
     [Fact]
-    public async Task Legacy_scope_migration_round_trip_preserves_original_payload_capture_and_fingerprint() {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        var request = await OriginalAsync(context, app.Services);
-        await Owner(context, app.Services).CommitAsync(request);
-        await MigrateAsync(context, true, sharedOnly: true);
-        await MigrateAsync(context, false, sharedOnly: true);
-        var material = request.DecisionMaterial!;
-        material.RequireOriginal((await Reader(context, app.Services).ReadAsync(material.Scope, material.Reference))!);
-        var row = await context.DecisionMaterialScopes.AsNoTracking().SingleAsync();
-        Assert.Equal(ProcessDecisionMaterialProtocol.CanonicalSnapshotV1, row.MaterialProtocol);
-        Assert.Equal(material.ExecutionContract!.Executor, row.Executor);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Shared_admission_blocks_downgrade_before_and_after_capture(bool captured) {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        var request = await OriginalAsync(context, app.Services, sharedContent: true);
-        if (captured) {
-            await Owner(context, app.Services).CommitAsync(request);
-        }
-        var failure = await Assert.ThrowsAsync<PostgresException>(() => MigrateAsync(context, true, sharedOnly: true));
-        Assert.Equal(PostgresErrorCodes.RaiseException, failure.SqlState);
-        Assert.Equal(captured ? 1 : 0, await context.DecisionMaterials.CountAsync());
-    }
-
-    [Fact]
     public async Task SQL_rejects_invalid_shared_shapes_and_reader_refuses_changed_content_identity() {
         await using var app = await TestApplication.CreateAsync();
         await using var context = Context(app.Services);

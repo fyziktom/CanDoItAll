@@ -12,75 +12,12 @@ using Npgsql;
 namespace CanDoItAll.Tests.Integration;
 
 public sealed class ProcessAcceptedSourceMigrationTests {
-    private const string PreviousMigration = "20261020071655_AddInheritedTaskPlanReceiptIdentity";
-    private const string Migration = "20261020131404_AddAcceptedProcessSourceProjection";
-
-    [Theory]
-    [InlineData(LegacyState.Empty)]
-    [InlineData(LegacyState.Prepared)]
-    [InlineData(LegacyState.Accepted)]
-    public async Task Upgrade_restart_and_legacy_downgrade_preserve_original_bytes_without_backfill(LegacyState state) {
-        AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
-        await using var lease = PostgresTestDatabaseLease.Create("accepted-source-migration");
-        await using var context = new AppDbContext(lease.CreateAppDbContextOptions());
-        await context.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-        var row = ProcessPreparedLaunchCodec.ToEntity(ProcessPreparedLaunchFixture.Create());
-        if (state != LegacyState.Empty) {
-            DateTimeOffset? accepted = state == LegacyState.Accepted ? row.PreparedAtUtc : null;
-            bool? execute = accepted is null ? null : true;
-            var continuation = (state == LegacyState.Accepted ? ProcessLaunchContinuationState.Accepted : ProcessLaunchContinuationState.Prepared).ToString();
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO process_prepared_launches
-                    ("Id", "RunId", "PlanId", "RequestFingerprint", "PreparationFingerprint", "PayloadJson", "PreparedAtUtc",
-                    "AcceptedAtUtc", "Execute", "State", "ContinuationGeneration", "LinkDeliveryState")
-                VALUES ({row.Id}, {row.RunId}, {row.PlanId}, {row.RequestFingerprint}, {row.PreparationFingerprint}, {row.PayloadJson},
-                    {row.PreparedAtUtc}, {accepted}, {execute}, {continuation}, 0, {row.LinkDeliveryState.ToString()})
-                """);
-        }
-        var before = await LegacyRowsAsync(context);
-        for (var restart = 0; restart < 2; restart++) {
-            await using var reopened = new AppDbContext(lease.CreateAppDbContextOptions());
-            await reopened.GetService<IMigrator>().MigrateAsync(Migration);
-            Assert.Equal(before, await LegacyRowsAsync(reopened));
-            Assert.Equal(0, await SourceCountAsync(reopened));
-            Assert.False(reopened.Database.HasPendingModelChanges());
-            if (state != LegacyState.Empty) {
-                var retained = await reopened.Set<ProcessPreparedLaunchEntity>().SingleAsync();
-                Assert.Equal(ProcessAcceptedSourceVersion.LegacyPreparedLaunch, retained.AcceptedSourceVersion);
-                Assert.Null(retained.AcceptedSourceHeaderJson);
-                Assert.Null(retained.AcceptedSourceHeaderFingerprint);
-                Assert.Equal(row.PreparationFingerprint, ProcessPreparedLaunchCodec.Read(retained).PreparationFingerprint);
-            }
-        }
-        await using var scoped = new ProcessPersistenceDbContext(new DbContextOptionsBuilder<ProcessPersistenceDbContext>().UseNpgsql(lease.ConnectionString).Options);
-        foreach (var type in new[] { typeof(ProcessPreparedLaunchEntity), typeof(ProcessAcceptedAssignmentSourceEntity) }) {
-            var canonical = context.GetService<IDesignTimeModel>().Model.FindEntityType(type)!;
-            var owned = scoped.GetService<IDesignTimeModel>().Model.FindEntityType(type)!;
-            Assert.Equal(canonical.ToDebugString(MetadataDebugStringOptions.LongDefault), owned.ToDebugString(MetadataDebugStringOptions.LongDefault));
-        }
-        await context.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-        Assert.Equal(before, await LegacyRowsAsync(context));
-        Assert.Equal(PreviousMigration, (await context.Database.GetAppliedMigrationsAsync()).Last());
-        if (state == LegacyState.Prepared) {
-            await context.GetService<IMigrator>().MigrateAsync();
-            var retained = await scoped.PreparedLaunches.SingleAsync();
-            var saved = ProcessPreparedLaunchCodec.Read(retained);
-            Assert.True((await new EfProcessRuntimeUnitOfWork(scoped).CommitAsync(ProcessPreparedLaunchFixture.Commit(saved))).Succeeded);
-            var accepted = await scoped.PreparedLaunches.AsNoTracking().SingleAsync();
-            Assert.Equal(ProcessAcceptedSourceVersion.OriginalProjection, accepted.AcceptedSourceVersion);
-            var runtime = await scoped.RuntimeStates.AsNoTracking().SingleAsync();
-            var original = await EfProcessAcceptedSource.ReadAsync(scoped, runtime,
-                saved.Preparation.InitialCommit.InitialAssignments!.Single().StepInstanceId, CancellationToken.None);
-            Assert.Equal(saved.PreparationFingerprint, original.Header.PreparationFingerprint);
-        }
-    }
-
     [Fact]
-    public async Task Constraints_reject_invalid_source_and_downgrade_retains_authoritative_evidence_until_parent_cleanup() {
+    public async Task Constraints_reject_invalid_source_retain_authoritative_evidence_until_parent_cleanup() {
         AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
         await using var lease = PostgresTestDatabaseLease.Create("accepted-source-migration");
         await using var context = new AppDbContext(lease.CreateAppDbContextOptions());
-        await context.GetService<IMigrator>().MigrateAsync(Migration);
+        await context.Database.MigrateAsync();
         var row = ProcessPreparedLaunchCodec.ToEntity(ProcessPreparedLaunchFixture.Create());
         var source = ProcessAcceptedSourceCodec.Capture(ProcessPreparedLaunchCodec.Read(row));
         row.AcceptedAtUtc = row.PreparedAtUtc;
@@ -117,23 +54,13 @@ public sealed class ProcessAcceptedSourceMigrationTests {
             Assert.Equal(PostgresErrorCodes.CheckViolation, failure.SqlState);
             Assert.Equal(before, await SourceRowsAsync(context));
         }
-        var refused = await Assert.ThrowsAsync<PostgresException>(() => context.GetService<IMigrator>().MigrateAsync(PreviousMigration));
-        Assert.Equal(PostgresErrorCodes.RaiseException, refused.SqlState);
-        Assert.Contains("retained accepted Process source evidence", refused.MessageText, StringComparison.Ordinal);
         Assert.Equal(before, await SourceRowsAsync(context));
-        Assert.Equal(Migration, (await context.Database.GetAppliedMigrationsAsync()).Last());
         await using var reopened = new AppDbContext(lease.CreateAppDbContextOptions());
-        await reopened.GetService<IMigrator>().MigrateAsync(Migration);
+        await reopened.Database.MigrateAsync();
         Assert.Equal(before, await SourceRowsAsync(reopened));
         await reopened.Set<ProcessPreparedLaunchEntity>().Where(item => item.Id == row.Id).ExecuteDeleteAsync();
         Assert.Equal(0, await SourceCountAsync(reopened));
-        await reopened.GetService<IMigrator>().MigrateAsync(PreviousMigration);
     }
-
-    private static Task<string[]> LegacyRowsAsync(AppDbContext context) => context.Database.SqlQueryRaw<string>("""
-        SELECT (to_jsonb(r) - 'AcceptedSourceVersion' - 'AcceptedSourceHeaderJson' - 'AcceptedSourceHeaderFingerprint')::text AS "Value"
-        FROM process_prepared_launches r ORDER BY r."Id"
-        """).ToArrayAsync();
 
     private static Task<string[]> SourceRowsAsync(AppDbContext context) => context.Database.SqlQueryRaw<string>("""
         SELECT to_jsonb(r)::text AS "Value" FROM process_prepared_launches r

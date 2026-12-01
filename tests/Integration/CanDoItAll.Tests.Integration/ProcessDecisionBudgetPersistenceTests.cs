@@ -309,47 +309,6 @@ public sealed class ProcessDecisionBudgetPersistenceTests {
         Assert.Equal(state.UpdatedAtUtc, (await owner.LoadAsync(state.RunId))!.UpdatedAtUtc);
     }
 
-    [Fact]
-    public async Task Accounting_migration_round_trips_an_empty_ledger_without_rewriting_legacy_runtime() {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        var initial = Initial(false);
-        var owner = new EfProcessRuntimeUnitOfWork(context);
-        var before = await owner.CommitAsync(initial);
-        await ApplyMigrationAsync(context, downgrade: true);
-        await ApplyMigrationAsync(context, downgrade: false);
-        Assert.True((await owner.CommitAsync(initial)).Succeeded);
-        Assert.Equal(before.State.UpdatedAtUtc, (await owner.LoadAsync(before.State.RunId))!.UpdatedAtUtc);
-        Assert.Empty(await context.DecisionBudgets.ToArrayAsync());
-        Assert.Empty(await context.DecisionBudgetAllocations.ToArrayAsync());
-    }
-
-    [Fact]
-    public async Task Downgrade_refuses_retained_accounting_before_dropping_any_evidence() {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        var owner = new EfProcessRuntimeUnitOfWork(context);
-        var state = (await owner.CommitAsync(Initial())).State;
-        var request = Advance(state, Reserve(state, await BalanceAsync(context, state), 100));
-        var reservation = await owner.CommitAsync(request);
-        var error = await Assert.ThrowsAsync<PostgresException>(() => ApplyMigrationAsync(context, downgrade: true));
-        Assert.Equal(PostgresErrorCodes.RaiseException, error.SqlState);
-        Assert.Equal(reservation.DecisionBudget!.Change.Balance, await BalanceAsync(context, state));
-        Assert.Single(await context.DecisionBudgetAllocations.ToArrayAsync());
-        Assert.Equal(reservation.DecisionBudget, (await owner.FindCompletedCommandAsync(request.CommandId))!.DecisionBudget);
-    }
-
-    private static Task ApplyMigrationAsync(ProcessPersistenceDbContext context, bool downgrade)
-        => ProcessDecisionMigrationFixture.ApplyAsync(context, downgrade,
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessDecisionBudgets(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessDecisionGenerations(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessDecisionMaterials(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessSharedMaterialContracts(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessRunDecisionFunding(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessSharedRunMaterialScopes(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessRefreshAdmission(),
-            new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessRefreshCaptureJournal());
-
     private static ProcessRuntimeCommitRequest Initial(bool admitted = true) {
         var request = ProcessProjectAdmissionFixture.Initial();
         var assignment = request.InitialAssignments!.Single();

@@ -13,50 +13,7 @@ using Npgsql;
 namespace CanDoItAll.Tests.Integration;
 
 public sealed class ProjectExternalIdentityPersistenceTests {
-    private const string PreviousMigration = "20260927120448_AddInvocationCompletionUsageIndex";
-    private const string IdentityMigration = "20261007193102_AddProjectExternalIdentity";
     private const string IdentityScope = "synthetic-project-external-identity-test";
-
-    [Fact]
-    public async Task Migration_preserves_existing_project_and_lifetime_and_refuses_loss_of_assigned_identity() {
-        AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
-        await using var lease = PostgresTestDatabaseLease.Create("project-identity-migration");
-        var id = Guid.NewGuid();
-        var lifetime = Guid.NewGuid();
-        await using (var previous = new AppDbContext(lease.CreateAppDbContextOptions())) {
-            await previous.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-            await previous.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "Projects_Projects" ("Id", "LifetimeId", "Name", "Slug", "Description", "Objective", "Status", "CurrentPhase", "CreatedAtUtc", "UpdatedAtUtc")
-                VALUES ({id}, {lifetime}, 'Synthetic legacy project', 'legacy', 'Retained description', 'Retained objective', 0, 'Plan', {DateTimeOffset.UnixEpoch}, {DateTimeOffset.UnixEpoch})
-                """);
-        }
-        for (var restart = 0; restart < 2; restart++) {
-            await using var upgraded = new AppDbContext(lease.CreateAppDbContextOptions());
-            await upgraded.GetService<IMigrator>().MigrateAsync(IdentityMigration);
-            Assert.Equal(IdentityMigration, (await upgraded.Database.GetAppliedMigrationsAsync()).Last());
-            var project = await upgraded.Set<Project>().Select(row => new {
-                row.Id, row.LifetimeId, row.Description, row.ExternalNamespace, row.ExternalKey
-            }).SingleAsync();
-            Assert.Equal(id, project.Id);
-            Assert.Equal(lifetime, project.LifetimeId);
-            Assert.Equal("Retained description", project.Description);
-            Assert.Null(project.ExternalNamespace);
-            Assert.Null(project.ExternalKey);
-        }
-        await using var current = new AppDbContext(lease.CreateAppDbContextOptions());
-        Assert.Equal(1, await current.Set<Project>().Where(row => row.Id == id).ExecuteUpdateAsync(setters => setters
-            .SetProperty(row => row.ExternalNamespace, "synthetic").SetProperty(row => row.ExternalKey, "workspace")));
-        var failure = await Assert.ThrowsAsync<PostgresException>(() => current.GetService<IMigrator>().MigrateAsync(PreviousMigration));
-        Assert.Equal(PostgresErrorCodes.RaiseException, failure.SqlState);
-        Assert.Contains("Cannot remove project external identity columns while assigned identities exist", failure.MessageText, StringComparison.Ordinal);
-        await using var readback = new AppDbContext(lease.CreateAppDbContextOptions());
-        Assert.Equal("workspace", await readback.Set<Project>().Select(project => project.ExternalKey).SingleAsync());
-        Assert.Equal(IdentityMigration, (await readback.Database.GetAppliedMigrationsAsync()).Last());
-        await readback.Database.MigrateAsync();
-        Assert.False(readback.Database.HasPendingModelChanges());
-        var restored = await readback.Set<Project>().SingleAsync();
-        Assert.Equal((id, lifetime, "workspace"), (restored.Id, restored.LifetimeId, restored.ExternalKey));
-    }
 
     [Theory]
     [InlineData(null, "workspace")]

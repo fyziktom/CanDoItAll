@@ -26,28 +26,25 @@ public sealed partial class WorkspaceSettingsMigrationTests {
     [Fact]
     [Trait("Category", "LiveProcess")]
     [Trait("Category", "HostPlatform")]
-    public Task Legacy_whole_archive_upgrade_keeps_all_values_and_revisions_with_explicit_policy_absence()
+    public Task Whole_archive_keeps_values_and_revisions_when_policy_is_unconfigured()
         => AssertPolicyArchiveAsync(configured: false);
 
     private static async Task AssertPolicyArchiveAsync(bool configured) {
-        var source = await Fixture.CreatePolicyPredecessorAsync();
+        var source = await Fixture.CreateAsync();
         Fixture? target = null;
         string? archive = null;
         Exception? primary = null;
         try {
-            target = await Fixture.CreateEmptyAsync();
+            target = await Fixture.CreateAsync(initializeSchema: false);
+            var originalBinding = await source.Coordinator.EnsureReadyAsync(source.Profile);
             PolicyRowIds ids;
             await using (var seed = source.Canonical()) {
-                ids = await SeedPolicyPredecessorAsync(seed);
+                ids = await SeedPolicyRowsAsync(seed);
                 seed.Add(new SearchDocument { SourceType = SearchDocument.ResourceSourceType, SourceKey = Guid.NewGuid().ToString("D"),
                     Category = "resource", Title = "Unrelated retained archive sentinel", Summary = "Exact untouched summary",
                     Body = "Retained sentinel 漢字 <raw>", Route = "/resources", UpdatedAtUtc = SavedAt });
                 await seed.SaveChangesAsync();
-                if (configured) {
-                    await UpgradePolicyAsync(seed);
-                }
             }
-            var originalBinding = await source.SeedHistoricalPolicyActivationAsync();
             if (configured) {
                 var writer = source.PolicyWriter();
                 var original = await writer.ReadV2Async();
@@ -66,7 +63,7 @@ public sealed partial class WorkspaceSettingsMigrationTests {
             string[] originalLifecycle;
             PolicySavedHead saved;
             await using (var before = source.Canonical()) {
-                originalPayload = configured ? await PolicyFullPayloadsAsync(before) : await PolicyPredecessorPayloadsAsync(before);
+                originalPayload = await PolicyFullPayloadsAsync(before);
                 originalHistory = await PolicyHistoryAsync(before);
                 originalSchema = await PolicySchemaAsync(before);
                 sentinel = await PolicySentinelAsync(before);
@@ -84,31 +81,28 @@ public sealed partial class WorkspaceSettingsMigrationTests {
             await PostgreSqlProtocolRestoreTests.RunClientAsync("pg_restore", target.ConnectionString,
                 "--exit-on-error", "--single-transaction", archive);
             await using (var restored = target.Canonical()) {
-                Assert.Equal(originalPayload, configured ? await PolicyFullPayloadsAsync(restored) : await PolicyPredecessorPayloadsAsync(restored));
+                Assert.Equal(originalPayload, await PolicyFullPayloadsAsync(restored));
                 Assert.Equal(originalHistory, await PolicyHistoryAsync(restored));
                 Assert.Equal(originalSchema, await PolicySchemaAsync(restored));
                 Assert.Equal(sentinel, await PolicySentinelAsync(restored));
                 Assert.Equal(originalLifecycle, await PolicyLifecycleAsync(restored));
-                await UpgradePolicyAsync(restored);
-                Assert.Equal(originalPayload, configured ? await PolicyFullPayloadsAsync(restored) : await PolicyPredecessorPayloadsAsync(restored));
+                await restored.Database.MigrateAsync();
+                Assert.Equal(originalPayload, await PolicyFullPayloadsAsync(restored));
                 if (!configured) {
                     Assert.All(await restored.Set<WorkspaceSettings>().AsNoTracking().ToArrayAsync(), row => Assert.Null(row.DecisionDataPolicyJson));
                 }
-                var installed = await PolicyFullPayloadsAsync(restored);
-                await UpgradePolicyAsync(restored);
-                Assert.Equal(installed, await PolicyFullPayloadsAsync(restored));
-                Assert.False(restored.Database.HasPendingModelChanges());
                 await restored.Database.MigrateAsync();
-                Assert.Equal(installed, await PolicyFullPayloadsAsync(restored));
+                Assert.False(restored.Database.HasPendingModelChanges());
+                Assert.Equal(originalPayload, await PolicyFullPayloadsAsync(restored));
             }
-            await Assert.ThrowsAsync<InvalidOperationException>(() => target.PolicyCoordinator.EnsureReadyAsync(target.Profile));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => target.Coordinator.EnsureReadyAsync(target.Profile));
             await using (var unchanged = target.Canonical()) {
                 Assert.Equal(originalLifecycle, await PolicyLifecycleAsync(unchanged));
             }
-            var replacement = await target.PolicyCoordinator.ReactivateAsync(target.Profile, originalBinding.Namespace, Guid.NewGuid());
+            var replacement = await target.Coordinator.ReactivateAsync(target.Profile, originalBinding.Namespace, Guid.NewGuid());
             Assert.NotEqual(originalBinding.Namespace, replacement.Namespace);
-            Assert.Equal(replacement, await target.PolicyCoordinator.ResumeAsync(target.Profile));
-            Assert.Equal(replacement, await target.PolicyCoordinator.EnsureReadyAsync(target.Profile));
+            Assert.Equal(replacement, await target.Coordinator.ResumeAsync(target.Profile));
+            Assert.Equal(replacement, await target.Coordinator.EnsureReadyAsync(target.Profile));
             var targetWriter = target.PolicyWriter();
             var observed = await targetWriter.ReadV2Async();
             Assert.Equal(replacement.Namespace, observed.Expectation.Namespace);
@@ -118,7 +112,7 @@ public sealed partial class WorkspaceSettingsMigrationTests {
             Assert.Equal(WorkspaceSettingsRejectionReason.DatasetChanged,
                 Assert.IsType<WorkspaceSettingsSaveOutcomeV2.Rejected>(await targetWriter.ReplaceV2Async(oldCommand)).Reason);
             await using (var final = target.Canonical()) {
-                Assert.Equal(originalPayload, configured ? await PolicyFullPayloadsAsync(final) : await PolicyPredecessorPayloadsAsync(final));
+                Assert.Equal(originalPayload, await PolicyFullPayloadsAsync(final));
                 Assert.Equal(sentinel, await PolicySentinelAsync(final));
                 Assert.Equal(observed, await targetWriter.ReadV2Async());
             }
@@ -172,14 +166,8 @@ public sealed partial class WorkspaceSettingsMigrationTests {
             }
         }
 
-        internal DatasetActivationCoordinator PolicyCoordinator => new(PolicyActivation,
+        internal DatasetActivationCoordinator Coordinator => new(PolicyActivation,
             [ProjectFiniteOperationPool.Create(new()), WorkbenchTaskPlanFiniteOperations.Create(new())]);
-
-        internal async Task<DatasetActivationBinding> SeedHistoricalPolicyActivationAsync() {
-            await using var context = Canonical();
-            return await HistoricalDatasetActivation.SeedSharedRowsAsync(context, PolicyActivation, Profile.Profile.Id, SavedAt,
-                ProjectFiniteOperationPool.Pool, WorkbenchTaskPlanFiniteOperations.Pool);
-        }
 
         internal WorkspaceSettingsWriter PolicyWriter() => new(new PolicyOwnerFactory(this), new PolicyCanonicalDatabase(Profile),
             PolicyActivation, new SystemClock(), new CurrencyDisplayState(Options.Create(new CurrencyOptions())),

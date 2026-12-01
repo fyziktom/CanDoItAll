@@ -37,10 +37,10 @@ Workbench, or other product UI implementations. The generic ordinary-conversatio
 constructed only inside the scoped runtime engine; it is not globally published. The file conversation
 store is not registered in production. See [LLM Chats Product And API](../../../../docs/llm-chats-api.md).
 
-The existing `LlmChats_*` tables and their model snapshot are advanced by the append-only PostgreSQL
-migration chain beginning with `20260814163458_AddLlmChats`; pricing evidence was added by
-`20260817183339_AddSimpleChatInvocationPricingEvidence`. Migration bootstrap, pending-model validation, event
-retention, and database transfer must stay aligned whenever this persistence boundary changes.
+The PostgreSQL beta baseline includes the `LlmChats_*` tables, pricing evidence and
+event retention indexes. Keep the model snapshot and database transfer aligned with
+future migrations.
+
 ## Definition Creation Receipts
 
 The definition writer implements `ILlmChatDefinitionCreateReceiptService` alongside the ordinary
@@ -56,11 +56,9 @@ the claim can precede the referenced revision. Rollback removes both. Post-commi
 failure retains the committed receipt. The unit of work also marks an outer transaction rollback-only
 when a nested operation fails, even if its caller catches that failure.
 
-`20260910163827_AddLlmChatDefinitionCreateReceipts` advances the complete canonical model. It adds
-one table without copying or changing saved definitions. Downgrade is allowed only while that table
-is empty. Once a receipt is retained, its migration refuses downgrade: keep the schema or restore a
-reviewed pre-admission backup without replaying effects that already occurred. A code revert alone
-does not undo database or external effects.
+The beta baseline includes the receipt table and its initially deferred original-revision
+constraint. Existing installations retain original creation receipts and definition
+revisions through [baseline adoption](../../../../docs/operations/postgresql-beta-baseline.md).
 
 The database-transfer document carries validated receipt identities, fingerprints, and original
 revision references unchanged. Transfer to a receipt-free target remains supported. Replacement of

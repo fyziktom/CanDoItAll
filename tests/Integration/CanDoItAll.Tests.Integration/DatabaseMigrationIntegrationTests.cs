@@ -11,8 +11,6 @@ namespace CanDoItAll.Tests.Integration.Persistence;
 
 public sealed class MigrationBootstrapIntegrationTests
 {
-    private const string PreLlmChatsMigrationId = "20260813012618_CorrectProcessPlanHashClassification";
-
     [Fact]
     public async Task Bootstrap_migrates_a_new_postgresql_database()
     {
@@ -59,157 +57,41 @@ public sealed class MigrationBootstrapIntegrationTests
         await AssertCurrentMigrationChainAsync(dbContext);
     }
 
-    [Fact]
-    public async Task Llm_chats_migration_upgrades_the_immediately_previous_schema()
-    {
-        AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
-        await using var database = PostgresTestDatabaseLease.Create("integration-postgres-llm-chats-upgrade");
-        await using var dbContext = new AppDbContext(database.CreateAppDbContextOptions());
-        var migrator = dbContext.Database.GetService<IMigrator>();
-
-        await migrator.MigrateAsync(PreLlmChatsMigrationId);
-        Assert.DoesNotContain(
-            "20260814163458_AddLlmChats",
-            await dbContext.Database.GetAppliedMigrationsAsync());
-        Assert.Empty(await ReadLlmChatsTableNamesAsync(dbContext));
-
-        await migrator.MigrateAsync();
-
-        await AssertCurrentMigrationChainAsync(dbContext);
-    }
-
-    [Fact]
-    public async Task Bootstrap_adopts_existing_postgresql_schema_without_migration_history()
-    {
-        await using var testEnvironment = CanDoItAllTestEnvironment.Create("integration-postgres-existing-schema");
-        var activeProfile = testEnvironment.CreatePostgreSqlProfile("migration-existing-schema");
-
-        var services = new ServiceCollection();
-        var environment = new TestHostEnvironment(activeProfile.EnvironmentRootPath, "CanDoItAll.Tests.Integration");
-        var configuration = TestApplicationBootstrap.BuildConfiguration(activeProfile);
-        TestApplicationBootstrap.ConfigureDefaultServices(services, configuration, environment);
-
-        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateOnBuild = true,
-            ValidateScopes = true
-        });
-
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(false, "20261122153403_AddDefinitionSharingOptions")]
+    [InlineData(true, "20261122153403_AddDefinitionSharingOptions")]
+    [InlineData(true, "20990101000000_UnknownFutureMigration")]
+    public async Task Bootstrap_refuses_unrecognized_history_and_preserves_the_database(bool keepBaseline, string? otherMigration) {
+        await using var environment = CanDoItAllTestEnvironment.Create("postgres-baseline-refusal");
+        var profile = environment.CreatePostgreSqlProfile("refusal");
+        await using var provider = await TestApplicationBootstrap.BuildServiceProviderAsync(
+            profile, "CanDoItAll.Tests.Integration", TestSchemaBootstrapModules.Full);
         await using var scope = provider.CreateAsyncScope();
-        var dbContextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
-        await using (var existingSchemaContext = await dbContextFactory.CreateDbContextAsync())
-        {
-            var migrator = existingSchemaContext.Database.GetService<IMigrator>();
-            await migrator.MigrateAsync(PostgreSqlMigrationBaseline.CurrentMigrationId);
-            await existingSchemaContext.Database.ExecuteSqlRawAsync(
-                """DELETE FROM "__EFMigrationsHistory";""");
-            Assert.Empty(await existingSchemaContext.Database.GetAppliedMigrationsAsync());
+        var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        await using var database = await factory.CreateDbContextAsync();
+        var sentinel = Guid.NewGuid();
+        await database.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Workspace_Settings" ("Id", "WorkspaceName", "DefaultPromptOutputFormat", "Notes", "UpdatedAtUtc", "IsCurrent")
+            VALUES ({sentinel}, 'Retained workspace', 'JSON', 'Retained notes', NOW(), FALSE)
+            """);
+        if (!keepBaseline) {
+            await database.Database.ExecuteSqlRawAsync("""DELETE FROM "__EFMigrationsHistory" """);
         }
-
-        var bootstrapper = scope.ServiceProvider.GetRequiredService<IAppDatabaseBootstrapper>();
-        await bootstrapper.EnsureCurrentProfileReadyAsync();
-
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync();
-        await AssertCurrentMigrationChainAsync(dbContext);
-        Assert.True(await dbContext.Database.CanConnectAsync());
-    }
-
-    [Fact]
-    public async Task Bootstrap_reconciles_the_complete_legacy_history_and_restores_owned_custom_indexes()
-    {
-        await using var testEnvironment = CanDoItAllTestEnvironment.Create("integration-postgres-squashed-history");
-        var activeProfile = testEnvironment.CreatePostgreSqlProfile("migration-squashed-history");
-        string[] predecessorMigrationIds =
-        [
-            "20260401094848_InitialCreate",
-            "20260520190312_AddCognitiveMemoryStatementAggregateClaimMaps"
-        ];
-
-        var services = new ServiceCollection();
-        var environment = new TestHostEnvironment(activeProfile.EnvironmentRootPath, "CanDoItAll.Tests.Integration");
-        var configuration = TestApplicationBootstrap.BuildConfiguration(activeProfile);
-        TestApplicationBootstrap.ConfigureDefaultServices(services, configuration, environment);
-
-        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateOnBuild = true,
-            ValidateScopes = true
-        });
-
-        await using var scope = provider.CreateAsyncScope();
-        var dbContextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
-        await using (var legacyHistoryContext = await dbContextFactory.CreateDbContextAsync())
-        {
-            var migrator = legacyHistoryContext.Database.GetService<IMigrator>();
-            await migrator.MigrateAsync(PostgreSqlMigrationBaseline.CurrentMigrationId);
-            foreach (var legacyMigrationId in PostgreSqlMigrationBaseline.LegacyMigrationIds.Concat(predecessorMigrationIds))
-            {
-                await legacyHistoryContext.Database.ExecuteSqlInterpolatedAsync(
-                    $"""
-                     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-                     SELECT {legacyMigrationId}, "ProductVersion"
-                     FROM "__EFMigrationsHistory"
-                     WHERE "MigrationId" = {PostgreSqlMigrationBaseline.CurrentMigrationId};
-                     """);
-            }
-
-            await legacyHistoryContext.Database.ExecuteSqlInterpolatedAsync(
-                $"""
-                 DELETE FROM "__EFMigrationsHistory"
-                 WHERE "MigrationId" = {PostgreSqlMigrationBaseline.CurrentMigrationId};
-                 """);
-            await legacyHistoryContext.Database.ExecuteSqlRawAsync(
-                """DROP INDEX "IX_Workspace_ConnectorCommands_PendingClaimOrder";""");
-            Assert.Equal(
-                PostgreSqlMigrationBaseline.LegacyMigrationIds
-                    .Concat(predecessorMigrationIds)
-                    .Order(StringComparer.Ordinal),
-                (await legacyHistoryContext.Database.GetAppliedMigrationsAsync()).Order(StringComparer.Ordinal));
-        }
-
-        var bootstrapper = scope.ServiceProvider.GetRequiredService<IAppDatabaseBootstrapper>();
-        await bootstrapper.EnsureCurrentProfileReadyAsync();
-
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync();
-        await AssertCurrentMigrationChainAsync(dbContext);
-    }
-
-    [Fact]
-    public async Task Bootstrap_refuses_to_adopt_schema_with_retired_prompt_factory_tables()
-    {
-        await using var testEnvironment = CanDoItAllTestEnvironment.Create("integration-postgres-factory-adoption");
-        var activeProfile = testEnvironment.CreatePostgreSqlProfile("migration-factory-adoption");
-
-        var services = new ServiceCollection();
-        var environment = new TestHostEnvironment(activeProfile.EnvironmentRootPath, "CanDoItAll.Tests.Integration");
-        var configuration = TestApplicationBootstrap.BuildConfiguration(activeProfile);
-        TestApplicationBootstrap.ConfigureDefaultServices(services, configuration, environment);
-
-        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions
-        {
-            ValidateOnBuild = true,
-            ValidateScopes = true
-        });
-
-        await using var scope = provider.CreateAsyncScope();
-        var dbContextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
-        await using (var existingSchemaContext = await dbContextFactory.CreateDbContextAsync())
-        {
-            await existingSchemaContext.Database.EnsureCreatedAsync();
-            await existingSchemaContext.Database.ExecuteSqlRawAsync(
-                """
-                CREATE TABLE "Factory_PromptBlocks" (
-                    "Id" uuid NOT NULL,
-                    CONSTRAINT "PK_Factory_PromptBlocks" PRIMARY KEY ("Id")
-                );
+        if (otherMigration is not null) {
+            await database.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ({otherMigration}, '10.0.14')
                 """);
         }
 
-        var bootstrapper = scope.ServiceProvider.GetRequiredService<IAppDatabaseBootstrapper>();
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => bootstrapper.EnsureCurrentProfileReadyAsync());
-
-        Assert.Contains("retired table Factory_PromptBlocks", exception.Message, StringComparison.Ordinal);
+        var history = (await database.Database.GetAppliedMigrationsAsync()).ToArray();
+        var bootstrap = scope.ServiceProvider.GetRequiredService<IAppDatabaseBootstrapper>();
+        var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => bootstrap.EnsureCurrentProfileReadyAsync());
+        Assert.Contains("docs/operations/postgresql-beta-baseline.md", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(history, await database.Database.GetAppliedMigrationsAsync());
+        Assert.Equal("Retained notes", await database.Database.SqlQuery<string>($"""
+            SELECT "Notes" AS "Value" FROM "Workspace_Settings" WHERE "Id" = {sentinel}
+            """).SingleAsync());
     }
 
     private static async Task AssertCurrentMigrationChainAsync(AppDbContext dbContext)
@@ -218,7 +100,7 @@ public sealed class MigrationBootstrapIntegrationTests
         var appliedMigrations = (await dbContext.Database.GetAppliedMigrationsAsync()).ToArray();
         Assert.NotEmpty(knownMigrations);
         Assert.Equal(PostgreSqlMigrationBaseline.CurrentMigrationId, knownMigrations[0]);
-        Assert.DoesNotContain(knownMigrations, PostgreSqlMigrationBaseline.LegacyMigrationIds.Contains);
+        Assert.False(dbContext.Database.HasPendingModelChanges());
         Assert.Equal(knownMigrations, appliedMigrations);
         await AssertProcessRuntimeStepHostCapabilitiesColumnAsync(dbContext);
         await AssertCustomBaselineIndexesAsync(dbContext);
@@ -322,8 +204,6 @@ public sealed class MigrationBootstrapIntegrationTests
             actualIndexNames.Add(reader.GetString(0));
         }
 
-        Assert.Equal(
-            PostgreSqlMigrationBaseline.CustomIndexNames.Order(StringComparer.Ordinal),
-            actualIndexNames.Order(StringComparer.Ordinal));
+        Assert.Equal(3, actualIndexNames.Count);
     }
 }

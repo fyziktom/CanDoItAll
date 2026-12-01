@@ -186,43 +186,6 @@ public sealed class ProcessDecisionRunScopeRecoveryTests {
         Assert.Equal(10, (await BudgetAsync(context, descendant)).ReservedWorkTicks);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Downgrade_refuses_original_scope_before_and_after_capture(bool capture) {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        var initial = Initial(app.Services);
-        var state = (await Owner(context, app.Services).CommitAsync(initial)).State;
-        var scope = (await Scopes(context, app.Services).ReadAsync(initial.InitialRunDecisionAdmission!.MaterialScope!.ScopeId))!;
-        if (capture) {
-            scope = (await CaptureAsync(context, app.Services, state, scope)).DecisionRunScope!.State;
-        }
-        var failure = await Assert.ThrowsAsync<PostgresException>(() => MigrateAsync(context, true));
-        Assert.Equal(PostgresErrorCodes.RaiseException, failure.SqlState);
-        Assert.Equal(scope, await Scopes(context, app.Services).ReadAsync(scope.Admission.ScopeId));
-    }
-
-    [Fact]
-    public async Task Migration_roundtrip_preserves_legacy_funding_without_inventing_shared_material_authority() {
-        await using var app = await TestApplication.CreateAsync();
-        await using var context = Context(app.Services);
-        var request = Initial(app.Services);
-        request = request with { InitialRunDecisionAdmission = request.InitialRunDecisionAdmission! with { MaterialScope = null },
-            InitialAssignments = request.InitialAssignments!.Select(item => item with { DecisionDataPolicy = item.DecisionDataPolicy! with { SharedRunScopeId = null } }).ToArray() };
-        var state = (await Owner(context, app.Services).CommitAsync(request)).State;
-        var before = await BudgetAsync(context, state);
-        await MigrateAsync(context, true);
-        await MigrateAsync(context, false);
-        Assert.Equal(before, await BudgetAsync(context, state));
-        Assert.Empty(await context.DecisionRunScopes.ToArrayAsync());
-        Assert.Empty(await context.DecisionRunScopeMembers.ToArrayAsync());
-        Assert.True((await Owner(context, app.Services).CommitAsync(request)).Succeeded);
-    }
-
-    internal static Task MigrateAsync(ProcessPersistenceDbContext context, bool down)
-        => ProcessDecisionMigrationFixture.ApplyAsync(context, down, new CanDoItAll.Migrations.PostgreSql.Migrations.AddProcessSharedRunMaterialScopes());
-
     private sealed class AfterFlush : SaveChangesInterceptor {
         internal InvalidOperationException Failure { get; } = new("Injected failure after shared scope SQL flush.");
         internal bool Flushed { get; private set; }

@@ -22,40 +22,6 @@ namespace CanDoItAll.Tests.Integration.SharedProviders;
 
 public sealed class SharedProviderPersistenceIntegrationTests
 {
-    [Fact]
-    public async Task Migration_preserves_existing_audit_and_legacy_unknowns() {
-        await using var database = await SharedProviderTestDatabase.CreateAsync("history-upgrade",
-            migrate: true, targetMigration: "20260828153731_AddProviderInvocationPriceEvidence");
-        var publication = new SharedProviderPublicationId(Guid.NewGuid());
-        var providerId = await SeedInvocationOwnerAsync(database, publication);
-        await using var db = database.Factory.CreateDbContext();
-        var id = Guid.NewGuid();
-        var model = SharedProviderRoutingModelIdCodec.Create(publication, "upstream-model").Value;
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Workspace_SharedProviderInvocations"
-                ("Id", "RequestId", "PublicationId", "ProviderProfileId", "AuthenticatedSubject",
-                 "TraceId", "CorrelationId", "Operation", "PublicModelId", "UpstreamModelId",
-                 "StartedAtUtc", "CompletedAtUtc", "DurationMilliseconds", "Outcome",
-                 "InputTokenCount", "OutputTokenCount", "UsageCompleteness", "PricingCompleteness",
-                 "DeleteAfterUtc", "ConcurrencyToken")
-            VALUES ({id}, 'before-history-migration', {publication.Value}, {providerId}, 'legacy-subject',
-                'migration-trace', 'migration-correlation', 'Responses', {model}, 'upstream-model',
-                {Now}, {Now.AddSeconds(2)}, 2000, 'Succeeded', 10, 5, 'Complete', 'Unavailable',
-                {Now.AddDays(30)}, {Guid.NewGuid()})
-            """);
-        await db.Database.GetService<IMigrator>().MigrateAsync();
-        var after = await db.Set<SharedProviderInvocationRecord>().AsNoTracking().SingleAsync();
-        Assert.Equal(id, after.Id);
-        Assert.Equal(Now, after.StartedAtUtc);
-        Assert.Equal("legacy-subject", after.AuthenticatedSubject);
-        Assert.Null(after.CallerIdentity);
-        Assert.False(after.FinalizationRecovered);
-        Assert.Equal(10, after.InputTokenCount);
-        Assert.Null(after.Price);
-        Assert.Null(after.PriceEvidence);
-        Assert.Empty(await db.Set<CanDoItAll.AgentFramework.ProviderHistory.Persistence.HistoryEntryRow>().ToListAsync());
-    }
-
     private static readonly DateTimeOffset Now = new(2026, 8, 24, 20, 0, 0, TimeSpan.Zero);
 
     [Fact]
