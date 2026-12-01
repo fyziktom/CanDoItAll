@@ -160,6 +160,7 @@ public sealed class WorkspaceFileIdentityTests {
         Assert.Equal("/synthetic/later", state.Draft.ExecutablePath);
         Assert.Equal(new WorkspaceFileExtension(".next"), state.Draft.Selected);
         await cut.InvokeAsync(() => cut.Find("[data-testid=file-application-delete]").ClickAsync());
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync(new());
         Assert.Equal(".next", state.Receipts.Last().Extension!.Value.Value);
         Assert.Equal(".sample", Assert.Single(state.Preferences).Extension.Value);
     }

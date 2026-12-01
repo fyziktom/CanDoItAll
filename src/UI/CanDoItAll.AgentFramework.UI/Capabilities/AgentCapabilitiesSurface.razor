@@ -310,7 +310,7 @@
                     }
                     else {
                         <div class="agent-capabilities-panel__card-scroll">
-                            <AgentCapabilityList Items="@FilteredCapabilities"
+                            <AgentCapabilityList @key="selectedAgentId" Items="@FilteredCapabilities"
                                                  AttachedCapabilityIds="@Snapshot.SelectedCapabilityIds"
                                                  IsBusy="@isBusy"
                                                  CanVerify="true"

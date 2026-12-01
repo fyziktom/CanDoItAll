@@ -64,6 +64,7 @@ public sealed class ProjectStructureVisualLinkBrowserTests {
             }
             """);
         await page.Mouse.ClickAsync(linkPoint.X, linkPoint.Y);
+        await page.GetByTestId("confirm-link-removal").ClickAsync();
         await WaitForLinksAsync(0, 1);
         var after = await ReadAsync();
         Assert.DoesNotContain(after.Links, link => link.Kind == ProjectObjectLinkKind.RelatesTo);

@@ -108,6 +108,7 @@ public sealed class ExternalWorkspaceRootSelectionFieldTests : IDisposable
             value => selection = value);
 
         cut.Find($"[data-testid='{BuildRowTestId(firstAlias)}-remove']").Click();
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
 
         var saved = Assert.IsType<ExternalWorkspaceRootSelection>(selection);
         Assert.Equal([secondAlias], saved.AllowedAliases);
@@ -176,6 +177,7 @@ public sealed class ExternalWorkspaceRootSelectionFieldTests : IDisposable
     private BunitContext CreateContext()
     {
         var context = new BunitContext();
+        context.JSInterop.SetupModule("./_content/CanDoItAll.Components.BaseLib/Components/Modals/Dialog.razor.js").Mode = JSRuntimeMode.Loose;
         context.Services.AddCanDoItAllBaseLib();
         context.Services.AddSingleton<IExternalTargetPathRegistryFactory>(pathRegistryFactory);
         return context;

@@ -91,7 +91,7 @@
                                     Variant="Variant.Text"
                                     Size="ButtonSize.Small"
                                     Class="flex-shrink-0"
-                                    Click="@(() => ClearRecent.InvokeAsync())"
+                                    Click="@(() => pendingHistory = RecentTabs.ToArray())"
                                     data-testid="clear-recent-tabs" />
                         </Cluster>
                         <div class="app-tab-menu__list">
@@ -168,7 +168,26 @@
     }
 </div>
 
+@if (pendingHistory is { } history) {
+    <Dialog IsOpen="true" Title="Clear recently closed tabs?" Size="ModalSize.Compact" DenseChrome="true" OnClose="CancelClear">
+        <ChildContent><TextBlock Value="Remove the list of recently closed tabs stored in this browser." /></ChildContent>
+        <Footer>
+            <Button Text="Cancel" Tone="ButtonTone.Default" Click="CancelClear" />
+            <Button Text="Clear history" Tone="ButtonTone.Danger" Click="@(() => ConfirmClearAsync(history))" data-testid="destructive-action-confirm" />
+        </Footer>
+    </Dialog>
+}
+
 @code {
+    private IReadOnlyList<WorkbenchTabState>? pendingHistory;
+    private void CancelClear() => pendingHistory = null;
+    private async Task ConfirmClearAsync(IReadOnlyList<WorkbenchTabState> history) {
+        if (ReferenceEquals(pendingHistory, history) && RecentTabs.SequenceEqual(history)) {
+            CancelClear();
+            await ClearRecent.InvokeAsync();
+        }
+    }
+
     private string searchText = string.Empty;
     private ElementReference stripElement;
     private IJSObjectReference? module;
@@ -188,6 +207,9 @@
     }
 
     protected override void OnParametersSet() {
+        if (pendingHistory is { } history && !RecentTabs.SequenceEqual(history)) {
+            CancelClear();
+        }
         if (menuTabId is not null && MenuTab is null) {
             CloseTabMenu();
         }
@@ -210,6 +232,7 @@
     }
 
     public async ValueTask DisposeAsync() {
+        CancelClear();
         if (module is null) {
             return;
         }

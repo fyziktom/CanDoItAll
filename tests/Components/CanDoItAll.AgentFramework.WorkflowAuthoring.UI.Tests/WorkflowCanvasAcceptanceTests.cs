@@ -8,6 +8,30 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CanDoItAll.Tests.Components.WorkflowAuthoring;
 
 public sealed class WorkflowCanvasAcceptanceTests {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removing_a_canvas_connection_requires_an_explicit_decision(bool confirm) {
+        await using var context = CreateContext();
+        var dialogs = context.Render<DialogHost>();
+        var draft = WorkflowCanvasDefinitionMapper.CreateDraft([]);
+        var edge = Assert.Single(draft.Edges);
+        var cut = Render(context, WorkflowCanvasDefinitionMapper.ToDefinition(draft),
+            new((_, _) => throw new InvalidOperationException(), Valid));
+        var canvas = cut.FindComponent<CanvasWorkbench>();
+        var intent = new CanvasWorkbenchContextActionRequest(null, "delete-link", 0, 0, "link", edge.SourceNodeId.Value, edge.TargetNodeId.Value);
+        var pending = cut.InvokeAsync(() => canvas.Instance.ContextActionRequested.InvokeAsync(intent));
+        var remove = dialogs.WaitForElement("[data-testid='confirm-link-removal']");
+        Assert.Single(canvas.Instance.Surface.Links);
+        if (confirm) {
+            await remove.ClickAsync(new());
+        } else {
+            await dialogs.FindAll("button").Single(button => button.TextContent.Trim() == "Cancel").ClickAsync(new());
+        }
+        await pending;
+        Assert.Equal(confirm ? 0 : 1, canvas.Instance.Surface.Links.Count);
+    }
+
     [Fact]
     public async Task Editing_a_scalar_does_not_enumerate_unrelated_hidden_input_parameters() {
         await using var context = CreateContext();

@@ -68,6 +68,14 @@ public sealed class WorkspaceSettingsBrowserTests(PlaywrightAppFixture fixture) 
             await page.GetByTestId("secret-name").FillAsync(secretName);
             await page.GetByTestId("settings-secret-value").FillAsync(value);
             await page.GetByTestId("secret-metadatajson").FillAsync("{\"synthetic\":true}");
+            var copyValue = page.Locator(".cda-secret-field").GetByRole(AriaRole.Button, new() { Name = "Copy value", Exact = true });
+            await copyValue.ClickAsync();
+            await Assertions.Expect(copyValue).ToHaveAttributeAsync("data-copy-state", "copied");
+            Assert.True(await page.EvaluateAsync<string>("navigator.clipboard.readText()") == value);
+            await page.Locator(".cda-secret-field__reveal").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("settings-secret-value")).ToHaveAttributeAsync("type", "text");
+            await page.Locator(".cda-secret-field__reveal").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("settings-secret-value")).ToHaveAttributeAsync("type", "password");
             await page.GetByTestId("secret-save").EvaluateAsync("element => element.click()");
             await Assertions.Expect(page.GetByTestId("settings-operation").First).ToContainTextAsync("Committed");
             var metadata = Assert.Single(await secrets.ListForPickerAsync(), item => item.Name == secretName);
@@ -76,12 +84,8 @@ public sealed class WorkspaceSettingsBrowserTests(PlaywrightAppFixture fixture) 
             var secretLocation = new Regex($"/settings\\?tab=secrets&secretId={metadata.Id:D}$");
             await Assertions.Expect(page).ToHaveURLAsync(secretLocation);
             await Assertions.Expect(page.GetByTestId("settings-secret-value")).ToHaveAttributeAsync("type", "password");
-            var copyValue = page.Locator(".cda-secret-field").GetByRole(AriaRole.Button, new() { Name = "Copy value", Exact = true });
-            await copyValue.ClickAsync();
-            await Assertions.Expect(copyValue).ToHaveAttributeAsync("data-copy-state", "copied");
-            Assert.True(await page.EvaluateAsync<string>("navigator.clipboard.readText()") == value);
-            await page.Locator(".cda-secret-field__reveal").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("settings-secret-value")).ToHaveAttributeAsync("type", "text");
+            await Assertions.Expect(page.GetByTestId("settings-secret-value")).ToHaveValueAsync(string.Empty);
+            await Assertions.Expect(copyValue).ToBeDisabledAsync();
             await Tab(page, "Files");
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("/settings\\?tab=files$"));
             await Tab(page, "Secrets");
@@ -95,6 +99,7 @@ public sealed class WorkspaceSettingsBrowserTests(PlaywrightAppFixture fixture) 
             await Assertions.Expect(page).ToHaveURLAsync(secretLocation);
             await Assertions.Expect(page.GetByTestId("secret-name")).ToHaveValueAsync(secretName);
             await page.GetByTestId("secret-delete").ClickAsync();
+            await page.GetByTestId("destructive-action-confirm").ClickAsync();
             await Assertions.Expect(page.GetByTestId("settings-operation")).ToHaveCountAsync(2);
             await Assertions.Expect(page.GetByTestId("settings-operation").First).ToContainTextAsync("Committed");
             await Assertions.Expect(page).ToHaveURLAsync(new Regex("/settings\\?tab=secrets$"));
@@ -111,6 +116,7 @@ public sealed class WorkspaceSettingsBrowserTests(PlaywrightAppFixture fixture) 
             await Assertions.Expect(page.GetByText("All files use the system default", new() { Exact = true })).ToHaveCountAsync(0);
             await Shot(page, "production-files");
             await page.GetByTestId("file-application-delete").ClickAsync();
+            await page.GetByTestId("destructive-action-confirm").ClickAsync();
             await Assertions.Expect(page.GetByTestId("settings-operation")).ToHaveCountAsync(2);
             await Assertions.Expect(page.GetByTestId("settings-operation").First).ToContainTextAsync("Committed");
             Assert.DoesNotContain(await preferences.ListAsync(), item => item.Extension.Value == ".owned");

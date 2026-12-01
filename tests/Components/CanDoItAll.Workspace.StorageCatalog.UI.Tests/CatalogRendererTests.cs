@@ -151,6 +151,28 @@ public sealed class CatalogRendererTests {
         Assert.Contains("exact target was not found", cut.Markup);
     }
 
+    [Fact]
+    public async Task Removing_a_storage_registration_requires_its_name_and_expires_on_selection_change() {
+        using var context = Context();
+        var store = new CatalogScenarioStore();
+        using var session = new CatalogSession(store, new());
+        await session.SelectAsync(CatalogScenarioData.FtpId);
+        var cut = context.Render<CatalogSurface>(parameters => parameters.Add(component => component.Session, session));
+        await cut.Find("[data-testid=storage-settings-delete]").ClickAsync(new());
+        var prompt = cut.FindComponent<DangerActionDialog>();
+        var originalAction = prompt.Instance.Confirmed;
+        prompt.Find("input").Input("another registration");
+        Assert.True(prompt.FindAll("button").Last().HasAttribute("disabled"));
+        prompt.Find("input").Input(session.Draft!.Name);
+        Assert.False(prompt.FindAll("button").Last().HasAttribute("disabled"));
+
+        await cut.InvokeAsync(() => session.SelectAsync(CatalogScenarioData.FileSystemId));
+        await cut.InvokeAsync(() => originalAction.InvokeAsync());
+        Assert.Empty(cut.FindComponents<DangerActionDialog>());
+        Assert.Equal(0, store.CatalogWrites);
+        Assert.Equal(CatalogScenarioData.FileSystemId, session.Draft!.Id);
+    }
+
     private static BunitContext Context() {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;

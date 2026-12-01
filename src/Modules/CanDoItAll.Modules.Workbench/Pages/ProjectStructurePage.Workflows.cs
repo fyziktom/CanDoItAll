@@ -1,4 +1,5 @@
 using CanDoItAll.Components.CanvasLib;
+using CanDoItAll.Editing.UI;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.Modules.Workspace;
 using CanDoItAll.SharedKernel;
@@ -148,15 +149,20 @@ public partial class ProjectStructurePage
     private ProjectStructureAuthoringOpening? linkOperation;
     private ProjectStructureAuthoringOpening? reconnectOpening;
 
-    private Task DeleteDependencyAsync(string? sourceNodeId, string? targetNodeId, string? linkKind) {
+    private async Task DeleteDependencyAsync(string? sourceNodeId, string? targetNodeId, string? linkKind) {
         if (!Enum.TryParse<ProjectObjectLinkKind>(linkKind, ignoreCase: true, out var kind) || !Enum.IsDefined(kind)) {
-            return Task.CompletedTask;
+            return;
         }
         var context = CaptureActionContext();
         var link = context.Surface.Links.FirstOrDefault(link => link.SourceId == sourceNodeId && link.TargetId == targetNodeId && link.Kind == kind);
         var nodes = context.Surface.Nodes.Where(node => node.Id == sourceNodeId || node.Id == targetNodeId).ToArray();
-        return link is not { IsUserAuthored: true, RecordId: not null } || nodes.Length != 2 ? Task.CompletedTask :
-            ExecuteGraphLinkAsync(context, link, nodes, remove: true);
+        if (link is not { IsUserAuthored: true, RecordId: not null } || nodes.Length != 2) {
+            return;
+        }
+        if (await ConfirmRemovalDialog.AskAsync(DialogService, "Remove project connection",
+                $"Remove the {kind} connection between {nodes[0].Title} and {nodes[1].Title}?", deferredCompletionCts.Token)) {
+            await ExecuteGraphLinkAsync(context, link, nodes, remove: true);
+        }
     }
 
     private async Task ExecuteGraphLinkAsync(ProjectStructureActionContext context, ProjectStructureLink requested,
@@ -832,9 +838,12 @@ public partial class ProjectStructurePage
         var managedAttachmentCount = CountManagedAttachments(affectedNodeIds);
         var linkedNodeCount = CountLinkedNodes(node.Id);
         var dependencyLinkCount = CountDependencyLinks(node.Id);
+        var contextHasAuthoredLink = surface?.Links.Any(link => link.IsUserAuthored && (link.SourceId == node.Id || link.TargetId == node.Id)) == true;
         var requiresConfirmation = node.ObjectType != ProjectObjectType.Note ||
                                    descendantCount > 0 ||
+                                   dependencyLinkCount > 0 ||
                                    linkedNodeCount > 1 ||
+                                   contextHasAuthoredLink ||
                                    managedAttachmentCount > 0 ||
                                    node.ArtifactId.HasValue;
         var impactParts = new List<string>();

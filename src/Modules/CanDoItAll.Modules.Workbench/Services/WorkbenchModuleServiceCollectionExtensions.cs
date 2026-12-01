@@ -105,6 +105,7 @@ public static class WorkbenchModuleServiceCollectionExtensions
         services.AddScoped<ProjectCrossModuleMutationCoordinator>();
         services.AddScoped<ProjectManagedStoragePhysicalIdentityPolicy>();
         services.AddScoped<IStorageTransferProvenancePolicy, ProjectStorageTransferProvenancePolicy>();
+        services.AddScoped<IProjectDeletionFileImpactQuery, ProjectDeletionFileImpactQuery>();
         services.AddScoped<ProjectManagedStorageDeletionPlanner>();
         services.AddScoped<ProjectManagedStorageDeletionService>();
         services.TryAddSingleton(TimeProvider.System);

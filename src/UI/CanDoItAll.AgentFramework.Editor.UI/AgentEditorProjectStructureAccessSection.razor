@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @{ var editorModel = State.Draft; }
 <FormSection Title="Project Structure Access" Description="Project reads, project creation, subproject creation, non-task structure changes, task-only changes, and unrestricted changes are separate permissions. Advanced plan and cost analysis additionally requires its assigned planning skill and tool capability.">
     <Grid Gap="LayoutGap.Large" ColumnsMd="3" data-testid="agents-catalog-project-structure-access">
@@ -144,7 +145,8 @@
         <SurfaceCard Soft="true" data-testid="agents-catalog-project-missing">
             <TextBlock Value="@selected.ToString()" />
             <TextBlock Value="Project reference unavailable; the saved selection is retained." />
-            <Button Text="Remove selection" Type="button" Click="() => State.Changed.InvokeAsync(new AgentEditorAccessIntent.Project(selected, false))" />
+            <ConfirmActionButton Target="@(selected)" Heading="Remove project access" ConfirmText="Remove"
+                    Description="Remove the selected project from the agent access list." Text="Remove selection" Type="button" Click="() => State.Changed.InvokeAsync(new AgentEditorAccessIntent.Project(selected, false))" />
         </SurfaceCard>
     }
 </FormSection>

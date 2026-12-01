@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @using CanDoItAll.Modules.Projects
 @using Microsoft.Extensions.Logging
 @inject IProjectRecordQueryService ProjectRecordQueryService
@@ -79,7 +80,8 @@
                                 </TooltipTarget>
                                 <SmallText Text="@FormatProjectMeta(project)" />
                             </div>
-                            <Button Text="Remove"
+                            <ConfirmActionButton Target="@(project)" Heading="Remove project selection" ConfirmText="Remove"
+                                    Description="Remove this project from the selection." Text="Remove"
                                     Tone="ButtonTone.Default"
                                     Size="ButtonSize.Small"
                                     Click="@(() => RemoveProjectAsync(project.Id))"

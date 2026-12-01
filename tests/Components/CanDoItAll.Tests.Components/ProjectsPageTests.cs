@@ -9,6 +9,7 @@ using CanDoItAll.Infrastructure.Storage;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Projects.Pages;
 using CanDoItAll.Modules.Projects.Pages.Components;
+using CanDoItAll.Modules.Workbench;
 using CanDoItAll.SharedKernel;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -648,6 +649,29 @@ public sealed class ProjectsPageTests
     }
 
     [Fact]
+    public async Task Cancelling_project_deletion_keeps_its_listed_file_and_binding() {
+        await using var harness = await ComponentTestHarness.CreateAsync();
+        var services = harness.Context.Services;
+        var project = await CreateProjectAsync(services.GetRequiredService<ProjectsService>(), "Budget review");
+        var workbench = services.GetRequiredService<ProjectWorkbenchService>();
+        var admission = (await workbench.GetStructureAsync(project)).ExpectedProjectAdmission!;
+        var file = await workbench.CreateObjectAsync(project, new(ProjectObjectType.File, "Budget", "", "", $"project:{project:D}",
+            ObjectSubtype: "text", Media: new("budget.txt", "text/plain", Convert.ToBase64String("Materials"u8))) {
+            ExpectedProjectAdmission = admission
+        });
+        var cut = RenderProjectsPage(harness);
+        cut.WaitForAssertion(() => Assert.Contains("Budget review", cut.Markup));
+        var card = cut.FindAll("[data-testid='project-card']").Single(row => row.TextContent.Contains("Budget review", StringComparison.Ordinal));
+        card.QuerySelector("[data-testid='project-card-details-button']")!.Click();
+        cut.WaitForElement("[data-testid='projects-detail-modal']");
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Edit name and details", StringComparison.Ordinal)).Click();
+        cut.WaitForElement("[data-testid='project-delete-button']").Click();
+        cut.WaitForAssertion(() => Assert.Contains("nodes: 1. File bindings: 1.", cut.Find("[data-testid='delete-impact-summary']").TextContent));
+        cut.Find("[data-testid='destructive-action-cancel']").Click();
+        Assert.Contains((await workbench.GetStructureAsync(project)).Nodes, node => node.Id == file.Id && node.MediaOriginalFileName == "budget.txt");
+    }
+
+    [Fact]
     public async Task Partial_project_deletion_closes_stale_editor_and_exposes_explicit_cleanup_retry()
     {
         var participant = new FailOnceProjectDeletionParticipant();
@@ -665,6 +689,18 @@ public sealed class ProjectsPageTests
             .Single(button => button.TextContent.Contains("Edit name and details", StringComparison.Ordinal))
             .Click();
         cut.WaitForElement("[data-testid='project-delete-button']").Click();
+        cut.WaitForAssertion(() => Assert.Contains("File bindings: 0", cut.Find("[data-testid='delete-impact-summary']").TextContent));
+        cut.Find("[data-testid='delete-confirm-name']").Input("wrong name");
+        cut.Find("[data-testid='delete-confirm-impact']").Change(true);
+        Assert.True(cut.Find("[data-testid='destructive-action-confirm']").HasAttribute("disabled"));
+        cut.Find("[data-testid='destructive-action-cancel']").Click();
+        Assert.Single(cut.FindAll("[data-testid='project-delete-button']"));
+        cut.Find("[data-testid='project-delete-button']").Click();
+        cut.WaitForAssertion(() => Assert.Contains("File bindings: 0", cut.Find("[data-testid='delete-impact-summary']").TextContent));
+        cut.Find("[data-testid='delete-confirm-name']").Input("Partial deletion project");
+        Assert.True(cut.Find("[data-testid='destructive-action-confirm']").HasAttribute("disabled"));
+        cut.Find("[data-testid='delete-confirm-impact']").Change(true);
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
 
         cut.WaitForAssertion(() =>
         {

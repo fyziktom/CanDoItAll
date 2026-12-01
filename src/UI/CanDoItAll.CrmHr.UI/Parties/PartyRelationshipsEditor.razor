@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @inject IPartyRecordQueryService PartyRecordQueryService
 @implements IDisposable
 
@@ -119,7 +120,8 @@
                                    data-testid="@($"crmhr-relationship-notes-{rowIndex}")" />
                     </FormField>
                     <div class="flex items-end justify-end">
-                        <Button Text="Remove"
+                        <ConfirmActionButton Target="@(item)" Heading="Remove relationship" ConfirmText="Remove"
+                                Description="Remove this relationship from the party record." Text="Remove"
                                 Tone="ButtonTone.Danger"
                                 Size="ButtonSize.Small"
                                 Click="@(() => RemoveRelationshipAsync(item))"

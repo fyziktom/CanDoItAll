@@ -125,6 +125,7 @@ public sealed class AgentEditorCoreRoundTripTests : AgentMemorySettingsPanelTest
         await Tab(AgentEditorSection.Secrets);
         Assert.Contains(before.AllowedSecretReferences[0].SecretId.ToString(), cut.Markup);
         await cut.FindAll("button").Single(button => button.TextContent.Trim() == "Remove selection").ClickAsync();
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync(new());
         await Tab(AgentEditorSection.ProcessAccess);
         cut.Find("[data-testid='agents-catalog-process-write']").Change(false);
         Assert.Contains(before.ProcessAccess.AllowedDefinitionIds[0].ToString(), cut.Markup);

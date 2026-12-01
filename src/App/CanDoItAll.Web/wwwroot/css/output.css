@@ -666,6 +666,9 @@
   .flex-\[1_1_28rem\] {
     flex: 1 1 28rem;
   }
+  .flex-shrink {
+    flex-shrink: 1;
+  }
   .flex-shrink-0 {
     flex-shrink: 0;
   }

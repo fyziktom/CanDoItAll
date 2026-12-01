@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @using CanDoItAll.Modules.Projects
 @implements IAsyncDisposable
 
@@ -246,7 +247,8 @@
                                     <Stack GapScale="LayoutGap.XSmall"
                                            AlignItems="AlignItems.End"
                                            JustifyContent="JustifyContent.End">
-                                        <Button Text="Remove"
+                                        <ConfirmActionButton Target="@(partyLink)" Heading="Remove party link" ConfirmText="Remove"
+                                                Description="Remove this party link from the opportunity." Text="Remove"
                                                 Tone="ButtonTone.Danger"
                                                 Size="ButtonSize.Small"
                                                 Click="@(() => RemovePartyLink(partyLink))"

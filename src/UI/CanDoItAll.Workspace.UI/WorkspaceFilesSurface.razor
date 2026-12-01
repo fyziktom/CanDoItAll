@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @namespace CanDoItAll.Workspace.UI
 @implements IDisposable
 <Stack GapScale="LayoutGap.Medium">
@@ -38,7 +39,8 @@
                                 Tone="ButtonTone.Default"
                                 Click="State.New" />
                         @if (State.Draft.Selected.HasValue) {
-                            <Button Text="Use system default"
+                            <ConfirmActionButton Target="@(State.Draft)" Heading="Remove file override" ConfirmText="Remove"
+                                    Description="Remove this file association and use the system default." Text="Use system default"
                                     Tone="ButtonTone.Danger"
                                     Variant="Variant.Outlined"
                                     Disabled="@(!State.CanMutate)"

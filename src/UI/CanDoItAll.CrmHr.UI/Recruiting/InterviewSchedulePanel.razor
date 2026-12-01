@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @implements IDisposable
 @using CanDoItAll.Editing
 
@@ -109,7 +110,8 @@
                                     <Cluster Gap="LayoutGap.Small">
                                         <StatusBadge Tone="@ResolveOutcomeTone(item.Outcome)"
                                                      Text="@item.Outcome.ToString()" />
-                                        <Button Text="Delete"
+                                        <ConfirmActionButton Target="@(item)" Heading="Delete interview" ConfirmText="Delete"
+                                                Description="Remove this scheduled interview and its recorded feedback." Text="Delete"
                                                 Tone="ButtonTone.Danger"
                                                 Size="ButtonSize.Small"
                                                 Click="@(() => DeleteInterview.InvokeAsync(item))" Disabled="@WritesDisabled"

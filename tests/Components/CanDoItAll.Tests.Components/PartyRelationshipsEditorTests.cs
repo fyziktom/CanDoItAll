@@ -98,6 +98,7 @@ public sealed class PartyRelationshipsEditorTests {
 
         cut.Find("[data-testid='crmhr-relationship-remove-0']")
             .Click();
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
 
         Assert.Single(relationships);
         Assert.Same(first, relationships[0]);

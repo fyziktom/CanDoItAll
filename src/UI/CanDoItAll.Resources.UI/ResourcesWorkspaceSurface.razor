@@ -179,7 +179,7 @@
                             </SecondaryActions>
                             <DangerActions>
                                 @if (editor.Id.HasValue) {
-                                    <Button Text="Delete" Disabled="@(!Registry.CanDelete)" Tone="ButtonTone.Danger" Click="DeleteAsync" />
+                                    <Button Text="Delete" Disabled="@(!Registry.CanDelete)" Tone="ButtonTone.Danger" Click="RequestDeletion" />
                                 }
                             </DangerActions>
                         </StickyActionFooter>
@@ -196,7 +196,7 @@
                         </Alert>
                         <StickyActionFooter StatusLabel="Stored Resource metadata">
                             <DangerActions>
-                                <Button Text="Delete" Disabled="@(!Registry.CanDelete)" Tone="ButtonTone.Danger" Click="DeleteAsync" />
+                                <Button Text="Delete" Disabled="@(!Registry.CanDelete)" Tone="ButtonTone.Danger" Click="RequestDeletion" />
                             </DangerActions>
                         </StickyActionFooter>
                     </Stack>
@@ -333,7 +333,7 @@
                             </PrimaryActions>
                             <DangerActions>
                                 @if (editor.Id.HasValue) {
-                                    <Button Text="Delete" Disabled="@(!Registry.CanDelete)" Tone="ButtonTone.Danger" Click="DeleteAsync" />
+                                    <Button Text="Delete" Disabled="@(!Registry.CanDelete)" Tone="ButtonTone.Danger" Click="RequestDeletion" />
                                 }
                             </DangerActions>
                         </StickyActionFooter>
@@ -355,7 +355,26 @@
 
 
 
+@if (pendingDeletion is { } pending && ReferenceEquals(pending, Registry.Draft) && Registry.CanDelete) {
+    <Dialog IsOpen="true" Title="Delete resource" Size="ModalSize.Compact" DenseChrome="true" OnClose="CancelDeletion">
+        <DangerActionDialog @key="pending" Eyebrow="" Title="@pending.Editor.Name" Description="Remove this resource record from the registry."
+                            RequiredConfirmation="@pending.Editor.Name" ConfirmButtonText="Delete" Cancelled="CancelDeletion"
+                            Confirmed="@(() => ConfirmDeletionAsync(pending))" TestId="record-deletion-confirmation" />
+    </Dialog>
+}
+
 @code {
+    private ResourceRegistryDraft? pendingDeletion;
+
+    private void RequestDeletion() => pendingDeletion = Registry.Draft;
+    private void CancelDeletion() => pendingDeletion = null;
+    private async Task ConfirmDeletionAsync(ResourceRegistryDraft target) {
+        if (ReferenceEquals(pendingDeletion, target) && ReferenceEquals(target, Registry.Draft) && Registry.CanDelete) {
+            CancelDeletion();
+            await Registry.DeleteAsync();
+        }
+    }
+
     [Parameter, EditorRequired] public IResourceRegistryWorkspace Registry { get; set; } = default!;
     [Parameter, EditorRequired] public IResourceBrowseWorkspace Browse { get; set; } = default!;
     [Parameter] public int SelectedTab { get; set; }
@@ -400,7 +419,6 @@
     private void Edited(ResourceEditorField field) => Registry.Draft.Edited(field);
     private void ConfigurationChanged(ConfigurationState state) { }
     private Task SaveAsync() => Registry.SaveAsync();
-    private Task DeleteAsync() => Registry.DeleteAsync();
     private Task EditAsync(Guid id) => Registry.SelectAsync(id);
     private void ResetFilters() => Registry.ResetFilters();
     private async Task CreateNewAsync() {
@@ -419,6 +437,7 @@
     };
     private static string ResolveResourceFieldTestId(ConfigurationFieldDescriptor field, IReadOnlyList<ConfigurationFieldDescriptor> fields) => fields.FirstOrDefault()?.Key == field.Key ? "resource-primary-input" : $"resource-config-{field.Key}";
     public void Dispose() {
+        CancelDeletion();
         if (subscribedRegistry is not null) {
             subscribedRegistry.Changed -= OnChanged;
         }

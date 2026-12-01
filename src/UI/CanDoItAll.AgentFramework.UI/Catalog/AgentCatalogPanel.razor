@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 <Stack Class="agent-catalog-panel"
        GapScale="LayoutGap.Large">
     <div class="agent-catalog-panel__hero">
@@ -113,7 +114,8 @@
                             Disabled="@(SelectedTeam is null)"
                             Click="OpenSelectedTeamMembersDialogAsync"
                             data-testid="agents-team-members" />
-                    <Button Text="Delete"
+                    <ConfirmActionButton Target="@(SelectedTeam)" Heading="Delete team" ConfirmText="Delete"
+                            Description="Remove this team and its membership list. Its agents remain available." Text="Delete"
                             Icon="delete"
                             Size="ButtonSize.Small"
                             Tone="ButtonTone.Danger"

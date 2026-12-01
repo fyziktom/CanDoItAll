@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 <Stack GapScale="LayoutGap.Medium">
     <Split Gap="LayoutGap.Medium"
            AlignItems="AlignItems.Center"
@@ -44,7 +45,8 @@
                         </FormField>
                     </div>
                     <div class="flex items-end">
-                        <Button Text="Remove"
+                        <ConfirmActionButton Target="@(item)" Heading="Remove contact method" ConfirmText="Remove"
+                                Description="Remove this contact method from the party." Text="Remove"
                                 Tone="ButtonTone.Danger"
                                 Size="ButtonSize.Small"
                                 Click="@(() => RemoveContactPoint(item))"

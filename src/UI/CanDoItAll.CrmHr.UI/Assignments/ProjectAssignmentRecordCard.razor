@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @using CanDoItAll.Modules.Projects
 
 @{
@@ -61,7 +62,8 @@
                 </TooltipTarget>
                 <TooltipTarget Text="Delete this project assignment"
                                Position="TooltipPosition.Bottom">
-                    <Button Tone="ButtonTone.Danger"
+                    <ConfirmActionButton Target="@(displayedAssignment)" Heading="Delete project assignment" ConfirmText="Delete"
+                            Description="Remove this assignment from the project." Tone="ButtonTone.Danger"
                             Size="ButtonSize.Small"
                             Class="ui-button--quick"
                             Icon="delete"

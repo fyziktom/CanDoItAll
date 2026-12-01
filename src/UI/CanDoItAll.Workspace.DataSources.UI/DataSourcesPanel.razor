@@ -314,7 +314,7 @@
                                 <Button Text="Delete"
                                         Tone="ButtonTone.Danger"
                                         Disabled="@(!Session.CanDelete)"
-                                        Click="Delete"
+                                        Click="RequestDeletion"
                                         data-testid="database-profile-delete" />
                             }
                             </Cluster>
@@ -331,7 +331,26 @@
     <DataSourceTransferDialog @key="transfer" Session="transfer" Operations="Session.Operations" OnClose="Session.CloseTransfer" />
 }
 
+@if (pendingDeletion is { } pending && ReferenceEquals(pending, Session.Draft) && Session.CanDelete) {
+    <Dialog IsOpen="true" Title="Delete database profile" Size="ModalSize.Compact" DenseChrome="true" OnClose="CancelDeletion">
+        <DangerActionDialog @key="pending" Eyebrow="" Title="@pending.DisplayName" Description="Remove this connection profile from the installation."
+                            RequiredConfirmation="@pending.DisplayName" ConfirmButtonText="Delete" Cancelled="CancelDeletion"
+                            Confirmed="@(() => ConfirmDeletionAsync(pending))" TestId="record-deletion-confirmation" />
+    </Dialog>
+}
+
 @code {
+    private ProfileDraft? pendingDeletion;
+
+    private void RequestDeletion() => pendingDeletion = Session.Draft;
+    private void CancelDeletion() => pendingDeletion = null;
+    private async Task ConfirmDeletionAsync(ProfileDraft target) {
+        if (ReferenceEquals(pendingDeletion, target) && ReferenceEquals(target, Session.Draft) && Session.CanDelete) {
+            CancelDeletion();
+            await Session.ExecuteAsync(DataSourceAction.Delete);
+        }
+    }
+
     [Parameter, EditorRequired] public DataSourcesSession Session { get; set; } = null!;
     private DataSourcesSession? attached;
     private bool disposed;
@@ -365,10 +384,10 @@
     private Task CreateEmpty() => Session.ExecuteAsync(DataSourceAction.CreateEmpty);
     private Task ApplySchema() => Session.ExecuteAsync(DataSourceAction.ApplySchema);
     private Task Activate() => Session.ExecuteAsync(DataSourceAction.ActivateForRestart);
-    private Task Delete() => Session.ExecuteAsync(DataSourceAction.Delete);
     private SchemaHealth? TryGetSchemaHealth(Guid id) => Session.SelectedSchemaHealth?.ProfileId == id ? Session.SelectedSchemaHealth : null;
     private string ResolveActivationButtonText() => Session.IsActive ? "Running now" : Session.IsPending ? "Pending restart" : "Activate for restart";
     public void Dispose() {
+        CancelDeletion();
         disposed = true;
         if (attached is not null) {
             attached.Changed -= Refresh;

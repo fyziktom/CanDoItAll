@@ -51,10 +51,15 @@
                                 </div>
 
                                 <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                                    <Button Text="@(isAttached ? "Remove" : "Assign")"
-                                            Tone="@(isAttached ? ButtonTone.Default : ButtonTone.Primary)"
-                                            Size="ButtonSize.Small"
-                                            Click="@(async () => await ToggleCapabilityRequested.InvokeAsync(capability.Id))" />
+                                    @if (isAttached) {
+                                        <CanDoItAll.Editing.UI.ConfirmActionButton Target="@((capability.Id, ToggleCapabilityRequested, SelectedCapabilityIds))" Heading="@($"Remove {capability.Name}?")"
+                                                Description="Remove this capability assignment from the agent." ConfirmText="Remove" Text="Remove"
+                                                Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                                Click="@(() => SelectedCapabilityIds.Contains(capability.Id) ? ToggleCapabilityRequested.InvokeAsync(capability.Id) : Task.CompletedTask)" />
+                                    } else {
+                                        <Button Text="Assign" Tone="ButtonTone.Primary" Size="ButtonSize.Small"
+                                                Click="@(() => ToggleCapabilityRequested.InvokeAsync(capability.Id))" />
+                                    }
                                     <Button Text="Details"
                                             Tone="ButtonTone.Default"
                                             Size="ButtonSize.Small"

@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @{ var rendered = Presentation; }
 @if (Presentation.IsAuthorizing) {
     <LoadingState Eyebrow="Simple Chats"
@@ -165,7 +166,8 @@
                                             data-testid="llm-chat-operation-reconcile" />
                                 }
                                 @if (Presentation.CanAbandon) {
-                                    <Button Text="Abandon turn"
+                                    <ConfirmActionButton Target="@(rendered)" Heading="Abandon turn" ConfirmText="Abandon turn"
+                                            Description="Abandon this unfinished conversation turn." Text="Abandon turn"
                                             Icon="delete_forever"
                                             Tone="ButtonTone.Danger"
                                             Variant="Variant.Outlined"

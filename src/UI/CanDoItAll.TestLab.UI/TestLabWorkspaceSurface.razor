@@ -230,7 +230,8 @@
                                                     }
                                                 </SelectInput>
                                                 <TextInput @bind-Value:get="testCase.Notes" @bind-Value:set="value => Edit(origin, originVersion, () => testCase.Notes = value)" class="form-input ui-input ui-input--outlined" data-testid="testlab-case-notes" @oninput="@(args => Input(origin, originVersion, testCase, nameof(testCase.Notes), value => testCase.Notes = value, args))" />
-                                            <Button Text="Remove case" Tone="ButtonTone.Default" Click="@(() => Edit(origin, originVersion, () => editor.Cases.Remove(testCase)))" />
+                                            <ConfirmActionButton Target="@(testCase)" Heading="Remove test case" ConfirmText="Remove"
+                                                    Description="Remove this case from the Test Lab draft." Text="Remove case" Tone="ButtonTone.Default" Click="@(() => Edit(origin, originVersion, () => editor.Cases.Remove(testCase)))" />
                                             </Grid>
                                         }
                                     </Stack>
@@ -251,7 +252,8 @@
                                                 <TextInput @bind-Value:get="evidence.ArtifactPath" @bind-Value:set="value => Edit(origin, originVersion, () => evidence.ArtifactPath = value)" class="form-input ui-input ui-input--outlined" data-testid="testlab-evidence-artifactpath" @oninput="@(args => Input(origin, originVersion, evidence, nameof(evidence.ArtifactPath), value => evidence.ArtifactPath = value, args))" />
                                                 <TextInput @bind-Value:get="evidence.EvidenceKind" @bind-Value:set="value => Edit(origin, originVersion, () => evidence.EvidenceKind = value)" class="form-input ui-input ui-input--outlined" data-testid="testlab-evidence-evidencekind" @oninput="@(args => Input(origin, originVersion, evidence, nameof(evidence.EvidenceKind), value => evidence.EvidenceKind = value, args))" />
                                                 <TextInput @bind-Value:get="evidence.Notes" @bind-Value:set="value => Edit(origin, originVersion, () => evidence.Notes = value)" class="form-input ui-input ui-input--outlined" data-testid="testlab-evidence-notes" @oninput="@(args => Input(origin, originVersion, evidence, nameof(evidence.Notes), value => evidence.Notes = value, args))" />
-                                            <Button Text="Remove evidence" Tone="ButtonTone.Default" Click="@(() => Edit(origin, originVersion, () => editor.Evidence.Remove(evidence)))" />
+                                            <ConfirmActionButton Target="@(evidence)" Heading="Remove evidence" ConfirmText="Remove"
+                                                    Description="Remove this evidence from the Test Lab draft." Text="Remove evidence" Tone="ButtonTone.Default" Click="@(() => Edit(origin, originVersion, () => editor.Evidence.Remove(evidence)))" />
                                             </Grid>
                                         }
                                     </Stack>
@@ -276,7 +278,8 @@
                                                     }
                                                 </SelectInput>
                                                 <TextInput @bind-Value:get="run.Summary" @bind-Value:set="value => Edit(origin, originVersion, () => run.Summary = value)" class="form-input ui-input ui-input--outlined" data-testid="testlab-run-summary" @oninput="@(args => Input(origin, originVersion, run, nameof(run.Summary), value => run.Summary = value, args))" />
-                                            <Button Text="Remove run" Tone="ButtonTone.Default" Click="@(() => Edit(origin, originVersion, () => editor.Runs.Remove(run)))" />
+                                            <ConfirmActionButton Target="@(run)" Heading="Remove run" ConfirmText="Remove"
+                                                    Description="Remove this run from the Test Lab draft." Text="Remove run" Tone="ButtonTone.Default" Click="@(() => Edit(origin, originVersion, () => editor.Runs.Remove(run)))" />
                                             </Grid>
                                         }
                                     </Stack>

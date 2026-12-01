@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Components.CanvasLib;
+using CanDoItAll.Editing.UI;
 using CanDoItAll.Components.OverlayLib;
 using CanDoItAll.SharedKernel;
 using CanDoItAll.SharedKernel.Configuration;
@@ -47,6 +48,8 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     [Inject]
     public NotificationService NotificationService { get; set; } = default!;
+
+    [Inject] private DialogService RemovalDialogs { get; set; } = default!;
 
     [Inject]
     public ILogger<WorkflowCanvasSurface> Logger { get; set; } = default!;
@@ -684,15 +687,21 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         return Task.CompletedTask;
     }
 
-    private Task RemoveEdgeAsync(WorkflowCanvasEdgeDraft edge)
-    {
-        document.Edges.Remove(edge);
-        if (editingEdgeId == edge.Id)
-        {
+    private async Task RemoveEdgeAsync(WorkflowCanvasEdgeDraft edge) {
+        var original = document;
+        var label = $"{ResolveNodeName(edge.SourceNodeId)} → {ResolveNodeName(edge.TargetNodeId)}";
+        if (!await ConfirmRemovalDialog.AskAsync(RemovalDialogs, "Remove workflow connection", $"Remove {label}?", OwnerToken)
+            || !Owns(original) || !original.Edges.Remove(edge)) {
+            return;
+        }
+        if (editingEdgeId == edge.Id) {
             ResetEdgeEditor();
         }
-
-        return Task.CompletedTask;
+        if (decisionRouteEditingEdgeId == edge.Id) {
+            ResetDecisionRouteEditor();
+        }
+        SyncEdgeDefaults();
+        NotificationService.Info("Workflow edge removed", label);
     }
 
     private Task EditEdgeAsync(WorkflowCanvasEdgeDraft edge)
@@ -725,6 +734,13 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         errorMessage = string.Empty;
         if (node.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End)
         {
+            return;
+        }
+
+        var original = document;
+        if (!await ConfirmRemovalDialog.AskAsync(RemovalDialogs, "Remove workflow node",
+                $"Remove {ResolveNodeName(node.Id)} and its incident connections?", OwnerToken)
+            || !Owns(original) || !original.Nodes.Any(item => ReferenceEquals(item, node))) {
             return;
         }
 
@@ -1418,14 +1434,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             return Task.CompletedTask;
         }
 
-        document.Edges.Remove(edge);
-        if (editingEdgeId == edge.Id)
-        {
-            ResetEdgeEditor();
-        }
-
-        NotificationService.Info("Workflow edge removed", $"{ResolveNodeName(edge.SourceNodeId)} -> {ResolveNodeName(edge.TargetNodeId)}");
-        return Task.CompletedTask;
+        return RemoveEdgeAsync(edge);
     }
 
     private bool TryResolveCanvasConnectionEndpoint(
@@ -2914,24 +2923,8 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         return Task.CompletedTask;
     }
 
-    private Task RemoveDecisionRouteAsync(
-        WorkflowCanvasNodeDraft node,
-        WorkflowCanvasEdgeDraft routeEdge)
-    {
-        if (routeEdge.SourceNodeId != node.Id)
-        {
-            return Task.CompletedTask;
-        }
-
-        document.Edges.Remove(routeEdge);
-        if (decisionRouteEditingEdgeId == routeEdge.Id)
-        {
-            ResetDecisionRouteEditor();
-        }
-
-        SyncEdgeDefaults();
-        return Task.CompletedTask;
-    }
+    private Task RemoveDecisionRouteAsync(WorkflowCanvasNodeDraft node, WorkflowCanvasEdgeDraft routeEdge) =>
+        routeEdge.SourceNodeId == node.Id ? RemoveEdgeAsync(routeEdge) : Task.CompletedTask;
 
     private Task SaveDecisionRouteAsync(WorkflowCanvasNodeDraft node)
     {

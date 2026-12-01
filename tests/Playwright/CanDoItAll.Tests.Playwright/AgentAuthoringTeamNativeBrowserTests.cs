@@ -51,7 +51,10 @@ public sealed class AgentAuthoringTeamNativeBrowserTests {
             await page.GetByTestId("agents-team-edit").ClickAsync();
             await Assertions.Expect(page.GetByTestId("agents-team-name")).ToHaveValueAsync(marker);
             await host.SeedAsync(async services => {
-                await services.GetRequiredService<IAgentFrameworkWorkspaceService>().UpdateAgentTeamMembersAsync(team.Id, [first, second]);
+                var workspace = services.GetRequiredService<IAgentFrameworkWorkspaceService>();
+                var original = await workspace.GetAgentTeamEditorAsync(team.Id);
+                Assert.NotNull(original.ExpectedUpdatedAtUtc);
+                await workspace.UpdateAgentTeamMembersAsync(team.Id, [first, second], original.ExpectedUpdatedAtUtc.Value);
                 return true;
             });
             await page.GetByTestId("agents-team-name").FillAsync(marker + " renamed");
@@ -66,6 +69,7 @@ public sealed class AgentAuthoringTeamNativeBrowserTests {
             await Assertions.Expect(page.GetByTestId("agents-team-selected-icon")).ToContainTextAsync("engineering");
             await page.Keyboard.PressAsync("Escape");
             await page.GetByTestId("agents-team-delete").ClickAsync();
+            await page.GetByTestId("destructive-action-confirm").ClickAsync();
             await Assertions.Expect(page.GetByTestId("agents-team-tree-team").Filter(new() { HasTextString = marker + " renamed" })).ToHaveCountAsync(0);
             var remaining = await host.SeedAsync(services => services.GetRequiredService<IAgentFrameworkWorkspaceService>().ListAgentTeamsAsync());
             Assert.DoesNotContain(remaining, item => item.Id == team.Id);

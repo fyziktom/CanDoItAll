@@ -51,6 +51,7 @@ public sealed class ProjectMultiPickerTests
         Assert.Equal(longProjectName, tooltip?.Text);
 
         cut.Find($"[data-testid='connection-projects-remove-{firstProjectId:N}']").Click();
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
 
         Assert.NotNull(selectedProjectIds);
         Assert.Equal([secondProjectId], selectedProjectIds);

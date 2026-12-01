@@ -137,12 +137,14 @@ public sealed class ProviderRendererTests {
         await Tab(cut, ProviderEditorSection.Prices);
         cut.Find("[data-testid='provider-pricing-input-1']").Input("invalid");
         await cut.Find("[data-testid='provider-pricing-row-0'] button").ClickAsync();
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync();
         Assert.Same(second, Assert.Single(view.Editor.Model.ModelPrices));
         Assert.Equal("invalid", cut.Find("[data-testid='provider-pricing-input-0']").GetAttribute("value"));
         cut.Find("[data-testid='provider-pricing-model-0']").Input("renamed-second");
         Assert.Equal("renamed-second", second.Model);
         Assert.Equal(8m, second.InputPerMillionTokensUsd);
         await cut.Find("[data-testid='provider-pricing-row-0'] button").ClickAsync();
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync();
         Assert.Empty(view.Editor.Context.GetValidationMessages());
         await context.DisposeRenderedComponentsAsync();
     }

@@ -1221,7 +1221,8 @@ public sealed partial class ProjectStructurePageSimpleMutationTests
             string.Equals(link.TargetId, prerequisiteTask.Id, StringComparison.Ordinal) &&
             link.Kind == ProjectObjectLinkKind.DependsOn);
 
-        await cut.InvokeAsync(() => canvasWorkbench.Instance.OnContextActionRequest(JsonSerializer.Serialize(
+        var dialogHost = harness.Context.Render<DialogHost>();
+        var removing = cut.InvokeAsync(() => canvasWorkbench.Instance.OnContextActionRequest(JsonSerializer.Serialize(
             new CanvasWorkbenchContextActionRequest(
                 prerequisiteTask.Id,
                 "delete-link",
@@ -1232,6 +1233,8 @@ public sealed partial class ProjectStructurePageSimpleMutationTests
                 prerequisiteTask.Id,
                 ProjectObjectLinkKind.DependsOn.ToString()))));
 
+        await dialogHost.WaitForElement("[data-testid='confirm-link-removal']").ClickAsync(new());
+        await removing;
         cut.WaitForAssertion(() => Assert.Contains("The dependency link was deleted.", cut.Markup));
 
         var surfaceWithoutDependency = await workbenchService.GetStructureAsync(projectId);

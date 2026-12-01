@@ -97,6 +97,7 @@ public sealed class AgentCapabilitiesAcknowledgementTests {
         await cut.Find("[data-testid='agents-capability-acknowledge-diagnostic']").ClickAsync();
         fixture.Workspace.Save = _ => Task.FromException<Guid>(new IOException("Unknown assignment"));
         await cut.Find("[data-testid='agents-capability-toggle']").ClickAsync();
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync();
         var assignment = cut.FindComponent<AgentCapabilitiesSurface>().Instance.Snapshot.Operation!;
         await cut.InvokeAsync(() => cut.FindComponent<AgentCapabilitiesSurface>().Instance.Intent.InvokeAsync(
             new AgentCapabilitiesIntent.AcknowledgeDiagnostic(assignment.AgentId, assignment.AttemptId)));

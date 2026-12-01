@@ -241,6 +241,7 @@ public sealed class SharedProviderNativeDefaultsUiTests {
         var rows = page.Locator("[data-testid^='provider-pricing-row-']");
         for (var remaining = await rows.CountAsync(); remaining > 0; remaining--) {
             await rows.First.GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = true }).ClickAsync();
+            await page.GetByTestId("destructive-action-confirm").ClickAsync();
             await Assertions.Expect(rows).ToHaveCountAsync(remaining - 1);
         }
         for (var row = 0; row < prices.Count; row++) {

@@ -469,6 +469,7 @@ public sealed class ProviderHistoryUiAcceptanceTests {
         await secret.ClickAsync();
         await Assertions.Expect(FieldByLabel(page, "Name")).ToHaveValueAsync(name);
         await page.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
+        await page.GetByTestId("destructive-action-confirm").ClickAsync();
         await page.GetByTestId("settings-operation").First.GetByText("DeleteSecret: Committed", new() { Exact = true }).WaitForAsync();
     }
 

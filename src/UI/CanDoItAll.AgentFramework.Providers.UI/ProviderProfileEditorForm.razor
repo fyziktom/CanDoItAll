@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @namespace CanDoItAll.Modules.AgentFramework.Pages.Components
 <EditForm @key="Context" EditContext="Context" OnValidSubmit="Save">
     <Stack Class="agent-provider-editor-form min-h-full" GapScale="LayoutGap.XXLarge" AlignItems="AlignItems.Stretch">
@@ -22,7 +23,8 @@
                 </PrimaryActions>
                 <DangerActions>
                     @if (HasSavedProvider && CanManage) {
-                        <Button Text="Delete"
+                        <ConfirmActionButton Target="@(Context)" Heading="Delete provider profile" ConfirmText="Delete"
+                                Description="Remove the selected provider profile. Existing references may stop working." Text="Delete"
                                 Tone="ButtonTone.Danger"
                                 Disabled="@(IsBusy || WritesBlocked)"
                                 Click="Delete" />

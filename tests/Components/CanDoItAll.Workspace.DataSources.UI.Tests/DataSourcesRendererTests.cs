@@ -75,6 +75,29 @@ public sealed class DataSourcesRendererTests {
         Assert.True(cut.Find("[data-testid='database-transfer-apply']").HasAttribute("disabled"));
     }
 
+    [Fact]
+    public async Task Removing_a_database_profile_requires_confirming_its_name_after_each_opening() {
+        var owner = new DataSourcesScenarioOwner();
+        using var session = new DataSourcesSession(owner, new());
+        await session.InitializeAsync();
+        await session.SelectAsync(DataSourcesScenarioOwner.ProfileB);
+        using var context = Context();
+        var cut = context.Render<DataSourcesPanel>(parameters => parameters.Add(component => component.Session, session));
+        await cut.Find("[data-testid=database-profile-delete]").ClickAsync(new());
+        var prompt = cut.FindComponent<DangerActionDialog>();
+        prompt.Find("input").Input(session.Draft.DisplayName);
+        await prompt.FindAll("button").First().ClickAsync(new());
+        Assert.Empty(owner.Commands);
+
+        await cut.Find("[data-testid=database-profile-delete]").ClickAsync(new());
+        prompt = cut.FindComponent<DangerActionDialog>();
+        Assert.True(prompt.FindAll("button").Last().HasAttribute("disabled"));
+        prompt.Find("input").Input(session.Draft.DisplayName);
+        await prompt.FindAll("button").Last().ClickAsync(new());
+        Assert.Single(owner.Commands);
+        Assert.Null(session.Draft.Id);
+    }
+
     private static BunitContext Context() {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;

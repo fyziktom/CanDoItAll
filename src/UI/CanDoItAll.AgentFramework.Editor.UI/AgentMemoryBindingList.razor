@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @using CanDoItAll.Memory.Abstractions
 @namespace CanDoItAll.Modules.AgentFramework.Pages.Components
 @using CanDoItAll.AgentFramework.Models
@@ -48,7 +49,8 @@ else {
                                 Disabled="@(bindingIndex == Bindings.Count - 1)"
                                 Click="() => Move.InvokeAsync(new(binding.Alias, 1))"
                                 data-testid="@($"agents-catalog-memory-down-{binding.Alias.Value}")" />
-                        <Button Text="Remove"
+                        <ConfirmActionButton Target="@(binding)" Heading="Remove memory binding" ConfirmText="Remove"
+                                Description="Remove this memory binding from the agent configuration." Text="Remove"
                                 Icon="delete"
                                 Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"

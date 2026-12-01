@@ -104,6 +104,8 @@ public sealed class GanttSurfaceTests {
         var cut = context.Render<PlanningGanttSurface>(parameters => parameters.Add(component => component.Presentation,
             Presentation() with { Errors = ["Dependency cycle"], Warnings = ["Multiple original assignees"] }));
         Assert.Contains("Dependency cycle", cut.Markup);
+        Assert.DoesNotContain("Multiple original assignees", cut.Markup);
+        cut.Find("[data-testid='project-structure-gantt-projection-warning']").Click();
         Assert.Contains("Multiple original assignees", cut.Markup);
         Assert.Empty(cut.FindComponents<GanttChart>());
     }
@@ -128,16 +130,17 @@ public sealed class GanttSurfaceTests {
     }
 
     [Fact]
-    public async Task Queued_removal_retains_the_displayed_dependency_occurrence() {
+    public async Task Removal_requires_confirmation_for_the_displayed_dependency_occurrence() {
         using var context = CreateContext();
         var original = Presentation();
         var intents = new List<GanttIntent<GanttDependencyMutationRequest>>();
         var cut = context.Render<PlanningGanttSurface>(parameters => parameters
             .Add(component => component.Presentation, original)
             .Add(component => component.DependencyChanged, (GanttIntent<GanttDependencyMutationRequest> intent) => intents.Add(intent)));
-        cut.FindComponents<Button>().Single(button => button.Instance.Text == "Dependencies").Find("button").Click();
-        var queued = cut.FindComponents<Button>().Single(button => button.Instance.Text == "Remove dependency").Instance.Click;
-        cut.Render(parameters => parameters.Add(component => component.Presentation, Presentation() with { Dependencies = [] }));
+        cut.Find("[data-testid='project-structure-gantt-dependencies']").Click();
+        cut.FindComponents<Button>().Single(button => button.Instance.Text == "Remove dependency").Find("button").Click();
+        Assert.Empty(intents);
+        var queued = cut.FindComponents<Button>().Single(button => button.Instance.Text == "Confirm removal").Instance.Click;
         await cut.InvokeAsync(() => queued.InvokeAsync());
         var intent = Assert.Single(intents);
         Assert.Equal(original.Origin, intent.Origin);
@@ -145,20 +148,25 @@ public sealed class GanttSurfaceTests {
         Assert.Equal(original.Dependencies[0], intent.Value.PreviousDependency);
         Assert.Null(intent.Value.ProposedDependency);
         Assert.Empty(intent.Value.AffectedTasks);
+        cut.FindComponents<Button>().Single(button => button.Instance.Text == "Remove dependency").Find("button").Click();
+        var stale = cut.FindComponents<Button>().Single(button => button.Instance.Text == "Confirm removal").Instance.Click;
+        cut.Render(parameters => parameters.Add(component => component.Presentation, Presentation() with { Dependencies = [] }));
+        await cut.InvokeAsync(() => stale.InvokeAsync());
+        Assert.Single(intents);
     }
 
     [Fact]
     public void An_open_dependency_list_cannot_render_broken_successor_facts() {
         using var context = CreateContext();
         var cut = context.Render<PlanningGanttSurface>(parameters => parameters.Add(component => component.Presentation, Presentation()));
-        cut.FindComponents<Button>().Single(button => button.Instance.Text == "Dependencies").Find("button").Click();
+        cut.Find("[data-testid='project-structure-gantt-dependencies']").Click();
         cut.Render(parameters => parameters.Add(component => component.Presentation, Presentation() with {
             Tasks = [], Errors = ["A dependency refers to a missing task"]
         }));
         Assert.Contains("A dependency refers to a missing task", cut.Markup);
         Assert.Empty(cut.FindComponents<GanttChart>());
         Assert.DoesNotContain(cut.FindComponents<Button>(), button => button.Instance.Text == "Remove dependency");
-        Assert.True(cut.FindComponents<Button>().Single(button => button.Instance.Text == "Add task").Instance.Disabled);
+        Assert.True(cut.Find("[data-testid='project-structure-gantt-add-task']").HasAttribute("disabled"));
     }
 
     private static GanttPresentation Presentation() {

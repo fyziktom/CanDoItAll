@@ -115,6 +115,21 @@ public partial class ProjectsPage {
 
     private void ShowMoreLifecycle() => lifecycleVisible = Math.Min(LifecycleLimits.MaximumRecordCount, lifecycleVisible + LifecycleLimits.MaximumPageSize);
 
+    [Inject] private IProjectDeletionFileImpactQuery DeletionFiles { get; set; } = default!;
+
+    private async Task<string> InspectDeletionAsync(ProjectEditorDraft target, CancellationToken cancellationToken) {
+        var project = target.Model.ExpectedDefinition?.Project ?? throw new InvalidOperationException("Open a saved project first.");
+        try {
+            await catalog!.AuthorizeReadAsync(cancellationToken);
+            var impact = await DeletionFiles.ReadAsync(project, cancellationToken);
+            await catalog.AuthorizeReadAsync(cancellationToken);
+            return $"File, image or video nodes: {impact.AssetNodes}. File bindings: {impact.FileBindings}.";
+        } catch (Exception failure) when (failure is not OperationCanceledException) {
+            Logger.LogError(failure, "Could not inspect file bindings before deletion of project {ProjectId}", project.ProjectId);
+            throw;
+        }
+    }
+
     private async Task DeleteAsync() {
         var target = draft;
         var expected = target.Model.ExpectedDefinition;

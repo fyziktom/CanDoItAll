@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @using CanDoItAll.Components.BaseLib
 @using CanDoItAll.Modules.Projects
 
@@ -121,7 +122,8 @@
                                 </TooltipTarget>
                                 <TooltipTarget Text="Delete this staffing request"
                                                Position="TooltipPosition.Bottom">
-                                    <Button Tone="ButtonTone.Danger"
+                                    <ConfirmActionButton Target="@(request)" Heading="Delete staffing request" ConfirmText="Delete"
+                                            Description="Remove this staffing request from the project." Tone="ButtonTone.Danger"
                                             Size="ButtonSize.Small"
                                             Class="ui-button--quick"
                                             Icon="delete"
@@ -272,7 +274,8 @@
                         <SurfaceCard Soft="true" data-testid="crmhr-staffing-request-unavailable-skill">
                             <Split Gap="LayoutGap.Small" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween">
                                 <TextBlock Value="@($"Unavailable skill ({id.ToString("N")[..8]})")" />
-                                <Button Text="Remove unavailable skill" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                <ConfirmActionButton Target="@(id)" Heading="Remove required skill" ConfirmText="Remove"
+                                        Description="Remove the unavailable skill from the staffing request." Text="Remove unavailable skill" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                     Disabled="@(WritesDisabled || isSaving)" Click="@(() => RemoveUnavailableSkillAsync(id))"
                                     data-testid="crmhr-staffing-request-remove-unavailable-skill" />
                             </Split>

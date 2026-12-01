@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @using CanDoItAll.Editing
 @implements IDisposable
 @using Microsoft.AspNetCore.Components.Forms
@@ -166,7 +167,8 @@
                             <Cluster Gap="LayoutGap.Small">
                                 <StatusBadge Tone="@ResolveProficiencyTone(skill.Proficiency)"
                                              Text="@skill.Proficiency.ToString()" />
-                                <Button Text="Delete"
+                                <ConfirmActionButton Target="@(skill)" Heading="Delete skill assignment" ConfirmText="Delete"
+                                        Description="Remove this skill from the selected person." Text="Delete"
                                         Tone="ButtonTone.Danger"
                                         Size="ButtonSize.Small"
                                         Click="@(() => DeletePartySkill.InvokeAsync(skill.Id))" Disabled="WritesDisabled"

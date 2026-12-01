@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @using Microsoft.AspNetCore.Components.Forms
 <Stack GapScale="LayoutGap.Medium">
     <Split Gap="LayoutGap.Medium"
@@ -41,7 +42,8 @@
                         </FormField>
                     </div>
                     <div class="flex items-end">
-                        <Button Text="Remove"
+                        <ConfirmActionButton Target="@(item)" Heading="Remove address" ConfirmText="Remove"
+                                Description="Remove this address from the party record." Text="Remove"
                                 Tone="ButtonTone.Danger"
                                 Size="ButtonSize.Small"
                                 Click="@(() => RemoveAddress(item))"

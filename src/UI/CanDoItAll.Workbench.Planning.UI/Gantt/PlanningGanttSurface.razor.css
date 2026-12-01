@@ -18,18 +18,15 @@
     flex-shrink: 0;
 }
 
-::deep .project-structure-gantt-panel__dependencies {
-    max-height: 30%;
-    overflow: auto;
-}
-
 ::deep .project-structure-gantt-panel__utility-bar {
     padding: 0.5rem 0.7rem;
 }
 
 ::deep .project-structure-gantt-panel__utility-row {
     min-width: 0;
-    row-gap: 0.35rem;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
 }
 
 ::deep .project-structure-gantt-panel__title {
@@ -37,9 +34,8 @@
     margin-right: 0.2rem;
 }
 
-::deep .project-structure-gantt-panel__hint {
-    flex: 1 1 18rem;
-    min-width: 12rem;
+::deep .project-structure-gantt-panel__first-action {
+    margin-inline-start: auto;
 }
 
 .project-structure-gantt-panel__issues {
@@ -49,4 +45,8 @@
 
 .project-structure-gantt-panel__issues li + li {
     margin-top: 0.25rem;
+}
+
+::deep .project-structure-gantt-panel__utility-row > * {
+    flex-shrink: 0;
 }

@@ -80,6 +80,9 @@ public sealed class StorageCatalogBrowserTests {
         await Shot(page, "production-storage-recovery");
         await page.GetByTestId("storage-recovery-dialog").GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
         await page.GetByTestId("storage-settings-delete").ClickAsync();
+        var confirmation = page.GetByTestId("record-deletion-confirmation");
+        await confirmation.GetByRole(AriaRole.Textbox).FillAsync(saved.Name);
+        await confirmation.GetByRole(AriaRole.Button, new() { Name = "Delete" }).ClickAsync();
         await Assertions.Expect(page.GetByText("This target was deleted. Choose New explicitly to create another target.", new() { Exact = true })).ToBeVisibleAsync();
         Assert.Null(await owner.ReadEditorAsync(saved.Id, default));
         await page.GetByRole(AriaRole.Button, new() { Name = "Data Sources", Exact = true }).ClickAsync();

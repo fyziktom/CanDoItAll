@@ -1,3 +1,4 @@
+@implements IDisposable
 @namespace CanDoItAll.AppComponents
 @typeparam TKey where TKey : notnull
 
@@ -70,7 +71,7 @@
                                         Disabled="@(Disabled || !item.CanRemove)"
                                         aria-label="@($"{RemoveText} {item.PrimaryText}")"
                                         data-testid="@($"{rowTestId}-remove")"
-                                        Click="@(() => RemoveRequested.InvokeAsync(item.Key))" />
+                                        Click="@(() => pendingRemoval = item)" />
                             </td>
                         }
                     </tr>
@@ -80,7 +81,29 @@
     }
 </div>
 
+@if (pendingRemoval is { } row) {
+    <Dialog IsOpen="true" Title="@($"{RemoveText} {row.PrimaryText}?")" Size="ModalSize.Compact" DenseChrome="true" OnClose="CancelRemoval">
+        <ChildContent><TextBlock Value="Remove this entry from the current selection." /></ChildContent>
+        <Footer>
+            <Button Text="Cancel" Tone="ButtonTone.Default" Click="CancelRemoval" />
+            <Button Text="@RemoveText" Tone="ButtonTone.Danger" Click="@(() => ConfirmRemovalAsync(row))" data-testid="destructive-action-confirm" />
+        </Footer>
+    </Dialog>
+}
+
 @code {
+    private SelectedReferenceItem<TKey>? pendingRemoval;
+    public void Dispose() => CancelRemoval();
+    private void CancelRemoval() => pendingRemoval = null;
+    private bool CanRemove(SelectedReferenceItem<TKey> item) => !Disabled && RemoveRequested.HasDelegate && Items.Any(row =>
+        row.CanRemove && EqualityComparer<TKey>.Default.Equals(row.Key, item.Key) && row.PrimaryText == item.PrimaryText);
+    private async Task ConfirmRemovalAsync(SelectedReferenceItem<TKey> item) {
+        if (ReferenceEquals(pendingRemoval, item) && CanRemove(item)) {
+            CancelRemoval();
+            await RemoveRequested.InvokeAsync(item.Key);
+        }
+    }
+
     [Parameter, EditorRequired]
     public IReadOnlyList<SelectedReferenceItem<TKey>> Items { get; set; } = [];
 
@@ -110,6 +133,9 @@
 
     protected override void OnParametersSet()
     {
+        if (pendingRemoval is { } item && !CanRemove(item)) {
+            CancelRemoval();
+        }
         ArgumentException.ThrowIfNullOrWhiteSpace(PrimaryColumnLabel);
         ArgumentException.ThrowIfNullOrWhiteSpace(IdentifierColumnLabel);
         ArgumentException.ThrowIfNullOrWhiteSpace(EmptyTitle);

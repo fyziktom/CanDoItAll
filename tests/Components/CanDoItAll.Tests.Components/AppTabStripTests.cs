@@ -8,6 +8,7 @@ namespace CanDoItAll.Tests.Components.Shell;
 public sealed class AppTabStripTests : BunitContext
 {
     public AppTabStripTests() {
+        Services.AddCanDoItAllBaseLib();
         JSInterop.Mode = JSRuntimeMode.Loose;
         var tabModule = JSInterop.SetupModule("./_content/CanDoItAll.AppComponents/js/appTabStrip.js");
         tabModule.Setup<double[]>("getMenuPosition", _ => true).SetResult([180, 40]);
@@ -154,6 +155,7 @@ public sealed class AppTabStripTests : BunitContext
         Assert.Contains($"latest {WorkbenchTabHistoryPolicy.RecentTabCapacity} kept", cut.Markup);
 
         cut.Find("[data-testid='clear-recent-tabs']").Click();
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
 
         Assert.True(cleared);
     }

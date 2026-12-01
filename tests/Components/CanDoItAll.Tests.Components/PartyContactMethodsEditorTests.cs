@@ -122,6 +122,7 @@ public sealed class PartyContactMethodsEditorTests {
         cut.Render(parameters => parameters
             .Add(component => component.ContactPoints, contactPoints));
         cut.Find("[data-testid='crmhr-contact-remove-0']").Click();
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
 
         Assert.Single(contactPoints);
         Assert.Same(first, contactPoints[0]);
@@ -139,6 +140,7 @@ public sealed class PartyContactMethodsEditorTests {
             .Add(component => component.ContactPoints, contactPoints));
 
         cut.Find("[data-testid='crmhr-contact-remove-0']").Click();
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
 
         Assert.Empty(contactPoints);
     }

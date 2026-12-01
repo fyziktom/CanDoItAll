@@ -76,6 +76,7 @@ public sealed class AgentMemorySettingsPanelOrderingTests : AgentMemorySettingsP
         var cut = Render(context, settings);
 
         cut.Find("[data-testid='agents-catalog-memory-remove-primary']").Click();
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
 
         cut.WaitForAssertion(() => Assert.Empty(settings.ProviderBindings));
         Assert.Null(settings.PreferredProviderInstanceId);

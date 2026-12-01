@@ -9,7 +9,7 @@ namespace CanDoItAll.Tests.Playwright.Smoke;
 // The CRM / HR Assignments workspace through the real Web host and PostgreSQL: the project picker of the context bar,
 // project participation, a staffing request, an allocation that is created and deleted again, the read-only resource
 // schedule, the four search boxes, a project switch A -> B -> A without stale rows or drafts, the deep link, and an
-// unknown project. Every write is one click and is read back through its owner by exact identity.
+// unknown project. Each write is read back through its owner by exact identity.
 [Collection(PlaywrightCollection.Name)]
 public sealed class CrmHrAssignmentsJourneyTests
 {
@@ -122,6 +122,8 @@ public sealed class CrmHrAssignmentsJourneyTests
             var affiliation = createDialog.Locator("select[data-testid='crmhr-assignment-affiliation']");
             await Assertions.Expect(affiliation).ToHaveValueAsync(seed.ManagerAffiliationId.ToString("D"));
             await Assertions.Expect(affiliation.Locator("option:checked")).ToContainTextAsync(seed.CustomerName);
+            await createDialog.GetByRole(AriaRole.Button, new() { Name = "Review current primary" }).ClickAsync();
+            await Assertions.Expect(createDialog).ToContainTextAsync("Reviewed primary scope: 0 current primary assignment(s).");
             await page.GetByTestId("crmhr-assignment-save-button").ClickAsync();
             await Assertions.Expect(createDialog).ToHaveCountAsync(0);
             await Assertions.Expect(AssignmentCard(page, seed.ManagerName)).ToContainTextAsync("Manager");
@@ -159,6 +161,7 @@ public sealed class CrmHrAssignmentsJourneyTests
             await Assertions.Expect(createDialog).ToBeVisibleAsync();
             await page.GetByTestId("crmhr-assignment-notes").FillAsync($"Abandoned draft {suffix}");
             await createDialog.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Discard draft and leave", Exact = true }).ClickAsync();
             await Assertions.Expect(createDialog).ToHaveCountAsync(0);
 
             // Staffing requests.
@@ -308,6 +311,7 @@ public sealed class CrmHrAssignmentsJourneyTests
             await page.GetByTestId("crmhr-assignments-tab-allocations").ClickAsync();
             await Assertions.Expect(AllocationCard(page, seed.WorkerName)).ToBeVisibleAsync();
             await AllocationCard(page, seed.WorkerName).GetByTestId("crmhr-allocation-delete-button").ClickAsync();
+            await page.GetByTestId("destructive-action-confirm").ClickAsync();
             await Assertions.Expect(AllocationCard(page, seed.WorkerName)).ToHaveCountAsync(0);
             await Assertions.Expect(allocations).ToContainTextAsync(Count(1, "saved allocation(s)"));
             await Assertions.Expect(AllocationCard(page, seed.ManagerName)).ToBeVisibleAsync();
@@ -388,7 +392,8 @@ public sealed class CrmHrAssignmentsJourneyTests
             await Assertions.Expect(contextBar).ToContainTextAsync("The selected project record is unavailable.");
             await Assertions.Expect(contextBar).Not.ToContainTextAsync("Active project");
             await page.GetByTestId("crmhr-assignments-tab-relationships").ClickAsync();
-            await Assertions.Expect(relationships).ToContainTextAsync("Choose a project to manage relationships");
+            await Assertions.Expect(contextBar).ToContainTextAsync("Choose a project to load its resource schedule and assignment workflows.");
+            await Assertions.Expect(page.GetByTestId("crmhr-assignment-create-button")).ToHaveCountAsync(0);
             await Assertions.Expect(page.GetByTestId("crmhr-assignment-item")).ToHaveCountAsync(0);
             var unknownProjectText = await page.Locator("body").InnerTextAsync();
             Assert.All(
@@ -507,6 +512,7 @@ public sealed class CrmHrAssignmentsJourneyTests
             PartyId = vendorId,
             Role = ProjectPartyAssignmentRole.Vendor,
             IsPrimary = true,
+            PrimaryOriginal = await integration.ReadPrimaryObservationAsync(admissionB, ProjectPartyAssignmentRole.Vendor, string.Empty),
             Source = "playwright-tests",
             Notes = $"Seeded vendor {suffix}"
         });

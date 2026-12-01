@@ -6906,7 +6906,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/css/output.css",
       "path": "src/App/CanDoItAll.Web/wwwroot/css/output.css",
-      "sha256_lf": "775677f05ed93459cb92fb8792995ca50d4b6eb35b4891fdf475e55932927c7e",
+      "sha256_lf": "b046c4df0dcc80f1bc4aea30a0687221a8ec7e25ee21ac28dd799a6d585774f0",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -8081,7 +8081,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/CapabilityProofPanel.razor",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/CapabilityProofPanel.razor",
-      "sha256_lf": "5f0510930232d0adaaf9cd29e7ce2ac16792afcab90fa1ec22ec6a668a7607b9",
+      "sha256_lf": "7e61763ca8fcdf63b35e492d0cc98d77ec845f23c0d57b5521d5b9755a7db2ce",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Components.CapabilityProofPanel",
@@ -9245,7 +9245,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor",
-      "sha256_lf": "05549e43a8ec9f5e4a6ba46119378f36ff7fabb355bef118e97b2a1ec0908309",
+      "sha256_lf": "8e367c62ef58516e307a35f9a64507a7d7e725cd4a5cfe43638ee4a65a5630a0",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI.LlmChatConversationSurface",
@@ -9262,7 +9262,8 @@
         "ConversationHeader",
         "ConversationThreadRail",
         "ConversationTranscript",
-        "ConversationWorkspacePanel"
+        "ConversationWorkspacePanel",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI",
       "scenario": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI",
@@ -13697,7 +13698,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Projects/Pages/ProjectsPage.Lifecycle.cs",
       "path": "src/Modules/CanDoItAll.Modules.Projects/Pages/ProjectsPage.Lifecycle.cs",
-      "sha256_lf": "23aedfec377265f7b01b4860e8767aaca2dd66b78d68509ed1d6748bc1079f41",
+      "sha256_lf": "b7b7ccfc468a7fdb57fdcd60463f137fbed2eef1152623d01dff022e9c6dd202",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Projects.Pages.ProjectsPage",
@@ -13765,7 +13766,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Projects/Pages/ProjectsPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Projects/Pages/ProjectsPage.razor",
-      "sha256_lf": "9a8ae26dad97a694c4fc39f934db972aa440f9251fe47b1020ddc66524b6e30c",
+      "sha256_lf": "ace4d9e9c6c71be64acead0668f9da885e62df518d71ef072a6ff97bd8c18178",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Projects.Pages.ProjectsPage",
@@ -15619,7 +15620,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Workflows.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Workflows.cs",
-      "sha256_lf": "7c392a77132a1ef88e5187bfacf1cbcacf19f71a08569af06e70c36ea69406f8",
+      "sha256_lf": "c0f745017d2ef899626e3b222a987bf14e2f67627b49c4d96c1f6ca420f82f7b",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage, CanDoItAll.Modules.Workbench.Pages.RetainedDeletionOutcome",
@@ -15630,7 +15631,9 @@
       ],
       "native_owner": "CanDoItAll.Modules.Workbench",
       "visual_owner": "No reusable rendering body",
-      "descendants": [],
+      "descendants": [
+        "ConfirmRemovalDialog"
+      ],
       "assets": "CanDoItAll.Modules.Workbench",
       "scenario": "CanDoItAll.Modules.Workbench",
       "evidence": "CanDoItAll.Modules.Workbench",
@@ -25932,7 +25935,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorProjectStructureAccessSection.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorProjectStructureAccessSection.razor",
-      "sha256_lf": "55ffb0d4db47a1f8b1bddf2dc23337d039cca23298527e3c5fd5988da5c7b38f",
+      "sha256_lf": "49f651fb89ed6333246a9ed8c9e724aa24fff0b8b2d09f657115c51ecdef2452",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Editor.UI.AgentEditorProjectStructureAccessSection",
@@ -25943,7 +25946,9 @@
       ],
       "native_owner": "Callers above own effects and authority",
       "visual_owner": "CanDoItAll.AgentFramework.Editor.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.AgentFramework.Editor.UI",
       "scenario": "CanDoItAll.AgentFramework.Editor.UI",
       "evidence": "CanDoItAll.AgentFramework.Editor.UI",
@@ -25952,7 +25957,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorSecretsSection.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorSecretsSection.razor",
-      "sha256_lf": "fb8890eb5134661d5a14bf87014a97733470e6ed269c6f989582a7256d25b900",
+      "sha256_lf": "5b002d088f3600cb08fb7e0668445a3d89ced00ff6f1e9b331cc39bb27dd28f3",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Editor.UI.AgentEditorSecretsSection",
@@ -25963,7 +25968,9 @@
       ],
       "native_owner": "Callers above own effects and authority",
       "visual_owner": "CanDoItAll.AgentFramework.Editor.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.AgentFramework.Editor.UI",
       "scenario": "CanDoItAll.AgentFramework.Editor.UI",
       "evidence": "CanDoItAll.AgentFramework.Editor.UI",
@@ -26035,7 +26042,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentMemoryBindingList.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentMemoryBindingList.razor",
-      "sha256_lf": "55e13105bdc3cad0c1ea0454a83df156061447366369014add03fd64e5e4c587",
+      "sha256_lf": "a43c00137ce9c53c88d4a0f9aa5d46bf64e9a6b0547a58b384ff00d07409e580",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentMemoryBindingList",
@@ -26047,7 +26054,9 @@
       ],
       "native_owner": "Callers above own effects and authority",
       "visual_owner": "CanDoItAll.AgentFramework.Editor.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.AgentFramework.Editor.UI",
       "scenario": "CanDoItAll.AgentFramework.Editor.UI",
       "evidence": "CanDoItAll.AgentFramework.Editor.UI",
@@ -26183,7 +26192,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderModelPricingEditor.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderModelPricingEditor.razor",
-      "sha256_lf": "8989c1c85a2106931b0854dad5fb942215e3a40f17c805eab610167cd65162fe",
+      "sha256_lf": "96a930f39296f6fe91efca39daa123d307ff50cecc28314e34923f91201fefc1",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.ProviderModelPricingEditor",
@@ -26196,7 +26205,8 @@
       "native_owner": "Callers above own effects and authority",
       "visual_owner": "CanDoItAll.AgentFramework.Providers.UI",
       "descendants": [
-        "ProviderPriceInput"
+        "ProviderPriceInput",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.AgentFramework.Providers.UI",
       "scenario": "CanDoItAll.AgentFramework.Providers.UI",
@@ -26246,7 +26256,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfileEditorForm.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfileEditorForm.razor",
-      "sha256_lf": "ec287ca20fef49a1357a1e2466fff3d3d7891b5fd7fe26097acf0c8bddb7ae6c",
+      "sha256_lf": "4617acc1b43c18a3c070fbefac60782d89295b62848a237f9a485fcccda5e117",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.ProviderProfileEditorForm",
@@ -26258,7 +26268,9 @@
       ],
       "native_owner": "Callers above own effects and authority",
       "visual_owner": "CanDoItAll.AgentFramework.Providers.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.AgentFramework.Providers.UI",
       "scenario": "CanDoItAll.AgentFramework.Providers.UI",
       "evidence": "CanDoItAll.AgentFramework.Providers.UI",
@@ -26694,7 +26706,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilitiesSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilitiesSurface.razor",
-      "sha256_lf": "dbf04c28d7b8f2a4b3061bb256846a89115e699d2fb2739e6b6e22074901d17a",
+      "sha256_lf": "21bc86606e7bd2e19092f9c93af46e5dba501dbc5f9137c860183c27de883010",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Capabilities.AgentCapabilitiesSurface",
@@ -26758,7 +26770,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilityList.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilityList.razor",
-      "sha256_lf": "ec3e6c43100fee216fe2d12333aca6e1ce2ef0baaa0e556819560c7ee473c15f",
+      "sha256_lf": "fb6ad2ac881d13a7fbb297c5c87a6629a54e153080311f7fa8fa6db3ff0412cf",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Capabilities.AgentCapabilityList",
@@ -26845,7 +26857,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor",
-      "sha256_lf": "9547683c4d3356b05bc7fcf55b1c11c105c66806ba1984bfed241ae4afea3055",
+      "sha256_lf": "3dbe4e36a8dec45cc9b4501f0a5daef322a48aa4c5cb8063ba5e26ba77281f82",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Catalog.AgentCatalogPanel",
@@ -26858,7 +26870,8 @@
       "native_owner": "The authoring catalog supplies agents and local templates. The panel labels templates and exposes the applicable actions.",
       "visual_owner": "CanDoItAll.AgentFramework.UI",
       "descendants": [
-        "AgentSelectionCard"
+        "AgentSelectionCard",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.AgentFramework.UI",
       "scenario": "CanDoItAll.AgentFramework.UI",
@@ -27893,7 +27906,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Teams/TeamMembersSelector.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Teams/TeamMembersSelector.razor",
-      "sha256_lf": "98ccca4d5ab604882226471a78ba83f04323f5ca321fcb1d3cc512b5afcf575e",
+      "sha256_lf": "015ac1a7ee60dd5b426736915691da4faf3a2e28f064e2a0fcf502068fef3fea",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Teams.TeamMembersSelector",
@@ -27906,7 +27919,8 @@
       "native_owner": "Callers above own effects and authority",
       "visual_owner": "CanDoItAll.AgentFramework.UI",
       "descendants": [
-        "AgentSelectionCard"
+        "AgentSelectionCard",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.AgentFramework.UI",
       "scenario": "CanDoItAll.AgentFramework.UI",
@@ -28147,7 +28161,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
-      "sha256_lf": "475bfa14c937109feb54fc7f182895b578d83132ae4e991a5be7985bc30df44b",
+      "sha256_lf": "c060b4c129ba3e9772014608715c1b2e66c366d40d9a81eb528fe06ba82f1fd1",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.RemovalBridge, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.DecisionBranchSpec, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.PromptBindingExecutionPair",
@@ -28158,7 +28172,9 @@
       ],
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmRemovalDialog"
+      ],
       "assets": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "scenario": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "evidence": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
@@ -28730,7 +28746,7 @@
     {
       "identity": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/SelectedReferenceTable.razor",
       "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/SelectedReferenceTable.razor",
-      "sha256_lf": "a2e25bdd118cd6a7cf91431fbf6a15b9dbacd8663f348d5d631fb0d671b378ca",
+      "sha256_lf": "a7fe07e56e039d39952fe27c4b22b802cd940f11412129273b4aaed6e2ec052d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AppComponents.SelectedReferenceTable",
@@ -28742,7 +28758,9 @@
       ],
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.AppComponents.RecordBrowsing",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.AppComponents.RecordBrowsing",
       "scenario": "CanDoItAll.AppComponents.RecordBrowsing",
       "evidence": "CanDoItAll.AppComponents.RecordBrowsing",
@@ -28859,7 +28877,7 @@
     {
       "identity": "src/UI/CanDoItAll.AppComponents/Components/AppTabStrip.razor",
       "path": "src/UI/CanDoItAll.AppComponents/Components/AppTabStrip.razor",
-      "sha256_lf": "a2872e3e89a2f1e2081a573114d2f35bd20ab1909942bddcc8a89683da7d9948",
+      "sha256_lf": "31b0d34d440b4932091b0c2e3291c5e306e7b98d3226253dec443cb8c4f9b6a9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AppComponents.AppTabStrip",
@@ -28871,7 +28889,8 @@
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.AppComponents",
       "descendants": [
-        "ContextMenu"
+        "ContextMenu",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.AppComponents",
       "scenario": "CanDoItAll.AppComponents",
@@ -30825,7 +30844,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Assignments/ProjectAssignmentRecordCard.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Assignments/ProjectAssignmentRecordCard.razor",
-      "sha256_lf": "cc4126e36e641d12f5519a8481730758c63271a7e51693d79374b1dac61007f2",
+      "sha256_lf": "87ebe629b3a11f97b1504f572055c1e59138542e2bcf8cbfa9634c2a5d66d13c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Assignments.ProjectAssignmentRecordCard",
@@ -30837,7 +30856,9 @@
       ],
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.CrmHr.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
       "evidence": "CanDoItAll.CrmHr.UI",
@@ -30893,7 +30914,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Assignments/StaffingRequestEditor.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Assignments/StaffingRequestEditor.razor",
-      "sha256_lf": "78bf44ea82db48e041c071b710b867a05e5832b0092192f7a9cea46d0a9edbc3",
+      "sha256_lf": "26320ca10342ba9e9fa6811c9f9da492dc76360ce61a9ebc3fcac2a9568a778b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Assignments.StaffingRequestEditor",
@@ -30906,7 +30927,8 @@
       "visual_owner": "CanDoItAll.CrmHr.UI",
       "descendants": [
         "CompactFilterBar",
-        "PartyPicker"
+        "PartyPicker",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
@@ -31000,7 +31022,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Crm/CrmHrCrmWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Crm/CrmHrCrmWorkspaceSurface.razor",
-      "sha256_lf": "b5346cd4e5f08c5716c2e49328a4a811457321ef7a36ee4818d0df90c4efe535",
+      "sha256_lf": "57bf85aa2a04cff7418f643a16aa4ea3433efba455441e7c34d9676b34aa4d7b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Crm.CrmHrCrmWorkspaceSurface",
@@ -31021,7 +31043,8 @@
         "OpportunityPipeline",
         "PartyRecordBrowser",
         "PartyRecordPickerDialog",
-        "ProjectMultiPicker"
+        "ProjectMultiPicker",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
@@ -31260,7 +31283,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Crm/OpportunityEditor.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Crm/OpportunityEditor.razor",
-      "sha256_lf": "eae3646c8e62263d960a45e95857e29dd10ab08e0185fe8c250a4e2267261d7f",
+      "sha256_lf": "b459c2d280c0ecf8f977f2f9ae5fc53fcabc8b32cab58e4e5ab4e8f2d87be5f9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Crm.OpportunityEditor",
@@ -31274,7 +31297,8 @@
       "visual_owner": "CanDoItAll.CrmHr.UI",
       "descendants": [
         "PartyRecordPickerDialog",
-        "ProjectRecordPickerDialog"
+        "ProjectRecordPickerDialog",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
@@ -31437,7 +31461,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Parties/CrmHrDirectoryWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Parties/CrmHrDirectoryWorkspaceSurface.razor",
-      "sha256_lf": "aa38be8e461020c57f301248095af2e7519d9c1d1fa87b5bd4543468ce6fa92d",
+      "sha256_lf": "7226785987b71dbea6951d34ae4f04788b3f562f35b11b1a1c11a82ad37df25a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Parties.CrmHrDirectoryWorkspaceSurface",
@@ -31457,7 +31481,8 @@
         "PartyMergeDialog",
         "PartyRecordBrowser",
         "PartyRelationshipsEditor",
-        "SensitiveDataCallout"
+        "SensitiveDataCallout",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
@@ -31467,7 +31492,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyAddressesEditor.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyAddressesEditor.razor",
-      "sha256_lf": "90406d9c7c461609b05bc41434a53e542a83f1863f2eaaa93ef4d56bae1ff59b",
+      "sha256_lf": "1421ae9d774044eff604590bce02d37dd128d08cf25d4fdf8248d68376bb7f35",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Parties.PartyAddressesEditor",
@@ -31478,7 +31503,9 @@
       ],
       "native_owner": "The native Directory workspace owns selection, EditContext, draft/session lifetime, current reads, command admission and reconciliation. The renderer owns the displayed native field; NativeValueInput reports typed current values and edit intent without replacing the component or manually duplicating field notifications.",
       "visual_owner": "CanDoItAll.CrmHr.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
       "evidence": "CanDoItAll.CrmHr.UI",
@@ -31487,7 +31514,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyAffiliationsEditor.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyAffiliationsEditor.razor",
-      "sha256_lf": "cdaf360e096590909041509d31d755068206ad29e76408783cd40d1ac8d3cf7b",
+      "sha256_lf": "5db1b4b69d2785b3a4aa92353c06ef0fe10310d909fa139c1f31a706852b75d4",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Parties.PartyAffiliationsEditor",
@@ -31499,7 +31526,8 @@
       "native_owner": "The native Directory workspace owns selection, EditContext, draft/session lifetime, current reads, command admission and reconciliation. The renderer owns the displayed native field; NativeValueInput reports typed current values and edit intent without replacing the component or manually duplicating field notifications.",
       "visual_owner": "CanDoItAll.CrmHr.UI",
       "descendants": [
-        "PartyRecordPickerDialog"
+        "PartyRecordPickerDialog",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
@@ -31509,7 +31537,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyContactMethodsEditor.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyContactMethodsEditor.razor",
-      "sha256_lf": "83d2d63f3c9ab20d1b48f3ffc0788bd537af83483536995174bc2d70c8a1e84b",
+      "sha256_lf": "1c96ddeb59014f931f73f451ce75700ee5953068abac0118d00af0a5c6fddc4c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Parties.PartyContactMethodsEditor",
@@ -31520,7 +31548,9 @@
       ],
       "native_owner": "The native Directory workspace owns selection, EditContext, draft/session lifetime, current reads, command admission and reconciliation. The renderer owns the displayed native field; NativeValueInput reports typed current values and edit intent without replacing the component or manually duplicating field notifications.",
       "visual_owner": "CanDoItAll.CrmHr.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
       "evidence": "CanDoItAll.CrmHr.UI",
@@ -31650,7 +31680,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyRelationshipsEditor.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyRelationshipsEditor.razor",
-      "sha256_lf": "c26f6c345516e90513f9285f78a73ff5328ae39f6ab1093a2c0ed94c9728441c",
+      "sha256_lf": "da9de002558daac69e0930462016491a0faf9c7608ded7fb792b717597d6f75a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Parties.PartyRelationshipsEditor",
@@ -31662,7 +31692,8 @@
       "native_owner": "The native Directory workspace owns selection, EditContext, draft/session lifetime, current reads, command admission and reconciliation. The renderer owns the displayed native field; NativeValueInput reports typed current values and edit intent without replacing the component or manually duplicating field notifications.",
       "visual_owner": "CanDoItAll.CrmHr.UI",
       "descendants": [
-        "PartyRecordPickerDialog"
+        "PartyRecordPickerDialog",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
@@ -31837,7 +31868,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Pickers/ProjectMultiPicker.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Pickers/ProjectMultiPicker.razor",
-      "sha256_lf": "7ee1761493d23e2359e14efbabe7c540cc4b58ca6631d22ee1f63b815b16b416",
+      "sha256_lf": "f33d41e5ade678a02a146d6cd39f967ebec31c0e45c72aed4742d842432206d4",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Pickers.ProjectMultiPicker",
@@ -31849,7 +31880,8 @@
       "native_owner": "IProjectRecordQueryService ProjectRecordQueryService; ILogger<ProjectMultiPicker> Logger",
       "visual_owner": "CanDoItAll.CrmHr.UI",
       "descendants": [
-        "ProjectRecordPickerDialog"
+        "ProjectRecordPickerDialog",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
@@ -32032,7 +32064,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Recruiting/InterviewSchedulePanel.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Recruiting/InterviewSchedulePanel.razor",
-      "sha256_lf": "40681e5c9c0671b01a6c1d2d022dfae1c2c5ee2180ab51c86fc0f4b2da1abd5c",
+      "sha256_lf": "6f63fd66bcb9bb45e551d0c7728ae77df3e7b83f6708bba955d6185c62073996",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Recruiting.InterviewSchedulePanel",
@@ -32044,7 +32076,8 @@
       "native_owner": "The native Recruiting workspace owns selection, EditContext, draft/session lifetime, current reads, command admission and reconciliation. The renderer owns the displayed native field; NativeValueInput reports typed current values and edit intent without replacing the component or manually duplicating field notifications.",
       "visual_owner": "CanDoItAll.CrmHr.UI",
       "descendants": [
-        "PartyPicker"
+        "PartyPicker",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
@@ -32054,7 +32087,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Recruiting/OnboardingChecklistPanel.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Recruiting/OnboardingChecklistPanel.razor",
-      "sha256_lf": "47aebf18ecd4ca02c07b648eebd6b657d74908112ac0530b20e2803bd8690c47",
+      "sha256_lf": "e3186bfc200ab0430d815ca41fe950eceddeb32aff801689e5f8919eac818874",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Recruiting.OnboardingChecklistPanel",
@@ -32067,7 +32100,8 @@
       "visual_owner": "CanDoItAll.CrmHr.UI",
       "descendants": [
         "PartyPicker",
-        "ProjectPicker"
+        "ProjectPicker",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
@@ -32255,7 +32289,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Workforce/CapacityTimelinePanel.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Workforce/CapacityTimelinePanel.razor",
-      "sha256_lf": "aa1a2b2b22896ab127476354cdadbf556195b772ef984b3804053e08f2d85f0f",
+      "sha256_lf": "0b4ec280a779e21b1be591f1f0ff749f36ef962e74c6cc362c846065de4f2808",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Workforce.CapacityTimelinePanel",
@@ -32266,7 +32300,9 @@
       ],
       "native_owner": "The native Workforce workspace owns selection, EditContext, draft/session lifetime, current reads, command admission and reconciliation. The renderer owns the displayed native field; NativeValueInput reports typed current values and edit intent without replacing the component or manually duplicating field notifications.",
       "visual_owner": "CanDoItAll.CrmHr.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
       "evidence": "CanDoItAll.CrmHr.UI",
@@ -32302,7 +32338,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Workforce/SkillMatrixPanel.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Workforce/SkillMatrixPanel.razor",
-      "sha256_lf": "e064226f7c3f2074be211c7af18ae85b49a9c5f8c9d48e5890049edb1e41cdf6",
+      "sha256_lf": "34d63b261b8bd9f38d357ca6b75360454dee91f5c979fa1d4eb3df0224d3d754",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Workforce.SkillMatrixPanel",
@@ -32313,7 +32349,9 @@
       ],
       "native_owner": "The native Workforce workspace owns selection, EditContext, draft/session lifetime, current reads, command admission and reconciliation. The renderer owns the displayed native field; NativeValueInput reports typed current values and edit intent without replacing the component or manually duplicating field notifications.",
       "visual_owner": "CanDoItAll.CrmHr.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
       "evidence": "CanDoItAll.CrmHr.UI",
@@ -32445,6 +32483,91 @@
       "scenario": "CanDoItAll.Editing.UI",
       "evidence": "CanDoItAll.Editing.UI",
       "rationale": "Concurrent-editing pilot: pure merge or lightweight typed rendering only; no owner injection, reflection property grid or persistence dependency."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Editing.UI/ConfirmActionButton.razor",
+      "path": "src/UI/CanDoItAll.Editing.UI/ConfirmActionButton.razor",
+      "sha256_lf": "eb029abb341c11e3004a4a9165a47770757e59cdd605455f05cd4b45b54a1295",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Editing.UI.ConfirmActionButton",
+      "project": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/MAF/Common/CanDoItAll.AgentFramework.Components/CapabilityProofPanel.razor",
+        "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor",
+        "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorProjectStructureAccessSection.razor",
+        "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorSecretsSection.razor",
+        "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentMemoryBindingList.razor",
+        "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderModelPricingEditor.razor",
+        "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfileEditorForm.razor",
+        "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilityList.razor",
+        "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor",
+        "src/UI/CanDoItAll.AgentFramework.UI/Teams/TeamMembersSelector.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Assignments/ProjectAssignmentRecordCard.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Assignments/StaffingRequestEditor.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Crm/CrmHrCrmWorkspaceSurface.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Crm/OpportunityEditor.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Parties/CrmHrDirectoryWorkspaceSurface.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyAddressesEditor.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyAffiliationsEditor.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyContactMethodsEditor.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Parties/PartyRelationshipsEditor.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Pickers/ProjectMultiPicker.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Recruiting/InterviewSchedulePanel.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Recruiting/OnboardingChecklistPanel.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Workforce/CapacityTimelinePanel.razor",
+        "src/UI/CanDoItAll.CrmHr.UI/Workforce/SkillMatrixPanel.razor",
+        "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionRoleEditorPanel.razor",
+        "src/UI/CanDoItAll.Projects.UI/ProjectModalHost.razor",
+        "src/UI/CanDoItAll.Prompts.UI/Editor/PromptGalleryItemEditorSurface.razor",
+        "src/UI/CanDoItAll.Prompts.UI/Editor/PromptMergeReviewSurface.razor",
+        "src/UI/CanDoItAll.TestLab.UI/TestLabWorkspaceSurface.razor",
+        "src/UI/CanDoItAll.Workspace.UI/WorkspaceFilesSurface.razor",
+        "src/UI/CanDoItAll.Workspace.UI/WorkspaceSecretsSurface.razor"
+      ],
+      "native_owner": "The calling editor owns the target, authorization and mutation.",
+      "visual_owner": "CanDoItAll.Components.BaseLib buttons, inputs and dialog",
+      "descendants": [
+        "Button",
+        "Dialog",
+        "Stack",
+        "Cluster",
+        "FormField",
+        "TextBlock",
+        "TextInput",
+        "CheckboxOption"
+      ],
+      "assets": "CanDoItAll.Editing.UI",
+      "scenario": "CanDoItAll.Editing.UI",
+      "evidence": "CanDoItAll.Editing.UI",
+      "rationale": "Captures the displayed target and action. A confirmation can require the original name, an impact read and a separate acknowledgement before the host receives the action. Exercised by ProjectsPageTests, WorkspaceFileIdentityTests and ProviderRendererTests."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Editing.UI/ConfirmRemovalDialog.razor",
+      "path": "src/UI/CanDoItAll.Editing.UI/ConfirmRemovalDialog.razor",
+      "sha256_lf": "deeda11eddb3bc58e2dbaf0ead95d40982924a2ebd7d8479cbe161611a9c9b65",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Editing.UI.ConfirmRemovalDialog",
+      "project": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Workflows.cs",
+        "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs"
+      ],
+      "native_owner": "The calling editor owns the target, authorization and mutation.",
+      "visual_owner": "CanDoItAll.Components.BaseLib dialog host and action buttons",
+      "descendants": [
+        "Button",
+        "TextBlock",
+        "Cluster",
+        "Stack"
+      ],
+      "assets": "CanDoItAll.Editing.UI",
+      "scenario": "CanDoItAll.Editing.UI",
+      "evidence": "CanDoItAll.Editing.UI",
+      "rationale": "Requests an explicit decision before the graph host removes its captured node or connection. Dismissal and navigation cancel the request. Exercised by WorkflowCanvasAcceptanceTests and ProjectStructureGraphLifetimeTests."
     },
     {
       "identity": "src/UI/CanDoItAll.Editing.UI/DefinitionSharingFields.razor",
@@ -33667,7 +33790,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionRoleEditorPanel.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionRoleEditorPanel.razor",
-      "sha256_lf": "d2ab0a4e7805bef830b1d915274acf87545906e9b621ea8660b362de07b659df",
+      "sha256_lf": "dc61726c5dedae14fbd69dae51deb2bc83e4af233b02927f21e5f664154d6d12",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessDefinitionRoleEditorPanel",
@@ -34190,7 +34313,7 @@
     {
       "identity": "src/UI/CanDoItAll.Projects.UI/ProjectModalHost.razor",
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectModalHost.razor",
-      "sha256_lf": "981817d1d3ba1685a50fd099aa886ad3083ca2e653d87ed3c43737ebd45aa956",
+      "sha256_lf": "ea2c83d0a8a5eca85003a016ca2fa9e83081871b3f071f35759bf9157a8bb55e",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Projects.Pages.Components.ProjectModalHost",
@@ -34208,7 +34331,8 @@
         "ProjectDefinitionComparison",
         "ProjectPendingRecoverySurface",
         "ProjectDefinitionMergeDialog",
-        "ProjectEditorLeaveGuard"
+        "ProjectEditorLeaveGuard",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.Projects.UI",
       "scenario": "CanDoItAll.Projects.UI",
@@ -34523,7 +34647,7 @@
     {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Editor/PromptGalleryItemEditorSurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Editor/PromptGalleryItemEditorSurface.razor",
-      "sha256_lf": "6977679d4c8e8d68d0d4b510db30304343bc7cc306278dc7a8795fe2787cac65",
+      "sha256_lf": "12b9642c9f2eac5679bd6ebf8ebdc1d217074474de22ea782949c053ae9d51dc",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.Editor.PromptGalleryItemEditorSurface",
@@ -34535,7 +34659,9 @@
       ],
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.Prompts.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.Prompts.UI",
       "scenario": "CanDoItAll.Prompts.UI",
       "evidence": "CanDoItAll.Prompts.UI",
@@ -34564,7 +34690,7 @@
     {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Editor/PromptMergeReviewSurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Editor/PromptMergeReviewSurface.razor",
-      "sha256_lf": "6419b81e0fdcf339e707cc769e5989ce9f57c6e57fa9bf19578d866299b6e9cb",
+      "sha256_lf": "3f03d808c5bd0de6d905db483a2fa1ad854b6d5025e6116619935cbe19c023c3",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.PromptMergeReviewSurface",
@@ -34575,7 +34701,9 @@
       ],
       "native_owner": "Prompt host owns access, observation, reads, writes and lifetime; renderer owns typed local review choices.",
       "visual_owner": "CanDoItAll.Prompts.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.Prompts.UI",
       "scenario": "CanDoItAll.Prompts.UI",
       "evidence": "CanDoItAll.Prompts.UI",
@@ -34791,7 +34919,7 @@
     {
       "identity": "src/UI/CanDoItAll.Resources.UI/ResourcesWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.Resources.UI/ResourcesWorkspaceSurface.razor",
-      "sha256_lf": "e9f3844c10da1c29c05d28edbd20f1821f76c81850e43e1d135fa933d9a94871",
+      "sha256_lf": "a741a1fa726b94b4419407502bbd0b52ae97f8f2b3269c77deef23a3ca00cadd",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Resources.UI.ResourcesWorkspaceSurface",
@@ -34806,7 +34934,8 @@
       "descendants": [
         "ConnectorConfigFieldEditor",
         "ResourceFileBrowsePane",
-        "ResourceMutationHistory"
+        "ResourceMutationHistory",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.Resources.UI",
       "scenario": "CanDoItAll.Resources.UI",
@@ -35188,7 +35317,7 @@
     {
       "identity": "src/UI/CanDoItAll.TestLab.UI/TestLabWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.TestLab.UI/TestLabWorkspaceSurface.razor",
-      "sha256_lf": "8f327d8213fb1a6a94e987248258ee6f1745c53410d427f097d62448729c1055",
+      "sha256_lf": "78da07ddc2fa55bb0894aad156006d347553092fe5cd1f58f36e3e6c888a4479",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.TestLab.UI.TestLabWorkspaceSurface",
@@ -35200,7 +35329,9 @@
       ],
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.TestLab.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.TestLab.UI",
       "scenario": "CanDoItAll.TestLab.UI",
       "evidence": "CanDoItAll.TestLab.UI",
@@ -36509,7 +36640,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Planning.UI/Gantt/PlanningGanttSurface.razor",
       "path": "src/UI/CanDoItAll.Workbench.Planning.UI/Gantt/PlanningGanttSurface.razor",
-      "sha256_lf": "b5e706c8f4bdfbd805a30961968fac9a40e056d4a6fe5ac8dafeea9589fb0e93",
+      "sha256_lf": "3e5b627f08d5f8e777c49112b410f88bf546588dc6d679358d3356019b9655f7",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Planning.UI.PlanningGanttSurface",
@@ -36532,7 +36663,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Planning.UI/Gantt/PlanningGanttSurface.razor.css",
       "path": "src/UI/CanDoItAll.Workbench.Planning.UI/Gantt/PlanningGanttSurface.razor.css",
-      "sha256_lf": "5448123c77da812d9fce50c3b85d4a58c14cdfa6de283d743f5cc4286469b4e1",
+      "sha256_lf": "a2c3da785a2f45a93ef0e2763097c15c0b8aa30d579de9e06678c68c2120ef9f",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -37463,7 +37594,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workspace.DataSources.UI/DataSourcesPanel.razor",
       "path": "src/UI/CanDoItAll.Workspace.DataSources.UI/DataSourcesPanel.razor",
-      "sha256_lf": "4748c5293028671d163dabedc9ebdfeff8c8342e13af9f9a0c1add5474a650b1",
+      "sha256_lf": "8b37e44d1d7bd457db6b9052db36c163c8cf0e266abea414638183c98ba01b10",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workspace.DataSources.UI.DataSourcesPanel",
@@ -37477,7 +37608,8 @@
       "visual_owner": "CanDoItAll.Workspace.DataSources.UI",
       "descendants": [
         "DataSourceReceipts",
-        "DataSourceTransferDialog"
+        "DataSourceTransferDialog",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.Workspace.DataSources.UI",
       "scenario": "CanDoItAll.Workspace.DataSources.UI",
@@ -37527,7 +37659,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workspace.StorageCatalog.UI/CatalogEditor.razor",
       "path": "src/UI/CanDoItAll.Workspace.StorageCatalog.UI/CatalogEditor.razor",
-      "sha256_lf": "38324c2ba5d28b6f4fa374d5939c6730815287c3646dfb3af6c73b5e9d9ab5c2",
+      "sha256_lf": "e1a1045689dc1af2917ef6dddc5daa8bc9ff016da6a2efeae480e26871bba338",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workspace.StorageCatalog.UI.CatalogEditor",
@@ -37538,7 +37670,9 @@
       ],
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.Workspace.StorageCatalog.UI",
-      "descendants": [],
+      "descendants": [
+        "ConfirmActionButton"
+      ],
       "assets": "CanDoItAll.Workspace.StorageCatalog.UI",
       "scenario": "CanDoItAll.Workspace.StorageCatalog.UI",
       "evidence": "CanDoItAll.Workspace.StorageCatalog.UI",
@@ -37979,7 +38113,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workspace.UI/WorkspaceFilesSurface.razor",
       "path": "src/UI/CanDoItAll.Workspace.UI/WorkspaceFilesSurface.razor",
-      "sha256_lf": "cb65818e0e7ffbd09b8e4ba800e6d6774095594114af7d4180e24619133c75a4",
+      "sha256_lf": "f5cba12199197dd0a1378047fd2811eb1fc5815155618af547ae731f62ba011d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workspace.UI.WorkspaceFilesSurface",
@@ -37991,7 +38125,8 @@
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.Workspace.UI",
       "descendants": [
-        "SettingsReceipts"
+        "SettingsReceipts",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.Workspace.UI",
       "scenario": "CanDoItAll.Workspace.UI",
@@ -38050,7 +38185,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workspace.UI/WorkspaceSecretsSurface.razor",
       "path": "src/UI/CanDoItAll.Workspace.UI/WorkspaceSecretsSurface.razor",
-      "sha256_lf": "44561492fe42eb3701f502fd554a70d58130c60399b67ef52e365c160193f44d",
+      "sha256_lf": "bad999c6575b946b993f232fcb12a9b41e5ca5e7e5448e862b550bad34289662",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workspace.UI.WorkspaceSecretsSurface",
@@ -38064,7 +38199,8 @@
       "descendants": [
         "SecretReceiptReview",
         "SettingsReceipts",
-        "WorkspaceSecretReviewDialog"
+        "WorkspaceSecretReviewDialog",
+        "ConfirmActionButton"
       ],
       "assets": "CanDoItAll.Workspace.UI",
       "scenario": "CanDoItAll.Workspace.UI",

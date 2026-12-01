@@ -645,6 +645,7 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
             Assert.False(string.IsNullOrWhiteSpace(selectedProviderRowId));
             await provider.ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
+            await page.GetByTestId("destructive-action-confirm").ClickAsync();
             await page.GetByText("Provider deleted", new() { Exact = true }).WaitForAsync();
             await page.Locator($"[id='{selectedProviderRowId}']")
                 .WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });

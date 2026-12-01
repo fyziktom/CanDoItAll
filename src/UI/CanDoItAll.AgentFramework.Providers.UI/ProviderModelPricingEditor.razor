@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @namespace CanDoItAll.Modules.AgentFramework.Pages.Components
 @using CanDoItAll.AgentFramework.Models
 @using CanDoItAll.Components.BaseLib
@@ -105,7 +106,8 @@
                                                      data-testid="@($"provider-pricing-long-output-{index}")" />
                                     </td>
                                     <td class="px-3 py-2 align-top">
-                                        <Button Text="Remove"
+                                        <ConfirmActionButton Target="@(price)" Heading="Remove price row" ConfirmText="Remove"
+                                                Description="Remove this model price from the draft." Text="Remove"
                                                 Tone="ButtonTone.Default"
                                                 Size="ButtonSize.Small"
                                                 Click="@(() => RemovePriceRow(price))" />

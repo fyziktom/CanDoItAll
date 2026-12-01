@@ -9,7 +9,7 @@
     var accepted = Presentation;
     var titleCallback = TitleChanged;
     var scheduleCallback = ScheduleChanged;
-    var dependencyCallback = DependencyChanged;
+
     var insertionCallback = TaskInserted;
     var timelineCallback = TimelineOpened;
     var detailsCallback = TaskOpened;
@@ -61,7 +61,7 @@
                          data-cda-overlay-safe-top
                          Class="project-structure-gantt-panel__utility-bar">
                 <Cluster Gap="LayoutGap.XSmall"
-                         Wrap="FlexWrap.Wrap"
+                         Wrap="FlexWrap.NoWrap"
                          Class="project-structure-gantt-panel__utility-row">
                     <TextBlock TextStyle="TextStyle.Subtitle2"
                                Value="Project schedule"
@@ -87,39 +87,35 @@
                         <Pill Tone="PillTone.Warn"
                               Text="@($"{projection.ProjectionOnlyTaskIds.Count} projected schedules")" />
                     }
-                    <TextBlock TextStyle="TextStyle.Caption"
-                               Value="Move bars · resize green handles · connect blue ports."
-                               Class="project-structure-gantt-panel__hint" />
-                    <Button Text="Export Mermaid"
-                            Icon="download"
-                            Size="ButtonSize.Small"
-                            Tone="ButtonTone.Default"
+                    <Button Icon="help_outline" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                            Class="project-structure-gantt-panel__first-action" aria-label="Schedule help" title="Schedule help"
+                            Click="@(() => openPanel = GanttPanel.Help)" />
+                    <Button Icon="download" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                            aria-label="Export Mermaid" title="Export Mermaid"
                             Disabled="@(projection is not { IsValid: true, Tasks.Count: > 0 })"
                             data-testid="project-structure-gantt-export-mermaid"
                             Click="@(() => exportCallback.InvokeAsync(new(accepted.Origin)))" />
-                    <Button Text="Add task"
-                            Icon="add_task"
-                            Size="ButtonSize.Small"
-                            Tone="ButtonTone.Info"
-                            Disabled="@(!CanMutate)"
+                    <Button Icon="add_task" Size="ButtonSize.Small" Tone="ButtonTone.Info"
+                            aria-label="Add task" title="Add task" Disabled="@(!CanMutate)"
                             data-testid="project-structure-gantt-add-task"
                             Click="@(() => addCallback.InvokeAsync(new(accepted.Origin)))" />
-                    <Button Text="Agent chats"
-                            Icon="smart_toy"
-                            Size="ButtonSize.Small"
-                            Tone="ButtonTone.Default"
-                            data-testid="project-structure-gantt-agent-chats"
+                    <Button Icon="smart_toy" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                            aria-label="Agent chats" title="Agent chats" data-testid="project-structure-gantt-agent-chats"
                             Click="@(() => agentsCallback.InvokeAsync(new(accepted.Origin)))" />
-                    <Button Text="Dependencies" Size="ButtonSize.Small" Tone="ButtonTone.Default"
-                            Disabled="@(!projection.IsValid || projection.Dependencies.Count == 0)" Click="@(() => showDependencies = !showDependencies)" />
+                    <Button Icon="account_tree" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                            aria-label="Dependencies" title="Schedule dependencies" data-testid="project-structure-gantt-dependencies"
+                            Disabled="@(!projection.IsValid || projection.Dependencies.Count == 0)" Click="@(() => openPanel = GanttPanel.Dependencies)" />
+                    @if (projection.Warnings.Count > 0 || projection.ProjectionOnlyTaskIds.Count > 0) {
+                        <Button Icon="warning" Size="ButtonSize.Small" Tone="ButtonTone.Warning" title="Review schedule warnings" aria-label="Review schedule warnings"
+                                data-testid="project-structure-gantt-projection-warning" Click="@(() => openPanel = GanttPanel.Help)" />
+                    }
                     @ToolbarSupplement
                     <ErrorBoundary @ref="dragSourceErrorBoundary">
                         <ChildContent>
                             <GanttTaskDragSource Task="@accepted.InsertionCandidate"
                                                  Disabled="@(!CanInsertTask)"
                                                  AriaLabel="Drag a new project task onto a dependency connection">
-                                <Pill Text="Insert 8 h task on dependency"
-                                      Tone="PillTone.Info" />
+                                <span title="Drag to insert an 8 h task on a dependency"><Icon Name="drag_indicator" /> 8 h</span>
                             </GanttTaskDragSource>
                         </ChildContent>
                         <ErrorContent>
@@ -131,44 +127,7 @@
                 </Cluster>
             </SurfaceCard>
 
-            @if (showDependencies && projection.IsValid) {
-                <Stack Class="project-structure-gantt-panel__dependencies">
-                    <SectionCard Title="Schedule dependencies" Description="Remove the exact displayed link. Task dates remain unchanged.">
-                        @foreach (var dependency in accepted.Dependencies) {
-                            var predecessor = accepted.Tasks.First(task => task.Id == dependency.PredecessorId);
-                            var successor = accepted.Tasks.First(task => task.Id == dependency.SuccessorId);
-                            <Cluster Gap="LayoutGap.Small" @key="dependency.Id">
-                                <TextBlock Value="@($"{predecessor.Title} → {successor.Title}")" />
-                                <Button Text="Remove dependency" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@(!CanMutate)"
-                                        aria-label="@($"Remove dependency from {predecessor.Title} to {successor.Title}")"
-                                        Click="@(() => dependencyCallback.InvokeAsync(new(accepted.Origin,
-                                            GanttDependencyPlanner.PlanRemove(accepted.Tasks, accepted.Dependencies, dependency.Id))))" />
-                            </Cluster>
-                        }
-                    </SectionCard>
-                </Stack>
-            }
 
-            @if (projection.ProjectionOnlyTaskIds.Count > 0)
-            {
-                <Alert AlertStyle="AlertStyle.Warning"
-                       data-testid="project-structure-gantt-projection-warning">
-                    @projection.ProjectionOnlyTaskIds.Count task(s) have no complete persisted schedule. Their displayed dates are projected; moving or resizing a bar saves the complete displayed schedule, including required dependent-task shifts, through authoritative project services.
-                </Alert>
-            }
-
-            @if (projection.Warnings.Count > 0)
-            {
-                <Alert AlertStyle="AlertStyle.Warning">
-                    <strong>The projection includes warnings:</strong>
-                    <ul class="project-structure-gantt-panel__issues">
-                        @foreach (var issue in projection.Warnings)
-                        {
-                            <li>@issue</li>
-                        }
-                    </ul>
-                </Alert>
-            }
 
             @if (!projection.IsValid)
             {
@@ -193,7 +152,7 @@
                                 Dependencies="@projection.Dependencies"
                                 TaskTitleChangeRequested="@(args => titleCallback.InvokeAsync(new(accepted.Origin, args)))"
                                 TaskScheduleChangeRequested="@(args => scheduleCallback.InvokeAsync(new(accepted.Origin, args)))"
-                                DependencyMutationRequested="@(args => dependencyCallback.InvokeAsync(new(accepted.Origin, args)))"
+                                DependencyMutationRequested="@(args => RequestDependencyAsync(new(accepted.Origin, args)))"
                                 TaskInsertionRequested="@(args => insertionCallback.InvokeAsync(new(accepted.Origin, args)))"
                                 TimelineDoubleClicked="@(args => timelineCallback.InvokeAsync(new(accepted.Origin, args)))"
                                 TaskDoubleClicked="@(args => detailsCallback.InvokeAsync(new(accepted.Origin, args)))"
@@ -228,6 +187,63 @@
     }
     @OverlayContent
 </section>
+
+@if (projection is { } current && openPanel != GanttPanel.None) {
+    <Dialog IsOpen="true" Size="@(openPanel == GanttPanel.Dependencies ? ModalSize.Wide : ModalSize.Medium)" DenseChrome="true"
+            Title="@(openPanel == GanttPanel.Dependencies ? "Schedule dependencies" : "Schedule help")"
+            OnClose="ClosePanel" TestId="project-structure-gantt-tools-dialog">
+        <Stack GapScale="LayoutGap.Small">
+            @if (openPanel == GanttPanel.Dependencies) {
+                <TextBlock Value="Removing a link keeps both tasks and their current dates." />
+                        @foreach (var dependency in accepted.Dependencies) {
+                            var predecessor = accepted.Tasks.First(task => task.Id == dependency.PredecessorId);
+                            var successor = accepted.Tasks.First(task => task.Id == dependency.SuccessorId);
+                            <Cluster Gap="LayoutGap.Small" @key="dependency.Id">
+                                <TextBlock Value="@($"{predecessor.Title} → {successor.Title}")" />
+                                <Button Text="Remove dependency" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@(!CanMutate)"
+                                        aria-label="@($"Remove dependency from {predecessor.Title} to {successor.Title}")"
+                                        Click="@(() => RequestDependencyAsync(new(accepted.Origin,
+                                            GanttDependencyPlanner.PlanRemove(accepted.Tasks, accepted.Dependencies, dependency.Id))))" />
+                            </Cluster>
+                        }
+            } else {
+                <TextBlock Value="Move a bar to reschedule a task. Drag its green handles to change its duration. Connect blue ports to add a dependency." />
+                <TextBlock Value="Drag the 8 h task handle onto a dependency to insert a task between its endpoints. Double-click a bar to edit the task." />
+            @if (current.ProjectionOnlyTaskIds.Count > 0)
+            {
+                <Alert AlertStyle="AlertStyle.Warning"
+                       >
+                    @current.ProjectionOnlyTaskIds.Count task(s) have no complete persisted schedule. Their displayed dates are projected; moving or resizing a bar saves the complete displayed schedule, including required dependent-task shifts, through authoritative project services.
+                </Alert>
+            }
+
+            @if (current.Warnings.Count > 0)
+            {
+                <Alert AlertStyle="AlertStyle.Warning">
+                    <strong>The projection includes warnings:</strong>
+                    <ul class="project-structure-gantt-panel__issues">
+                        @foreach (var issue in current.Warnings)
+                        {
+                            <li>@issue</li>
+                        }
+                    </ul>
+                </Alert>
+            }
+
+            }
+        </Stack>
+    </Dialog>
+}
+@if (removal is { } request && request.Value.PreviousDependency is { } edge) {
+    <Dialog IsOpen="true" Size="ModalSize.Compact" DenseChrome="true" Title="Remove dependency?" OnClose="CancelRemoval"
+            TestId="project-structure-gantt-remove-confirm">
+        <ChildContent><TextBlock Value="@($"{TaskName(edge.PredecessorId)} → {TaskName(edge.SuccessorId)}. Both tasks keep their dates.")" /></ChildContent>
+        <Footer>
+            <Button Text="Cancel" Tone="ButtonTone.Default" Click="CancelRemoval" />
+            <Button Text="Confirm removal" Tone="ButtonTone.Danger" Click="@(() => ConfirmRemovalAsync(request))" />
+        </Footer>
+    </Dialog>
+}
 
 @if (accepted.Preview is { } previewProjection)
 {
@@ -321,9 +337,45 @@
     private ErrorBoundary? chartErrorBoundary;
     private ErrorBoundary? dragSourceErrorBoundary;
     private Guid recoveredOrigin;
-    private bool showDependencies;
+    private enum GanttPanel { None, Help, Dependencies }
+    private GanttPanel openPanel;
+    private GanttIntent<GanttDependencyMutationRequest>? removal;
+
+    private void ClosePanel() => openPanel = GanttPanel.None;
+    private void CancelRemoval() => removal = null;
+    private string TaskName(GanttTaskId id) => Presentation.Tasks.First(task => task.Id == id).Title;
+
+    private Task RequestDependencyAsync(GanttIntent<GanttDependencyMutationRequest> intent) {
+        if (Presentation.Origin != intent.Origin || !Presentation.CanMutate || Presentation.IsLoading || !Presentation.IsValid) {
+            return Task.CompletedTask;
+        }
+        if (intent.Value.Mutation != GanttDependencyMutationKind.Remove) {
+            return DependencyChanged.InvokeAsync(intent);
+        }
+        if (intent.Value.PreviousDependency is { } edge && Presentation.Dependencies.Contains(edge)) {
+            removal = intent;
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task ConfirmRemovalAsync(GanttIntent<GanttDependencyMutationRequest> intent) {
+        if (!ReferenceEquals(removal, intent)) {
+            return Task.CompletedTask;
+        }
+        CancelRemoval();
+        return intent.Origin == Presentation.Origin && Presentation.CanMutate && !Presentation.IsLoading && Presentation.IsValid
+            && intent.Value.PreviousDependency is { } edge && Presentation.Dependencies.Contains(edge)
+            ? DependencyChanged.InvokeAsync(intent) : Task.CompletedTask;
+    }
 
     protected override void OnParametersSet() {
+        if (Presentation.Origin != recoveredOrigin || !Presentation.HasProjection || !Presentation.IsValid) {
+            ClosePanel();
+            CancelRemoval();
+        }
+        if (removal?.Value.PreviousDependency is { } edge && (!Presentation.CanMutate || !Presentation.Dependencies.Contains(edge))) {
+            CancelRemoval();
+        }
         if (Presentation.Origin != recoveredOrigin && !Presentation.IsLoading) {
             recoveredOrigin = Presentation.Origin;
             chartErrorBoundary?.Recover();

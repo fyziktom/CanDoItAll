@@ -66,6 +66,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
         await AddCanvasNodeAsync(page, WorkflowNodeKind.Artifact, "WF1 temporary");
         await page.GetByTestId("workflow-canvas-tab-node").ClickAsync();
         await page.GetByTestId("workflow-canvas-remove-node").ClickAsync();
+        await page.GetByTestId("confirm-link-removal").ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-select-node")).ToHaveCountAsync(4);
         await page.GetByTestId("workflow-canvas-select-node").Filter(new() { HasTextString = "Start" }).ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-remove-node")).ToBeDisabledAsync();
@@ -76,6 +77,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
         await page.GetByTestId("workflow-canvas-add-edge").ClickAsync();
         await Assertions.Expect(entry).ToContainTextAsync("WF1 authored entry");
         await entry.GetByTestId("workflow-canvas-remove-edge").ClickAsync();
+        await page.GetByTestId("confirm-link-removal").ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-edge-row")).ToHaveCountAsync(2);
         await page.GetByTestId("workflow-canvas-toggle-toolbox").ClickAsync();
         await page.GetByTestId("workflow-canvas-toggle-selection").ClickAsync();
@@ -173,6 +175,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
         await page.GetByTestId("workflow-canvas-select-node").Filter(new() { HasTextString = "WF1 deterministic" }).ClickAsync();
         await page.GetByTestId("workflow-canvas-tab-node").ClickAsync();
         await page.GetByTestId("workflow-canvas-remove-node").ClickAsync();
+        await page.GetByTestId("confirm-link-removal").ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-select-node")).ToHaveCountAsync(3);
         await page.GetByTestId("workflow-canvas-save").ClickAsync();
         await page.GetByText("Workflow saved", new() { Exact = true }).WaitForAsync();

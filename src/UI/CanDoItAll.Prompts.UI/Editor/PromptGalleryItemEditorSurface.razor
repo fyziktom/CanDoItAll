@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @if (Presentation.AccessRetired) {
     <Alert AlertStyle="AlertStyle.Warning" data-testid="prompt-gallery-access-retired">
         <TextBlock Value="Gallery access changed. Your draft is retained privately in this editor. Reopen with current access before continuing." />
@@ -205,7 +206,8 @@ else if (form is not null && editContext is not null)
                             </DataGridColumn>
                             <DataGridColumn TItem="PromptProviderModel" Title="Action">
                                 <Template Context="supported">
-                                    <Button Text="Remove"
+                                    <ConfirmActionButton Target="@(supported)" Heading="Remove supported model" ConfirmText="Remove"
+                                            Description="Remove this model from the prompt draft." Text="Remove"
                                             Icon="delete"
                                             Tone="ButtonTone.Default"
                                             Size="ButtonSize.Small"

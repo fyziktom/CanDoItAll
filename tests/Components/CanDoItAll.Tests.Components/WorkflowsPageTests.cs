@@ -1741,7 +1741,9 @@ public sealed class WorkflowsPageTests
             Assert.Contains(surface.Links, link => link.SourceId == "llm-1" && link.TargetId == "end");
         });
 
-        await cut.InvokeAsync(() => cut.FindComponent<CanvasWorkbench>().Instance.OnContextAction("llm", "workflow-node:remove", 0, 0));
+        var removeNode = cut.InvokeAsync(() => cut.FindComponent<CanvasWorkbench>().Instance.OnContextAction("llm", "workflow-node:remove", 0, 0));
+        await dialogHost.WaitForElement("[data-testid='confirm-link-removal']").ClickAsync(new());
+        await removeNode;
 
         cut.WaitForAssertion(() =>
         {
@@ -1762,7 +1764,9 @@ public sealed class WorkflowsPageTests
             LinkKind: "Always",
             LinkSourcePortId: "workflow:output",
             LinkTargetPortId: "workflow:input");
-        await cut.InvokeAsync(() => cut.FindComponent<CanvasWorkbench>().Instance.OnContextActionRequest(SerializationPersistencePack.Serialize(deleteRequest)));
+        var removeEdge = cut.InvokeAsync(() => cut.FindComponent<CanvasWorkbench>().Instance.OnContextActionRequest(SerializationPersistencePack.Serialize(deleteRequest)));
+        await dialogHost.WaitForElement("[data-testid='confirm-link-removal']").ClickAsync(new());
+        await removeEdge;
 
         cut.WaitForAssertion(() =>
         {

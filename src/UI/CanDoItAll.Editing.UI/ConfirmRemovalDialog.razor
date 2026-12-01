@@ -1,0 +1,27 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Components.BaseLib
+@using Microsoft.AspNetCore.Components
+
+<Stack GapScale="LayoutGap.Medium">
+    <TextBlock Value="@Description" />
+    <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
+        <Button Text="Cancel" Tone="ButtonTone.Default" Click="@(() => Reference.CloseAsync())" />
+        <Button Text="Remove" Tone="ButtonTone.Danger" Click="@(() => Reference.CloseAsync(true))" data-testid="confirm-link-removal" />
+    </Cluster>
+</Stack>
+
+@code {
+    [CascadingParameter] public DialogReference Reference { get; set; } = default!;
+    [Parameter, EditorRequired] public string Description { get; set; } = string.Empty;
+
+    public static async Task<bool> AskAsync(DialogService dialogs, string title, string description, CancellationToken cancellationToken) {
+        try {
+            var answer = await dialogs.OpenAsync<ConfirmRemovalDialog>(title,
+                new Dictionary<string, object?> { [nameof(Description)] = description },
+                new DialogOptions { Size = ModalSize.Compact, DenseChrome = true, TestId = "confirm-removal-dialog" }, cancellationToken);
+            return answer is true;
+        } catch (OperationCanceledException) {
+            return false;
+        }
+    }
+}

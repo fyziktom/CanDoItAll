@@ -41,6 +41,7 @@ public sealed class CrmHrDirectoryRowActionTests
         Assert.Equal("Second additional role", cut.Find($"[data-testid='crmhr-party-extra-role-title-{other}']").GetAttribute("value"));
 
         await cut.Find($"[data-testid='crmhr-party-extra-role-remove-{target}']").ClickAsync(new MouseEventArgs());
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync(new());
 
         cut.WaitForAssertion(() =>
         {
@@ -83,6 +84,7 @@ public sealed class CrmHrDirectoryRowActionTests
         var target = RowOf(cut, "crmhr-confidential-note-text", "Synthetic first note");
 
         await cut.Find($"[data-testid='crmhr-confidential-note-remove-{target}']").ClickAsync(new MouseEventArgs());
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync(new());
 
         cut.WaitForAssertion(() =>
         {

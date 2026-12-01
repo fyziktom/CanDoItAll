@@ -295,7 +295,14 @@
         <Footer>
             <Cluster Gap="LayoutGap.Small" Class="flex-wrap justify-end">
                 @foreach (var command in State.RoleEditor.Commands) {
-                    <Button Text="@command.Text"
+                    if (command.Kind == ProcessDefinitionRoleCommandKind.DeleteRole) {
+                        <CanDoItAll.Editing.UI.ConfirmActionButton Target="@((Scope, RoleEditor.DefinitionKey, activeRole.RoleKey, RoleEditor.VersionToken))"
+                                Heading="@($"Remove {activeRole.DisplayName}?")" Description="Remove this role from the process definition."
+                                ConfirmText="Remove role" Text="@command.Text" Icon="@command.Icon" Size="ButtonSize.Small"
+                                Disabled="@State.IsCommandDisabled(command)" title="@State.ResolveCommandDisabledReason(command)"
+                                Click="@(() => State.ExecuteAsync(command.Kind))" data-testid="@ProcessRoleEditorState.BuildRoleCommandTestId(command.Kind)" />
+                    } else {
+                        <Button Text="@command.Text"
                             Icon="@command.Icon"
                             Tone="@ProcessRoleEditorState.ResolveCommandButtonTone(command.Kind)"
                             Size="ButtonSize.Small"
@@ -304,6 +311,7 @@
                             Click="@(() => State.ExecuteAsync(command.Kind))"
                             title="@State.ResolveCommandDisabledReason(command)"
                             data-testid="@ProcessRoleEditorState.BuildRoleCommandTestId(command.Kind)" />
+                    }
                 }
                 <Button Text="Close"
                         Tone="ButtonTone.Default"

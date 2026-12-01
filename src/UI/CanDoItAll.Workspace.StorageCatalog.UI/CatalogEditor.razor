@@ -1,3 +1,4 @@
+@implements IDisposable
         <EditForm EditContext="Draft.EditContext" OnSubmit="@(() => Session.MutateAsync(CatalogEffect.Save))">
             <Stack AlignItems="AlignItems.Stretch" Class="min-h-full" GapScale="LayoutGap.XXLarge">
                 <ValidationSummary />
@@ -198,7 +199,7 @@
                         @if (Draft.Id.HasValue && !Draft.IsSystemDefault) {
                             <Button Text="Delete"
                                     Tone="ButtonTone.Danger"
-                                    Click="@(() => Session.MutateAsync(CatalogEffect.Delete))" Disabled="@(!Session.CanMutate)"
+                                    Click="RequestDeletion" Disabled="@(!Session.CanMutate)"
                                     data-testid="storage-settings-delete" />
                         }
                     </DangerActions>
@@ -206,7 +207,27 @@
             </Stack>
         </EditForm>
 
+@if (pendingDeletion is { } pending && ReferenceEquals(pending, Draft) && Session.CanMutate && !Draft.IsSystemDefault && Draft.Id.HasValue) {
+    <Dialog IsOpen="true" Title="Delete storage registration" Size="ModalSize.Compact" DenseChrome="true" OnClose="CancelDeletion">
+        <DangerActionDialog @key="pending" Eyebrow="" Title="@pending.Name" Description="Remove this storage registration from the workspace."
+                            RequiredConfirmation="@pending.Name" ConfirmButtonText="Delete" Cancelled="CancelDeletion"
+                            Confirmed="@(() => ConfirmDeletionAsync(pending))" TestId="record-deletion-confirmation" />
+    </Dialog>
+}
+
 @code {
+    private CatalogDraft? pendingDeletion;
+
+    private void RequestDeletion() => pendingDeletion = Draft;
+    public void Dispose() => CancelDeletion();
+    private void CancelDeletion() => pendingDeletion = null;
+    private async Task ConfirmDeletionAsync(CatalogDraft target) {
+        if (ReferenceEquals(pendingDeletion, target) && ReferenceEquals(target, Draft) && ReferenceEquals(target, Session.Draft) && Session.CanMutate && !Draft.IsSystemDefault && Draft.Id.HasValue) {
+            CancelDeletion();
+            await Session.MutateAsync(CatalogEffect.Delete);
+        }
+    }
+
     [Parameter, EditorRequired] public CatalogSession Session { get; set; } = default!;
     [Parameter, EditorRequired] public CatalogDraft Draft { get; set; } = default!;
     private void ChangeProvider(CatalogProvider value) {

@@ -1,0 +1,126 @@
+@using CanDoItAll.Components.BaseLib
+@using CanDoItAll.Components.Common
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@implements IDisposable
+@typeparam TTarget
+
+<Button @attributes="AdditionalAttributes" Text="@Text" Icon="@Icon" Tone="@Tone" Size="@Size" Variant="@Variant"
+        Class="@Class" Disabled="@Disabled" Click="Open" />
+@if (pending is { } opening) {
+    <Dialog IsOpen="true" Size="ModalSize.Compact" DenseChrome="true" Title="@Heading"
+            OnClose="Cancel" TestId="destructive-action-dialog">
+        <ChildContent>
+            <Stack GapScale="LayoutGap.Small">
+                <TextBlock Value="@Description" />
+                @if (Inspect is not null) {
+                    <TextBlock Value="@(impact ?? "Checking linked files…")" role="status" data-testid="delete-impact-summary" />
+                }
+                @if (opening.Name is { } name) {
+                    <FormField Text="Type the saved name to confirm">
+                        <TextInput @bind-Value="enteredName" Immediate="true" placeholder="@name" autocomplete="off" spellcheck="false"
+                                   form="@inputForm" aria-label="Confirm the saved name" data-testid="delete-confirm-name" />
+                    </FormField>
+                }
+                @if (Acknowledgement is not null) {
+                    <CheckboxOption TValue="bool" @bind-Value="acknowledged" Text="@Acknowledgement" data-testid="delete-confirm-impact" />
+                }
+            </Stack>
+        </ChildContent>
+        <Footer>
+            <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
+                <Button Text="Cancel" Tone="ButtonTone.Default" Click="Cancel" data-testid="destructive-action-cancel" />
+                <Button Text="@ConfirmText" Tone="ButtonTone.Danger" Disabled="@(!CanConfirm(opening))"
+                        Click="@(() => ConfirmAsync(opening))" data-testid="destructive-action-confirm" />
+            </Cluster>
+        </Footer>
+    </Dialog>
+}
+
+@code {
+    [Parameter, EditorRequired] public TTarget Target { get; set; } = default!;
+    [Parameter, EditorRequired] public string Heading { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Description { get; set; } = string.Empty;
+    [Parameter] public Func<TTarget, CancellationToken, Task<string>>? Inspect { get; set; }
+    [Parameter] public string? ExpectedName { get; set; }
+    [Parameter] public string? Acknowledgement { get; set; }
+    [Parameter] public string ConfirmText { get; set; } = "Delete";
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public ButtonTone Tone { get; set; } = ButtonTone.Danger;
+    [Parameter] public ButtonSize Size { get; set; } = ButtonSize.Medium;
+    [Parameter] public Variant Variant { get; set; } = Variant.Solid;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback Click { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private sealed record Opening(TTarget Target, string? Name, EventCallback Action);
+    private readonly string inputForm = $"confirm-action-{Guid.NewGuid():N}";
+    private Opening? pending;
+    private string? enteredName;
+    private bool acknowledged;
+    private string? impact;
+    private CancellationTokenSource? inspection;
+    private bool inspectionReady;
+
+    protected override void OnParametersSet() {
+        if (pending is not null && !IsCurrent(pending)) {
+            Cancel();
+        }
+    }
+
+    private bool IsCurrent(Opening opening) => !Disabled && EqualityComparer<TTarget>.Default.Equals(Target, opening.Target)
+        && string.Equals(ExpectedName, opening.Name, StringComparison.Ordinal);
+
+    private bool CanConfirm(Opening opening) => ReferenceEquals(pending, opening) && IsCurrent(opening)
+        && (opening.Name is null || string.Equals(enteredName, opening.Name, StringComparison.Ordinal))
+        && (Inspect is null || inspectionReady) && (Acknowledgement is null || acknowledged);
+
+    private async Task Open() {
+        if (Disabled || pending is not null) {
+            return;
+        }
+        var opening = new Opening(Target, ExpectedName, Click);
+        pending = opening;
+        if (Inspect is null) {
+            return;
+        }
+        using var source = new CancellationTokenSource();
+        inspection = source;
+        try {
+            var summary = await Inspect(opening.Target, source.Token);
+            if (ReferenceEquals(pending, opening)) {
+                impact = summary;
+                inspectionReady = true;
+            }
+        } catch (OperationCanceledException) when (source.IsCancellationRequested) {
+        } catch (Exception) {
+            if (ReferenceEquals(pending, opening)) {
+                impact = "Linked files could not be checked. Close the dialog and try again.";
+            }
+        } finally {
+            if (ReferenceEquals(inspection, source)) {
+                inspection = null;
+            }
+        }
+    }
+
+    public void Dispose() => Cancel();
+
+    private void Cancel() {
+        pending = null;
+        inspection?.Cancel();
+        impact = null;
+        inspectionReady = false;
+        enteredName = null;
+        acknowledged = false;
+    }
+
+    private async Task ConfirmAsync(Opening opening) {
+        if (CanConfirm(opening)) {
+            Cancel();
+            await opening.Action.InvokeAsync();
+        }
+    }
+}

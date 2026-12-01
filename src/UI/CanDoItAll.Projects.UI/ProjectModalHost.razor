@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @using CanDoItAll.Components.BaseLib
 @using CanDoItAll.Components.Common
 @using CanDoItAll.Modules.Projects
@@ -205,7 +206,8 @@
                                                             <NativeValueInput TValue="DateTime?" @bind-Value="phase.StartDateUtc" PendingChanged="@(pending => Draft.PendingInput(new(phase, nameof(phase.StartDateUtc)), pending))" class="form-input ui-input ui-input--outlined" />
                                                             <NativeValueInput TValue="DateTime?" @bind-Value="phase.EndDateUtc" PendingChanged="@(pending => Draft.PendingInput(new(phase, nameof(phase.EndDateUtc)), pending))" class="form-input ui-input ui-input--outlined" />
                                                             <NativeValueInput TValue="string" Multiline="true" @bind-Value="phase.Goal" class="form-input ui-input ui-input--outlined ui-input--textarea min-h-20 xl:col-span-4" />
-                                                            <Button Tone="ButtonTone.Danger"
+                                                            <ConfirmActionButton Target="@(phase)" Heading="Remove project phase" ConfirmText="Remove"
+                                                                    Description="Remove this phase from the project draft." Tone="ButtonTone.Danger"
                                                                     Text="Remove"
                                                                     Size="ButtonSize.Small"
                                                                     Click="@(() => RemovePhase.InvokeAsync(phase))" />
@@ -272,7 +274,8 @@
                                                             @if (starter.WasDispatched && !starter.IsSeeded) {
                                                                 <TextBlock Value="An earlier submitted version was attempted. Inspect Structure; newer changes to this plan will not be sent automatically." />
                                                             }
-                                                            <Button Tone="ButtonTone.Danger"
+                                                            <ConfirmActionButton Target="@(starter)" Heading="Remove starter object" ConfirmText="Remove"
+                                                                    Description="Remove this starter object from the project draft." Tone="ButtonTone.Danger"
                                                                     Text="Remove"
                                                                     Size="ButtonSize.Small"
                                                                     Click="@(() => RemoveStarterObject.InvokeAsync(starter))" />
@@ -511,10 +514,12 @@
                                     <Button Tone="ButtonTone.Default"
                                             Text="Open processes"
                                             Click="OpenProcesses" />
-                                    <Button Tone="ButtonTone.Danger"
-                                            Text="Delete"
-                                            Click="Delete"
-                                            Disabled="@(!Draft.CanMutate)" data-testid="project-delete-button" />
+                                    <CanDoItAll.Editing.UI.ConfirmActionButton Target="@Draft" ExpectedName="@(Draft.Original?.Scalars.Name)" Inspect="@InspectDeletion"
+                                            Heading="@($"Delete {Draft.Original?.Scalars.Name}?")"
+                                            Description="This permanently removes the project and its file references. Owned managed files can be deleted. Shared or externally owned files are retained under their storage policy."
+                                            Acknowledgement="I have reviewed the project files and authorize removing owned files."
+                                            Text="Delete" ConfirmText="Delete project" Click="Delete"
+                                            Disabled="@(!Draft.CanMutate || Draft.Original is null)" data-testid="project-delete-button" />
                                 }
                                 @AdditionalEditorActions
                             </Cluster>
@@ -656,6 +661,8 @@
 
     [Parameter]
     public EventCallback Delete { get; set; }
+
+    [Parameter] public Func<ProjectEditorDraft, CancellationToken, Task<string>>? InspectDeletion { get; set; }
 
     [Parameter]
     public EventCallback OpenProjectDashboard { get; set; }

@@ -117,7 +117,8 @@ public sealed class CrmHrWorkforceJourneyTests
             await page.GetByTestId("crmhr-workforce-rate-currency").FillAsync("EUR");
             await page.GetByTestId("crmhr-workforce-rate-currency").PressAsync("Tab");
             await page.GetByTestId("crmhr-workforce-save-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Workforce profile saved.");
+            var profileOutcome = page.GetByTestId("crmhr-workforce-profile-outcome");
+            await Assertions.Expect(profileOutcome).ToContainTextAsync("Workforce profile saved.");
             await Assertions.Expect(page.GetByTestId("crmhr-workforce-classification")).ToHaveTextAsync("Contractor");
 
             var created = await ReadProfileAsync(owner, seed.WorkerId);
@@ -136,13 +137,13 @@ public sealed class CrmHrWorkforceJourneyTests
             await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(artifactsDir, "02-profile-created-1600.png") });
 
             // Edit the saved profile: only the edited fields change at the owner, the identity stays the same.
-            await CrmHrWorkspaceJourneySupport.ExpectToastGoneAsync(page, "Workforce profile saved.");
             await page.GetByTestId("crmhr-workforce-job-title").FillAsync(seed.EditedJobTitle);
             await page.GetByTestId("crmhr-workforce-external-rate").FillAsync("131.4");
             await page.GetByTestId("crmhr-workforce-rate-unit").SelectOptionAsync(new[] { ProjectResourceRateUnit.Hour.ToString() });
             await page.GetByTestId("crmhr-workforce-external-rate").PressAsync("Tab");
             await page.GetByTestId("crmhr-workforce-save-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Workforce profile saved.");
+            await Assertions.Expect(card).ToContainTextAsync(seed.EditedJobTitle);
+            await Assertions.Expect(profileOutcome).ToContainTextAsync("Workforce profile saved.");
 
             var edited = await ReadProfileAsync(owner, seed.WorkerId);
             Assert.Equal(created.Id, edited.Id);
@@ -169,7 +170,7 @@ public sealed class CrmHrWorkforceJourneyTests
             await page.GetByTestId("crmhr-skill-definition-description").FillAsync("Synthetic skill of the workforce journey.");
             await page.GetByTestId("crmhr-skill-definition-description").PressAsync("Tab");
             await page.GetByTestId("crmhr-skill-definition-save-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Skill definition saved.");
+            await Assertions.Expect(page.GetByTestId("crmhr-skill-skill-id").Locator("option").Filter(new() { HasTextString = seed.SkillName })).ToHaveCountAsync(1);
 
             var definition = Assert.Single(await ListSkillCatalogAsync(owner), item => string.Equals(item.Name, seed.SkillName, StringComparison.Ordinal));
             Assert.Equal("Delivery", definition.Category);
@@ -183,7 +184,6 @@ public sealed class CrmHrWorkforceJourneyTests
             await page.GetByTestId("crmhr-skill-certification").FillAsync(seed.Certification);
             await page.GetByTestId("crmhr-skill-certification").PressAsync("Tab");
             await page.GetByTestId("crmhr-skill-save-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Skill saved.");
             var skillItem = page.GetByTestId("crmhr-skill-item");
             await Assertions.Expect(skillItem).ToHaveCountAsync(1);
             await Assertions.Expect(skillItem).ToContainTextAsync(seed.SkillName);
@@ -216,7 +216,6 @@ public sealed class CrmHrWorkforceJourneyTests
             await page.GetByTestId("crmhr-capacity-block-notes").FillAsync(seed.BlockNotes);
             await page.GetByTestId("crmhr-capacity-block-notes").PressAsync("Tab");
             await page.GetByTestId("crmhr-capacity-block-save-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Capacity block saved.");
             var blockItem = page.GetByTestId("crmhr-capacity-block-item");
             await Assertions.Expect(blockItem).ToHaveCountAsync(1);
             await Assertions.Expect(blockItem).ToContainTextAsync("Leave");
@@ -239,7 +238,7 @@ public sealed class CrmHrWorkforceJourneyTests
 
             // Delete the block: it disappears from the list, from the availability copy and from the owner.
             await blockItem.GetByTestId("crmhr-capacity-block-delete-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Capacity block removed.");
+            await page.GetByTestId("destructive-action-confirm").ClickAsync();
             await Assertions.Expect(blockItem).ToHaveCountAsync(0);
             await Assertions.Expect(availability).ToHaveTextAsync("Allocated at 30% with 0% blocked.");
             Assert.Empty((await ReadCapacityAsync(owner, seed.WorkerId)).CapacityBlocks);

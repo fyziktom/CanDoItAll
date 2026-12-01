@@ -51,6 +51,7 @@ internal static class SharedProviderMetadataUiChecks {
                 continue;
             }
             await rows.Nth(row).GetByRole(AriaRole.Button, new() { Name = "Remove" }).ClickAsync();
+            await page.GetByTestId("destructive-action-confirm").ClickAsync();
         }
         await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
         await Assertions.Expect(page.GetByTestId("providers-suggested-models")).ToHaveValueAsync(suggestedModels);

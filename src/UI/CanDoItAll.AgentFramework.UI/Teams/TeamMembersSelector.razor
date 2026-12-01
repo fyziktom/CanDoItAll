@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @using System.Collections.Immutable
 @using CanDoItAll.Editing
 @implements IDisposable
@@ -49,7 +50,8 @@
             @foreach (var missing in owner.Selected.Where(id => owner.Agents.All(agent => agent.Id != id)).Order()) {
                 <Alert AlertStyle="AlertStyle.Warning" data-testid="agents-team-unavailable-member">
                     Unavailable agent reference: @missing
-                    <Button Text="Remove unavailable reference" Click="() => Toggle(owner, missing)" />
+                    <ConfirmActionButton Target="@(missing)" Heading="Remove team member reference" ConfirmText="Remove"
+                            Description="Remove this unavailable agent from the team selection." Text="Remove unavailable reference" Click="() => Toggle(owner, missing)" />
                 </Alert>
             }
             @if (Filtered(owner).Count == 0) {

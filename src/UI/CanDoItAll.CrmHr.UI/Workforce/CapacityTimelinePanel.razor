@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @using CanDoItAll.Editing
 @implements IDisposable
 @using Microsoft.AspNetCore.Components.Forms
@@ -227,7 +228,8 @@
                                 <Cluster Gap="LayoutGap.Small">
                                     <StatusBadge Tone="@(block.IsActive ? "warning" : block.IsFuture ? "info" : "base")"
                                                  Text="@(block.IsActive ? "Active" : block.IsFuture ? "Future" : "Past")" />
-                                    <Button Text="Delete"
+                                    <ConfirmActionButton Target="@(block)" Heading="Delete capacity block" ConfirmText="Delete"
+                                            Description="Remove this period from the capacity calendar." Text="Delete"
                                             Tone="ButtonTone.Danger"
                                             Size="ButtonSize.Small"
                                             Click="@(() => DeleteCapacityBlock.InvokeAsync(block.Id))" Disabled="WritesDisabled"

@@ -28,6 +28,9 @@ public sealed class AgentCatalogBoundaryTests {
         });
         var cut = harness.Context.Render<AgentCatalogHost>(parameters => parameters.Add(component => component.RequestedTeamId, launch ? null : team.Id));
         await cut.Find(launch ? "[data-testid='agents-hr-agent-open']" : "[data-testid='agents-team-delete']").ClickAsync();
+        if (!launch) {
+            await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync();
+        }
         var notifications = harness.Context.Services.GetRequiredService<NotificationService>().Messages;
         Assert.Contains(notifications, message => message.Summary == (launch ? "Unable to open managed agent chat" : "Team delete failed"));
         Assert.DoesNotContain(notifications, message => (message.Detail ?? "").Contains("CATALOG_PRIVATE_SENTINEL", StringComparison.Ordinal));
@@ -91,7 +94,7 @@ public sealed class AgentCatalogBoundaryTests {
 
 
     [Fact]
-    public async Task Team_delete_preserves_no_confirmation_and_clears_selection() {
+    public async Task Team_delete_waits_for_confirmation_before_clearing_selection() {
         var operations = new RecordingCatalogOperations();
         await using var harness = await ComponentTestHarness.CreateAsync(services =>
             services.AddSingleton<IAgentCatalogOperations>(operations));
@@ -104,6 +107,9 @@ public sealed class AgentCatalogBoundaryTests {
             .Add(component => component.RequestedTeamId, team.Id)
             .Add(component => component.SelectedTeamChanged, EventCallback.Factory.Create<AgentTeamDefinition?>(this, selected.Add)));
         cut.WaitForElement("[data-testid='agents-team-delete']").Click();
+        Assert.Empty(operations.DeletedTeams);
+        Assert.Equal(team.Id, cut.FindComponent<AgentCatalogPanel>().Instance.Selection.TeamId);
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
         cut.WaitForAssertion(() => Assert.Equal(team.Id, Assert.Single(operations.DeletedTeams)));
         cut.WaitForAssertion(() => Assert.Null(selected.Last()));
         Assert.Empty(harness.Context.Services.GetRequiredService<DialogService>().Dialogs);
@@ -335,7 +341,8 @@ public sealed class AgentCatalogBoundaryTests {
             await cut.Find("[data-testid='agents-team-members']").ClickAsync();
             action = dialogHost.WaitForElement("[data-testid='agents-team-members-confirm']").ClickAsync();
         } else {
-            action = cut.Find("[data-testid='agents-team-delete']").ClickAsync();
+            await cut.Find("[data-testid='agents-team-delete']").ClickAsync();
+            action = cut.Find("[data-testid='destructive-action-confirm']").ClickAsync();
         }
         await operations.MutationStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(1, operations.MemberWrites + operations.DeletedTeams.Count);

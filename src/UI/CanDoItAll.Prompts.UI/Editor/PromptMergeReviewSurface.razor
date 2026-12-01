@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 <Stack GapScale="LayoutGap.Large" data-testid="prompt-merge-review">
     <Alert AlertStyle="AlertStyle.Info" Variant="Variant.Outlined">
         <TextBlock Value="Compare the original revision, your draft, and the current saved item. Apply updates your draft only. Save remains a separate action." />
@@ -41,7 +42,8 @@
                         <CheckBox TValue="bool" Value="@entry.Value!.IsPreferred" ValueChanged="@(value => SetPreferred(row.Field, entry.Value!, value))"
                             aria-label="@($"Preferred result {row.Key.Provider} {row.Key.Model}")" />
                         <TextBlock Value="@FormatModel(entry)" />
-                        <Button Text="Remove from result" Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="@(() => RemoveModel(row.Field))" />
+                        <ConfirmActionButton Target="@(row.Field)" Heading="Remove model from comparison" ConfirmText="Remove"
+                                Description="Remove this model from the proposed merge result." Text="Remove from result" Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="@(() => RemoveModel(row.Field))" />
                     } else {
                         <TextBlock Value="Removed / absent" />
                     }

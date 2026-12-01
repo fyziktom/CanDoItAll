@@ -36,7 +36,11 @@ public sealed class ProcessAuthoringEditorTests {
             state.Accept(accepted);
         });
         var cut = context.Render<ProcessDefinitionRoleEditorPanel>(p => p.Add(c => c.State, state).Add(c => c.RoleEditor, state.RoleEditor).Add(c => c.Scope, state.Scope).Add(c => c.ExecuteCommand, state.ExecuteCommand));
-        await cut.InvokeAsync(() => state.ExecuteAsync(kind));
+        await cut.Find($"[data-testid='{ProcessRoleEditorState.BuildRoleCommandTestId(kind)}']").ClickAsync(new());
+        if (kind == ProcessDefinitionRoleCommandKind.DeleteRole) {
+            Assert.Null(accepted);
+            await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync(new());
+        }
         Assert.NotNull(accepted);
         cut.Render(p => p.Add(c => c.RoleEditor, accepted));
         Assert.Equal(accepted.SelectedRoleKey, state.SelectedRoleKey);

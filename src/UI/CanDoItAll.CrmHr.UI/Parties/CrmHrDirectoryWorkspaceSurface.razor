@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @namespace CanDoItAll.CrmHr.UI.Parties
 @inherits CrmHrWorkspaceSurface<ICrmHrDirectoryWorkspaceView>
 @implements IAsyncDisposable
@@ -268,7 +269,8 @@
                                                         </FormField>
                                                     </div>
                                                     <div class="flex items-end justify-end">
-                                                        <Button Text="Remove"
+                                                        <ConfirmActionButton Target="@(role)" Heading="Remove role" ConfirmText="Remove"
+                                                                Description="Remove this additional role from the party." Text="Remove"
                                                                 Tone="ButtonTone.Danger"
                                                                 Size="ButtonSize.Small"
                                                                 Click="@(() => View.RemoveAdditionalRole(role))"
@@ -430,7 +432,8 @@
                                                             </p>
                                                         </div>
                                                         <div class="flex items-start justify-end">
-                                                            <Button Text="Remove"
+                                                            <ConfirmActionButton Target="@(note)" Heading="Remove confidential note" ConfirmText="Remove"
+                                                                    Description="Remove this note from the party record." Text="Remove"
                                                                     Tone="ButtonTone.Danger"
                                                                     Size="ButtonSize.Small"
                                                                     Type="button"

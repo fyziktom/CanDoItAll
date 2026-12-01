@@ -1,3 +1,4 @@
+using CanDoItAll.Components.BaseLib;
 using System.Text.Json;
 using System.Data.Common;
 using Bunit;
@@ -436,8 +437,11 @@ public sealed class ProjectStructureGraphLifetimeTests {
         await workbench.LinkObjectsAsync(project, first.Id, second.Id, ProjectObjectLinkKind.DependsOn);
         var replacement = Assert.Single((await workbench.GetStructureAsync(project)).Links, link => link.Kind == ProjectObjectLinkKind.DependsOn);
         Assert.NotEqual(original.RecordId, replacement.RecordId);
-        await page.InvokeAsync(() => page.FindComponent<CanvasWorkbench>().Instance.OnContextActionRequest(JsonSerializer.Serialize(
+        var dialogs = harness.Context.Render<DialogHost>();
+        var dispatch = page.InvokeAsync(() => page.FindComponent<CanvasWorkbench>().Instance.OnContextActionRequest(JsonSerializer.Serialize(
             new CanvasWorkbenchContextActionRequest(second.Id, "delete-link", 0, 0, "link", first.Id, second.Id, ProjectObjectLinkKind.DependsOn.ToString()))));
+        await dialogs.WaitForElement("[data-testid='confirm-link-removal']").ClickAsync(new());
+        await dispatch;
         Assert.Equal(replacement.RecordId, Assert.Single((await workbench.GetStructureAsync(project)).Links, link => link.Kind == ProjectObjectLinkKind.DependsOn).RecordId);
         Assert.Equal(ProjectStructureAuthoringResultKind.Rejected, Assert.Single(page.Instance.AuthoringOutcomes).Kind);
     }

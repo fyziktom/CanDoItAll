@@ -102,6 +102,7 @@ public sealed class TestLabSurfaceTests : BunitContext {
         await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent.Trim() == "Add case").ClickAsync(new()));
         Assert.Equal(2, view.State.Draft!.Model.Cases.Count);
         await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Trim() == "Remove case").ClickAsync(new()));
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync(new());
         Assert.Single(view.State.Draft.Model.Cases);
     }
 

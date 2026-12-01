@@ -45,12 +45,15 @@
                     <Cluster Gap="LayoutGap.XSmall"
                              Wrap="FlexWrap.Wrap"
                              Class="agent-capability-list__actions">
-                        <Button Text="@(isAttached ? "Remove" : "Assign")"
-                                Tone="@(isAttached ? ButtonTone.Default : ButtonTone.Primary)"
-                                Size="ButtonSize.Small"
-                                Disabled="@IsBusy"
-                                Click="@(() => AssignmentRequested.InvokeAsync(capability.Id))"
-                                data-testid="@AssignmentTestId" />
+                        @if (isAttached) {
+                            <CanDoItAll.Editing.UI.ConfirmActionButton Target="@((capability.Id, AssignmentRequested))" Heading="@($"Remove {capability.Name}?")"
+                                    Description="Remove this capability assignment from the agent." ConfirmText="Remove" Text="Remove"
+                                    Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@IsBusy" data-testid="@AssignmentTestId"
+                                    Click="@(() => AttachedCapabilityIds.Contains(capability.Id) ? AssignmentRequested.InvokeAsync(capability.Id) : Task.CompletedTask)" />
+                        } else {
+                            <Button Text="Assign" Tone="ButtonTone.Primary" Size="ButtonSize.Small" Disabled="@IsBusy" data-testid="@AssignmentTestId"
+                                    Click="@(() => AssignmentRequested.InvokeAsync(capability.Id))" />
+                        }
                         <Button Text="Verify"
                                 Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"

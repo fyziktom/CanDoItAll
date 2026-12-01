@@ -99,10 +99,12 @@ public sealed class ResourcesBrowserTests(PlaywrightAppFixture fixture) {
             await page.GetByText("Browser governed file", new() { Exact = true }).ClickAsync();
             await Assertions.Expect(page.GetByTestId("resource-governed-storage-object")).ToBeVisibleAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
+            await ConfirmResourceDeletionAsync(page);
             await Assertions.Expect(page.GetByTestId("resource-mutation-receipt").First).ToContainTextAsync("Resource deleted");
             Assert.IsType<ResourceMetadataReadResult.Missing>(await owner.ReadAsync(promoted.Id));
             await page.GetByText("Browser edited resource", new() { Exact = true }).ClickAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
+            await ConfirmResourceDeletionAsync(page);
             await Assertions.Expect(page.GetByTestId("resource-name-input")).ToHaveValueAsync(string.Empty);
             Assert.DoesNotContain(await owner.ListAsync(), r => r.ProjectId == project.Value);
             Assert.Empty(errors);
@@ -202,6 +204,7 @@ public sealed class ResourcesBrowserTests(PlaywrightAppFixture fixture) {
             await Assertions.Expect(name).ToHaveCountAsync(0);
             await Shot(page, "sandbox-metadata-only");
             await page.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
+            await ConfirmResourceDeletionAsync(page);
             await Assertions.Expect(page.GetByTestId("resource-mutation-receipt")).ToContainTextAsync("Resource deleted");
             await Assertions.Expect(page.GetByTestId("resources-scenario-state")).ToContainTextAsync("stored resources: 2; writes: 1");
             await page.GetByTestId("resources-scenario-select").SelectOptionAsync("Representative");
@@ -236,4 +239,11 @@ public sealed class ResourcesBrowserTests(PlaywrightAppFixture fixture) {
         return errors;
     }
     private static Task Shot(IPage page, string name) => page.ScreenshotAsync(new() { Path = Path.Combine(Artifacts, name + ".png") });
+    private static async Task ConfirmResourceDeletionAsync(IPage page) {
+        var confirmation = page.GetByTestId("record-deletion-confirmation");
+        var name = await confirmation.GetByRole(AriaRole.Heading).TextContentAsync();
+        await confirmation.GetByRole(AriaRole.Textbox).FillAsync(name ?? throw new InvalidOperationException("The removal dialog must identify its resource."));
+        await confirmation.GetByRole(AriaRole.Button, new() { Name = "Delete" }).ClickAsync();
+    }
+
 }

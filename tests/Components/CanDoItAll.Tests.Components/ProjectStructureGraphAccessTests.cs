@@ -103,7 +103,14 @@ public sealed class ProjectStructureGraphAccessTests {
         var before = await CaptureAsync(snapshots, project);
         probe.Armed = condition == AccessCondition.DeniedAfterSql;
         access.Allowed = condition != AccessCondition.DeniedBefore;
-        await page.InvokeAsync(invoke);
+        if (command == Command.Unlink) {
+            var dialogs = harness.Context.Render<DialogHost>();
+            var dispatch = page.InvokeAsync(invoke);
+            await dialogs.WaitForElement("[data-testid='confirm-link-removal']").ClickAsync(new());
+            await dispatch;
+        } else {
+            await page.InvokeAsync(invoke);
+        }
         var after = await CaptureAsync(snapshots, project);
         if (condition != AccessCondition.Allowed) {
             Assert.Equal(condition == AccessCondition.DeniedAfterSql, probe.Reached);

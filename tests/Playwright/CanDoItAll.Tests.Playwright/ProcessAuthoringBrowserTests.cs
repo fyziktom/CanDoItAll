@@ -18,6 +18,7 @@ public sealed class ProcessAuthoringBrowserTests {
             await page.GetByTestId("processes-role-workflow-owner").ClickAsync();
             await AssertResourceAsync(page);
             await page.GetByTestId("processes-role-delete").ClickAsync();
+            await page.GetByTestId("destructive-action-confirm").ClickAsync();
             await Assertions.Expect(page.GetByTestId("processes-role-card")).ToHaveCountAsync(1);
             Assert.Equal(ProcessDefinitionRoleCommandStatus.Accepted, control.RoleResult!.Receipt.Status);
             Assert.Equal(new("second-owner"), control.RoleResult.Projection.SelectedRoleKey);
@@ -115,6 +116,7 @@ public sealed class ProcessAuthoringBrowserTests {
             await page.ScreenshotAsync(new() { Path = Path.Combine(control.Evidence, "pc2-role-added-dialog.png"), FullPage = true });
             for (var remaining = 3; remaining >= 0; remaining--) {
                 await page.GetByTestId("processes-role-delete").ClickAsync();
+                await page.GetByTestId("destructive-action-confirm").ClickAsync();
                 await Assertions.Expect(page.GetByTestId("processes-role-card")).ToHaveCountAsync(remaining);
                 Assert.Equal(ProcessDefinitionRoleCommandStatus.Accepted, control.RoleResult!.Receipt.Status);
                 if (control.RoleResult.Projection.SelectedRole is { } selected) {

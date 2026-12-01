@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @implements IDisposable
 @using CanDoItAll.Editing
 
@@ -164,7 +165,8 @@
                                 <Cluster Gap="LayoutGap.Small">
                                     <StatusBadge Tone="@ResolveTaskTone(item)"
                                                  Text="@item.Status.ToString()" />
-                                    <Button Text="Delete"
+                                    <ConfirmActionButton Target="@(item)" Heading="Delete onboarding task" ConfirmText="Delete"
+                                            Description="Remove this task from the onboarding checklist." Text="Delete"
                                             Tone="ButtonTone.Danger"
                                             Size="ButtonSize.Small"
                                             Click="@(() => DeleteTask.InvokeAsync(item))" Disabled="@WritesDisabled"

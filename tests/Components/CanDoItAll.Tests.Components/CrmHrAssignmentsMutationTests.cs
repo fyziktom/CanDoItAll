@@ -169,6 +169,7 @@ public sealed class CrmHrAssignmentsMutationTests
         Assert.Contains(skill.Id, draft.SkillIds);
         Assert.Empty(cut.FindAll("[data-testid='crmhr-staffing-request-skill']"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='crmhr-staffing-request-remove-unavailable-skill']").ClickAsync(new()));
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync(new());
         Assert.Empty(draft.SkillIds);
         Assert.Same(draft, view.StaffingRequestDraft);
         Assert.Empty(cut.FindAll("[data-testid='crmhr-staffing-request-unavailable-skill']"));

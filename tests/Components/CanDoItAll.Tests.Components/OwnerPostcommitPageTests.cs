@@ -417,8 +417,16 @@ public sealed class OwnerPostcommitPageTests {
             : page.Find("[data-testid='testlab-title-input']").ChangeAsync(new ChangeEventArgs { Value = value }));
 
     private static Task SubmitAsync(IRenderedComponent<IComponent> page) => page.FindComponent<EditForm>().Find("form").SubmitAsync();
-    private static Task DeleteAsync(IRenderedComponent<IComponent> page) => page.FindComponent<EditForm>().FindAll("button")
-        .Single(button => button.TextContent.Trim() == "Delete").ClickAsync();
+    private static async Task DeleteAsync(IRenderedComponent<IComponent> page) {
+        await page.FindComponent<EditForm>().FindAll("button").Single(button => button.TextContent.Trim() == "Delete").ClickAsync();
+        if (Editor(page) is ResourceEditorModel resource) {
+            var confirmation = page.Find("[data-testid='record-deletion-confirmation']");
+            confirmation.QuerySelector("input")!.Input(resource.Name);
+            await confirmation.QuerySelectorAll("button").Single(button => button.TextContent.Contains("Delete", StringComparison.Ordinal)).ClickAsync();
+        } else {
+            await page.Find("[data-testid='destructive-action-confirm']").ClickAsync();
+        }
+    }
     private static object Editor(IRenderedComponent<IComponent> page) => page.FindComponent<EditForm>().Instance.EditContext!.Model;
     private static Guid? EditorId(IRenderedComponent<IComponent> page) => Editor(page) switch {
         ResourceEditorModel resource => resource.Id,

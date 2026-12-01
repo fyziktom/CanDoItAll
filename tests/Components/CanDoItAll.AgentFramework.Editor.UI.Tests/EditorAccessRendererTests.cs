@@ -134,6 +134,7 @@ public sealed class EditorAccessRendererTests {
         state.Apply(new AgentEditorAccessIntent.Secret(secret, true));
         Assert.Equal("existing-purpose", Assert.Single(draft.AllowedSecretReferences).Purpose);
         await secrets.FindAll("button").Single(button => button.TextContent.Trim() == "Remove selection").ClickAsync();
+        await secrets.Find("[data-testid='destructive-action-confirm']").ClickAsync(new());
         Assert.Empty(draft.AllowedSecretReferences);
     }
 
@@ -151,6 +152,7 @@ public sealed class EditorAccessRendererTests {
         var state = new AgentMemoryEditorState(settings);
         var cut = context.Render<AgentMemorySection>(p => p.Add(x => x.State, state));
         await cut.Find("[data-testid='agents-catalog-memory-remove-one']").ClickAsync();
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync(new());
         Assert.Equal(second, Assert.Single(settings.ProviderBindings).ProviderInstanceId);
         Assert.Null(settings.PreferredProviderInstanceId);
         Assert.Null(settings.DefaultProviderInstanceId);

@@ -9,6 +9,7 @@ public sealed class SelectedReferenceTableTests : BunitContext
 {
     public SelectedReferenceTableTests()
     {
+        JSInterop.SetupModule("./_content/CanDoItAll.Components.BaseLib/Components/Modals/Dialog.razor.js").Mode = JSRuntimeMode.Loose;
         Services.AddCanDoItAllBaseLib();
     }
 
@@ -79,6 +80,7 @@ public sealed class SelectedReferenceTableTests : BunitContext
             .Add(component => component.DataTestId, "storage-catalogs"));
 
         cut.Find("[data-testid='storage-documents-remove']").Click();
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
 
         Assert.Equal(removableId, Assert.Single(removedKeys));
         Assert.Equal(

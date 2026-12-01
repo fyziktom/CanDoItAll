@@ -1,3 +1,4 @@
+@using CanDoItAll.Editing.UI
 @namespace CanDoItAll.CrmHr.UI.Crm
 @inherits CrmHrWorkspaceSurface<ICrmHrCrmWorkspaceView>
 
@@ -228,7 +229,8 @@
                                                         </SelectInput>
                                                     </FormField>
                                                     <div class="flex items-end justify-end">
-                                                        <Button Text="Remove"
+                                                        <ConfirmActionButton Target="@(connection)" Heading="Remove CRM connection" ConfirmText="Remove"
+                                                                Description="Remove this relationship from the CRM record." Text="Remove"
                                                                 Tone="ButtonTone.Danger"
                                                                 Size="ButtonSize.Small"
                                                                 Click="@(() => ConnectionAction(connection, View.RemoveConnectedRecord))"
