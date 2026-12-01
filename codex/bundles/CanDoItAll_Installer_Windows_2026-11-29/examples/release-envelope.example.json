@@ -1,0 +1,60 @@
+{
+  "illustrativeOnly": true,
+  "proposedSchemaVersion": 0,
+  "productionInputAllowed": false,
+  "product": "CanDoItAll",
+  "channel": "ExampleOnly",
+  "releaseId": "EXAMPLE_NOT_A_RELEASE",
+  "target": {
+    "os": "Windows",
+    "architecture": "x64"
+  },
+  "sourceCommit": null,
+  "artifacts": [
+    {
+      "component": "InstallerShell",
+      "owner": "Velopack",
+      "version": null,
+      "uri": null,
+      "sizeBytes": null,
+      "sha256": null,
+      "signature": null
+    },
+    {
+      "component": "Application",
+      "owner": "LifecycleManager",
+      "version": null,
+      "uri": null,
+      "sizeBytes": null,
+      "sha256": null,
+      "signature": null
+    },
+    {
+      "component": "RecoveryCli",
+      "owner": "LifecycleManager",
+      "version": null,
+      "uri": null,
+      "sizeBytes": null,
+      "sha256": null,
+      "signature": null
+    }
+  ],
+  "compatibility": {
+    "applicationSchemaRange": null,
+    "maintenanceProtocolRange": null,
+    "journalSchemaRange": null,
+    "postgresqlMajor": null,
+    "postgresqlUpgradeEdges": [],
+    "ownIpfsFormatEdges": []
+  },
+  "trust": {
+    "expectedSignerId": null,
+    "manifestSignature": null,
+    "productionMustRejectMissingFields": true
+  },
+  "notes": [
+    "This is deliberately incomplete and must fail production verification.",
+    "A checksum alone does not establish authenticity.",
+    "Actual dependencies must use verified pinned artifacts or image digests."
+  ]
+}

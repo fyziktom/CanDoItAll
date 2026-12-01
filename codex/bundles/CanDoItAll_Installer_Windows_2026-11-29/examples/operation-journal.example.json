@@ -1,0 +1,44 @@
+{
+  "illustrativeOnly": true,
+  "proposedSchemaVersion": 0,
+  "productionInputAllowed": false,
+  "operationId": "example-operation-id",
+  "installationId": "example-installation-id",
+  "operation": "ApplyOnboarding",
+  "sequence": 4,
+  "stage": "CandidatePrepared",
+  "status": "Unconfirmed",
+  "capturedPreconditions": {
+    "inventoryFingerprint": "example:captured-fingerprint",
+    "profileId": "example:canonical-profile-id",
+    "datasetExpectation": "example:owner-expectation",
+    "releaseId": "example:verified-release-id"
+  },
+  "maintenance": {
+    "writersStopped": true,
+    "normalLaunchInhibited": true,
+    "writesEnabled": false
+  },
+  "checkpoint": {
+    "id": "example:checkpoint-id",
+    "verificationScope": "SameAccount",
+    "portableRestoreProven": false
+  },
+  "ownerActions": [
+    {
+      "owner": "ProviderAdministration",
+      "mutationReference": "example:owner-mutation-reference",
+      "outcome": "Unconfirmed",
+      "replayPolicy": "VerifyPriorOutcomeBeforeRetry"
+    }
+  ],
+  "recovery": {
+    "automaticDataFallbackStillEligible": true,
+    "nextAction": "ReconcileOwnerMutation",
+    "requiresSecretValueInJournal": false
+  },
+  "notes": [
+    "Observed identities and state must be real in an implementation.",
+    "A pending outcome is not proof of failure or permission to repeat a mutation."
+  ]
+}

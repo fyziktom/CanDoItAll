@@ -1,0 +1,63 @@
+{
+  "illustrativeOnly": true,
+  "proposedSchemaVersion": 0,
+  "productionInputAllowed": false,
+  "operation": "NewInstallation",
+  "instance": {
+    "id": "example-installation-id",
+    "displayName": "Example local workspace",
+    "platform": "win-x64",
+    "securityContext": "CurrentWindowsUser"
+  },
+  "locations": {
+    "applicationReleases": "example:owned-app-release-root",
+    "lifecycleState": "example:durable-state-root",
+    "productData": "example:product-purpose-roots",
+    "backupDestination": "example:user-selected-backup-root"
+  },
+  "postgresql": {
+    "backend": "NativeManaged",
+    "versionPolicy": "PinnedSupportedRelease",
+    "bind": "Loopback",
+    "credentials": {
+      "applicationRole": "GeneratedNonSuperuser",
+      "secretReference": "example:protected-reference"
+    },
+    "allowExternalServerLifecycle": false
+  },
+  "ipfs": {
+    "backend": "Disabled",
+    "requiredByChosenFeatures": false
+  },
+  "onboarding": {
+    "providerSetup": "ConfigureLater",
+    "providerSeedPolicy": "ExplicitOnly",
+    "starterPolicy": {
+      "requiredRuntimeDefinitions": "ValidatedProductPolicy",
+      "selectedOptionalGroups": [
+        "dotnet-delivery"
+      ],
+      "declinedGroups": [
+        "visual-automation-templates"
+      ],
+      "includeDemoHistory": false,
+      "preserveUserEdits": true,
+      "neverResurrectUserDeletedItems": true
+    },
+    "apiAccessManagement": "Disabled",
+    "automationActivation": "Disabled"
+  },
+  "startup": {
+    "startAtSignIn": false,
+    "openBrowserWhenReady": true
+  },
+  "updates": {
+    "channel": "Stable",
+    "applyStatefulChanges": "PlannedMaintenance",
+    "unattendedMajorDependencyChanges": false
+  },
+  "notes": [
+    "Group IDs must be revalidated against the actual template manifest.",
+    "Product data stays under canonical owner contracts."
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "illustrativeOnly": true,
+  "proposedSchemaVersion": 0,
+  "productionInputAllowed": false,
+  "checkpointId": "example:checkpoint-id",
+  "installationId": "example-installation-id",
+  "protection": "SameAccount",
+  "portableRestoreProven": false,
+  "createdAtUtc": null,
+  "scope": {
+    "profileIds": [
+      "example:profile-a"
+    ],
+    "sharedRootPolicy": "InstallationWideWhenCoupled",
+    "externalServicesExcluded": true
+  },
+  "coverage": [
+    {
+      "category": "PostgreSQL",
+      "capture": "LogicalDumpUnderMaintenance",
+      "digest": null,
+      "restoreProof": "Required"
+    },
+    {
+      "category": "WorkspaceAndFiles",
+      "capture": "OwnerResolvedAuthoritativeRoots",
+      "digest": null,
+      "restoreProof": "Required"
+    },
+    {
+      "category": "ControlPlaneAndProfileBindings",
+      "capture": "ConsistentOwnerState",
+      "digest": null,
+      "restoreProof": "Required"
+    },
+    {
+      "category": "SecretVaultAndHistoricalKeys",
+      "capture": "SameAccountProtectedMaterial",
+      "digest": null,
+      "restoreProof": "RequiredUnderOriginalSecurityContext"
+    },
+    {
+      "category": "OwnIpfsAndNodeControl",
+      "capture": "NotInstalled",
+      "digest": null,
+      "restoreProof": "NotApplicable"
+    }
+  ],
+  "validation": {
+    "archiveIntegrity": "NotExecutedInThisExample",
+    "representativeDataAccess": "NotExecutedInThisExample",
+    "secretDecryptability": "NotExecutedInThisExample",
+    "sourceWorkspaceIsolation": "NotExecutedInThisExample"
+  },
+  "notes": [
+    "Do not infer portability from encryption of an archive.",
+    "Do not call a partial checkpoint complete.",
+    "A real verification result cannot be copied from a template."
+  ]
+}

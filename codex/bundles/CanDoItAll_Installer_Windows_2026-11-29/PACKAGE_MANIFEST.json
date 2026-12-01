@@ -1,0 +1,149 @@
+{
+  "packageSchemaVersion": 1,
+  "kind": "implementation-brief",
+  "title": "CanDoItAll Windows Installer — Codex GPT-6.2 Astra max",
+  "preparedDate": "2026-11-29",
+  "targetRepository": "fyziktom/CanDoItAll",
+  "targetBranch": "installer",
+  "platformScope": {
+    "implementedByFutureTask": [
+      "win-x64"
+    ],
+    "architecturalPreparationOnly": [
+      "macOS",
+      "Linux"
+    ]
+  },
+  "entryPoints": {
+    "userOverview": "README_CS.md",
+    "implementationPrompt": "PROMPT_FOR_CODEX.md",
+    "technicalEntry": "START_HERE.md"
+  },
+  "runtimeValidationPerformedDuringPreparation": false,
+  "repositoryMutationsPerformedDuringPreparation": false,
+  "evidence": {
+    "CanDoItAllMain": "643489e293ae249f6f1e7f6eebc3316a02fda9b0",
+    "CanDoItAllDevelopment": "5dc4aad779153d97fef87abab928dd9d3a338eb4",
+    "CanDoItAllTree": "a0dd0f47212cafdb3934f718deab63f6b45000cd",
+    "CanDoItAllIPFS": "1869a78e45ea6591a7c5acb24ac83f7401685711"
+  },
+  "preparationChecks": {
+    "markdownDocuments": 17,
+    "illustrativeJsonDocuments": 4,
+    "relativeLinks": 39,
+    "pinnedRepositorySourceLinks": 140,
+    "wordCount": 31190
+  },
+  "contentFiles": [
+    {
+      "path": "PROMPT_FOR_CODEX.md",
+      "bytes": 5029,
+      "sha256": "0027914e9c5c27adea5c8f2803af0cf9388024d9de95d40afe57ba210588b8e0"
+    },
+    {
+      "path": "README_CS.md",
+      "bytes": 12527,
+      "sha256": "c601d69a1fc32d5a5e7090503b81d528cb151bcddd6b077ddc46e7911d945b04"
+    },
+    {
+      "path": "START_HERE.md",
+      "bytes": 7104,
+      "sha256": "3c4d5bb4b3a16e9c86d25068a059c5aaa4f4efd70474d7d7a8bc5f32d8c65168"
+    },
+    {
+      "path": "architecture/01_scope_and_decisions.md",
+      "bytes": 9571,
+      "sha256": "2643a5907c5c5f23be2d230043e17cbf86113be4839a27c592b5e51387a55341"
+    },
+    {
+      "path": "architecture/02_solution_and_runtime.md",
+      "bytes": 15574,
+      "sha256": "147d4b87519437cd3ce27edcf1c0eb14d0d2f7b5b2abb18d0fae8a722c5106aa"
+    },
+    {
+      "path": "architecture/03_windows_distribution.md",
+      "bytes": 29518,
+      "sha256": "e17d72fa2e73cf88c1918f4bcc7e7fe7b0f98dbf7defacb926251c3700226ff0"
+    },
+    {
+      "path": "architecture/04_lifecycle_recovery.md",
+      "bytes": 35422,
+      "sha256": "8b266385527e932fef385b843699a6064045d591a95715f7671fead83e7bb64c"
+    },
+    {
+      "path": "examples/README.md",
+      "bytes": 3956,
+      "sha256": "826ffab5a1ca990af3e6d9f5d38a0cf2c2955fc8dc82b4a635d59e4eb1cb3ad8"
+    },
+    {
+      "path": "examples/checkpoint-coverage.example.json",
+      "bytes": 1718,
+      "sha256": "c6d3701aff0cf454b152d90421f8de5a64857beba7855fbd278b5f6ba9853f69"
+    },
+    {
+      "path": "examples/desired-installation.example.json",
+      "bytes": 1838,
+      "sha256": "9a0f1ca02700ab7aa602095d2d6daa9a140c18dc6ee59b19fed970124441bafe"
+    },
+    {
+      "path": "examples/operation-journal.example.json",
+      "bytes": 1342,
+      "sha256": "a00b6c40999b8ec29597515f99cf898ce6a057920bd0a9bee616ad0312f96bb7"
+    },
+    {
+      "path": "examples/release-envelope.example.json",
+      "bytes": 1463,
+      "sha256": "640005d406b1b23b76348cb2570e2df0ce98774a7ea7e1e34b43bdfbe90071b3"
+    },
+    {
+      "path": "implementation/07_execution_strategy.md",
+      "bytes": 9410,
+      "sha256": "23228bd323d8fb4556867828033d17ddf0010a7ffdb5134bbd740a7cba859563"
+    },
+    {
+      "path": "implementation/08_validation_and_ci.md",
+      "bytes": 22905,
+      "sha256": "618eeea598806594048af7f96954163a4797d2ef3c1fb88d34567533a2c6b0b4"
+    },
+    {
+      "path": "implementation/09_release_and_operations.md",
+      "bytes": 11775,
+      "sha256": "e91fa60a6d9737eb8674ff0251778d6eeaf9da1fc2d51be9fa201c96f9226626"
+    },
+    {
+      "path": "product/05_wizard.md",
+      "bytes": 15087,
+      "sha256": "b807662a948d4c1082360acec9ed0d2fcef738b751622fbe19c9e56a2a68a02b"
+    },
+    {
+      "path": "product/06_onboarding_and_ownership.md",
+      "bytes": 40940,
+      "sha256": "c2063cb7f1b48055266189793fcd3c592502861d07803b3240930241573bfea8"
+    },
+    {
+      "path": "reference/10_repository_evidence.md",
+      "bytes": 13451,
+      "sha256": "1b373b92487ad639b1dfd0099891160b0458d630e7237d35ce6f479994ec1b00"
+    },
+    {
+      "path": "reference/11_sources.md",
+      "bytes": 11778,
+      "sha256": "6e2e8abb9e079f84ec0a33743ebfecde4b4fcf00d5447bd53d666efdc0dac1b3"
+    },
+    {
+      "path": "reference/12_ipfs_dependency_handoff.md",
+      "bytes": 10794,
+      "sha256": "1c0f5df3977a359e676822123c63d17244c4923994497e10ad068675a450cd5a"
+    },
+    {
+      "path": "review/PACKAGE_REVIEW.md",
+      "bytes": 4430,
+      "sha256": "49f04b6ed6091e80ed8023a1e7ec68dbabf97db86e121eb4eb3ce460282afc18"
+    }
+  ],
+  "generatedInventoryFiles": [
+    "PACKAGE_MANIFEST.json",
+    "SHA256SUMS.txt"
+  ],
+  "checksumScope": "SHA256SUMS.txt covers every other file; this manifest lists authored content files only."
+}
