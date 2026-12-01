@@ -32,6 +32,7 @@ function Invoke-Worker([hashtable] $Request, [string] $Command = 'execute', [int
     $Request.version = 1
     $Request.instanceRoot = $instance
     if (!$Request.ContainsKey('operationId')) { $Request.operationId = [guid]::NewGuid() }
+    Write-Host "$Stage $Command $($Request.action)"
     $lines = $Request | ConvertTo-Json -Compress -Depth 8 | & $cli $Command
     $reply = $lines | ConvertFrom-Json
     if ($LASTEXITCODE -ne $ExitCode) { throw "$Stage $($Request.action) returned $($reply.outcome) at $($reply.phase): $($reply.message)" }
@@ -90,8 +91,9 @@ $adminSecret = "Synthetic account test $TestId"
 $readerSecret = "Synthetic reader test $TestId"
 $workspace = "Portable workspace $TestId"
 $ownerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$machine = (Get-ItemPropertyValue 'HKLM:\SOFTWARE\Microsoft\Cryptography' 'MachineGuid')
-$machineDigest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($machine)))
+$machine = [guid](Get-CimInstance -ClassName Win32_ComputerSystemProduct -Property UUID).UUID
+if ($machine -in [guid]::Empty, [guid]'ffffffff-ffff-ffff-ffff-ffffffffffff') { throw 'The Windows host must expose a valid SMBIOS UUID.' }
+$machineDigest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($machine.ToByteArray()))
 $install = @{action='install';displayName=$name;dataRoot=$data;databaseMode=$Backend;webPort=$web;databasePort=$database
     shell=@{desktopShortcut=$false;startMenuShortcut=$false;api=@{address='loopback';port=$api}}}
 if ($NativePostgresArchive) { $install.nativePostgresArchive = (Get-Item -LiteralPath $NativePostgresArchive).FullName }
@@ -105,8 +107,9 @@ try {
             apiAccess=@{adminName='transfer-admin';enableHttpAdministration=$true}}
     } else {
         $source = Get-Content -Raw -LiteralPath $summary | ConvertFrom-Json
-        if ($source.testId -cne $TestId -or ($RequireDifferentMachine -and $source.machine -eq $machineDigest)) {
-            throw 'The export evidence must match the test and originate from the required source machine.'
+        if ($source.testId -cne $TestId) { throw 'The export belongs to a different test run.' }
+        if ($RequireDifferentMachine -and ($source.smbios -cnotmatch '^[0-9A-F]{64}$' -or $source.smbios -ceq $machineDigest)) {
+            throw 'The import requires distinct source and destination Windows SMBIOS identities.'
         }
         $install.portablePath = $archive
         $install.archivePassword = $phrase + ' wrong'
@@ -146,7 +149,7 @@ try {
         if ($export.checkpointPath -ne $archive -or (Invoke-Worker @{action='inspect'} 'status').phase -ne 'Removed') {
             throw 'Export must leave the saved ZIP and a retired source.'
         }
-        @{testId=$TestId;machine=$machineDigest;profile=$selection.profileId;dataset=$selection.datasetNamespace
+        @{testId=$TestId;smbios=$machineDigest;profile=$selection.profileId;dataset=$selection.datasetNamespace
             cluster=$selection.database.systemIdentifier;instance=$identity.id;fileDigest=(Get-FileHash -LiteralPath $sample).Hash} |
             ConvertTo-Json | Set-Content -LiteralPath $summary
     }
