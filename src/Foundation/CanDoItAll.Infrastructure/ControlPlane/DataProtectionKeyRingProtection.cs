@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -14,6 +15,9 @@ namespace CanDoItAll.Infrastructure.ControlPlane;
 public static class DataProtectionKeyRingProtection
 {
     public const string ApplicationName = "CanDoItAll";
+
+    [SupportedOSPlatformGuard("windows")]
+    public static bool SupportsCurrentUserDpapi => OperatingSystem.IsWindows();
 
     public static IDataProtectionBuilder Configure(
         IDataProtectionBuilder builder,
@@ -99,7 +103,7 @@ public static class DataProtectionKeyRingProtection
 
     private static DataProtectionKeyProtectionProvider ResolveAutomaticProvider()
     {
-        if (OperatingSystem.IsWindows())
+        if (SupportsCurrentUserDpapi)
         {
             return DataProtectionKeyProtectionProvider.Dpapi;
         }
@@ -111,7 +115,7 @@ public static class DataProtectionKeyRingProtection
 
     private static IDataProtectionBuilder ConfigureDpapi(IDataProtectionBuilder builder)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!SupportsCurrentUserDpapi)
         {
             throw new PlatformNotSupportedException("DPAPI key-ring protection is supported only on Windows.");
         }

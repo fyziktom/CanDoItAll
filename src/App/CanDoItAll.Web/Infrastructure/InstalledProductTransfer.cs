@@ -73,7 +73,7 @@ internal sealed class InstalledProductTransfer {
 
     private async Task<ProductMaintenanceResult> TransferAsync(CancellationToken ct) {
         ct.ThrowIfCancellationRequested();
-        if (!OperatingSystem.IsWindows()) {
+        if (!DataProtectionKeyRingProtection.SupportsCurrentUserDpapi) {
             throw new PlatformNotSupportedException("Windows product transfer requires a current-user keyring and vault.");
         }
         if (request.Action == ProductMaintenanceAction.ImportTransfer) {

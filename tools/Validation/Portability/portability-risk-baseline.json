@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-11-30T23:57:39.174505+00:00",
+  "generated_utc": "2026-12-01T00:13:22.845194+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16427,
+  "allowance_count": 16423,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -8451,12 +8451,6 @@
     },
     {
       "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
-      "category": "os-branch",
-      "source_fingerprint": "eaec2b41b56df8cec03972a05ca2cb3e87c30ea87f766e4e8d261b54d091efd4",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Infrastructure/InstalledProductTransfer.cs",
       "category": "path-api",
       "source_fingerprint": "009f7b2ea8d4a065fb096a7f7482d4dc65baf3ec687a63a8b4ebe960a7d9b2ea",
       "count": 1
@@ -8795,18 +8789,6 @@
       "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductSecrets.cs",
       "category": "case-policy",
       "source_fingerprint": "fa68bf6b001ef38f9a05e255db28ed7c8738be0820cc99b43397692cda1c05b3",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductSecrets.cs",
-      "category": "os-branch",
-      "source_fingerprint": "46e4d694b91c5572c30a8950dcc9fc0c74fe2e488ace4be9aa667240e822cf9c",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Infrastructure/PortableProductSecrets.cs",
-      "category": "os-branch",
-      "source_fingerprint": "4cee5f19c3558924191178b67cc7350cf400de0a9024454369cbbf4f9bac35ac",
       "count": 1
     },
     {
@@ -9994,14 +9976,14 @@
     {
       "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/DataProtectionKeyRingProtection.cs",
       "category": "os-branch",
-      "source_fingerprint": "5a47a86ee76aa6005121494210f380d9cef129a04364fcd39feb7e0b9dffe534",
+      "source_fingerprint": "3d023909075cfd799c4bacd59f9e032bc8b3d3a0660c7baa19e87caa3aaf1c83",
       "count": 1
     },
     {
       "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/DataProtectionKeyRingProtection.cs",
       "category": "os-branch",
       "source_fingerprint": "c07d5e8365712d0b8a3a75eff59590fc752bd92ecc9dd841f3dc8278b3adcd05",
-      "count": 2
+      "count": 1
     },
     {
       "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/DataProtectionKeyRingProtection.cs",

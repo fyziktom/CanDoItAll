@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Installer.Contracts;
 using Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption.ConfigurationModel;
 using Microsoft.AspNetCore.DataProtection.XmlEncryption;
@@ -53,7 +54,7 @@ internal sealed class PortableProductSecrets : IDisposable {
     }
 
     internal static byte[] PortableKey(string path) {
-        if (!OperatingSystem.IsWindows() || new FileInfo(path).Length is <= 0 or > MaximumBytes) {
+        if (!DataProtectionKeyRingProtection.SupportsCurrentUserDpapi || new FileInfo(path).Length is <= 0 or > MaximumBytes) {
             throw new InvalidDataException("A Windows DPAPI key file is required.");
         }
         using var input = File.OpenRead(path);
@@ -70,7 +71,7 @@ internal sealed class PortableProductSecrets : IDisposable {
 
     internal static void InstallKey(string path, byte[] clear) {
         try {
-            if (!OperatingSystem.IsWindows()) {
+            if (!DataProtectionKeyRingProtection.SupportsCurrentUserDpapi) {
                 throw new PlatformNotSupportedException("Imported product keys require Windows DPAPI.");
             }
             using var input = new MemoryStream(clear, writable: false);
