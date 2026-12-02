@@ -38,11 +38,24 @@ public sealed record InstallerRequest {
     public bool ConfirmRestore { get; init; }
     public bool AllowExternalSchemaChanges { get; init; }
     public string? IpfsEndpoint { get; init; }
+    public LocalIpfsOptions? LocalIpfs { get; init; }
     public ProductOnboarding? Onboarding { get; init; }
     public string? ProviderApiKey { get; init; }
     public string? ApiAdminPassword { get; init; }
     public string? PlanToken { get; init; }
     public override string ToString() => $"{Action} ({OperationId})";
+}
+
+public sealed record LocalIpfsOptions(int ApiPort = 5001, int ControlPort = 5093) {
+    [JsonIgnore] public Uri ApiAddress => new($"http://127.0.0.1:{ApiPort}/");
+    [JsonIgnore] public Uri ControlAddress => new($"http://127.0.0.1:{ControlPort}/");
+
+    public void Validate(int webPort, int? databasePort, int? apiListenerPort) {
+        if (ApiPort is < 1 or > 65535 || ControlPort is < 1 or > 65535 || ApiPort == ControlPort ||
+                new int?[] { webPort, databasePort, apiListenerPort }.Any(p => p == ApiPort || p == ControlPort)) {
+            throw new InvalidDataException("Choose distinct free ports for the application, PostgreSQL, API and both IPFS listeners.");
+        }
+    }
 }
 
 public sealed record InstanceShellOptions(bool DesktopShortcut = false, bool StartMenuShortcut = true, ProductApiListener? Api = null);
@@ -70,6 +83,8 @@ public sealed record InstallerReply(
     public bool CanRollback { get; init; }
     public OperationTrace? Trace { get; init; }
     public string? InstanceName { get; init; }
+    public string? InstalledVersion { get; init; }
+    public string? IpfsControlUrl { get; init; }
     public InstanceShellOptions? Shell { get; init; }
 }
 

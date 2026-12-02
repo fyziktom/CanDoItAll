@@ -22,6 +22,9 @@ public sealed partial class WizardDraft {
     public string LegacyInstallRoot { get; set; } = "";
     public string CheckpointPath { get; set; } = "";
     public bool ConfirmRestore { get; set; }
+    public bool InstallLocalIpfs { get; set; }
+    public int IpfsApiPort { get; set; } = new LocalIpfsOptions().ApiPort;
+    public int IpfsControlPort { get; set; } = new LocalIpfsOptions().ControlPort;
     public string IpfsEndpoint { get; set; } = "";
     public string WorkspaceName { get; set; } = "CanDoItAll";
     public string CurrencyCode { get; set; } = "USD";
@@ -151,7 +154,8 @@ public sealed partial class WizardDraft {
             NativePostgresArchive = Action == InstallerAction.Install && DatabaseMode == PostgresMode.Native ? Optional(NativePostgresArchive) : null,
             ExternalConnectionString = Action == InstallerAction.Install && DatabaseMode == PostgresMode.External ? ExternalConnectionString : null,
             AllowExternalSchemaChanges = Action == InstallerAction.Install && DatabaseMode == PostgresMode.External && AllowExternalSchemaChanges,
-            IpfsEndpoint = HasOnboarding ? Optional(IpfsEndpoint) : null,
+            LocalIpfs = Action == InstallerAction.Install && !ImportPortable && InstallLocalIpfs ? new(IpfsApiPort, IpfsControlPort) : null,
+            IpfsEndpoint = HasOnboarding && (Action != InstallerAction.Install || !InstallLocalIpfs) ? Optional(IpfsEndpoint) : null,
             LegacyInstallRoot = Action == InstallerAction.Adopt ? Optional(LegacyInstallRoot) : null,
             CheckpointPath = Action is InstallerAction.Backup or InstallerAction.Restore ? Optional(CheckpointPath) : null,
             ConfirmRestore = Action == InstallerAction.Restore && ConfirmRestore,

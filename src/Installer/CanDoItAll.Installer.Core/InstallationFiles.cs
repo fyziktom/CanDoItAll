@@ -4,7 +4,8 @@ using System.Text.Json;
 namespace CanDoItAll.Installer.Core;
 
 public sealed record StoredFile(string Path, long Length, string Sha256);
-public sealed record ReleaseManifest(int Version, string Release, StoredFile[] Files);
+public sealed record ReleaseManifest(int Version, string Release, StoredFile[] Files,
+    string? SourceCommit = null, StoredFile[]? IpfsFiles = null);
 public sealed record TreeInventory(string[] Directories, StoredFile[] Files);
 
 public static class InstallationFiles {

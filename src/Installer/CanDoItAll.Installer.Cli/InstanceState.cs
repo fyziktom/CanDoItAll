@@ -10,7 +10,7 @@ using CanDoItAll.Installer.Windows;
 namespace CanDoItAll.Installer.Cli;
 
 internal sealed record InstanceIdentity(int Version, Guid Id, string OwnerSid, string Root, string Name, string DataRoot,
-    int WebPort, PostgresSettings Postgres, string? LegacyRoot, string? IpfsEndpoint);
+    int WebPort, PostgresSettings Postgres, string? LegacyRoot, string? IpfsEndpoint, LocalIpfsOptions? LocalIpfs = null);
 
 internal sealed record Selection(string Release, string Slot, string ManifestHash, PostgresIdentity Database,
     Guid ProfileId, string ProfileFingerprint, Guid? DatasetNamespace, bool Removed = false, bool RequireApiAccess = false);

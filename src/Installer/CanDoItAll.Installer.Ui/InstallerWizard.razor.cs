@@ -341,9 +341,9 @@ public partial class InstallerWizard {
         preview = null;
     }
 
-    private static Uri? VerifiedApplicationUri(InstallerReply? reply) {
+    private static Uri? VerifiedApplicationUri(InstallerReply? reply, bool ipfs = false) {
         if (reply?.Outcome is not (InstallerOutcome.Ready or InstallerOutcome.Completed)
-                || !Uri.TryCreate(reply.ApplicationUrl, UriKind.Absolute, out var uri)
+                || !Uri.TryCreate(ipfs ? reply.IpfsControlUrl : reply.ApplicationUrl, UriKind.Absolute, out var uri)
                 || uri.Scheme != Uri.UriSchemeHttp || !uri.IsLoopback || uri.UserInfo.Length != 0
                 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.AbsolutePath != "/") {
             return null;

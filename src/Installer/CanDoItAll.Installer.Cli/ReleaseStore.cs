@@ -26,10 +26,16 @@ internal sealed class ReleaseStore(InstanceState state) {
             throw new InvalidDataException("The release catalog differs from the one built into this recovery executable.");
         }
         var manifest = InstallationFiles.Read<ReleaseManifest>(SourceManifest);
-        if (manifest.Version != 1 || manifest.Files is not { Length: > 0 and <= 100000 } ||
+        if (manifest.Version is not (1 or 2) || manifest.Files is not { Length: > 0 and <= 100000 } ||
                 !manifest.Files.Any(f => f.Path == "CanDoItAll.Web.exe") ||
                 !manifest.Files.Any(f => f.Path == "CanDoItAll.Web.dll")) {
             throw new InvalidDataException("The distribution does not contain a supported Windows product manifest.");
+        }
+        if (manifest.Version == 2 && (!NuGet.Versioning.SemanticVersion.TryParse(manifest.Release, out _) ||
+                manifest.SourceCommit is not { Length: 40 } sha || !sha.All(char.IsAsciiHexDigit) ||
+                manifest.IpfsFiles is not { Length: > 0 and <= 100000 } companion ||
+                !companion.Any(f => f.Path == ManagedIpfs.ControlExecutable) || !companion.Any(f => f.Path == ManagedIpfs.EngineExecutable))) {
+            throw new InvalidDataException("The versioned distribution is missing its version, source commit or IPFS applications.");
         }
         Identifier(manifest.Release);
         return (manifest, hash);
@@ -70,6 +76,15 @@ internal sealed class ReleaseStore(InstanceState state) {
         var to = InstallationFiles.Below(generation, "payload");
         InstallationFiles.CopyVerified(from, to, inventory);
         InstallationFiles.VerifyInventory(InstallationFiles.Inventory(to), manifest.Files);
+        if (instance.LocalIpfs is not null) {
+            var expected = manifest.IpfsFiles ?? throw new InvalidDataException("The distribution has no IPFS payload.");
+            var source = InstallationFiles.Below(Distribution, "ipfs");
+            var target = InstallationFiles.Below(generation, "ipfs");
+            var companion = InstallationFiles.Inventory(source);
+            InstallationFiles.VerifyInventory(companion, expected);
+            InstallationFiles.CopyVerified(source, target, companion);
+            InstallationFiles.VerifyInventory(InstallationFiles.Inventory(target), expected);
+        }
         InstallationFiles.Write(Path.Combine(generation, "installer.binding.json"), new ReleaseBinding(instance.Id, manifest.Release, state.AdmissionPath));
 
         var recovery = Path.Combine(generation, "recovery");
@@ -93,9 +108,13 @@ internal sealed class ReleaseStore(InstanceState state) {
             throw new InvalidDataException("The selected release manifest has changed.");
         }
         var manifest = InstallationFiles.Read<ReleaseManifest>(path);
-        if (manifest.Version != 1 || manifest.Release != release) {
+        if (manifest.Version is not (1 or 2) || manifest.Release != release) {
             throw new InvalidDataException("The selected release identity has changed.");
         }
         InstallationFiles.VerifyInventory(InstallationFiles.Inventory(Path.Combine(target, "payload")), manifest.Files);
+        if (state.ReadIdentity().LocalIpfs is not null) {
+            InstallationFiles.VerifyInventory(InstallationFiles.Inventory(InstallationFiles.Below(target, "ipfs")),
+                manifest.IpfsFiles ?? throw new InvalidDataException("No IPFS inventory is recorded."));
+        }
     }
 }

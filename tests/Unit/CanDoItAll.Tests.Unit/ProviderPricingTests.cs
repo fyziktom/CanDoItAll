@@ -14,6 +14,9 @@ namespace CanDoItAll.Tests.Unit.AgentFramework;
 public sealed class ProviderPricingTests
 {
     [Theory]
+    [InlineData(OpenAiModelIds.Gpt62Sol, 2, 0.1, 2.5, 10)]
+    [InlineData(OpenAiModelIds.Gpt62Astra, 8, 0.4, 10, 40)]
+    [InlineData(OpenAiModelIds.Gpt61Terra, 1, 0.05, 1.25, 5)]
     [InlineData(OpenAiModelIds.Gpt61Sol, 2, 0.1, 2.5, 10)]
     [InlineData(OpenAiModelIds.Gpt6Sol, 2, 0.2, 2.5, 10)]
     [InlineData(OpenAiModelIds.Gpt6Luna, 0.1, 0.01, 0.125, 0.5)]
@@ -51,6 +54,8 @@ public sealed class ProviderPricingTests
     [Fact]
     public void Every_managed_openai_chat_suggestion_has_a_configured_price() {
         var prices = ProviderPricingDefaults.CreateDefaultPrices(ProviderKind.OpenAi, ManagedSeedProviderFallbacks.OpenAiDefaultModel);
+        Assert.DoesNotContain(prices, price => OpenAiModelSuggestions.IsRetiredChatModel(price.Model));
+        Assert.Equal(OpenAiModelIds.Gpt6Luna, ManagedSeedProviderFallbacks.OpenAiDefaultModel);
         Assert.All(ManagedSeedProviderFallbacks.OpenAiSuggestedModels, model => {
             Assert.True(ProviderPricingDefaults.TryFindPrice(prices, model, out var price), model);
             Assert.True(price.HasConfiguredStandardPrice, model);
@@ -162,6 +167,8 @@ public sealed class ProviderPricingTests
     }
 
     [Theory]
+    [InlineData(OpenAiModelIds.GptImage26Sunburst)]
+    [InlineData(OpenAiModelIds.GptImage26Flare)]
     [InlineData(OpenAiModelIds.GptImage25Sunburst)]
     [InlineData(OpenAiModelIds.GptImage25Flare)]
     [InlineData("gpt-image-2.5-flare-2026-09-08")]
@@ -221,14 +228,14 @@ public sealed class ProviderPricingTests
         var prices = ProviderPricingDefaults.CreateDefaultPrices(ProviderKind.OpenAi, OpenAiModelIds.Gpt56Terra);
         ProviderModelTokenPrice[] expectedPrices =
         [
-            new(OpenAiModelIds.Gpt56, 4.00m, 0.40m, 20.00m)
+            new(OpenAiModelIds.Gpt56, 5.00m, 0.50m, 30.00m)
             {
-                CacheWritePerMillionTokensUsd = 5.00m,
+                CacheWritePerMillionTokensUsd = 6.25m,
                 LongContextThresholdTokens = OpenAiModelPricingPolicy.Gpt56LongContextThresholdTokens,
-                LongContextInputPerMillionTokensUsd = 8.00m,
-                LongContextCachedInputPerMillionTokensUsd = 0.80m,
-                LongContextCacheWritePerMillionTokensUsd = 10.00m,
-                LongContextOutputPerMillionTokensUsd = 30.00m
+                LongContextInputPerMillionTokensUsd = 10.00m,
+                LongContextCachedInputPerMillionTokensUsd = 1.00m,
+                LongContextCacheWritePerMillionTokensUsd = 12.50m,
+                LongContextOutputPerMillionTokensUsd = 45.00m
             },
             new(OpenAiModelIds.Gpt56Luna, 0.20m, 0.02m, 1.20m)
             {
@@ -248,14 +255,14 @@ public sealed class ProviderPricingTests
                 LongContextCacheWritePerMillionTokensUsd = 5.00m,
                 LongContextOutputPerMillionTokensUsd = 18.00m
             },
-            new(OpenAiModelIds.Gpt56Sol, 4.00m, 0.40m, 20.00m)
+            new(OpenAiModelIds.Gpt56Sol, 5.00m, 0.50m, 30.00m)
             {
-                CacheWritePerMillionTokensUsd = 5.00m,
+                CacheWritePerMillionTokensUsd = 6.25m,
                 LongContextThresholdTokens = OpenAiModelPricingPolicy.Gpt56LongContextThresholdTokens,
-                LongContextInputPerMillionTokensUsd = 8.00m,
-                LongContextCachedInputPerMillionTokensUsd = 0.80m,
-                LongContextCacheWritePerMillionTokensUsd = 10.00m,
-                LongContextOutputPerMillionTokensUsd = 30.00m
+                LongContextInputPerMillionTokensUsd = 10.00m,
+                LongContextCachedInputPerMillionTokensUsd = 1.00m,
+                LongContextCacheWritePerMillionTokensUsd = 12.50m,
+                LongContextOutputPerMillionTokensUsd = 45.00m
             }
         ];
 

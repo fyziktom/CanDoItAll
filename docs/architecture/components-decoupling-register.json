@@ -7229,7 +7229,7 @@
     {
       "identity": "src/Installer/CanDoItAll.Installer.Core/CanDoItAll.Installer.Core.csproj",
       "path": "src/Installer/CanDoItAll.Installer.Core/CanDoItAll.Installer.Core.csproj",
-      "sha256_lf": "cbfd0214c01a0b2a5c42281663856e9d8b55e493fa0b1df3320972c416a2a081",
+      "sha256_lf": "8d310db828efae062e2fcd297fc038b517b0b9b5caa5586ecf256a1ff71b7345",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "MSBuild project",
@@ -7355,7 +7355,7 @@
     {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/InstallerWizard.razor",
       "path": "src/Installer/CanDoItAll.Installer.Ui/InstallerWizard.razor",
-      "sha256_lf": "3639b6d2784f16378ee63870b058202cad298bdedea47870e990c95c2e25cf19",
+      "sha256_lf": "b8401029095022cd9c4f6db2bbd2564d37a89c8637ccb17ba559de6af1bdcbdb",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "InstallerWizard",
@@ -7389,7 +7389,7 @@
     {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/InstallerWizard.razor.cs",
       "path": "src/Installer/CanDoItAll.Installer.Ui/InstallerWizard.razor.cs",
-      "sha256_lf": "d255c9cd0c3373378636de889faa6b253e260499e19f8e0ec90712caad83931b",
+      "sha256_lf": "cc22efebcef5a1cbda80f3eaf3cc305462b16bc71f75d4c8db2dc459b94b72e1",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "InstallerWizard",
@@ -27800,7 +27800,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
-      "sha256_lf": "5feb457bcbc2919faa7a0319561c2be995f8174a3bf045e8e43989f1172b0b51",
+      "sha256_lf": "9a1f13186ecc155380f2e5b31a9920f69b0b110b7458c14a866c2bab243a4b3a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Settings.VoiceSettingsSurface",

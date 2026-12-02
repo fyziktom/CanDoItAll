@@ -42,7 +42,7 @@ public sealed class AgentSpeechToTextSettings
     public Guid? ProviderProfileId { get; set; }
 
     /// <summary>
-    /// Transcription model name sent to the provider. Defaults to <c>gpt-4o-mini-transcribe</c>; a blank value falls
+    /// Transcription model name sent to the provider. Defaults to <c>gpt-transcribe</c>; a blank value falls
     /// back to that default when the settings are applied.
     /// </summary>
     public string Model { get; set; } = AgentVoiceDefaults.OpenAiTranscriptionModel;
@@ -152,8 +152,18 @@ public sealed class AgentVoiceSettings
 
 public static class AgentVoiceDefaults
 {
-    public const string OpenAiTranscriptionModel = "gpt-4o-mini-transcribe";
+    public const string OpenAiTranscriptionModel = "gpt-transcribe";
     public const string OpenAiSpeechModel = "gpt-4o-mini-tts";
+    public const decimal OpenAiTranscriptionUsdPerMinute = 0.0045m;
+    public const decimal OpenAiSpeechUsdPerMillionTextInputTokens = 0.60m;
+    public const decimal OpenAiSpeechUsdPerMillionAudioOutputTokens = 12m;
+
+    public static bool UsesLanguageList(string model) =>
+        OpenAiThinkingEffortModelRegistry.MatchesModelOrSnapshot(model, OpenAiTranscriptionModel);
+
+    public static bool UsesDefaultSpeechPricing(string model) =>
+        OpenAiThinkingEffortModelRegistry.MatchesModelOrSnapshot(model, OpenAiSpeechModel);
+
     public const string OpenAiVoiceId = "marin";
     public const string ResponseFormat = "mp3";
     public const string SampleText = "This is the selected voice for CanDoItAll agent audio mode.";

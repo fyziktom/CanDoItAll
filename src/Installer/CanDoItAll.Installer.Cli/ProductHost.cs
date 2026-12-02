@@ -13,6 +13,23 @@ internal sealed record HostIdentity(int ProcessId, DateTimeOffset StartedUtc, st
 
 [SupportedOSPlatform("windows")]
 internal sealed class ProductHost(InstanceState state, InstanceIdentity instance, WindowsPostgres database) {
+    private ManagedIpfs? Companion => instance.LocalIpfs is { } ports ? new(state, instance, ports) : null;
+
+    internal static void SetHostEnvironment(ProcessStartInfo info) {
+        // Do not inherit developer overrides, hosting-startup hooks or plaintext provider credentials.
+        var machineVariables = new[] { "SystemRoot", "WINDIR", "SystemDrive", "ComSpec", "TEMP", "TMP", "USERPROFILE",
+            "LOCALAPPDATA", "APPDATA", "HOMEDRIVE", "HOMEPATH", "USERNAME", "USERDOMAIN", "COMPUTERNAME", "ProgramData", "ProgramFiles", "ProgramFiles(x86)" };
+        info.Environment.Clear();
+        foreach (var key in machineVariables) {
+            if (Environment.GetEnvironmentVariable(key) is { } value) {
+                info.Environment[key] = value;
+            }
+        }
+        info.Environment["PATH"] = Environment.SystemDirectory;
+        info.Environment["DOTNET_ENVIRONMENT"] = "Production";
+        info.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+    }
+
     public Uri Address => new($"http://127.0.0.1:{instance.WebPort}/");
     private string IdentityFile => state.AdmissionPath + ".process";
     private string StopFile => state.AdmissionPath + ".stop";
@@ -47,9 +64,15 @@ internal sealed class ProductHost(InstanceState state, InstanceIdentity instance
     public async Task StopAsync(CancellationToken ct) {
         InstallationFiles.Write(StopFile, instance.Id);
         using var process = OwnedProcess();
-        if (process is null) {
-            return;
+        if (process is not null) {
+            await StopProductAsync(process, ct);
         }
+        if (Companion is { } companion) {
+            await companion.StopAsync(ct);
+        }
+    }
+
+    private async Task StopProductAsync(Process process, CancellationToken ct) {
         try {
             await process.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(25), ct);
         } catch (TimeoutException) {
@@ -62,6 +85,9 @@ internal sealed class ProductHost(InstanceState state, InstanceIdentity instance
     }
 
     public async Task StartAsync(Selection selected, CancellationToken ct) {
+        if (Companion is { } companion) {
+            await companion.StartAsync(selected, ct);
+        }
         File.Delete(InstallationFiles.Physical(StopFile));
         using var running = OwnedProcess();
         if (running is not null) {
@@ -149,18 +175,7 @@ internal sealed class ProductHost(InstanceState state, InstanceIdentity instance
         var info = new ProcessStartInfo(exe) {
             WorkingDirectory = Path.GetDirectoryName(exe)!, UseShellExecute = false, CreateNoWindow = true
         };
-        // Do not inherit developer overrides, hosting-startup hooks or plaintext provider credentials.
-        var machineVariables = new[] { "SystemRoot", "WINDIR", "SystemDrive", "ComSpec", "TEMP", "TMP", "USERPROFILE",
-            "LOCALAPPDATA", "APPDATA", "HOMEDRIVE", "HOMEPATH", "USERNAME", "USERDOMAIN", "COMPUTERNAME", "ProgramData", "ProgramFiles", "ProgramFiles(x86)" };
-        info.Environment.Clear();
-        foreach (var key in machineVariables) {
-            if (Environment.GetEnvironmentVariable(key) is { } value) {
-                info.Environment[key] = value;
-            }
-        }
-        info.Environment["PATH"] = Environment.SystemDirectory;
-        info.Environment["DOTNET_ENVIRONMENT"] = "Production";
-        info.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+        SetHostEnvironment(info);
         info.Environment["ASPNETCORE_URLS"] = Address.ToString().TrimEnd('/');
         if (state.ShellOptions().Api is { } api) {
             api.Validate(instance.WebPort, instance.Postgres.Backend == PostgresBackend.External ? null : instance.Postgres.Port);

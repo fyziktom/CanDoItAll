@@ -155,7 +155,9 @@ internal static class SandboxWorkspaceSeedNormalizer
                         match.Kind,
                         seededProvider.DefaultModel,
                         match.ModelPrices)
-                    : match.ModelPrices,
+                    : seededProvider.Purpose == ProviderProfilePurpose.ImageGeneration && HasCanonicalManagedSeedIdentity(match, seededProvider)
+                        ? ProviderPricingDefaults.NormalizeModelPrices(match.Kind, match.DefaultModel, seededProvider.ModelPrices.Concat(match.ModelPrices))
+                        : match.ModelPrices,
                 Tags = NormalizeTags(match.Tags.Concat(normalizedSeededProvider.Tags))
             };
 
@@ -190,10 +192,7 @@ internal static class SandboxWorkspaceSeedNormalizer
         if (seededProvider.Purpose == ProviderProfilePurpose.ImageGeneration)
         {
             return HasCanonicalManagedSeedIdentity(existingProvider, seededProvider) &&
-                   string.Equals(
-                       existingProvider.DefaultModel,
-                       OpenAiModelIds.GptImage1Mini,
-                       StringComparison.Ordinal);
+                   OpenAiModelIds.IsPreviousDefaultImageModel(existingProvider.DefaultModel);
         }
 
         return IsManagedSeedOpenAiProvider(existingProvider, seededProvider);
@@ -220,7 +219,7 @@ internal static class SandboxWorkspaceSeedNormalizer
                 StringComparison.Ordinal))
             : existingProvider.SuggestedModels;
         var candidates = isManagedSeedOpenAiProvider
-            ? seededProvider.SuggestedModels.Concat(existingSuggestedModels)
+            ? seededProvider.SuggestedModels.Concat(existingSuggestedModels.Where(model => !OpenAiModelSuggestions.IsRetiredChatModel(model)))
             : existingSuggestedModels.Concat(seededProvider.SuggestedModels);
         return candidates
             .Where(model => !string.IsNullOrWhiteSpace(model))

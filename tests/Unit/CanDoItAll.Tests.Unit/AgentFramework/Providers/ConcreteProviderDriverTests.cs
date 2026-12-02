@@ -92,6 +92,8 @@ public sealed class ConcreteProviderDriverTests
     }
 
     [Theory]
+    [InlineData(OpenAiModelIds.GptImage26Sunburst, "xhigh")]
+    [InlineData(OpenAiModelIds.GptImage26Flare, "max")]
     [InlineData(OpenAiModelIds.GptImage25Sunburst, "xhigh")]
     [InlineData(OpenAiModelIds.GptImage25Flare, "max")]
     [InlineData("gpt-image-2.5-flare-2026-09-08", "max")]

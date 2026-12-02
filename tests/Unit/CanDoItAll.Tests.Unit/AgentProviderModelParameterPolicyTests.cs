@@ -129,16 +129,20 @@ public sealed class AgentProviderModelParameterPolicyTests
     }
 
     [Theory]
-    [InlineData(ProviderTransportKind.Responses)]
-    [InlineData(ProviderTransportKind.ChatCompletions)]
-    public void Astra_exposes_only_documented_efforts_and_omits_temperature(ProviderTransportKind transport) {
-        var capability = AgentThinkingEffortPolicy.ResolveDefinedCapability(ProviderKind.OpenAi, transport, OpenAiModelIds.Gpt6Astra);
+    [InlineData(ProviderTransportKind.Responses, OpenAiModelIds.Gpt6Astra)]
+    [InlineData(ProviderTransportKind.Responses, OpenAiModelIds.Gpt62Sol)]
+    [InlineData(ProviderTransportKind.Responses, OpenAiModelIds.Gpt62Astra)]
+    [InlineData(ProviderTransportKind.ChatCompletions, OpenAiModelIds.Gpt6Astra)]
+    [InlineData(ProviderTransportKind.ChatCompletions, OpenAiModelIds.Gpt62Sol)]
+    [InlineData(ProviderTransportKind.ChatCompletions, OpenAiModelIds.Gpt62Astra)]
+    public void Current_reasoning_models_reject_none_and_omit_temperature(ProviderTransportKind transport, string model) {
+        var capability = AgentThinkingEffortPolicy.ResolveDefinedCapability(ProviderKind.OpenAi, transport, model);
         Assert.Equal(AgentThinkingEffortSupportStatus.Supported, capability.Status);
         Assert.Equal(new[] { AgentReasoningEffortLevel.Low, AgentReasoningEffortLevel.Medium,
             AgentReasoningEffortLevel.High, AgentReasoningEffortLevel.ExtraHigh, AgentReasoningEffortLevel.Max }, capability.AllowedEfforts);
-        Assert.True(AgentProviderModelParameterPolicy.ShouldOmitTemperature(ProviderKind.OpenAi, OpenAiModelIds.Gpt6Astra));
+        Assert.True(AgentProviderModelParameterPolicy.ShouldOmitTemperature(ProviderKind.OpenAi, model));
         Assert.Throws<InvalidOperationException>(() => AgentProviderModelParameterPolicy.ResolveReasoningEffort(
-            ProviderKind.OpenAi, transport, OpenAiModelIds.Gpt6Astra, "{\"reasoningEffort\":\"none\"}", string.Empty));
+            ProviderKind.OpenAi, transport, model, "{\"reasoningEffort\":\"none\"}", string.Empty));
     }
 
     [Theory]
@@ -146,7 +150,9 @@ public sealed class AgentProviderModelParameterPolicyTests
     [InlineData(OpenAiModelIds.Gpt56Terra)]
     [InlineData(OpenAiModelIds.Gpt56Luna)]
     [InlineData(OpenAiModelIds.Gpt56)]
-    public void Openai_gpt56_models_require_responses_transport_for_reasoning_effort(string model)
+    [InlineData(OpenAiModelIds.Gpt61Terra)]
+    [InlineData(OpenAiModelIds.Gpt61Sol)]
+    public void Current_openai_models_support_both_chat_transports(string model)
     {
         var responsesCapability = AgentThinkingEffortPolicy.ResolveDefinedCapability(
             ProviderKind.OpenAi,
@@ -159,8 +165,8 @@ public sealed class AgentProviderModelParameterPolicyTests
 
         Assert.Equal(AgentThinkingEffortSupportStatus.Supported, responsesCapability.Status);
         Assert.Contains(AgentReasoningEffortLevel.Medium, responsesCapability.AllowedEfforts);
-        Assert.Equal(AgentThinkingEffortSupportStatus.Unsupported, chatCapability.Status);
-        Assert.Contains("Responses transport", chatCapability.Summary, StringComparison.Ordinal);
+        Assert.Equal(AgentThinkingEffortSupportStatus.Supported, chatCapability.Status);
+        Assert.Equal(responsesCapability.AllowedEfforts, chatCapability.AllowedEfforts);
     }
 
     [Theory]
@@ -266,7 +272,7 @@ public sealed class AgentProviderModelParameterPolicyTests
                 AgentReasoningEffortLevel.ExtraHigh,
                 AgentReasoningEffortLevel.Max
             ],
-            responsesOnly: true);
+            responsesOnly: false);
         AssertRegistryGroup(
             ["gpt-5.5", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4", "gpt-5.2"],
             [

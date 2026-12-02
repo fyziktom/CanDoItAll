@@ -42,6 +42,9 @@
             <FormField Text="Model">
                 <TextInput @bind-Value:get="draft.SpeechModel" @bind-Value:set="(string value) => draft = draft with { SpeechModel = value }" class="form-input ui-input ui-input--outlined" data-testid="agents-voice-stt-model" />
             </FormField>
+            @if (AgentVoiceDefaults.UsesLanguageList(draft.SpeechModel)) {
+                <TextBlock TextStyle="TextStyle.Caption" Value="@($"OpenAI · USD {AgentVoiceDefaults.OpenAiTranscriptionUsdPerMinute} per minute of audio")" />
+            }
             <FormField Text="Language">
                 <TextInput @bind-Value:get="draft.Language" @bind-Value:set="(string value) => draft = draft with { Language = value }" class="form-input ui-input ui-input--outlined" data-testid="agents-voice-stt-language" />
             </FormField>
@@ -88,6 +91,9 @@
                     </SelectInput>
                 </FormField>
             </Grid>
+            @if (AgentVoiceDefaults.UsesDefaultSpeechPricing(draft.SynthesisModel)) {
+                <TextBlock TextStyle="TextStyle.Caption" Value="@($"OpenAI · USD {AgentVoiceDefaults.OpenAiSpeechUsdPerMillionTextInputTokens} per million text input tokens and USD {AgentVoiceDefaults.OpenAiSpeechUsdPerMillionAudioOutputTokens} per million audio output tokens")" />
+            }
             <FormField Text="Output format">
                 <SelectInput data-testid="agents-voice-format" @bind-Value:get="draft.ResponseFormat" @bind-Value:set="(string value) => draft = draft with { ResponseFormat = value }" class="form-input ui-input ui-input--outlined">
                     @foreach (var format in AgentVoiceDefaults.ResponseFormats) {

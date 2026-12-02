@@ -333,7 +333,7 @@ internal sealed class LifecycleOperation(InstanceState state, InstanceIdentity i
         var message = new ProductMaintenanceRequest(ProductProtocol.Version, action, instance.Id, job.RecoveryId ?? job.Id, onboarding,
             action == ProductMaintenanceAction.ApplyOnboarding ? request.ProviderApiKey : null,
             importing ? null : job.ProfileId, importing ? null : job.ProfileFingerprint, importing ? transfer!.SourceDatasetNamespace : job.DatasetNamespace,
-            action == ProductMaintenanceAction.ApplyOnboarding ? request.IpfsEndpoint : null,
+            action == ProductMaintenanceAction.ApplyOnboarding ? request.IpfsEndpoint ?? instance.LocalIpfs?.ApiAddress.AbsoluteUri : null,
             AllowSchemaChanges: instance.Postgres.Backend != PostgresBackend.External || instance.Postgres.AllowExternalSchemaChanges,
             ApiAdminPassword: action == ProductMaintenanceAction.ApplyOnboarding ? request.ApiAdminPassword : null, Transfer: transfer);
         var release = previous?.Release ?? job.TargetRelease!;
@@ -374,6 +374,9 @@ internal sealed class LifecycleOperation(InstanceState state, InstanceIdentity i
             _ => $"{job.Action} completed."
         };
         return new(ready ? InstallerOutcome.Ready : InstallerOutcome.Completed, message, job.Id, job.Phase.ToString(),
-            ready ? host.Address.ToString() : null, job.Checkpoint);
+            ready ? host.Address.ToString() : null, job.Checkpoint) {
+            InstalledVersion = state.ReadSelection()?.Release,
+            IpfsControlUrl = ready ? instance.LocalIpfs?.ControlAddress.AbsoluteUri : null
+        };
     }
 }

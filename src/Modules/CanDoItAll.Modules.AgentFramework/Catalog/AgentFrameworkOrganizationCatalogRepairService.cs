@@ -235,7 +235,8 @@ internal sealed class AgentFrameworkOrganizationCatalogRepairService(
                ManagedSeedProviderFallbacks.OpenAiSuggestedModels.Any(model =>
                    !provider.SuggestedModels.Contains(model, StringComparer.OrdinalIgnoreCase)) ||
                provider.SuggestedModels.Any(model => !OpenAiModelSuggestions.IsMainModel(model)) ||
-               OpenAiModelIds.Gpt56Models.Any(model => !HasCurrentManagedOpenAiPrice(provider, model));
+               provider.ModelPrices.Any(price => OpenAiModelSuggestions.IsRetiredChatModel(price.Model)) ||
+               ManagedSeedProviderFallbacks.OpenAiSuggestedModels.Any(model => !HasCurrentManagedOpenAiPrice(provider, model));
     }
 
     private static bool HasCurrentManagedOpenAiPrice(ProviderProfile provider, string model)

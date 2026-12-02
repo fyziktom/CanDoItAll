@@ -1201,7 +1201,7 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
                 Guid.TryParse(
                     imageProvider.ApiKeyEnvironmentVariable["secret:".Length..],
                     out _));
-            Assert.Equal(OpenAiModelIds.GptImage2, imageProvider.DefaultModel);
+            Assert.Equal(OpenAiModelIds.DefaultImageModel, imageProvider.DefaultModel);
             Assert.False(imageProvider.SupportsTools);
             Assert.Contains(OpenAiModelIds.GptImage2, imageProvider.SuggestedModels, StringComparer.OrdinalIgnoreCase);
             Assert.Contains(OpenAiModelIds.GptImage25Sunburst, imageProvider.SuggestedModels, StringComparer.Ordinal);
@@ -1230,7 +1230,7 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
         Assert.Equal(
             beforeMigration with
             {
-                DefaultModel = OpenAiModelIds.GptImage2,
+                DefaultModel = OpenAiModelIds.DefaultImageModel,
                 ConcurrencyToken = afterFirstBootstrap.ConcurrencyToken
             },
             afterFirstBootstrap);
@@ -1295,7 +1295,8 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
     }
 
     [Theory]
-    [InlineData(OpenAiModelIds.GptImage1Mini, OpenAiModelIds.GptImage2)]
+    [InlineData(OpenAiModelIds.GptImage1Mini, OpenAiModelIds.DefaultImageModel)]
+    [InlineData(OpenAiModelIds.GptImage2, OpenAiModelIds.DefaultImageModel)]
     [InlineData("GPT-IMAGE-1-MINI", "GPT-IMAGE-1-MINI")]
     [InlineData("customer-image-model-v7", "customer-image-model-v7")]
     public void Catalog_normalization_migrates_only_legacy_managed_openai_image_model(
@@ -1307,9 +1308,11 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
             seed.Providers,
             provider => provider.Purpose == ProviderProfilePurpose.ImageGeneration &&
                         string.Equals(provider.Name, "OpenAI image generation", StringComparison.Ordinal));
-        Assert.Equal(OpenAiModelIds.GptImage2, seededProvider.DefaultModel);
+        Assert.Equal(OpenAiModelIds.DefaultImageModel, seededProvider.DefaultModel);
+        Assert.All(new[] { OpenAiModelIds.GptImage26Sunburst, OpenAiModelIds.GptImage26Flare }, model =>
+            Assert.Contains(seededProvider.ModelPrices, price => price.Model == model && price.ImageInputPerMillionTokensUsd == 8m));
         Assert.Equal(
-            [OpenAiModelIds.GptImage25Sunburst, OpenAiModelIds.GptImage25Flare, OpenAiModelIds.GptImage2],
+            [OpenAiModelIds.GptImage26Sunburst, OpenAiModelIds.GptImage26Flare, OpenAiModelIds.GptImage25Sunburst, OpenAiModelIds.GptImage25Flare, OpenAiModelIds.GptImage2],
             seededProvider.SuggestedModels);
         var catalog = seed.ToCatalog() with
         {
@@ -1374,7 +1377,7 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
             provider => provider.Id == seededProvider.Id);
         Assert.Equal(RenamedProvider, normalizedProvider.Name);
         Assert.Equal(ProviderKind.Ollama, normalizedProvider.Kind);
-        Assert.Equal(OpenAiModelIds.GptImage2, normalizedProvider.DefaultModel);
+        Assert.Equal(OpenAiModelIds.DefaultImageModel, normalizedProvider.DefaultModel);
         Assert.DoesNotContain(OpenAiModelIds.GptImage1Mini, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
         Assert.Contains(OpenAiModelIds.GptImage2, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
     }
@@ -1512,7 +1515,7 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
 
         Assert.Equal(ManagedSeedProviderFallbacks.OpenAiDefaultModel, openAiDefault.DefaultModel);
         Assert.All(
-            OpenAiModelIds.Gpt56Models,
+            ManagedSeedProviderFallbacks.OpenAiSuggestedModels,
             model =>
             {
                 Assert.Contains(model, openAiDefault.SuggestedModels, StringComparer.OrdinalIgnoreCase);
@@ -1714,7 +1717,7 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
         Assert.Equal(AgentWorkspaceToolProfileKind.QualityValidation, layoutEditor.WorkspaceToolAccess.Profile);
         Assert.True(layoutEditor.ImageGenerationAccess.CanGenerateImages);
         Assert.Equal(openAiImageProvider.Id, layoutEditor.ImageGenerationAccess.PreferredProviderProfileId);
-        Assert.Equal(OpenAiModelIds.GptImage2, layoutEditor.ImageGenerationAccess.DefaultModel);
+        Assert.Equal(OpenAiModelIds.DefaultImageModel, layoutEditor.ImageGenerationAccess.DefaultModel);
         Assert.True(layoutEditor.ImageGenerationAccess.CanStoreImagesAsProjectAssets);
         Assert.Contains("sourceProjectAssets", layoutEditor.Instructions, StringComparison.Ordinal);
         Assert.Contains("image_generation_create", layoutEditor.Instructions, StringComparison.Ordinal);
@@ -1827,7 +1830,7 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
         Assert.True(financialStrategistEditor.WorkspaceToolAccess.CanTransformArtifacts);
         Assert.True(financialStrategistEditor.ImageGenerationAccess.CanGenerateImages);
         Assert.True(financialStrategistEditor.ImageGenerationAccess.CanStoreImagesAsProjectAssets);
-        Assert.Equal(OpenAiModelIds.GptImage2, financialStrategistEditor.ImageGenerationAccess.DefaultModel);
+        Assert.Equal(OpenAiModelIds.DefaultImageModel, financialStrategistEditor.ImageGenerationAccess.DefaultModel);
         Assert.True(financialStrategistEditor.Permissions.AutoApproveExternalCallsByDefault);
         Assert.Contains("project_structure_read", financialStrategistEditor.Instructions, StringComparison.Ordinal);
         Assert.Contains("project_structure_asset_content_get", financialStrategistEditor.Instructions, StringComparison.Ordinal);

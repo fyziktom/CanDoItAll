@@ -82,14 +82,17 @@ internal static class OpenAiThinkingEffortModelRegistry
 
     private static readonly OpenAiThinkingEffortModelDefinition[] Definitions =
     [
+        Supported(OpenAiModelIds.Gpt62Astra, LowThroughMax),
+        Supported(OpenAiModelIds.Gpt62Sol, LowThroughMax),
+        Supported(OpenAiModelIds.Gpt61Terra, NoneThroughMax),
         Supported(OpenAiModelIds.Gpt6Astra, LowThroughMax),
-        Supported(OpenAiModelIds.Gpt61Sol, LowThroughMax, ResponsesOnly),
+        Supported(OpenAiModelIds.Gpt61Sol, LowThroughMax),
         Supported(OpenAiModelIds.Gpt6Sol, NoneThroughMax),
         Supported(OpenAiModelIds.Gpt6Luna, NoneThroughMax),
-        Supported(OpenAiModelIds.Gpt56Sol, NoneThroughMax, ResponsesOnly),
-        Supported(OpenAiModelIds.Gpt56Terra, NoneThroughMax, ResponsesOnly),
-        Supported(OpenAiModelIds.Gpt56Luna, NoneThroughMax, ResponsesOnly),
-        Supported(OpenAiModelIds.Gpt56, NoneThroughMax, ResponsesOnly),
+        Supported(OpenAiModelIds.Gpt56Sol, NoneThroughMax),
+        Supported(OpenAiModelIds.Gpt56Terra, NoneThroughMax),
+        Supported(OpenAiModelIds.Gpt56Luna, NoneThroughMax),
+        Supported(OpenAiModelIds.Gpt56, NoneThroughMax),
         Supported("gpt-5.5-pro", MediumThroughExtraHigh, ResponsesOnly),
         Supported("gpt-5.5", NoneThroughExtraHigh),
         Supported("gpt-5.4-pro", MediumThroughExtraHigh, ResponsesOnly),

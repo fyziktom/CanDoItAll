@@ -55,6 +55,9 @@ public static class ManagedSeedProviderFallbacks
     private static readonly IReadOnlyList<string> ManagedSeedOpenAiSuggestedModels =
     [
         OpenAiDefaultModel,
+        OpenAiModelIds.Gpt62Sol,
+        OpenAiModelIds.Gpt62Astra,
+        OpenAiModelIds.Gpt61Terra,
         OpenAiModelIds.Gpt6Astra,
         OpenAiModelIds.Gpt61Sol,
         OpenAiModelIds.Gpt6Sol,
@@ -238,7 +241,7 @@ public static class ManagedSeedProviderFallbacks
                string.Equals(provider.BaseUrl, FallbackBaseUrl, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsManagedSeedOpenAiProvider(ProviderProfile provider)
+    public static bool IsManagedSeedOpenAiProvider(ProviderProfile provider)
     {
         return provider.Kind is ProviderKind.OpenAi or ProviderKind.AzureOpenAi &&
                ManagedSeedOpenAiProviderNames.Contains(provider.Name) &&

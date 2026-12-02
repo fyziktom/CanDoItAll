@@ -12,27 +12,6 @@ internal static class SandboxWorkspaceSeedBuilder
     private const string SeriousDeliveryManagedSeedVersion = "2026-08-agent-template-teams-v72";
     private static readonly DateTimeOffset SeedTimestamp = new(2026, 4, 10, 0, 0, 0, TimeSpan.Zero);
 
-    private static readonly IReadOnlyList<string> OpenAiSuggestedModels =
-    [
-        ManagedSeedProviderFallbacks.OpenAiDefaultModel,
-        OpenAiModelIds.Gpt61Sol,
-        OpenAiModelIds.Gpt6Astra,
-        OpenAiModelIds.Gpt56,
-        OpenAiModelIds.Gpt56Luna,
-        OpenAiModelIds.Gpt56Terra,
-        OpenAiModelIds.Gpt56Sol,
-        "gpt-5.4",
-        "gpt-4.1-mini",
-        "gpt-4.1"
-    ];
-
-    private static readonly IReadOnlyList<string> OpenAiImageSuggestedModels =
-    [
-        OpenAiModelIds.GptImage25Sunburst,
-        OpenAiModelIds.GptImage25Flare,
-        OpenAiModelIds.GptImage2
-    ];
-
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     internal static SandboxWorkspaceDocument Build(
@@ -72,7 +51,7 @@ internal static class SandboxWorkspaceSeedBuilder
                 "Responses profile for hosted routes, DevUI, and background-response scenarios.",
                 "Not checked",
                 null,
-                OpenAiSuggestedModels)
+                ManagedSeedProviderFallbacks.OpenAiSuggestedModels)
             {
                 Tags = ["openai", "cloud", "responses", "chat"],
                 ModelPrices = ProviderPricingDefaults.CreateDefaultPrices(
@@ -100,7 +79,7 @@ internal static class SandboxWorkspaceSeedBuilder
                 "Chat-completions profile for local history, approvals, compaction, and workload-specific skill runs.",
                 "Not checked",
                 null,
-                OpenAiSuggestedModels)
+                ManagedSeedProviderFallbacks.OpenAiSuggestedModels)
             {
                 Tags = ["openai", "cloud", "chat-completions", "chat"],
                 ModelPrices = ProviderPricingDefaults.CreateDefaultPrices(
@@ -113,7 +92,7 @@ internal static class SandboxWorkspaceSeedBuilder
                 ProviderKind.OpenAi,
                 "https://api.openai.com/v1",
                 "OPENAI_API_KEY",
-                OpenAiModelIds.GptImage2,
+                OpenAiModelIds.DefaultImageModel,
                 ProviderTransportKind.Responses,
                 true,
                 false,
@@ -121,13 +100,14 @@ internal static class SandboxWorkspaceSeedBuilder
                 false,
                 false,
                 CreateOpenAiImageProviderConfigurationJson(),
-                "Image-generation profile for OpenAI Images API workflows. Defaults to GPT Image 2; runtime image tools should still require explicit agent permission.",
+                "Image-generation profile for OpenAI Images API workflows. Agents need image-generation permission to use this profile.",
                 "Not checked",
                 null,
-                OpenAiImageSuggestedModels,
+                OpenAiModelIds.ImageModels.Where(model => model != OpenAiModelIds.GptImage1Mini).ToArray(),
                 ProviderProfilePurpose.ImageGeneration)
             {
-                Tags = ["openai", "cloud", "image-generation", "image"]
+                Tags = ["openai", "cloud", "image-generation", "image"],
+                ModelPrices = ProviderPricingDefaults.CreateOpenAiImagePrices()
             },
             new(
                 localComfyUiFluxProviderId,

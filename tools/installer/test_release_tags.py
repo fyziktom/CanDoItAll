@@ -1,0 +1,44 @@
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+SCRIPT = Path(__file__).resolve().with_name("Get-WindowsReleaseVersion.ps1")
+
+
+class ReleaseTags(unittest.TestCase):
+    def test_main_ancestry_and_semantic_precedence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Release fixture", "-c", "user.email=fixture@example.invalid",
+                     "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
+                    cwd=temp, text=True).strip()
+
+            def release(tag, commit):
+                return subprocess.run(["pwsh", "-NoProfile", "-File", str(SCRIPT), "-Tag", tag, "-Commit", commit],
+                                      cwd=temp, capture_output=True, text=True)
+
+            git("init", "-q", "-b", "main")
+            git("commit", "-q", "--allow-empty", "-m", "main")
+            commit = git("rev-parse", "HEAD")
+            git("update-ref", "refs/remotes/origin/main", commit)
+            git("tag", "v0.3.0-beta.2")
+            git("tag", "-a", "v0.3.0-beta.10", "-m", "version")
+            self.assertEqual(release("v0.3.0-beta.10", commit).stdout.strip(), "0.3.0-beta.10")
+            for tag in ("v0.3.0-beta.2", "v0.1.18", "v01.2.3", "v0.3.0-beta.01", "v0.3.0+build"):
+                with self.subTest(tag=tag):
+                    self.assertNotEqual(release(tag, commit).returncode, 0)
+            git("checkout", "-q", "-b", "side")
+            git("commit", "-q", "--allow-empty", "-m", "unmerged")
+            git("tag", "v9.0.0")
+            self.assertNotEqual(release("v9.0.0", git("rev-parse", "HEAD")).returncode, 0)
+            self.assertNotEqual(release("v0.3.0-beta.10", git("rev-parse", "HEAD")).returncode, 0)
+            git("tag", "v0.3.0", commit)
+            self.assertEqual(release("v0.3.0", commit).stdout.strip(), "0.3.0")
+            self.assertNotEqual(release("v0.3.0-beta.10", commit).returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

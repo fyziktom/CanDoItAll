@@ -22,13 +22,7 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
     private const string RuntimeBootstrapOpenAiBaseUrl = "https://api.openai.com/v1";
     private const string RuntimeBootstrapOpenAiApiKeyEnvironmentVariable = "OPENAI_API_KEY";
     private const string RuntimeBootstrapOpenAiModel = ManagedSeedProviderFallbacks.OpenAiDefaultModel;
-    private static readonly IReadOnlyList<string> RuntimeBootstrapOpenAiSuggestedModels =
-    [
-        OpenAiModelIds.Gpt56,
-        .. ManagedSeedProviderFallbacks.OpenAiSuggestedModels
-    ];
-    private const string RuntimeBootstrapLegacyOpenAiImageModel = OpenAiModelIds.GptImage1Mini;
-    private const string RuntimeBootstrapOpenAiImageModel = OpenAiModelIds.GptImage2;
+    private const string RuntimeBootstrapOpenAiImageModel = OpenAiModelIds.DefaultImageModel;
     private const string RuntimeBootstrapLocalOllamaProviderName = "Local Ollama";
     private const string RuntimeBootstrapLocalOllamaBaseUrl = "http://127.0.0.1:11434";
     private const string RuntimeBootstrapLocalOllamaModel = "llama3.1";
@@ -249,10 +243,7 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
 
     private static bool UpgradeManagedOpenAiImageProviderModel(ProviderProfile provider) {
         if (provider.Id != RuntimeBootstrapOpenAiImageProviderId ||
-            !string.Equals(
-                provider.DefaultModel,
-                RuntimeBootstrapLegacyOpenAiImageModel,
-                StringComparison.Ordinal)) {
+            !OpenAiModelIds.IsPreviousDefaultImageModel(provider.DefaultModel)) {
             return false;
         }
 
@@ -298,9 +289,7 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
                     RuntimeBootstrapOpenAiImageModel,
                     ["cloud", "image", "image-generation", "openai"],
                     isPrivateProvider: false,
-                    ProviderPricingDefaults.CreateDefaultPrices(
-                        CanDoItAll.AgentFramework.Models.ProviderKind.OpenAi,
-                        RuntimeBootstrapOpenAiImageModel))),
+                    ProviderPricingDefaults.CreateOpenAiImagePrices())),
             new ManagedCatalogProviderSeed(
                 RuntimeBootstrapComfyUiProviderId,
                 ComfyUiFluxProviderDefaults.ProviderName,
@@ -556,7 +545,7 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
             ProviderTransportKind.Responses,
             ProviderProfilePurpose.Chat,
             RuntimeBootstrapOpenAiModel,
-            RuntimeBootstrapOpenAiSuggestedModels);
+            ManagedSeedProviderFallbacks.OpenAiSuggestedModels);
     private static bool UpdateRuntimeBootstrapOpenAiChatCompletionsProvider(ProviderProfile provider) {
         var changed = false;
         if (!string.Equals(provider.Name, RuntimeBootstrapOpenAiChatCompletionsProviderName, StringComparison.Ordinal)) {
@@ -657,5 +646,5 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
             ProviderTransportKind.ChatCompletions,
             ProviderProfilePurpose.Chat,
             RuntimeBootstrapOpenAiModel,
-            RuntimeBootstrapOpenAiSuggestedModels);
+            ManagedSeedProviderFallbacks.OpenAiSuggestedModels);
 }

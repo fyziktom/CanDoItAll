@@ -48,7 +48,8 @@ public static class ProductModelCatalog {
                 (selectedModel is null || id == selectedModel))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         if (openAi) {
-            return models.Where(id => OpenAiModelIds.SupportsChatTransport(id, ProviderTransportKind.Responses)).ToArray();
+            return models.Where(id => OpenAiModelIds.SupportsChatTransport(id, ProviderTransportKind.Responses) &&
+                (selectedModel is not null || !OpenAiModelSuggestions.IsRetiredChatModel(id))).ToArray();
         }
 
         var available = new List<string>();

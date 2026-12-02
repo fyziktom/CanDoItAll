@@ -47,7 +47,8 @@ internal sealed class InstallerCoordinator(InstanceState state) {
             ready ? "CanDoItAll is running." : selected?.Removed == true ? "The installation is retired. Its data and recovery tools are retained." :
             selected is null ? "Setup is incomplete." : "The instance is stopped.", job?.Id, ready ? "Running" : selected?.Removed == true ? "Removed" : "Stopped",
             ready ? Host(instance).Address.ToString() : null, job?.Checkpoint) {
-            Trace = job is null ? null : OperationDiagnostics.Read(state, job), Shell = state.ShellOptions(), InstanceName = instance.Name
+            Trace = job is null ? null : OperationDiagnostics.Read(state, job), Shell = state.ShellOptions(), InstanceName = instance.Name,
+            InstalledVersion = selected?.Release, IpfsControlUrl = ready ? instance.LocalIpfs?.ControlAddress.AbsoluteUri : null
         };
     }
 
@@ -91,8 +92,9 @@ internal sealed class InstallerCoordinator(InstanceState state) {
             throw new InvalidDataException("New installations require an empty dedicated data location. Use Adopt to preserve an existing installation.");
         }
         req.Shell?.Api?.Validate(req.WebPort, database.Backend == PostgresBackend.External ? null : database.Port);
-        var endpoint = ValidateEndpoint(req.IpfsEndpoint);
-        return new(1, Guid.NewGuid(), InstanceState.OwnerSid, state.Root, name, dataRoot, req.WebPort, database, legacy, endpoint?.AbsoluteUri);
+        req.LocalIpfs?.Validate(req.WebPort, database.Backend == PostgresBackend.External ? null : database.Port, req.Shell?.Api?.Port);
+        var endpoint = req.LocalIpfs?.ApiAddress ?? ValidateEndpoint(req.IpfsEndpoint);
+        return new(1, Guid.NewGuid(), InstanceState.OwnerSid, state.Root, name, dataRoot, req.WebPort, database, legacy, endpoint?.AbsoluteUri, req.LocalIpfs);
     }
 
     public async Task<InstallerReply> PlanAsync(InstallerRequest request, CancellationToken ct) {
@@ -106,6 +108,9 @@ internal sealed class InstallerCoordinator(InstanceState state) {
 
     private async Task<(InstallerReply Reply, PostgresIdentity? External, string? PortableFingerprint, Guid[]? RemovalGenerations)> ReviewAsync(InstallerRequest req, CancellationToken ct) {
         var action = req.Action == InstallerAction.Plan ? req.PlannedAction ?? throw new InvalidDataException("Choose an action for this plan.") : req.Action;
+        if (req.LocalIpfs is not null && (action != InstallerAction.Install || !string.IsNullOrWhiteSpace(req.IpfsEndpoint) || req.PortablePath is not null)) {
+            throw new InvalidDataException("Select either a new local IPFS installation or an existing endpoint during fresh setup.");
+        }
         var instance = File.Exists(state.IdentityPath) ? state.ReadIdentity() : null;
         var previous = instance is null ? null : state.ReadSelection();
         var job = instance is null ? null : state.ReadOperation();
@@ -131,6 +136,10 @@ internal sealed class InstallerCoordinator(InstanceState state) {
             }
             var desired = CreateIdentity(req with { Action = action });
             CheckAvailablePort(IPAddress.Loopback, desired.WebPort);
+            if (desired.LocalIpfs is { } local) {
+                CheckAvailablePort(IPAddress.Loopback, local.ApiPort);
+                CheckAvailablePort(IPAddress.Loopback, local.ControlPort);
+            }
             if (req.Shell?.Api is { } listener) {
                 CheckAvailablePort(listener.Address == ProductApiAddress.Loopback ? IPAddress.Loopback : IPAddress.Any, listener.Port);
             }
@@ -163,7 +172,15 @@ internal sealed class InstallerCoordinator(InstanceState state) {
         }
         var external = action == InstallerAction.Install && req.DatabaseMode == PostgresMode.External ?
             await WindowsPostgres.ProbeExternalAsync(req.ExternalConnectionString!, ct) : null;
-        var package = NeedsDistribution(action) ? ReleaseStore.InspectDistribution().Digest : null;
+        var package = NeedsDistribution(action) ? ReleaseStore.InspectDistribution() : ((ReleaseManifest Manifest, string Digest)?)null;
+        if (package is { } distribution) {
+            if (previous is not null) {
+                ReleaseVersion.ValidateTransition(action, previous.Release, previous.ManifestHash, distribution.Manifest, distribution.Digest);
+            }
+            if (instance!.LocalIpfs is not null && distribution.Manifest.IpfsFiles is not { Length: > 0 }) {
+                throw new InvalidDataException("The selected distribution does not include CanDoItAll.IPFS.");
+            }
+        }
         var restore = action == InstallerAction.Restore
             ? new CheckpointStore(state, instance!, Database(instance!)).Verify(req.CheckpointPath ??
                 throw new InvalidDataException("Choose an existing same-account checkpoint.")) : null;
@@ -173,9 +190,9 @@ internal sealed class InstallerCoordinator(InstanceState state) {
         }
         var capture = new {
             action, req.InstanceRoot, req.DisplayName, req.DataRoot, req.WebPort, req.DatabaseMode, req.DatabasePort,
-            req.LegacyInstallRoot, req.CheckpointPath, req.IpfsEndpoint, req.AllowExternalSchemaChanges, req.Onboarding, req.NativePostgresArchive,
+            req.LegacyInstallRoot, req.CheckpointPath, req.IpfsEndpoint, req.LocalIpfs, req.AllowExternalSchemaChanges, req.Onboarding, req.NativePostgresArchive,
             req.Shell, req.PortablePath, portable, req.ConfirmInstanceName, previousGenerations,
-            existingInstance = previous is null ? (Guid?)null : instance!.Id, previous, package, external, restoreOperation = restore?.OperationId
+            existingInstance = previous is null ? (Guid?)null : instance!.Id, previous, package = package?.Digest, external, restoreOperation = restore?.OperationId
         };
         var token = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(capture, InstallerJson.Options)));
         var message = action switch {

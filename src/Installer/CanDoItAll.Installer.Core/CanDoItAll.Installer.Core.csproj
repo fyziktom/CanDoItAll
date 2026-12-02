@@ -4,6 +4,7 @@
     <CopyRepositoryTemplatesToOutput>false</CopyRepositoryTemplatesToOutput>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="NuGet.Versioning" Version="7.6.0" />
     <ProjectReference Include="../CanDoItAll.Installer.Contracts/CanDoItAll.Installer.Contracts.csproj" />
   </ItemGroup>
 </Project>

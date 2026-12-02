@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [string] $OutputRoot,
-    [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$')]
+    [Parameter(Mandatory)]
+    [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9a-z-]+(\.[0-9a-z-]+)*)?$')]
     [string] $Release
 )
 
@@ -17,11 +18,9 @@ $revision = git -C $repo rev-parse --verify HEAD
 if ($LASTEXITCODE -ne 0 -or $revision -cnotmatch '^[a-f0-9]{40}$') {
     throw 'A Git checkout with a verified source commit is required to package an installer.'
 }
-if ($Release -match '^[a-f0-9]{40}$' -and $Release -cne $revision) {
-    throw 'The requested release commit must match the checked-out HEAD.'
-}
-if (!$Release) {
-    $Release = $revision
+$version = [semver]::Parse($Release)
+if ($version.ToString() -cne $Release -or $version.PreReleaseLabel -split '\.' -match '^0[0-9]+$') {
+    throw 'The installer requires a canonical semantic version.'
 }
 if (!$OutputRoot) {
     $OutputRoot = Join-Path $repo 'artifacts/installer/windows-x64'
@@ -79,12 +78,29 @@ function Get-CiPin([string] $Name) {
 function Publish-Project([string] $Project, [string] $Output, [string[]] $Properties = @()) {
     Push-Location -LiteralPath $source
     try {
-        dotnet publish $Project --configuration Release --runtime win-x64 --self-contained true --output $Output -m:1 -nr:false -p:CopyRepositoryTemplatesToOutput=false -p:CopyOutputSymbolsToPublishDirectory=false "-p:CanDoItAllComponentsRepositoryRoot=$components" "-p:CanDoItAllFileToolsRepositoryRoot=$fileTools" --nologo @Properties
+        dotnet publish $Project --configuration Release --runtime win-x64 --self-contained true --output $Output -m:1 -nr:false -p:CopyRepositoryTemplatesToOutput=false -p:CopyOutputSymbolsToPublishDirectory=false "-p:CanDoItAllComponentsRepositoryRoot=$components" "-p:CanDoItAllFileToolsRepositoryRoot=$fileTools" "-p:Version=$Release" --nologo @Properties
         if ($LASTEXITCODE -ne 0) {
             throw "Publication failed for $Project."
         }
     } finally {
         Pop-Location
+    }
+}
+
+function Get-Inventory([string] $Root) {
+    foreach ($file in (Get-ChildItem -Recurse -File -Force -LiteralPath $Root | Sort-Object FullName -CaseSensitive)) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Published files must be regular files: $($file.FullName)"
+        }
+        if ($file.Extension -ieq '.pdb' -or $file.Name -ieq 'createdump.exe') {
+            Remove-Item -LiteralPath $file.FullName
+            continue
+        }
+        [ordered]@{
+            path = [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\', '/')
+            sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash
+            length = $file.Length
+        }
     }
 }
 
@@ -125,16 +141,29 @@ try {
     $source = Join-Path $driveRoot 'CanDoItAll'
     $components = Join-Path $driveRoot 'CanDoItAll.Components'
     $fileTools = Join-Path $driveRoot 'CanDoItAll.FileTools'
+    $ipfs = Join-Path $driveRoot 'CanDoItAll.IPFS'
     Copy-Commit $repo $revision $source
     $workflow = Get-Content -Raw -LiteralPath (Join-Path $source '.github/workflows/ci.yml')
     $componentOrigin = $env:CanDoItAllComponentsRepositoryRoot ?? (Join-Path $repo '../CanDoItAll.Components')
     $fileToolsOrigin = $env:CanDoItAllFileToolsRepositoryRoot ?? (Join-Path $repo '../CanDoItAll.FileTools')
     Copy-Commit $componentOrigin (Get-CiPin 'CANDOITALL_COMPONENTS_COMMIT') $components
     Copy-Commit $fileToolsOrigin (Get-CiPin 'CANDOITALL_FILETOOLS_COMMIT') $fileTools
-    Publish-Project 'src/Installer/CanDoItAll.Installer.Desktop/CanDoItAll.Installer.Desktop.csproj' $package
+    $ipfsOrigin = $env:CanDoItAllIpfsRepositoryRoot ?? (Join-Path $repo '../CanDoItAll.IPFS')
+    Copy-Commit $ipfsOrigin (Get-CiPin 'CANDOITALL_IPFS_COMMIT') $ipfs
+    $ipfsComponents = git -C $ipfs rev-parse 'HEAD:vendor/CanDoItAll.Components'
+    if ($LASTEXITCODE -ne 0 -or $ipfsComponents -cne (Get-CiPin 'CANDOITALL_COMPONENTS_COMMIT')) {
+        throw 'IPFS and the product must use the same reviewed Components revision.'
+    }
+    Publish-Project 'src/Installer/CanDoItAll.Installer.Desktop/CanDoItAll.Installer.Desktop.csproj' $package @("-p:ApplicationDisplayVersion=$($version.Major).$($version.Minor).$($version.Patch)")
     $recovery = Join-Path $package 'recovery'
     $payload = Join-Path $package 'payload'
     Publish-Project 'src/App/CanDoItAll.Web/CanDoItAll.Web.csproj' $payload
+    $companion = Join-Path $package 'ipfs'
+    Publish-Project (Join-Path $ipfs 'src/CanDoItAll.IPFS.NodeControl/CanDoItAll.IPFS.NodeControl.csproj') $companion @('--framework','net10.0')
+    Publish-Project (Join-Path $ipfs 'src/CanDoItAll.IPFS.Engine/CanDoItAll.IPFS.Engine.csproj') (Join-Path $companion 'node')
+    foreach ($legal in 'LICENSE','THIRD-PARTY-NOTICES.md','Apache-2.0.txt') {
+        Copy-Item -LiteralPath (Join-Path $ipfs $legal) -Destination $companion
+    }
     $localSettings = @(Get-ChildItem -File -LiteralPath $payload -Filter 'appsettings*.json' |
         Where-Object Name -notin 'appsettings.json','appsettings.Development.json')
     if ($localSettings.Count -gt 0) {
@@ -144,6 +173,8 @@ try {
     foreach ($file in @(
         'CanDoItAll.Installer.Desktop.exe', 'coreclr.dll', 'Microsoft.ui.xaml.dll', 'WebView2Loader.dll',
         'wwwroot/index.html', 'wwwroot/_framework/blazor.webview.js', 'wwwroot/_content/CanDoItAll.Installer.Ui/wizard.css',
+        'ipfs/CanDoItAll.IPFS.NodeControl.exe', 'ipfs/node/CanDoItAll.IPFS.Engine.exe',
+        'ipfs/wwwroot/_content/CanDoItAll.Components.BaseLib/css/output.css',
         'payload/CanDoItAll.Web.exe', 'payload/coreclr.dll', 'payload/CanDoItAll.Web.runtimeconfig.json',
         'payload/Templates/Agents/manifest.json', 'payload/wwwroot/css/output.css'
     )) {
@@ -172,21 +203,13 @@ try {
         }
     }
 
-    $entries = foreach ($file in (Get-ChildItem -Recurse -File -Force -LiteralPath $payload | Sort-Object FullName -CaseSensitive)) {
-        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw "Published files must be regular files: $($file.FullName)"
-        }
-        if ($file.Extension -ieq '.pdb' -or $file.Name -ieq 'createdump.exe') {
-            Remove-Item -LiteralPath $file.FullName
-            continue
-        }
-        [ordered]@{
-            path = [IO.Path]::GetRelativePath($payload, $file.FullName).Replace('\', '/')
-            sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash
-            length = $file.Length
-        }
+    $manifest = [ordered]@{
+        version = 2
+        release = $Release
+        sourceCommit = $revision
+        files = @(Get-Inventory $payload)
+        ipfsFiles = @(Get-Inventory $companion)
     }
-    $manifest = [ordered]@{ version = 1; release = $Release; files = @($entries) }
     $manifestPath = Join-Path $package 'release.json'
     $manifest | ConvertTo-Json -Depth 5 -Compress | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
     Publish-Project 'src/Installer/CanDoItAll.Installer.Cli/CanDoItAll.Installer.Cli.csproj' $recovery @("-p:CanDoItAllInstallerReleaseManifest=$manifestPath")
@@ -199,14 +222,9 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw 'The pinned Velopack tool could not be restored.'
         }
-        $committedAt = git -C $source show -s --format=%ct HEAD
-        if ($LASTEXITCODE -ne 0 -or $committedAt -notmatch '^[0-9]+$') {
-            throw 'Cannot identify the package revision timestamp.'
-        }
-        $version = '0.2.1-beta.' + $committedAt + '.g' + ($Release -replace '[^a-zA-Z0-9-]', '-')
         $icon = Join-Path $source 'src/Installer/Brand/CanDoItAll.ico'
         $splash = Join-Path $source 'src/Installer/Brand/setup-logo.png'
-        dotnet tool run vpk -- pack --packId CanDoItAll.InstanceManager --packVersion $version --packTitle 'CanDoItAll Instance Manager' --packAuthors CanDoItAll --runtime win-x64 --packDir $package --mainExe CanDoItAll.Installer.Desktop.exe --outputDir $distribution --framework webview2 --instLocation PerUser --icon $icon --splashImage $splash --splashProgressColor '#4BD5EE' --shortcuts None --delta None
+        dotnet tool run vpk -- pack --packId CanDoItAll.InstanceManager --packVersion $Release --packTitle 'CanDoItAll Instance Manager' --packAuthors CanDoItAll --runtime win-x64 --packDir $package --mainExe CanDoItAll.Installer.Desktop.exe --outputDir $distribution --framework webview2 --instLocation PerUser --icon $icon --splashImage $splash --splashProgressColor '#4BD5EE' --shortcuts None --delta None
         if ($LASTEXITCODE -ne 0) {
             throw 'The Windows installer package could not be produced.'
         }

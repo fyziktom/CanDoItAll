@@ -2,6 +2,12 @@ namespace CanDoItAll.AgentFramework.Models;
 
 public static class OpenAiModelIds
 {
+    public const string Gpt62Astra = "gpt-6.2-astra";
+    public const string Gpt62Sol = "gpt-6.2-sol";
+    public const string Gpt61Terra = "gpt-6.1-terra";
+    public const string GptImage26Sunburst = "gpt-image-2.6-sunburst";
+    public const string GptImage26Flare = "gpt-image-2.6-flare";
+    public const string DefaultImageModel = GptImage26Sunburst;
     public const string Gpt54Mini = "gpt-5.4-mini";
     public const string GptImage1Mini = "gpt-image-1-mini";
     public const string GptImage2 = "gpt-image-2";
@@ -18,6 +24,8 @@ public static class OpenAiModelIds
 
     public static IReadOnlyList<string> ImageModels { get; } =
     [
+        GptImage26Sunburst,
+        GptImage26Flare,
         GptImage25Sunburst,
         GptImage25Flare,
         GptImage2,
@@ -29,8 +37,10 @@ public static class OpenAiModelIds
 
     public static bool SupportsExtendedImageQuality(string model) {
         var normalized = NormalizeKnownModelOrSnapshot(model);
-        return normalized is GptImage25Sunburst or GptImage25Flare;
+        return normalized is GptImage26Sunburst or GptImage26Flare or GptImage25Sunburst or GptImage25Flare;
     }
+
+    public static bool IsPreviousDefaultImageModel(string model) => model is GptImage1Mini or GptImage2;
 
     public static IReadOnlyList<string> Gpt56Models { get; } =
     [
@@ -56,10 +66,12 @@ public static class OpenAiModelPricingPolicy
 }
 
 public static class OpenAiModelSuggestions {
-    private static readonly HashSet<string> MainModels = new(StringComparer.OrdinalIgnoreCase) {
-        OpenAiModelIds.Gpt56, OpenAiModelIds.Gpt56Luna, OpenAiModelIds.Gpt56Terra, OpenAiModelIds.Gpt56Sol,
-        OpenAiModelIds.Gpt6Astra, OpenAiModelIds.Gpt61Sol, OpenAiModelIds.Gpt6Sol, OpenAiModelIds.Gpt6Luna
-    };
+    private static readonly HashSet<string> MainModels = new(ManagedSeedProviderFallbacks.OpenAiSuggestedModels, StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsRetiredChatModel(string model) {
+        var definition = OpenAiThinkingEffortModelRegistry.Find(model);
+        return definition is not null && !IsMainModel(definition.Model) && definition.Model is not (OpenAiModelIds.Gpt56 or "gpt-5.5" or "gpt-5.5-pro");
+    }
 
     public static bool IsMainModel(string model) => MainModels.Contains(model);
 }

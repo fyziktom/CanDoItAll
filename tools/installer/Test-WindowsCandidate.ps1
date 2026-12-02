@@ -10,7 +10,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$sourceRevision = if ($ExpectedRelease -cmatch '^[0-9a-f]{40}$') { $ExpectedRelease } else { 'HEAD' }
+$sourceRevision = git -C $repo rev-parse --verify HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the release source revision.' }
 $paths = @(git -C $repo -c core.quotePath=false ls-tree -r --name-only $sourceRevision -- Templates)
 if ($LASTEXITCODE -ne 0 -or $paths -cnotcontains 'Templates/Agents/manifest.json') {
     throw 'The committed application template inventory is required for candidate verification.'
@@ -53,7 +54,7 @@ try {
     } finally {
         $reader.Dispose()
     }
-    if ($manifest.version -ne 1 -or $manifest.release -cne $ExpectedRelease) {
+    if ($manifest.version -ne 2 -or $manifest.release -cne $ExpectedRelease -or $manifest.sourceCommit -cne $sourceRevision) {
         throw 'The archived application has a different release identity.'
     }
     $payloadPrefix = $prefix + 'payload/'
@@ -68,8 +69,16 @@ try {
     if ($manifest.files.Count -ne $archivedCount -or $archivedCount -eq 0) {
         throw 'The archived application inventory is incomplete.'
     }
-    foreach ($file in $manifest.files) {
-        $key = $payloadPrefix + $file.path
+    $ipfsPrefix = $prefix + 'ipfs/'
+    $ipfsCount = @($names.Keys | Where-Object { $_.StartsWith($ipfsPrefix, [StringComparison]::Ordinal) -and !$_.EndsWith('/') }).Count
+    if ($ipfsCount -ne $manifest.ipfsFiles.Count -or
+            !$names.ContainsKey($ipfsPrefix + 'CanDoItAll.IPFS.NodeControl.exe') -or
+            !$names.ContainsKey($ipfsPrefix + 'node/CanDoItAll.IPFS.Engine.exe')) {
+        throw 'The archive must contain the complete optional IPFS distribution.'
+    }
+    foreach ($part in @(@{Root=$payloadPrefix; Files=$manifest.files}, @{Root=$ipfsPrefix; Files=$manifest.ipfsFiles})) {
+      foreach ($file in $part.Files) {
+        $key = $part.Root + $file.path
         if (!$names.ContainsKey($key) -or $names[$key].Length -ne $file.length) {
             throw "Missing or changed archived file: $($file.path)"
         }
@@ -82,6 +91,7 @@ try {
         } finally {
             $stream.Dispose()
         }
+      }
     }
 } finally {
     $archive.Dispose()

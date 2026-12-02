@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-01T15:35:43.608359+00:00",
+  "generated_utc": "2026-12-02T11:26:33.263720+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16121,
+  "allowance_count": 16148,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -119,7 +119,7 @@
       "path": ".github/workflows/ci.yml",
       "category": "shell-elevation",
       "source_fingerprint": "169474ed3ed740281cc4bb3d19b54beeaaef4f70b989caddbbb49e292d447a78",
-      "count": 38
+      "count": 40
     },
     {
       "path": ".github/workflows/ci.yml",
@@ -142,12 +142,6 @@
     {
       "path": ".github/workflows/ci.yml",
       "category": "windows-executable",
-      "source_fingerprint": "6c6e49fd9e144c299f672dbbe19860a28e76e0bafb720d7e1d79f1333fd26029",
-      "count": 1
-    },
-    {
-      "path": ".github/workflows/ci.yml",
-      "category": "windows-executable",
       "source_fingerprint": "96fb97a0cf87560dfa6ccc432162f337d0fa6ec6986c96f234a9cfc81d6947d5",
       "count": 1
     },
@@ -155,6 +149,12 @@
       "path": ".github/workflows/ci.yml",
       "category": "windows-executable",
       "source_fingerprint": "a3bc5029ab5d1e28d09d22ee676d78bcd63b2e9226f74af6141434065d4cb23d",
+      "count": 1
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "category": "windows-executable",
+      "source_fingerprint": "c0541acdd86b0aa181cbcfd3ec929deb7809c41236a0eeb90c3c6fa734494abb",
       "count": 1
     },
     {
@@ -14636,6 +14636,102 @@
       "count": 1
     },
     {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "5a3c0762276fe0c67977e026fd808ea72c41c3eef7a675c6184489c7f343fc64",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "819ba662362bb4f6a7e2c5954510dc7e1e1ffdb5f82ce38445aa0e4c959516b5",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "cccb309f0a8de1201d628ff7b25e268d7bf3dc4eac009747e67bf88a5ef25ef6",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "0edc93679822d449e36e809c7ce1b97e36f2a132945927cf215babb48c480e0d",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "case-policy",
+      "source_fingerprint": "2db5e63f67b8d3afb56db37e695edb62cf6c63924a831404eef0defbdf275541",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "case-policy",
+      "source_fingerprint": "312e16abf9c5c02dd5b6cdc6d82b8da064f18435ac8bb7fbd08ec31b86634059",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "dpapi",
+      "source_fingerprint": "efd7d17eb42641bd33d0fd66bb6bf285bcc681319ef3e0210b3674519e63c8f3",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "dpapi",
+      "source_fingerprint": "f5f99e14ac9c91647e032796f22c0181bc20bc8cdf72e2015824afa0d0823b43",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "path-api",
+      "source_fingerprint": "80de78187023ab73c7945eb69fa508a6dbcc014a1e46e70f8aac15e1dda4db0b",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "path-normalization",
+      "source_fingerprint": "42958b9fbbf12127bb258bb0c0bbe2ab6d7ff8184603a2b8376403a44963d62a",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "process-start",
+      "source_fingerprint": "6a73b15c3c0fdfc4a83a2958217d3e16ac1f6b736c673cd79aea8ee868f8f4c6",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "process-start",
+      "source_fingerprint": "81563f6f1ecc61dad7a05c5daa53f6482cd219c050ad8eed0e307fdda39e6ac8",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "process-start",
+      "source_fingerprint": "f8227369783e5ed4b8f1730c5e78db80b2f1a17fb1476de4e403f06665d7a2cf",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "shell-elevation",
+      "source_fingerprint": "c125630ff1bc1f72d884cb657e43a2aff30d1d720dcc741e239c4bea06f8588d",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "windows-executable",
+      "source_fingerprint": "655736fe50c7ca4653dc85678def738e955d8c753fc16adae2e1b47677c7211a",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
+      "category": "windows-executable",
+      "source_fingerprint": "fe787e027f284571a73ef752590b0ceef5a12450974beb37afc9c80398686c63",
+      "count": 1
+    },
+    {
       "path": "src/Installer/CanDoItAll.Installer.Cli/OperationDiagnostics.cs",
       "category": "dpapi",
       "source_fingerprint": "1cb6e4bc71749763f7f24bcc32cff4877673bc9c95c2bd1c9dcf56a0770a87ca",
@@ -14777,6 +14873,12 @@
       "path": "src/Installer/CanDoItAll.Installer.Cli/ProductHost.cs",
       "category": "process-start",
       "source_fingerprint": "0734f2cf7c66eafe85fc6e960294c5ab1830ce0bc3b4348cafec863cdd82a0bb",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/ProductHost.cs",
+      "category": "process-start",
+      "source_fingerprint": "2749def47bc0915ef38fcfd53b7404438c8a52193854e00102fd50ac49b95591",
       "count": 1
     },
     {
@@ -34786,7 +34888,7 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/OpenAiModelCatalog.cs",
       "category": "case-policy",
-      "source_fingerprint": "bd317800f334f3145f1d1dd640b0288fa72ceee45f77fd1c6fd64360708a2e68",
+      "source_fingerprint": "30030f84fb81dbe4de9bc52c8a99706b64e2f20e5636afdaa402303c43b6b286",
       "count": 1
     },
     {
@@ -34937,6 +35039,12 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderPricingModels.cs",
       "category": "case-policy",
       "source_fingerprint": "8a117616415757f768a2f3a04afda121efe6bbe5665cfac89904d985e5abc65d",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderPricingModels.cs",
+      "category": "case-policy",
+      "source_fingerprint": "8bc3950dde8f83f1dc495a792ac430dc0de6eb1deb21005a81278ed4e2c86ad7",
       "count": 1
     },
     {
@@ -35099,6 +35207,12 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Voice/AgentVoiceModels.cs",
       "category": "case-policy",
       "source_fingerprint": "f66be4b39b5796cc3f0d37f3514c96814823a9b6fed19961634c03dacadbf3f6",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Voice/AgentVoiceModels.cs",
+      "category": "permissions",
+      "source_fingerprint": "03401ae1405a5bebddd42f3f8a0188020bf83ed6affb80192eefbf92b03a4501",
       "count": 1
     },
     {
@@ -77666,6 +77780,12 @@
       "count": 1
     },
     {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "d13d0dbb616fb26dc0c7753bb6ca3452fe8f39201f47cbdef179573e43dd5e92",
+      "count": 1
+    },
+    {
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Shell/AgentsShellSurface.razor",
       "category": "mcp",
       "source_fingerprint": "601815a76f9ca4522f86ff8433f5062413e8a45016276972dbef268b04fb8273",
@@ -87200,6 +87320,12 @@
       "count": 1
     },
     {
+      "path": "tools/installer/Get-WindowsReleaseVersion.ps1",
+      "category": "shell-elevation",
+      "source_fingerprint": "1a7ea12780b1e134082ea6cf3dc627d53b46e69f19bc0eff7578733b5582539d",
+      "count": 1
+    },
+    {
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "external-tool",
       "source_fingerprint": "2a92619c6c0878f0b1283b59bcbd6e8447c01dda04d5e5c988ceda10b38f2b97",
@@ -87214,13 +87340,13 @@
     {
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "external-tool",
-      "source_fingerprint": "c8f84c1dff58618af606df47084dd2d96bef36d64c8e70697bdea6db4c7e9011",
+      "source_fingerprint": "36f49176ca0df75d08f1d2a1d916bde1640dfc5d4656d98b448ca4268931a0d2",
       "count": 1
     },
     {
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "external-tool",
-      "source_fingerprint": "f49ffd94f2427ab94f087a2674a4157bffcdb5bb6aa80da7ed47305f2a5f8288",
+      "source_fingerprint": "c8f84c1dff58618af606df47084dd2d96bef36d64c8e70697bdea6db4c7e9011",
       "count": 1
     },
     {
@@ -87244,7 +87370,7 @@
     {
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "path-normalization",
-      "source_fingerprint": "48be300781e705681402627f2526cc58e0e3f95ab3c1b30b1a8e0d5be45f5a0e",
+      "source_fingerprint": "25e2d77225cdde4cc550955457080bc1971d06aeeaa1903aeb81bc8455363efa",
       "count": 1
     },
     {
@@ -87256,7 +87382,13 @@
     {
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "windows-executable",
-      "source_fingerprint": "31004482f424531d9de2322da758f51bc1ecfdfcfdf9153b15cad9d636272155",
+      "source_fingerprint": "11cf3f2d0536e1a3536575a53e85b610bc0cba56d23740f5e7db0bbcab165c3f",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "2e210b02301186ebd1236d65fc8c3960baefc5410f7d0a161230c416b18a05f2",
       "count": 1
     },
     {
@@ -87298,13 +87430,13 @@
     {
       "path": "tools/installer/README.md",
       "category": "external-tool",
-      "source_fingerprint": "64747cb3c687034922d1a537c844cdacd2f8b5fec43b07a7a1a4db7a28607777",
+      "source_fingerprint": "6e38e274b144404a600a80296b55f03f177d5ae7a6653e5291ec4bd8adba6560",
       "count": 1
     },
     {
       "path": "tools/installer/README.md",
       "category": "external-tool",
-      "source_fingerprint": "e6b4c7ea60f4c358e529e9ce266070e13a16832e17b3f5bf369b0535341ffb11",
+      "source_fingerprint": "d62941ee4c47992713f93facd11645de8bfdc6f67523f9c8267c8155fd11c6c2",
       "count": 1
     },
     {
@@ -87364,6 +87496,12 @@
     {
       "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "windows-executable",
+      "source_fingerprint": "0baa4198cf71009164114c28ea6be4f0c5d481ee7b0fede9de842296f976276c",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "windows-executable",
       "source_fingerprint": "4ff7c990e21df2de9fb3ed68836c453057e1fc2fe6207f47aba2ecc4c743e1b7",
       "count": 1
     },
@@ -87389,6 +87527,12 @@
       "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "windows-executable",
       "source_fingerprint": "b078bdde59dc13eaed5e2f1330c8f69785c9227da8f409687d018eddb87d63fb",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "c224ac47ae386caac2649d75f71449b5b5f47bb14ecb6f78d5aa6a3ada5df833",
       "count": 1
     },
     {
@@ -87551,6 +87695,12 @@
       "path": "tools/installer/Test-WindowsWizard.ps1",
       "category": "windows-path",
       "source_fingerprint": "9f1969ae9ba48fdb54c93349805920dceb87e2692bb0792935b05530fc341aac",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/test_release_tags.py",
+      "category": "shell-elevation",
+      "source_fingerprint": "4409ef6fa18090a77b41c1c96cbc1690632c39b114d2d648d9bebcf0edf0ca1c",
       "count": 1
     },
     {

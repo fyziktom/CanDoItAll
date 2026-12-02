@@ -5,6 +5,8 @@ on:
     branches:
       - main
       - development
+    tags:
+      - 'v*'
   pull_request:
     branches:
       - main
@@ -34,6 +36,7 @@ env:
   DOTNET_NOLOGO: true
   NUGET_XMLDOC_MODE: skip
   CANDOITALL_COMPONENTS_COMMIT: 1c24e9d3f54d3961f2fdd31db185fcfbe4329839
+  CANDOITALL_IPFS_COMMIT: edb5b08d5ceaa73c5fadb51619d646cb39c651e6
   CANDOITALL_FILETOOLS_COMMIT: 4786d12c4557ce73d02699315ad0b419c604e535
 
 jobs:
@@ -44,7 +47,26 @@ jobs:
     outputs:
       components-commit: ${{ steps.components.outputs.commit }}
       platform-scope: ${{ steps.scope.outputs.scope }}
+      release-version: ${{ steps.release.outputs.version }}
     steps:
+      - name: Check out the tagged release and main history
+        if: github.ref_type == 'tag'
+        uses: actions/checkout@v6
+        with:
+          path: CanDoItAll
+          fetch-depth: 0
+      - name: Validate a new version tag on main
+        id: release
+        if: github.ref_type == 'tag'
+        working-directory: CanDoItAll
+        shell: pwsh
+        env:
+          NEW_TAG: ${{ github.event_name == 'push' && github.event.created && !github.event.deleted && !github.event.forced }}
+        run: |
+          if ($env:NEW_TAG -ne 'true') { throw 'Releases require a newly created tag.' }
+          $version = ./tools/installer/Get-WindowsReleaseVersion.ps1 -Tag $env:GITHUB_REF_NAME -Commit $env:GITHUB_SHA
+          "version=$version" >> $env:GITHUB_OUTPUT
+
       - name: Check out reviewed Components revision
         uses: actions/checkout@v6
         with:
@@ -71,7 +93,7 @@ jobs:
         run: |
           # main, the weekly schedule and an explicit request run every stable test on every platform.
           $full = $env:REQUESTED_SCOPE -eq 'full' -or $env:GITHUB_EVENT_NAME -eq 'schedule' -or
-            $env:GITHUB_REF -eq 'refs/heads/main' -or $env:GITHUB_BASE_REF -eq 'main'
+            $env:GITHUB_REF -eq 'refs/heads/main' -or $env:GITHUB_REF_TYPE -eq 'tag' -or $env:GITHUB_BASE_REF -eq 'main'
           $scope = if ($full) { 'full' } else { 'split' }
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "scope=$scope"
           Write-Host "Platform test scope: $scope"
@@ -608,8 +630,12 @@ jobs:
       - name: Test portability and redaction tooling
         shell: pwsh
         run: |
+          python ./tools/installer/test_release_tags.py
           python ./tools/Validation/Portability/test_enforce_portability_baseline.py
           python ./tools/Validation/Portability/test_scan_artifacts_for_secrets.py
+
+      - name: Test release tags and main ancestry
+        run: python ./tools/installer/test_release_tags.py
 
       - name: Require reviewed rendering inputs
         shell: pwsh
@@ -644,10 +670,9 @@ jobs:
   installer-windows:
     name: installer-windows-x64
     needs: dependencies
-    if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
-      (github.event_name == 'workflow_dispatch' && inputs.platform-scope == 'full')
+    if: needs.dependencies.outputs.release-version != ''
+    env:
+      RELEASE_VERSION: ${{ needs.dependencies.outputs.release-version }}
     runs-on: windows-latest
     timeout-minutes: 120
     defaults:
@@ -668,6 +693,11 @@ jobs:
           repository: fyziktom/CanDoItAll.FileTools
           ref: ${{ env.CANDOITALL_FILETOOLS_COMMIT }}
           path: CanDoItAll.FileTools
+      - uses: actions/checkout@v6
+        with:
+          repository: fyziktom/CanDoItAll.IPFS
+          ref: ${{ env.CANDOITALL_IPFS_COMMIT }}
+          path: CanDoItAll.IPFS
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: CanDoItAll/global.json
@@ -681,13 +711,13 @@ jobs:
       - name: Discover and run installer tests
         run: ./tools/installer/Test-WindowsInstallerProjects.ps1
       - name: Build unsigned per-user setup and recovery archive
-        run: ./tools/installer/Publish-WindowsCandidate.ps1 -Release $env:GITHUB_SHA
+        run: ./tools/installer/Publish-WindowsCandidate.ps1 -Release $env:RELEASE_VERSION
       - name: Verify the packaged release and independent recovery CLI
-        run: ./tools/installer/Test-WindowsCandidate.ps1 -CandidateRoot "artifacts/installer/windows-x64/$env:GITHUB_SHA" -ExpectedRelease $env:GITHUB_SHA -InstallSetup
+        run: ./tools/installer/Test-WindowsCandidate.ps1 -CandidateRoot "artifacts/installer/windows-x64/$env:RELEASE_VERSION" -ExpectedRelease $env:RELEASE_VERSION -InstallSetup
       - name: Export a retained test instance for transfer to another PC
         run: |
           $exchange = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'transfer-fixture')
-          ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Export -Exchange $exchange.FullName -TestId $env:GITHUB_RUN_ID -PackageRoot "artifacts/installer/windows-x64/$env:GITHUB_SHA/package" -NativePostgresArchive $env:CANDOITALL_INSTALLER_POSTGRES_ARCHIVE
+          ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Export -Exchange $exchange.FullName -TestId $env:GITHUB_RUN_ID -PackageRoot "artifacts/installer/windows-x64/$env:RELEASE_VERSION/package" -NativePostgresArchive $env:CANDOITALL_INSTALLER_POSTGRES_ARCHIVE
       - uses: actions/upload-artifact@v6
         with:
           name: synthetic-transfer-${{ github.run_id }}
@@ -699,9 +729,9 @@ jobs:
         with:
           name: CanDoItAll-windows-x64-${{ github.sha }}
           path: |
-            CanDoItAll/artifacts/installer/windows-x64/${{ github.sha }}/distribution/CanDoItAll.InstanceManager-win-Setup.exe
-            CanDoItAll/artifacts/installer/windows-x64/${{ github.sha }}/distribution/CanDoItAll.InstanceManager-win-Portable.zip
-            CanDoItAll/artifacts/installer/windows-x64/${{ github.sha }}/distribution/SHA256SUMS.txt
+            CanDoItAll/artifacts/installer/windows-x64/${{ env.RELEASE_VERSION }}/distribution/CanDoItAll.InstanceManager-win-Setup.exe
+            CanDoItAll/artifacts/installer/windows-x64/${{ env.RELEASE_VERSION }}/distribution/CanDoItAll.InstanceManager-win-Portable.zip
+            CanDoItAll/artifacts/installer/windows-x64/${{ env.RELEASE_VERSION }}/distribution/SHA256SUMS.txt
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
@@ -742,13 +772,22 @@ jobs:
           ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Import -Exchange (Join-Path $env:RUNNER_TEMP 'transfer-fixture') -TestId $env:GITHUB_RUN_ID -PackageRoot $apps[0].DirectoryName -RequireDifferentMachine -NativePostgresArchive $postgres
 
   publish-windows:
-    name: publish-windows-beta
-    needs: [stable, tests-linux, tests-host, portability-static, containers, installer-transfer-import]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    name: publish-windows-release
+    needs: [dependencies, stable, tests-linux, tests-host, portability-static, containers, installer-transfer-import]
+    if: needs.dependencies.outputs.release-version != ''
+    concurrency:
+      group: publish-windows-release
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Recheck the version against current main tags before publication
+        shell: pwsh
+        run: ./tools/installer/Get-WindowsReleaseVersion.ps1 -Tag $env:GITHUB_REF_NAME -Commit $env:GITHUB_SHA
       - uses: actions/download-artifact@v7
         with:
           name: CanDoItAll-windows-x64-${{ github.sha }}
@@ -765,7 +804,9 @@ jobs:
           portable=CanDoItAll.InstanceManager-win-Portable.zip
           assets=("$setup" "$portable" SHA256SUMS.txt)
           sha256sum --check --strict SHA256SUMS.txt
-          tag="windows-beta-${GITHUB_SHA}"
+          tag="$GITHUB_REF_NAME"
+          flags=(--latest)
+          if [[ "$tag" == *-* ]]; then flags=(--prerelease --latest=false); fi
           if existing=$(gh release view "$tag" --json isDraft,targetCommitish); then
             test "$(jq -r .targetCommitish <<< "$existing")" = "$GITHUB_SHA"
             if [[ $(jq -r .isDraft <<< "$existing") == false ]]; then
@@ -775,12 +816,12 @@ jobs:
               exit 0
             fi
           else
-            gh release create "$tag" --draft --prerelease --latest=false --target "$GITHUB_SHA" \
-              --title "Windows x64 beta (${GITHUB_SHA:0:12})" \
-              --notes "Unsigned Windows x64 beta for commit $GITHUB_SHA. Download the per-user setup or the portable ZIP and verify it against SHA256SUMS.txt."
+            gh release create "$tag" --verify-tag --draft "${flags[@]}" --target "$GITHUB_SHA" \
+              --title "CanDoItAll $tag for Windows x64" \
+              --notes "Windows x64 installer for $tag (commit $GITHUB_SHA). The executable is unsigned. Download the per-user setup or the portable ZIP and verify it against SHA256SUMS.txt."
           fi
           gh release upload "$tag" "${assets[@]}" --clobber
-          gh release edit "$tag" --draft=false --prerelease --latest=false
+          gh release edit "$tag" --draft=false "${flags[@]}"
 
   containers:
     needs: dependencies

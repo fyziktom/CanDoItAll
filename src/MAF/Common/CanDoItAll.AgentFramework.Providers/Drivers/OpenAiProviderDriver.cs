@@ -161,10 +161,12 @@ public sealed class OpenAiProviderDriver(
         var modelComparer = selectionConstraint is null
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
+        var managedChat = request.Provider.Purpose == ProviderProfilePurpose.Chat && ManagedSeedProviderFallbacks.IsManagedSeedOpenAiProvider(request.Provider);
         var models = document.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array
             ? data.EnumerateArray()
                 .Select(item => ProviderDriverJson.ReadString(item, "id"))
                 .Where(model => !string.IsNullOrWhiteSpace(model))
+                .Where(model => !managedChat || !OpenAiModelSuggestions.IsRetiredChatModel(model))
                 .Where(model => selectionConstraint is null ||
                     selectionConstraint.Allows(model))
                 .Distinct(modelComparer)
@@ -437,7 +439,7 @@ public sealed class OpenAiProviderDriver(
         EnsureImageProviderPurpose(request.Provider);
         if (!request.Provider.IsSourceManaged && request.Quality is "xhigh" or "max" &&
             !OpenAiModelIds.SupportsExtendedImageQuality(request.Model)) {
-            throw new InvalidOperationException($"Image quality '{request.Quality}' requires a GPT Image 2.5 model.");
+            throw new InvalidOperationException($"Image quality '{request.Quality}' requires a Sunburst or Flare model in the GPT Image 2.5 or 2.6 family.");
         }
         var credential = ResolveCredential(request.Provider);
         using var httpRequest = request.Sources.Count == 0
@@ -498,7 +500,8 @@ public sealed class OpenAiProviderDriver(
         AddFormString(form, "response_format", "json");
         if (!string.IsNullOrWhiteSpace(request.Language))
         {
-            AddFormString(form, "language", request.Language);
+            var field = AgentVoiceDefaults.UsesLanguageList(request.Model) ? "languages[]" : "language";
+            AddFormString(form, field, request.Language);
         }
 
         if (!string.IsNullOrWhiteSpace(request.Prompt))

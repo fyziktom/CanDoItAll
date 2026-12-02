@@ -88,7 +88,7 @@ Private/local provider defaults are estimates for comparative planning. They can
 | --- | --- |
 | OpenAI default | Responses with `gpt-6-luna` |
 | OpenAI chat completions | Chat Completions with `gpt-6-luna` |
-| OpenAI image generation | `gpt-image-2` |
+| OpenAI image generation | `gpt-image-2.6-sunburst` |
 | Local ComfyUI Flux | `flux1-dev.safetensors`, `http://127.0.0.1:8188` |
 | Local Ollama | `llama3.1`, `http://127.0.0.1:11434` |
 
@@ -142,55 +142,20 @@ State the expected discovery count before the first command and reject zero or d
 discovery. Run the [broad stable gate](testing.md#broad-stable-gate) only for CI,
 release/merge closure, a frozen checkpoint, or a named invalidation trigger.
 
-## September 2026 OpenAI catalog refresh
+## OpenAI catalog, December 2026
 
-The defaults include `gpt-6-astra`, `gpt-image-2.5-sunburst`, and `gpt-image-2.5-flare`. Model discovery preserves dated model IDs while applying the matching known rates. Existing default selections remain unchanged.
+GPT-6 Luna is the default for new chat providers. The installer and managed model pickers include GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra. Startup refreshes the managed catalog. Deployments with `AgentFramework:Providers:SeedDefaults=false` supply their own provider bindings for every agent. Existing agents can continue to request an explicitly configured older model. Completed executions retain their recorded price snapshots.
 
-| Model | Text input | Cached text input | Cache write | Output | Image input | Cached image input |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| GPT-6 Astra, up to 272,000 input tokens | 10 | 1 | 12.5 | 50 | Uses input rate | Uses cached rate |
-| GPT-6 Astra, above 272,000 input tokens | 20 | 2 | 25 | 75 | Uses input rate | Uses cached rate |
-| GPT Image 2 / 2.5 Sunburst / 2.5 Flare | 5 | 1.25 | — | 30 (image output) | 8 | 2 |
+Standard USD prices per million tokens are listed below. For requests with more than 272,000 input tokens, input and cache rates double and output rates increase by 50% across the whole request. The cache-write column applies to the default 30-minute retention. [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
 
-Rates are standard USD per million tokens, verified on 2026-09-20 against the official [Astra model](https://developers.openai.com/api/docs/models/gpt-6-astra), [Sunburst model](https://developers.openai.com/api/docs/models/gpt-image-2.5-sunburst), and [Flare model](https://developers.openai.com/api/docs/models/gpt-image-2.5-flare) pages. Astra's long-context rates apply to the entire request above the threshold. Different image models and quality settings can consume different token counts despite equal rates. Image execution history currently records image counts, so a token-based image cost remains unavailable rather than an invented estimate.
-
-GPT Image 2.5 accepts `auto`, `low`, `medium`, `high`, `xhigh`, and `max` quality. The driver rejects the last two for older image models before dispatch. Shared-provider requests and responses preserve these new values.
-
-## October 2026 OpenAI catalog refresh
-
-Verified 8 October 2026 against the official [pricing page](https://developers.openai.com/api/docs/pricing)
-and the [GPT-6.1 Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol),
-[GPT-6 Sol](https://developers.openai.com/api/docs/models/gpt-6-sol),
-[GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna),
-[GPT-4.1](https://developers.openai.com/api/docs/models/gpt-4.1),
-[Mini](https://developers.openai.com/api/docs/models/gpt-4.1-mini) and
-[Nano](https://developers.openai.com/api/docs/models/gpt-4.1-nano) model pages.
-
-| Model | Input | Cached input | Cache write | Output |
+| Chat model | Input | Cached input | Cache write | Output |
 | --- | ---: | ---: | ---: | ---: |
-| GPT-6.1 Sol | 2 | 0.10 | 2.50 | 10 |
-| GPT-6 Sol | 2 | 0.20 | 2.50 | 10 |
 | GPT-6 Luna | 0.10 | 0.01 | 0.125 | 0.50 |
-| GPT-4.1 | 2 | 0.50 | — | 8 |
-| GPT-4.1 Mini | 0.40 | 0.10 | — | 1.60 |
-| GPT-4.1 Nano | 0.10 | 0.025 | — | 0.40 |
+| GPT-6.2 Sol | 2 | 0.10 | 2.50 | 10 |
+| GPT-6.2 Astra | 8 | 0.40 | 10 | 40 |
+| GPT-6.1 Terra | 1 | 0.05 | 1.25 | 5 |
+| GPT-5.6 Sol | 5 | 0.50 | 6.25 | 30 |
 
-These are standard global USD rates per million tokens. Above 272,000 input tokens,
-the GPT-6 Sol/Luna rows use twice the input/cache rates and 1.5 times the output rate
-for the whole request. Dated snapshots retain their exact identifiers and inherit
-their documented family rate during discovery. Other service tiers and regional
-premiums are not represented by these standard rows. Existing execution price
-snapshots are immutable; historical usage is never repriced.
+The image provider defaults to GPT Image 2.6 Sunburst and also offers Flare. Both cost USD 5 per million text input tokens (1.25 cached), 8 per million image input tokens (2 cached) and 30 per million image output tokens. Both support image generation and editing with quality levels through `max`. [OpenAI image generation](https://developers.openai.com/api/docs/guides/image-generation)
 
-GPT-6 Sol/Luna allow None through Max reasoning; Chat Completions function tools
-require explicit None and record that adjustment. GPT-6.1 Sol allows Low through Max
-and is exposed through Responses in this application's reasoning registry, where
-tool calling is supported. The managed default model is GPT-6 Luna. Historical GPT-5.4
-Mini pricing and the existing GPT-5.6 rates remain available for saved configurations.
-
-Every suggested managed OpenAI chat model now has a price row. Normal startup seeds
-the standard provider profiles and refreshes their owned price catalog. Deployments
-that deliberately set `AgentFramework:Providers:SeedDefaults=false` must supply their
-bindings for every configured agent, including built-in agents. Agent saves reject a
-missing provider before checking
-model prices and tell the operator to restore or select a provider.
+Voice settings use `gpt-transcribe` for recorded speech at USD 0.0045 per audio minute. The speech endpoint uses `gpt-4o-mini-tts` at USD 0.60 per million text input tokens and USD 12 per million audio output tokens. The voice panel shows the published rates for the selected model. [Speech to text](https://developers.openai.com/api/docs/guides/speech-to-text) · [Text to speech](https://developers.openai.com/api/docs/guides/text-to-speech) · [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)

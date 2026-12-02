@@ -372,7 +372,7 @@ public sealed class AgentDefinitionFactoryThinkingEffortTests
     [Fact]
     public void Create_UsesNormalizedAgentModelBeforeProviderDefault()
     {
-        const string agentModel = "gpt-5.4";
+        const string agentModel = OpenAiModelIds.Gpt62Sol;
         var provider = CreateProvider(ProviderKind.OpenAi, "gpt-4.1");
         var editor = CreateEditor(provider);
         editor.Model = $" {agentModel} ";

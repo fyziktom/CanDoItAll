@@ -41,6 +41,12 @@
                             </Stack>
                             @if (status is not null) {
                                 <p role="status">@status.Message</p>
+                                @if (status.InstalledVersion is { } release) {
+                                    <p>Installed release <strong>@release</strong></p>
+                                }
+                                @if (VerifiedApplicationUri(status, ipfs: true) is { } controlUri) {
+                                    <Button Text="Open IPFS NodeControl" Click="@(() => OpenApplicationAsync(controlUri))" />
+                                }
                                 @if (status.Outcome is InstallerOutcome.RecoveryRequired or InstallerOutcome.Refused && status.Trace is not null) {
                                     <OperationProgress Trace="status.Trace" />
                                     <Button Text="Save installation log…" Click="@(() => ExportAsync(status))" />
@@ -135,7 +141,14 @@
                                     <p class="network-notice">Devices that can reach this port will use the API access policy restored from the archive.</p>
                                 }
                             } else {
-                                <label>Existing CanDoItAll.IPFS endpoint (optional)<input type="url" @bind="draft.IpfsEndpoint" placeholder="Leave empty to skip IPFS" /></label>
+                                <label><input type="checkbox" @bind="draft.InstallLocalIpfs" /> Install CanDoItAll.IPFS with this instance</label>
+                                @if (draft.InstallLocalIpfs) {
+                                    <label>Local IPFS API port<input type="number" min="1" max="65535" @bind="draft.IpfsApiPort" /></label>
+                                    <label>IPFS NodeControl port<input type="number" min="1" max="65535" @bind="draft.IpfsControlPort" /></label>
+                                    <p>The node and NodeControl start with this instance. Back up IPFS pins separately.</p>
+                                } else {
+                                    <label>Existing CanDoItAll.IPFS endpoint (optional)<input type="url" @bind="draft.IpfsEndpoint" placeholder="Leave empty to skip IPFS" /></label>
+                                }
                             }
                             <ShortcutOptions Draft="draft" />
                             <p>File and process access belongs to your Windows account. Other local accounts can reach a loopback web port. API accounts and JWTs govern API access only.</p>
@@ -158,7 +171,7 @@
                                         <dt>PostgreSQL archive</dt><dd>@draft.NativePostgresArchive</dd>
                                     }
                                     @if (!draft.ImportPortable) {
-                                        <dt>IPFS</dt><dd>@(string.IsNullOrWhiteSpace(draft.IpfsEndpoint) ? "Disabled" : "External endpoint")</dd>
+                                        <dt>IPFS</dt><dd>@(draft.InstallLocalIpfs ? $"Local node on {draft.IpfsApiPort}, NodeControl on {draft.IpfsControlPort}" : string.IsNullOrWhiteSpace(draft.IpfsEndpoint) ? "Disabled" : "External endpoint")</dd>
                                     }
                                 }
                                 @if (draft.Action == InstallerAction.ExportPortable || draft.Action == InstallerAction.Install && draft.ImportPortable) {
@@ -204,6 +217,9 @@
                                 }
                                 @if (draft.Action == InstallerAction.Install && !draft.ImportPortable && draft.ProviderKind is null && result.Outcome == InstallerOutcome.Ready) {
                                     <p>You can add an AI provider later through Configure workspace and AI.</p>
+                                }
+                                @if (VerifiedApplicationUri(result, ipfs: true) is { } controlUri) {
+                                    <Button Text="Open IPFS NodeControl" Click="@(() => OpenApplicationAsync(controlUri))" />
                                 }
                                 @if (VerifiedApplicationUri(result) is { } appUri) {
                                     <Button Text="Open CanDoItAll" Click="@(() => OpenApplicationAsync(appUri))" />

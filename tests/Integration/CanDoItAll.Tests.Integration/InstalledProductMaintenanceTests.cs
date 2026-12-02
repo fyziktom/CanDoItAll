@@ -132,7 +132,7 @@ public sealed class InstalledProductMaintenanceTests {
         string providerKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
         await using var catalogHost = await StartCatalogAsync(providerKey);
         var endpoint = new Uri(catalogHost.Urls.Single());
-        Assert.Equal(["gpt-4o-mini"], await ProductModelCatalog.DiscoverAsync(ProductProviderKind.OpenAi, endpoint, providerKey));
+        Assert.Equal(["gpt-6.2-sol"], await ProductModelCatalog.DiscoverAsync(ProductProviderKind.OpenAi, endpoint, providerKey));
         Assert.Equal(["llama3.2:3b"], await ProductModelCatalog.DiscoverAsync(ProductProviderKind.Ollama, endpoint, null));
         var local = new ProductProvider(ProductProviderKind.Ollama, "Local Ollama", endpoint, "llama3.2:3b");
         var providerOnly = await RunAsync(apply with {
@@ -329,7 +329,7 @@ public sealed class InstalledProductMaintenanceTests {
         server.WebHost.UseUrls("http://127.0.0.1:0");
         var app = server.Build();
         app.MapGet("/v1/models", (HttpContext request) => request.Request.Headers.Authorization == $"Bearer {credential}" ?
-            Results.Json(new { data = new[] { new { id = "gpt-image-2" }, new { id = "gpt-4o-mini" }, new { id = "unknown" } } }) :
+            Results.Json(new { data = new[] { new { id = "gpt-image-2" }, new { id = "gpt-4o-mini" }, new { id = "gpt-6.2-sol" }, new { id = "unknown" } } }) :
             Results.Unauthorized());
         app.MapGet("/api/tags", () => Results.Json(new { models = new[] { new { name = "llama3.2:3b" }, new { name = "nomic-embed-text:latest" } } }));
         app.MapPost("/api/show", (JsonElement request) => Results.Json(new {

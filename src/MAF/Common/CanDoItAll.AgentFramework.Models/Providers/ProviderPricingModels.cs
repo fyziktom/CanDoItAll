@@ -184,97 +184,56 @@ public static class ProviderPricingDefaults
         0.075m,
         4.50m);
 
-    private static readonly ProviderModelTokenPrice OpenAiGpt56SolPrice = new(
-        OpenAiModelIds.Gpt56Sol,
-        4.00m,
-        0.40m,
-        20.00m)
-    {
-        CacheWritePerMillionTokensUsd = 5.00m,
-        LongContextThresholdTokens = OpenAiModelPricingPolicy.Gpt56LongContextThresholdTokens,
-        LongContextInputPerMillionTokensUsd = 8.00m,
-        LongContextCachedInputPerMillionTokensUsd = 0.80m,
-        LongContextCacheWritePerMillionTokensUsd = 10.00m,
-        LongContextOutputPerMillionTokensUsd = 30.00m
-    };
+    private static ProviderModelTokenPrice OpenAiContextPrice(string model, decimal input, decimal cached, decimal output, decimal? cacheWrite = null) =>
+        new(model, input, cached, output) {
+            CacheWritePerMillionTokensUsd = cacheWrite,
+            LongContextThresholdTokens = OpenAiModelPricingPolicy.Gpt6LongContextThresholdTokens,
+            LongContextInputPerMillionTokensUsd = input * 2,
+            LongContextCachedInputPerMillionTokensUsd = cached * 2,
+            LongContextOutputPerMillionTokensUsd = output * 1.5m,
+            LongContextCacheWritePerMillionTokensUsd = cacheWrite * 2
+        };
 
-    private static readonly IReadOnlyList<ProviderModelTokenPrice> OpenAiModelPrices =
-    [
-        new(OpenAiModelIds.Gpt6Astra, 10.00m, 1.00m, 50.00m) {
-            CacheWritePerMillionTokensUsd = 12.50m,
-            LongContextThresholdTokens = OpenAiModelPricingPolicy.Gpt6LongContextThresholdTokens,
-            LongContextInputPerMillionTokensUsd = 20.00m,
-            LongContextCachedInputPerMillionTokensUsd = 2.00m,
-            LongContextCacheWritePerMillionTokensUsd = 25.00m,
-            LongContextOutputPerMillionTokensUsd = 75.00m
-        },
-        new(OpenAiModelIds.Gpt61Sol, 2.00m, 0.10m, 10.00m) {
-            CacheWritePerMillionTokensUsd = 2.50m,
-            LongContextThresholdTokens = OpenAiModelPricingPolicy.Gpt6LongContextThresholdTokens,
-            LongContextInputPerMillionTokensUsd = 4.00m,
-            LongContextCachedInputPerMillionTokensUsd = 0.20m,
-            LongContextCacheWritePerMillionTokensUsd = 5.00m,
-            LongContextOutputPerMillionTokensUsd = 15.00m
-        },
-        new(OpenAiModelIds.Gpt6Sol, 2.00m, 0.20m, 10.00m) {
-            CacheWritePerMillionTokensUsd = 2.50m,
-            LongContextThresholdTokens = OpenAiModelPricingPolicy.Gpt6LongContextThresholdTokens,
-            LongContextInputPerMillionTokensUsd = 4.00m,
-            LongContextCachedInputPerMillionTokensUsd = 0.40m,
-            LongContextCacheWritePerMillionTokensUsd = 5.00m,
-            LongContextOutputPerMillionTokensUsd = 15.00m
-        },
-        new(OpenAiModelIds.Gpt6Luna, 0.10m, 0.01m, 0.50m) {
-            CacheWritePerMillionTokensUsd = 0.125m,
-            LongContextThresholdTokens = OpenAiModelPricingPolicy.Gpt6LongContextThresholdTokens,
-            LongContextInputPerMillionTokensUsd = 0.20m,
-            LongContextCachedInputPerMillionTokensUsd = 0.02m,
-            LongContextCacheWritePerMillionTokensUsd = 0.25m,
-            LongContextOutputPerMillionTokensUsd = 0.75m
-        },
-        new(OpenAiModelIds.GptImage25Sunburst, 5.00m, 1.25m, 30.00m) {
-            ImageInputPerMillionTokensUsd = 8.00m,
-            CachedImageInputPerMillionTokensUsd = 2.00m
-        },
-        new(OpenAiModelIds.GptImage25Flare, 5.00m, 1.25m, 30.00m) {
-            ImageInputPerMillionTokensUsd = 8.00m,
-            CachedImageInputPerMillionTokensUsd = 2.00m
-        },
-        new(OpenAiModelIds.GptImage2, 5.00m, 1.25m, 30.00m) {
-            ImageInputPerMillionTokensUsd = 8.00m,
-            CachedImageInputPerMillionTokensUsd = 2.00m
-        },
-        OpenAiGpt56SolPrice with { Model = OpenAiModelIds.Gpt56 },
-        new(OpenAiModelIds.Gpt56Luna, 0.20m, 0.02m, 1.20m)
-        {
-            CacheWritePerMillionTokensUsd = 0.25m,
-            LongContextThresholdTokens = OpenAiModelPricingPolicy.Gpt56LongContextThresholdTokens,
-            LongContextInputPerMillionTokensUsd = 0.40m,
-            LongContextCachedInputPerMillionTokensUsd = 0.04m,
-            LongContextCacheWritePerMillionTokensUsd = 0.50m,
-            LongContextOutputPerMillionTokensUsd = 1.80m
-        },
-        new(OpenAiModelIds.Gpt56Terra, 2.00m, 0.20m, 12.00m)
-        {
-            CacheWritePerMillionTokensUsd = 2.50m,
-            LongContextThresholdTokens = OpenAiModelPricingPolicy.Gpt56LongContextThresholdTokens,
-            LongContextInputPerMillionTokensUsd = 4.00m,
-            LongContextCachedInputPerMillionTokensUsd = 0.40m,
-            LongContextCacheWritePerMillionTokensUsd = 5.00m,
-            LongContextOutputPerMillionTokensUsd = 18.00m
-        },
-        OpenAiGpt56SolPrice,
-        new("gpt-5.5", 5.00m, 0.50m, 30.00m),
-        new("gpt-5.4", 2.50m, 0.25m, 15.00m),
+    private static ProviderModelTokenPrice OpenAiImagePrice(string model) =>
+        new(model, 5m, 1.25m, 30m) {
+            ImageInputPerMillionTokensUsd = 8m,
+            CachedImageInputPerMillionTokensUsd = 2m
+        };
+
+    private static readonly IReadOnlyList<ProviderModelTokenPrice> OpenAiModelPrices = [
+        OpenAiContextPrice(OpenAiModelIds.Gpt62Astra, 8m, 0.40m, 40m, 10m),
+        OpenAiContextPrice(OpenAiModelIds.Gpt62Sol, 2m, 0.10m, 10m, 2.50m),
+        OpenAiContextPrice(OpenAiModelIds.Gpt61Terra, 1m, 0.05m, 5m, 1.25m),
+        OpenAiContextPrice(OpenAiModelIds.Gpt6Astra, 10m, 1m, 50m, 12.50m),
+        OpenAiContextPrice(OpenAiModelIds.Gpt61Sol, 2m, 0.10m, 10m, 2.50m),
+        OpenAiContextPrice(OpenAiModelIds.Gpt6Sol, 2m, 0.20m, 10m, 2.50m),
+        OpenAiContextPrice(OpenAiModelIds.Gpt6Luna, 0.10m, 0.01m, 0.50m, 0.125m),
+        OpenAiContextPrice(OpenAiModelIds.Gpt56Sol, 5m, 0.50m, 30m, 6.25m),
+        OpenAiContextPrice(OpenAiModelIds.Gpt56, 5m, 0.50m, 30m, 6.25m),
+        OpenAiContextPrice(OpenAiModelIds.Gpt56Terra, 2m, 0.20m, 12m, 2.50m),
+        OpenAiContextPrice(OpenAiModelIds.Gpt56Luna, 0.20m, 0.02m, 1.20m, 0.25m),
+        OpenAiContextPrice("gpt-5.5", 5m, 0.50m, 30m),
+        OpenAiImagePrice(OpenAiModelIds.GptImage26Sunburst),
+        OpenAiImagePrice(OpenAiModelIds.GptImage26Flare),
+        OpenAiImagePrice(OpenAiModelIds.GptImage25Sunburst),
+        OpenAiImagePrice(OpenAiModelIds.GptImage25Flare),
+        OpenAiImagePrice(OpenAiModelIds.GptImage2)
+    ];
+
+    private static readonly IReadOnlyList<ProviderModelTokenPrice> LegacyOpenAiModelPrices = [
+        new("gpt-5.4", 2.50m, 0.25m, 15m),
         OpenAiMiniPrice,
         new("gpt-5.4-nano", 0.20m, 0.02m, 1.25m),
-        new("gpt-5.3-codex", 1.75m, 0.175m, 14.00m),
-        new("chat-latest", 5.00m, 0.50m, 30.00m),
-        new("gpt-5-mini", 0.25m, 0.025m, 2.00m),
-        new("gpt-4.1", 2.00m, 0.50m, 8.00m),
+        new("gpt-5.3-codex", 1.75m, 0.175m, 14m),
+        new("chat-latest", 5m, 0.50m, 30m),
+        new("gpt-5-mini", 0.25m, 0.025m, 2m),
+        new("gpt-4.1", 2m, 0.50m, 8m),
         new("gpt-4.1-mini", 0.40m, 0.10m, 1.60m),
         new("gpt-4.1-nano", 0.10m, 0.025m, 0.40m)
     ];
+
+    public static IReadOnlyList<ProviderModelTokenPrice> CreateOpenAiImagePrices() =>
+        OpenAiModelPrices.Where(price => OpenAiModelIds.ImageModels.Contains(price.Model)).ToArray();
 
     public static bool IsPrivateProvider(ProviderKind kind)
     {
@@ -358,6 +317,7 @@ public static class ProviderPricingDefaults
         var configured = (configuredPrices ?? [])
             .Select(NormalizePrice)
             .Where(price => !string.IsNullOrWhiteSpace(price.Model))
+            .Where(price => !OpenAiModelSuggestions.IsRetiredChatModel(price.Model) || string.Equals(price.Model, defaultModel, StringComparison.OrdinalIgnoreCase))
             .GroupBy(price => price.Model, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.Last())
             .ToDictionary(price => price.Model, StringComparer.OrdinalIgnoreCase);
@@ -635,7 +595,7 @@ public static class ProviderPricingDefaults
             return false;
         }
 
-        var match = OpenAiModelPrices.FirstOrDefault(candidate =>
+        var match = OpenAiModelPrices.Concat(LegacyOpenAiModelPrices).FirstOrDefault(candidate =>
             string.Equals(candidate.Model, OpenAiModelIds.NormalizeKnownModelOrSnapshot(model), StringComparison.OrdinalIgnoreCase));
         if (match is null)
         {

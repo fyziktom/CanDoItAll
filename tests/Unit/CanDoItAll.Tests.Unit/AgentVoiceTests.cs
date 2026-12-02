@@ -187,8 +187,10 @@ public sealed class AgentVoiceTests
         Assert.Equal(expectedIntent, AgentVoiceConfirmationClassifier.Classify(transcript));
     }
 
-    [Fact]
-    public async Task OpenAiProviderDriver_Transcription_BuildsExpectedRequest()
+    [Theory]
+    [InlineData(AgentVoiceDefaults.OpenAiTranscriptionModel, "languages[]")]
+    [InlineData("gpt-4o-mini-transcribe", "language")]
+    public async Task OpenAiProviderDriver_Transcription_BuildsExpectedRequest(string model, string languageField)
     {
         var handler = new CapturingHandler(new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -198,7 +200,7 @@ public sealed class AgentVoiceTests
 
         var result = await driver.TranscribeSpeechAsync(new ProviderSpeechToTextRequest(
             CreateProvider(),
-            "gpt-4o-mini-transcribe",
+            model,
             [new ProviderSpeechToTextAudio("voice.webm", "audio/webm", [1, 2, 3])],
             "en",
             "The phrase may contain the words testing record."));
@@ -209,7 +211,8 @@ public sealed class AgentVoiceTests
         Assert.Equal("Bearer", handler.Request.Headers.Authorization!.Scheme);
         Assert.Equal("test-key", handler.Request.Headers.Authorization.Parameter);
         Assert.IsType<MultipartFormDataContent>(handler.Request.Content);
-        Assert.Contains("gpt-4o-mini-transcribe", handler.RequestBody, StringComparison.Ordinal);
+        Assert.Contains(model, handler.RequestBody, StringComparison.Ordinal);
+        Assert.Contains(languageField, handler.RequestBody, StringComparison.Ordinal);
         Assert.Contains("en", handler.RequestBody, StringComparison.Ordinal);
         Assert.Contains("The phrase may contain the words testing record.", handler.RequestBody, StringComparison.Ordinal);
     }
