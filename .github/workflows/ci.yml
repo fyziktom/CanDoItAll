@@ -36,7 +36,7 @@ env:
   DOTNET_NOLOGO: true
   NUGET_XMLDOC_MODE: skip
   CANDOITALL_COMPONENTS_COMMIT: 1c24e9d3f54d3961f2fdd31db185fcfbe4329839
-  CANDOITALL_IPFS_COMMIT: edb5b08d5ceaa73c5fadb51619d646cb39c651e6
+  CANDOITALL_IPFS_COMMIT: 44b0515564aaa7bff482765be0bd25b4f64e6533
   CANDOITALL_FILETOOLS_COMMIT: 4786d12c4557ce73d02699315ad0b419c604e535
 
 jobs:
@@ -714,6 +714,8 @@ jobs:
         run: ./tools/installer/Publish-WindowsCandidate.ps1 -Release $env:RELEASE_VERSION
       - name: Verify the packaged release and independent recovery CLI
         run: ./tools/installer/Test-WindowsCandidate.ps1 -CandidateRoot "artifacts/installer/windows-x64/$env:RELEASE_VERSION" -ExpectedRelease $env:RELEASE_VERSION -InstallSetup
+      - name: Verify optional IPFS installation and reinstall with retained pins
+        run: ./tools/installer/Test-WindowsManagedIpfs.ps1 -PackageRoot "artifacts/installer/windows-x64/$env:RELEASE_VERSION/package" -NativePostgresArchive $env:CANDOITALL_INSTALLER_POSTGRES_ARCHIVE
       - name: Export a retained test instance for transfer to another PC
         run: |
           $exchange = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'transfer-fixture')

@@ -145,7 +145,7 @@
                                 @if (draft.InstallLocalIpfs) {
                                     <label>Local IPFS API port<input type="number" min="1" max="65535" @bind="draft.IpfsApiPort" /></label>
                                     <label>IPFS NodeControl port<input type="number" min="1" max="65535" @bind="draft.IpfsControlPort" /></label>
-                                    <p>The node and NodeControl start with this instance. Back up IPFS pins separately.</p>
+                                    <p>The node and NodeControl start with this instance. Back up IPFS separately. Portable workspace export requires filesystem-only storage.</p>
                                 } else {
                                     <label>Existing CanDoItAll.IPFS endpoint (optional)<input type="url" @bind="draft.IpfsEndpoint" placeholder="Leave empty to skip IPFS" /></label>
                                 }

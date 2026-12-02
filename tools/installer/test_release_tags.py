@@ -16,8 +16,9 @@ class ReleaseTags(unittest.TestCase):
                      "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *args],
                     cwd=temp, text=True).strip()
 
-            def release(tag, commit):
-                return subprocess.run(["pwsh", "-NoProfile", "-File", str(SCRIPT), "-Tag", tag, "-Commit", commit],
+            def release(tag, commit, package_floor="0.1.18"):
+                return subprocess.run(["pwsh", "-NoProfile", "-File", str(SCRIPT), "-Tag", tag, "-Commit", commit,
+                                       "-PackageFloor", package_floor],
                                       cwd=temp, capture_output=True, text=True)
 
             git("init", "-q", "-b", "main")
@@ -27,6 +28,8 @@ class ReleaseTags(unittest.TestCase):
             git("tag", "v0.3.0-beta.2")
             git("tag", "-a", "v0.3.0-beta.10", "-m", "version")
             self.assertEqual(release("v0.3.0-beta.10", commit).stdout.strip(), "0.3.0-beta.10")
+            self.assertNotEqual(release("v0.3.0-beta.10", commit, "0.3.0").returncode, 0)
+            self.assertEqual(release("v0.3.0-beta.10", commit, "0.3.0-beta.10").returncode, 0)
             for tag in ("v0.3.0-beta.2", "v0.1.18", "v01.2.3", "v0.3.0-beta.01", "v0.3.0+build"):
                 with self.subTest(tag=tag):
                     self.assertNotEqual(release(tag, commit).returncode, 0)

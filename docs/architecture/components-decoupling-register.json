@@ -7355,7 +7355,7 @@
     {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/InstallerWizard.razor",
       "path": "src/Installer/CanDoItAll.Installer.Ui/InstallerWizard.razor",
-      "sha256_lf": "b8401029095022cd9c4f6db2bbd2564d37a89c8637ccb17ba559de6af1bdcbdb",
+      "sha256_lf": "2cee32f4748c4fb10595c7473ac703ee7deb419abcaa122a709f3732e9d7cca1",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "InstallerWizard",

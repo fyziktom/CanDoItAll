@@ -317,7 +317,8 @@ public static class ProviderPricingDefaults
         var configured = (configuredPrices ?? [])
             .Select(NormalizePrice)
             .Where(price => !string.IsNullOrWhiteSpace(price.Model))
-            .Where(price => !OpenAiModelSuggestions.IsRetiredChatModel(price.Model) || string.Equals(price.Model, defaultModel, StringComparison.OrdinalIgnoreCase))
+            .Where(price => kind != ProviderKind.OpenAi || !OpenAiModelSuggestions.IsRetiredChatModel(price.Model) ||
+                            string.Equals(price.Model, defaultModel, StringComparison.OrdinalIgnoreCase))
             .GroupBy(price => price.Model, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.Last())
             .ToDictionary(price => price.Model, StringComparer.OrdinalIgnoreCase);

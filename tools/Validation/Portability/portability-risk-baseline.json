@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-02T11:26:33.263720+00:00",
+  "generated_utc": "2026-12-02T11:53:36.303004+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16148,
+  "allowance_count": 16151,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -35044,13 +35044,13 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderPricingModels.cs",
       "category": "case-policy",
-      "source_fingerprint": "8bc3950dde8f83f1dc495a792ac430dc0de6eb1deb21005a81278ed4e2c86ad7",
+      "source_fingerprint": "adfd3ac6987773006c3475812adc0e33067027940aa59404c14776f5de85d32c",
       "count": 1
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderPricingModels.cs",
       "category": "case-policy",
-      "source_fingerprint": "adfd3ac6987773006c3475812adc0e33067027940aa59404c14776f5de85d32c",
+      "source_fingerprint": "cbcde11ff56abbe965973991b21c7b8c3b4d271d14be548ce36f95a819ec4878",
       "count": 1
     },
     {
@@ -87602,6 +87602,24 @@
       "count": 1
     },
     {
+      "path": "tools/installer/Test-WindowsManagedIpfs.ps1",
+      "category": "link-reparse",
+      "source_fingerprint": "cb46a08a1dffc4b885a2cea7cd15f5498a621ef409cb19d418256c2d63ae65a5",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsManagedIpfs.ps1",
+      "category": "shell-elevation",
+      "source_fingerprint": "c3f2a9f1c5444a99c425eb0d47de4d2f421913f68b70672b3dc0a377512970fb",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsManagedIpfs.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "6a8e3250502deb2a61070ec778458b55850aec5593b7702a38b5e1429b7a6ee5",
+      "count": 1
+    },
+    {
       "path": "tools/installer/Test-WindowsPortableTransfer.ps1",
       "category": "link-reparse",
       "source_fingerprint": "c968920e00fb1d1773f0b69b36d448125ee68409e2e22b5b0ea33d27161e477b",
@@ -87700,7 +87718,7 @@
     {
       "path": "tools/installer/test_release_tags.py",
       "category": "shell-elevation",
-      "source_fingerprint": "4409ef6fa18090a77b41c1c96cbc1690632c39b114d2d648d9bebcf0edf0ca1c",
+      "source_fingerprint": "449bdbbaa2aab1f07d0880afdc117bf50438bb1a375988af8089698a23fad8cb",
       "count": 1
     },
     {

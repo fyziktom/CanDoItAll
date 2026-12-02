@@ -627,6 +627,7 @@ public sealed class RuntimeHostPlatformCapabilityTests
         string root = FindRepositoryRoot();
         string[] expectedMainRepositoryOwners =
         [
+            "src/Installer/CanDoItAll.Installer.Cli/ManagedIpfs.cs",
             "src/Installer/CanDoItAll.Installer.Cli/ProductHost.cs",
             "src/Installer/CanDoItAll.Installer.Cli/Program.cs",
             "src/Installer/CanDoItAll.Installer.Cli/WindowsHostProcess.cs",

@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Tag,
-    [Parameter(Mandatory)] [string] $Commit
+    [Parameter(Mandatory)] [string] $Commit,
+    [semver] $PackageFloor
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,10 +20,33 @@ function Read-Version([string] $Name) {
     }
 }
 
-$candidate = Read-Version $Tag
-if (!$candidate -or $candidate -le [semver]'0.1.18') {
-    throw "Expected a canonical vMAJOR.MINOR.PATCH tag above the published CanDoItAll package floor. Received '$Tag'."
+function Get-PublishedPackageFloor {
+    $index = Invoke-RestMethod -Uri 'https://api.nuget.org/v3/index.json' -TimeoutSec 30
+    $service = $index.resources | Where-Object { $_.'@type' -contains 'SearchQueryService/3.5.0' } | Select-Object -First 1
+    if (!$service) { throw 'The NuGet index has no SemVer 2 search service.' }
+
+    $highest = $null
+    $skip = 0
+    do {
+        $url = "$($service.'@id')?q=CanDoItAll&prerelease=true&semVerLevel=2.0.0&take=100&skip=$skip"
+        $page = Invoke-RestMethod -Uri $url -TimeoutSec 30
+        foreach ($package in $page.data) {
+            if ($package.id -notmatch '^CanDoItAll(?:\.|$)' -or $package.owners -notcontains 'fyziktom') { continue }
+            foreach ($published in $package.versions) {
+                $number = [semver]::Parse($published.version)
+                if (!$highest -or $number -gt $highest) { $highest = $number }
+            }
+        }
+        if ($page.data.Count -eq 0 -and $skip -lt $page.totalHits) { throw 'NuGet returned an incomplete package catalog.' }
+        $skip += $page.data.Count
+    } while ($skip -lt $page.totalHits)
+
+    if (!$highest) { throw 'NuGet returned no published CanDoItAll package versions for fyziktom.' }
+    return $highest
 }
+
+$candidate = Read-Version $Tag
+if (!$candidate) { throw "Expected a canonical vMAJOR.MINOR.PATCH release tag. Received '$Tag'." }
 $tagCommit = git rev-parse --verify "refs/tags/$Tag^{commit}"
 if ($LASTEXITCODE -ne 0 -or $tagCommit -cne $Commit) {
     throw "The release tag $Tag does not point to the event commit."
@@ -39,5 +63,9 @@ foreach ($existing in $tags) {
     if ($other -and $candidate -le $other) {
         throw "Release $Tag must be newer than the existing main tag $existing."
     }
+}
+if (!$PackageFloor) { $PackageFloor = Get-PublishedPackageFloor }
+if ($candidate -lt $PackageFloor) {
+    throw "Release $Tag is below published CanDoItAll package version $PackageFloor."
 }
 $candidate.ToString()

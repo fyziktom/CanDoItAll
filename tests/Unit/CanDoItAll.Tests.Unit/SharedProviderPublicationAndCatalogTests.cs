@@ -150,7 +150,7 @@ public sealed class SharedProviderPublicationAndCatalogTests
     }
 
     [Fact]
-    public void ChatCompletionsPublicationDoesNotAdvertiseGpt56ThinkingEffort() {
+    public void ChatCompletionsPublicationAdvertisesGpt56ThinkingEfforts() {
         var profile = CreateProfile(defaultModel: OpenAiModelIds.Gpt56Luna);
         profile.ExtraSettingsJson = SharedProviderProfilePublicationMetadataWriter.Write(
             profile.ExtraSettingsJson,
@@ -166,8 +166,9 @@ public sealed class SharedProviderPublicationAndCatalogTests
             .Single(model => model.DisplayName == OpenAiModelIds.Gpt56Luna)
             .Thinking!;
 
-        Assert.Equal(SharedProviderThinkingSupport.Unsupported, thinking.Support);
-        Assert.Empty(thinking.AllowedEfforts);
+        Assert.Equal(SharedProviderThinkingSupport.Supported, thinking.Support);
+        Assert.Contains(SharedProviderReasoningEffort.None, thinking.AllowedEfforts);
+        Assert.Contains(SharedProviderReasoningEffort.Max, thinking.AllowedEfforts);
     }
 
     [Fact]

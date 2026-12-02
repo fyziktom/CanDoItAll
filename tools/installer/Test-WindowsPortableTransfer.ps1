@@ -83,8 +83,8 @@ function Test-ShortcutMigration([guid] $InstanceId) {
 }
 
 $ports = [Collections.Generic.HashSet[int]]::new()
-while ($ports.Count -lt 5) { $null = $ports.Add((Get-Port)) }
-$web, $database, $api, $ipfsApi, $ipfsControl = @($ports)
+while ($ports.Count -lt 3) { $null = $ports.Add((Get-Port)) }
+$web, $database, $api = @($ports)
 $apiUri = "http://127.0.0.1:$api/api"
 $phrase = "Synthetic transfer test $TestId"
 $adminSecret = "Synthetic account test $TestId"
@@ -101,7 +101,6 @@ $completed = $false
 try {
     if ($Stage -eq 'Export') {
         if ((Test-Path -LiteralPath $archive) -or (Test-Path -LiteralPath $summary)) { throw 'Use an empty exchange directory.' }
-        $install.localIpfs = @{apiPort=$ipfsApi;controlPort=$ipfsControl}
         $install.apiAdminPassword = $adminSecret
         $install.shell.desktopShortcut = $true
         $install.onboarding = @{workspaceName=$workspace;currencyCode='CZK';currencyCultureName='cs-CZ';promptOutputFormat='Markdown';teamKeys=@()
@@ -124,25 +123,7 @@ try {
     $selection = Get-Content -LiteralPath (Join-Path $instance 'state/selection.json') -Raw | ConvertFrom-Json
     $identity = Get-Content -LiteralPath (Join-Path $instance 'instance.json') -Raw | ConvertFrom-Json
     $installedIpfs = Join-Path $instance "releases/$($selection.slot)/ipfs"
-    if ($Stage -eq 'Export') {
-        $nodeUri = "http://127.0.0.1:$ipfsApi/api/v0/id"
-        $id = (Invoke-RestMethod -Method Post -Uri $nodeUri).ID
-        if (!$id -or (Invoke-WebRequest "http://127.0.0.1:$ipfsControl/health/live").StatusCode -ne 200) {
-            throw 'The opted-in IPFS engine and NodeControl must both be ready.'
-        }
-        $controlBase = [uri]"http://127.0.0.1:$ipfsControl/"
-        $controlPage = Invoke-WebRequest -Uri $controlBase
-        $blazor = [regex]::Match($controlPage.Content, '<script[^>]+src="([^"]*_framework/blazor\.web[^"]*\.js)"')
-        if (!$blazor.Success -or (Invoke-WebRequest -Uri ([uri]::new($controlBase, $blazor.Groups[1].Value))).StatusCode -ne 200) {
-            throw 'The installed NodeControl page must serve its Blazor client script.'
-        }
-        $repair = @{action='repair'}
-        $repair.planToken = (Invoke-Worker $repair 'plan').planToken
-        $null = Invoke-Worker $repair
-        if ((Invoke-RestMethod -Method Post -Uri $nodeUri).ID -cne $id -or !(Test-Path -LiteralPath $installedIpfs -PathType Container)) {
-            throw 'Reinstall did not preserve the managed IPFS node identity.'
-        }
-    } elseif (Test-Path -LiteralPath $installedIpfs) {
+    if (Test-Path -LiteralPath $installedIpfs) {
         throw 'The default installation unexpectedly installed IPFS.'
     }
     $login = Invoke-RestMethod -Method Post -Uri "$apiUri/access/login" -ContentType 'application/json' -Body (

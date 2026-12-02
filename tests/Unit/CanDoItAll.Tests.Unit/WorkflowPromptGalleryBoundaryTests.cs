@@ -139,7 +139,7 @@ public sealed class WorkflowPromptGalleryBoundaryTests
         var provider = CreateProvider();
         provider = provider with {
             SuggestedModels = [provider.DefaultModel, OpenAiModelIds.Gpt6Luna],
-            ModelPrices = ProviderPricingDefaults.MergeAuthoritativeKnownDefaultPrices(provider.Kind, OpenAiModelIds.Gpt6Luna, provider.ModelPrices)
+            ModelPrices = ProviderPricingDefaults.MergeAuthoritativeKnownDefaultPrices(provider.Kind, provider.DefaultModel, provider.ModelPrices)
         };
         var catalog = factory.CreateCatalog(new WorkflowDefinitionValidator(), gallery, gallery,
             new TestProviderProfileRegistry(provider), new ProviderProfileService());

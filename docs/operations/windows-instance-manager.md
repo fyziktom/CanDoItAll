@@ -47,13 +47,11 @@ A data-directory failure and a lost Windows profile require administrator recove
 
 For external PostgreSQL, an application update validates the candidate against the current schema without running migrations. The database administrator owns schema upgrades, exclusion, backup and restore. For native PostgreSQL 16, the recovery console supports staging a verified 18.6 copy on a separate cluster. Stop source writers before copying. Selecting the staged database for a product deployment requires a separate coordinated cutover. The driver guide lists the supported source layout, command input and evidence required before admitting writes. See [PostgreSQL operations](../../src/Installer/CanDoItAll.Installer.Windows/README.md).
 
-### CanDoItAll.IPFS dependency handoff
+### Managed IPFS storage
 
-The external-endpoint test on Windows used upstream commit `1869a78e45ea6591a7c5acb24ac83f7401685711`. Its engine reported version `0.42.0` and repository format `1`. With peering disabled, the product registered the endpoint as read-only and read a locally supplied CID with the same SHA-256 as the original bytes.
+Fresh setup can install a private copy of the pinned IPFS Engine and NodeControl binaries alongside the application. The manager starts and stops both processes with the selected instance. Open NodeControl at the loopback address shown by the manager. Repair replaces the release files and reopens the existing repository and its Windows-user-protected key under `<instance>/ipfs-data`.
 
-The same test exposed a configuration persistence defect. After clearing the bootstrap list and shortening the swarm configuration, `ConfigApi.SaveAsync` left 23 bytes of the previous JSON after the new document. The upstream owner should atomically replace the configuration and verify a cold reopen after writing a shorter document. See [the upstream config writer](https://github.com/fyziktom/CanDoItAll.IPFS/blob/1869a78e45ea6591a7c5acb24ac83f7401685711/src/CanDoItAll.IPFS.Engine/CoreApi/ConfigApi.cs#L102).
-
-The upstream Windows engine supports version discovery, but starting it can migrate repository data. Managed node creation, format changes, rollback and repair require a pinned native artifact, an offline read-only format probe and a resumable migration contract from the node owner. The upstream validation must reject unknown formats without resetting settings or pins, and verify blocks, pin state, peer identity, recoverable keys and NodeControl state after a cold restore. Until those capabilities ship and pass against the pinned artifact, the Windows wizard supports an existing endpoint. See the [upstream engine](https://github.com/fyziktom/CanDoItAll.IPFS/tree/1869a78e45ea6591a7c5acb24ac83f7401685711/src/CanDoItAll.IPFS.Engine) and [NodeControl](https://github.com/fyziktom/CanDoItAll.IPFS/tree/1869a78e45ea6591a7c5acb24ac83f7401685711/src/CanDoItAll.IPFS.NodeControl).
+Workspace checkpoints and portable ZIPs do not back up IPFS pins or node keys. Portable workspace export requires filesystem-only storage. Plan a separate IPFS backup before moving to another PC or permanently removing the instance. The opt-in installation test pins a file, reinstalls the same release, checks the peer identity and reads the pinned bytes. [Managed IPFS verification](../../tools/installer/Test-WindowsManagedIpfs.ps1)
 
 ## Recovery console
 
