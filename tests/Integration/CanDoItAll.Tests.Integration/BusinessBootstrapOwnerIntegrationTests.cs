@@ -68,7 +68,9 @@ public sealed class BusinessBootstrapOwnerIntegrationTests {
     }
 
     [Theory]
-    [InlineData(OpenAiModelIds.GptImage1Mini, OpenAiModelIds.GptImage2)]
+    [InlineData(OpenAiModelIds.GptImage1Mini, OpenAiModelIds.DefaultImageModel)]
+    [InlineData(OpenAiModelIds.GptImage2, OpenAiModelIds.DefaultImageModel)]
+    [InlineData(OpenAiModelIds.GptImage25Flare, OpenAiModelIds.GptImage25Flare)]
     [InlineData("custom-image-model", "custom-image-model")]
     public async Task Owner_seed_repeats_preserve_customization_and_only_apply_exact_managed_upgrades(string model, string expected) {
         await using var application = await EmptyApplicationAsync();

@@ -44,7 +44,11 @@ jobs:
     name: resolve-source-dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
+      verified-main-run: ${{ steps.main-ci.outputs.run_id }}
       components-commit: ${{ steps.components.outputs.commit }}
       platform-scope: ${{ steps.scope.outputs.scope }}
       release-version: ${{ steps.release.outputs.version }}
@@ -66,6 +70,25 @@ jobs:
           if ($env:NEW_TAG -ne 'true') { throw 'Releases require a newly created tag.' }
           $version = ./tools/installer/Get-WindowsReleaseVersion.ps1 -Tag $env:GITHUB_REF_NAME -Commit $env:GITHUB_SHA
           "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Look up the full platform results for the tagged commit on main
+        if: github.ref_type == 'tag'
+        id: main-ci
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! run_id=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -f branch=main -f event=push -f status=success -f head_sha="$GITHUB_SHA" -F per_page=1 \
+              --jq '.workflow_runs[] | select(.head_branch=="main" and .event=="push" and .conclusion=="success" and .head_sha==env.GITHUB_SHA) | .id'); then
+            echo "::warning::Could not read main CI results. The tag will run the full platform suite."
+            run_id=''
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          if [[ -n "$run_id" ]]; then
+            echo "Full platform tests passed for this commit in [main CI]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id)." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Check out reviewed Components revision
         uses: actions/checkout@v6
@@ -100,6 +123,7 @@ jobs:
 
   stable:
     needs: dependencies
+    if: needs.dependencies.outputs.verified-main-run == ''
     name: stable-${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -370,6 +394,7 @@ jobs:
 
   tests-linux:
     needs: dependencies
+    if: needs.dependencies.outputs.verified-main-run == ''
     name: tests-linux-${{ matrix.shard }}
     strategy:
       fail-fast: false
@@ -488,6 +513,7 @@ jobs:
 
   tests-host:
     needs: dependencies
+    if: needs.dependencies.outputs.verified-main-run == ''
     name: tests-host-${{ matrix.name }}-${{ matrix.shard }}
     strategy:
       fail-fast: false
@@ -776,7 +802,12 @@ jobs:
   publish-windows:
     name: publish-windows-release
     needs: [dependencies, stable, tests-linux, tests-host, portability-static, containers, installer-transfer-import]
-    if: needs.dependencies.outputs.release-version != ''
+    if: >-
+      !cancelled() && needs.dependencies.result == 'success' && needs.dependencies.outputs.release-version != '' &&
+      needs.portability-static.result == 'success' && needs.containers.result == 'success' &&
+      needs.installer-transfer-import.result == 'success' &&
+      (needs.dependencies.outputs.verified-main-run != '' ||
+      (needs.stable.result == 'success' && needs.tests-linux.result == 'success' && needs.tests-host.result == 'success'))
     concurrency:
       group: publish-windows-release
       cancel-in-progress: false
