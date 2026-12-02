@@ -78,6 +78,8 @@ public sealed class CapabilitiesSandboxTests : IDisposable {
         var cut = Render("selected");
         var before = cut.Find("[data-testid='agents-capability-toggle']").TextContent;
         await cut.Find("[data-testid='agents-capability-toggle']").ClickAsync();
+        Assert.Equal(before, cut.Find("[data-testid='agents-capability-toggle']").TextContent);
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync();
         Assert.NotEqual(before, cut.Find("[data-testid='agents-capability-toggle']").TextContent);
         Assert.Contains("Sample assignment changed:", cut.Find("[data-testid='sandbox-intent']").TextContent);
     }

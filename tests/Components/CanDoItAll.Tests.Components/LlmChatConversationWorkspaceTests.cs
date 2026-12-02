@@ -743,6 +743,8 @@ public sealed class LlmChatConversationWorkspaceTests
         cut.Find("[data-testid='llm-chat-operation-reconcile']").Click();
 
         cut.WaitForElement("[data-testid='llm-chat-operation-abandon']").Click();
+        Assert.Equal(0, operations.AbandonCalls);
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
         cut.WaitForAssertion(() => Assert.Equal(1, operations.AbandonCalls));
         Assert.Equal(1, operations.ReconcileCalls);
         Assert.Empty(cut.FindAll("[data-testid='llm-chat-operation-abandon']"));

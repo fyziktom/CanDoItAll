@@ -236,7 +236,10 @@ public sealed class ProjectStructureGanttPanelTests
         Assert.Null(chart.Instance.TaskTitleReadOnlySelector);
         Assert.True(chart.Instance.AllowTaskEditing);
         Assert.True(chart.Instance.TaskDoubleClicked.HasDelegate);
-        Assert.Contains("moving or resizing a bar saves the complete displayed schedule", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        const string toolsDialog = "[data-testid='project-structure-gantt-tools-dialog']";
+        Assert.Empty(cut.FindAll(toolsDialog));
+        cut.Find("[data-testid='project-structure-gantt-projection-warning']").Click();
+        Assert.Contains("moving or resizing a bar saves the complete displayed schedule", cut.Find(toolsDialog).TextContent, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

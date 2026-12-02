@@ -53,6 +53,7 @@ public sealed class AgentCapabilityListTests
     public void List_routes_typed_callbacks_and_honors_verification_availability()
     {
         using var context = new BunitContext();
+        context.JSInterop.SetupModule("./_content/CanDoItAll.Components.BaseLib/Components/Modals/Dialog.razor.js").Mode = JSRuntimeMode.Loose;
         context.Services.AddCanDoItAllBaseLib();
         var capability = CreateCapability(CapabilityKind.Tool, "Attached tool", "tool.exe", CapabilityProofStatus.NotRun);
         Guid? assignedId = null;
@@ -68,6 +69,8 @@ public sealed class AgentCapabilityListTests
             .Add(component => component.TestIdPrefix, "callback-capability"));
 
         cut.Find("[data-testid='callback-capability-toggle']").Click();
+        Assert.Null(assignedId);
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
         cut.Find("[data-testid='callback-capability-verify']").Click();
         cut.Find("[data-testid='callback-capability-details']").Click();
 

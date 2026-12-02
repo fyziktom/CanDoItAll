@@ -132,6 +132,7 @@ public sealed class AgentEditorCoreRoundTripTests : AgentMemorySettingsPanelTest
         await Tab(AgentEditorSection.Capabilities);
         Assert.Same(a2Form, cut.FindComponent<EditForm>().Instance.EditContext);
         await cut.FindAll("[data-testid='agents-details-capability-toggle']").First(button => button.TextContent.Contains("Remove", StringComparison.Ordinal)).ClickAsync();
+        await cut.Find("[data-testid='destructive-action-confirm']").ClickAsync();
         Assert.Empty(((AgentEditorModel)cut.FindComponent<EditForm>().Instance.EditContext!.Model).SelectedCapabilityIds);
         var allSaved = await workspace.GetAgentEditorAsync(id);
         Assert.True(allSaved.SelectedCapabilityIds.Count == 0, string.Join("; ", services.GetRequiredService<NotificationService>().Messages.Select(message => $"{message.Summary}: {message.Detail}")));

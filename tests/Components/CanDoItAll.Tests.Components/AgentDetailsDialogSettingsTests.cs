@@ -290,6 +290,7 @@ public sealed class AgentDetailsDialogSettingsTests
 
         cut.Find("[data-testid='agents-catalog-workspace-external-roots-table'] button")
             .Click();
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
         cut.Find("form").Submit();
 
         cut.WaitForAssertion(() =>
@@ -313,6 +314,7 @@ public sealed class AgentDetailsDialogSettingsTests
         cut.WaitForElement(
                 $"[data-testid='agents-catalog-storage-selection-selected-row-{catalog.Id:N}-remove']")
             .Click();
+        cut.Find("[data-testid='destructive-action-confirm']").Click();
         cut.Find("form").Submit();
 
         cut.WaitForAssertion(() =>

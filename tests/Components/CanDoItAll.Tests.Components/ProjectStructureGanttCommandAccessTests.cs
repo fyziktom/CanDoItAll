@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Text.Json;
 using Bunit;
+using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Components.Gantt;
 using CanDoItAll.Editing;
 using CanDoItAll.Modules.Projects;
@@ -66,6 +67,12 @@ public sealed class ProjectStructureGanttCommandAccessTests {
         var previous = Assert.Single(chart.Dependencies);
         var invoke = CreateCommand(chart, gesture, first, second, third, previous);
         var before = await CaptureAsync(workbench, project);
+        if (gesture == Gesture.RemoveDependency) {
+            await page.InvokeAsync(invoke);
+            Assert.Equal(before, await CaptureAsync(workbench, project));
+            var confirm = page.FindComponents<Button>().Single(button => button.Instance.Text == "Confirm removal").Instance.Click;
+            invoke = () => confirm.InvokeAsync();
+        }
         probe.Armed = condition == AccessCondition.DeniedAfterSql;
         access.Allowed = condition != AccessCondition.DeniedBefore;
         await page.InvokeAsync(invoke);
