@@ -241,12 +241,12 @@ public static class ManagedSeedProviderFallbacks
                string.Equals(provider.BaseUrl, FallbackBaseUrl, StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool IsManagedSeedOpenAiProvider(ProviderProfile provider)
-    {
-        return provider.Kind is ProviderKind.OpenAi or ProviderKind.AzureOpenAi &&
-               ManagedSeedOpenAiProviderNames.Contains(provider.Name) &&
-               provider.BaseUrl.Contains("api.openai.com", StringComparison.OrdinalIgnoreCase);
-    }
+    public static bool IsManagedSeedOpenAiProvider(ProviderProfile provider) =>
+        provider.Kind is ProviderKind.OpenAi or ProviderKind.AzureOpenAi && IsManagedOpenAiChatCatalog(provider.Name, provider.BaseUrl);
+
+    public static bool IsManagedOpenAiChatCatalog(string name, string baseUrl) =>
+        ManagedSeedOpenAiProviderNames.Contains(name) && Uri.TryCreate(baseUrl, UriKind.Absolute, out var endpoint) &&
+        endpoint.Scheme == Uri.UriSchemeHttps && string.Equals(endpoint.Host, "api.openai.com", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsGeneratedManagedSeedFallbackProvider(ProviderProfile provider)
     {

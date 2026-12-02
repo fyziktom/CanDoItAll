@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-02T11:53:36.303004+00:00",
+  "generated_utc": "2026-12-02T12:06:07.383561+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -35116,6 +35116,12 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/Seeds/ManagedSeedProviderFallbacks.cs",
       "category": "case-policy",
+      "source_fingerprint": "5f0668583f5640c94a775e1849f01c6a4ba6be88180ae41b3cc57e78c75c8052",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/Seeds/ManagedSeedProviderFallbacks.cs",
+      "category": "case-policy",
       "source_fingerprint": "7bf7f3a6dbafa19acedc1c92bc426e172102079b18dc8cc8a71b244c1c1df99f",
       "count": 1
     },
@@ -35141,12 +35147,6 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/Seeds/ManagedSeedProviderFallbacks.cs",
       "category": "case-policy",
       "source_fingerprint": "b38002f5b3f4e986db8465b18915cf8dbb089cb42a1e3e06e1772c250383691c",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/Seeds/ManagedSeedProviderFallbacks.cs",
-      "category": "case-policy",
-      "source_fingerprint": "bb97283c72972a6457ad08e8df1ac00bcd2bda29f288c0c15eb75f18871a13a6",
       "count": 1
     },
     {

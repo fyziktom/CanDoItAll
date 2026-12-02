@@ -177,7 +177,8 @@ internal sealed class OpenAiProviderAdministrationConnector(IHttpClientFactory h
                 Error.Failure($"OpenAI model pricing discovery failed with HTTP {(int)response.StatusCode}."));
         }
 
-        return Result<ProviderModelPricingDiscoveryResult>.Success(ReadOpenAiModelPricing(payload));
+        var managedChat = ManagedSeedProviderFallbacks.IsManagedOpenAiChatCatalog(profile.Name, profile.BaseUrl);
+        return Result<ProviderModelPricingDiscoveryResult>.Success(ReadOpenAiModelPricing(payload, managedChat));
     }
 
     private HttpClient CreateClient(ProviderProfile profile, string secretValue)
@@ -199,12 +200,12 @@ internal sealed class OpenAiProviderAdministrationConnector(IHttpClientFactory h
             : normalized;
     }
 
-    private static ProviderModelPricingDiscoveryResult ReadOpenAiModelPricing(string payload)
+    private static ProviderModelPricingDiscoveryResult ReadOpenAiModelPricing(string payload, bool managedChat)
     {
         using var document = JsonDocument.Parse(payload);
         var discoveredModels = EnumerateOpenAiModelElements(document.RootElement)
             .Select(ReadOpenAiModelPricing)
-            .Where(model => !string.IsNullOrWhiteSpace(model.Model))
+            .Where(model => !string.IsNullOrWhiteSpace(model.Model) && (!managedChat || !OpenAiModelSuggestions.IsRetiredChatModel(model.Model)))
             .OrderBy(model => model.Model, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var explicitPriceCount = discoveredModels.Count(model => model.HasExplicitPrices);

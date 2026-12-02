@@ -775,6 +775,25 @@ public sealed class ProviderPricingTests
         Assert.Equal(5.00m, price.OutputPerMillionTokensUsd);
     }
 
+    [Theory]
+    [InlineData("OpenAI default", "https://api.openai.com/v1", true)]
+    [InlineData("Custom provider", "https://api.openai.com/v1", false)]
+    [InlineData("OpenAI default", "https://example.test/api.openai.com/v1", false)]
+    public async Task Pricing_refresh_filters_retired_families_only_in_managed_chat(string name, string url, bool managed) {
+        string[] active = [OpenAiModelIds.Gpt6Luna, OpenAiModelIds.Gpt62Sol, "gpt-5.5", "gpt-5.10"];
+        string[] retired = ["gpt-5.4-preview", "gpt-5.4-mini-2026-03-17", "gpt-5", "gpt-4-turbo", "gpt-3.5-turbo", "chatgpt-4o-latest", "o3-pro"];
+        var payload = System.Text.Json.JsonSerializer.Serialize(new { data = active.Concat(retired).Select(id => new { id }) });
+        var connector = new OpenAiProviderAdministrationConnector(new FakeHttpClientFactory(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(payload) }));
+        var result = await connector.DiscoverModelPricingAsync(new PersistedProviderProfile {
+            Name = name, BaseUrl = url, DefaultModel = OpenAiModelIds.Gpt6Luna, TimeoutSeconds = 45
+        }, "test-key");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal((managed ? active : active.Concat(retired)).Order(StringComparer.OrdinalIgnoreCase),
+            result.Value!.Models.Select(row => row.Model));
+    }
+
     [Fact]
     public async Task OpenAi_pricing_discovery_requires_secret()
     {

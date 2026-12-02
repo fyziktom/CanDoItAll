@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace CanDoItAll.AgentFramework.Models;
 
 public static class OpenAiModelIds
@@ -65,13 +67,14 @@ public static class OpenAiModelPricingPolicy
     public const int Gpt6LongContextThresholdTokens = 272_000;
 }
 
-public static class OpenAiModelSuggestions {
+public static partial class OpenAiModelSuggestions {
     private static readonly HashSet<string> MainModels = new(ManagedSeedProviderFallbacks.OpenAiSuggestedModels, StringComparer.OrdinalIgnoreCase);
 
-    public static bool IsRetiredChatModel(string model) {
-        var definition = OpenAiThinkingEffortModelRegistry.Find(model);
-        return definition is not null && !IsMainModel(definition.Model) && definition.Model is not (OpenAiModelIds.Gpt56 or "gpt-5.5" or "gpt-5.5-pro");
-    }
+    [GeneratedRegex(@"\A(?:(?:chat)?gpt-(?:[1-4]o?(?:[.-]|$)|5(?:-|$|\.[0-4](?:[.-]|$)))|o[1-4](?:[.-]|$))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RetiredChatModelFamily();
+
+    public static bool IsRetiredChatModel(string model) => RetiredChatModelFamily().IsMatch(model.Trim());
 
     public static bool IsMainModel(string model) => MainModels.Contains(model);
 }

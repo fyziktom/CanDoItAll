@@ -144,7 +144,7 @@ release/merge closure, a frozen checkpoint, or a named invalidation trigger.
 
 ## OpenAI catalog, December 2026
 
-GPT-6 Luna is the default for new chat providers. The installer and managed model pickers include GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra. Startup refreshes the managed catalog. Deployments with `AgentFramework:Providers:SeedDefaults=false` supply their own provider bindings for every agent. Existing agents can continue to request an explicitly configured older model. Completed executions retain their recorded price snapshots.
+GPT-6 Luna is the default for new chat providers. The installer and managed model pickers include GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra. The model picker and API pricing refresh omit GPT-5.4 and earlier chat families from the managed catalog. Custom OpenAI-compatible providers can list the model IDs served by their own endpoint. Startup refreshes the managed catalog. Deployments with `AgentFramework:Providers:SeedDefaults=false` supply their own provider bindings for every agent. Existing agents can continue to request an explicitly configured older model. Completed executions retain their recorded price snapshots.
 
 Standard USD prices per million tokens are listed below. For requests with more than 272,000 input tokens, input and cache rates double and output rates increase by 50% across the whole request. The cache-write column applies to the default 30-minute retention. [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
 
