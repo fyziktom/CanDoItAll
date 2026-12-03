@@ -42,6 +42,7 @@
                                   NewDraftRequested="@(boundCodec.IsNewDraft ? default : EventCallback.Factory.Create(this, StartCanvasDraft))"
                                   Components="components"
                                   ProviderOptions="providerOptions"
+                                  LibraryReady="componentLibraryLoaded"
                                   LibraryRefreshRequired="componentLibraryRefreshRequired"
                                   LibraryRefreshRequested="RefreshComponentLibraryAsync"
                                   SharingSaved="@(() => Owns(editorOwner) ? RefreshVisibleCatalogAsync() : Task.CompletedTask)"

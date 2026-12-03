@@ -1,6 +1,7 @@
 @namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI
 @using CanDoItAll.Components.CanvasLib
 @using CanDoItAll.Components.OverlayLib
+@using CanDoItAll.Editing.UI
 @using CanDoItAll.Modules.Prompts
 @using CanDoItAll.Modules.Prompts.Components
 
@@ -16,8 +17,7 @@
     <CanvasWorkbenchStage Eyebrow=""
                           Title="@document.Name"
                           Description=""
-                          Stats="CanvasStats"
-                          Inspector="@(inspectorVisible ? InspectorContent : null)">
+                          Stats="CanvasStats">
         <HeaderActions>
             <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                 @if (ShowNewDraft) {
@@ -61,10 +61,12 @@
                              StateChanged="HandleCanvasStateChangedAsync">
                 <ToolbarLeftContent>
                     <Cluster Gap="LayoutGap.Tiny" Wrap="FlexWrap.Wrap">
-                        <Button Icon="dock_to_right" Text="Inspector" Size="ButtonSize.Small"
-                                Click="@(() => inspectorVisible = !inspectorVisible)" aria-pressed="@(inspectorVisible ? "true" : "false")"
+                        <Button Icon="settings" Text="Workflow settings" Size="ButtonSize.Small"
+                                Click="@(() => graphWindow = ToggleWindow(graphWindow))" aria-pressed="@(graphWindow.IsVisible ? "true" : "false")"
                                 title="Show or hide workflow properties" data-testid="workflow-canvas-toggle-inspector" />
-                        <Button Icon="widgets" Text="Toolbox" title="Show or hide node toolbox"
+                        <Button Icon="tune" Text="Node settings" Size="ButtonSize.Small" Disabled="@(SelectedNode is null)"
+                                Click="OpenSelectedNodeDetailsAsync" data-testid="workflow-canvas-open-selected-node-details" />
+                        <Button Icon="widgets" aria-label="Toolbox" title="Show or hide node toolbox"
                                 aria-pressed="@(toolboxWindowState.IsVisible ? "true" : "false")"
                                 Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
@@ -148,15 +150,6 @@
                                     </button>
                                 }
 
-                                @if (SelectedNode is not null)
-                                {
-                                    <Button Text="Open details"
-                                            Icon="open_in_new"
-                                            Tone="ButtonTone.Default"
-                                            Size="ButtonSize.Small"
-                                            Click="OpenSelectedNodeDetailsAsync"
-                                            data-testid="workflow-canvas-open-selected-node-details" />
-                                }
                             </Stack>
                         </CanvasFloatingWindow>
                     }
@@ -257,6 +250,14 @@
                             }
                         </CanvasFloatingWindow>
                     }
+                    @if (graphWindow.IsVisible) {
+                        <CanvasFloatingWindow WindowId="@(canvasInstanceId + "-settings")" Title="Workflow settings" AriaLabel="Workflow settings"
+                                              TestId="workflow-canvas-graph-settings" State="@graphWindow" StateChanged="state => graphWindow = state"
+                                              DefaultWidth="420" DefaultHeight="470" MinWidth="300" MinHeight="190">
+                            @InspectorContent
+                        </CanvasFloatingWindow>
+                    }
+                    <NodeSettingsWindows TKey="WorkflowNodeWindow" Windows="@nodeWindows.Windows" Title="window => window.Title" WindowTestId="@(window => $"workflow-node-window-{window.Node.Id.Value}")" Closed="nodeWindows.Close" Content="@NodeSettingsContent" />
                 </OverlayContent>
             </CanvasWorkbench>
         </Canvas>
@@ -275,7 +276,7 @@
                 <TabsItem Text="Definition"
                           Icon="settings"
                           data-testid="workflow-canvas-tab-definition">
-                <div class="workflow-canvas-panel workflow-canvas-definition-panel">
+                <div class="workflow-canvas-panel">
                     <label class="workflow-canvas-field">
                         <span>Name</span>
                         <input class="form-input ui-input ui-input--outlined"
@@ -283,7 +284,7 @@
                                @onchange="HandleNameChanged"
                                data-testid="workflow-canvas-name" />
                     </label>
-                    <label class="workflow-canvas-field workflow-canvas-field--description">
+                    <label class="workflow-canvas-field">
                         <span>Description</span>
                         <textarea class="form-input ui-input ui-input--outlined ui-input--textarea workflow-canvas-textarea"
                                   value="@document.Description"
@@ -305,261 +306,6 @@
                         </select>
                     </label>
                 </div>
-                </TabsItem>
-
-                <TabsItem Text="Node setup"
-                          Icon="account_tree"
-                          data-testid="workflow-canvas-tab-node">
-                @if (SelectedNode is null)
-                {
-                    <EmptyState Eyebrow="No node selected"
-                                Title="Select a workflow node"
-                                Description="Use the canvas or node list to choose the node whose typed settings should be edited." />
-                }
-                else
-                {
-                    var selected = SelectedNode;
-                    <div class="workflow-canvas-panel" data-testid="workflow-canvas-node-editor">
-                        <TextBlock TextStyle="TextStyle.Eyebrow" Value="Selected node" />
-                        <label class="workflow-canvas-field">
-                            <span>Node name</span>
-                            <input class="form-input ui-input ui-input--outlined"
-                                   value="@selected.Name"
-                                   @onchange="args => HandleSelectedNodeNameChanged(selected, args)"
-                                   data-testid="workflow-canvas-node-name" />
-                        </label>
-                        <label class="workflow-canvas-field">
-                            <span>Kind</span>
-                            <select class="form-input ui-input ui-input--outlined"
-                                    value="@selected.Kind"
-                                    @onchange="args => HandleSelectedNodeKindChanged(selected, args)"
-                                    disabled="@(selected.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End)"
-                                    data-testid="workflow-canvas-node-kind">
-                                @foreach (var kind in Enum.GetValues<WorkflowNodeKind>())
-                                {
-                                    <option value="@kind">@kind</option>
-                                }
-                            </select>
-                        </label>
-
-                        @if (selected.Kind == WorkflowNodeKind.LlmCall)
-                        {
-                            var selectedComponent = ResolveSelectedComponent(selected);
-                            var selectedProvider = ResolveSelectedNodeProvider(selected);
-                            var providerUsageBadge = BuildLlmProviderUsageBadge(selected);
-                            <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-node-prompt-identity">
-                                <div class="workflow-canvas-executor-summary__details">
-                                    <strong>Gallery prompt</strong>
-                                    <span>@BuildPromptIdentity(selectedComponent)</span>
-                                </div>
-                            </div>
-                            @PromptPicker?.Invoke(CreatePromptPickerContext("Browse prompt gallery", selected))
-                            <Grid Gap="LayoutGap.Small" ColumnsLg="2" Class="mt-3">
-                                <label class="workflow-canvas-field">
-                                    <span>Provider</span>
-                                    <select class="form-input ui-input ui-input--outlined"
-                                            value="@selected.ProviderProfileId?.ToString("D")"
-                                            @onchange="args => HandleSelectedProviderChanged(selected, args)"
-                                            data-testid="workflow-canvas-node-provider">
-                                        <option value="">Select provider</option>
-                                        @foreach (var providerOption in ProviderOptions)
-                                        {
-                                            <option value="@providerOption.ProviderProfileId.ToString("D")"
-                                                    disabled="@(!providerOption.IsEnabled)">@BuildProviderOptionLabel(providerOption)</option>
-                                        }
-                                    </select>
-                                </label>
-                                <WorkflowProviderModelSelector WorkflowProvider="@selectedProvider"
-                                                       Value="@selected.Model"
-                                                       ValueChanged="@(value => HandleSelectedModelChangedAsync(selected, value))"
-                                                       UseEmptyValueForProviderDefault="false"
-                                                       TestId="workflow-canvas-node-model-selector"
-                                                       ChoiceTestId="workflow-canvas-node-model"
-                                                       OverrideTestId="workflow-canvas-node-model-override"
-                                                       CustomModelTestId="workflow-canvas-node-model-custom" />
-                            </Grid>
-                            <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-llm-usage-summary">
-                                <div class="workflow-canvas-executor-summary__badges">
-                                    <StatusBadge Tone="@providerUsageBadge.Tone"
-                                                 Text="@providerUsageBadge.Text" />
-                                </div>
-                                <div class="workflow-canvas-executor-summary__details">
-                                    <span>@BuildLlmProviderUsageDescription(selected, selectedComponent)</span>
-                                </div>
-                            </div>
-                        }
-
-                        @if (selected.Kind == WorkflowNodeKind.HumanInput)
-                        {
-                            <label class="workflow-canvas-field">
-                                <span>Request kind</span>
-                                <select class="form-input ui-input ui-input--outlined"
-                                        value="@selected.ExternalRequestKind"
-                                        @onchange="args => HandleSelectedRequestKindChanged(selected, args)"
-                                        data-testid="workflow-canvas-node-request-kind">
-                                    @foreach (var requestKind in Enum.GetValues<WorkflowExternalRequestKind>())
-                                    {
-                                        <option value="@requestKind">@requestKind</option>
-                                    }
-                                </select>
-                            </label>
-                        }
-
-                        @if (selected.Kind == WorkflowNodeKind.AgentStep)
-                        {
-                            <label class="workflow-canvas-field">
-                                <span>Agent id</span>
-                                <input class="form-input ui-input ui-input--outlined"
-                                       value="@selected.ReadInput(WorkflowNodeInputField.AgentId, selected.AgentId?.ToString("D") ?? string.Empty)"
-                                       @onchange="args => HandleSelectedAgentIdChanged(selected, args)"
-                                       data-testid="workflow-canvas-node-agent-id" />
-                            </label>
-                        }
-
-                        @if (selected.Kind == WorkflowNodeKind.Subworkflow)
-                        {
-                            <label class="workflow-canvas-field">
-                                <span>Subworkflow id</span>
-                                <input class="form-input ui-input ui-input--outlined"
-                                       value="@selected.ReadInput(WorkflowNodeInputField.SubworkflowId, selected.SubworkflowId?.Value.ToString("D") ?? string.Empty)"
-                                       @onchange="args => HandleSelectedSubworkflowIdChanged(selected, args)"
-                                       data-testid="workflow-canvas-node-subworkflow-id" />
-                            </label>
-                        }
-
-                        @if (selected.Kind == WorkflowNodeKind.Executor)
-                        {
-                            var descriptor = ResolveSelectedExecutorDescriptor(selected);
-                            var policy = ResolveSelectedExecutionPolicy(selected);
-                            <label class="workflow-canvas-field">
-                                <span>Executor</span>
-                                <select class="form-input ui-input ui-input--outlined"
-                                        value="@selected.ExecutorId?.Value"
-                                        @onchange="args => HandleSelectedExecutorChanged(selected, args)"
-                                        data-testid="workflow-canvas-node-executor">
-                                    <option value="">Select executor</option>
-                                    @foreach (var executor in executorDescriptors)
-                                    {
-                                    <option value="@executor.Id.Value"
-                                            disabled="@(!executor.CanExecute)">@executor.Name@(executor.CanExecute ? string.Empty : $" ({executor.Availability.Kind.ToString().ToLowerInvariant()})")</option>
-                                    }
-                                </select>
-                            </label>
-
-                            @if (descriptor is not null)
-                            {
-                                var availabilityBadge = WorkflowExecutorDisplayAdapter.BuildAvailabilityBadge(descriptor);
-                                var sideEffectBadge = WorkflowExecutorDisplayAdapter.BuildSideEffectBadge(descriptor);
-                                var previewCommitBadge = WorkflowExecutorDisplayAdapter.BuildPreviewCommitBadge(descriptor);
-                                var retryBadge = WorkflowExecutorDisplayAdapter.BuildRetrySafetyBadge(descriptor, policy);
-                                <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-executor-summary">
-                                    <div class="workflow-canvas-executor-summary__badges">
-                                        <StatusBadge Tone="@WorkflowExecutorCanvasCatalog.ResolveTone(descriptor.Category)"
-                                                     Text="@WorkflowExecutorCanvasCatalog.ResolveCategoryLabel(descriptor.Category)" />
-                                        <StatusBadge Tone="@availabilityBadge.Tone"
-                                                     Text="@availabilityBadge.Text" />
-                                        <StatusBadge Tone="@sideEffectBadge.Tone"
-                                                     Text="@sideEffectBadge.Text" />
-                                        <StatusBadge Tone="@previewCommitBadge.Tone"
-                                                     Text="@previewCommitBadge.Text" />
-                                        @if (descriptor.PermissionPolicy.RequiresApproval)
-                                        {
-                                            <StatusBadge Tone="warning" Text="Approval required" />
-                                        }
-                                        @if (descriptor.DeterministicTestMode.IsSupported)
-                                        {
-                                            <StatusBadge Tone="success" Text="Deterministic preview" />
-                                        }
-                                        @if (retryBadge is not null)
-                                        {
-                                            <StatusBadge Tone="@retryBadge.Tone"
-                                                         Text="@retryBadge.Text" />
-                                        }
-                                    </div>
-                                    <div class="workflow-canvas-executor-summary__details">
-                                        <span>@descriptor.Description</span>
-                                        <span data-testid="workflow-canvas-executor-availability">@WorkflowExecutorDisplayAdapter.BuildAvailabilityDescription(descriptor)</span>
-                                        <span data-testid="workflow-canvas-executor-side-effects">@WorkflowExecutorDisplayAdapter.BuildSideEffectDescription(descriptor)</span>
-                                        <span data-testid="workflow-canvas-executor-preview-commit">@WorkflowExecutorDisplayAdapter.BuildPreviewCommitDescription(descriptor)</span>
-                                        @if (retryBadge is not null)
-                                        {
-                                            <span data-testid="workflow-canvas-executor-retry-safety">@WorkflowExecutorDisplayAdapter.BuildRetrySafetyDescription(descriptor, policy)</span>
-                                        }
-                                    </div>
-                                </div>
-                            }
-
-                            <WorkflowExecutionPolicyEditor Policy="policy" RawInputs="selected.RawInputs" InvalidInputs="selected.InvalidInputs"
-                                InputChanged="input => HandlePolicyInput(selected, input)" TestIdPrefix="workflow-canvas-executor"
-                                CaptureChanged="value => UpdateSelectedExecutionPolicy(selected, item => item with { CaptureOutputArtifact = value })" />
-
-                            @if (descriptor is not null && ShouldRenderSettingsRenderer(descriptor))
-                            {
-                                @if (HasSecretReferenceSettings(descriptor) &&
-                                     !string.IsNullOrWhiteSpace(secretPickerErrorMessage))
-                                {
-                                    <p class="workflow-canvas-error">@secretPickerErrorMessage</p>
-                                }
-                                @if (TryCreateExecutorConfigurationState(selected, descriptor, out var configuration)) {
-                                    @SettingsRenderer?.Invoke(new(descriptor, configuration, EventCallback.Factory.Create<ConfigurationState>(this, state => HandleSelectedExecutorConfigurationStateChanged(selected, descriptor.ConfigurationSchema, state)), "workflow-canvas-executor-settings"))
-                                } else {
-                                    <Alert AlertStyle="AlertStyle.Warning">These settings cannot be projected into schema fields. The original JSON is retained; correct it in node details.</Alert>
-                                }
-                                @if (selected.SettingsError.Length > 0) {
-                                    <Alert AlertStyle="AlertStyle.Warning">@selected.SettingsError</Alert>
-                                }
-                            }
-                        }
-
-                        <Grid Gap="LayoutGap.Small" ColumnsLg="2">
-                            <label class="workflow-canvas-field">
-                                <span>Input shape</span>
-                                <select class="form-input ui-input ui-input--outlined"
-                                        value="@(selected.InputShape?.Kind.ToString() ?? string.Empty)"
-                                        @onchange="args => HandleSelectedInputShapeChanged(selected, args)"
-                                        data-testid="workflow-canvas-node-input-shape">
-                                    <option value="">Not specified</option>
-                                    @foreach (var shape in Enum.GetValues<WorkflowValueShapeKind>())
-                                    {
-                                        <option value="@shape">@shape</option>
-                                    }
-                                </select>
-                            </label>
-                            <label class="workflow-canvas-field">
-                                <span>Result shape</span>
-                                <select class="form-input ui-input ui-input--outlined"
-                                        value="@(selected.ResultShape?.Kind.ToString() ?? string.Empty)"
-                                        @onchange="args => HandleSelectedResultShapeChanged(selected, args)"
-                                        data-testid="workflow-canvas-node-result-shape">
-                                    <option value="">Not specified</option>
-                                    @foreach (var shape in Enum.GetValues<WorkflowValueShapeKind>())
-                                    {
-                                        <option value="@shape">@shape</option>
-                                    }
-                                </select>
-                            </label>
-                        </Grid>
-
-                        @if (ShouldRenderNodeInstructions(selected))
-                        {
-                            <label class="workflow-canvas-field">
-                                <span>@(selected.Kind == WorkflowNodeKind.LlmCall ? "Immutable prompt snapshot" : "Instructions")</span>
-                                <textarea class="form-input ui-input ui-input--outlined ui-input--textarea workflow-canvas-textarea"
-                                          value="@selected.Instructions"
-                                          @onchange="args => HandleSelectedInstructionsChanged(selected, args)"
-                                          readonly="@(selected.Kind == WorkflowNodeKind.LlmCall)"
-                                          data-testid="workflow-canvas-node-instructions"></textarea>
-                            </label>
-                        }
-
-                        <Button Text="Remove node"
-                                Tone="ButtonTone.Danger"
-                                Size="ButtonSize.Small"
-                                Disabled="@(selected.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End)"
-                                Click="RemoveSelectedNodeAsync"
-                                data-testid="workflow-canvas-remove-node" />
-                    </div>
-                }
                 </TabsItem>
 
                 <TabsItem Text="Routes"
@@ -730,355 +476,383 @@
         Run="StartPreviewFromInputDialogAsync" />
 }
 
-@if (isNodeDetailsDialogOpen && detailsNode is { } modalNode && document.Nodes.Contains(modalNode))
-{
-    <Dialog IsOpen="true"
-            Eyebrow="Workflow node"
-            Title="@modalNode.Name"
-            Subtitle="@BuildNodeDetailsDialogSubtitle(modalNode)"
-            Size="ModalSize.Full"
-            DenseChrome="true"
-            TestId="workflow-canvas-node-details-modal"
-            OnClose="CloseNodeDetailsDialogAsync">
-        <ChildContent>
-            <div class="workflow-canvas-node-dialog">
-                <aside class="workflow-canvas-node-dialog__rail">
-                    <section class="workflow-canvas-dialog-section">
-                        <TextBlock TextStyle="TextStyle.Eyebrow" Value="Identity" />
-                        <label class="workflow-canvas-field">
-                            <span>Node name</span>
-                            <input class="form-input ui-input ui-input--outlined"
-                                   value="@modalNode.Name"
-                                   @onchange="args => HandleSelectedNodeNameChanged(modalNode, args)"
-                                   data-testid="workflow-canvas-node-modal-name" />
-                        </label>
-                        <label class="workflow-canvas-field">
-                            <span>Kind</span>
-                            <select class="form-input ui-input ui-input--outlined"
-                                    value="@modalNode.Kind"
-                                    @onchange="args => HandleSelectedNodeKindChanged(modalNode, args)"
-                                    disabled="@(modalNode.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End)"
-                                    data-testid="workflow-canvas-node-modal-kind">
-                                @foreach (var kind in Enum.GetValues<WorkflowNodeKind>())
-                                {
-                                    <option value="@kind">@kind</option>
-                                }
-                            </select>
-                        </label>
-                    </section>
+@code {
+    private RenderFragment<WorkflowNodeWindow> NodeSettingsContent => window => @<div data-testid="workflow-node-settings" data-node-id="@window.Node.Id.Value" class="workflow-canvas-panel">
+        @{
+            var selected = window.Node;
+        }
+        <TextBlock TextStyle="TextStyle.Note" Value="@($"{WorkflowCanvasDefinitionMapper.ResolveDefaultNodeName(selected.Kind)} / {selected.Id.Value}")" />
+        <Tabs SelectedIndex="@window.Section" SelectedIndexChanged="index => window.Section = index" Density="TabsDensity.Compact"
+              RenderMode="TabRenderMode.Server" AriaLabel="@($"Settings for {window.Title}")">
+            <TabsItem Text="@window.SettingsLabel" Icon="tune" data-testid="workflow-node-tab-settings">
+                <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                    <label class="workflow-canvas-field">
+                        <span>Node name</span>
+                        <input class="form-input ui-input ui-input--outlined"
+                               value="@selected.Name"
+                               @onchange="args => HandleSelectedNodeNameChanged(selected, args)"
+                               data-testid="workflow-canvas-node-name" />
+                    </label>
+                    <label class="workflow-canvas-field">
+                        <span>Kind</span>
+                        <select class="form-input ui-input ui-input--outlined"
+                                value="@selected.Kind"
+                                @onchange="args => HandleSelectedNodeKindChanged(selected, args)"
+                                disabled="@(selected.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End)"
+                                data-testid="workflow-canvas-node-kind">
+                            @foreach (var kind in Enum.GetValues<WorkflowNodeKind>().Where(kind => selected.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End || kind is not (WorkflowNodeKind.Start or WorkflowNodeKind.End)))
+                            {
+                                <option value="@kind">@WorkflowCanvasDefinitionMapper.ResolveDefaultNodeName(kind)</option>
+                            }
+                        </select>
+                    </label>
 
-                    <section class="workflow-canvas-dialog-section">
-                        <TextBlock TextStyle="TextStyle.Eyebrow" Value="Payload" />
-                        <label class="workflow-canvas-field">
-                            <span>Input shape</span>
-                            <select class="form-input ui-input ui-input--outlined"
-                                    value="@(modalNode.InputShape?.Kind.ToString() ?? string.Empty)"
-                                    @onchange="args => HandleSelectedInputShapeChanged(modalNode, args)"
-                                    data-testid="workflow-canvas-node-modal-input-shape">
-                                <option value="">Not specified</option>
-                                @foreach (var shape in Enum.GetValues<WorkflowValueShapeKind>())
-                                {
-                                    <option value="@shape">@shape</option>
-                                }
-                            </select>
-                        </label>
-                        <label class="workflow-canvas-field">
-                            <span>Result shape</span>
-                            <select class="form-input ui-input ui-input--outlined"
-                                    value="@(modalNode.ResultShape?.Kind.ToString() ?? string.Empty)"
-                                    @onchange="args => HandleSelectedResultShapeChanged(modalNode, args)"
-                                    data-testid="workflow-canvas-node-modal-result-shape">
-                                <option value="">Not specified</option>
-                                @foreach (var shape in Enum.GetValues<WorkflowValueShapeKind>())
-                                {
-                                    <option value="@shape">@shape</option>
-                                }
-                            </select>
-                        </label>
-                    </section>
-                </aside>
-
-                <main class="workflow-canvas-node-dialog__main">
-                    @if (modalNode.Kind == WorkflowNodeKind.LlmCall)
+                    @if (selected.Kind == WorkflowNodeKind.LlmCall)
                     {
-                        var modalComponent = ResolveSelectedComponent(modalNode);
-                        var modalProvider = ResolveSelectedNodeProvider(modalNode);
-                        var providerUsageBadge = BuildLlmProviderUsageBadge(modalNode);
-                        <section class="workflow-canvas-dialog-section">
-                            <TextBlock TextStyle="TextStyle.Eyebrow" Value="LLM call" />
-                            <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-node-modal-prompt-identity">
-                                <div class="workflow-canvas-executor-summary__details">
-                                    <strong>Gallery prompt</strong>
-                                    <span>@BuildPromptIdentity(modalComponent)</span>
-                                </div>
+                        var selectedComponent = ResolveSelectedComponent(selected);
+                        var selectedProvider = ResolveSelectedNodeProvider(selected);
+                        var providerUsageBadge = BuildLlmProviderUsageBadge(selected);
+                        <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-node-prompt-identity">
+                            <div class="workflow-canvas-executor-summary__details">
+                                <strong>Gallery prompt</strong>
+                                <span>@BuildPromptIdentity(selectedComponent)</span>
                             </div>
-                            @PromptPicker?.Invoke(CreatePromptPickerContext("Browse prompt gallery", modalNode))
-                            <Grid Gap="LayoutGap.Small" ColumnsLg="2" Class="mt-3">
-                                <label class="workflow-canvas-field">
-                                    <span>Provider</span>
-                                    <select class="form-input ui-input ui-input--outlined"
-                                            value="@modalNode.ProviderProfileId?.ToString("D")"
-                                            @onchange="args => HandleSelectedProviderChanged(modalNode, args)"
-                                            data-testid="workflow-canvas-node-modal-provider">
-                                        <option value="">Select provider</option>
-                                        @foreach (var providerOption in ProviderOptions)
-                                        {
-                                            <option value="@providerOption.ProviderProfileId.ToString("D")"
-                                                    disabled="@(!providerOption.IsEnabled)">@BuildProviderOptionLabel(providerOption)</option>
-                                        }
-                                    </select>
-                                </label>
-                                <WorkflowProviderModelSelector WorkflowProvider="@modalProvider"
-                                                       Value="@modalNode.Model"
-                                                       ValueChanged="@(value => HandleSelectedModelChangedAsync(modalNode, value))"
-                                                       UseEmptyValueForProviderDefault="false"
-                                                       TestId="workflow-canvas-node-modal-model-selector"
-                                                       ChoiceTestId="workflow-canvas-node-modal-model"
-                                                       OverrideTestId="workflow-canvas-node-modal-model-override"
-                                                       CustomModelTestId="workflow-canvas-node-modal-model-custom" />
-                            </Grid>
-                            <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-node-modal-llm-usage-summary">
-                                <div class="workflow-canvas-executor-summary__badges">
-                                    <StatusBadge Tone="@providerUsageBadge.Tone"
-                                                 Text="@providerUsageBadge.Text" />
-                                </div>
-                                <div class="workflow-canvas-executor-summary__details">
-                                    <span>@BuildLlmProviderUsageDescription(modalNode, modalComponent)</span>
-                                </div>
-                            </div>
-                        </section>
-                    }
-
-                    @if (modalNode.Kind == WorkflowNodeKind.Executor)
-                    {
-                        var descriptor = ResolveSelectedExecutorDescriptor(modalNode);
-                        var policy = ResolveSelectedExecutionPolicy(modalNode);
-                        <section class="workflow-canvas-dialog-section">
-                            <TextBlock TextStyle="TextStyle.Eyebrow" Value="Executor" />
+                        </div>
+                        @PromptPicker?.Invoke(CreatePromptPickerContext("Browse prompt gallery", selected))
+                        <Grid Gap="LayoutGap.Small" ColumnsLg="2" Class="mt-3">
                             <label class="workflow-canvas-field">
-                                <span>Tool</span>
+                                <span>Provider</span>
                                 <select class="form-input ui-input ui-input--outlined"
-                                        value="@modalNode.ExecutorId?.Value"
-                                        @onchange="args => HandleSelectedExecutorChanged(modalNode, args)"
-                                        data-testid="workflow-canvas-node-modal-executor">
-                                    <option value="">Select executor</option>
-                                    @foreach (var executor in executorDescriptors)
+                                        value="@selected.ProviderProfileId?.ToString("D")"
+                                        @onchange="args => HandleSelectedProviderChanged(selected, args)"
+                                        data-testid="workflow-canvas-node-provider">
+                                    <option value="">Select provider</option>
+                                    @foreach (var providerOption in ProviderOptions)
                                     {
-                              <option value="@executor.Id.Value"
-                                      disabled="@(!executor.CanExecute)">@executor.Name@(executor.CanExecute ? string.Empty : $" ({executor.Availability.Kind.ToString().ToLowerInvariant()})")</option>
+                                        <option value="@providerOption.ProviderProfileId.ToString("D")"
+                                                disabled="@(!providerOption.IsEnabled)">@BuildProviderOptionLabel(providerOption)</option>
                                     }
                                 </select>
                             </label>
+                            <WorkflowProviderModelSelector WorkflowProvider="@selectedProvider"
+                                                   Value="@selected.Model"
+                                                   ValueChanged="@(value => HandleSelectedModelChangedAsync(selected, value))"
+                                                   UseEmptyValueForProviderDefault="false"
+                                                   TestId="workflow-canvas-node-model-selector"
+                                                   ChoiceTestId="workflow-canvas-node-model"
+                                                   OverrideTestId="workflow-canvas-node-model-override"
+                                                   CustomModelTestId="workflow-canvas-node-model-custom" />
+                        </Grid>
+                        <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-llm-usage-summary">
+                            <div class="workflow-canvas-executor-summary__badges">
+                                <StatusBadge Tone="@providerUsageBadge.Tone"
+                                             Text="@providerUsageBadge.Text" />
+                            </div>
+                            <div class="workflow-canvas-executor-summary__details">
+                                <span>@BuildLlmProviderUsageDescription(selected, selectedComponent)</span>
+                            </div>
+                        </div>
+                    }
 
-                            @if (descriptor is not null)
-                            {
-                                var availabilityBadge = WorkflowExecutorDisplayAdapter.BuildAvailabilityBadge(descriptor);
-                                var sideEffectBadge = WorkflowExecutorDisplayAdapter.BuildSideEffectBadge(descriptor);
-                                var previewCommitBadge = WorkflowExecutorDisplayAdapter.BuildPreviewCommitBadge(descriptor);
-                                var retryBadge = WorkflowExecutorDisplayAdapter.BuildRetrySafetyBadge(descriptor, policy);
-                                <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-node-modal-executor-summary">
-                                    <div class="workflow-canvas-executor-summary__badges">
-                                        <StatusBadge Tone="@WorkflowExecutorCanvasCatalog.ResolveTone(descriptor.Category)"
-                                                     Text="@WorkflowExecutorCanvasCatalog.ResolveCategoryLabel(descriptor.Category)" />
-                                        <StatusBadge Tone="@availabilityBadge.Tone"
-                                                     Text="@availabilityBadge.Text" />
-                                        <StatusBadge Tone="@sideEffectBadge.Tone"
-                                                     Text="@sideEffectBadge.Text" />
-                                        <StatusBadge Tone="@previewCommitBadge.Tone"
-                                                     Text="@previewCommitBadge.Text" />
-                                        @if (descriptor.PermissionPolicy.RequiresApproval)
-                                        {
-                                            <StatusBadge Tone="warning" Text="Approval required" />
-                                        }
-                                        @if (descriptor.DeterministicTestMode.IsSupported)
-                                        {
-                                            <StatusBadge Tone="success" Text="Deterministic preview" />
-                                        }
-                                        @if (retryBadge is not null)
-                                        {
-                                            <StatusBadge Tone="@retryBadge.Tone"
-                                                         Text="@retryBadge.Text" />
-                                        }
-                                    </div>
-                                    <div class="workflow-canvas-executor-summary__details">
-                                        <span>@descriptor.Description</span>
-                                        <span>@WorkflowExecutorDisplayAdapter.BuildAvailabilityDescription(descriptor)</span>
-                                        <span>@WorkflowExecutorDisplayAdapter.BuildSideEffectDescription(descriptor)</span>
-                                        <span>@WorkflowExecutorDisplayAdapter.BuildPreviewCommitDescription(descriptor)</span>
-                                        @if (retryBadge is not null)
-                                        {
-                                            <span>@WorkflowExecutorDisplayAdapter.BuildRetrySafetyDescription(descriptor, policy)</span>
-                                        }
-                                    </div>
+                    @if (selected.Kind == WorkflowNodeKind.HumanInput)
+                    {
+                        <label class="workflow-canvas-field">
+                            <span>Request kind</span>
+                            <select class="form-input ui-input ui-input--outlined"
+                                    value="@selected.ExternalRequestKind"
+                                    @onchange="args => HandleSelectedRequestKindChanged(selected, args)"
+                                    data-testid="workflow-canvas-node-request-kind">
+                                @foreach (var requestKind in Enum.GetValues<WorkflowExternalRequestKind>())
+                                {
+                                    <option value="@requestKind">@requestKind</option>
+                                }
+                            </select>
+                        </label>
+                    }
+
+                    @if (selected.Kind == WorkflowNodeKind.AgentStep)
+                    {
+                        <label class="workflow-canvas-field">
+                            <span>Agent id</span>
+                            <input class="form-input ui-input ui-input--outlined"
+                                   value="@selected.ReadInput(WorkflowNodeInputField.AgentId, selected.AgentId?.ToString("D") ?? string.Empty)"
+                                   @onchange="args => HandleSelectedAgentIdChanged(selected, args)"
+                                   data-testid="workflow-canvas-node-agent-id" />
+                        </label>
+                    }
+
+                    @if (selected.Kind == WorkflowNodeKind.Subworkflow)
+                    {
+                        <label class="workflow-canvas-field">
+                            <span>Subworkflow id</span>
+                            <input class="form-input ui-input ui-input--outlined"
+                                   value="@selected.ReadInput(WorkflowNodeInputField.SubworkflowId, selected.SubworkflowId?.Value.ToString("D") ?? string.Empty)"
+                                   @onchange="args => HandleSelectedSubworkflowIdChanged(selected, args)"
+                                   data-testid="workflow-canvas-node-subworkflow-id" />
+                        </label>
+                    }
+
+                    @if (selected.Kind == WorkflowNodeKind.Executor)
+                    {
+                        var descriptor = ResolveSelectedExecutorDescriptor(selected);
+                        var policy = ResolveSelectedExecutionPolicy(selected);
+                        <label class="workflow-canvas-field">
+                            <span>Executor</span>
+                            <select class="form-input ui-input ui-input--outlined"
+                                    value="@selected.ExecutorId?.Value"
+                                    @onchange="args => HandleSelectedExecutorChanged(selected, args)"
+                                    data-testid="workflow-canvas-node-executor">
+                                <option value="">Select executor</option>
+                                @foreach (var executor in executorDescriptors)
+                                {
+                                <option value="@executor.Id.Value"
+                                        disabled="@(!executor.CanExecute)">@executor.Name@(executor.CanExecute ? string.Empty : $" ({executor.Availability.Kind.ToString().ToLowerInvariant()})")</option>
+                                }
+                            </select>
+                        </label>
+
+                        @if (descriptor is not null)
+                        {
+                            var availabilityBadge = WorkflowExecutorDisplayAdapter.BuildAvailabilityBadge(descriptor);
+                            var sideEffectBadge = WorkflowExecutorDisplayAdapter.BuildSideEffectBadge(descriptor);
+                            var previewCommitBadge = WorkflowExecutorDisplayAdapter.BuildPreviewCommitBadge(descriptor);
+                            var retryBadge = WorkflowExecutorDisplayAdapter.BuildRetrySafetyBadge(descriptor, policy);
+                            <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-executor-summary">
+                                <div class="workflow-canvas-executor-summary__badges">
+                                    <StatusBadge Tone="@WorkflowExecutorCanvasCatalog.ResolveTone(descriptor.Category)"
+                                                 Text="@WorkflowExecutorCanvasCatalog.ResolveCategoryLabel(descriptor.Category)" />
+                                    <StatusBadge Tone="@availabilityBadge.Tone"
+                                                 Text="@availabilityBadge.Text" />
+                                    <StatusBadge Tone="@sideEffectBadge.Tone"
+                                                 Text="@sideEffectBadge.Text" />
+                                    <StatusBadge Tone="@previewCommitBadge.Tone"
+                                                 Text="@previewCommitBadge.Text" />
+                                    @if (descriptor.PermissionPolicy.RequiresApproval)
+                                    {
+                                        <StatusBadge Tone="warning" Text="Approval required" />
+                                    }
+                                    @if (descriptor.DeterministicTestMode.IsSupported)
+                                    {
+                                        <StatusBadge Tone="success" Text="Deterministic preview" />
+                                    }
+                                    @if (retryBadge is not null)
+                                    {
+                                        <StatusBadge Tone="@retryBadge.Tone"
+                                                     Text="@retryBadge.Text" />
+                                    }
                                 </div>
-                            }
-                        </section>
+                                <div class="workflow-canvas-executor-summary__details">
+                                    <span>@descriptor.Description</span>
+                                    <span data-testid="workflow-canvas-executor-availability">@WorkflowExecutorDisplayAdapter.BuildAvailabilityDescription(descriptor)</span>
+                                    <span data-testid="workflow-canvas-executor-side-effects">@WorkflowExecutorDisplayAdapter.BuildSideEffectDescription(descriptor)</span>
+                                    <span data-testid="workflow-canvas-executor-preview-commit">@WorkflowExecutorDisplayAdapter.BuildPreviewCommitDescription(descriptor)</span>
+                                    @if (retryBadge is not null)
+                                    {
+                                        <span data-testid="workflow-canvas-executor-retry-safety">@WorkflowExecutorDisplayAdapter.BuildRetrySafetyDescription(descriptor, policy)</span>
+                                    }
+                                </div>
+                            </div>
+                        }
 
-                        <section class="workflow-canvas-dialog-section">
-                            <TextBlock TextStyle="TextStyle.Eyebrow" Value="Execution policy" />
-                            <WorkflowExecutionPolicyEditor Policy="policy" RawInputs="modalNode.RawInputs" InvalidInputs="modalNode.InvalidInputs"
-                                InputChanged="input => HandlePolicyInput(modalNode, input)" TestIdPrefix="workflow-canvas-node-modal"
-                                CaptureChanged="value => UpdateSelectedExecutionPolicy(modalNode, item => item with { CaptureOutputArtifact = value })" />
-                        </section>
+                        <WorkflowExecutionPolicyEditor Policy="policy" RawInputs="selected.RawInputs" InvalidInputs="selected.InvalidInputs"
+                            InputChanged="input => HandlePolicyInput(selected, input)" TestIdPrefix="workflow-canvas-executor"
+                            CaptureChanged="value => UpdateSelectedExecutionPolicy(selected, item => item with { CaptureOutputArtifact = value })" />
 
                         @if (descriptor is not null && ShouldRenderSettingsRenderer(descriptor))
                         {
-                            <section class="workflow-canvas-dialog-section workflow-canvas-dialog-section--fill">
-                                <TextBlock TextStyle="TextStyle.Eyebrow" Value="Executor settings" />
-                                @if (HasSecretReferenceSettings(descriptor) &&
-                                     !string.IsNullOrWhiteSpace(secretPickerErrorMessage))
+                            @if (HasSecretReferenceSettings(descriptor) &&
+                                 !string.IsNullOrWhiteSpace(secretPickerErrorMessage))
+                            {
+                                <p class="workflow-canvas-error">@secretPickerErrorMessage</p>
+                            }
+                            @if (TryCreateExecutorConfigurationState(selected, descriptor, out var configuration)) {
+                                @SettingsRenderer?.Invoke(new(descriptor, configuration, EventCallback.Factory.Create<ConfigurationState>(this, state => HandleSelectedExecutorConfigurationStateChanged(window, descriptor, state)), "workflow-canvas-executor-settings"))
+                            } else {
+                                <Alert AlertStyle="AlertStyle.Warning">These settings cannot be projected into schema fields. The original JSON is retained; correct it in the JSON tab.</Alert>
+                            }
+                            @if (selected.SettingsError.Length > 0) {
+                                <Alert AlertStyle="AlertStyle.Warning">@selected.SettingsError</Alert>
+                            }
+                        }
+                    }
+                    @if (ShouldRenderNodeInstructions(selected))
+                    {
+                        <label class="workflow-canvas-field">
+                            <span>@(selected.Kind == WorkflowNodeKind.LlmCall ? "Immutable prompt snapshot" : "Instructions")</span>
+                            <textarea class="form-input ui-input ui-input--outlined ui-input--textarea workflow-canvas-textarea"
+                                      value="@selected.Instructions"
+                                      @onchange="args => HandleSelectedInstructionsChanged(selected, args)"
+                                      readonly="@(selected.Kind == WorkflowNodeKind.LlmCall)"
+                                      data-testid="workflow-canvas-node-instructions"></textarea>
+                        </label>
+                    }
+
+                    <Button Text="Remove node"
+                            Tone="ButtonTone.Danger"
+                            Size="ButtonSize.Small"
+                            Disabled="@(selected.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End)"
+                            Click="@(() => RemoveNodeAsync(selected))"
+                            data-testid="workflow-canvas-remove-node" />
+                </Stack>
+            </TabsItem>
+            <TabsItem Text="Payload" Icon="data_object" data-testid="workflow-node-tab-payload">
+                @if (selected.Kind == WorkflowNodeKind.LlmCall && ResolveSelectedComponent(selected) is { } bound) {
+                    <Stack GapScale="LayoutGap.Small">
+                        <TextBlock TextStyle="TextStyle.Note" Value="@($"Payload shapes from {bound.Name}")" />
+                        <TextBlock Value="@($"Input shape · {bound.InputShape.Kind}")" />
+                        <TextBlock Value="@($"Result shape · {bound.ResultShape.Kind}")" />
+                    </Stack>
+                } else {
+                    <Grid Gap="LayoutGap.Small" ColumnsLg="2">
+                        @if (selected.Kind != WorkflowNodeKind.Start) {
+                            <label class="workflow-canvas-field">
+                                <span>Input shape</span>
+                                <select class="form-input ui-input ui-input--outlined"
+                                        value="@(selected.InputShape?.Kind.ToString() ?? string.Empty)"
+                                        @onchange="args => HandleSelectedInputShapeChanged(selected, args)"
+                                        data-testid="workflow-canvas-node-input-shape">
+                                    <option value="">Not specified</option>
+                                    @foreach (var shape in Enum.GetValues<WorkflowValueShapeKind>())
+                                    {
+                                        <option value="@shape">@shape</option>
+                                    }
+                                </select>
+                            </label>
+                        }
+                        @if (selected.Kind != WorkflowNodeKind.End) {
+                            <label class="workflow-canvas-field">
+                                <span>Result shape</span>
+                                <select class="form-input ui-input ui-input--outlined"
+                                        value="@(selected.ResultShape?.Kind.ToString() ?? string.Empty)"
+                                        @onchange="args => HandleSelectedResultShapeChanged(selected, args)"
+                                        data-testid="workflow-canvas-node-result-shape">
+                                    <option value="">Not specified</option>
+                                    @foreach (var shape in Enum.GetValues<WorkflowValueShapeKind>())
+                                    {
+                                        <option value="@shape">@shape</option>
+                                    }
+                                </select>
+                            </label>
+                        }
+                    </Grid>
+                }
+            </TabsItem>
+            @if (selected.Kind != WorkflowNodeKind.End) {
+                <TabsItem Text="Routes" Icon="alt_route" data-testid="workflow-node-tab-routes">
+                    @{ var outgoingRoutes = GetDecisionRouteEdges(selected); }
+                    <section class="workflow-canvas-decision-routes"
+                             data-testid="workflow-canvas-decision-routes">
+                        <Split Gap="LayoutGap.Small"
+                               AlignItems="AlignItems.Center"
+                               JustifyContent="JustifyContent.SpaceBetween">
+                            <div>
+                                <TextBlock TextStyle="TextStyle.Eyebrow" Value="Outgoing routes" />
+                                <h3 class="workflow-canvas-panel-title">@outgoingRoutes.Count routes</h3>
+                            </div>
+                            <Button Text="Add route"
+                                    Icon="add"
+                                    Size="ButtonSize.Small"
+                                    Click="@(() => BeginRouteEdit(window, null))"
+                                    data-testid="workflow-canvas-decision-add-route" />
+                        </Split>
+
+                        @if (outgoingRoutes.Count == 0)
+                        {
+                            <p class="workflows-muted mt-3">No routes leave this node yet.</p>
+                        }
+                        else
+                        {
+                            <Stack GapScale="LayoutGap.Small" Class="mt-3">
+                                @foreach (var routeEdge in outgoingRoutes)
                                 {
-                                    <p class="workflow-canvas-error">@secretPickerErrorMessage</p>
+                                    <div class="workflow-canvas-decision-route-row"
+                                         data-testid="workflow-canvas-decision-route-row">
+                                        <div class="workflow-canvas-edge-row__main">
+                                            <span>@WorkflowCanvasDefinitionMapper.ResolveRouteLabel(routeEdge) -> @ResolveNodeName(routeEdge.TargetNodeId)</span>
+                                            <small>@WorkflowCanvasDefinitionMapper.BuildRouteSummary(routeEdge)</small>
+                                        </div>
+                                        <Cluster Gap="LayoutGap.Tiny" Wrap="FlexWrap.Wrap">
+                                            <StatusBadge Tone="@WorkflowCanvasDefinitionMapper.ResolveRouteTone(routeEdge)"
+                                                         Text="@WorkflowCanvasDefinitionMapper.ResolveRouteLabel(routeEdge)" />
+                                            <Button Text="Edit"
+                                                    Tone="ButtonTone.Default"
+                                                    Size="ButtonSize.Small"
+                                                    Click="@(() => BeginRouteEdit(window, routeEdge))"
+                                                    data-testid="workflow-canvas-decision-edit-route" />
+                                            <Button Text="Remove"
+                                                    Tone="ButtonTone.Default"
+                                                    Size="ButtonSize.Small"
+                                                    Click="@(() => RemoveDecisionRouteAsync(selected, routeEdge))"
+                                                    data-testid="workflow-canvas-decision-remove-route" />
+                                        </Cluster>
+                                    </div>
                                 }
-                                @if (TryCreateExecutorConfigurationState(modalNode, descriptor, out var configuration)) {
-                                    @SettingsRenderer?.Invoke(new(descriptor, configuration, EventCallback.Factory.Create<ConfigurationState>(this, state => HandleSelectedExecutorConfigurationStateChanged(modalNode, descriptor.ConfigurationSchema, state)), "workflow-canvas-node-modal-settings"))
-                                } else {
-                                    <Alert AlertStyle="AlertStyle.Warning">These settings cannot be projected into schema fields. The original JSON is retained; correct it in node details.</Alert>
-                                }
-                                @if (modalNode.SettingsError.Length > 0) {
-                                    <Alert AlertStyle="AlertStyle.Warning">@modalNode.SettingsError</Alert>
-                                }
-                            </section>
+                            </Stack>
                         }
 
-                        <section class="workflow-canvas-dialog-section workflow-canvas-dialog-section--fill">
-                            <TextBlock TextStyle="TextStyle.Eyebrow" Value="Executor settings JSON" />
-                            <textarea class="form-input ui-input ui-input--outlined ui-input--textarea workflow-canvas-textarea workflow-canvas-json-textarea workflow-canvas-json-textarea--dialog"
-                                      value="@FormatExecutorSettingsJson(modalNode)"
-                                      @onchange="args => HandleSelectedExecutorSettingsJsonChanged(modalNode, args)"
-                                      data-testid="workflow-canvas-node-modal-settings-json"></textarea>
-                        </section>
+                        @if (window.IsEditingRoute)
+                        {
+                            <div class="workflow-canvas-route-builder"
+                                 data-testid="workflow-canvas-decision-route-editor">
+                                @if (window.EditingEdge?.Id is not null)
+                                {
+                                    <p class="workflow-canvas-route-editing">Editing @(window.EditingEdge?.Id.Value)</p>
+                                }
+                                else
+                                {
+                                    <p class="workflow-canvas-route-editing">Adding a new route from @selected.Name</p>
+                                }
+
+                                <Grid Gap="LayoutGap.Small" ColumnsLg="2">
+                                    <label class="workflow-canvas-field">
+                                        <span>Target output</span>
+                                        <select class="form-input ui-input ui-input--outlined"
+                                                @bind="window.TargetNodeId"
+                                                data-testid="workflow-canvas-decision-route-target">
+                                            <option value="">@(IsDecisionNode(selected) ? "Create new branch output" : "Choose a target")</option>
+                                            @foreach (var targetNode in document.Nodes.Where(node => node.Id != selected.Id && node.Kind != WorkflowNodeKind.Start))
+                                            {
+                                                <option value="@targetNode.Id.Value">@targetNode.Name</option>
+                                            }
+                                        </select>
+                                    </label>
+                                </Grid>
+                                <WorkflowRouteFields State="window.Route" KindChanged="args => HandleDecisionRouteKindChanged(window, args)" AllowAlways="@(!IsDecisionNode(selected))" TestIdPrefix="workflow-canvas-decision-route" />
+
+                                @if (!string.IsNullOrWhiteSpace(window.RouteError))
+                                {
+                                    <p class="workflow-canvas-error">@window.RouteError</p>
+                                }
+
+                                <Cluster Gap="LayoutGap.Tiny" Wrap="FlexWrap.Wrap" Class="mt-3">
+                                    <Button Text="Save route"
+                                            Size="ButtonSize.Small"
+                                            Click="@(() => SaveNodeRoute(window))"
+                                            data-testid="workflow-canvas-decision-save-route" />
+                                    <Button Text="Cancel"
+                                            Tone="ButtonTone.Default"
+                                            Size="ButtonSize.Small"
+                                            Click="@(() => window.IsEditingRoute = false)"
+                                            data-testid="workflow-canvas-decision-cancel-route" />
+                                </Cluster>
+                            </div>
+                        }
+                    </section>
+                </TabsItem>
+            }
+            @if (selected.Kind == WorkflowNodeKind.Executor) {
+                <TabsItem Text="JSON" Icon="code" data-testid="workflow-node-tab-json">
+                    <label class="workflow-canvas-field">
+                        <span>Executor settings JSON</span>
+                        <textarea class="form-input ui-input ui-input--outlined ui-input--textarea workflow-canvas-json-textarea"
+                            value="@selected.ExecutorSettingsJson" @onchange="args => HandleSelectedExecutorSettingsJsonChanged(selected, args)"
+                            data-testid="workflow-canvas-node-settings-json"></textarea>
+                    </label>
+                    @if (selected.SettingsError.Length > 0) {
+                        <Alert AlertStyle="AlertStyle.Warning">@selected.SettingsError</Alert>
                     }
-
-                    @if (IsDecisionNode(modalNode))
-                    {
-                        var outgoingRoutes = GetDecisionRouteEdges(modalNode).ToArray();
-                        <section class="workflow-canvas-dialog-section workflow-canvas-decision-routes"
-                                 data-testid="workflow-canvas-decision-routes">
-                            <Split Gap="LayoutGap.Small"
-                                   AlignItems="AlignItems.Center"
-                                   JustifyContent="JustifyContent.SpaceBetween">
-                                <div>
-                                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Decision routes" />
-                                    <h3 class="workflow-canvas-panel-title">@outgoingRoutes.Length route(s)</h3>
-                                </div>
-                                <Button Text="Add route"
-                                        Icon="add"
-                                        Size="ButtonSize.Small"
-                                        Click="@(() => StartAddDecisionRouteAsync(modalNode))"
-                                        data-testid="workflow-canvas-decision-add-route" />
-                            </Split>
-
-                            @if (outgoingRoutes.Length == 0)
-                            {
-                                <p class="workflows-muted mt-3">No routes leave this decision yet.</p>
-                            }
-                            else
-                            {
-                                <Stack GapScale="LayoutGap.Small" Class="mt-3">
-                                    @foreach (var routeEdge in outgoingRoutes)
-                                    {
-                                        <div class="workflow-canvas-decision-route-row"
-                                             data-testid="workflow-canvas-decision-route-row">
-                                            <div class="workflow-canvas-edge-row__main">
-                                                <span>@WorkflowCanvasDefinitionMapper.ResolveRouteLabel(routeEdge) -> @ResolveNodeName(routeEdge.TargetNodeId)</span>
-                                                <small>@WorkflowCanvasDefinitionMapper.BuildRouteSummary(routeEdge)</small>
-                                            </div>
-                                            <Cluster Gap="LayoutGap.Tiny" Wrap="FlexWrap.Wrap">
-                                                <StatusBadge Tone="@WorkflowCanvasDefinitionMapper.ResolveRouteTone(routeEdge)"
-                                                             Text="@WorkflowCanvasDefinitionMapper.ResolveRouteLabel(routeEdge)" />
-                                                <Button Text="Edit"
-                                                        Tone="ButtonTone.Default"
-                                                        Size="ButtonSize.Small"
-                                                        Click="@(() => StartEditDecisionRouteAsync(modalNode, routeEdge))"
-                                                        data-testid="workflow-canvas-decision-edit-route" />
-                                                <Button Text="Remove"
-                                                        Tone="ButtonTone.Default"
-                                                        Size="ButtonSize.Small"
-                                                        Click="@(() => RemoveDecisionRouteAsync(modalNode, routeEdge))"
-                                                        data-testid="workflow-canvas-decision-remove-route" />
-                                            </Cluster>
-                                        </div>
-                                    }
-                                </Stack>
-                            }
-
-                            @if (decisionRouteEditorNodeId == modalNode.Id.Value)
-                            {
-                                <div class="workflow-canvas-route-builder workflow-canvas-route-builder--dialog"
-                                     data-testid="workflow-canvas-decision-route-editor">
-                                    @if (decisionRouteEditingEdgeId is not null)
-                                    {
-                                        <p class="workflow-canvas-route-editing">Editing @decisionRouteEditingEdgeId.Value</p>
-                                    }
-                                    else
-                                    {
-                                        <p class="workflow-canvas-route-editing">Adding a new route from @modalNode.Name</p>
-                                    }
-
-                                    <Grid Gap="LayoutGap.Small" ColumnsLg="2">
-                                        <label class="workflow-canvas-field">
-                                            <span>Target output</span>
-                                            <select class="form-input ui-input ui-input--outlined"
-                                                    @bind="decisionRouteTargetNodeId"
-                                                    data-testid="workflow-canvas-decision-route-target">
-                                                <option value="">Create new branch output</option>
-                                                @foreach (var targetNode in document.Nodes.Where(node => node.Id != modalNode.Id && node.Kind != WorkflowNodeKind.Start))
-                                                {
-                                                    <option value="@targetNode.Id.Value">@targetNode.Name</option>
-                                                }
-                                            </select>
-                                        </label>
-                                    </Grid>
-                                    <WorkflowRouteFields State="decisionRoute" KindChanged="HandleDecisionRouteKindChanged" AllowAlways="false" TestIdPrefix="workflow-canvas-decision-route" />
-
-                                    @if (!string.IsNullOrWhiteSpace(decisionRouteError))
-                                    {
-                                        <p class="workflow-canvas-error">@decisionRouteError</p>
-                                    }
-
-                                    <Cluster Gap="LayoutGap.Tiny" Wrap="FlexWrap.Wrap" Class="mt-3">
-                                        <Button Text="Save route"
-                                                Size="ButtonSize.Small"
-                                                Click="@(() => SaveDecisionRouteAsync(modalNode))"
-                                                data-testid="workflow-canvas-decision-save-route" />
-                                        <Button Text="Cancel"
-                                                Tone="ButtonTone.Default"
-                                                Size="ButtonSize.Small"
-                                                Click="CancelDecisionRouteEditAsync"
-                                                data-testid="workflow-canvas-decision-cancel-route" />
-                                    </Cluster>
-                                </div>
-                            }
-                        </section>
-                    }
-
-                    @if (ShouldRenderNodeInstructions(modalNode))
-                    {
-                        <section class="workflow-canvas-dialog-section workflow-canvas-dialog-section--instructions">
-                            <TextBlock TextStyle="TextStyle.Eyebrow" Value="Instructions" />
-                            <textarea class="form-input ui-input ui-input--outlined ui-input--textarea workflow-canvas-textarea workflow-canvas-textarea--comfortable"
-                                      value="@modalNode.Instructions"
-                                      @onchange="args => HandleSelectedInstructionsChanged(modalNode, args)"
-                                      readonly="@(modalNode.Kind == WorkflowNodeKind.LlmCall)"
-                                      data-testid="workflow-canvas-node-modal-instructions"></textarea>
-                        </section>
-                    }
-
-                    @if (!string.IsNullOrWhiteSpace(errorMessage))
-                    {
-                        <p class="workflow-canvas-error">@errorMessage</p>
-                    }
-                </main>
-            </div>
-        </ChildContent>
-        <Footer>
-            <Cluster JustifyContent="JustifyContent.End">
-                <Button Text="Close"
-                        Tone="ButtonTone.Default"
-                        Click="CloseNodeDetailsDialogAsync"
-                        data-testid="workflow-canvas-node-modal-close" />
-            </Cluster>
-        </Footer>
-    </Dialog>
+                </TabsItem>
+            }
+        </Tabs>
+    </div>;
 }

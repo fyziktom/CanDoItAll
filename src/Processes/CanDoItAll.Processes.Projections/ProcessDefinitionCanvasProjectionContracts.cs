@@ -215,7 +215,9 @@ public sealed record ProcessDefinitionCanvasEditorNodeProjection(
     [property: Description("Connection points belonging to the canvas node.")]
     IReadOnlyList<ProcessDefinitionCanvasPortProjection> Ports,
     [property: Description("Behavior category of the definition step.")]
-    ProcessDefinitionStepKind? StepKind = null);
+    ProcessDefinitionStepKind? StepKind = null) {
+    public ProcessDefinitionStepKey? ReferenceOwnerStepKey { get; init; }
+}
 
 public sealed record ProcessDefinitionCanvasNodePosition(
     ProcessDefinitionCanvasNodeKey NodeKey,

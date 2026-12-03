@@ -83,7 +83,8 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         await page.GetByTestId("processes-definition-search").FillAsync("software-delivery");
         await page.GetByTestId("processes-definition-search-submit").ClickAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]q=software-delivery(&|$)"));
-        await page.GetByTestId("processes-definition-software-delivery").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("processes-definition-card-architecture-decision-governance")).ToHaveCountAsync(0);
+        await page.GetByTestId("processes-definition-open-software-delivery").ClickAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new Regex("/processes/workspace[?]definitionKey=software-delivery$"));
         await page.GetByTestId("processes-definition-canvas").WaitForAsync();
         await page.Locator(".cw-canvas-host").WaitForAsync();
@@ -101,9 +102,8 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         Assert.True(maximized.BodyLocked);
         Assert.InRange(maximized.RenderCount - initial.RenderCount, 1, 10);
 
-        var intakeNode = page.GetByTestId("processes-canvas-node-step-feature-intake");
-        await intakeNode.WaitForAsync(new() { State = WaitForSelectorState.Attached });
-        await intakeNode.EvaluateAsync("element => element.click()");
+        var point = await ProcessCanvasBrowser.ReadNodePointAsync(page, "step:feature-intake");
+        await page.Mouse.ClickAsync(point.X, point.Y);
         await ExpectTextContainsAsync(page.GetByTestId("processes-canvas-selection"), "Clarify .NET scope");
         await WaitForTwoAnimationFramesAsync(page);
 
@@ -113,13 +113,9 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         Assert.True(selected.BodyLocked);
         Assert.InRange(selected.RenderCount - maximized.RenderCount, 0, 6);
 
-        var point = await ProcessCanvasBrowser.ReadNodePointAsync(page, "step:feature-intake");
-        await page.Mouse.ClickAsync(point.X, point.Y);
-        await ExpectTextContainsAsync(page.GetByTestId("processes-canvas-selection"), "Clarify .NET scope");
-
-        await page.GetByTestId("processes-canvas-recompose").FocusAsync();
-        await page.GetByTestId("processes-canvas-recompose").PressAsync("Enter");
-        await ExpectTextContainsAsync(page.GetByTestId("processes-canvas-command-receipt"), "recomposed");
+        await page.GetByTestId("processes-canvas-recompose").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("processes-canvas-command-receipt"))
+            .ToContainTextAsync("recomposed", new() { Timeout = 30_000 });
         await page.WaitForFunctionAsync("""
             () => {
                 const nodes = document.querySelector('.cw-canvas-host')?.__canvasWorkbenchState?.surface?.nodes ?? [];
@@ -222,8 +218,13 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         await Assertions.Expect(page.GetByTestId("processes-definition-card-software-delivery")).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByTestId("processes-definition-search")).ToHaveValueAsync(string.Empty);
         await page.GetByTestId("processes-definition-filter-scope").SelectOptionAsync("Global");
+        var onboarding = page.GetByTestId("processes-definition-card-customer-onboarding");
+        await Assertions.Expect(onboarding).ToBeVisibleAsync();
         await page.GetByTestId("processes-definition-search").FillAsync("architecture");
         await page.GetByTestId("processes-definition-search").PressAsync("Enter");
+        await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]q=architecture(&|$)"));
+        await Assertions.Expect(onboarding).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("processes-definition-card-software-delivery")).ToContainTextAsync("architecture design and review");
         await Assertions.Expect(page.GetByTestId($"processes-definition-{architectureKey}")).ToBeVisibleAsync();
         await page.GetByTestId($"processes-definition-open-{architectureKey}").ClickAsync();
         await page.GetByTestId("processes-definition-canvas").WaitForAsync();
@@ -268,8 +269,8 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
             Path = Path.Combine(artifactDirectory, "processes-definition-canvas.png"),
             FullPage = true
         });
-        await page.GetByTestId("processes-definition-step-editor").WaitForAsync();
-        await ExpectTextContainsAsync(page.GetByTestId("processes-definition-step-editor"), "Capture architecture decision demand");
+        await ProcessCanvasBrowser.OpenStepSettingsAsync(page, "decision-intake");
+        await Assertions.Expect(page.GetByTestId("processes-step-title")).ToHaveValueAsync("Capture architecture decision demand");
         await page.ScreenshotAsync(new PageScreenshotOptions
         {
             Path = Path.Combine(artifactDirectory, "processes-definition-step-editor.png"),

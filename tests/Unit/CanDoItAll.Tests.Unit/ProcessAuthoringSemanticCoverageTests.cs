@@ -3,11 +3,42 @@ using CanDoItAll.Processes.Abstractions;
 using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Builder;
 using CanDoItAll.Processes.Contracts;
+using CanDoItAll.Processes.Projections;
 using CanDoItAll.Processes.Templates;
 
 namespace CanDoItAll.Tests.Unit.Processes;
 
 public sealed class ProcessAuthoringSemanticCoverageTests {
+    [Fact]
+    public void Generated_subprocess_handoff_is_a_required_evidence_artifact() {
+        ProcessTemplateDefinitionDocument child = new() { Key = "child", Steps = [new() { Key = "complete",
+            ArtifactExpectations = [new() { Key = "result", Title = "Result", IsRequired = true }] }] };
+        ProcessTemplateDefinitionStepDocument parent = new() { Key = "dispatch" };
+        ProcessAuthoringSubprocessPatch.Apply(parent, child);
+        var handoff = Assert.Single(parent.ArtifactExpectations);
+        Assert.Equal(nameof(ProcessDefinitionArtifactKind.Evidence), handoff.ArtifactKind);
+        Assert.True(handoff.IsRequired);
+        Assert.NotNull(parent.SubprocessContract);
+        Assert.Equal(handoff.Key, parent.SubprocessContract.ParentProducedArtifactExpectationKey);
+    }
+
+    [Fact]
+    public async Task Renaming_a_legacy_artifact_preserves_its_unknown_kind_until_a_known_kind_is_chosen() {
+        var service = new ProcessDefinitionStepEditorProjectionService(new SystemProcessProjectionClock());
+        var editor = await service.GetEditorAsync(ProcessWorkspaceShellScope.Global, new("software-delivery"));
+        var step = editor.StepDrafts.First(item => item.ArtifactExpectations.Count > 0);
+        var legacy = step.ArtifactExpectations[0] with { Title = "Renamed evidence", ArtifactKind = ProcessDefinitionArtifactKind.Unspecified };
+        ProcessTemplateDefinitionStepDocument target = new() { Key = step.Basic.StepKey.Value, ArtifactExpectations = [
+            new() { Key = legacy.ArtifactKey.Value, ArtifactKind = "Artifact" }
+        ] };
+        ProcessAuthoringStepPatch.Apply(target, step with { ArtifactExpectations = [legacy] });
+        var retained = Assert.Single(target.ArtifactExpectations);
+        Assert.Equal("Artifact", retained.ArtifactKind);
+        Assert.Equal(legacy.Title, retained.Title);
+        ProcessAuthoringStepPatch.Apply(target, step with { ArtifactExpectations = [legacy with { ArtifactKind = ProcessDefinitionArtifactKind.Evidence }] });
+        Assert.Equal(nameof(ProcessDefinitionArtifactKind.Evidence), Assert.Single(target.ArtifactExpectations).ArtifactKind);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]

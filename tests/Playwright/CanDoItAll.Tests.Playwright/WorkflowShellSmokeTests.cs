@@ -65,6 +65,8 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
             }
             """);
         await CaptureAsync("workflow-workspace-entry-large.png");
+        await Assertions.Expect(page.GetByTestId("workflow-canvas-toggle-inspector")).ToHaveAttributeAsync("aria-pressed", "false");
+        await WorkflowCanvasUi.OpenDefinitionAsync(page);
         var starterName = await page.GetByTestId("workflow-canvas-name").InputValueAsync();
         const string referenceName = "Reference workflow";
         const string localName = "Unsaved review draft";
@@ -110,18 +112,19 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         await CaptureAsync("workflow-catalog-details-large.png");
         await page.GetByTestId("workflows-detail").GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
         await referenceCard.GetByTestId("workflows-catalog-card-open").ClickAsync();
+        await WorkflowCanvasUi.OpenDefinitionAsync(page);
         await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(referenceName);
         await appTabs.GetByTitle("Workflows", new() { Exact = true }).ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflows-catalog-search")).ToHaveValueAsync(referenceName);
         await Assertions.Expect(cards.GetByTestId("workflows-catalog-card-open")).ToHaveCountAsync(1);
         await appTabs.GetByTitle(starterName, new() { Exact = true }).ClickAsync();
+        await WorkflowCanvasUi.OpenDefinitionAsync(page);
         await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(localName);
         var canvas = page.GetByTestId("workflow-canvas-editor").Locator(".cw-canvas-host");
-        var docked = await canvas.BoundingBoxAsync() ?? throw new InvalidOperationException("The workflow canvas has no visible bounds.");
-        await page.GetByTestId("workflow-canvas-toggle-inspector").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("workflow-canvas-toggle-inspector")).ToHaveAttributeAsync("aria-pressed", "false");
-        var expanded = await canvas.BoundingBoxAsync() ?? throw new InvalidOperationException("The expanded workflow canvas is unavailable.");
-        Assert.True(expanded.Width > docked.Width + 100, $"Expected usable graph width to grow beyond {docked.Width}px, measured {expanded.Width}px.");
+        var withWindow = await canvas.BoundingBoxAsync() ?? throw new InvalidOperationException("The workflow canvas has no visible bounds.");
+        await WorkflowCanvasUi.SetGraphSettingsAsync(page, false);
+        var clear = await canvas.BoundingBoxAsync() ?? throw new InvalidOperationException("The unobstructed workflow canvas is unavailable.");
+        Assert.InRange(Math.Abs(clear.Width - withWindow.Width), 0, 1);
         await CaptureAsync("workflow-workspace-expanded-large.png");
         await page.GetByTestId("workflows-tab-analytics").ClickAsync();
         await page.GetByTestId("workflow-analytics-content").WaitForAsync();

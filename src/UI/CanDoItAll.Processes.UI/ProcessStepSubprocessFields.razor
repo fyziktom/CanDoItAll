@@ -1,0 +1,39 @@
+@inherits ProcessStepFieldsBase
+
+<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
+    <FormField Text="Child process">
+        <SelectInput TValue="string" Value="@State.SubprocessProcessKey"
+                     ValueChanged="@(value => Edit(() => State.SubprocessProcessKey = value ?? string.Empty))" data-testid="processes-step-subprocess-definition">
+            <option value="">None</option>
+            @foreach (var option in State.StepEditor.SubprocessOptions) {
+                <option value="@option.DefinitionKey.Value">@option.DisplayName</option>
+            }
+        </SelectInput>
+    </FormField>
+    <FormField Text="Snapshot name">
+        <TextInput Immediate="true" Value="@State.SubprocessSnapshotName"
+                   ValueChanged="@((string? value) => Edit(() => State.SubprocessSnapshotName = value ?? string.Empty))" data-testid="processes-step-subprocess-snapshot" />
+    </FormField>
+    @foreach (var artifact in State.ArtifactExpectations) {
+        <Stack AlignItems="AlignItems.Stretch" @key="artifact.ArtifactKey" GapScale="LayoutGap.Small">
+            <TextBlock TextStyle="TextStyle.Subtitle1" Value="@artifact.Title" />
+            <FormField Text="Child step key">
+                <TextInput Immediate="true" Value="@artifact.SubprocessChildStepKey"
+                           ValueChanged="@((string? value) => Edit(() => State.ChangeArtifact(artifact.ArtifactKey, row => row with { SubprocessChildStepKey = value ?? string.Empty })))" />
+            </FormField>
+            <FormField Text="Child artifact title">
+                <TextInput Immediate="true" Value="@artifact.SubprocessChildArtifactTitle"
+                           ValueChanged="@((string? value) => Edit(() => State.ChangeArtifact(artifact.ArtifactKey, row => row with { SubprocessChildArtifactTitle = value ?? string.Empty })))" />
+            </FormField>
+            @if (artifact.SubprocessChildArtifactExpectationId is { } legacyId) {
+                <TextBlock TextStyle="TextStyle.Small" Value="@($"Legacy artifact ID · {legacyId}")" />
+            }
+            @if (!string.IsNullOrEmpty(artifact.SubprocessChildStepKey) || !string.IsNullOrEmpty(artifact.SubprocessChildArtifactTitle) || artifact.SubprocessChildArtifactExpectationId.HasValue) {
+                <Button Size="ButtonSize.Small" Text="Clear output mapping" Click="@(() => Edit(() => State.ChangeArtifact(artifact.ArtifactKey,
+                    row => row with { SubprocessChildStepKey = string.Empty, SubprocessChildArtifactTitle = string.Empty, SubprocessChildArtifactExpectationId = null })))" />
+            }
+        </Stack>
+    }
+    <Button Text="Map subprocess" Icon="account_tree" Size="ButtonSize.Small" Disabled="@(State.Disabled || State.HasInputErrors || State.StepKind != ProcessDefinitionStepKind.Subprocess)"
+            Click="@(() => State.ExecuteAsync(ProcessDefinitionStepCommandKind.MapSubprocess))" data-testid="processes-step-map-subprocess" />
+</Stack>

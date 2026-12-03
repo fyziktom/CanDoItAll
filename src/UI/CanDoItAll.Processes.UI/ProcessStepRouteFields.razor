@@ -1,0 +1,87 @@
+@inherits ProcessStepFieldsBase
+
+<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
+    @foreach (var branch in State.BranchOutcomes) {
+        <Stack AlignItems="AlignItems.Stretch" @key="branch.OutcomeKey" GapScale="LayoutGap.Small" data-testid="@ProcessStepEditorState.BuildBranchTestId(branch.OutcomeKey)">
+            <FormField Text="Outcome name">
+                <TextInput Immediate="true" Value="@branch.Title"
+                           ValueChanged="@((string? value) => Update(branch, row => row with { Title = value ?? string.Empty }))" data-testid="@ProcessStepEditorState.BuildBranchTitleTestId(branch.OutcomeKey)" />
+            </FormField>
+            <FormField Text="Description">
+                <TextAreaInput Rows="2" Immediate="true" Value="@branch.Description"
+                           ValueChanged="@((string? value) => Update(branch, row => row with { Description = value ?? string.Empty }))" />
+            </FormField>
+            <FormField Text="Destination">
+                <SelectInput TValue="ProcessDefinitionRouteTargetKind" Value="@branch.RouteTarget.Kind"
+                             ValueChanged="@(value => ChangeKind(branch, value))" data-testid="@ProcessStepEditorState.BuildBranchRouteTargetTestId(branch.OutcomeKey)">
+                    @foreach (var option in Enum.GetValues<ProcessDefinitionRouteTargetKind>()) {
+                        <option value="@option">@ProcessDefinitionLabels.OptionText(option)</option>
+                    }
+                </SelectInput>
+            </FormField>
+            @if (branch.RouteTarget.Kind is ProcessDefinitionRouteTargetKind.SpecificStep or ProcessDefinitionRouteTargetKind.SubprocessStart or ProcessDefinitionRouteTargetKind.SubprocessResume or ProcessDefinitionRouteTargetKind.WaitForArtifact) {
+                <FormField Text="Target step">
+                    <SelectInput TValue="string" Value="@(branch.RouteTarget.StepKey?.Value ?? string.Empty)"
+                                 ValueChanged="@(value => ChangeStep(branch, value))">
+                        <option value="">@(branch.RouteTarget.Kind == ProcessDefinitionRouteTargetKind.SpecificStep ? "Choose a step" : "Current step")</option>
+                        @foreach (var step in State.StepEditor.Steps) {
+                            <option value="@step.StepKey.Value">@step.Title</option>
+                        }
+                    </SelectInput>
+                </FormField>
+            }
+            @if (branch.RouteTarget.Kind == ProcessDefinitionRouteTargetKind.WaitForArtifact) {
+                <FormField Text="Expected artifact">
+                    <SelectInput TValue="string" Value="@(branch.RouteTarget.ArtifactExpectationKey?.Value ?? string.Empty)"
+                                 ValueChanged="@(value => Update(branch, row => row with { RouteTarget = row.RouteTarget with { ArtifactExpectationKey = string.IsNullOrEmpty(value) ? null : new(value) } }))">
+                        <option value="">Choose an artifact</option>
+                        @foreach (var artifact in State.RouteArtifacts(branch.RouteTarget.StepKey)) {
+                            <option value="@artifact.ArtifactKey.Value">@artifact.Title</option>
+                        }
+                    </SelectInput>
+                </FormField>
+            }
+            @if (branch.RouteTarget.Kind != ProcessDefinitionRouteTargetKind.PreviousStep) {
+                <CheckboxOption TValue="bool" Text="Backward route" Value="@branch.IsBackwardRoute"
+                                ValueChanged="@(value => Update(branch, row => row with { IsBackwardRoute = value, LoopBudget = row.LoopBudget with { IsRequired = value } }))" />
+            }
+            @if (branch.IsBackwardRoute || branch.RouteTarget.Kind == ProcessDefinitionRouteTargetKind.PreviousStep) {
+                <FormField Text="Maximum repeats">
+                    <TextInput Immediate="true" Value="@State.BranchNumber(branch)"
+                               ValueChanged="@((string? value) => Edit(() => State.UpdateBranchLoopBudget(branch.OutcomeKey, new() { Value = value })))" data-testid="@ProcessStepEditorState.BuildBranchLoopBudgetTestId(branch.OutcomeKey)" inputmode="numeric" />
+                </FormField>
+                <FormField Text="Fingerprint policy">
+                    <TextInput Immediate="true" Value="@branch.LoopBudget.FingerprintPolicyKey"
+                               ValueChanged="@((string? value) => Update(branch, row => row with { LoopBudget = row.LoopBudget with { FingerprintPolicyKey = value ?? string.Empty } }))" />
+                </FormField>
+                <FormField Text="On loop exhaustion">
+                    <SelectInput TValue="ProcessDefinitionRouteTargetKind" Value="@branch.LoopBudget.EscalationTargetKind"
+                                 ValueChanged="@(value => Update(branch, row => row with { LoopBudget = row.LoopBudget with { EscalationTargetKind = value } }))">
+                        @foreach (var option in Enum.GetValues<ProcessDefinitionRouteTargetKind>()) {
+                            <option value="@option">@ProcessDefinitionLabels.OptionText(option)</option>
+                        }
+                    </SelectInput>
+                </FormField>
+            }
+        </Stack>
+    }
+    <Button Text="Add route" Icon="alt_route" Size="ButtonSize.Small" Disabled="@(State.Disabled || State.HasInputErrors)"
+            Click="@(() => State.ExecuteAsync(ProcessDefinitionStepCommandKind.AddBranchOutcome))" data-testid="processes-step-add-branch-outcome" />
+</Stack>
+
+@code {
+    private Task Update(ProcessDefinitionBranchOutcomeProjection branch, Func<ProcessDefinitionBranchOutcomeProjection, ProcessDefinitionBranchOutcomeProjection> change)
+        => Edit(() => State.ChangeOutcome(branch.OutcomeKey, change));
+
+    private Task ChangeKind(ProcessDefinitionBranchOutcomeProjection branch, ProcessDefinitionRouteTargetKind kind)
+        => Update(branch, row => row with {
+            RouteTarget = new(kind, null, null, kind.ToString()),
+            IsBackwardRoute = kind == ProcessDefinitionRouteTargetKind.PreviousStep,
+            LoopBudget = row.LoopBudget with { IsRequired = kind == ProcessDefinitionRouteTargetKind.PreviousStep }
+        });
+
+    private Task ChangeStep(ProcessDefinitionBranchOutcomeProjection branch, string? key)
+        => Update(branch, row => row with {
+            RouteTarget = row.RouteTarget with { StepKey = string.IsNullOrEmpty(key) ? null : new(key), ArtifactExpectationKey = null }
+        });
+}

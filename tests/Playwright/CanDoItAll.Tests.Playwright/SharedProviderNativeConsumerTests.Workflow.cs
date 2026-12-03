@@ -83,14 +83,15 @@ public sealed partial class SharedProviderNativeConsumerTests {
         }
         await page.GetByTestId("workflow-canvas-select-node").Filter(new() { HasTextString = "model" }).ClickAsync();
         await page.GetByTestId("workflow-canvas-open-selected-node-details").ClickAsync();
-        await page.GetByTestId("workflow-canvas-node-modal-provider").SelectOptionAsync(profile.Id.ToString("D"));
-        await page.GetByTestId("workflow-canvas-node-modal-model").SelectOptionAsync(new SelectOptionValue {
+        var window = page.GetByTestId("workflow-node-window-model");
+        await window.GetByTestId("workflow-canvas-node-provider").SelectOptionAsync(profile.Id.ToString("D"));
+        await window.GetByTestId("workflow-canvas-node-model").SelectOptionAsync(new SelectOptionValue {
             Label = incomplete ? alternate.DisplayName : $"Provider default ({alternate.DisplayName})"
         });
-        Assert.DoesNotContain("sp1.", await page.GetByTestId("workflow-canvas-node-modal-model").InnerTextAsync(), StringComparison.Ordinal);
-        await Assertions.Expect(page.GetByTestId("workflow-canvas-node-modal-model-override")).ToHaveCountAsync(0);
-        await page.GetByTestId("workflow-canvas-node-modal-close").ClickAsync();
-        await page.GetByTestId("workflow-canvas-node-details-modal").WaitForAsync(new() { State = WaitForSelectorState.Detached });
+        Assert.DoesNotContain("sp1.", await window.GetByTestId("workflow-canvas-node-model").InnerTextAsync(), StringComparison.Ordinal);
+        await Assertions.Expect(window.GetByTestId("workflow-canvas-node-model-override")).ToHaveCountAsync(0);
+        await window.GetByRole(AriaRole.Button, new() { Name = "Close model", Exact = true }).ClickAsync();
+        await window.WaitForAsync(new() { State = WaitForSelectorState.Detached });
         await page.GetByTestId("workflow-canvas-save").ClickAsync();
         await page.GetByText("Workflow saved", new() { Exact = true }).WaitForAsync();
         WorkflowDefinition? saved = null;

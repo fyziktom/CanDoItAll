@@ -14,6 +14,77 @@ namespace CanDoItAll.Tests.Components.ProcessesUI;
 
 public sealed class ProcessRendererTests {
     [Fact]
+    public async Task Showing_or_hiding_inspection_preserves_the_clients_canvas_state_and_context_menu() {
+        using var context = Context();
+        var session = new ProcessScenarioSession();
+        var cut = context.Render<ProcessWorkspaceSurface>(p => p.Add(c => c.Session, session));
+        var canvas = cut.FindComponent<CanvasWorkbench>().Instance;
+        var original = canvas.Surface.UiState.ToJson();
+        const string role = "role:solution-architect";
+        await cut.InvokeAsync(() => canvas.SelectionChanged.InvokeAsync(new(role, [role])));
+        Assert.Contains("Solution architect", cut.Find("[data-testid='processes-canvas-selection']").TextContent, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(original, canvas.Surface.UiState.ToJson());
+        var committed = CanvasWorkbenchUiState.Parse(original);
+        committed.SelectedNodeIds = [role];
+        await cut.InvokeAsync(() => canvas.StateChanged.InvokeAsync(committed.ToJson()));
+        cut.Find("[data-testid='processes-canvas-toggle-selection']").Click();
+        Assert.Empty(cut.FindAll("[data-testid='processes-canvas-selection']"));
+        Assert.Equal(committed.ToJson(), canvas.Surface.UiState.ToJson());
+    }
+
+    [Theory]
+    [InlineData("branch:architecture-decision", "routes")]
+    [InlineData("artifact:architecture-decision:adr", "artifacts")]
+    public async Task Related_canvas_nodes_open_only_their_settings_for_the_producing_step(string node, string tab) {
+        using var context = Context();
+        var session = new ProcessScenarioSession();
+        var cut = context.Render<ProcessWorkspaceSurface>(p => p.Add(c => c.Session, session));
+        var canvas = cut.FindComponent<CanvasWorkbench>().Instance;
+        await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync(node));
+        var window = cut.Find($"[data-testid='processes-node-window-{node}']");
+        Assert.Single(window.QuerySelectorAll("[role=tab]"));
+        Assert.NotNull(window.QuerySelector($"[data-testid='processes-settings-tab-{tab}']"));
+        Assert.Null(window.QuerySelector("[data-testid='processes-step-title']"));
+        var related = session.NodeSettings.Target(new(node));
+        Assert.Equal(new ProcessDefinitionStepKey("architecture-decision"), related.Step);
+        await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync("role:solution-architect"));
+        Assert.NotNull(cut.Find("[data-testid='processes-node-window-role:solution-architect'] [data-testid='processes-role-display-name']"));
+        Assert.Equal(2, session.NodeSettings.Windows.Count);
+        await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync(node));
+        Assert.Equal(2, session.NodeSettings.Windows.Count);
+    }
+
+    [Fact]
+    public void Separate_step_drafts_rebase_only_if_their_owner_is_unchanged_and_retire_deleted_objects() {
+        var session = new ProcessScenarioSession();
+        var editor = session.DefinitionCatalog.SelectedEditor!;
+        var node = editor.Canvas!.Nodes.First(item => item.Kind == ProcessDefinitionCanvasNodeKind.Step);
+        var step = editor.StepEditor!.StepDrafts.Single(item => item.Basic.StepKey == node.StepKey);
+        var next = step with { Basic = step.Basic with { StepKey = new("second-step") } };
+        var second = node with { NodeKey = new("other-visual"), StepKey = next.Basic.StepKey };
+        editor = editor with { Canvas = editor.Canvas with { Nodes = [node, second] },
+            StepEditor = editor.StepEditor with { StepDrafts = [step, next] } };
+        var settings = session.NodeSettings;
+        settings.Open(node, editor, session.Scope);
+        settings.Open(second, editor, session.Scope);
+        var state = settings.Step(next.Basic.StepKey);
+        state.StepTitle = "Draft B";
+        var refreshed = editor.StepEditor with { VersionToken = new("revision-two"),
+            StepDrafts = [step with { Basic = step.Basic with { Title = "Saved A" } }, next] };
+        settings.Reconcile(editor with { StepEditor = refreshed }, session.Scope);
+        Assert.False(state.HasConflict);
+        Assert.Equal(refreshed.VersionToken, state.SyncedVersionToken);
+        Assert.Equal("Draft B", state.StepTitle);
+        settings.Reconcile(editor with { StepEditor = refreshed with { VersionToken = new("revision-three"),
+            StepDrafts = [step, next with { Basic = next.Basic with { Title = "Saved B elsewhere" } }] } }, session.Scope);
+        Assert.True(state.HasConflict);
+        Assert.Equal("Draft B", state.StepTitle);
+        settings.Reconcile(editor with { Canvas = editor.Canvas with { Nodes = [node] }, StepEditor = refreshed with { StepDrafts = [step] } }, session.Scope);
+        Assert.False(settings.Windows.Contains(second.NodeKey));
+        Assert.True(settings.Windows.Contains(node.NodeKey));
+    }
+
+    [Fact]
     public async Task Unsubmitted_template_search_and_target_survive_server_tab_unmount_and_preview_change() {
         using var context = Context();
         var session = new ProcessScenarioSession();
@@ -32,7 +103,7 @@ public sealed class ProcessRendererTests {
     [Theory]
     [InlineData(1, "processes-definition-editor-name")]
     [InlineData(2, "processes-definition-role-editor")]
-    [InlineData(0, "processes-definition-step-editor")]
+    [InlineData(0, "processes-definition-canvas")]
     [InlineData(3, "processes-runs-tab-shell")]
     [InlineData(4, "processes-process-graphs-tab")]
     [InlineData(5, "processes-analytics-tab")]
@@ -73,13 +144,18 @@ public sealed class ProcessRendererTests {
         var session = new ProcessScenarioSession();
         var cut = context.Render<ProcessWorkspaceSurface>(p => p.Add(c => c.Session, session));
         await cut.Find("[data-testid='processes-detail-tab-steps']").ClickAsync(new MouseEventArgs());
+        await cut.Find("[data-testid='processes-canvas-node-step-architecture-decision']").ClickAsync(new MouseEventArgs());
+        await cut.Find("[data-testid='processes-canvas-open-editor-window']").ClickAsync(new MouseEventArgs());
         await cut.Find("[data-testid='processes-step-target-lead-hours']").InputAsync(new ChangeEventArgs { Value = "-1" });
         await cut.Find("[data-testid='processes-detail-tab-runs']").ClickAsync(new MouseEventArgs());
         await cut.Find("[data-testid='processes-detail-tab-steps']").ClickAsync(new MouseEventArgs());
         Assert.Equal("-1", cut.Find("[data-testid='processes-step-target-lead-hours']").GetAttribute("value"));
-        var state = session.StepEditorState;
+        var state = session.NodeSettings.Step(new("architecture-decision"));
         var previous = state.SyncedVersionToken;
-        state.StepEditor = state.StepEditor with { VersionToken = new("new-authoritative-version") };
+        var saved = state.StepEditor.SelectedStep!;
+        var changed = saved with { Basic = saved.Basic with { Title = "External change" } };
+        state.StepEditor = state.StepEditor with { VersionToken = new("new-authoritative-version"), SelectedStep = changed,
+            StepDrafts = state.StepEditor.StepDrafts.Select(row => row.Basic.StepKey == saved.Basic.StepKey ? changed : row).ToArray() };
         state.Observe();
         Assert.True(state.HasConflict);
         Assert.Equal(previous, state.SyncedVersionToken);

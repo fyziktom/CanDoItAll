@@ -161,7 +161,7 @@ public sealed class ProcessAuthoringBrowserTests {
     public Task Native_second_step_save_preserves_distinct_decision_role()
         => RunAsync("step-authority", async (page, control) => {
             await page.GetByTestId("processes-detail-tab-steps").ClickAsync();
-            await page.GetByTestId(ProcessStepEditorState.BuildStepItemTestId(new("second-step"))).ClickAsync();
+            await ProcessCanvasBrowser.OpenStepSettingsAsync(page, "second-step");
             await Assertions.Expect(page.GetByTestId("processes-step-title")).ToHaveValueAsync("Second step");
             await page.GetByTestId("processes-step-title").FillAsync("Edited second step");
             await page.GetByTestId("processes-step-save").ClickAsync();
@@ -175,18 +175,18 @@ public sealed class ProcessAuthoringBrowserTests {
             await page.GetByTestId("processes-step-title").ScrollIntoViewIfNeededAsync();
             await page.ScreenshotAsync(new() { Path = Path.Combine(control.Evidence, "pc2-step-edited-form.png"), FullPage = true });
             await page.GetByTestId("processes-detail-tab-runs").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("processes-step-editor-form")).ToBeHiddenAsync();
+            await Assertions.Expect(page.GetByTestId("processes-definition-step-editor")).ToBeHiddenAsync();
             await page.GetByTestId("processes-detail-tab-steps").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("processes-step-editor-form")).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByTestId("processes-definition-step-editor")).ToBeVisibleAsync();
             await Assertions.Expect(page.GetByTestId("processes-step-save")).ToBeEnabledAsync();
             await Assertions.Expect(page.GetByTestId("processes-step-title")).ToHaveValueAsync("Edited second step");
             await page.GetByTestId("processes-step-target-lead-hours").FillAsync("-1");
             await Assertions.Expect(page.GetByTestId("processes-step-numeric-error")).ToBeVisibleAsync();
             await Assertions.Expect(page.GetByTestId("processes-step-save")).ToBeDisabledAsync();
             await page.GetByTestId("processes-detail-tab-runs").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("processes-step-editor-form")).ToBeHiddenAsync();
+            await Assertions.Expect(page.GetByTestId("processes-definition-step-editor")).ToBeHiddenAsync();
             await page.GetByTestId("processes-detail-tab-steps").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("processes-step-editor-form")).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByTestId("processes-definition-step-editor")).ToBeVisibleAsync();
             await Assertions.Expect(page.GetByTestId("processes-step-target-lead-hours")).ToHaveValueAsync("-1");
             await Assertions.Expect(page.GetByTestId("processes-step-numeric-error")).ToBeVisibleAsync();
             await Assertions.Expect(page.GetByTestId("processes-step-save")).ToBeDisabledAsync();

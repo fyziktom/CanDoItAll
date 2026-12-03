@@ -1,0 +1,82 @@
+@using CanDoItAll.Components.OverlayLib
+@using Microsoft.JSInterop
+@typeparam TKey where TKey : notnull
+@implements IDisposable
+@inject IJSRuntime Js
+
+<div class="node-settings-windows" @ref="host">
+    @foreach (var window in Windows.Windows) {
+        var title = Title(window.Key);
+        var closeLabel = $"Close {title}";
+        <div @key="window" class="node-settings-window" data-node-settings-close="@closeLabel">
+            <OverlayWindow WindowId="@window.Id" State="@window.State" StateChanged="state => UpdateAsync(window, state)"
+                           Title="@title" AriaLabel="@title" TestId="@WindowTestId(window.Key)"
+                           DefaultPlacement="@(window.OnLeft ? "top-left" : "top-right")"
+                           DefaultWidth="440" DefaultHeight="500" MinWidth="300" MinHeight="180"
+                           KeepContentMountedWhenMinimized="true" HideLabel="@closeLabel">
+                @Content(window.Key)
+            </OverlayWindow>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public NodeSettingsWindowSet<TKey> Windows { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TKey, string> Title { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TKey, string> WindowTestId { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<TKey> Content { get; set; } = default!;
+    [Parameter] public EventCallback<TKey> Closed { get; set; }
+
+    private NodeSettingsWindowSet<TKey>? subscribed;
+    private ElementReference host;
+    private long focusedVersion;
+
+    protected override void OnParametersSet() {
+        if (ReferenceEquals(Windows, subscribed)) {
+            return;
+        }
+        Unsubscribe();
+        subscribed = Windows;
+        subscribed.Changed += Refresh;
+        focusedVersion = 0;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        var owner = Windows;
+        var version = owner.FocusVersion;
+        if (version == focusedVersion) {
+            return;
+        }
+        focusedVersion = version;
+        try {
+            await using var module = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/CanDoItAll.Editing.UI/nodeSettingsFocus.js");
+            if (module is not null && ReferenceEquals(subscribed, owner) && owner.FocusVersion == version) {
+                await module.InvokeVoidAsync("focusWindow", host, owner.FocusWindowId);
+            }
+        } catch (JSDisconnectedException) {
+            // A disconnected workspace no longer has a browser focus target.
+        }
+    }
+
+    private Task UpdateAsync(NodeSettingsWindowSet<TKey>.Window window, OverlayWindowState state) {
+        if (!state.IsVisible) {
+            return CloseAsync(window);
+        }
+        window.State = state;
+        return Task.CompletedTask;
+    }
+
+    private Task CloseAsync(NodeSettingsWindowSet<TKey>.Window window) =>
+        Windows.Close(window) ? Closed.InvokeAsync(window.Key) : Task.CompletedTask;
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    private void Unsubscribe() {
+        if (subscribed is not null) {
+            subscribed.Changed -= Refresh;
+            subscribed = null;
+        }
+    }
+
+    public void Dispose() => Unsubscribe();
+}

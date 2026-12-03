@@ -2,6 +2,7 @@ using Bunit;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 using CanDoItAll.Components.BaseLib;
+using CanDoItAll.Components.CanvasLib;
 using CanDoItAll.Modules.Prompts;
 using CanDoItAll.Modules.Prompts.Components;
 using Microsoft.AspNetCore.Components;
@@ -10,6 +11,62 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CanDoItAll.Tests.Components.WorkflowAuthoring;
 
 public sealed class WorkflowPromptAcceptanceTests {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pending_gallery_binding_belongs_to_the_original_window_while_editing_another_node(bool replaceWindow) {
+        await using var context = Context();
+        var original = Component();
+        var replacement = Component();
+        var draft = WorkflowCanvasDefinitionMapper.CreateDraft([]);
+        var call = WorkflowCanvasDefinitionMapper.CreateNode(WorkflowNodeKind.LlmCall, draft.Nodes, [original], 0, 0);
+        WorkflowCanvasDefinitionMapper.ApplyComponent(call, original);
+        draft.Nodes.Add(call);
+        WorkflowPromptPickerContext? picker = null;
+        WorkflowDefinitionSaveRequest? submitted = null;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var accepted = new TaskCompletionSource<WorkflowPromptBindingOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cut = Render(context, value => picker = value, (_, _) => {
+            entered.TrySetResult();
+            return accepted.Task;
+        });
+        cut.Render(parameters => parameters.Add(surface => surface.Definition, WorkflowCanvasDefinitionMapper.ToDefinition(draft))
+            .Add(surface => surface.Components, [original]).Add(surface => surface.DocumentOperations, new((request, _) => {
+                submitted = request;
+                return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Rejected(WorkflowSaveRejection.Validation));
+            }, (_, _) => Task.FromResult(WorkflowValidationResult.Success))));
+        var canvas = cut.FindComponent<CanvasWorkbench>().Instance;
+        await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync(call.Id.Value));
+        var binding = cut.InvokeAsync(() => picker!.Selected.InvokeAsync(Selection()));
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (replaceWindow) {
+            await cut.Find($"[data-testid='workflow-node-window-{call.Id.Value}'] button[aria-label^='Close ']").ClickAsync();
+            await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync(call.Id.Value));
+        }
+        await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync("end"));
+        await cut.Find("[data-node-id='end'] [data-testid=workflow-canvas-node-name]").ChangeAsync(new() { Value = "Independent end" });
+        accepted.SetResult(new WorkflowPromptBindingOutcome.Accepted(replacement));
+        await binding;
+        await cut.Find("[data-testid=workflow-canvas-save]").ClickAsync();
+        Assert.NotNull(submitted);
+        Assert.Equal(replaceWindow ? original.Id : replacement.Id, submitted.Graph.Nodes.Single(node => node.Id == call.Id).Settings.ComponentId);
+        Assert.Equal("Independent end", submitted.Graph.Nodes.Single(node => node.Kind == WorkflowNodeKind.End).Name);
+        Assert.Equal(2, cut.FindAll("[data-testid=workflow-node-settings]").Count);
+    }
+
+    [Fact]
+    public async Task Gallery_waits_for_the_provider_read_and_allows_browsing_an_empty_result() {
+        await using var context = Context();
+        WorkflowPromptPickerContext? picker = null;
+        var cut = Render(context, value => picker = value, (_, _) => throw new InvalidOperationException());
+        cut.Render(p => p.Add(x => x.LibraryReady, false).Add(x => x.ProviderOptions, []));
+        await cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync();
+        Assert.True(picker!.Disabled);
+        cut.Render(p => p.Add(x => x.LibraryReady, true));
+        Assert.False(picker!.Disabled);
+        Assert.Contains("enabled chat provider is required", cut.Find("[data-testid='workflow-canvas-provider-options']").TextContent);
+    }
+
     [Fact]
     public async Task Unknown_binding_displays_the_chosen_component_identity_and_blocks_picker_replay() {
         await using var context = Context();
@@ -34,6 +91,7 @@ public sealed class WorkflowPromptAcceptanceTests {
         await using var context = Context();
         var refreshes = 0;
         var cut = Render(context, _ => { }, (_, _) => throw new InvalidOperationException());
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Retained library draft"));
         cut.Render(p => p.Add(x => x.LibraryRefreshRequired, true).Add(x => x.LibraryRefreshRequested, () => refreshes++));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync());

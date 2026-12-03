@@ -102,7 +102,7 @@ public interface IProcessWorkspaceSession {
     int SelectedRunViewIndex { get; }
     Guid? SelectedRuntimeRunId { get; }
     ProcessWorkspaceShellProjection? Shell { get; }
-    ProcessStepEditorState StepEditorState { get; }
+    ProcessNodeSettingsState NodeSettings { get; }
 }
 
 public enum ProcessCatalogView {

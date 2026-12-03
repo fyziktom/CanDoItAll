@@ -224,7 +224,7 @@
     private string? definitionComparisonError;
     private ProcessRoleEditorState roleEditorState = new();
     private ProcessTemplateBrowserState templateBrowserState = new();
-    private ProcessStepEditorState stepEditorState = new();
+    private ProcessNodeSettingsState nodeSettings = new();
     private string? editorCommandNotice;
     private string templateSearchText = string.Empty;
     private long templateQuerySequence;
@@ -902,7 +902,7 @@
 
     private sealed record TabDrafts(ProcessProjectionProjectBinding? Project, long ProfileGeneration, string Actor,
         ProcessDefinitionCatalogItemKey Key, ProcessDefinitionDraft Definition, ProcessRoleEditorState Roles,
-        ProcessStepEditorState Steps, ProcessTemplateBrowserState Templates,
+        ProcessTemplateBrowserState Templates, ProcessNodeSettingsState NodeSettings,
         bool OutcomeUnknown = false, DefinitionAuthoringRecovery? Recovery = null);
 
     private async Task BindDraftSlotAsync() {
@@ -916,7 +916,7 @@
                 saved.ProfileGeneration == profile && saved.Actor == processEditing.Actor) {
                 definitionDraft = saved.Definition;
                 roleEditorState = saved.Roles;
-                stepEditorState = saved.Steps;
+                nodeSettings = saved.NodeSettings;
                 templateBrowserState = saved.Templates;
                 definitionOutcomeUnknown = saved.OutcomeUnknown;
                 definitionRecovery = saved.Recovery;
@@ -928,7 +928,7 @@
             boundDraftSlot = slot;
             slot.CanLeave = MayLeaveWorkspace;
             slot.Store(new TabDrafts(shell.ProjectBinding, profile, processEditing.Actor, item.Key,
-                definitionDraft, roleEditorState, stepEditorState, templateBrowserState, definitionOutcomeUnknown, definitionRecovery));
+                definitionDraft, roleEditorState, templateBrowserState, nodeSettings, definitionOutcomeUnknown, definitionRecovery));
         }
         await slot.SetTitleAsync(item.Name);
     }
@@ -977,7 +977,7 @@
         definitionDraft = new();
         roleEditorState = new();
         templateBrowserState = new();
-        stepEditorState = new();
+        nodeSettings = new();
         editorCommandNotice = null;
     }
 
@@ -2191,7 +2191,9 @@
 
             if (result.Receipt.Status == ProcessDefinitionRoleCommandStatus.Accepted) {
                 roleEditorState.Accept(result.Projection);
+                nodeSettings.Accept(command.Draft.RoleKey, result.Projection);
             }
+            nodeSettings.Report(command.Draft.RoleKey, result.Receipt);
             ApplyDefinitionRoleEditorProjection(result.Projection);
         } catch (Exception exception) {
             RecordDefinitionOperationFailure(operation.Value, exception);
@@ -2377,8 +2379,9 @@
             ObserveAuthoringResult(result.Reconciliation);
 
             if (result.Receipt.Status == ProcessDefinitionStepCommandStatus.Accepted) {
-                stepEditorState.Accept(result.Projection);
+                nodeSettings.Accept(command.Draft.Basic.StepKey, result.Projection);
             }
+            nodeSettings.Report(command.Draft.Basic.StepKey, result.Receipt);
             ApplyDefinitionStepEditorProjection(result.Projection);
         } catch (Exception exception) {
             RecordDefinitionOperationFailure(operation.Value, exception);
@@ -2613,7 +2616,7 @@
             });
         }
         roleEditorState.ExecuteCommand = default;
-        stepEditorState.ExecuteCommand = default;
+        nodeSettings.DetachCommands();
         await processEditing.DisposeAsync();
         DatabaseChanges.Changed -= OnDatabaseChanged;
         RetireDefinitionEditor();
@@ -2777,7 +2780,7 @@
     int IProcessWorkspaceSession.SelectedRunViewIndex => (int)Route.RunView;
     Guid? IProcessWorkspaceSession.SelectedRuntimeRunId => SelectedRuntimeRunId;
     ProcessWorkspaceShellProjection? IProcessWorkspaceSession.Shell => shell;
-    ProcessStepEditorState IProcessWorkspaceSession.StepEditorState => stepEditorState;
+    ProcessNodeSettingsState IProcessWorkspaceSession.NodeSettings => nodeSettings;
 
     private static string ReadChangeValue(ChangeEventArgs args)
         => args.Value?.ToString() ?? string.Empty;

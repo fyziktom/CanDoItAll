@@ -127,6 +127,9 @@ public sealed class ProcessAuthoringWorkspaceTests {
             case ProcessDefinitionCanvasCommandKind.AddArtifactExpectation:
                 Assert.Equal(2, stored.Content.Definition.Steps[0].ArtifactExpectations.Count);
                 Assert.Equal(2, current.StepEditor!.SelectedStep!.ArtifactExpectations.Count);
+                var addedArtifact = current.StepEditor.SelectedStep.ArtifactExpectations.Single(row =>
+                    !seeded.Content.Definition.Steps[0].ArtifactExpectations.Any(original => original.Key == row.ArtifactKey.Value));
+                Assert.Equal(ProcessDefinitionArtifactKind.Evidence, addedArtifact.ArtifactKind);
                 break;
             case ProcessDefinitionCanvasCommandKind.AddSubprocessBoundary:
                 Assert.Equal("Subprocess", stored.Content.Definition.Steps[0].StepKind);
@@ -137,7 +140,19 @@ public sealed class ProcessAuthoringWorkspaceTests {
                 Assert.Single(stored.Content.Definition.RoleUsages);
                 Assert.Single(stored.Content.Definition.Steps[0].ArtifactExpectations);
                 Assert.Equal(canvas.Nodes.Count + 1, current.Canvas!.Nodes.Count);
-                Assert.Single(stored.Content.References, item => item.IsClone);
+                var placement = Assert.Single(stored.Content.References, item => item.IsClone);
+                if (kind == ProcessDefinitionCanvasCommandKind.CloneArtifactReference) {
+                    var reference = current.Canvas.Nodes.Single(node => node.NodeKey.Value == placement.Key);
+                    Assert.Equal(selected.StepKey, reference.ReferenceOwnerStepKey);
+                    Assert.Equal(selected.ArtifactKey, reference.ArtifactKey);
+                    var second = await client.ExecuteDefinitionCanvasCommandAsync(command with {
+                        OperationId = Guid.NewGuid(), SelectedNodeKey = reference.NodeKey, ExpectedVersionToken = current.Canvas.VersionToken
+                    });
+                    Assert.Equal(ProcessDefinitionCanvasCommandStatus.Accepted, second.Receipt.Status);
+                    var clone = second.Projection.Nodes.Single(node => node.NodeKey == second.Projection.Selection.NodeKey);
+                    Assert.Equal(selected.StepKey, clone.ReferenceOwnerStepKey);
+                    Assert.Equal(selected.ArtifactKey, clone.ArtifactKey);
+                }
                 break;
             case ProcessDefinitionCanvasCommandKind.Recompose:
                 Assert.Equal(ProcessAuthoringCodec.Write(seeded.Content), ProcessAuthoringCodec.Write(stored.Content with { References = [] }));

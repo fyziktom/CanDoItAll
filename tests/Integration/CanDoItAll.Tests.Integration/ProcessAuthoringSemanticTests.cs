@@ -11,6 +11,49 @@ namespace CanDoItAll.Tests.Integration.Processes;
 [Trait("Category", "HostPlatform")]
 public sealed class ProcessAuthoringSemanticTests {
     [Fact]
+    public async Task Node_settings_round_trip_role_route_and_output_through_a_fresh_authoring_scope() {
+        await using var app = await TestApplication.CreateAsync(new());
+        var key = new ProcessDefinitionCatalogItemKey("simple-app-delivery");
+        await using var scope = app.Services.CreateAsyncScope();
+        var client = scope.ServiceProvider.GetRequiredService<IProcessWorkspaceProjectionClient>();
+        var editor = (await client.GetShellAsync(Request(key))).DefinitionCatalog.SelectedEditor!;
+        var projection = editor.StepEditor!;
+        var producer = projection.StepDrafts.First(row => row.ArtifactExpectations.Count > 0);
+        var target = projection.StepDrafts.First(row => row.Basic.StepKey != producer.Basic.StepKey);
+        var role = editor.RoleEditor!.Roles.First();
+        var original = producer.ArtifactExpectations[0];
+        var output = original with {
+            TrustRequirement = ProcessDefinitionArtifactTrustRequirement.ApprovalRequired,
+            SensitivityLevel = ProcessDefinitionArtifactSensitivityLevel.Restricted, IsRequired = false,
+            WorkflowOutputKind = ProcessDefinitionWorkflowOutputKind.Json, WorkflowOutputId = "report",
+            ValidationRequirementSummary = "Check the reviewer's signature."
+        };
+        ProcessDefinitionBranchOutcomeProjection route = new(new("review-target"), "Send to review", "Operator requested review",
+            new(ProcessDefinitionRouteTargetKind.SpecificStep, target.Basic.StepKey, null, target.Basic.Title), false,
+            new(false, 0, string.Empty, ProcessDefinitionRouteTargetKind.Escalate));
+        ProcessDefinitionStepRoleBindingProjection binding = new(producer.Basic.StepKey, producer.Basic.Title, role.RoleKey,
+            role.DisplayName, ProcessStepRoleResponsibilityKind.Reviewer, true, 2, "Review before handoff.");
+        var change = producer with {
+            Basic = producer.Basic with { DecisionRoleKey = role.RoleKey },
+            RoleBindings = [binding],
+            ArtifactExpectations = [output, .. producer.ArtifactExpectations.Skip(1)],
+            BranchOutcomes = [.. producer.BranchOutcomes, route]
+        };
+        var result = await client.ExecuteDefinitionStepEditorCommandAsync(new(ProcessWorkspaceShellScope.Global, key,
+            ProcessDefinitionStepCommandKind.SaveStep, projection.VersionToken, change));
+        Assert.True(result.Receipt.Status == ProcessDefinitionStepCommandStatus.Accepted, result.Receipt.Summary);
+
+        await using var fresh = app.Services.CreateAsyncScope();
+        var reopened = await fresh.ServiceProvider.GetRequiredService<IProcessWorkspaceProjectionClient>().GetShellAsync(Request(key));
+        var saved = reopened.DefinitionCatalog.SelectedEditor!.StepEditor!.StepDrafts.Single(row => row.Basic.StepKey == producer.Basic.StepKey);
+        Assert.Equal(role.RoleKey, saved.Basic.DecisionRoleKey);
+        Assert.Equal(binding, Assert.Single(saved.RoleBindings));
+        Assert.Equal(output, saved.ArtifactExpectations[0]);
+        Assert.Equal(route.RouteTarget.StepKey, saved.BranchOutcomes.Single(row => row.OutcomeKey == route.OutcomeKey).RouteTarget.StepKey);
+        Assert.Equal(target.Basic, reopened.DefinitionCatalog.SelectedEditor.StepEditor.StepDrafts.Single(row => row.Basic.StepKey == target.Basic.StepKey).Basic);
+    }
+
+    [Fact]
     public async Task Every_family_preserves_materialized_hidden_semantics_in_a_rich_nonfirst_step() {
         await using var app = await TestApplication.CreateAsync(new());
         await using var scope = app.Services.CreateAsyncScope();

@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace CanDoItAll.Processes.UI;
 
-public sealed class ProcessStepEditorState {
+public sealed partial class ProcessStepEditorState {
 
     public ProcessDefinitionStepEditorProjection StepEditor { get; set; } = default!;
 
@@ -28,6 +28,10 @@ public sealed class ProcessStepEditorState {
     public bool AllowsSafeRefusal { get; set; }
     public bool RequiresApproval { get; set; }
     public bool RequiresDecisionRecord { get; set; }
+    public ProcessDefinitionRoleKey? DecisionRoleKey { get; set; }
+    public IReadOnlyList<ProcessDefinitionRoleProjection> RoleOptions { get; set; } = [];
+    internal bool RebaseUnchangedStep { get; init; }
+    private ProcessDefinitionStepDraftProjection? observedDraft;
     public ProcessDefinitionStepTargetScopeKind OperationTargetScope { get; set; } = ProcessDefinitionStepTargetScopeKind.Unspecified;
     public HashSet<ProcessDefinitionStepOperationKind> SelectedOperations { get; set; } = [];
     public string InputContractSummary { get; set; } = string.Empty;
@@ -76,6 +80,7 @@ public sealed class ProcessStepEditorState {
         ProcessDefinitionStepOperationKind.LaunchRuntime,
         ProcessDefinitionStepOperationKind.CaptureRuntimeProof,
         ProcessDefinitionStepOperationKind.ExecuteExternalAction,
+        ProcessDefinitionStepOperationKind.StartProjectNodeProcess,
         ProcessDefinitionStepOperationKind.RecoverArtifactsOnly,
         ProcessDefinitionStepOperationKind.EscalateOrDecide
     ];
@@ -119,11 +124,18 @@ public sealed class ProcessStepEditorState {
             SyncedVersionToken = null;
             HasConflict = false;
         }
-        CommandNotice = StepEditor.LastCommandReceipt?.Summary;
+        if (!RebaseUnchangedStep && StepEditor.LastCommandReceipt is { } receipt) {
+            CommandNotice = $"{receipt.Status}: {receipt.Summary}";
+        }
         if (SyncedVersionToken == StepEditor.VersionToken) {
             return;
         }
         if (IsDirty) {
+            if (RebaseUnchangedStep && SelectedStepKey is { } key && ResolveDraft(key) is { } incoming && SameStep(observedDraft, incoming)) {
+                SyncedVersionToken = StepEditor.VersionToken;
+                HasConflict = false;
+                return;
+            }
             HasConflict = true;
             return;
         }
@@ -152,6 +164,7 @@ public sealed class ProcessStepEditorState {
         }
 
         SelectedStepKey = draft.Basic.StepKey;
+        observedDraft = draft;
         StepTitle = draft.Basic.Title;
         StepSubtitle = draft.Basic.Subtitle;
         StepNotes = draft.Basic.Notes;
@@ -163,6 +176,7 @@ public sealed class ProcessStepEditorState {
         AllowsSafeRefusal = draft.Basic.AllowsSafeRefusal;
         RequiresApproval = draft.Basic.RequiresApproval;
         RequiresDecisionRecord = draft.Basic.RequiresDecisionRecord;
+        DecisionRoleKey = draft.Basic.DecisionRoleKey;
         OperationTargetScope = draft.OperationContract.TargetScope;
         SelectedOperations = draft.OperationContract.AllowedOperations.ToHashSet();
         InputContractSummary = draft.Contracts.InputContractSummary;
@@ -185,8 +199,17 @@ public sealed class ProcessStepEditorState {
             ? StepEditor.SelectedStep
             : StepEditor.StepDrafts.FirstOrDefault(step => step.Basic.StepKey == stepKey);
 
+    private static bool SameStep(ProcessDefinitionStepDraftProjection? previous, ProcessDefinitionStepDraftProjection current)
+        => previous is not null && previous.Basic == current.Basic && previous.Contracts == current.Contracts &&
+            previous.OperationContract.TargetScope == current.OperationContract.TargetScope &&
+            previous.OperationContract.AllowedOperations.SequenceEqual(current.OperationContract.AllowedOperations) &&
+            previous.BranchOutcomes.SequenceEqual(current.BranchOutcomes) && previous.ArtifactExpectations.SequenceEqual(current.ArtifactExpectations) &&
+            previous.RoleBindings.SequenceEqual(current.RoleBindings) && previous.SubprocessMapping.ProcessKey == current.SubprocessMapping.ProcessKey &&
+            previous.SubprocessMapping.DefinitionSnapshotName == current.SubprocessMapping.DefinitionSnapshotName &&
+            previous.SubprocessMapping.ChildArtifactMappings.SequenceEqual(current.SubprocessMapping.ChildArtifactMappings);
+
     public async Task ExecuteAsync(ProcessDefinitionStepCommandKind commandKind) {
-        if (executing || Disabled || HasInputErrors || SelectedStepKey is null) {
+        if (executing || Disabled || HasInputErrors || HasConflict && RebaseUnchangedStep || SelectedStepKey is null) {
             return;
         }
 
@@ -223,7 +246,7 @@ public sealed class ProcessStepEditorState {
                 AllowsSafeRefusal,
                 RequiresApproval,
                 RequiresDecisionRecord,
-                ResolveDraft(stepKey)?.Basic.DecisionRoleKey),
+                DecisionRoleKey),
             new ProcessDefinitionStepOperationContractProjection(
                 OperationTargetScope,
                 SelectedOperations.OrderBy(operation => operation.ToString(), StringComparer.Ordinal).ToArray()),
@@ -461,7 +484,7 @@ public static ProcessDefinitionStepKind ParseStepKind(ChangeEventArgs args)
     public string ArtifactNumber(ProcessDefinitionArtifactExpectationProjection row)
         => ArtifactNumberInputs.GetValueOrDefault(row.ArtifactKey, row.RetentionDays.ToString(CultureInfo.InvariantCulture));
 
-    public bool HasInputErrors => NumericInputError is not null || BranchNumberInputs.Values.Concat(ArtifactNumberInputs.Values)
+    public bool HasInputErrors => NumericInputError is not null || FieldError is not null || BranchNumberInputs.Values.Concat(ArtifactNumberInputs.Values)
         .Any(text => !int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) || number < 0);
 
     private ProcessWorkspaceShellScope? observedScope;
@@ -482,6 +505,7 @@ public static ProcessDefinitionStepKind ParseStepKind(ChangeEventArgs args)
             AllowsSafeRefusal,
             RequiresApproval,
             RequiresDecisionRecord,
+            DecisionRoleKey,
             OperationTargetScope,
             SelectedOperations.ToArray(),
             InputContractSummary,
@@ -507,6 +531,7 @@ public static ProcessDefinitionStepKind ParseStepKind(ChangeEventArgs args)
         bool AllowsSafeRefusal,
         bool RequiresApproval,
         bool RequiresDecisionRecord,
+        ProcessDefinitionRoleKey? DecisionRoleKey,
         ProcessDefinitionStepTargetScopeKind OperationTargetScope,
         IReadOnlyList<ProcessDefinitionStepOperationKind> SelectedOperations,
         string InputContractSummary,
@@ -530,6 +555,7 @@ public static ProcessDefinitionStepKind ParseStepKind(ChangeEventArgs args)
             AllowsSafeRefusal == other.AllowsSafeRefusal &&
             RequiresApproval == other.RequiresApproval &&
             RequiresDecisionRecord == other.RequiresDecisionRecord &&
+            DecisionRoleKey == other.DecisionRoleKey &&
             OperationTargetScope == other.OperationTargetScope &&
             SelectedOperations.SequenceEqual(other.SelectedOperations) &&
             InputContractSummary == other.InputContractSummary &&
@@ -564,6 +590,7 @@ public static ProcessDefinitionStepKind ParseStepKind(ChangeEventArgs args)
         AllowsSafeRefusal = current.AllowsSafeRefusal == submitted.AllowsSafeRefusal ? AllowsSafeRefusal : current.AllowsSafeRefusal;
         RequiresApproval = current.RequiresApproval == submitted.RequiresApproval ? RequiresApproval : current.RequiresApproval;
         RequiresDecisionRecord = current.RequiresDecisionRecord == submitted.RequiresDecisionRecord ? RequiresDecisionRecord : current.RequiresDecisionRecord;
+        DecisionRoleKey = current.DecisionRoleKey == submitted.DecisionRoleKey ? DecisionRoleKey : current.DecisionRoleKey;
         OperationTargetScope = current.OperationTargetScope == submitted.OperationTargetScope ? OperationTargetScope : current.OperationTargetScope;
         SelectedOperations = current.SelectedOperations.SequenceEqual(submitted.SelectedOperations) ? SelectedOperations : current.SelectedOperations.ToHashSet();
         InputContractSummary = current.InputContractSummary == submitted.InputContractSummary ? InputContractSummary : current.InputContractSummary;

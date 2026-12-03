@@ -346,18 +346,12 @@
                         Description="Select a definition with canvas and step projections before editing the workflow graph." />
         } else {
             @if (Session.DefinitionCatalog.SelectedEditor.Canvas is not null) {
-                <ProcessDefinitionCanvasPanel Canvas="Session.DefinitionCatalog.SelectedEditor.Canvas"
+                <ProcessDefinitionCanvasPanel Session="Session" Canvas="Session.DefinitionCatalog.SelectedEditor.Canvas"
                                               Scope="Session.ResolveScope()"
                                               Disabled="@Session.IsBusy"
                                               ExecuteCommand="Session.ExecuteDefinitionCanvasCommandAsync" />
             }
 
-            @if (Session.DefinitionCatalog.SelectedEditor.StepEditor is not null) {
-                <ProcessDefinitionStepEditorPanel State="@Session.StepEditorState" StepEditor="Session.DefinitionCatalog.SelectedEditor.StepEditor"
-                                                  Scope="Session.ResolveScope()"
-                                                  Disabled="@Session.IsBusy"
-                                                  ExecuteCommand="Session.ExecuteDefinitionStepEditorCommandAsync" />
-            }
         }
     </Stack>;
 

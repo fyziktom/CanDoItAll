@@ -39,7 +39,9 @@ public sealed partial class SharedProviderNativeConsumerTests {
                 return scene && scene.dependencySourceId !== original && scene.minimap.nodeCount === 2;
             }
             """, originalCanvas);
+        await WorkflowCanvasUi.OpenDefinitionAsync(page);
         await page.GetByTestId("workflow-canvas-name").FillAsync(marker);
+        await WorkflowCanvasUi.SetGraphSettingsAsync(page, false);
         await page.GetByRole(AriaRole.Button, new() { Name = "Toolbox", Exact = true }).ClickAsync();
         await page.GetByTestId("workflow-canvas-toggle-selection").ClickAsync();
         if (!await page.GetByTestId("workflow-toolbox-node-StrictLogic").IsVisibleAsync()) {
@@ -66,12 +68,17 @@ public sealed partial class SharedProviderNativeConsumerTests {
         Assert.Equal(version.Content, component.Instructions);
         await page.GetByTestId("workflow-canvas-toggle-components").ClickAsync();
         await AddCanvasNodeAsync(page, WorkflowNodeKind.Artifact, "WF1 temporary");
-        await page.GetByTestId("workflow-canvas-tab-node").ClickAsync();
-        await page.GetByTestId("workflow-canvas-remove-node").ClickAsync();
+        var openNode = page.GetByTestId("workflow-canvas-open-selected-node-details");
+        await openNode.ClickAsync();
+        await page.GetByTestId("workflow-node-window-artifact").GetByTestId("workflow-canvas-remove-node").ClickAsync();
         await page.GetByTestId("confirm-link-removal").ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-select-node")).ToHaveCountAsync(4);
         await page.GetByTestId("workflow-canvas-select-node").Filter(new() { HasTextString = "Start" }).ClickAsync();
-        await Assertions.Expect(page.GetByTestId("workflow-canvas-remove-node")).ToBeDisabledAsync();
+        await openNode.ClickAsync();
+        var startWindow = page.GetByTestId("workflow-node-window-start");
+        await Assertions.Expect(startWindow.GetByTestId("workflow-canvas-remove-node")).ToBeDisabledAsync();
+        await startWindow.GetByRole(AriaRole.Button, new() { Name = "Close Start", Exact = true }).ClickAsync();
+        await WorkflowCanvasUi.SetGraphSettingsAsync(page, true);
         await page.GetByTestId("workflow-canvas-tab-routes").ClickAsync();
         var entry = page.GetByTestId("workflow-canvas-edge-row").Filter(new() { HasTextString = "Start -> WF1 deterministic" });
         await entry.GetByTestId("workflow-canvas-edit-edge").ClickAsync();
@@ -81,6 +88,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
         await entry.GetByTestId("workflow-canvas-remove-edge").ClickAsync();
         await page.GetByTestId("confirm-link-removal").ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-edge-row")).ToHaveCountAsync(2);
+        await WorkflowCanvasUi.SetGraphSettingsAsync(page, false);
         await page.GetByTestId("workflow-canvas-toggle-toolbox").ClickAsync();
         await page.GetByTestId("workflow-canvas-toggle-selection").ClickAsync();
         var host = page.Locator(".cw-canvas-host");
@@ -108,11 +116,14 @@ public sealed partial class SharedProviderNativeConsumerTests {
         await page.Mouse.ClickAsync(ports[0].X, ports[0].Y);
         await page.Mouse.MoveAsync(ports[1].X, ports[1].Y, new() { Steps = 12 });
         await page.Mouse.ClickAsync(ports[1].X, ports[1].Y);
+        await WorkflowCanvasUi.SetGraphSettingsAsync(page, true);
+        await page.GetByTestId("workflow-canvas-tab-routes").ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-edge-row")).ToHaveCountAsync(3);
         await entry.GetByTestId("workflow-canvas-edit-edge").ClickAsync();
         await page.GetByTestId("workflow-canvas-edge-route-label").FillAsync("WF1 authored entry");
         await page.GetByTestId("workflow-canvas-add-edge").ClickAsync();
         await Assertions.Expect(entry).ToContainTextAsync("WF1 authored entry");
+        await WorkflowCanvasUi.SetGraphSettingsAsync(page, false);
         await page.GetByTestId("workflow-canvas-save").ClickAsync();
         await page.GetByText("Workflow saved", new() { Exact = true }).WaitForAsync();
         var beforeCatalog = (await fixture.Api.GetFromJsonAsync<WorkflowCatalogItem[]>("api/workflows/definitions", SharedProviderConsumerFixture.Json))!;
@@ -160,7 +171,9 @@ public sealed partial class SharedProviderNativeConsumerTests {
         Assert.Contains(authored.Graph.Edges, edge => edge.Routing.Label == "WF1 authored entry");
         await fixture.NavigateAsync($"/agents/workflows?workflowId={authored.Id.Value:D}");
         await page.GetByTestId("workflows-tab-editor").ClickAsync();
+        await WorkflowCanvasUi.OpenDefinitionAsync(page);
         await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(marker);
+        await WorkflowCanvasUi.SetGraphSettingsAsync(page, false);
         var fresh = await ReadNativeDefinitionAsync(fixture, authored.Id);
         Assert.Equal(JsonSerializer.Serialize(authored.Graph), JsonSerializer.Serialize(fresh.Graph));
         await fixture.ScreenshotAsync("wf1-native-authored-graph-1920");
@@ -176,8 +189,8 @@ public sealed partial class SharedProviderNativeConsumerTests {
         Assert.NotEqual(version.PromptVersionId, successor.PromptVersionId);
         await page.GetByTestId("workflow-canvas-toggle-selection").ClickAsync();
         await page.GetByTestId("workflow-canvas-select-node").Filter(new() { HasTextString = "WF1 deterministic" }).ClickAsync();
-        await page.GetByTestId("workflow-canvas-tab-node").ClickAsync();
-        await page.GetByTestId("workflow-canvas-remove-node").ClickAsync();
+        await openNode.ClickAsync();
+        await page.GetByTestId("workflow-node-window-logic").GetByTestId("workflow-canvas-remove-node").ClickAsync();
         await page.GetByTestId("confirm-link-removal").ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-select-node")).ToHaveCountAsync(3);
         await page.GetByTestId("workflow-canvas-save").ClickAsync();

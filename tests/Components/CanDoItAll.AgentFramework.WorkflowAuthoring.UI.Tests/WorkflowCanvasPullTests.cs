@@ -29,6 +29,7 @@ public sealed class WorkflowCanvasPullTests {
         release.SetResult(original with { VersionId = WorkflowVersionId.New(), Name = "Late current" });
         await refresh;
         Assert.Empty(cut.FindAll("[data-testid='workflow-definition-review-dialog']"));
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         Assert.Equal(original.Name, cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
     }
 
@@ -40,6 +41,7 @@ public sealed class WorkflowCanvasPullTests {
             saves++;
             return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Rejected(WorkflowSaveRejection.Access));
         }, Valid) { ReadCurrent = (_, _) => throw new InvalidOperationException("Retired reads must not run") });
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Retained local access draft"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-save']").ClickAsync());
         Assert.Equal("Retained local access draft", cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
@@ -63,6 +65,7 @@ public sealed class WorkflowCanvasPullTests {
             ReadCurrent = (_, _) => deleted ? Task.FromResult<WorkflowDefinition?>(null)
                 : Task.FromException<WorkflowDefinition?>(new InvalidOperationException("Private read failure"))
         });
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Retained local"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-check-current']").ClickAsync());
         Assert.Equal("Retained local", cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
@@ -82,6 +85,7 @@ public sealed class WorkflowCanvasPullTests {
             requests.Add(request);
             return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Accepted(Accept(current, request)));
         }, Valid) { ReadCurrent = (_, _) => Task.FromResult<WorkflowDefinition?>(current) });
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Local name"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-check-current']").ClickAsync());
         cut.WaitForElement("[data-testid='workflow-definition-review-dialog']");
@@ -106,6 +110,7 @@ public sealed class WorkflowCanvasPullTests {
             saved = request;
             return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Rejected(WorkflowSaveRejection.Conflict));
         }, Valid) { ReadCurrent = (_, _) => Task.FromResult<WorkflowDefinition?>(current) });
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Local name"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-check-current']").ClickAsync());
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-definition-review-result-name']").Change("Review-only result"));
@@ -136,6 +141,7 @@ public sealed class WorkflowCanvasPullTests {
         if (replaceDocument) {
             await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-new-draft']").ClickAsync());
         }
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Later local draft"));
         release.SetResult(original with { VersionId = WorkflowVersionId.New(), Name = "Remote name" });
         await read;
@@ -152,6 +158,7 @@ public sealed class WorkflowCanvasPullTests {
             ReadCurrent = (_, _) => Task.FromResult<WorkflowDefinition?>(current)
         });
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-check-current']").ClickAsync());
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Later local draft"));
         Assert.True(cut.Find("[data-testid='workflow-definition-review-apply']").HasAttribute("disabled"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-definition-review-cancel']").ClickAsync());

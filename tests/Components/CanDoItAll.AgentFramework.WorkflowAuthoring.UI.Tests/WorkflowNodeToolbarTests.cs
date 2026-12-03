@@ -9,16 +9,20 @@ namespace CanDoItAll.Tests.Components.WorkflowAuthoring;
 
 public sealed class WorkflowNodeToolbarTests {
     [Fact]
-    public void Authoring_toolbar_reuses_only_the_existing_remove_command() {
+    public void Authoring_toolbar_opens_settings_and_only_removes_editable_nodes() {
         var canvas = WorkflowCanvasDefinitionMapper.BuildSurface(
             WorkflowCanvasDefinitionMapper.CreateDraft([]), [], [], [], [], new(), null);
 
         Assert.NotEmpty(canvas.Nodes);
         Assert.All(canvas.Nodes, node => {
-            var action = Assert.Single(node.ToolbarActions);
-            Assert.Equal(WorkflowCanvasDefinitionMapper.RemoveNodeActionId, action.ActionId);
-            Assert.Same(node.ContextActions.Single(candidate => candidate.ActionId == action.ActionId), action);
-            Assert.Equal(CanvasWorkbenchKeyboardCommand.None, action.KeyboardCommand);
+            var expected = node.Kind is nameof(WorkflowNodeKind.Start) or nameof(WorkflowNodeKind.End)
+                ? new[] { WorkflowCanvasDefinitionMapper.EditNodeActionId }
+                : new[] { WorkflowCanvasDefinitionMapper.EditNodeActionId, WorkflowCanvasDefinitionMapper.RemoveNodeActionId };
+            Assert.Equal(expected, node.ToolbarActions.Select(action => action.ActionId));
+            Assert.All(node.ToolbarActions, action => {
+                Assert.Same(node.ContextActions.Single(candidate => candidate.ActionId == action.ActionId), action);
+                Assert.Equal(CanvasWorkbenchKeyboardCommand.None, action.KeyboardCommand);
+            });
         });
     }
 

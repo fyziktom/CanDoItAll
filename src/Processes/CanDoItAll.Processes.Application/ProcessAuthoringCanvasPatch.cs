@@ -51,7 +51,7 @@ internal static class ProcessAuthoringCanvasPatch {
         if (command.CommandKind == ProcessDefinitionCanvasCommandKind.AddArtifactExpectation) {
             foreach (var node in added.Where(node => node.Kind == ProcessDefinitionCanvasNodeKind.Artifact)) {
                 definition.Steps.Single(step => step.Key == node.StepKey!.Value.Value).ArtifactExpectations.Add(new() {
-                    Key = node.ArtifactKey!, Title = node.Title, ArtifactKind = "Artifact", IsRequired = true
+                    Key = node.ArtifactKey!, Title = node.Title, ArtifactKind = nameof(ProcessDefinitionArtifactKind.Evidence), IsRequired = true
                 });
             }
         }
@@ -65,7 +65,7 @@ internal static class ProcessAuthoringCanvasPatch {
             var previous = content.References.FirstOrDefault(item => item.Key == node.NodeKey.Value);
             var isClone = previous?.IsClone == true || !knownNodes.Contains(node.NodeKey) && command.CommandKind is
                 ProcessDefinitionCanvasCommandKind.CloneArtifactReference or ProcessDefinitionCanvasCommandKind.CloneRoleReference;
-            var sourceStep = node.StepKey?.Value ?? previous?.StepKey;
+            var sourceStep = node.ReferenceOwnerStepKey?.Value ?? node.StepKey?.Value ?? previous?.StepKey;
             if (isClone && sourceStep is null) {
                 sourceStep = before.Nodes.FirstOrDefault(item => item.NodeKey == command.SelectedNodeKey)?.StepKey?.Value;
             }

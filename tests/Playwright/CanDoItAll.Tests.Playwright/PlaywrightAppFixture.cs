@@ -66,8 +66,20 @@ public sealed class PlaywrightAppFixture : IAsyncLifetime
 
     internal string[] GetLogLines() => _logs.ToArray();
 
-    public async Task InitializeAsync()
-    {
+    public async Task InitializeAsync() {
+        try {
+            await InitializeBrowserAndHostAsync();
+        } catch (Exception startupFailure) {
+            try {
+                await DisposeAsync();
+            } catch (Exception cleanupFailure) {
+                throw new AggregateException("Playwright fixture initialization and cleanup failed.", startupFailure, cleanupFailure);
+            }
+            throw;
+        }
+    }
+
+    private async Task InitializeBrowserAndHostAsync() {
         if (await IsRuntimeReadyAsync(TimeSpan.FromSeconds(3)))
         {
             Playwright = await Microsoft.Playwright.Playwright.CreateAsync();

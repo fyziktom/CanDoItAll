@@ -1,0 +1,113 @@
+@inherits ProcessStepFieldsBase
+
+<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
+    @if (ArtifactKey is null && State.ArtifactExpectations.Count > 1) {
+        <FormField Text="Artifact to edit">
+            <SelectInput TValue="string" Value="@ActiveArtifact!.ArtifactKey.Value"
+                         ValueChanged="@(value => selectedKey = new(value))">
+                @foreach (var item in State.ArtifactExpectations) {
+                    <option value="@item.ArtifactKey.Value">@item.Title</option>
+                }
+            </SelectInput>
+        </FormField>
+    }
+    @if (ActiveArtifact is { } artifact) {
+        <Stack AlignItems="AlignItems.Stretch" @key="artifact.ArtifactKey" GapScale="LayoutGap.Small" data-testid="@ProcessStepEditorState.BuildArtifactTestId(artifact.ArtifactKey)">
+            <FormField Text="Artifact name">
+                <TextInput Immediate="true" Value="@artifact.Title"
+                           ValueChanged="@((string? value) => Update(artifact, row => row with { Title = value ?? string.Empty }))" data-testid="@ProcessStepEditorState.BuildArtifactTitleTestId(artifact.ArtifactKey)" />
+            </FormField>
+            <FormRow Split="true">
+                <FormField Text="Kind">
+                    <SelectInput TValue="ProcessDefinitionArtifactKind" Value="@artifact.ArtifactKind"
+                                 ValueChanged="@(value => Update(artifact, row => row with { ArtifactKind = value }))" data-testid="@ProcessStepEditorState.BuildArtifactKindTestId(artifact.ArtifactKey)">
+                        @foreach (var option in Enum.GetValues<ProcessDefinitionArtifactKind>()) {
+                            <option value="@option">@ProcessDefinitionLabels.OptionText(option)</option>
+                        }
+                    </SelectInput>
+                </FormField>
+                <FormField Text="Retention (days)">
+                    <TextInput Immediate="true" Value="@State.ArtifactNumber(artifact)"
+                               ValueChanged="@((string? value) => Edit(() => State.UpdateArtifactRetention(artifact.ArtifactKey, new() { Value = value })))" data-testid="@ProcessStepEditorState.BuildArtifactRetentionTestId(artifact.ArtifactKey)" inputmode="numeric" />
+                </FormField>
+            </FormRow>
+            <CheckboxOption TValue="bool" Text="Required artifact" Value="@artifact.IsRequired"
+                            ValueChanged="@(value => Update(artifact, row => row with { IsRequired = value }))" />
+            <FormRow Split="true">
+                <FormField Text="Trust requirement">
+                    <SelectInput TValue="ProcessDefinitionArtifactTrustRequirement" Value="@artifact.TrustRequirement"
+                                 ValueChanged="@(value => Update(artifact, row => row with { TrustRequirement = value }))">
+                        @foreach (var option in Enum.GetValues<ProcessDefinitionArtifactTrustRequirement>()) {
+                            <option value="@option">@ProcessDefinitionLabels.OptionText(option)</option>
+                        }
+                    </SelectInput>
+                </FormField>
+                <FormField Text="Sensitivity">
+                    <SelectInput TValue="ProcessDefinitionArtifactSensitivityLevel" Value="@artifact.SensitivityLevel"
+                                 ValueChanged="@(value => Update(artifact, row => row with { SensitivityLevel = value }))">
+                        @foreach (var option in Enum.GetValues<ProcessDefinitionArtifactSensitivityLevel>()) {
+                            <option value="@option">@ProcessDefinitionLabels.OptionText(option)</option>
+                        }
+                    </SelectInput>
+                </FormField>
+            </FormRow>
+            <FormField Text="Validation requirements">
+                <TextAreaInput Rows="2" Immediate="true" Value="@artifact.ValidationRequirementSummary"
+                           ValueChanged="@((string? value) => Update(artifact, row => row with { ValidationRequirementSummary = value ?? string.Empty }))" />
+            </FormField>
+            <FormField Text="Permitted future use">
+                <TextAreaInput Rows="2" Immediate="true" Value="@artifact.AllowedFutureUsageSummary"
+                           ValueChanged="@((string? value) => Update(artifact, row => row with { AllowedFutureUsageSummary = value ?? string.Empty }))" />
+            </FormField>
+            <details>
+                <summary>Template and workflow output</summary>
+                <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small">
+                    <FormField Text="Template key">
+                        <TextInput Immediate="true" Value="@artifact.TemplateKey"
+                                   ValueChanged="@((string? value) => Update(artifact, row => row with { TemplateKey = value ?? string.Empty }))" />
+                    </FormField>
+                    <FormField Text="Workflow output kind">
+                        <SelectInput TValue="ProcessDefinitionWorkflowOutputKind" Value="@artifact.WorkflowOutputKind"
+                                     ValueChanged="@(value => Update(artifact, row => row with { WorkflowOutputKind = value }))">
+                            @foreach (var option in Enum.GetValues<ProcessDefinitionWorkflowOutputKind>()) {
+                                <option value="@option">@ProcessDefinitionLabels.OptionText(option)</option>
+                            }
+                        </SelectInput>
+                    </FormField>
+                    <FormField Text="Workflow output ID">
+                        <TextInput Immediate="true" Value="@artifact.WorkflowOutputId"
+                                   ValueChanged="@((string? value) => Update(artifact, row => row with { WorkflowOutputId = value ?? string.Empty }))" />
+                    </FormField>
+                    <FormField Text="Workflow output name">
+                        <TextInput Immediate="true" Value="@artifact.WorkflowOutputName"
+                                   ValueChanged="@((string? value) => Update(artifact, row => row with { WorkflowOutputName = value ?? string.Empty }))" />
+                    </FormField>
+                </Stack>
+            </details>
+        </Stack>
+    }
+    @if (ArtifactKey is null) {
+        <Button Text="Add artifact" Icon="inventory_2" Size="ButtonSize.Small" Disabled="@(State.Disabled || State.HasInputErrors)"
+                Click="AddAsync" data-testid="processes-step-add-artifact-expectation" />
+    }
+</Stack>
+
+@code {
+    [Parameter] public ProcessDefinitionArtifactExpectationKey? ArtifactKey { get; set; }
+
+    private ProcessDefinitionArtifactExpectationKey? selectedKey;
+    private ProcessDefinitionArtifactExpectationProjection? ActiveArtifact => ArtifactKey is { } pinned
+        ? State.ArtifactExpectations.SingleOrDefault(row => row.ArtifactKey == pinned)
+        : State.ArtifactExpectations.FirstOrDefault(row => row.ArtifactKey == selectedKey) ?? State.ArtifactExpectations.FirstOrDefault();
+
+    private Task Update(ProcessDefinitionArtifactExpectationProjection artifact, Func<ProcessDefinitionArtifactExpectationProjection, ProcessDefinitionArtifactExpectationProjection> change)
+        => Edit(() => State.ChangeArtifact(artifact.ArtifactKey, change));
+
+    private async Task AddAsync() {
+        var before = State.ArtifactExpectations.Select(row => row.ArtifactKey).ToHashSet();
+        await State.ExecuteAsync(ProcessDefinitionStepCommandKind.AddArtifactExpectation);
+        if (State.ArtifactExpectations.FirstOrDefault(row => !before.Contains(row.ArtifactKey)) is { } added) {
+            selectedKey = added.ArtifactKey;
+        }
+    }
+}

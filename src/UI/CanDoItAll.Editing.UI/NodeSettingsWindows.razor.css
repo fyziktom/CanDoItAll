@@ -1,0 +1,10 @@
+.node-settings-windows,
+.node-settings-window {
+    display: contents;
+}
+
+.node-settings-window ::deep .cda-overlay-window__body {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    overscroll-behavior: contain;
+}

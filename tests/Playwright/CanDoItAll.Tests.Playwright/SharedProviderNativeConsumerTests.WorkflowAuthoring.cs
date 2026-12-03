@@ -54,6 +54,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
 
         async Task ExpectEditorAsync(string name) {
             await SelectTabAsync("editor");
+            await WorkflowCanvasUi.OpenDefinitionAsync(page);
             await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToBeVisibleAsync();
             await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(name);
         }
@@ -147,9 +148,11 @@ public sealed partial class SharedProviderNativeConsumerTests {
         var page = fixture.Page;
         await fixture.NavigateAsync($"/agents/workflows?workflowId={initial.Id.Value:D}");
         await page.GetByTestId("workflows-tab-editor").ClickAsync();
+        await WorkflowCanvasUi.OpenDefinitionAsync(page);
         await page.GetByTestId("workflow-canvas-name").FillAsync(name + " authored");
         await page.GetByTestId("workflows-tab-analytics").ClickAsync();
         await page.GetByTestId("workflows-tab-editor").ClickAsync();
+        await WorkflowCanvasUi.OpenDefinitionAsync(page);
         await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(name + " authored");
         await page.GetByTestId("workflow-canvas-save").ClickAsync();
         await page.GetByText("Workflow saved", new() { Exact = true }).WaitForAsync();

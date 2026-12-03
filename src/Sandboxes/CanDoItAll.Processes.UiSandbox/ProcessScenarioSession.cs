@@ -44,7 +44,7 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
         Changed?.Invoke();
     }
     public ProcessRoleEditorState RoleEditorState { get; private set; } = new();
-    public ProcessStepEditorState StepEditorState { get; private set; } = new();
+    public ProcessNodeSettingsState NodeSettings { get; private set; } = new();
     public ProcessTemplateBrowserState TemplateBrowserState { get; private set; } = new();
     public string? SelectedDefinitionKey { get; private set; }
     public ProcessDefinitionCatalogScopeKind SelectedDefinitionScope { get; private set; } = ProcessDefinitionCatalogScopeKind.All;
@@ -274,6 +274,8 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
             version, ProcessScenarioData.Now, "Role saved in this scenario.", []);
         var projection = ProcessScenarioData.CreateRoleEditor(command.DefinitionKey, command.Draft, version, new([]), receipt);
         RoleEditorState.Accept(projection);
+        NodeSettings.Accept(command.Draft.RoleKey, projection);
+        NodeSettings.Report(command.Draft.RoleKey, receipt);
         SetEditor(DefinitionCatalog.SelectedEditor! with { RoleEditor = projection });
     });
     public Task ExecuteDefinitionStepEditorCommandAsync(ProcessDefinitionStepEditorCommand command) => Change(() => {
@@ -281,7 +283,8 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
         var receipt = new ProcessDefinitionStepCommandReceipt(Guid.NewGuid(), command.CommandKind, ProcessDefinitionStepCommandStatus.Accepted,
             version, ProcessScenarioData.Now, "Step saved in this scenario.", []);
         var projection = ProcessScenarioData.CreateStepEditor(command.DefinitionKey, command.Draft, version, new([]), receipt, command.CommandKind);
-        StepEditorState.Accept(projection);
+        NodeSettings.Accept(command.Draft.Basic.StepKey, projection);
+        NodeSettings.Report(command.Draft.Basic.StepKey, receipt);
         SetEditor(DefinitionCatalog.SelectedEditor! with { StepEditor = projection });
     });
     public Task ExecuteDefinitionCanvasCommandAsync(ProcessDefinitionCanvasCommand command) => Change(() => {
@@ -372,7 +375,7 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
         DefinitionComparison = null;
         DefinitionComparisonError = null;
         RoleEditorState = new();
-        StepEditorState = new();
+        NodeSettings = new();
         TemplateBrowserState = new();
         ErrorMessage = null;
         RunDetailSnapshot = null;

@@ -31,6 +31,7 @@ public partial class WorkflowCanvasEditor : IDisposable {
         = static (_, _) => ValueTask.FromException(new UnauthorizedAccessException("Native workflow editing access is unavailable."));
     [Parameter] public IReadOnlyList<LlmCallComponent> Components { get; set; } = [];
     [Parameter] public IReadOnlyList<WorkflowProviderOption> ProviderOptions { get; set; } = [];
+    [Parameter] public bool LibraryReady { get; set; } = true;
     [Parameter] public bool LibraryRefreshRequired { get; set; }
     [Parameter] public EventCallback LibraryRefreshRequested { get; set; }
     [Parameter] public CancellationToken OwnerToken { get; set; }

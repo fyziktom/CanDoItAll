@@ -1,0 +1,66 @@
+.process-role-dialog-hero {
+    background: linear-gradient(135deg, var(--tone-surface-soft) 0%, var(--tone-info-soft-bg) 100%);
+    border: 1px solid var(--tone-border-soft);
+    border-radius: 0.5rem;
+    display: grid;
+    gap: 0.55rem;
+    justify-items: center;
+    margin: 0 auto;
+    max-width: 34rem;
+    padding: 1rem;
+    text-align: center;
+    width: min(100%, 34rem);
+}
+
+.process-role-dialog-hero h3 {
+    color: var(--tone-text-strong);
+    font-size: 1rem;
+    font-weight: 750;
+    line-height: 1.25;
+    margin: 0;
+}
+
+.process-role-dialog-hero__icon {
+    align-items: center;
+    background: var(--tone-surface);
+    border: 1px solid var(--tone-info-soft-border);
+    border-radius: 999px;
+    color: var(--tone-info-soft-fg);
+    display: inline-flex;
+    font-size: 1.8rem;
+    height: 3.25rem;
+    justify-content: center;
+    width: 3.25rem;
+}
+
+.process-role-dialog-hero__icon ::deep .cda-material-icon {
+    font-size: 1.8rem;
+    line-height: 1;
+}
+
+.process-role-dialog-section {
+    background: var(--tone-surface);
+    border: 1px solid var(--tone-border-soft);
+    border-radius: 0.5rem;
+    padding: 1rem;
+}
+
+.process-role-dialog-textarea {
+    min-height: 6.5rem;
+}
+
+.process-role-bindings {
+    background: var(--tone-surface-soft);
+    border: 1px solid var(--tone-border-soft);
+    border-radius: 0.5rem;
+    display: grid;
+    gap: 0.65rem;
+    padding: 0.75rem;
+}
+
+.process-role-bindings__row {
+    background: var(--tone-surface);
+    border: 1px solid var(--tone-border-soft);
+    border-radius: 0.5rem;
+    padding: 0.7rem;
+}

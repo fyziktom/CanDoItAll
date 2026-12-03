@@ -8,7 +8,9 @@ using System.Collections.Specialized;
 namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 
 public sealed record WorkflowCanvasDraft(WorkflowCanvasDocument Document, string? SelectedNode, CanvasWorkbenchUiState CanvasState,
-    bool SaveUnknown, bool BindingUnknown, bool PreviewUnknown, string Message, bool InspectorVisible, int InspectorTab);
+    bool SaveUnknown, bool BindingUnknown, bool PreviewUnknown, string Message, bool InspectorVisible, int InspectorTab) {
+    internal WorkflowNodeWindowSession? NodeWindows { get; init; }
+}
 
 public sealed class WorkflowCanvasDocument
 {
@@ -870,6 +872,13 @@ public static class WorkflowCanvasDefinitionMapper
         var executor = node.ExecutorId is { } executorId && executorsById.TryGetValue(executorId, out var matchedExecutor)
             ? matchedExecutor
             : null;
+        var editAction = new CanvasWorkbenchAction {
+            ActionId = EditNodeActionId,
+            Label = "Node settings",
+            MenuLabel = "Settings",
+            Icon = "tune",
+            Tone = "info"
+        };
         var removeAction = new CanvasWorkbenchAction {
             ActionId = RemoveNodeActionId,
             Label = "Remove node",
@@ -911,19 +920,8 @@ public static class WorkflowCanvasDefinitionMapper
                         Icon = "error"
                     })
                     .ToList(),
-            ContextActions =
-            [
-                new CanvasWorkbenchAction
-                {
-                    ActionId = EditNodeActionId,
-                    Label = "Edit node",
-                    MenuLabel = "Edit",
-                    Icon = "edit",
-                    Tone = "info"
-                },
-                removeAction
-            ],
-            ToolbarActions = [removeAction],
+            ContextActions = node.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End ? [editAction] : [editAction, removeAction],
+            ToolbarActions = node.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End ? [editAction] : [editAction, removeAction],
             InputPorts = node.Kind == WorkflowNodeKind.Start ? [] : BuildCanvasPorts(node, WorkflowPortDirection.Input),
             OutputPorts = node.Kind == WorkflowNodeKind.End ? [] : BuildCanvasPorts(node, WorkflowPortDirection.Output)
         };

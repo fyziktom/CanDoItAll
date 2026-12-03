@@ -1,4 +1,5 @@
 using CanDoItAll.Processes.Contracts;
+using CanDoItAll.Processes.Projections;
 using CanDoItAll.Processes.Templates;
 
 namespace CanDoItAll.Processes.Application;
@@ -49,7 +50,7 @@ internal static class ProcessAuthoringSubprocessPatch {
         if (string.IsNullOrEmpty(contract.ParentProducedArtifactExpectationKey)) {
             var output = target.ArtifactExpectations.FirstOrDefault();
             if (output is null) {
-                output = new() { Key = HandoffKey, Title = "Subprocess handoff", ArtifactKind = "Artifact", IsRequired = true };
+                output = new() { Key = HandoffKey, Title = "Subprocess handoff", ArtifactKind = nameof(ProcessDefinitionArtifactKind.Evidence), IsRequired = true };
                 target.ArtifactExpectations.Add(output);
             }
             contract.ParentProducedArtifactExpectationKey = output.Key;

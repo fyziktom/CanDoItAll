@@ -3,6 +3,11 @@ using CanDoItAll.Processes.Projections;
 namespace CanDoItAll.Processes.UI;
 
 internal static class ProcessDefinitionLabels {
+    public static string OptionText<TEnum>(TEnum value) where TEnum : struct, Enum {
+        var name = System.Text.Json.JsonNamingPolicy.KebabCaseLower.ConvertName(value.ToString()).Replace('-', ' ');
+        return char.ToUpperInvariant(name[0]) + name[1..];
+    }
+
     public static string BadgeTone(this ProcessDefinitionCatalogItemStatus status) => status switch {
         ProcessDefinitionCatalogItemStatus.TemplateDefault => "info",
         ProcessDefinitionCatalogItemStatus.Published => "success",

@@ -1,0 +1,54 @@
+@namespace CanDoItAll.Processes.UI
+@using CanDoItAll.Editing.UI
+
+<NodeSettingsWindows TKey="ProcessDefinitionCanvasNodeKey" Windows="Settings.Windows" Title="Title" WindowTestId="WindowTestId">
+    <Content Context="key">
+        @{ var target = Settings.Target(key); }
+        <CascadingValue Name="ProcessWindowId" Value="@WindowTestId(key)">
+            <div data-testid="processes-node-settings" data-node-key="@key.Value" @oninput="StateHasChanged" @onchange="StateHasChanged">
+                @if (target.Step is { } step && Editor.StepEditor is { } stepEditor) {
+                    <ProcessDefinitionStepEditorPanel State="Settings.Step(step)" StepEditor="stepEditor" Scope="Session.ResolveScope()"
+                                                      Disabled="Session.IsBusy" ExecuteCommand="Session.ExecuteDefinitionStepEditorCommandAsync"
+                                                      Section="Settings.Section(key)" SectionChanged="@(section => Settings.SetSection(key, section))"
+                                                      NodeKind="target.Kind" ArtifactKey="target.Artifact" />
+                } else if (target.Role is { } role && Editor.RoleEditor?.Roles.FirstOrDefault(item => item.RoleKey == role) is { } selected) {
+                    var state = Settings.Role(role);
+                    @if (state.NumericInputError is { } error) {
+                        <Alert AlertStyle="AlertStyle.Warning" data-testid="processes-role-numeric-error">@error</Alert>
+                    }
+                    @if (state.HasConflict || state.IsDirty) {
+                        @if (state.HasConflict) {
+                            <Alert AlertStyle="AlertStyle.Warning">This role has a newer saved version. Discard edits to load it.</Alert>
+                        }
+                        <Button Text="Discard edits" Disabled="Session.IsBusy" Click="state.Discard" data-testid="processes-role-discard" />
+                    }
+                    <ProcessRoleSettingsForm State="state" Role="selected" InWindow="true"
+                                             SectionIndex="@(Settings.Section(key) == ProcessNodeSettingsSection.Roles ? 1 : 0)"
+                                             SectionIndexChanged="@(index => Settings.SetSection(key, index == 0 ? ProcessNodeSettingsSection.Details : ProcessNodeSettingsSection.Roles))" />
+                    @if (state.CommandNotice is not null) {
+                        <TextBlock TextStyle="TextStyle.Note" Value="@state.CommandNotice" data-testid="processes-role-editor-receipt" />
+                    }
+                }
+            </div>
+        </CascadingValue>
+    </Content>
+</NodeSettingsWindows>
+
+@code {
+    [Parameter, EditorRequired] public ProcessDefinitionEditorProjection Editor { get; set; } = default!;
+    [Parameter, EditorRequired] public IProcessWorkspaceSession Session { get; set; } = default!;
+    private ProcessNodeSettingsState Settings => Session.NodeSettings;
+    private string Title(ProcessDefinitionCanvasNodeKey key) => Editor.Canvas!.Nodes.First(node => node.NodeKey == key).Title;
+    private static string WindowTestId(ProcessDefinitionCanvasNodeKey key) => $"processes-node-window-{key.Value}";
+
+    protected override void OnParametersSet() {
+        if (Editor.RoleEditor is { } roleEditor) {
+            foreach (var role in roleEditor.Roles) {
+                if (Settings.TryGetRole(role.RoleKey, out var state)) {
+                    state.Disabled = Session.IsBusy;
+                    state.ExecuteCommand = EventCallback.Factory.Create<ProcessDefinitionRoleEditorCommand>(this, Session.ExecuteDefinitionRoleEditorCommandAsync);
+                }
+            }
+        }
+    }
+}

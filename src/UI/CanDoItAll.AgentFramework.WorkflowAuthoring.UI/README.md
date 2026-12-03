@@ -1,8 +1,10 @@
 # Workflow authoring rendering
 
-The production canvas, floating toolbox/selection/component windows, graph and node
-inspectors, route fields, execution policy and image settings live here. The same
-components render in the independent WorkflowAuthoring.UiSandbox.
+The production canvas opens with the graph visible. Double-click a node or choose
+Node settings to open its movable, resizable window. Opening another node leaves
+the first window and its selected section in place. Workflow settings opens the
+definition metadata, graph-wide routes, validation, preview and sharing. The same
+canvas and node forms render in the independent WorkflowAuthoring.UiSandbox.
 
 `WorkflowCanvasSurface` owns the editable document, canvas viewport, selected node
 occurrence, nested dialog origins and draft revisions. The native module supplies

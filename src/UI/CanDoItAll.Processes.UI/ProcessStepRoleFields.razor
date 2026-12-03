@@ -1,0 +1,68 @@
+@inherits ProcessStepFieldsBase
+
+<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
+    <FormField Text="Decision role">
+        <SelectInput TValue="string" Value="@(State.DecisionRoleKey?.Value ?? string.Empty)"
+                     ValueChanged="@(value => Edit(() => State.DecisionRoleKey = string.IsNullOrEmpty(value) ? null : new(value)))" data-testid="processes-step-decision-role">
+            <option value="">Unassigned</option>
+            @foreach (var role in State.RoleOptions) {
+                <option value="@role.RoleKey.Value">@role.DisplayName</option>
+            }
+        </SelectInput>
+    </FormField>
+    @foreach (var binding in State.RoleBindings) {
+        <Stack AlignItems="AlignItems.Stretch" @key="(binding.RoleKey, binding.ResponsibilityKind)" GapScale="LayoutGap.Small">
+            <TextBlock TextStyle="TextStyle.Subtitle1" Value="@($"{binding.RoleDisplayName} · {binding.ResponsibilityKind}")" />
+            <CheckboxOption TValue="bool" Text="Required assignment" Value="@binding.IsRequired"
+                            ValueChanged="@(value => Edit(() => State.ChangeBinding(binding, row => row with { IsRequired = value })))" />
+            <FormField Text="Reassignment policy">
+                <TextAreaInput Rows="2" Immediate="true" Value="@binding.RebindPolicySummary"
+                           ValueChanged="@((string? value) => Edit(() => State.ChangeBinding(binding, row => row with { RebindPolicySummary = value ?? string.Empty })))" />
+            </FormField>
+            <Cluster Gap="LayoutGap.Small">
+                <TextBlock Value="@($"Fallback order {binding.FallbackOrder}")" />
+                <Button Icon="remove" aria-label="Decrease fallback order" Size="ButtonSize.Small" Disabled="@(binding.FallbackOrder <= 0)"
+                        Click="@(() => Edit(() => State.ChangeBinding(binding, row => row with { FallbackOrder = Math.Max(0, row.FallbackOrder - 1) })))" />
+                <Button Icon="add" aria-label="Increase fallback order" Size="ButtonSize.Small" Disabled="@(binding.FallbackOrder == int.MaxValue)"
+                        Click="@(() => Edit(() => State.ChangeBinding(binding, row => row with { FallbackOrder = checked(row.FallbackOrder + 1) })))" />
+                <Button Text="Remove assignment" Size="ButtonSize.Small" Click="@(() => Edit(() => State.RoleBindings.Remove(binding)))" />
+            </Cluster>
+        </Stack>
+    }
+    <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small">
+        <FormRow Split="true">
+            <FormField Text="Role to assign">
+                <SelectInput TValue="string" Value="@roleKey"
+                             ValueChanged="@(value => roleKey = value ?? string.Empty)">
+                    <option value="">Choose a role</option>
+                    @foreach (var role in State.RoleOptions) {
+                        <option value="@role.RoleKey.Value">@role.DisplayName</option>
+                    }
+                </SelectInput>
+            </FormField>
+            <FormField Text="Responsibility">
+                <SelectInput TValue="ProcessStepRoleResponsibilityKind" Value="@responsibility"
+                             ValueChanged="@(value => responsibility = value)">
+                    @foreach (var option in Enum.GetValues<ProcessStepRoleResponsibilityKind>()) {
+                        <option value="@option">@ProcessDefinitionLabels.OptionText(option)</option>
+                    }
+                </SelectInput>
+            </FormField>
+        </FormRow>
+        <Button Text="Assign role" Icon="person_add" Size="ButtonSize.Small" Disabled="@(SelectedRole is null || AlreadyAssigned)" Click="Assign" />
+    </Stack>
+</Stack>
+
+@code {
+    private string roleKey = string.Empty;
+    private ProcessStepRoleResponsibilityKind responsibility;
+    private ProcessDefinitionRoleProjection? SelectedRole => State.RoleOptions.FirstOrDefault(role => role.RoleKey.Value == roleKey);
+    private bool AlreadyAssigned => State.RoleBindings.Any(row => row.RoleKey.Value == roleKey && row.ResponsibilityKind == responsibility);
+
+    private Task Assign() {
+        if (SelectedRole is not { } role || State.SelectedStepKey is not { } step || AlreadyAssigned) {
+            return Task.CompletedTask;
+        }
+        return Edit(() => State.RoleBindings.Add(new(step, State.StepTitle, role.RoleKey, role.DisplayName, responsibility, true, 0, string.Empty)));
+    }
+}

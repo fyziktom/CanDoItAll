@@ -22,7 +22,7 @@
                             @foreach (var item in Session.DefinitionCatalog.Items.OrderBy(item => item.Name).Take(5)) {
                                 <Split @key="item.Key" AlignItems="AlignItems.Center">
                                     <Button Text="@item.Name" Icon="account_tree" Tone="ButtonTone.Default"
-                                            Click="@(() => Session.SelectDefinitionAsync(item.Key))" />
+                                            Click="@(() => OpenDefinitionAsync(item.Key))" />
                                     <StatusBadge Tone="neutral" Text="@item.Status.DisplayText()" />
                                 </Split>
                             }
@@ -116,7 +116,7 @@
                                 <Actions>
                                     <Button Text="Open editor" Icon="edit" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                             Disabled="@Session.IsBusy" aria-label="@($"Open editor for {item.Name}")"
-                                            Click="@(() => Session.SelectDefinitionAsync(item.Key))" data-testid="@BuildDefinitionItemTestId(item.Key, "open-")" />
+                                            Click="@(() => OpenDefinitionAsync(item.Key))" data-testid="@BuildDefinitionItemTestId(item.Key, "open-")" />
                                 </Actions>
                             </CatalogCard>
                         </CardTemplate>
@@ -262,8 +262,13 @@
         }
 
         if (nodeId.StartsWith(DefinitionTreeNodePrefix, StringComparison.Ordinal)) {
-            await Session.SelectDefinitionAsync(new ProcessDefinitionCatalogItemKey(nodeId[DefinitionTreeNodePrefix.Length..]));
+            await OpenDefinitionAsync(new ProcessDefinitionCatalogItemKey(nodeId[DefinitionTreeNodePrefix.Length..]));
         }
+    }
+
+    private Task OpenDefinitionAsync(ProcessDefinitionCatalogItemKey key) {
+        filterBar?.CancelPendingSearch();
+        return Session.SelectDefinitionAsync(key);
     }
 
     private static string ResolveScopeIcon(ProcessDefinitionCatalogScopeKind scopeKind)

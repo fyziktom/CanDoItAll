@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T14:28:44.048439+00:00",
+  "generated_utc": "2026-12-03T15:34:51.960213+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16164,
+  "allowance_count": 16166,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -79607,6 +79607,18 @@
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessStepEditorState.cs",
       "category": "process-domain",
       "source_fingerprint": "c8c96cc21c5a0395781038a53b8214c2f0a8635341a23349906b100b9ff39b58",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessStepRouteFields.razor",
+      "category": "process-domain",
+      "source_fingerprint": "a8f2b774f60483dd75f9f46c07f7d6ea9b267bd2531912a447b92b558e091a03",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessStepRouteFields.razor",
+      "category": "process-domain",
+      "source_fingerprint": "c65375c8cf8c0f48c3d3cc8766fecb6e714178cbc9ea63a5276f859c197b6f2b",
       "count": 1
     },
     {

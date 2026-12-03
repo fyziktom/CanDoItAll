@@ -70,6 +70,7 @@ public sealed class ProcessStepAuthoringAdapter(ProcessAuthoringWorkspace worksp
         var projection = await Engine(session).GetEditorAsync(session.Scope, new(session.Address.DefinitionKey), cancellationToken);
         var selected = selectedKey is null ? projection.SelectedStep : projection.StepDrafts.FirstOrDefault(step => step.Basic.StepKey.Value == selectedKey);
         return projection with { Observation = session.Observation, SelectedStep = selected, SelectedStepKey = selected?.Basic.StepKey,
+            Lint = selected is null ? new([]) : ProcessDefinitionStepEditorProjectionService.LintDraft(selected, requireCommandCompleteness: false),
             Steps = projection.Steps.Select(step => step with { IsSelected = step.StepKey == selected?.Basic.StepKey }).ToArray() };
     }
 

@@ -8,6 +8,93 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CanDoItAll.Tests.Components.WorkflowAuthoring;
 
 public sealed class WorkflowCanvasAcceptanceTests {
+    [Fact]
+    public async Task Graph_settings_work_without_a_selected_node_and_boundary_payloads_follow_their_direction() {
+        await using var context = CreateContext();
+        var definition = Definition();
+        var cut = Render(context, definition, new((_, _) => throw new InvalidOperationException(), Valid));
+        var canvas = cut.FindComponent<CanvasWorkbench>().Instance;
+        await cut.InvokeAsync(() => canvas.SelectionChanged.InvokeAsync(new(null, [])));
+        Assert.True(cut.Find("[data-testid=workflow-canvas-open-selected-node-details]").HasAttribute("disabled"));
+        await cut.Find("[data-testid=workflow-canvas-toggle-inspector]").ClickAsync();
+        Assert.Equal(definition.Name, cut.Find("[data-testid=workflow-canvas-name]").GetAttribute("value"));
+        await cut.Find("[data-testid=workflow-canvas-tab-routes]").ClickAsync();
+        Assert.Single(cut.FindAll("[data-testid=workflow-canvas-edge-editor]"));
+        foreach (var key in new[] { "start", "end" }) {
+            await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync(key));
+            var window = cut.Find($"[data-node-id='{key}']");
+            Assert.True(window.QuerySelector("[data-testid=workflow-canvas-node-kind]")!.HasAttribute("disabled"));
+            await window.QuerySelector("[data-testid=workflow-node-tab-payload]")!.ClickAsync();
+        }
+        Assert.Single(cut.FindAll("[data-node-id='start'] [data-testid=workflow-canvas-node-result-shape]"));
+        Assert.Empty(cut.FindAll("[data-node-id='start'] [data-testid=workflow-canvas-node-input-shape]"));
+        Assert.Single(cut.FindAll("[data-node-id='end'] [data-testid=workflow-canvas-node-input-shape]"));
+        Assert.Empty(cut.FindAll("[data-node-id='end'] [data-testid=workflow-canvas-node-result-shape], [data-node-id='end'] [data-testid=workflow-node-tab-routes]"));
+    }
+
+    [Fact]
+    public async Task Changing_node_kind_retires_invalid_executor_fields_without_changing_another_node() {
+        await using var context = CreateContext();
+        var draft = WorkflowCanvasDefinitionMapper.CreateDraft([]);
+        var executor = WorkflowCanvasDefinitionMapper.CreateNode(WorkflowNodeKind.Executor, draft.Nodes, [], 0, 0);
+        draft.Nodes.Insert(1, executor);
+        WorkflowDefinitionSaveRequest? submitted = null;
+        var cut = Render(context, WorkflowCanvasDefinitionMapper.ToDefinition(draft), new((request, _) => {
+            submitted = request;
+            return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Rejected(WorkflowSaveRejection.Validation));
+        }, Valid));
+        var canvas = cut.FindComponent<CanvasWorkbench>().Instance;
+        await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync(executor.Id.Value));
+        await cut.Find("[data-testid=workflow-canvas-executor-timeout]").ChangeAsync(new() { Value = "-1" });
+        await cut.Find("[data-testid=workflow-node-tab-json]").ClickAsync();
+        await cut.Find("[data-testid=workflow-canvas-node-settings-json]").ChangeAsync(new() { Value = "{incomplete" });
+        await cut.Find("[data-testid=workflow-canvas-save]").ClickAsync();
+        Assert.Null(submitted);
+        await cut.Find("[data-testid=workflow-node-tab-settings]").ClickAsync();
+        await cut.Find("[data-testid=workflow-canvas-node-kind]").ChangeAsync(new() { Value = nameof(WorkflowNodeKind.HumanInput) });
+        Assert.Empty(cut.FindAll("[data-testid=workflow-node-tab-json]"));
+        await cut.Find("[data-testid=workflow-canvas-save]").ClickAsync();
+        Assert.NotNull(submitted);
+        var saved = submitted.Graph.Nodes.Single(node => node.Id == executor.Id);
+        Assert.Equal(WorkflowNodeKind.HumanInput, saved.Kind);
+        Assert.Equal(WorkflowExternalRequestKind.HumanInput, saved.Settings.ExternalRequestKind);
+        Assert.Null(saved.Settings.ExecutorId);
+        Assert.Null(saved.Settings.ExecutionPolicy);
+        Assert.Equal(WorkflowNodeKind.Start, submitted.Graph.Nodes.Single(node => node.Id == draft.StartNodeId).Kind);
+    }
+
+    [Fact]
+    public async Task Two_decision_windows_edit_distinct_outgoing_routes_and_keep_their_sections() {
+        await using var context = CreateContext();
+        var draft = WorkflowCanvasDefinitionMapper.CreateDraft([]);
+        var first = WorkflowCanvasDefinitionMapper.CreateNode(WorkflowNodeKind.Triage, draft.Nodes, [], 50, 50);
+        draft.Nodes.Add(first);
+        var second = WorkflowCanvasDefinitionMapper.CreateNode(WorkflowNodeKind.Triage, draft.Nodes, [], 100, 50);
+        draft.Nodes.Add(second);
+        WorkflowDefinitionSaveRequest? submitted = null;
+        var cut = Render(context, WorkflowCanvasDefinitionMapper.ToDefinition(draft), new((request, _) => {
+            submitted = request;
+            return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Rejected(WorkflowSaveRejection.Validation));
+        }, Valid));
+        Assert.Empty(cut.FindAll("[data-testid=workflow-canvas-graph-settings], [data-testid=workflow-node-settings]"));
+        var canvas = cut.FindComponent<CanvasWorkbench>().Instance;
+        foreach (var node in new[] { first, second }) {
+            await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync(node.Id.Value));
+            await cut.Find($"[data-node-id='{node.Id.Value}'] [data-testid=workflow-node-tab-routes]").ClickAsync();
+            await cut.Find($"[data-node-id='{node.Id.Value}'] [data-testid=workflow-canvas-decision-add-route]").ClickAsync();
+            await cut.Find($"[data-node-id='{node.Id.Value}'] [data-testid=workflow-canvas-decision-route-label]").ChangeAsync(new() { Value = $"Route {node.Id.Value}" });
+        }
+        await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync(first.Id.Value));
+        Assert.Equal(2, cut.FindAll("[data-testid=workflow-node-settings]").Count);
+        foreach (var node in new[] { second, first }) {
+            await cut.Find($"[data-node-id='{node.Id.Value}'] [data-testid=workflow-canvas-decision-save-route]").ClickAsync();
+        }
+        await cut.Find("[data-testid=workflow-canvas-save]").ClickAsync();
+        Assert.NotNull(submitted);
+        Assert.All(new[] { first, second }, node =>
+            Assert.Equal($"Route {node.Id.Value}", Assert.Single(submitted.Graph.Edges, edge => edge.SourceNodeId == node.Id).Routing.Label));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -41,6 +128,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
         ]);
         var cut = Render(context, Definition() with { InputParameters = inputs },
             new((_, _) => throw new InvalidOperationException(), Valid));
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         var before = inputs.Enumerations;
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Scalar edit"));
         Assert.Equal("Scalar edit", cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
@@ -59,6 +147,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
             requests.Add(request);
             return requests.Count == 1 ? await held.Task : new WorkflowDefinitionSaveOutcome.Accepted(Accept(original, request));
         }, Valid));
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change(" Submitted name "));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-description']").Change(" Submitted description "));
         var save = cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-save']").ClickAsync());
@@ -83,6 +172,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
         await using var context = CreateContext();
         var cut = Render(context, Definition(), new((_, _) => throw new InvalidOperationException(),
             (_, _) => throw new InvalidOperationException("private validation failure")));
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Retained draft"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-validate']").ClickAsync());
         Assert.Equal("Retained draft", cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
@@ -117,6 +207,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
             requests.Add(request);
             return requests.Count == 1 ? await held.Task : new WorkflowDefinitionSaveOutcome.Accepted(Accept(original, request));
         }, Valid));
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Submitted"));
         var save = cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-save']").ClickAsync());
         cut.WaitForAssertion(() => Assert.Single(requests));
@@ -175,6 +266,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
         var held = new TaskCompletionSource<WorkflowValidationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var cut = Render(context, original, new((_, _) => throw new InvalidOperationException(), (_, _) => held.Task));
         var validation = cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-validate']").ClickAsync());
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("B"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change(original.Name));
         held.SetResult(WorkflowValidationResult.Success);
@@ -192,7 +284,9 @@ public sealed class WorkflowCanvasAcceptanceTests {
         var second = Render(context, definition, operations);
         Assert.NotEqual(first.FindComponent<CanvasWorkbench>().Instance.Surface.SurfaceId,
             second.FindComponent<CanvasWorkbench>().Instance.Surface.SurfaceId);
+        await first.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await first.InvokeAsync(() => first.Find("[data-testid='workflow-canvas-name']").Change("Only first"));
+        await second.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         Assert.Equal(definition.Name, second.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
     }
 
@@ -203,6 +297,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
         var held = new TaskCompletionSource<WorkflowDefinitionSaveOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var cut = Render(context, original, new((_, _) => held.Task, Valid));
         var save = cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-save']").ClickAsync());
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("B"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change(" A "));
         var accepted = original with { Name = "A", VersionId = WorkflowVersionId.New() };
@@ -226,6 +321,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
         });
         var cut = Render(context, original, new((_, _) => throw new InvalidOperationException(), Valid), preview: preview);
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-run-preview']").ClickAsync());
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Later draft"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-preview-input-json']").Change("{\"input\":42}"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-preview-input-run']").ClickAsync());
@@ -287,7 +383,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
         }, Valid));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-selection']").ClickAsync());
         await cut.InvokeAsync(() => cut.FindAll("[data-testid='workflow-canvas-select-node']")[1].ClickAsync());
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-tab-node']").ClickAsync());
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").ClickAsync());
         await cut.InvokeAsync(() => cut.Find($"[data-testid='{testId}']").Change("invalid original identity"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-save']").ClickAsync());
         Assert.Equal(0, calls);
@@ -295,7 +391,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
     }
 
     [Fact]
-    public async Task Invalid_policy_input_is_retained_across_inspectors_and_blocks_save() {
+    public async Task Invalid_policy_input_is_retained_across_window_sections_and_blocks_save() {
         await using var context = CreateContext();
         var draft = WorkflowCanvasDefinitionMapper.CreateDraft([]);
         var node = WorkflowCanvasDefinitionMapper.CreateNode(WorkflowNodeKind.Executor, draft.Nodes, [], 0, 0);
@@ -307,10 +403,11 @@ public sealed class WorkflowCanvasAcceptanceTests {
         }, Valid));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-selection']").ClickAsync());
         await cut.InvokeAsync(() => cut.FindAll("[data-testid='workflow-canvas-select-node']")[1].ClickAsync());
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-tab-node']").ClickAsync());
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-executor-timeout']").Change("99999999999999999999"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").ClickAsync());
-        Assert.Equal("99999999999999999999", cut.Find("[data-testid='workflow-canvas-node-modal-timeout']").GetAttribute("value"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-executor-timeout']").Change("99999999999999999999"));
+        await cut.Find("[data-testid='workflow-node-tab-payload']").ClickAsync();
+        await cut.Find("[data-testid='workflow-node-tab-settings']").ClickAsync();
+        Assert.Equal("99999999999999999999", cut.Find("[data-testid='workflow-canvas-executor-timeout']").GetAttribute("value"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-save']").ClickAsync());
         Assert.Equal(0, calls);
     }
@@ -324,6 +421,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
             requests.Add(request);
             return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Accepted(Accept(original, request)));
         }, Valid), () => throw new InvalidOperationException("Fixture refresh failure"));
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Kept new draft"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-save']").ClickAsync());
         var accepted = Assert.IsType<WorkflowDefinition>(cut.Instance.AcceptedDefinition);
@@ -346,6 +444,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
         Assert.False(cut.Find("[data-testid='workflow-canvas-save']").HasAttribute("disabled"));
         held.SetResult(new WorkflowDefinitionSaveOutcome.Accepted(first with { VersionId = WorkflowVersionId.New() }));
         await save;
+        await cut.Find("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         Assert.Equal("Replacement", cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
     }
 

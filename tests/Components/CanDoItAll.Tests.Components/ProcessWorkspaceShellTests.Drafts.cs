@@ -576,7 +576,8 @@ public sealed partial class ProcessWorkspaceShellTests {
         return family switch {
             AuthoringFamily.Definition => session.ExecuteDefinitionEditorCommandAsync(ProcessDefinitionEditorCommandKind.SaveDraft),
             AuthoringFamily.Role => session.RoleEditorState.ExecuteAsync(ProcessDefinitionRoleCommandKind.SaveRole),
-            AuthoringFamily.Step => session.StepEditorState.ExecuteAsync(ProcessDefinitionStepCommandKind.SaveStep),
+            AuthoringFamily.Step => session.ExecuteDefinitionStepEditorCommandAsync(new(session.ResolveScope(), editor.DefinitionKey,
+                ProcessDefinitionStepCommandKind.SaveStep, editor.StepEditor!.VersionToken, editor.StepEditor.SelectedStep!)),
             AuthoringFamily.Canvas => session.ExecuteDefinitionCanvasCommandAsync(new(session.ResolveScope(), editor.DefinitionKey,
                 ProcessDefinitionCanvasCommandKind.Recompose, editor.Canvas!.VersionToken, null, null, null,
                 ProcessDefinitionCanvasRecompositionMode.BalancedFlow)),

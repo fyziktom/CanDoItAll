@@ -53,7 +53,10 @@ internal static class ProcessAuthoringStepPatch {
     private static void ApplyArtifact(ProcessTemplateDefinitionArtifactExpectationDocument target, ProcessDefinitionArtifactExpectationProjection patch) {
         target.TemplateKey = patch.TemplateKey;
         target.Title = patch.Title;
-        target.ArtifactKind = patch.ArtifactKind.ToString();
+        if (patch.ArtifactKind != ProcessDefinitionArtifactKind.Unspecified ||
+            Enum.TryParse<ProcessDefinitionArtifactKind>(target.ArtifactKind, true, out _)) {
+            target.ArtifactKind = patch.ArtifactKind.ToString();
+        }
         target.IsRequired = patch.IsRequired;
         target.TrustRequirement = patch.TrustRequirement.ToString();
         target.SensitivityLevel = patch.SensitivityLevel.ToString();

@@ -1,353 +1,199 @@
 @namespace CanDoItAll.Processes.UI
-@if (State.HasInputErrors) {
-    <Alert AlertStyle="AlertStyle.Warning" data-testid="processes-step-numeric-error">@(State.NumericInputError ?? "Loop budgets and retention must be non-negative whole numbers.")</Alert>
-}
-
-@if (State.HasConflict) {
-    <Alert AlertStyle="AlertStyle.Warning" data-testid="processes-step-draft-conflict">A newer saved version is available. Your local edits and original version are retained.</Alert>
-}
-@if (State.IsDirty) {
-    <Button Text="Discard edits" Disabled="@Disabled" Click="State.Discard" data-testid="processes-step-discard" />
-}
-@using CanDoItAll.Processes.Projections
-
-<div class="mt-6 border-t border-chrome-200 pt-5" data-testid="processes-definition-step-editor">
-    <Split Gap="LayoutGap.Small">
-        <Stack GapScale="LayoutGap.Tiny">
-            <TextBlock TextStyle="TextStyle.Eyebrow" Value="Steps" />
-            <h3 class="text-sm font-semibold text-chrome-900">Step editor</h3>
-            <p class="text-sm leading-6 text-chrome-600">Basic info, operation contract, route targets, roles, artifacts, and subprocess mappings.</p>
-        </Stack>
-        <Cluster Gap="LayoutGap.XSmall" Class="flex-wrap">
-            <StatusBadge Tone="info" Text="@($"{State.StepEditor.Steps.Count} step(s)")" />
-            <StatusBadge Tone="@ProcessStepEditorState.ResolveLintTone(State.StepEditor.Lint)" Text="@ProcessStepEditorState.ResolveLintText(State.StepEditor.Lint)" />
-        </Cluster>
-    </Split>
-
-    @if (!string.IsNullOrWhiteSpace(State.CommandNotice) || State.StepEditor.LastCommandReceipt is not null) {
-        <p class="mt-3 text-xs font-semibold text-[var(--tone-text-muted)]" data-testid="processes-step-command-receipt">
-            @(State.StepEditor.LastCommandReceipt is null ? State.CommandNotice : $"{State.StepEditor.LastCommandReceipt.Status}: {State.StepEditor.LastCommandReceipt.Summary}")
-        </p>
+<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small" data-testid="processes-definition-step-editor">
+    @if (State.HasConflict) {
+        <Alert AlertStyle="AlertStyle.Warning" data-testid="processes-step-draft-conflict">This step has a newer saved version. Discard edits to load it.</Alert>
     }
+    @if (State.HasInputErrors) {
+        <Alert AlertStyle="AlertStyle.Warning" data-testid="processes-step-numeric-error">@(State.NumericInputError ?? State.FieldError ?? "Loop budgets and retention must be non-negative whole numbers.")</Alert>
+    }
+    @if (State.CommandNotice is not null) {
+        <TextBlock TextStyle="TextStyle.Note" Value="@State.CommandNotice" data-testid="processes-step-command-receipt" />
+    }
+    @if (State.SelectedStepKey is not null) {
+        <Tabs SelectedIndex="@CurrentIndex" SelectedIndexChanged="ChangeSectionAsync" RenderMode="TabRenderMode.Server"
+              Density="TabsDensity.Compact" OverflowMode="TabsOverflowMode.Auto" AriaLabel="Step settings sections">
+            @foreach (var section in Sections) {
+                <TabsItem Text="@section.ToString()" data-testid="@($"processes-settings-tab-{section.ToString().ToLowerInvariant()}")">
+                    @switch (section) {
+                        case ProcessNodeSettingsSection.Details:
+            <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small" data-testid="processes-step-basic">
+                <TextBlock TextStyle="TextStyle.Eyebrow" Value="Basic" />
+                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-title-input")">Title</label>
+                <input id="@FieldId("processes-step-title-input")"
+                       class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
+                       value="@State.StepTitle"
+                       @oninput="args => State.StepTitle = ProcessStepEditorState.ReadChangeValue(args)"
+                       data-testid="processes-step-title" />
 
-    @if (State.StepEditor.SelectedStep is null || State.SelectedStepKey is null) {
-        <EmptyState Eyebrow="No step"
-                    Title="No step selected"
-                    Description="Select a process definition step before editing operation contracts or routing." />
-    } else {
-        <Grid Gap="LayoutGap.Large" ColumnsLg="4" Class="mt-5" data-testid="processes-step-editor-layout">
-            <Stack GapScale="LayoutGap.Small" data-testid="processes-step-list">
-                <TextBlock TextStyle="TextStyle.Eyebrow" Value="Step list" />
-                @foreach (var step in State.StepEditor.Steps) {
-                    <Button Text="@step.Title"
-                            Icon="@ProcessStepEditorState.ResolveStepIcon(step.StepKind)"
-                            Size="ButtonSize.Small"
-                            Tone="@(step.StepKey == State.SelectedStepKey ? ButtonTone.Primary : ButtonTone.Default)"
-                            Disabled="@State.Disabled"
-                            Click="@(() => State.SelectStep(step.StepKey))"
-                            data-testid="@ProcessStepEditorState.BuildStepItemTestId(step.StepKey)" />
-                    <Cluster Gap="LayoutGap.XSmall" Class="flex-wrap">
-                        <StatusBadge Tone="neutral" Text="@step.StepKind.ToString()" />
-                        <StatusBadge Tone="info" Text="@($"order {step.Order}")" />
-                    </Cluster>
-                }
-            </Stack>
-
-            <Stack GapScale="LayoutGap.Small" Class="lg:col-span-2" data-testid="processes-step-editor-form">
-                <Stack GapScale="LayoutGap.Small" data-testid="processes-step-basic">
-                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Basic" />
-                    <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-title-input">Title</label>
-                    <input id="processes-step-title-input"
-                           class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                           value="@State.StepTitle"
-                           @oninput="args => State.StepTitle = ProcessStepEditorState.ReadChangeValue(args)"
-                           data-testid="processes-step-title" />
-
-                    <Grid Gap="LayoutGap.Small" ColumnsMd="2">
-                        <Stack GapScale="LayoutGap.Tiny">
-                            <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-kind-input">Kind</label>
-                            <select id="processes-step-kind-input"
-                                    class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                                    value="@State.StepKind"
-                                    @onchange="args => State.StepKind = ProcessStepEditorState.ParseStepKind(args)"
-                                    data-testid="processes-step-kind">
-                                @foreach (var option in ProcessStepEditorState.StepKindOptions) {
-                                    <option value="@option">@option.ToString()</option>
-                                }
-                            </select>
-                        </Stack>
-                        <Stack GapScale="LayoutGap.Tiny">
-                            <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-lead-hours-input">Lead hours</label>
-                            <input id="processes-step-lead-hours-input"
-                                   type="number"
-                                   min="0"
-                                   class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                                   value="@State.TargetLeadHoursInput"
-                                   @oninput="args => State.TargetLeadHoursInput = ProcessStepEditorState.ReadChangeValue(args)"
-                                   data-testid="processes-step-target-lead-hours" />
-                        </Stack>
-                    </Grid>
-
-                    <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-subtitle-input">Subtitle</label>
-                    <input id="processes-step-subtitle-input"
-                           class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                           value="@State.StepSubtitle"
-                           @oninput="args => State.StepSubtitle = ProcessStepEditorState.ReadChangeValue(args)"
-                           data-testid="processes-step-subtitle" />
-
-                    <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-notes-input">Notes</label>
-                    <textarea id="processes-step-notes-input"
-                              class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
-                              value="@State.StepNotes"
-                              @oninput="args => State.StepNotes = ProcessStepEditorState.ReadChangeValue(args)"
-                              data-testid="processes-step-notes"></textarea>
-
-                    <Cluster Gap="LayoutGap.Medium" Class="flex-wrap">
-                        <label class="inline-flex items-center gap-2 text-sm text-chrome-700">
-                            <input type="checkbox"
-                                   checked="@State.AllowsManualSkip"
-                                   @onchange="args => State.AllowsManualSkip = ProcessStepEditorState.ParseBool(args)"
-                                   data-testid="processes-step-allows-manual-skip" />
-                            Manual skip
-                        </label>
-                        <label class="inline-flex items-center gap-2 text-sm text-chrome-700">
-                            <input type="checkbox"
-                                   checked="@State.AllowsSafeRefusal"
-                                   @onchange="args => State.AllowsSafeRefusal = ProcessStepEditorState.ParseBool(args)"
-                                   data-testid="processes-step-allows-safe-refusal" />
-                            Safe refusal
-                        </label>
-                        <label class="inline-flex items-center gap-2 text-sm text-chrome-700">
-                            <input type="checkbox"
-                                   checked="@State.RequiresApproval"
-                                   @onchange="args => State.RequiresApproval = ProcessStepEditorState.ParseBool(args)"
-                                   data-testid="processes-step-requires-approval" />
-                            Approval
-                        </label>
-                        <label class="inline-flex items-center gap-2 text-sm text-chrome-700">
-                            <input type="checkbox"
-                                   checked="@State.RequiresDecisionRecord"
-                                   @onchange="args => State.RequiresDecisionRecord = ProcessStepEditorState.ParseBool(args)"
-                                   data-testid="processes-step-requires-decision-record" />
-                            Decision record
-                        </label>
-                    </Cluster>
-                </Stack>
-
-                <Stack GapScale="LayoutGap.Small" data-testid="processes-step-operation-contract">
-                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Operation" />
-                    <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-target-scope-input">Target scope</label>
-                    <select id="processes-step-target-scope-input"
-                            class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                            value="@State.OperationTargetScope"
-                            @onchange="args => State.OperationTargetScope = ProcessStepEditorState.ParseTargetScope(args)"
-                            data-testid="processes-step-operation-target-scope">
-                        @foreach (var option in ProcessStepEditorState.TargetScopeOptions) {
-                            <option value="@option">@option.ToString()</option>
-                        }
-                    </select>
-
-                    <Grid Gap="LayoutGap.XSmall" ColumnsMd="2" data-testid="processes-step-allowed-operations">
-                        @foreach (var operation in ProcessStepEditorState.OperationOptions) {
-                            <label class="inline-flex items-center gap-2 text-sm text-chrome-700">
-                                <input type="checkbox"
-                                       checked="@State.SelectedOperations.Contains(operation)"
-                                       @onchange="args => State.ToggleOperation(operation, args)"
-                                       data-testid="@ProcessStepEditorState.BuildOperationTestId(operation)" />
-                                @operation.ToString()
-                            </label>
-                        }
-                    </Grid>
-                </Stack>
-
-                <Stack GapScale="LayoutGap.Small" data-testid="processes-step-contracts">
-                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Contracts" />
-                    <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-input-contract-input">Input</label>
-                    <textarea id="processes-step-input-contract-input"
-                              class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
-                              value="@State.InputContractSummary"
-                              @oninput="args => State.InputContractSummary = ProcessStepEditorState.ReadChangeValue(args)"
-                              data-testid="processes-step-input-contract"></textarea>
-                    <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-output-contract-input">Output</label>
-                    <textarea id="processes-step-output-contract-input"
-                              class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
-                              value="@State.OutputContractSummary"
-                              @oninput="args => State.OutputContractSummary = ProcessStepEditorState.ReadChangeValue(args)"
-                              data-testid="processes-step-output-contract"></textarea>
-                    <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-evidence-contract-input">Evidence</label>
-                    <textarea id="processes-step-evidence-contract-input"
-                              class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
-                              value="@State.EvidenceContractSummary"
-                              @oninput="args => State.EvidenceContractSummary = ProcessStepEditorState.ReadChangeValue(args)"
-                              data-testid="processes-step-evidence-contract"></textarea>
-                    <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-decision-rights-input">Decision rights</label>
-                    <textarea id="processes-step-decision-rights-input"
-                              class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
-                              value="@State.DecisionRightsSummary"
-                              @oninput="args => State.DecisionRightsSummary = ProcessStepEditorState.ReadChangeValue(args)"
-                              data-testid="processes-step-decision-rights"></textarea>
-                    <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-step-exception-policy-input">Exception policy</label>
-                    <textarea id="processes-step-exception-policy-input"
-                              class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
-                              value="@State.ExceptionPolicySummary"
-                              @oninput="args => State.ExceptionPolicySummary = ProcessStepEditorState.ReadChangeValue(args)"
-                              data-testid="processes-step-exception-policy"></textarea>
-                </Stack>
-            </Stack>
-
-            <Stack GapScale="LayoutGap.Small" data-testid="processes-step-sidecar">
-                <TextBlock TextStyle="TextStyle.Eyebrow" Value="Routing" />
-                <Cluster Gap="LayoutGap.XSmall" Class="flex-wrap">
-                    <StatusBadge Tone="neutral" Text="@($"{State.BranchOutcomes.Count} route(s)")" />
-                    <StatusBadge Tone="info" Text="@($"{State.ArtifactExpectations.Count} artifact(s)")" />
-                </Cluster>
-
-                @for (var index = 0; index < State.BranchOutcomes.Count; index++) {
-                    var branchIndex = index;
-                    var branch = State.BranchOutcomes[branchIndex];
-                    <div @key="branch.OutcomeKey" class="rounded-md border border-chrome-200 bg-chrome-50 p-3" data-testid="@ProcessStepEditorState.BuildBranchTestId(branch.OutcomeKey)">
-                        <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@($"processes-step-route-title-{branchIndex}")">Route</label>
-                        <input id="@($"processes-step-route-title-{branchIndex}")"
-                               class="mt-1 min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                               value="@branch.Title"
-                               @oninput="args => State.UpdateBranchTitle(branch.OutcomeKey, args)"
-                               data-testid="@ProcessStepEditorState.BuildBranchTitleTestId(branch.OutcomeKey)" />
-                        <label class="mt-3 block text-xs font-semibold text-[var(--tone-text-muted)]" for="@($"processes-step-route-target-{branchIndex}")">Target</label>
-                        <select id="@($"processes-step-route-target-{branchIndex}")"
-                                class="mt-1 min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                                value="@branch.RouteTarget.Kind"
-                                @onchange="args => State.UpdateBranchRouteTarget(branch.OutcomeKey, args)"
-                                data-testid="@ProcessStepEditorState.BuildBranchRouteTargetTestId(branch.OutcomeKey)">
-                            @foreach (var option in ProcessStepEditorState.RouteTargetOptions) {
+                <Grid Gap="LayoutGap.Small" ColumnsMd="2">
+                    <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Tiny">
+                        <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-kind-input")">Kind</label>
+                        <select id="@FieldId("processes-step-kind-input")"
+                                class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
+                                value="@State.StepKind"
+                                @onchange="args => State.StepKind = ProcessStepEditorState.ParseStepKind(args)"
+                                data-testid="processes-step-kind">
+                            @foreach (var option in ProcessStepEditorState.StepKindOptions) {
                                 <option value="@option">@option.ToString()</option>
                             }
                         </select>
-                        <label class="mt-3 block text-xs font-semibold text-[var(--tone-text-muted)]" for="@($"processes-step-route-budget-{branchIndex}")">Loop budget</label>
-                        <input id="@($"processes-step-route-budget-{branchIndex}")"
+                    </Stack>
+                    <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Tiny">
+                        <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-lead-hours-input")">Lead hours</label>
+                        <input id="@FieldId("processes-step-lead-hours-input")"
                                type="number"
                                min="0"
-                               class="mt-1 min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                               value="@State.BranchNumber(branch)"
-                               @oninput="args => State.UpdateBranchLoopBudget(branch.OutcomeKey, args)"
-                               data-testid="@ProcessStepEditorState.BuildBranchLoopBudgetTestId(branch.OutcomeKey)" />
-                    </div>
-                }
+                               class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
+                               value="@State.TargetLeadHoursInput"
+                               @oninput="args => State.TargetLeadHoursInput = ProcessStepEditorState.ReadChangeValue(args)"
+                               data-testid="processes-step-target-lead-hours" />
+                    </Stack>
+                </Grid>
 
-                <Button Text="Add route"
-                        Icon="alt_route"
-                        Size="ButtonSize.Small"
-                        Tone="ButtonTone.Default"
-                        Disabled="@(State.Disabled || State.HasInputErrors)"
-                        IsBusy="@State.Disabled"
-                        Click="@(() => State.ExecuteAsync(ProcessDefinitionStepCommandKind.AddBranchOutcome))"
-                        data-testid="processes-step-add-branch-outcome" />
+                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-subtitle-input")">Subtitle</label>
+                <input id="@FieldId("processes-step-subtitle-input")"
+                       class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
+                       value="@State.StepSubtitle"
+                       @oninput="args => State.StepSubtitle = ProcessStepEditorState.ReadChangeValue(args)"
+                       data-testid="processes-step-subtitle" />
 
-                <TextBlock TextStyle="TextStyle.Eyebrow" Value="Artifacts" />
-                @for (var index = 0; index < State.ArtifactExpectations.Count; index++) {
-                    var artifactIndex = index;
-                    var artifact = State.ArtifactExpectations[artifactIndex];
-                    <div @key="artifact.ArtifactKey" class="rounded-md border border-chrome-200 bg-chrome-50 p-3" data-testid="@ProcessStepEditorState.BuildArtifactTestId(artifact.ArtifactKey)">
-                        <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@($"processes-step-artifact-title-{artifactIndex}")">Artifact</label>
-                        <input id="@($"processes-step-artifact-title-{artifactIndex}")"
-                               class="mt-1 min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                               value="@artifact.Title"
-                               @oninput="args => State.UpdateArtifactTitle(artifact.ArtifactKey, args)"
-                               data-testid="@ProcessStepEditorState.BuildArtifactTitleTestId(artifact.ArtifactKey)" />
-                        <Grid Gap="LayoutGap.XSmall" ColumnsMd="2" Class="mt-3">
-                            <Stack GapScale="LayoutGap.Tiny">
-                                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@($"processes-step-artifact-kind-{artifactIndex}")">Kind</label>
-                                <select id="@($"processes-step-artifact-kind-{artifactIndex}")"
-                                        class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                                        value="@artifact.ArtifactKind"
-                                        @onchange="args => State.UpdateArtifactKind(artifact.ArtifactKey, args)"
-                                        data-testid="@ProcessStepEditorState.BuildArtifactKindTestId(artifact.ArtifactKey)">
-                                    @foreach (var option in ProcessStepEditorState.ArtifactKindOptions) {
-                                        <option value="@option">@option.ToString()</option>
-                                    }
-                                </select>
-                            </Stack>
-                            <Stack GapScale="LayoutGap.Tiny">
-                                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@($"processes-step-artifact-retention-{artifactIndex}")">Retention</label>
-                                <input id="@($"processes-step-artifact-retention-{artifactIndex}")"
-                                       type="number"
-                                       min="0"
-                                       class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                                       value="@State.ArtifactNumber(artifact)"
-                                       @oninput="args => State.UpdateArtifactRetention(artifact.ArtifactKey, args)"
-                                       data-testid="@ProcessStepEditorState.BuildArtifactRetentionTestId(artifact.ArtifactKey)" />
-                            </Stack>
-                        </Grid>
-                    </div>
-                }
+                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-notes-input")">Notes</label>
+                <textarea id="@FieldId("processes-step-notes-input")"
+                          class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
+                          value="@State.StepNotes"
+                          @oninput="args => State.StepNotes = ProcessStepEditorState.ReadChangeValue(args)"
+                          data-testid="processes-step-notes"></textarea>
 
-                <Button Text="Add artifact"
-                        Icon="inventory_2"
-                        Size="ButtonSize.Small"
-                        Tone="ButtonTone.Info"
-                        Disabled="@(State.Disabled || State.HasInputErrors)"
-                        IsBusy="@State.Disabled"
-                        Click="@(() => State.ExecuteAsync(ProcessDefinitionStepCommandKind.AddArtifactExpectation))"
-                        data-testid="processes-step-add-artifact-expectation" />
-
-                <TextBlock TextStyle="TextStyle.Eyebrow" Value="Subprocess" />
-                <select class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                        value="@State.SubprocessProcessKey"
-                        @onchange="args => State.SubprocessProcessKey = ProcessStepEditorState.ReadChangeValue(args)"
-                        data-testid="processes-step-subprocess-definition">
-                    <option value="">None</option>
-                    @foreach (var option in State.StepEditor.SubprocessOptions) {
-                        <option value="@option.DefinitionKey.Value">@option.DisplayName</option>
+                <Cluster Gap="LayoutGap.Medium" Class="flex-wrap">
+                    <label class="inline-flex items-center gap-2 text-sm text-chrome-700">
+                        <input type="checkbox"
+                               checked="@State.AllowsManualSkip"
+                               @onchange="args => State.AllowsManualSkip = ProcessStepEditorState.ParseBool(args)"
+                               data-testid="processes-step-allows-manual-skip" />
+                        Manual skip
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-sm text-chrome-700">
+                        <input type="checkbox"
+                               checked="@State.AllowsSafeRefusal"
+                               @onchange="args => State.AllowsSafeRefusal = ProcessStepEditorState.ParseBool(args)"
+                               data-testid="processes-step-allows-safe-refusal" />
+                        Safe refusal
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-sm text-chrome-700">
+                        <input type="checkbox"
+                               checked="@State.RequiresApproval"
+                               @onchange="args => State.RequiresApproval = ProcessStepEditorState.ParseBool(args)"
+                               data-testid="processes-step-requires-approval" />
+                        Approval
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-sm text-chrome-700">
+                        <input type="checkbox"
+                               checked="@State.RequiresDecisionRecord"
+                               @onchange="args => State.RequiresDecisionRecord = ProcessStepEditorState.ParseBool(args)"
+                               data-testid="processes-step-requires-decision-record" />
+                        Decision record
+                    </label>
+                </Cluster>
+            </Stack>
+                            @if (!Sections.Contains(ProcessNodeSettingsSection.Routes) && State.StepEditor.Commands.Any(item => item.Kind == ProcessDefinitionStepCommandKind.AddBranchOutcome && item.IsEnabled)) {
+                                <Button Text="Add route" Icon="alt_route" Disabled="@(Disabled || State.HasInputErrors || State.HasConflict)" Click="AddFirstRouteAsync" data-testid="processes-step-add-branch-outcome" />
+                            }
+                            break;
+                        case ProcessNodeSettingsSection.Operations:
+            <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small" data-testid="processes-step-operation-contract">
+                <TextBlock TextStyle="TextStyle.Eyebrow" Value="Operation" />
+                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-target-scope-input")">Target scope</label>
+                <select id="@FieldId("processes-step-target-scope-input")"
+                        class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
+                        value="@State.OperationTargetScope"
+                        @onchange="args => State.OperationTargetScope = ProcessStepEditorState.ParseTargetScope(args)"
+                        data-testid="processes-step-operation-target-scope">
+                    @foreach (var option in ProcessStepEditorState.TargetScopeOptions) {
+                        <option value="@option">@option.ToString()</option>
                     }
                 </select>
-                <input class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
-                       value="@State.SubprocessSnapshotName"
-                       @oninput="args => State.SubprocessSnapshotName = ProcessStepEditorState.ReadChangeValue(args)"
-                       placeholder="Snapshot name"
-                       aria-label="Subprocess snapshot name"
-                       data-testid="processes-step-subprocess-snapshot" />
-                <Button Text="Map subprocess"
-                        Icon="account_tree"
-                        Size="ButtonSize.Small"
-                        Tone="ButtonTone.Default"
-                        Disabled="@(State.Disabled || State.StepKind != ProcessDefinitionStepKind.Subprocess)"
-                        IsBusy="@State.Disabled"
-                        Click="@(() => State.ExecuteAsync(ProcessDefinitionStepCommandKind.MapSubprocess))"
-                        data-testid="processes-step-map-subprocess" />
+
+                <Grid Gap="LayoutGap.XSmall" ColumnsMd="2" data-testid="processes-step-allowed-operations">
+                    @foreach (var operation in ProcessStepEditorState.OperationOptions) {
+                        <label class="inline-flex items-center gap-2 text-sm text-chrome-700">
+                            <input type="checkbox"
+                                   checked="@State.SelectedOperations.Contains(operation)"
+                                   @onchange="args => State.ToggleOperation(operation, args)"
+                                   data-testid="@ProcessStepEditorState.BuildOperationTestId(operation)" />
+                            @operation.ToString()
+                        </label>
+                    }
+                </Grid>
             </Stack>
-        </Grid>
-
-        @if (State.StepEditor.Lint.HasWarningsOrErrors) {
-            <div class="mt-5 rounded-md border border-chrome-200 bg-chrome-50 p-3" data-testid="processes-step-lint-panel">
-                @foreach (var issue in State.StepEditor.Lint.Issues) {
-                    <div class="border-t border-chrome-200 py-3 first:border-t-0 first:pt-0 last:pb-0">
-                        <Cluster Gap="LayoutGap.XSmall" Class="flex-wrap">
-                            <StatusBadge Tone="@ProcessStepEditorState.ResolveLintIssueTone(issue.Severity)" Text="@issue.Severity.ToString()" />
-                            <span class="text-xs font-semibold text-[var(--tone-text-muted)]">@issue.Section.ToString()</span>
-                            <span class="text-xs text-[var(--tone-text-muted)]">@issue.Code</span>
-                        </Cluster>
-                        <p class="mt-2 text-sm leading-6 text-chrome-700">@issue.Message</p>
-                        <p class="text-xs leading-5 text-[var(--tone-text-muted)]">@issue.Suggestion</p>
-                    </div>
-                }
-            </div>
-        }
-
-        <Cluster Gap="LayoutGap.Small" Class="mt-5 flex-wrap justify-end">
-            @foreach (var command in State.StepEditor.Commands) {
-                <Button Text="@command.Text"
-                        Icon="@command.Icon"
-                        Tone="@ProcessStepEditorState.ResolveCommandButtonTone(command.Kind)"
-                        Size="ButtonSize.Small"
-                        Disabled="@(!command.IsEnabled || State.Disabled || State.HasInputErrors)"
-                        IsBusy="@State.Disabled"
-                        Click="@(() => State.ExecuteAsync(command.Kind))"
-                        title="@command.DisabledReason"
-                        data-testid="@ProcessStepEditorState.BuildCommandTestId(command.Kind)" />
+                            break;
+                        case ProcessNodeSettingsSection.Contracts:
+            <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small" data-testid="processes-step-contracts">
+                <TextBlock TextStyle="TextStyle.Eyebrow" Value="Contracts" />
+                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-input-contract-input")">Input</label>
+                <textarea id="@FieldId("processes-step-input-contract-input")"
+                          class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
+                          value="@State.InputContractSummary"
+                          @oninput="args => State.InputContractSummary = ProcessStepEditorState.ReadChangeValue(args)"
+                          data-testid="processes-step-input-contract"></textarea>
+                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-output-contract-input")">Output</label>
+                <textarea id="@FieldId("processes-step-output-contract-input")"
+                          class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
+                          value="@State.OutputContractSummary"
+                          @oninput="args => State.OutputContractSummary = ProcessStepEditorState.ReadChangeValue(args)"
+                          data-testid="processes-step-output-contract"></textarea>
+                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-evidence-contract-input")">Evidence</label>
+                <textarea id="@FieldId("processes-step-evidence-contract-input")"
+                          class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
+                          value="@State.EvidenceContractSummary"
+                          @oninput="args => State.EvidenceContractSummary = ProcessStepEditorState.ReadChangeValue(args)"
+                          data-testid="processes-step-evidence-contract"></textarea>
+                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-decision-rights-input")">Decision rights</label>
+                <textarea id="@FieldId("processes-step-decision-rights-input")"
+                          class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
+                          value="@State.DecisionRightsSummary"
+                          @oninput="args => State.DecisionRightsSummary = ProcessStepEditorState.ReadChangeValue(args)"
+                          data-testid="processes-step-decision-rights"></textarea>
+                <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-exception-policy-input")">Exception policy</label>
+                <textarea id="@FieldId("processes-step-exception-policy-input")"
+                          class="min-h-9 w-full rounded-md border border-chrome-300 px-3 py-2 text-sm text-chrome-900 shadow-sm"
+                          value="@State.ExceptionPolicySummary"
+                          @oninput="args => State.ExceptionPolicySummary = ProcessStepEditorState.ReadChangeValue(args)"
+                          data-testid="processes-step-exception-policy"></textarea>
+            </Stack>
+                            break;
+                        case ProcessNodeSettingsSection.Roles:
+                            <ProcessStepRoleFields State="State" Changed="StateHasChanged" />
+                            break;
+                        case ProcessNodeSettingsSection.Routes:
+                            <ProcessStepRouteFields State="State" Changed="StateHasChanged" />
+                            break;
+                        case ProcessNodeSettingsSection.Artifacts:
+                            <ProcessStepArtifactFields State="State" ArtifactKey="@ArtifactKey" Changed="StateHasChanged" />
+                            break;
+                        case ProcessNodeSettingsSection.Subprocess:
+                            <ProcessStepSubprocessFields State="State" Changed="StateHasChanged" />
+                            break;
+                    }
+                </TabsItem>
+            }
+        </Tabs>
+        <Cluster Gap="LayoutGap.Small">
+            <Button Text="@SaveLabel" Icon="save" Tone="ButtonTone.Primary" Size="ButtonSize.Small"
+                    Disabled="@(Disabled || State.HasInputErrors || State.HasConflict || !CanSave)"
+                    Click="@(() => State.ExecuteAsync(ProcessDefinitionStepCommandKind.SaveStep))" data-testid="processes-step-save" />
+            @if (State.IsDirty) {
+                <Button Text="Discard edits" Disabled="@Disabled" Click="State.Discard" data-testid="processes-step-discard" />
             }
         </Cluster>
+        @if (State.StepEditor.SelectedStepKey == State.SelectedStepKey && State.StepEditor.Lint.HasWarningsOrErrors) {
+            <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Tiny" data-testid="processes-step-lint-panel">
+                @foreach (var issue in State.StepEditor.Lint.Issues) {
+                    <TextBlock TextStyle="TextStyle.Note" Value="@($"{issue.Message} {issue.Suggestion}")" />
+                }
+            </Stack>
+        }
     }
-</div>
-
+</Stack>
 
 @code {
     [Parameter, EditorRequired] public ProcessDefinitionStepEditorProjection StepEditor { get; set; } = default!;
@@ -355,7 +201,58 @@
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public EventCallback<ProcessDefinitionStepEditorCommand> ExecuteCommand { get; set; }
     [Parameter] public ProcessStepEditorState State { get; set; } = new();
-
+    [Parameter] public ProcessNodeSettingsSection Section { get; set; }
+    [Parameter] public ProcessDefinitionCanvasNodeKind NodeKind { get; set; } = ProcessDefinitionCanvasNodeKind.Step;
+    [Parameter] public EventCallback<ProcessNodeSettingsSection> SectionChanged { get; set; }
+    [Parameter] public ProcessDefinitionArtifactExpectationKey? ArtifactKey { get; set; }
+    [CascadingParameter(Name = "ProcessWindowId")] public string? WindowId { get; set; }
+    private readonly string instanceId = $"step-{Guid.NewGuid():N}";
+    private string FieldId(string name) => $"{WindowId ?? instanceId}-{name}";
+    private bool CanSave => State.StepEditor.Commands.Any(item => item.Kind == ProcessDefinitionStepCommandKind.SaveStep && item.IsEnabled);
+    private string SaveLabel => NodeKind switch {
+        ProcessDefinitionCanvasNodeKind.Artifact => "Save artifact",
+        ProcessDefinitionCanvasNodeKind.BranchRouter => "Save routes",
+        ProcessDefinitionCanvasNodeKind.SubprocessBoundary => "Save child mapping",
+        _ => "Save step"
+    };
+    private IReadOnlyList<ProcessNodeSettingsSection> Sections {
+        get {
+            if (NodeKind == ProcessDefinitionCanvasNodeKind.Artifact) {
+                return [ProcessNodeSettingsSection.Artifacts];
+            }
+            if (NodeKind == ProcessDefinitionCanvasNodeKind.BranchRouter) {
+                return [ProcessNodeSettingsSection.Routes];
+            }
+            if (NodeKind == ProcessDefinitionCanvasNodeKind.SubprocessBoundary) {
+                return [ProcessNodeSettingsSection.Subprocess];
+            }
+            List<ProcessNodeSettingsSection> sections = [ProcessNodeSettingsSection.Details, ProcessNodeSettingsSection.Operations,
+                ProcessNodeSettingsSection.Contracts, ProcessNodeSettingsSection.Roles];
+            if (State.BranchOutcomes.Count > 0 || State.StepKind is ProcessDefinitionStepKind.Decision or ProcessDefinitionStepKind.Approval or ProcessDefinitionStepKind.Review) {
+                sections.Add(ProcessNodeSettingsSection.Routes);
+            }
+            sections.Add(ProcessNodeSettingsSection.Artifacts);
+            if (State.StepKind == ProcessDefinitionStepKind.Subprocess || !string.IsNullOrEmpty(State.SubprocessProcessKey) ||
+                State.ArtifactExpectations.Any(row => row.SubprocessChildArtifactExpectationId.HasValue || !string.IsNullOrEmpty(row.SubprocessChildStepKey))) {
+                sections.Add(ProcessNodeSettingsSection.Subprocess);
+            }
+            return sections;
+        }
+    }
+    private int CurrentIndex => Math.Max(0, Sections.ToList().IndexOf(Section));
+    private async Task AddFirstRouteAsync() {
+        await State.ExecuteAsync(ProcessDefinitionStepCommandKind.AddBranchOutcome);
+        if (State.BranchOutcomes.Count > 0) {
+            Section = ProcessNodeSettingsSection.Routes;
+            await SectionChanged.InvokeAsync(Section);
+        }
+    }
+    private async Task ChangeSectionAsync(int index) {
+        if (index >= 0 && index < Sections.Count) {
+            Section = Sections[index];
+            await SectionChanged.InvokeAsync(Section);
+        }
+    }
     protected override void OnParametersSet() {
         State.StepEditor = StepEditor;
         State.Scope = Scope;

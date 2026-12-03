@@ -149,7 +149,7 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
                     IsBackwardRoute: false));
             }
 
-            foreach (var artifact in step.ArtifactExpectations.Where(artifact => artifact.IsRequired))
+            foreach (var artifact in step.ArtifactExpectations)
             {
                 var artifactPosition = ProcessDefinitionCanvasPlacementPolicy.PlaceAttachment(
                     nodes,
@@ -161,7 +161,7 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
                     ProcessDefinitionCanvasNodeKind.Artifact,
                     artifact.Title,
                     artifact.ArtifactKind,
-                    $"Required artifact expectation for {step.Title}.",
+                    $"Artifact expectation for {step.Title}.",
                     artifactPosition.X,
                     artifactPosition.Y,
                     ArtifactWidth,
@@ -170,7 +170,7 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
                     stepNode.StepKey,
                     RoleKey: null,
                     artifact.Key,
-                    ["Artifact", "Required"]);
+                    ["Artifact", artifact.IsRequired ? "Required" : "Optional"]);
                 nodes.Add(artifactNode);
                 edges.Add(CreateEdge(
                     new ProcessDefinitionCanvasEdgeKey($"artifact:{step.Key}:{artifact.Key}"),

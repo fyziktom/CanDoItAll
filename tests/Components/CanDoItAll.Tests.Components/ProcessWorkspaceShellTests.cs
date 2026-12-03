@@ -6,6 +6,7 @@ using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Voice;
+using CanDoItAll.AppComponents;
 using CanDoItAll.AppComponents.Navigation;
 using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Components.CanvasLib;
@@ -1100,7 +1101,7 @@ public sealed partial class ProcessWorkspaceShellTests
         ActivateProcessDetailTab(cut, "processes-detail-tab-steps", "processes-detail-panel-steps");
         var stepsOptions = client.LastRequest?.DefinitionLoadOptions;
         Assert.NotNull(stepsOptions);
-        Assert.False(stepsOptions.IncludeRoleEditor);
+        Assert.True(stepsOptions.IncludeRoleEditor);
         Assert.True(stepsOptions.IncludeStepEditor);
         Assert.True(stepsOptions.IncludeCanvas);
         Assert.False(stepsOptions.IncludeTemplateCatalog);
@@ -1272,6 +1273,24 @@ public sealed partial class ProcessWorkspaceShellTests
 
         cut.WaitForAssertion(() => Assert.Equal(ProcessDefinitionCatalogScopeKind.Project, client.Requests.Last().DefinitionCatalogQuery.ScopeFilter));
         Assert.Contains("No matching definitions", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Opening_a_process_cancels_a_pending_catalog_search() {
+        using var context = CreateContext(out var client);
+        NavigateTo(context, "/processes?view=definitions");
+        var cut = context.Render<ProcessWorkspaceShell>(parameters => parameters.Add(shell => shell.IsCatalog, true));
+        var open = cut.WaitForElement("[data-testid='processes-definition-open-blazor-app-delivery']");
+        var input = cut.FindComponent<CatalogFilterBar>().FindComponent<TextInput>().Instance;
+
+        await cut.InvokeAsync(async () => {
+            var typing = input.ValueChanged.InvokeAsync("pending review");
+            await open.ClickAsync(new MouseEventArgs());
+            await typing;
+        });
+
+        Assert.Equal("/processes/workspace?definitionKey=blazor-app-delivery", CurrentLocation(context));
+        Assert.DoesNotContain(client.Requests, request => request.DefinitionCatalogQuery.SearchText == "pending review");
     }
 
     [Fact]
@@ -1780,13 +1799,21 @@ public sealed partial class ProcessWorkspaceShellTests
 
         var cut = context.Render<ProcessWorkspaceShell>();
         ActivateProcessDetailTab(cut, "processes-detail-tab-steps", "processes-detail-panel-steps");
+        cut.WaitForElement("[data-testid='processes-canvas-node-step-architecture-decision']").Click();
+        cut.Find("[data-testid='processes-canvas-open-editor-window']").Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-definition-step-editor']")));
         Assert.Equal("Architecture decision", cut.Find("[data-testid='processes-step-title']").GetAttribute("value"));
+        cut.Find("[data-testid='processes-settings-tab-operations']").Click();
         Assert.Equal(ProcessDefinitionStepTargetScopeKind.ExternalArtifactDestination.ToString(), cut.Find("[data-testid='processes-step-operation-target-scope']").GetAttribute("value"));
         Assert.NotNull(cut.Find("[data-testid='processes-step-operation-writeexternalartifactdestination']"));
+        cut.Find("[data-testid='processes-settings-tab-routes']").Click();
         Assert.NotNull(cut.Find("[data-testid='processes-step-branch-approved']"));
+        cut.Find("[data-testid='processes-settings-tab-artifacts']").Click();
         Assert.NotNull(cut.Find("[data-testid='processes-step-artifact-architecture-decision-record']"));
+        cut.Find("[data-testid='processes-settings-tab-details']").Click();
+        cut.Find("[data-testid='processes-step-kind']").Change(ProcessDefinitionStepKind.Subprocess.ToString());
+        cut.Find("[data-testid='processes-settings-tab-subprocess']").Click();
         Assert.Contains("Delivery default", cut.Markup, StringComparison.Ordinal);
     }
 
@@ -1796,9 +1823,12 @@ public sealed partial class ProcessWorkspaceShellTests
         using var context = CreateContext(out var client);
         var cut = context.Render<ProcessWorkspaceShell>();
         ActivateProcessDetailTab(cut, "processes-detail-tab-steps", "processes-detail-panel-steps");
+        cut.WaitForElement("[data-testid='processes-canvas-node-step-architecture-decision']").Click();
+        cut.Find("[data-testid='processes-canvas-open-editor-window']").Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-step-save']")));
         cut.Find("[data-testid='processes-step-title']").Input("Architecture decision checkpoint");
+        cut.Find("[data-testid='processes-settings-tab-operations']").Click();
         cut.Find("[data-testid='processes-step-operation-target-scope']").Change(ProcessDefinitionStepTargetScopeKind.ExternalProductTargetReadOnly.ToString());
         cut.Find("[data-testid='processes-step-operation-readprojectstructure']").Change(true);
         cut.Find("[data-testid='processes-step-save']").Click();
@@ -1817,17 +1847,23 @@ public sealed partial class ProcessWorkspaceShellTests
         using var context = CreateContext(out var client);
         var cut = context.Render<ProcessWorkspaceShell>();
         ActivateProcessDetailTab(cut, "processes-detail-tab-steps", "processes-detail-panel-steps");
+        cut.WaitForElement("[data-testid='processes-canvas-node-step-architecture-decision']").Click();
+        cut.Find("[data-testid='processes-canvas-open-editor-window']").Click();
 
+        cut.Find("[data-testid='processes-settings-tab-routes']").Click();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-step-add-branch-outcome']")));
         cut.Find("[data-testid='processes-step-add-branch-outcome']").Click();
         cut.WaitForAssertion(() => Assert.Equal(ProcessDefinitionStepCommandKind.AddBranchOutcome, client.LastStepCommand?.CommandKind));
         Assert.Contains("Route added", cut.Markup, StringComparison.Ordinal);
 
+        cut.Find("[data-testid='processes-settings-tab-artifacts']").Click();
         cut.Find("[data-testid='processes-step-add-artifact-expectation']").Click();
         cut.WaitForAssertion(() => Assert.Equal(ProcessDefinitionStepCommandKind.AddArtifactExpectation, client.LastStepCommand?.CommandKind));
         Assert.Contains("Artifact added", cut.Markup, StringComparison.Ordinal);
 
+        cut.Find("[data-testid='processes-settings-tab-details']").Click();
         cut.Find("[data-testid='processes-step-kind']").Change(ProcessDefinitionStepKind.Subprocess.ToString());
+        cut.Find("[data-testid='processes-settings-tab-subprocess']").Click();
         cut.Find("[data-testid='processes-step-subprocess-definition']").Change("delivery-default");
         cut.Find("[data-testid='processes-step-map-subprocess']").Click();
         cut.WaitForAssertion(() => Assert.Equal(ProcessDefinitionStepCommandKind.MapSubprocess, client.LastStepCommand?.CommandKind));

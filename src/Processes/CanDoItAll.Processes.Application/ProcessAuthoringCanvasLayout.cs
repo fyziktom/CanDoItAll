@@ -18,10 +18,12 @@ internal static class ProcessAuthoringCanvasLayout {
             return node with { NodeKey = key, X = saved.X, Y = saved.Y };
         }).ToList();
         foreach (var saved in placements.Where(item => item.IsClone)) {
-            var source = nodes.FirstOrDefault(node => node.Kind == saved.Kind && SemanticKey(node) == saved.SemanticKey &&
-                (saved.StepKey is null || node.StepKey?.Value == saved.StepKey));
+            var candidates = nodes.Where(node => node.Kind == saved.Kind && SemanticKey(node) == saved.SemanticKey &&
+                (saved.StepKey is null || node.StepKey?.Value == saved.StepKey)).Take(2).ToArray();
+            var source = candidates.FirstOrDefault();
             if (source is not null) {
-                restored.Add(source with { NodeKey = new(saved.Key), StepKey = null, X = saved.X, Y = saved.Y, Subtitle = "Reference", Badges = ["Reference"] });
+                restored.Add(source with { NodeKey = new(saved.Key), StepKey = null, ReferenceOwnerStepKey = candidates.Length == 1 ? source.StepKey : null,
+                    X = saved.X, Y = saved.Y, Subtitle = "Reference", Badges = ["Reference"] });
             }
         }
         return (restored, edges.Select(edge => edge with {

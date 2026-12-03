@@ -16,7 +16,7 @@
         <Canvas>
             <CanvasWorkbench @ref="workbenchRef"
                              Surface="CanvasSurface"
-                             SelectionChanged="HandleCanvasSelectionChangedAsync"
+                             SelectionChanged="HandleCanvasSelectionChanged"
                              NodesMoved="HandleCanvasNodesMovedAsync"
                              ContextActionRequested="HandleCanvasContextActionAsync"
                              CreateActionInvoked="HandleCanvasCreateActionAsync"
@@ -47,11 +47,10 @@
                         <Button Icon="edit_note"
                                 Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
-                                title="Toggle process canvas editor"
-                                aria-label="Toggle process canvas editor"
-                                aria-pressed="@editorWindowState.IsVisible.ToString().ToLowerInvariant()"
-                                Disabled="@Disabled"
-                                Click="ToggleEditorWindowAsync"
+                                title="Open selected node settings"
+                                aria-label="Open selected node settings"
+                                Disabled="@(!CanOpenSelectedNode)"
+                                Click="OpenEditorWindowAsync"
                                 data-testid="processes-canvas-toggle-editor" />
                         <Button Icon="restart_alt"
                                 Tone="ButtonTone.Default"
@@ -148,48 +147,15 @@
                                             Tone="ButtonTone.Default"
                                             Size="ButtonSize.Small"
                                             Click="OpenEditorWindowAsync"
-                                            Disabled="@(Disabled || selection.Kind == ProcessDefinitionCanvasSelectionKind.None)"
+                                            Disabled="@(!CanOpenSelectedNode)"
                                             data-testid="processes-canvas-open-editor-window" />
                                 </Cluster>
                             </Stack>
                         </CanvasFloatingWindow>
                     }
 
-                    @if (editorWindowState.IsVisible) {
-                        <CanvasFloatingWindow WindowId="@CanvasEditorWindowId"
-                                              TestId="processes-canvas-editor-window"
-                                              AriaLabel="Process canvas editor floating window"
-                                              Kicker="Editor"
-                                              Title="@CanvasEditorTitle"
-                                              Summary="@CanvasEditorSummary"
-                                              BodyClass="processes-canvas-floating-window__body"
-                                              DefaultPlacement="bottom-right"
-                                              DefaultWidth="360"
-                                              DefaultHeight="360"
-                                              MinWidth="300"
-                                              MinHeight="220"
-                                              MaxWidth="520"
-                                              MaxHeight="620"
-                                              State="@editorWindowState"
-                                              StateChanged="HandleEditorWindowStateChangedAsync">
-                            <Stack GapScale="LayoutGap.Small"
-                                   data-testid="processes-canvas-editor">
-                                <p class="processes-canvas-selection-summary">@selection.Summary</p>
-                                <Cluster Gap="LayoutGap.XSmall"
-                                         Class="flex-wrap">
-                                    @foreach (var action in VisibleCommands) {
-                                        <Button Text="@action.Text"
-                                                Icon="@action.Icon"
-                                                Tone="ButtonTone.Default"
-                                                Size="ButtonSize.Small"
-                                                Disabled="@(!action.IsEnabled || Disabled)"
-                                                title="@action.DisabledReason"
-                                                Click="@(() => ExecuteCanvasCommandAsync(action.Kind, toolboxActionKey: null))"
-                                                data-testid="@BuildCanvasCommandTestId(action.Kind)" />
-                                    }
-                                </Cluster>
-                            </Stack>
-                        </CanvasFloatingWindow>
+                    @if (Session?.DefinitionCatalog.SelectedEditor is { } editor) {
+                        <ProcessCanvasNodeSettings Editor="editor" Session="Session" />
                     }
                 </OverlayContent>
             </CanvasWorkbench>
@@ -229,7 +195,7 @@
     private readonly string surfaceId = $"processes-canvas-{Guid.NewGuid():N}";
     private string CanvasToolboxWindowId => $"{surfaceId}-toolbox";
     private string CanvasSelectionWindowId => $"{surfaceId}-selection";
-    private string CanvasEditorWindowId => $"{surfaceId}-editor";
+    private const string SettingsActionId = "process-canvas:settings";
     private const string ToolboxSectionId = "process-definition";
     private const string StructuralInputPortId = "process:input";
     private const string StructuralOutputPortId = "process:output";
@@ -265,7 +231,7 @@
     private CanvasWorkbenchUiState canvasUiState = new();
     private CanvasWorkbenchWindowState toolboxWindowState = CreateWindowState(width: 320, height: 440, isVisible: false);
     private CanvasWorkbenchWindowState selectionWindowState = CreateWindowState(width: 340, height: 360, isVisible: false);
-    private CanvasWorkbenchWindowState editorWindowState = CreateWindowState(width: 360, height: 360, isVisible: false);
+    [Parameter] public IProcessWorkspaceSession? Session { get; set; }
     private readonly Dictionary<string, (double X, double Y)> localNodePositions = new(StringComparer.Ordinal);
     private string toolboxSearchText = string.Empty;
     private string? expandedToolboxGroupKey = "process-canvas-authoring";
@@ -275,11 +241,6 @@
     private bool fitViewAfterRecompose;
 
     private CanvasWorkbenchSurface CanvasSurface => BuildCanvasSurface();
-
-    private IReadOnlyList<ProcessDefinitionCanvasCommandProjection> VisibleCommands
-        => Canvas.Commands
-            .Where(command => command.Kind != ProcessDefinitionCanvasCommandKind.Recompose)
-            .ToList();
 
     private IReadOnlyList<OverlayToolboxBadge> ToolboxBadges =>
     [
@@ -322,17 +283,14 @@
             DataTestId: "processes-canvas-toolbox-section")
     ];
 
-    private string CanvasEditorTitle
-        => selection.Kind == ProcessDefinitionCanvasSelectionKind.None
-            ? "No canvas selection"
-            : $"{selection.Kind}: {selection.Title}";
-
-    private string CanvasEditorSummary
-        => selection.Kind == ProcessDefinitionCanvasSelectionKind.None
-            ? "Select a process step, role, artifact, route, or subprocess boundary to edit from the canvas."
-            : "Use the detail editors below for full contract edits; quick canvas actions stay close to this floating window.";
+    private bool CanOpenSelectedNode => !Disabled && Session?.DefinitionCatalog.SelectedEditor is { } editor &&
+        Canvas.Nodes.FirstOrDefault(item => item.NodeKey == selectedNodeKey) is { } node &&
+        ProcessNodeSettingsTarget.Resolve(node) is { } target && ProcessNodeSettingsState.Exists(target, editor);
 
     protected override void OnParametersSet() {
+        if (Session?.DefinitionCatalog.SelectedEditor is { } editor) {
+            Session.NodeSettings.Reconcile(editor, Scope);
+        }
         var scopeChanged = syncedScope != Scope;
         var definitionChanged = syncedDefinitionKey != Canvas.DefinitionKey;
         var versionChanged = syncedVersionToken != Canvas.VersionToken;
@@ -376,7 +334,6 @@
             };
             toolboxWindowState.IsVisible = false;
             selectionWindowState.IsVisible = false;
-            editorWindowState.IsVisible = false;
         } else {
             canvasUiState.SelectedNodeIds = selectedNodeIds;
             if (string.IsNullOrWhiteSpace(canvasUiState.ActiveInspectorTab)) {
@@ -411,11 +368,7 @@
     }
 
     private CanvasWorkbenchSurface BuildCanvasSurface() {
-        List<string> selectedNodeIds = selectionWindowState.IsVisible && !selectionWindowState.IsMinimized && selectedNodeKey is { } nodeKey
-            ? [nodeKey.Value] : [];
         var uiState = CanvasWorkbenchUiState.Parse(canvasUiState.ToJson());
-        uiState.SelectedNodeIds = selectedNodeIds;
-        uiState.ActiveInspectorTab = "process-definition";
 
         return new CanvasWorkbenchSurface {
             SurfaceId = $"{surfaceId}:{Canvas.DefinitionKey.Value}",
@@ -492,7 +445,7 @@
             TargetId = edge.ToNodeKey.Value,
             TargetPortId = ResolveTargetPort(edge.Kind),
             Kind = edge.Kind.ToString(),
-            Label = edge.IsBackwardRoute ? $"↩ {edge.Label}" : edge.Label,
+            Label = edge.IsBackwardRoute ? $"â†© {edge.Label}" : edge.Label,
             Summary = edge.IsBackwardRoute ? $"Backward loop route. {edge.Summary}" : edge.Summary,
             Tone = ResolveLinkTone(edge.IsBackwardRoute ? "warning" : edge.Tone),
             IsUserAuthored = true
@@ -531,6 +484,10 @@
                 Tone = "info"
             }
         };
+
+        if (Session?.DefinitionCatalog.SelectedEditor is { } editor && ProcessNodeSettingsTarget.Resolve(node) is { } target && ProcessNodeSettingsState.Exists(target, editor)) {
+            actions.Insert(0, new() { ActionId = SettingsActionId, Label = "Settings", MenuLabel = "Open node settings", Icon = "settings" });
+        }
 
         if (node.Kind == ProcessDefinitionCanvasNodeKind.Artifact &&
             !string.IsNullOrWhiteSpace(node.ArtifactKey)) {
@@ -596,14 +553,11 @@
         return Task.CompletedTask;
     }
 
-    private Task ToggleEditorWindowAsync() {
-        editorWindowState = ToggleWindow(editorWindowState);
-        return Task.CompletedTask;
-    }
-
     private Task OpenEditorWindowAsync() {
-        editorWindowState.IsVisible = true;
-        editorWindowState.IsMinimized = false;
+        if (CanOpenSelectedNode && Canvas.Nodes.FirstOrDefault(node => node.NodeKey == selectedNodeKey) is { } node) {
+            Session!.NodeSettings.Open(node, Session.DefinitionCatalog.SelectedEditor!, Scope);
+            selectionWindowState.IsVisible = false;
+        }
         return Task.CompletedTask;
     }
 
@@ -614,11 +568,6 @@
 
     private Task HandleSelectionWindowStateChangedAsync(CanvasWorkbenchWindowState state) {
         selectionWindowState = CanvasWorkbenchWindowState.Normalize(state);
-        return Task.CompletedTask;
-    }
-
-    private Task HandleEditorWindowStateChangedAsync(CanvasWorkbenchWindowState state) {
-        editorWindowState = CanvasWorkbenchWindowState.Normalize(state);
         return Task.CompletedTask;
     }
 
@@ -638,14 +587,14 @@
         await ExecuteToolboxActionAsync(action);
     }
 
-    private async Task HandleCanvasSelectionChangedAsync(CanvasWorkbenchSelectionChangedEventArgs args) {
+    private void HandleCanvasSelectionChanged(CanvasWorkbenchSelectionChangedEventArgs args) {
         var nodeKey = args.PrimaryNodeId ?? args.SelectedNodeIds.FirstOrDefault();
         if (string.IsNullOrWhiteSpace(nodeKey)) {
-            await ClearSelectionAsync();
+            ClearSelectionDetails();
             return;
         }
 
-        await SelectNodeByKeyAsync(new ProcessDefinitionCanvasNodeKey(nodeKey));
+        ShowNodeDetails(new ProcessDefinitionCanvasNodeKey(nodeKey));
     }
 
     private Task HandleCanvasStateChangedAsync(string stateJson) {
@@ -682,6 +631,10 @@
             await SelectNodeByKeyAsync(new ProcessDefinitionCanvasNodeKey(request.NodeId));
         }
 
+        if (request.ActionId == SettingsActionId) {
+            await OpenEditorWindowAsync();
+            return;
+        }
         if (request.ActionId.StartsWith(SelectActionPrefix, StringComparison.Ordinal)) {
             return;
         }
@@ -728,10 +681,17 @@
         await OpenEditorWindowAsync();
     }
 
-    private async Task SelectNodeByKeyAsync(ProcessDefinitionCanvasNodeKey key) {
+    private Task SelectNodeByKeyAsync(ProcessDefinitionCanvasNodeKey key) {
+        if (ShowNodeDetails(key)) {
+            canvasUiState.SelectedNodeIds = [key.Value];
+        }
+        return Task.CompletedTask;
+    }
+
+    private bool ShowNodeDetails(ProcessDefinitionCanvasNodeKey key) {
         var node = Canvas.Nodes.FirstOrDefault(item => item.NodeKey == key);
         if (node is null) {
-            return;
+            return false;
         }
 
         selectedNodeKey = key;
@@ -744,10 +704,9 @@
             node.Summary,
             ResolveNodeKeyText(node),
             [node.Kind.ToString(), .. node.Badges]);
-        canvasUiState.SelectedNodeIds = [key.Value];
         selectionWindowState.IsVisible = true;
         selectionWindowState.IsMinimized = false;
-        await InvokeAsync(StateHasChanged);
+        return true;
     }
 
     private async Task SelectEdgeByKeyAsync(ProcessDefinitionCanvasEdgeKey key) {
@@ -775,11 +734,15 @@
     }
 
     private Task ClearSelectionAsync() {
+        ClearSelectionDetails();
+        canvasUiState.SelectedNodeIds = [];
+        return Task.CompletedTask;
+    }
+
+    private void ClearSelectionDetails() {
         selectedNodeKey = null;
         selectedEdgeKey = null;
         selection = ProcessDefinitionCanvasSelectionProjection.None;
-        canvasUiState.SelectedNodeIds = [];
-        return Task.CompletedTask;
     }
 
     private Task ExecuteToolboxActionAsync(ProcessDefinitionCanvasToolboxActionProjection action)

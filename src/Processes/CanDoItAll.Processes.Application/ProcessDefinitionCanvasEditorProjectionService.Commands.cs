@@ -480,7 +480,7 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
             StepKey: null,
             RoleKey: null,
             artifact.ArtifactKey,
-            BuildReferenceBadges(artifact.Badges));
+            BuildReferenceBadges(artifact.Badges)) with { ReferenceOwnerStepKey = artifact.ReferenceOwnerStepKey ?? artifact.StepKey };
         var nodes = new List<ProcessDefinitionCanvasEditorNodeProjection>(baseline.Nodes.Count + 1);
         nodes.AddRange(baseline.Nodes);
         nodes.Add(clone);

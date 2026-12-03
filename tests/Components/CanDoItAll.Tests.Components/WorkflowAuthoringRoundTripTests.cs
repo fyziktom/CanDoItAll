@@ -26,7 +26,7 @@ public sealed class WorkflowAuthoringRoundTripTests {
             .Add(x => x.DefinitionSaved, value => accepted = value));
         cut.WaitForElement("[data-testid='workflow-canvas-save']", TimeSpan.FromSeconds(10));
         if (editNode) {
-            await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-tab-node']").ClickAsync());
+            await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").ClickAsync());
             await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-node-name']").Change("Edited start"));
         }
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-save']").ClickAsync());
@@ -51,6 +51,7 @@ public sealed class WorkflowAuthoringRoundTripTests {
         var original = await SaveAndReadAsync(catalog, CreateRequest());
         var cut = harness.Context.Render<WorkflowCanvasEditor>(p => p.Add(x => x.Authorize, (_, _) => ValueTask.CompletedTask).Add(x => x.Definition, original));
         cut.WaitForElement("[data-testid='workflow-canvas-save']", TimeSpan.FromSeconds(10));
+        await cut.WaitForElement("[data-testid=workflow-canvas-toggle-inspector]").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Losing local draft"));
         var document = WorkflowCanvasDefinitionMapper.ToDefinition(WorkflowCanvasDefinitionMapper.FromDefinition(original, []));
         var competing = new WorkflowDocumentOwner(catalog, NullLogger.Instance, harness.Context.Services.GetRequiredService<WorkflowChanges>(), (_, _) => ValueTask.CompletedTask);
@@ -176,6 +177,7 @@ public sealed class WorkflowAuthoringRoundTripTests {
             var control = harness.Context.Render<WorkflowCanvasEditor>(parameters => parameters
                 .Add(component => component.Definition, selected)
                 .Add(component => component.Authorize, (_, _) => ValueTask.CompletedTask));
+            await control.WaitForElement("[data-testid=workflow-canvas-toggle-inspector]").ClickAsync();
             var tab = control.WaitForElement("[data-testid=workflow-canvas-tab-sharing]", TimeSpan.FromSeconds(10));
             await control.InvokeAsync(() => tab.ClickAsync());
             var api = control.WaitForElement("[data-testid=definition-sharing-api]:not([disabled])", TimeSpan.FromSeconds(10));
@@ -194,6 +196,7 @@ public sealed class WorkflowAuthoringRoundTripTests {
         await using var harness = await ComponentTestHarness.CreateAsync();
         var control = harness.Context.Render<WorkflowCanvasEditor>(parameters => parameters
             .Add(component => component.Authorize, (_, _) => ValueTask.CompletedTask));
+        await control.WaitForElement("[data-testid=workflow-canvas-toggle-inspector]").ClickAsync();
         var tab = control.WaitForElement("[data-testid=workflow-canvas-tab-sharing]", TimeSpan.FromSeconds(10));
         await control.InvokeAsync(() => tab.ClickAsync());
         Assert.True(control.Find("[data-testid=definition-sharing-api][disabled]").HasAttribute("checked"));
@@ -205,6 +208,7 @@ public sealed class WorkflowAuthoringRoundTripTests {
         WorkflowDefinition? accepted = null;
         var cut = harness.Context.Render<WorkflowCanvasEditor>(p => p.Add(x => x.Authorize, (_, _) => ValueTask.CompletedTask).Add(x => x.Definition, original)
             .Add(x => x.DefinitionSaved, value => accepted = value));
+        await cut.WaitForElement("[data-testid=workflow-canvas-toggle-inspector]").ClickAsync();
         cut.WaitForAssertion(() => Assert.Equal(original.Name,
             cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value")), TimeSpan.FromSeconds(10));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Edited title"));

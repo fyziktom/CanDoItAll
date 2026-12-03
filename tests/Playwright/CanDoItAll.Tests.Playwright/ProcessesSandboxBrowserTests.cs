@@ -88,6 +88,7 @@ public sealed class ProcessesSandboxBrowserTests {
             await Shot("canvas-maximized");
             await page.GetByTitle("Dock canvas", new() { Exact = true }).ClickAsync();
             await Assertions.Expect(page.Locator(".cw-workbench-shell.is-maximized")).ToHaveCountAsync(0);
+            await ProcessCanvasBrowser.OpenStepSettingsAsync(page, "architecture-decision");
             await page.GetByTestId("processes-step-target-lead-hours").FillAsync("-1");
             await Tab("runs");
             await Tab("steps");

@@ -41,6 +41,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     [Parameter] public IReadOnlyList<WorkflowRuntimeBackendDescriptor> Backends { get; set; } = [];
     [Parameter] public IReadOnlyList<WorkflowSecretOption> Secrets { get; set; } = [];
     [Parameter] public string SecretLoadError { get; set; } = string.Empty;
+    [Parameter] public bool LibraryReady { get; set; } = true;
     [Parameter] public bool LibraryRefreshRequired { get; set; }
     [Parameter] public EventCallback LibraryRefreshRequested { get; set; }
     [Parameter] public CancellationToken OwnerToken { get; set; }
@@ -117,16 +118,11 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     private string loadedDefinitionKey = string.Empty;
     private string? selectedNodeId = "start";
     private readonly WorkflowRouteDraft edgeRoute = new();
-    private readonly WorkflowRouteDraft decisionRoute = new() { Kind = WorkflowRouteKind.SwitchCase, JsonPath = "$.route", ExpectedValue = "case" };
     private string edgeSourceNodeId = "start";
     private string edgeTargetNodeId = "end";
     private WorkflowEdgeKind edgeKind = WorkflowEdgeKind.Direct;
     private string edgeCondition = string.Empty;
     private WorkflowEdgeId? editingEdgeId;
-    private string? decisionRouteEditorNodeId;
-    private WorkflowEdgeId? decisionRouteEditingEdgeId;
-    private string decisionRouteTargetNodeId = string.Empty;
-    private string decisionRouteError = string.Empty;
     private string newComponentProviderProfileId = string.Empty;
     private string newComponentModel = string.Empty;
     private string workflowToolboxSearchText = string.Empty;
@@ -145,12 +141,11 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     private CanvasWorkbenchWindowState toolboxWindowState = CreateWindowState(width: 300, height: 380);
     private CanvasWorkbenchWindowState selectionWindowState = CreateWindowState(width: 260, height: 320);
     private CanvasWorkbenchWindowState componentsWindowState = CreateWindowState(width: 320, height: 380);
-    private bool isNodeDetailsDialogOpen;
-    private WorkflowCanvasNodeDraft? detailsNode;
+    private WorkflowNodeWindowSession nodeWindows = new();
+    private CanvasWorkbenchWindowState graphWindow = CreateWindowState(420, 470);
     private bool isPreviewInputDialogOpen;
     private bool isBusy;
     private bool isTesting;
-    private bool inspectorVisible = true;
     private int workflowInspectorTabIndex;
 
     private WorkflowCanvasNodeDraft? SelectedNode
@@ -261,12 +256,13 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         bindingUnknown = retained?.BindingUnknown ?? false;
         previewUnknown = retained?.PreviewUnknown ?? false;
         errorMessage = retained?.Message ?? string.Empty;
-        inspectorVisible = retained?.InspectorVisible ?? true;
+        graphWindow = CreateWindowState(420, 470);
+        graphWindow.IsVisible = retained?.InspectorVisible ?? false;
+        nodeWindows = retained?.NodeWindows ?? new();
         workflowInspectorTabIndex = retained?.InspectorTab ?? 0;
         validationRevision = null;
         previewRevision = null;
-        detailsNode = null;
-        isNodeDetailsDialogOpen = false;
+
         selectedNodeId = retained?.SelectedNode ?? document.StartNodeId.Value;
         canvasUiState = retained?.CanvasState ?? CreateWorkflowCanvasUiState(selectedNodeId);
         validationIssues = [];
@@ -333,8 +329,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         isPreviewInputDialogOpen = false;
         validationRevision = null;
         previewRevision = null;
-        detailsNode = null;
-        isNodeDetailsDialogOpen = false;
+        nodeWindows = new();
         selectedNodeId = document.StartNodeId.Value;
         canvasUiState = CreateWorkflowCanvasUiState(selectedNodeId);
         validationIssues = [];
@@ -416,14 +411,18 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         document.Nodes.Add(node);
         InsertNodeBeforeEnd(node);
         await SelectNodeAsync(node.Id.Value);
+        if (descriptor?.SettingsPresentationMode == WorkflowExecutorSettingsPresentationMode.CustomRenderer) {
+            OpenNode(node);
+        }
         SyncEdgeDefaults();
     }
 
     private WorkflowPromptPickerContext CreatePromptPickerContext(string text, WorkflowCanvasNodeDraft? node) {
         var occurrence = document;
-        return new(text, ResolvePromptPickerProvider(node), ResolvePromptPickerModel(node), (object?)node ?? occurrence,
-            isBusy || bindingUnknown, EventCallback.Factory.Create<PromptGallerySelection>(this, selection => {
-                if (!Owns(occurrence)) {
+        var window = node is null ? null : nodeWindows.Find(node);
+        return new(text, ResolvePromptPickerProvider(node), ResolvePromptPickerModel(node), (object?)window ?? occurrence,
+            isBusy || bindingUnknown || !LibraryReady, EventCallback.Factory.Create<PromptGallerySelection>(this, selection => {
+                if (!Owns(occurrence) || node is not null && !ReferenceEquals(window, nodeWindows.Find(node))) {
                     return Task.CompletedTask;
                 }
                 return node is null ? HandlePromptGallerySelectionForNewNodeAsync(selection)
@@ -459,7 +458,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private async Task<LlmCallComponent?> CreatePromptGalleryBindingAsync(
         PromptGallerySelection selection, WorkflowCanvasNodeDraft? node) {
-        if (!IsCurrent || editingAccessRetired || isBusy || bindingUnknown || node is not null && (!document.Nodes.Contains(node) || !ReferenceEquals(node, SelectedNode))) {
+        if (!IsCurrent || editingAccessRetired || isBusy || bindingUnknown || node is not null && (!document.Nodes.Contains(node) || !OwnsNode(node))) {
             return null;
         }
         var occurrence = document;
@@ -469,8 +468,9 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             return null;
         }
         var current = node is null ? null : ResolveSelectedComponent(node);
+        var originalWindow = node is null ? null : nodeWindows.Find(node);
         var targetSignature = node is null ? null : JsonSerializer.Serialize(node);
-        var targetRevision = revision;
+        var targetRevision = node?.Changes.Revision;
         isBinding = true;
         isBusy = true;
         try {
@@ -482,7 +482,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
                     return null;
                 }
                 componentOptions = new[] { accepted.Component }.Concat(componentOptions).DistinctBy(item => item.Id).ToArray();
-                if (node is not null && (!document.Nodes.Contains(node) || !ReferenceEquals(node, SelectedNode) || revision != targetRevision || targetSignature != JsonSerializer.Serialize(node))) {
+                if (node is not null && (!document.Nodes.Contains(node) || !OwnsNode(node) || !ReferenceEquals(originalWindow, nodeWindows.Find(node)) || node.Changes.Revision != targetRevision || targetSignature != JsonSerializer.Serialize(node))) {
                     errorMessage = "The component was saved. Its original node changed; select the saved component to bind it.";
                     return null;
                 }
@@ -670,7 +670,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             errorMessage = WorkflowRouteDraft.InvalidIndexMessage;
             return Task.CompletedTask;
         }
-        var routing = BuildEdgeRoutingFromEditor();
+        var routing = BuildRouting(edgeRoute);
         if (!TryValidateEdgeRouting(routing, out var routeError))
         {
             errorMessage = routeError;
@@ -713,9 +713,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         if (editingEdgeId == edge.Id) {
             ResetEdgeEditor();
         }
-        if (decisionRouteEditingEdgeId == edge.Id) {
-            ResetDecisionRouteEditor();
-        }
+        nodeWindows.Reconcile(document);
         SyncEdgeDefaults();
         NotificationService.Info("Workflow edge removed", label);
     }
@@ -737,19 +735,10 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         return Task.CompletedTask;
     }
 
-    private Task RemoveSelectedNodeAsync()
-    {
-        var selected = SelectedNode;
-        return selected is null
-            ? Task.CompletedTask
-            : RemoveNodeAsync(selected);
-    }
-
     private async Task RemoveNodeAsync(WorkflowCanvasNodeDraft node)
     {
         errorMessage = string.Empty;
-        if (node.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End)
-        {
+        if (!IsCurrent || editingAccessRetired || !document.Nodes.Contains(node) || node.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End) {
             return;
         }
 
@@ -802,12 +791,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             NotificationService.Warning("Workflow route needs attention", errorMessage);
         }
 
-        if (decisionRouteEditorNodeId == node.Id.Value)
-        {
-            ResetDecisionRouteEditor();
-        }
-
-        isNodeDetailsDialogOpen = isNodeDetailsDialogOpen && !ReferenceEquals(detailsNode, node);
+        nodeWindows.Reconcile(document);
         await SelectNodeAsync(bridge?.TargetNodeId.Value ?? document.StartNodeId.Value);
         SyncEdgeDefaults();
     }
@@ -949,10 +933,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             selectedNodeId = document.StartNodeId.Value;
         }
         canvasUiState.SelectedNodeIds = string.IsNullOrEmpty(selectedNodeId) ? [] : [selectedNodeId];
-        if (detailsNode is not null && !document.Nodes.Contains(detailsNode)) {
-            detailsNode = null;
-            isNodeDetailsDialogOpen = false;
-        }
+        nodeWindows.Reconcile(document);
         validationRevision = null;
         previewRevision = null;
         validationIssues = [];
@@ -996,6 +977,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
                 }
                 var hasLaterEdits = revision != submittedRevision;
                 WorkflowDocumentAcceptance.Merge(document, submission, accepted.Definition);
+                nodeWindows.Reconcile(document);
                 isSaving = false;
                 errorMessage = hasLaterEdits ? "Workflow saved. Later edits remain unsaved." : string.Empty;
                 RetainCurrentDraft();
@@ -1316,10 +1298,6 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
                 TryResolveExecutorDescriptor(executorId, out var descriptor))
             {
                 await AddExecutorNodeAsync(descriptor, request);
-                if (descriptor.SettingsPresentationMode == WorkflowExecutorSettingsPresentationMode.CustomRenderer)
-                {
-                    workflowInspectorTabIndex = 1;
-                }
             }
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException)
@@ -1332,13 +1310,13 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     private Task HandleCanvasNodeEditedAsync(CanvasWorkbenchNodeEditRequest request)
     {
         var node = document.Nodes.FirstOrDefault(item => item.Id.Value == request.NodeId);
-        if (node is null)
-        {
+        if (node is null || !IsCurrent || editingAccessRetired) {
             return Task.CompletedTask;
         }
-
         node.Name = request.Title;
-        node.Instructions = request.Notes;
+        if (node.Kind is not (WorkflowNodeKind.LlmCall or WorkflowNodeKind.Executor)) {
+            node.Instructions = request.Notes;
+        }
         return Task.CompletedTask;
     }
 
@@ -1365,14 +1343,13 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         switch (request.ActionId)
         {
             case WorkflowCanvasDefinitionMapper.EditNodeActionId:
-                ResetDecisionRouteEditor();
-                detailsNode = node;
-                isNodeDetailsDialogOpen = true;
+                OpenNode(node);
                 break;
             case WorkflowCanvasDefinitionMapper.AddDecisionRouteActionId when IsDecisionNode(node):
-                detailsNode = node;
-                isNodeDetailsDialogOpen = true;
-                BeginDecisionRouteEdit(node, routeEdge: null);
+                if (OpenNode(node) is { } routes) {
+                    routes.Section = WorkflowNodeWindow.RoutesSection;
+                    BeginRouteEdit(routes, null);
+                }
                 break;
             case WorkflowCanvasDefinitionMapper.RemoveNodeActionId:
             case CanvasDeleteNodeActionId:
@@ -1540,11 +1517,19 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private void HandleSelectedNodeNameChanged(WorkflowCanvasNodeDraft node, ChangeEventArgs args)
     {
+        if (!OwnsNode(node)) {
+            return;
+        }
+
         node.Name = args.Value?.ToString() ?? string.Empty;
     }
 
     private void HandleSelectedInstructionsChanged(WorkflowCanvasNodeDraft node, ChangeEventArgs args)
     {
+        if (!OwnsNode(node) || node.Kind is WorkflowNodeKind.LlmCall or WorkflowNodeKind.Executor) {
+            return;
+        }
+
         node.Instructions = args.Value?.ToString() ?? string.Empty;
     }
 
@@ -1555,11 +1540,35 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private void HandleSelectedNodeKindChanged(WorkflowCanvasNodeDraft node, ChangeEventArgs args)
     {
-        if (!Enum.TryParse<WorkflowNodeKind>(args.Value?.ToString(), out var kind))
+        if (!OwnsNode(node) || node.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End) {
+            return;
+        }
+
+        if (!Enum.TryParse<WorkflowNodeKind>(args.Value?.ToString(), out var kind) || !Enum.IsDefined(kind) || kind is WorkflowNodeKind.Start or WorkflowNodeKind.End)
         {
             return;
         }
 
+        if (node.Kind == kind) {
+            return;
+        }
+        if (nodeWindows.Find(node) is { } window) {
+            window.Section = 0;
+            window.IsEditingRoute = false;
+        }
+        node.RawInputs.Clear();
+        node.InvalidInputs.Clear();
+        node.PendingConfiguration = null;
+        node.SettingsError = string.Empty;
+        node.ExecutorId = null;
+        node.ExecutorSettingsJson = string.Empty;
+        node.ExecutionPolicy = null;
+        node.ComponentId = null;
+        node.ProviderProfileId = null;
+        node.Model = string.Empty;
+        node.AgentId = null;
+        node.SubworkflowId = null;
+        node.ExternalRequestKind = null;
         node.Kind = kind;
         if (string.IsNullOrWhiteSpace(node.Instructions))
         {
@@ -1574,16 +1583,15 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         if (kind == WorkflowNodeKind.Executor)
         {
             ApplySelectedExecutor(node, ResolveDefaultExecutorDescriptor());
-            return;
         }
-
-        node.ExecutorId = null;
-        node.ExecutorSettingsJson = string.Empty;
-        node.ExecutionPolicy = null;
     }
 
     private void HandleSelectedProviderChanged(WorkflowCanvasNodeDraft node, ChangeEventArgs args)
     {
+        if (!OwnsNode(node) || node.Kind != WorkflowNodeKind.LlmCall) {
+            return;
+        }
+
         if (!Guid.TryParse(args.Value?.ToString(), out var providerProfileId))
         {
             node.ProviderProfileId = null;
@@ -1597,12 +1605,20 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private Task HandleSelectedModelChangedAsync(WorkflowCanvasNodeDraft node, string? model)
     {
+        if (!OwnsNode(node) || node.Kind != WorkflowNodeKind.LlmCall) {
+            return Task.CompletedTask;
+        }
+
         node.Model = model ?? string.Empty;
         return Task.CompletedTask;
     }
 
     private void HandleSelectedRequestKindChanged(WorkflowCanvasNodeDraft node, ChangeEventArgs args)
     {
+        if (!OwnsNode(node) || node.Kind != WorkflowNodeKind.HumanInput) {
+            return;
+        }
+
         if (Enum.TryParse<WorkflowExternalRequestKind>(args.Value?.ToString(), out var requestKind))
         {
             node.ExternalRequestKind = requestKind;
@@ -1616,7 +1632,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         => ApplyIdentityInput(node, WorkflowNodeInputField.SubworkflowId, ReadString(args));
 
     private void ApplyIdentityInput(WorkflowCanvasNodeDraft node, WorkflowNodeInputField field, string raw) {
-        if (!IsCurrent || !document.Nodes.Contains(node)) {
+        if (!OwnsNode(node) || (field == WorkflowNodeInputField.AgentId ? node.Kind != WorkflowNodeKind.AgentStep : node.Kind != WorkflowNodeKind.Subworkflow)) {
             return;
         }
         node.RawInputs[field] = raw;
@@ -1635,7 +1651,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     }
 
     private void HandlePolicyInput(WorkflowCanvasNodeDraft node, WorkflowPolicyInput input) {
-        if (!IsCurrent || !document.Nodes.Contains(node)) {
+        if (!OwnsNode(node) || node.Kind != WorkflowNodeKind.Executor) {
             return;
         }
         node.RawInputs[input.Field] = input.Value;
@@ -1661,6 +1677,10 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private void HandleSelectedInputShapeChanged(WorkflowCanvasNodeDraft node, ChangeEventArgs args)
     {
+        if (!OwnsNode(node) || node.Kind == WorkflowNodeKind.Start || node.Kind == WorkflowNodeKind.LlmCall && ResolveSelectedComponent(node) is not null) {
+            return;
+        }
+
         if (string.IsNullOrEmpty(args.Value?.ToString())) {
             node.InputShape = null;
             return;
@@ -1673,6 +1693,10 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private void HandleSelectedResultShapeChanged(WorkflowCanvasNodeDraft node, ChangeEventArgs args)
     {
+        if (!OwnsNode(node) || node.Kind == WorkflowNodeKind.End || node.Kind == WorkflowNodeKind.LlmCall && ResolveSelectedComponent(node) is not null) {
+            return;
+        }
+
         if (string.IsNullOrEmpty(args.Value?.ToString())) {
             node.ResultShape = null;
             return;
@@ -1690,12 +1714,19 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         await NotifySelectedNodeChangedAsync();
     }
 
-    private async Task HandleCanvasNodeOpenedAsync(string nodeId)
-    {
-        await SelectNodeAsync(nodeId);
-        detailsNode = SelectedNode;
-        isNodeDetailsDialogOpen = detailsNode is not null;
+    private async Task HandleCanvasNodeOpenedAsync(string nodeId) {
+        var node = document.Nodes.FirstOrDefault(candidate => candidate.Id.Value == nodeId);
+        if (node is not null) {
+            await SelectNodeAsync(nodeId);
+            OpenNode(node);
+        }
     }
+
+    private WorkflowNodeWindow? OpenNode(WorkflowCanvasNodeDraft node)
+        => IsCurrent && document.Nodes.Contains(node) ? nodeWindows.Open(node) : null;
+
+    private bool OwnsNode(WorkflowCanvasNodeDraft node)
+        => IsCurrent && !editingAccessRetired && document.Nodes.Contains(node) && nodeWindows.Find(node) is not null;
 
     private Task NotifySelectedNodeChangedAsync()
         => !IsCurrent ? Task.CompletedTask : SelectedNodeChanged.InvokeAsync(
@@ -1707,17 +1738,10 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
                     node.Kind)
                 : null);
 
-    private Task OpenSelectedNodeDetailsAsync()
-    {
-        detailsNode = SelectedNode;
-        isNodeDetailsDialogOpen = detailsNode is not null;
-        return Task.CompletedTask;
-    }
-
-    private Task CloseNodeDetailsDialogAsync()
-    {
-        isNodeDetailsDialogOpen = false;
-        return Task.CompletedTask;
+    private void OpenSelectedNodeDetailsAsync() {
+        if (SelectedNode is { } selected) {
+            OpenNode(selected);
+        }
     }
 
     private async Task OpenLlmComponentCreateAsync(LlmCallComponent component)
@@ -2094,7 +2118,18 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private void HandleSelectedExecutorChanged(WorkflowCanvasNodeDraft node, ChangeEventArgs args)
     {
+        if (!OwnsNode(node) || node.Kind != WorkflowNodeKind.Executor) {
+            return;
+        }
+
         var rawValue = args.Value?.ToString();
+        if (rawValue == node.ExecutorId?.Value) {
+            return;
+        }
+        node.RawInputs.Clear();
+        node.InvalidInputs.Clear();
+        node.PendingConfiguration = null;
+        node.SettingsError = string.Empty;
         if (string.IsNullOrWhiteSpace(rawValue))
         {
             node.ExecutorId = null;
@@ -2405,6 +2440,10 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         WorkflowCanvasNodeDraft node,
         Func<WorkflowExecutorExecutionPolicy, WorkflowExecutorExecutionPolicy> update)
     {
+        if (!OwnsNode(node) || node.Kind != WorkflowNodeKind.Executor) {
+            return;
+        }
+
         node.ExecutionPolicy = update(ResolveSelectedExecutionPolicy(node));
     }
 
@@ -2423,15 +2462,15 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         }
     }
 
-    private void HandleSelectedExecutorConfigurationStateChanged(WorkflowCanvasNodeDraft node,
-        ConfigurationSchema schema, ConfigurationState state) {
-        if (!IsCurrent || !document.Nodes.Contains(node)) {
+    private void HandleSelectedExecutorConfigurationStateChanged(WorkflowNodeWindow window, WorkflowExecutorDescriptor descriptor, ConfigurationState state) {
+        var node = window.Node;
+        if (!OwnsNode(node) || !ReferenceEquals(nodeWindows.Find(node), window) || node.Kind != WorkflowNodeKind.Executor || node.ExecutorId != descriptor.Id) {
             return;
         }
         node.PendingConfiguration = state;
         node.Changes.Touch(WorkflowDraftField.ExecutorSettings);
         try {
-            node.ExecutorSettingsJson = WorkflowExecutorConfigurationMapper.MergeState(node.ExecutorSettingsJson, schema, state);
+            node.ExecutorSettingsJson = WorkflowExecutorConfigurationMapper.MergeState(node.ExecutorSettingsJson, descriptor.ConfigurationSchema, state);
             node.SettingsError = string.Empty;
             errorMessage = string.Empty;
         } catch (InvalidOperationException) {
@@ -2606,15 +2645,8 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         return componentOptions.FirstOrDefault(component => component.Id.Value == componentId);
     }
 
-    private string BuildNodeDetailsDialogSubtitle(WorkflowCanvasNodeDraft node)
-        => node.Kind == WorkflowNodeKind.Executor && ResolveSelectedExecutorDescriptor(node) is { } descriptor
-            ? $"{descriptor.Category} executor · {node.Id.Value}"
-            : $"{node.Kind} · {node.Id.Value}";
-
-    private static string FormatExecutorSettingsJson(WorkflowCanvasNodeDraft node) => node.ExecutorSettingsJson;
-
     private void HandleSelectedExecutorSettingsJsonChanged(WorkflowCanvasNodeDraft node, ChangeEventArgs args) {
-        if (!IsCurrent || !document.Nodes.Contains(node)) {
+        if (!OwnsNode(node) || node.Kind != WorkflowNodeKind.Executor) {
             return;
         }
         node.ExecutorSettingsJson = ReadString(args);
@@ -2785,13 +2817,12 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private string BuildProviderOptionsSummary()
     {
-        if (ProviderOptions.Count == 0)
-        {
-            return "No agent chat providers are available; new components use an unbound preview model.";
-        }
-
         var enabledCount = ProviderOptions.Count(option => option.IsEnabled);
-        return $"{enabledCount} enabled chat provider(s) available from the agent provider registry.";
+        return enabledCount switch {
+            0 => "An enabled chat provider is required to bind a gallery prompt.",
+            1 => "1 enabled chat provider is available.",
+            _ => $"{enabledCount} enabled chat providers are available."
+        };
     }
 
     private static string BuildProviderOptionLabel(WorkflowProviderOption option)
@@ -2920,51 +2951,34 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         edgeRoute.FanOutTargetIndex = routing.FanOutTargetIndex;
     }
 
-    private Task StartAddDecisionRouteAsync(WorkflowCanvasNodeDraft node)
-    {
-        BeginDecisionRouteEdit(node, routeEdge: null);
-        return Task.CompletedTask;
-    }
+    private Task RemoveDecisionRouteAsync(WorkflowCanvasNodeDraft node, WorkflowCanvasEdgeDraft routeEdge)
+        => OwnsNode(node) && routeEdge.SourceNodeId == node.Id && document.Edges.Contains(routeEdge) ? RemoveEdgeAsync(routeEdge) : Task.CompletedTask;
 
-    private Task StartEditDecisionRouteAsync(
-        WorkflowCanvasNodeDraft node,
-        WorkflowCanvasEdgeDraft routeEdge)
+    private Task SaveNodeRoute(WorkflowNodeWindow window)
     {
-        BeginDecisionRouteEdit(node, routeEdge);
-        return Task.CompletedTask;
-    }
-
-    private Task CancelDecisionRouteEditAsync()
-    {
-        ResetDecisionRouteEditor();
-        return Task.CompletedTask;
-    }
-
-    private Task RemoveDecisionRouteAsync(WorkflowCanvasNodeDraft node, WorkflowCanvasEdgeDraft routeEdge) =>
-        routeEdge.SourceNodeId == node.Id ? RemoveEdgeAsync(routeEdge) : Task.CompletedTask;
-
-    private Task SaveDecisionRouteAsync(WorkflowCanvasNodeDraft node)
-    {
-        decisionRouteError = string.Empty;
-        if (!IsDecisionNode(node) ||
-            !string.Equals(decisionRouteEditorNodeId, node.Id.Value, StringComparison.Ordinal))
+        var node = window.Node;
+        if (!OwnsNode(node) || !ReferenceEquals(window, nodeWindows.Find(node)) || !window.IsEditingRoute || node.Kind == WorkflowNodeKind.End) {
+            return Task.CompletedTask;
+        }
+        window.RouteError = string.Empty;
+        if (window.EditingEdge is { } edited && (!document.Edges.Contains(edited) || edited.SourceNodeId != node.Id))
         {
-            decisionRouteError = "Open a decision route editor before saving.";
+            window.RouteError = "The edited route is no longer available.";
             return Task.CompletedTask;
         }
 
-        if (decisionRoute.HasInvalidFanOutIndex) {
-            decisionRouteError = WorkflowRouteDraft.InvalidIndexMessage;
+        if (window.Route.HasInvalidFanOutIndex) {
+            window.RouteError = WorkflowRouteDraft.InvalidIndexMessage;
             return Task.CompletedTask;
         }
-        var routing = BuildDecisionRouteFromEditor();
+        var routing = BuildRouting(window.Route);
         if (!TryValidateEdgeRouting(routing, out var routeError))
         {
-            decisionRouteError = routeError;
+            window.RouteError = routeError;
             return Task.CompletedTask;
         }
 
-        var target = ResolveDecisionRouteTargetNode(node, routing);
+        var target = ResolveDecisionRouteTargetNode(window, routing);
         if (target is null)
         {
             return Task.CompletedTask;
@@ -2973,20 +2987,23 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         if (document.Edges.Any(edge =>
                 edge.SourceNodeId == node.Id &&
                 edge.TargetNodeId == target.Id &&
-                edge.Id != decisionRouteEditingEdgeId))
+                edge.Id != window.EditingEdge?.Id))
         {
-            decisionRouteError = "That decision route already points to the selected output.";
+            window.RouteError = "A route from this node already points to the selected output.";
             return Task.CompletedTask;
         }
 
         var edgeKind = ResolveEdgeKindForRoute(routing.Kind);
-        if (decisionRouteEditingEdgeId is { } edgeId &&
-            document.Edges.FirstOrDefault(edge => edge.Id == edgeId) is { } existing)
+        if (window.EditingEdge is { } existing)
         {
-            existing.SourceNodeId = node.Id;
-            existing.TargetNodeId = target.Id;
-            existing.Kind = edgeKind;
-            existing.ConditionExpression = string.Empty;
+            if (existing.TargetNodeId != target.Id) {
+                existing.TargetPortId = null;
+                existing.TargetNodeId = target.Id;
+            }
+            if (existing.Routing.Kind != routing.Kind) {
+                existing.Kind = edgeKind;
+                existing.ConditionExpression = string.Empty;
+            }
             existing.Routing = routing;
         }
         else
@@ -3001,9 +3018,9 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             });
         }
 
-        ResetDecisionRouteEditor();
+        window.IsEditingRoute = false;
         SyncEdgeDefaults();
-        NotificationService.Success("Decision route saved", WorkflowCanvasDefinitionMapper.ResolveRouteLabel(
+        NotificationService.Success("Route saved", WorkflowCanvasDefinitionMapper.ResolveRouteLabel(
             new WorkflowCanvasEdgeDraft(new WorkflowEdgeId("route-preview"), node.Id, target.Id)
             {
                 Routing = routing
@@ -3011,77 +3028,66 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         return Task.CompletedTask;
     }
 
-    private void BeginDecisionRouteEdit(
-        WorkflowCanvasNodeDraft node,
-        WorkflowCanvasEdgeDraft? routeEdge)
-    {
-        decisionRouteEditorNodeId = node.Id.Value;
-        decisionRouteEditingEdgeId = routeEdge?.Id;
-        decisionRouteError = string.Empty;
+    private void BeginRouteEdit(WorkflowNodeWindow window, WorkflowCanvasEdgeDraft? routeEdge) {
+        var node = window.Node;
+        if (!OwnsNode(node) || !ReferenceEquals(window, nodeWindows.Find(node)) || node.Kind == WorkflowNodeKind.End ||
+            routeEdge is not null && (routeEdge.SourceNodeId != node.Id || !document.Edges.Contains(routeEdge))) {
+            return;
+        }
+        window.Route = new();
+        window.IsEditingRoute = true;
+        window.EditingEdge = routeEdge;
+        window.RouteError = string.Empty;
 
         if (routeEdge is not null)
         {
-            decisionRouteTargetNodeId = routeEdge.TargetNodeId.Value;
-            ApplyRouteToDecisionEditor(routeEdge.Routing);
+            window.TargetNodeId = routeEdge.TargetNodeId.Value;
+            ApplyRouteToDecisionEditor(window, routeEdge.Routing);
             return;
         }
 
         var outgoingRoutes = GetDecisionRouteEdges(node);
-        var routeKind = InferDecisionRouteKind(outgoingRoutes);
+        var routeKind = IsDecisionNode(node) ? InferDecisionRouteKind(outgoingRoutes) : WorkflowRouteKind.Always;
         var routeNumber = outgoingRoutes.Count + 1;
-        decisionRouteTargetNodeId = string.Empty;
-        decisionRoute.Kind = routeKind;
-        decisionRoute.Label = ResolveDefaultDecisionRouteLabel(routeKind, routeNumber);
-        decisionRoute.JsonPath = ResolveDefaultDecisionRouteJsonPath(routeKind, outgoingRoutes);
-        decisionRoute.Operator = routeKind == WorkflowRouteKind.FanOutSelector
+        window.TargetNodeId = string.Empty;
+        window.Route.Kind = routeKind;
+        window.Route.Label = ResolveDefaultDecisionRouteLabel(routeKind, routeNumber);
+        window.Route.JsonPath = ResolveDefaultDecisionRouteJsonPath(routeKind, outgoingRoutes);
+        window.Route.Operator = routeKind == WorkflowRouteKind.FanOutSelector
             ? WorkflowRouteOperator.Contains
             : WorkflowRouteOperator.Equals;
-        decisionRoute.ValueKind = WorkflowRouteValueKind.String;
-        decisionRoute.ExpectedValue = routeKind == WorkflowRouteKind.FanOutSelector
+        window.Route.ValueKind = WorkflowRouteValueKind.String;
+        window.Route.ExpectedValue = routeKind == WorkflowRouteKind.FanOutSelector
             ? $"target-{routeNumber}"
             : $"case-{routeNumber}";
-        decisionRoute.CaseSensitive = false;
-        decisionRoute.FanOutTargetIndex = routeKind == WorkflowRouteKind.FanOutSelector
+        window.Route.CaseSensitive = false;
+        window.Route.FanOutTargetIndex = routeKind == WorkflowRouteKind.FanOutSelector
             ? outgoingRoutes.Count
             : null;
     }
 
-    private void ResetDecisionRouteEditor()
-    {
-        decisionRouteEditorNodeId = null;
-        decisionRouteEditingEdgeId = null;
-        decisionRouteTargetNodeId = string.Empty;
-        decisionRoute.Kind = WorkflowRouteKind.SwitchCase;
-        decisionRoute.Label = string.Empty;
-        decisionRoute.JsonPath = "$.route";
-        decisionRoute.Operator = WorkflowRouteOperator.Equals;
-        decisionRoute.ValueKind = WorkflowRouteValueKind.String;
-        decisionRoute.ExpectedValue = "case";
-        decisionRoute.CaseSensitive = false;
-        decisionRoute.FanOutTargetIndex = null;
-        decisionRouteError = string.Empty;
-    }
-
-    private WorkflowCanvasNodeDraft? ResolveDecisionRouteTargetNode(
-        WorkflowCanvasNodeDraft sourceNode,
-        WorkflowEdgeRouting routing)
-    {
-        if (string.IsNullOrWhiteSpace(decisionRouteTargetNodeId))
+    private WorkflowCanvasNodeDraft? ResolveDecisionRouteTargetNode(WorkflowNodeWindow window, WorkflowEdgeRouting routing) {
+        var sourceNode = window.Node;
+        if (string.IsNullOrWhiteSpace(window.TargetNodeId))
         {
-            return CreateDecisionRouteTargetNode(sourceNode, routing);
-        }
-
-        var targetId = new WorkflowNodeId(decisionRouteTargetNodeId.Trim());
-        var target = document.Nodes.FirstOrDefault(node => node.Id == targetId);
-        if (target is null)
-        {
-            decisionRouteError = "Choose an existing output node or create a new branch output.";
+            if (IsDecisionNode(sourceNode)) {
+                return CreateDecisionRouteTargetNode(sourceNode, routing);
+            }
+            window.RouteError = "Choose a target for this route.";
             return null;
         }
 
-        if (target.Id == sourceNode.Id)
+        var targetId = new WorkflowNodeId(window.TargetNodeId.Trim());
+        var target = document.Nodes.FirstOrDefault(node => node.Id == targetId);
+        if (target is null)
         {
-            decisionRouteError = "A decision route cannot target its own decision node.";
+            window.RouteError = "Choose an existing output node or create a new branch output.";
+            return null;
+        }
+
+        if (target.Id == sourceNode.Id || target.Kind == WorkflowNodeKind.Start)
+        {
+            window.RouteError = "Choose a different target that accepts incoming connections.";
             return null;
         }
 
@@ -3138,6 +3144,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         int routeNumber)
         => routeKind switch
         {
+            WorkflowRouteKind.Always => string.Empty,
             WorkflowRouteKind.FanOutSelector => $"Fan-out {routeNumber}",
             WorkflowRouteKind.SwitchCase => $"Case {routeNumber}",
             WorkflowRouteKind.SwitchDefault => "DEFAULT",
@@ -3187,43 +3194,32 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         };
     }
 
-    private void ApplyRouteToDecisionEditor(WorkflowEdgeRouting routing)
+    private static void ApplyRouteToDecisionEditor(WorkflowNodeWindow window, WorkflowEdgeRouting routing)
     {
-        decisionRoute.Kind = routing.Kind == WorkflowRouteKind.Always
+        window.Route.Kind = routing.Kind == WorkflowRouteKind.Always && IsDecisionNode(window.Node)
             ? WorkflowRouteKind.Predicate
             : routing.Kind;
-        decisionRoute.Label = routing.Label;
-        decisionRoute.JsonPath = string.IsNullOrWhiteSpace(routing.JsonPath)
-            ? ResolveDefaultDecisionRouteJsonPath(decisionRoute.Kind, [])
+        window.Route.Label = routing.Label;
+        window.Route.JsonPath = string.IsNullOrWhiteSpace(routing.JsonPath)
+            ? ResolveDefaultDecisionRouteJsonPath(window.Route.Kind, [])
             : routing.JsonPath;
-        decisionRoute.Operator = routing.Operator;
-        decisionRoute.ValueKind = routing.ExpectedValueKind;
-        decisionRoute.ExpectedValue = FormatExpectedValueForEditor(routing);
-        decisionRoute.CaseSensitive = routing.CaseSensitive;
-        decisionRoute.FanOutTargetIndex = routing.FanOutTargetIndex;
+        window.Route.Operator = routing.Operator;
+        window.Route.ValueKind = routing.ExpectedValueKind;
+        window.Route.ExpectedValue = FormatExpectedValueForEditor(routing);
+        window.Route.CaseSensitive = routing.CaseSensitive;
+        window.Route.FanOutTargetIndex = routing.FanOutTargetIndex;
     }
 
-    private WorkflowEdgeRouting BuildEdgeRoutingFromEditor()
+    private static WorkflowEdgeRouting BuildRouting(WorkflowRouteDraft fields)
         => BuildRouteFromFields(
-            edgeRoute.Kind,
-            edgeRoute.Label,
-            edgeRoute.JsonPath,
-            edgeRoute.Operator,
-            edgeRoute.ValueKind,
-            edgeRoute.ExpectedValue,
-            edgeRoute.FanOutTargetIndex,
-            edgeRoute.CaseSensitive);
-
-    private WorkflowEdgeRouting BuildDecisionRouteFromEditor()
-        => BuildRouteFromFields(
-            decisionRoute.Kind,
-            decisionRoute.Label,
-            decisionRoute.JsonPath,
-            decisionRoute.Operator,
-            decisionRoute.ValueKind,
-            decisionRoute.ExpectedValue,
-            decisionRoute.FanOutTargetIndex,
-            decisionRoute.CaseSensitive);
+            fields.Kind,
+            fields.Label,
+            fields.JsonPath,
+            fields.Operator,
+            fields.ValueKind,
+            fields.ExpectedValue,
+            fields.FanOutTargetIndex,
+            fields.CaseSensitive);
 
     private void HandleEdgeRouteKindChanged(ChangeEventArgs args)
     {
@@ -3254,71 +3250,68 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     }
 
 
-    private void HandleDecisionRouteKindChanged(ChangeEventArgs args)
+    private void HandleDecisionRouteKindChanged(WorkflowNodeWindow window, ChangeEventArgs args)
     {
         if (!Enum.TryParse<WorkflowRouteKind>(args.Value?.ToString(), out var routeKind) ||
-            routeKind == WorkflowRouteKind.Always)
+            routeKind == WorkflowRouteKind.Always && IsDecisionNode(window.Node))
         {
             return;
         }
 
-        decisionRoute.Kind = routeKind;
+        window.Route.Kind = routeKind;
         if (routeKind == WorkflowRouteKind.SwitchDefault)
         {
-            decisionRoute.JsonPath = string.Empty;
-            decisionRoute.ExpectedValue = string.Empty;
-            decisionRoute.FanOutTargetIndex = null;
-            decisionRoute.Operator = WorkflowRouteOperator.Exists;
-            decisionRoute.ValueKind = WorkflowRouteValueKind.Json;
-            decisionRoute.Label = string.IsNullOrWhiteSpace(decisionRoute.Label)
+            window.Route.JsonPath = string.Empty;
+            window.Route.ExpectedValue = string.Empty;
+            window.Route.FanOutTargetIndex = null;
+            window.Route.Operator = WorkflowRouteOperator.Exists;
+            window.Route.ValueKind = WorkflowRouteValueKind.Json;
+            window.Route.Label = string.IsNullOrWhiteSpace(window.Route.Label)
                 ? "DEFAULT"
-                : decisionRoute.Label;
+                : window.Route.Label;
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(decisionRoute.JsonPath))
+        if (string.IsNullOrWhiteSpace(window.Route.JsonPath))
         {
-            decisionRoute.JsonPath = routeKind == WorkflowRouteKind.FanOutSelector
+            window.Route.JsonPath = routeKind == WorkflowRouteKind.FanOutSelector
                 ? "$.targets"
                 : "$.route";
         }
 
         if (routeKind == WorkflowRouteKind.FanOutSelector)
         {
-            decisionRoute.Operator = WorkflowRouteOperator.Contains;
-            decisionRoute.FanOutTargetIndex ??= CountCurrentDecisionRoutes();
-            if (string.IsNullOrWhiteSpace(decisionRoute.ExpectedValue))
+            window.Route.Operator = WorkflowRouteOperator.Contains;
+            window.Route.FanOutTargetIndex ??= GetDecisionRouteEdges(window.Node).Count;
+            if (string.IsNullOrWhiteSpace(window.Route.ExpectedValue))
             {
-                decisionRoute.ValueKind = WorkflowRouteValueKind.String;
-                decisionRoute.ExpectedValue = $"target-{decisionRoute.FanOutTargetIndex.Value + 1}";
+                window.Route.ValueKind = WorkflowRouteValueKind.String;
+                window.Route.ExpectedValue = $"target-{window.Route.FanOutTargetIndex.Value + 1}";
             }
         }
         else
         {
-            decisionRoute.FanOutTargetIndex = null;
-            if (!WorkflowRoutingValidation.RequiresExpectedValue(decisionRoute.Operator))
+            window.Route.FanOutTargetIndex = null;
+            if (!WorkflowRoutingValidation.RequiresExpectedValue(window.Route.Operator))
             {
-                decisionRoute.Operator = WorkflowRouteOperator.Equals;
+                window.Route.Operator = WorkflowRouteOperator.Equals;
             }
 
-            if (string.IsNullOrWhiteSpace(decisionRoute.ExpectedValue))
+            if (string.IsNullOrWhiteSpace(window.Route.ExpectedValue))
             {
-                decisionRoute.ValueKind = WorkflowRouteValueKind.String;
-                decisionRoute.ExpectedValue = $"case-{CountCurrentDecisionRoutes() + 1}";
+                window.Route.ValueKind = WorkflowRouteValueKind.String;
+                window.Route.ExpectedValue = $"case-{GetDecisionRouteEdges(window.Node).Count + 1}";
             }
         }
 
-        if (string.IsNullOrWhiteSpace(decisionRoute.Label))
+        if (string.IsNullOrWhiteSpace(window.Route.Label))
         {
-            decisionRoute.Label = ResolveDefaultDecisionRouteLabel(routeKind, CountCurrentDecisionRoutes() + 1);
+            window.Route.Label = ResolveDefaultDecisionRouteLabel(routeKind, GetDecisionRouteEdges(window.Node).Count + 1);
         }
     }
 
 
-    private int CountCurrentDecisionRoutes()
-        => string.IsNullOrWhiteSpace(decisionRouteEditorNodeId)
-            ? 0
-            : document.Edges.Count(edge => edge.SourceNodeId.Value == decisionRouteEditorNodeId);
+
 
     async Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? argument) {
         if (!IsCurrent) {
@@ -3340,7 +3333,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             ? "An operation was pending when you left this workflow. Check the saved workflow or run history before retrying."
             : errorMessage;
         RetainDraft(new(document, selectedNodeId, canvasUiState, saveUnknown || isSaving,
-            bindingUnknown || isBinding, previewUnknown || isTesting, message, inspectorVisible, workflowInspectorTabIndex));
+            bindingUnknown || isBinding, previewUnknown || isTesting, message, graphWindow.IsVisible, workflowInspectorTabIndex) { NodeWindows = nodeWindows });
     }
 
     public void Dispose() {

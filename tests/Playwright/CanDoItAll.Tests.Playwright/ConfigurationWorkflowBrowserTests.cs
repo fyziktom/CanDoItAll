@@ -45,19 +45,21 @@ public sealed class ConfigurationWorkflowBrowserTests(PlaywrightAppFixture fixtu
         if (!await page.GetByTestId("workflow-canvas-selection-window").IsVisibleAsync()) {
             await page.GetByTestId("workflow-canvas-toggle-selection").ClickAsync();
         }
-        await OpenNode("generic");
-        await page.GetByTestId("workflow-canvas-node-modal-settings-title").FillAsync("Žlutý document 東京");
-        await page.GetByTestId("workflow-canvas-node-modal-settings-content").FillAsync("Exact safe draft content — never executed.");
-        await page.GetByTestId("workflow-canvas-node-modal-close").ClickAsync();
-        await OpenNode("trusted");
-        var prompt = page.GetByTestId("workflow-canvas-node-modal-settings-prompt");
+        var genericWindow = await OpenNode("generic");
+        await genericWindow.GetByTestId("workflow-canvas-executor-settings-title").FillAsync("Žlutý document 東京");
+        await genericWindow.GetByTestId("workflow-canvas-executor-settings-content").FillAsync("Exact safe draft content — never executed.");
+        await genericWindow.GetByTestId("workflow-canvas-executor-settings-content").PressAsync("Escape");
+        await Assertions.Expect(genericWindow).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("workflow-canvas-open-selected-node-details")).ToBeFocusedAsync();
+        var trustedWindow = await OpenNode("trusted");
+        var prompt = trustedWindow.GetByTestId("workflow-canvas-executor-settings-prompt");
         await prompt.FillAsync("Configuration-only image prompt Žlutý 東京");
-        await Assertions.Expect(page.GetByTestId("workflow-canvas-node-modal-settings-providerProfileId")).ToBeVisibleAsync();
+        await Assertions.Expect(trustedWindow.GetByTestId("workflow-canvas-executor-settings-providerProfileId")).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator("[data-settings-renderer-resolution]")).ToHaveCountAsync(0);
         var evidence = Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "output", "playwright", "configuration-ui");
         Directory.CreateDirectory(evidence);
         await page.ScreenshotAsync(new() { Path = Path.Combine(evidence, "production-trusted-fields.png"), FullPage = true });
-        await page.GetByTestId("workflow-canvas-node-modal-close").ClickAsync();
+        await trustedWindow.GetByRole(AriaRole.Button, new() { Name = "Close trusted", Exact = true }).ClickAsync();
         await page.GetByTestId("workflow-canvas-save").ClickAsync();
         WorkflowDefinition? stored = null;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -91,10 +93,12 @@ public sealed class ConfigurationWorkflowBrowserTests(PlaywrightAppFixture fixtu
             ExactSettingsReadBack = true, Reopened = true, ExecutionRequested = false
         }, new JsonSerializerOptions { WriteIndented = true }));
         Assert.Empty(errors);
-        async Task OpenNode(string name) {
+        async Task<ILocator> OpenNode(string name) {
             await page.GetByTestId("workflow-canvas-select-node").Filter(new() { HasText = name }).ClickAsync();
             await page.GetByTestId("workflow-canvas-open-selected-node-details").ClickAsync();
-            await page.GetByTestId("workflow-canvas-node-details-modal").WaitForAsync();
+            var window = page.GetByTestId("workflow-node-window-" + name);
+            await Assertions.Expect(window).ToBeVisibleAsync();
+            return window;
         }
     }
     private static WorkflowNode Node(string id, WorkflowNodeKind kind) => new(new(id), kind, id, [],

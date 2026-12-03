@@ -52,7 +52,6 @@ public sealed class ProcessAuthoringRestartBrowserTests {
             await Assertions.Expect(page.GetByTestId("processes-canvas-selection")).ToBeHiddenAsync();
             point = await ProcessCanvasBrowser.ReadNodePointAsync(page, "role:workflow-owner");
             await page.Mouse.ClickAsync(point.X, point.Y);
-            await page.GetByTestId("processes-canvas-toggle-selection").ClickAsync();
             await Assertions.Expect(page.GetByTestId("processes-canvas-selection")).ToContainTextAsync("Workflow owner");
             await page.GetByTestId("processes-canvas-toggle-selection").ClickAsync();
             await Assertions.Expect(page.GetByTestId("processes-canvas-selection")).ToBeHiddenAsync();
@@ -61,7 +60,6 @@ public sealed class ProcessAuthoringRestartBrowserTests {
             await page.Locator(".cw-context-menu__action[data-action-id='process-canvas:role-reference:clone:role:workflow-owner']").ClickAsync();
             var cloned = await WaitForAuthoringAsync(host, session => session.Content.References.Any(item => item.IsClone));
             await Assertions.Expect(page.GetByTestId("processes-canvas-command-receipt")).ToContainTextAsync("Accepted");
-            await page.GetByTestId("processes-canvas-toggle-selection").ClickAsync();
             await Assertions.Expect(page.GetByTestId("processes-canvas-selection")).ToContainTextAsync("Workflow owner");
             Assert.Single(cloned.Content.Definition.RoleUsages);
             Assert.Single(cloned.Content.References, item => item.IsClone);
@@ -128,6 +126,8 @@ public sealed class ProcessAuthoringRestartBrowserTests {
             var planHash = first.RootElement.GetProperty("launchPlan").GetProperty("planHash").GetString();
             Assert.Equal("Owned publication v1", first.RootElement.GetProperty("launchPlan").GetProperty("definitionName").GetString());
             await page.GetByTestId("processes-detail-tab-steps").ClickAsync();
+            await ProcessCanvasBrowser.OpenStepSettingsAsync(page, "outcome");
+            await page.GetByTestId("processes-settings-tab-artifacts").ClickAsync();
             await page.GetByTestId("processes-step-add-artifact-expectation").ClickAsync();
             await Assertions.Expect(page.GetByTestId("processes-step-command-receipt")).ToContainTextAsync("Accepted");
             await page.GetByTestId("processes-tab-definitions").ClickAsync();
@@ -140,7 +140,7 @@ public sealed class ProcessAuthoringRestartBrowserTests {
             await OpenAsync(reopened, host, "Owned publication v2");
             await Assertions.Expect(reopened.GetByTestId("processes-definition-editor-name")).ToHaveValueAsync("Owned publication v2");
             await reopened.GetByTestId("processes-detail-tab-steps").ClickAsync();
-            await Assertions.Expect(reopened.GetByTestId("processes-step-editor-form")).ToBeVisibleAsync();
+            await ProcessCanvasBrowser.OpenStepSettingsAsync(reopened);
             await reopened.ScreenshotAsync(new() { Path = Path.Combine(host.Evidence, "restarted-editor.png"), FullPage = true });
             using var retried = await PostAsync("/api/processes/launch/check", request);
             Assert.Equal(admission, retried.RootElement.GetProperty("observation").GetProperty("admissionId").GetGuid());

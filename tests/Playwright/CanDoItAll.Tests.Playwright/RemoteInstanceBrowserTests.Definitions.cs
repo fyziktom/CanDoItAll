@@ -88,6 +88,7 @@ public sealed partial class RemoteInstanceBrowserTests {
         await Assertions.Expect(chatEditor.GetByTestId("definition-sharing-api")).Not.ToBeCheckedAsync();
         await Assertions.Expect(chatEditor.GetByTestId("definition-sharing-template")).ToBeCheckedAsync();
         await SharedProviderTwoInstanceUiAcceptanceTests.NavigateAsync(authorPage, $"{publisher.HttpsUrl}/agents/workflows/{definition.Id.Value:D}");
+        await WorkflowCanvasUi.SetGraphSettingsAsync(authorPage, true);
         await authorPage.GetByTestId("workflow-canvas-tab-sharing").ClickAsync();
         await authorPage.GetByTestId("definition-sharing-api").UncheckAsync();
         await authorPage.GetByTestId("definition-sharing-template").CheckAsync();
@@ -154,6 +155,7 @@ public sealed partial class RemoteInstanceBrowserTests {
         await dialog.GetByTestId("remote-template-import").ClickAsync();
         await workflow.GetByTestId("remote-template-accepted").WaitForAsync();
         await workflow.GetByTestId("remote-template-open").ClickAsync();
+        await WorkflowCanvasUi.OpenDefinitionAsync(page);
         await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(workflowName);
         var localCatalog = local.GetRequiredService<IWorkflowCatalogService>();
         var copied = Assert.Single(await localCatalog.ListDefinitionsAsync(), entry => entry.Name == workflowName);

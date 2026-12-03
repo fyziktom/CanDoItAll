@@ -123,6 +123,7 @@ public sealed class WorkflowsUrlStateTests {
         using var slot = new WorkbenchDraftSlot(_ => Task.CompletedTask);
         harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"{Path}/{original.Id.Value:D}");
         var first = RenderWithSlot();
+        await first.WaitForElement("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         first.WaitForElement("[data-testid='workflow-canvas-name']").Change("Local review");
         await harness.Context.DisposeComponentsAsync();
         var peer = await catalog.SaveDefinitionAsync(new(original.Id, original.VersionId, "Changed while away", original.Description,
@@ -131,6 +132,11 @@ public sealed class WorkflowsUrlStateTests {
             access.Principal = "second-test-operator";
         }
         var returned = RenderWithSlot();
+        var settings = returned.WaitForElement("[data-testid='workflow-canvas-toggle-inspector']");
+        if (changePrincipal) {
+            Assert.Equal("false", settings.GetAttribute("aria-pressed"));
+            await settings.ClickAsync();
+        }
         var name = returned.WaitForElement("[data-testid='workflow-canvas-name']").GetAttribute("value");
         Assert.Equal(changePrincipal ? peer.Name : "Local review", name);
         if (!changePrincipal) {

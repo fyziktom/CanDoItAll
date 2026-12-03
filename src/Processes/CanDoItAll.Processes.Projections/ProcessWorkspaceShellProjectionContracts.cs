@@ -939,7 +939,6 @@ public sealed record ProcessDefinitionWorkspaceLoadOptions
 
     public static ProcessDefinitionWorkspaceLoadOptions Steps { get; } = new()
     {
-        IncludeRoleEditor = false,
         IncludeTemplateCatalog = false
     };
 

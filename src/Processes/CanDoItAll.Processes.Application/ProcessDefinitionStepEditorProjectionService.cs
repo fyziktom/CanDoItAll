@@ -541,7 +541,7 @@ public sealed class ProcessDefinitionStepEditorProjectionService
             ValidationRequirementSummary = NormalizeOptional(artifact.ValidationRequirementSummary, string.Empty)
         };
 
-    private static ProcessDefinitionStepLintProjection LintDraft(
+    internal static ProcessDefinitionStepLintProjection LintDraft(
         ProcessDefinitionStepDraftProjection draft,
         bool requireCommandCompleteness)
     {

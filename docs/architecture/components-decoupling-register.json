@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1324 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1335 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -6131,12 +6131,16 @@
       "project": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
       "boundary": "src/UI/CanDoItAll.Editing.UI/README.md",
       "scenarios": [
-        "src/Sandboxes/CanDoItAll.Prompts.UiSandbox/CanDoItAll.Prompts.UiSandbox.csproj"
+        "src/Sandboxes/CanDoItAll.Prompts.UiSandbox/CanDoItAll.Prompts.UiSandbox.csproj",
+        "src/Sandboxes/CanDoItAll.Processes.UiSandbox/CanDoItAll.Processes.UiSandbox.csproj",
+        "src/Sandboxes/CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox/CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox.csproj"
       ],
       "evaluated": true,
       "proof": "docs/architecture/concurrent-editing-prompt-pilot.md",
       "asset_inputs": [
-        "src/UI/CanDoItAll.Editing.UI/MergeFieldView.razor.css"
+        "src/UI/CanDoItAll.Editing.UI/MergeFieldView.razor.css",
+        "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor.css",
+        "src/UI/CanDoItAll.Editing.UI/wwwroot/nodeSettingsFocus.js"
       ],
       "evaluated_evidence": "6d28bfc65287afb9dcb2c89c37312bca2dacc2c4ee4c23b627b07cfd63a21284",
       "evaluated_project_references": [
@@ -12023,7 +12027,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowCanvasEditor.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowCanvasEditor.razor",
-      "sha256_lf": "895034472299d0415de9a118f100734d5a6c0bef18dab794a350cc2a413e4e4d",
+      "sha256_lf": "632e5d533669529c3e10f7f96c0b448b4125a310ae0476d08b6d2ecaba978ddb",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.WorkflowCanvasEditor",
@@ -12049,7 +12053,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowCanvasEditor.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowCanvasEditor.razor.cs",
-      "sha256_lf": "f0d3ecc6abf7b8930a6e4e865df92b12a64d68e9fed4d3aafa6a7e75b622c4a2",
+      "sha256_lf": "7a3a42310b30731780a50416d4e88a2a13fd520f722cc552b6d568df9eecee8f",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.WorkflowCanvasEditor",
@@ -12250,7 +12254,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor",
-      "sha256_lf": "9b600e5c3db77a210f5053628c8e3574eb11a86f396228ad3fbf43484d159ce5",
+      "sha256_lf": "22271de440bcad005ebb2d2784eea4ebcc9347e0383d7028fead96b7a8f9b6d7",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.WorkflowsPage",
@@ -13479,7 +13483,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
-      "sha256_lf": "8ae495459f9ae4f6aa0235970a1e79a1c29e3d34b055d39740229ef43dd17293",
+      "sha256_lf": "fd3a12140b07802966bdbbdc6c311a8c32b581ca8c7b38534bf380068edc9a33",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Processes.ProcessWorkspaceShell",
@@ -18624,7 +18628,7 @@
     {
       "identity": "src/Sandboxes/CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox/wwwroot/css/workflow-authoring-fast.css",
       "path": "src/Sandboxes/CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox/wwwroot/css/workflow-authoring-fast.css",
-      "sha256_lf": "60c85aeb9aeac9dbfdd84fac1f9ffca7204e3a3fab0044194ea2374ff6913b4b",
+      "sha256_lf": "33b979696d2386729af82cc10ddb6bfcf56cf62ac9524c39f2027baab8a2bb58",
       "kind": "ASSET",
       "role": "SCENARIO",
       "type": "Not a component type",
@@ -20513,7 +20517,7 @@
     {
       "identity": "src/Sandboxes/CanDoItAll.Processes.UiSandbox/wwwroot/css/processes-fast.css",
       "path": "src/Sandboxes/CanDoItAll.Processes.UiSandbox/wwwroot/css/processes-fast.css",
-      "sha256_lf": "64c51f88804d136bbedb1364672dd36e96a4d0b90ca783f9fccb29372a7f21a6",
+      "sha256_lf": "2c294397f38ed7707ff32c3d384df535b88214742a398127fe06ccc15b800fb9",
       "kind": "ASSET",
       "role": "SCENARIO",
       "type": "Not a component type",
@@ -28191,7 +28195,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
-      "sha256_lf": "dd006436cb397df861d0a54e597957492c4f82fd98744de5cc02d2d95e5fea0a",
+      "sha256_lf": "9fb37f81f0b2d2fa1c2628235077abf8a69d47760eb4862ce8561ded89d346dd",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface",
@@ -28206,12 +28210,10 @@
       "visual_owner": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "descendants": [
         "CanvasWorkbench",
-        "Dialog",
-        "WorkflowDefinitionReviewDialog",
+        "CanvasFloatingWindow",
+        "NodeSettingsWindows",
         "WorkflowExecutionPolicyEditor",
-        "WorkflowPreviewInputDialog",
-        "WorkflowProviderModelSelector",
-        "WorkflowRouteFields"
+        "Tabs"
       ],
       "assets": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "scenario": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
@@ -28221,7 +28223,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
-      "sha256_lf": "2bcfe24da451d2bb1260002f7ebbfd3ef365d3f82986d7ec243c119cdd02a31c",
+      "sha256_lf": "b4e1174ba74f89e8feb866658e286878fa7757846b6ef9b31448621c729300ee",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.RemovalBridge, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.DecisionBranchSpec, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.PromptBindingExecutionPair",
@@ -28243,7 +28245,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.css",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.css",
-      "sha256_lf": "01632ba9b1dd9b5d2322b4dc089b9725b9554076f1eba576aa9d4cc0cd044739",
+      "sha256_lf": "eef65cf1b5a9ac36223d6f67b5b00baa90d2834c38d392066ec215ee32d221aa",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -28314,7 +28316,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowExecutionPolicyEditor.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowExecutionPolicyEditor.razor",
-      "sha256_lf": "33a9fbabe6e820783ae837e6bb9ea97918c51dcea65d4a305dd890a8dc683340",
+      "sha256_lf": "0eb9dc27e49305095b7b1a9ba5e499247a10e88fb051ec28e7fb54d2a26f67d8",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowExecutionPolicyEditor",
@@ -32673,7 +32675,7 @@
     {
       "identity": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
       "path": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
-      "sha256_lf": "30c5d33ecaf7d855d16771a88f76b6f576a89810b59e5f9bb0d4bf32b682a381",
+      "sha256_lf": "63bb664948369be604fa7da9cf0f3eed3959b365e85b45ddf97fcf0d31b5a25e",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -32688,7 +32690,7 @@
       "assets": "CanDoItAll.Editing.UI",
       "scenario": "CanDoItAll.Editing.UI",
       "evidence": "CanDoItAll.Editing.UI",
-      "rationale": "Concurrent-editing pilot: pure merge or lightweight typed rendering only; no owner injection, reflection property grid or persistence dependency."
+      "rationale": "Reference to OverlayLib supplies modeless window behavior for the shared canvas settings renderer."
     },
     {
       "identity": "src/UI/CanDoItAll.Editing.UI/ConfirmActionButton.razor",
@@ -32875,6 +32877,69 @@
       "scenario": "CanDoItAll.Editing.UI",
       "evidence": "CanDoItAll.Editing.UI",
       "rationale": "Concurrent-editing pilot: pure merge or lightweight typed rendering only; no owner injection, reflection property grid or persistence dependency."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor",
+      "path": "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor",
+      "sha256_lf": "21524a8049bc0ea0488dc4e85908d0d0de10bd669144cab84e76ed06eedc9d94",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Editing.UI.NodeSettingsWindows",
+      "project": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
+        "src/UI/CanDoItAll.Processes.UI/ProcessCanvasNodeSettings.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "CanDoItAll.Editing.UI",
+      "descendants": [
+        "OverlayWindow"
+      ],
+      "assets": "CanDoItAll.Editing.UI",
+      "scenario": "CanDoItAll.Editing.UI",
+      "evidence": "CanDoItAll.Editing.UI",
+      "rationale": "Renders independently keyed modeless windows inside the owning canvas and manages focus across open, minimize, restore and close."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor.css",
+      "path": "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor.css",
+      "sha256_lf": "97018113db3d4a2f775f8e89789c1ba6acc23f68cba012ec9f22d9118c3a534c",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Editing.UI",
+      "scenario": "CanDoItAll.Editing.UI",
+      "evidence": "CanDoItAll.Editing.UI",
+      "rationale": "The body grid fills its window, owns scrolling and retains the overlay chrome."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Editing.UI/wwwroot/nodeSettingsFocus.js",
+      "path": "src/UI/CanDoItAll.Editing.UI/wwwroot/nodeSettingsFocus.js",
+      "sha256_lf": "2f92e3dec97a3777d9d34153a13f97c73d1256b0e8f77269f63594ade6e8a79c",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Editing.UI",
+      "scenario": "CanDoItAll.Editing.UI",
+      "evidence": "CanDoItAll.Editing.UI",
+      "rationale": "Focuses the requested window or restores keyboard focus after close; OverlayLib owns drag/resize."
     },
     {
       "identity": "src/UI/CanDoItAll.Memory.UI/CanDoItAll.Memory.UI.csproj",
@@ -33924,9 +33989,33 @@
       "rationale": "CSS/JS asset input; host/static-web-asset and browser proof determine consumption."
     },
     {
+      "identity": "src/UI/CanDoItAll.Processes.UI/ProcessCanvasNodeSettings.razor",
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessCanvasNodeSettings.razor",
+      "sha256_lf": "53def90932998924475d1f4b5204f18a0777695506d9a2638af849150d45c065",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Processes.UI.ProcessCanvasNodeSettings",
+      "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "CanDoItAll.Processes.UI",
+      "descendants": [
+        "NodeSettingsWindows",
+        "ProcessDefinitionStepEditorPanel",
+        "ProcessRoleSettingsForm"
+      ],
+      "assets": "CanDoItAll.Processes.UI",
+      "scenario": "CanDoItAll.Processes.UI",
+      "evidence": "CanDoItAll.Processes.UI",
+      "rationale": "Binds the visual object to its addressed step, artifact or role, its retained draft and the initial settings section."
+    },
+    {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessCatalogSurface.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessCatalogSurface.razor",
-      "sha256_lf": "b93943ca4bb5a37c31babe5d357683b3ec5282ad7a0fa02c5153c44edc80033f",
+      "sha256_lf": "d3d1e73abad1c93457cc11199041afb1d8d90d102ebfa6d9cad7f1af99a876ea",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessCatalogSurface",
@@ -33951,7 +34040,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor",
-      "sha256_lf": "c3837bd6bfc1b1d4b69097298a29ed5ce83cd9932a584d653901a5863e5d96fd",
+      "sha256_lf": "d4b028a27c24c7b195d35672bdf03ac57742aa51c5e57a64b6eda472760de28b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessDefinitionCanvasPanel",
@@ -33963,7 +34052,9 @@
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.Processes.UI",
       "descendants": [
-        "CanvasWorkbench"
+        "CanvasWorkbench",
+        "CanvasFloatingWindow",
+        "ProcessCanvasNodeSettings"
       ],
       "assets": "CanDoItAll.Processes.UI",
       "scenario": "CanDoItAll.Processes.UI",
@@ -34021,33 +34112,31 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionRoleEditorPanel.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionRoleEditorPanel.razor",
-      "sha256_lf": "dc61726c5dedae14fbd69dae51deb2bc83e4af233b02927f21e5f664154d6d12",
+      "sha256_lf": "4b37a212245f551f99a4a96e5767be39b9308a33f4307f3b26599167d0ba0009",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessDefinitionRoleEditorPanel",
       "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
       "classification": "EXTRACTED_RENDERER",
       "caller": [
-        "Public family component; reviewed dynamic/composition activation is recorded in the family boundary, not inferred from a generic type token."
+        "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor"
       ],
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.Processes.UI",
       "descendants": [
+        "ProcessRoleSettingsForm",
         "Dialog"
       ],
       "assets": "CanDoItAll.Processes.UI",
       "scenario": "CanDoItAll.Processes.UI",
       "evidence": "CanDoItAll.Processes.UI",
-      "rationale": "Reviewed family presentation seam. Actual descendants and evaluated closure accompany the family contract; host owns business effects.",
-      "excluded_lexical_candidates": [
-        "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor"
-      ],
+      "rationale": "Presents the active record's own fields and forwards typed commands to the workspace.",
       "caller_review": "Removed generic-type text and references outside the evaluated consumer closure. Remaining source activations are complemented by routes and the reviewed family registries; a name match alone is not reachability proof."
     },
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionRoleEditorPanel.razor.css",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionRoleEditorPanel.razor.css",
-      "sha256_lf": "80cd584ca8d5fe3ae9b7bcbab0bf71e8097963a3baefec23175187be8339c253",
+      "sha256_lf": "cf0fa92a49a06f883357f9de3e6db8ad316d91668d86687694fd22c8a0df87d9",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -34067,25 +34156,28 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionStepEditorPanel.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionStepEditorPanel.razor",
-      "sha256_lf": "5a71e67fa9a315e42a53a1c3190c98ec797479fda04daef1848c7391e54c0049",
+      "sha256_lf": "4f65f2a7ae5aa070b1b7ba7d78ad0ac57f2dfceb2d371ed370ceedad3a7251f7",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessDefinitionStepEditorPanel",
       "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
       "classification": "EXTRACTED_RENDERER",
       "caller": [
-        "Public family component; reviewed dynamic/composition activation is recorded in the family boundary, not inferred from a generic type token."
+        "src/UI/CanDoItAll.Processes.UI/ProcessCanvasNodeSettings.razor"
       ],
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.Processes.UI",
-      "descendants": [],
+      "descendants": [
+        "ProcessStepRoleFields",
+        "ProcessStepRouteFields",
+        "ProcessStepArtifactFields",
+        "ProcessStepSubprocessFields",
+        "Tabs"
+      ],
       "assets": "CanDoItAll.Processes.UI",
       "scenario": "CanDoItAll.Processes.UI",
       "evidence": "CanDoItAll.Processes.UI",
-      "rationale": "Reviewed family presentation seam. Actual descendants and evaluated closure accompany the family contract; host owns business effects.",
-      "excluded_lexical_candidates": [
-        "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor"
-      ],
+      "rationale": "Presents the active record's own fields and forwards typed commands to the workspace.",
       "caller_review": "Removed generic-type text and references outside the evaluated consumer closure. Remaining source activations are complemented by routes and the reviewed family registries; a name match alone is not reachability proof."
     },
     {
@@ -34114,6 +34206,50 @@
         "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor"
       ],
       "caller_review": "Removed generic-type text and references outside the evaluated consumer closure. Remaining source activations are complemented by routes and the reviewed family registries; a name match alone is not reachability proof."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Processes.UI/ProcessRoleSettingsForm.razor",
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessRoleSettingsForm.razor",
+      "sha256_lf": "8d0444bbe6a738a6a4f8546600331c03a743932f3968b8c868ca1ebd29fc1bb8",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Processes.UI.ProcessRoleSettingsForm",
+      "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.Processes.UI/ProcessCanvasNodeSettings.razor",
+        "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionRoleEditorPanel.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "CanDoItAll.Processes.UI",
+      "descendants": [
+        "FormField",
+        "Tabs"
+      ],
+      "assets": "CanDoItAll.Processes.UI",
+      "scenario": "CanDoItAll.Processes.UI",
+      "evidence": "CanDoItAll.Processes.UI",
+      "rationale": "Used by the role catalog and by the process canvas to edit the specified role."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Processes.UI/ProcessRoleSettingsForm.razor.css",
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessRoleSettingsForm.razor.css",
+      "sha256_lf": "6e90dd679300e31678fbefda3d36afe18c50f7e04f350b55284382f889ccbf32",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.Processes.UI/ProcessRoleSettingsForm.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Processes.UI",
+      "scenario": "CanDoItAll.Processes.UI",
+      "evidence": "CanDoItAll.Processes.UI",
+      "rationale": "Role fields share their styling in the catalog dialog and canvas window."
     },
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessRunCancellationSurface.razor",
@@ -34180,6 +34316,129 @@
       "rationale": "CSS/JS asset input; host/static-web-asset and browser proof determine consumption."
     },
     {
+      "identity": "src/UI/CanDoItAll.Processes.UI/ProcessStepArtifactFields.razor",
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessStepArtifactFields.razor",
+      "sha256_lf": "21e468085818ea85a6f8cfb156b2d0a7cafe0ba24e367394949e6112eb62900a",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Processes.UI.ProcessStepArtifactFields",
+      "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionStepEditorPanel.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "CanDoItAll.Processes.UI",
+      "descendants": [
+        "FormField",
+        "SelectInput",
+        "TextInput",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Processes.UI",
+      "scenario": "CanDoItAll.Processes.UI",
+      "evidence": "CanDoItAll.Processes.UI",
+      "rationale": "Addressed artifact expectations, trust policy and workflow output mapping are applied to the owning step draft."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Processes.UI/ProcessStepFieldsBase.cs",
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessStepFieldsBase.cs",
+      "sha256_lf": "5b12fe2327bddc262eb9dfbc73139c245ef47e77840b6c14eb0966df1aff1bbb",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.Processes.UI/ProcessStepRoleFields.razor",
+        "src/UI/CanDoItAll.Processes.UI/ProcessStepRouteFields.razor",
+        "src/UI/CanDoItAll.Processes.UI/ProcessStepArtifactFields.razor",
+        "src/UI/CanDoItAll.Processes.UI/ProcessStepSubprocessFields.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Processes.UI",
+      "scenario": "CanDoItAll.Processes.UI",
+      "evidence": "CanDoItAll.Processes.UI",
+      "rationale": "Sends each change to the bound draft and notifies the surrounding form so its validation and save controls update."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Processes.UI/ProcessStepRoleFields.razor",
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessStepRoleFields.razor",
+      "sha256_lf": "68913d07121412dd49e80837f8051f7e066f658738a691637bbadcfebe8a59ca",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Processes.UI.ProcessStepRoleFields",
+      "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionStepEditorPanel.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "CanDoItAll.Processes.UI",
+      "descendants": [
+        "FormField",
+        "SelectInput",
+        "TextInput",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Processes.UI",
+      "scenario": "CanDoItAll.Processes.UI",
+      "evidence": "CanDoItAll.Processes.UI",
+      "rationale": "Decision role and typed responsibility bindings are applied to the owning step draft."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Processes.UI/ProcessStepRouteFields.razor",
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessStepRouteFields.razor",
+      "sha256_lf": "86bcdd25c3fb6282937d96d4c573474bdf62d564e41f437f47a19b10cda91ac6",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Processes.UI.ProcessStepRouteFields",
+      "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionStepEditorPanel.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "CanDoItAll.Processes.UI",
+      "descendants": [
+        "FormField",
+        "SelectInput",
+        "TextInput",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Processes.UI",
+      "scenario": "CanDoItAll.Processes.UI",
+      "evidence": "CanDoItAll.Processes.UI",
+      "rationale": "Branch conditions, destinations and loop budgets are applied to the owning step draft."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Processes.UI/ProcessStepSubprocessFields.razor",
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessStepSubprocessFields.razor",
+      "sha256_lf": "855d64dc0327a89df9931109790dba3949b2a89e36870a41cb80a1a94290634f",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Processes.UI.ProcessStepSubprocessFields",
+      "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionStepEditorPanel.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "CanDoItAll.Processes.UI",
+      "descendants": [
+        "FormField",
+        "SelectInput",
+        "TextInput",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Processes.UI",
+      "scenario": "CanDoItAll.Processes.UI",
+      "evidence": "CanDoItAll.Processes.UI",
+      "rationale": "Child process selection and parent-to-child artifact mappings are applied to the owning step draft."
+    },
+    {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessTemplateLibraryPanel.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessTemplateLibraryPanel.razor",
       "sha256_lf": "2e6b7598132a54daa5fda98db9002dc8941f6a6bf9902e2a17f666d1f35f74c1",
@@ -34206,7 +34465,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor",
-      "sha256_lf": "281423ec4702ce0106ef4de5db15862e23a87146573449ffc466334f844288c2",
+      "sha256_lf": "d82f1931f41e4012a673a34b2938b4248a9df2d3d475b58f2803f775181ec42f",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessWorkspaceSurface",

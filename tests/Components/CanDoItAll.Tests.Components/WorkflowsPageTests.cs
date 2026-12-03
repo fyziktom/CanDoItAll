@@ -143,7 +143,7 @@ public sealed class WorkflowsPageTests
         var original = await CreateCanvasLoadDefinitionAsync(catalog);
         harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/agents/workflows/{original.Id.Value:D}");
         var cut = harness.Context.Render<WorkflowsPage>();
-        cut.WaitForElement("[data-testid='workflow-canvas-name']");
+        await cut.WaitForElement("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("My retained draft"));
         var peer = await catalog.SaveDefinitionAsync(new(original.Id, original.VersionId, "Peer catalog name",
             original.Description, original.Status, original.Graph, original.RuntimePolicy) { InputParameters = original.InputParameters });
@@ -165,7 +165,7 @@ public sealed class WorkflowsPageTests
         var original = await CreateCanvasLoadDefinitionAsync(catalog);
         harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/agents/workflows?tab=editor&workflowId={original.Id.Value:D}");
         var cut = harness.Context.Render<WorkflowsPage>();
-        cut.WaitForElement("[data-testid='workflow-canvas-name']");
+        await cut.WaitForElement("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Local reviewed name"));
         var peer = await catalog.SaveDefinitionAsync(new(original.Id, original.VersionId, original.Name,
             "Peer current description", original.Status, original.Graph, original.RuntimePolicy));
@@ -192,7 +192,7 @@ public sealed class WorkflowsPageTests
         var saved = await CreateCanvasLoadDefinitionAsync(catalog);
         harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/agents/workflows?tab=editor&workflowId={saved.Id.Value:D}");
         var page = harness.Context.Render<WorkflowsPage>();
-        page.WaitForElement("[data-testid=workflow-canvas-name]");
+        await page.WaitForElement("[data-testid=workflow-canvas-toggle-inspector]").ClickAsync();
         await page.InvokeAsync(() => page.Find("[data-testid=workflow-canvas-name]").Change("Pending canvas title"));
         await page.InvokeAsync(() => page.Find("[data-testid=workflow-canvas-tab-sharing]").ClickAsync());
         var api = page.WaitForElement("[data-testid=definition-sharing-api]:not([disabled])");
@@ -505,7 +505,7 @@ public sealed class WorkflowsPageTests
         var original = await CreateCanvasLoadDefinitionAsync(catalog);
         harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/agents/workflows?tab=editor&workflowId={original.Id.Value:D}");
         var cut = harness.Context.Render<WorkflowsPage>();
-        cut.WaitForElement("[data-testid='workflow-canvas-name']");
+        await cut.WaitForElement("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindComponent<WorkflowCanvasEditor>().Instance.ProviderOptions));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("Keep my workflow draft"));
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync());
@@ -1234,38 +1234,21 @@ public sealed class WorkflowsPageTests
             .Add(editor => editor.ProviderOptions, []));
 
         await SelectWorkflowCanvasNodeAsync(cut, "HTTP request");
-        await ClickWorkflowCanvasTabAsync(cut, "workflow-canvas-tab-node");
-        cut.WaitForAssertion(() =>
-            Assert.Empty(cut.FindAll("[data-testid='workflow-canvas-node-instructions']")));
-
-        cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").Click();
-        var executorDetails = cut.WaitForElement("[data-testid='workflow-canvas-node-details-modal']");
-        Assert.Null(executorDetails.QuerySelector("[data-testid='workflow-canvas-node-modal-instructions']"));
-        cut.Find("[data-testid='workflow-canvas-node-modal-close']").Click();
-        cut.WaitForAssertion(() =>
-            Assert.Empty(cut.FindAll("[data-testid='workflow-canvas-node-details-modal']")));
-
+        Assert.Empty(cut.FindAll("[data-testid='workflow-node-settings']"));
+        await cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").ClickAsync();
+        var executor = cut.WaitForElement("[data-testid='workflow-node-window-http-request']");
+        Assert.Null(executor.QuerySelector("[data-testid='workflow-canvas-node-instructions']"));
+        await executor.QuerySelector("[data-testid='workflow-node-tab-json']")!.ClickAsync();
         await SelectWorkflowCanvasNodeAsync(cut, "Ask for hobby");
-        var humanInstructions = cut.WaitForElement("[data-testid='workflow-canvas-node-instructions']");
-        Assert.False(humanInstructions.HasAttribute("readonly"));
-        cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").Click();
-        var humanDetails = cut.WaitForElement("[data-testid='workflow-canvas-node-details-modal']");
-        Assert.False(humanDetails
-            .QuerySelector("[data-testid='workflow-canvas-node-modal-instructions']")!
-            .HasAttribute("readonly"));
-        cut.Find("[data-testid='workflow-canvas-node-modal-close']").Click();
-        cut.WaitForAssertion(() =>
-            Assert.Empty(cut.FindAll("[data-testid='workflow-canvas-node-details-modal']")));
-
+        await cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").ClickAsync();
+        var human = cut.WaitForElement("[data-testid='workflow-node-window-ask-for-hobby']");
+        Assert.False(human.QuerySelector("[data-testid='workflow-canvas-node-instructions']")!.HasAttribute("readonly"));
+        Assert.NotNull(executor.QuerySelector("[data-testid='workflow-canvas-node-settings-json']"));
         await SelectWorkflowCanvasNodeAsync(cut, "Summarize hobby");
-        Assert.True(cut
-            .WaitForElement("[data-testid='workflow-canvas-node-instructions']")
-            .HasAttribute("readonly"));
-        cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").Click();
-        var llmDetails = cut.WaitForElement("[data-testid='workflow-canvas-node-details-modal']");
-        Assert.True(llmDetails
-            .QuerySelector("[data-testid='workflow-canvas-node-modal-instructions']")!
-            .HasAttribute("readonly"));
+        await cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").ClickAsync();
+        var llm = cut.WaitForElement("[data-testid='workflow-node-window-summarize-hobby']");
+        Assert.True(llm.QuerySelector("[data-testid='workflow-canvas-node-instructions']")!.HasAttribute("readonly"));
+        Assert.Equal(3, cut.FindAll("[data-testid='workflow-node-settings']").Count);
     }
 
     [Fact]
@@ -1287,12 +1270,12 @@ public sealed class WorkflowsPageTests
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        cut.Find("[data-testid='workflow-canvas-toggle-components']").Click();
+        await cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync();
         cut.WaitForElement("[data-testid='workflow-canvas-provider-options']");
         await SelectWorkflowPromptFromGalleryAsync(cut, dialogHost, promptTitle);
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(notificationService.Messages, message => message.Summary == "Gallery prompt bound");
+            Assert.Contains("Gallery prompt bound", notificationService.Messages.Select(message => message.Summary));
             Assert.NotEmpty(cut.FindAll("[data-testid='workflow-canvas-component']"));
         });
         cut.WaitForAssertion(() =>
@@ -1308,7 +1291,7 @@ public sealed class WorkflowsPageTests
             Assert.NotEmpty(cut.FindAll("[data-testid='workflow-canvas-edge-row']"));
         });
 
-        await ClickWorkflowCanvasTabAsync(cut, "workflow-canvas-tab-node");
+        await cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").ClickAsync();
         Assert.NotEmpty(cut.FindAll("[data-testid='workflow-canvas-node-prompt-identity']"));
         Assert.NotEmpty(cut.FindAll("[data-testid='workflow-canvas-node-provider']"));
         Assert.NotEmpty(cut.FindAll("[data-testid='workflow-canvas-node-model-selector']"));
@@ -1406,8 +1389,8 @@ public sealed class WorkflowsPageTests
         cut.WaitForElement("[data-testid='workflow-canvas-open-selected-node-details']");
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").ClickAsync());
 
-        cut.WaitForElement("[data-testid='workflow-canvas-node-details-modal']");
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-node-details-modal'] [data-testid='prompt-gallery-picker-button']").ClickAsync());
+        cut.WaitForElement("[data-testid='workflow-node-settings']");
+        await cut.WaitForElement("[data-testid='workflow-node-settings'] [data-testid='prompt-gallery-picker-button']:not([disabled])").ClickAsync();
 
         dialogHost.WaitForElement("[data-testid='prompt-gallery-picker-dialog']");
         await dialogHost.InvokeAsync(() => dialogHost.Find("[data-testid='prompt-gallery-search']")
@@ -1425,7 +1408,7 @@ public sealed class WorkflowsPageTests
                 promptTitle,
                 dialogHost.Find("[data-testid='prompt-gallery-editor-title']").GetAttribute("value"));
             Assert.Equal(workspacePath, new Uri(navigation.Uri).AbsolutePath);
-            Assert.NotEmpty(cut.FindAll("[data-testid='workflow-canvas-node-details-modal']"));
+            Assert.NotEmpty(cut.FindAll("[data-testid='workflow-node-settings']"));
         });
 
         await dialogHost.InvokeAsync(() => dialogHost.Find("[data-testid='prompt-gallery-item-editor'] button[type='submit']").ClickAsync());
@@ -1447,7 +1430,7 @@ public sealed class WorkflowsPageTests
             Assert.Equal(
                 promptTitle,
                 dialogHost.Find("[data-testid='prompt-gallery-search']").GetAttribute("value"));
-            Assert.NotEmpty(cut.FindAll("[data-testid='workflow-canvas-node-details-modal']"));
+            Assert.NotEmpty(cut.FindAll("[data-testid='workflow-node-settings']"));
             Assert.Equal(workspacePath, new Uri(navigation.Uri).AbsolutePath);
         });
     }
@@ -1550,6 +1533,7 @@ public sealed class WorkflowsPageTests
             .Add(component => component.Components, [])
             .Add(component => component.ProviderOptions, []));
 
+        await cut.WaitForElement("[data-testid='workflow-canvas-toggle-inspector']").ClickAsync();
         var runtimeSelect = cut.WaitForElement("[data-testid='workflow-canvas-runtime']");
         var durableOption = Assert.Single(
             runtimeSelect.QuerySelectorAll("option"),
@@ -1700,11 +1684,11 @@ public sealed class WorkflowsPageTests
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        cut.Find("[data-testid='workflow-canvas-toggle-components']").Click();
+        await cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync();
         await SelectWorkflowPromptFromGalleryAsync(cut, dialogHost, promptTitle);
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(notificationService.Messages, message => message.Summary == "Gallery prompt bound");
+            Assert.Contains("Gallery prompt bound", notificationService.Messages.Select(message => message.Summary));
         });
         cut.WaitForElement("[data-testid='workflow-canvas-place-component']");
 
@@ -1796,11 +1780,11 @@ public sealed class WorkflowsPageTests
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-components']").Click());
+        await cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync();
         await SelectWorkflowPromptFromGalleryAsync(cut, dialogHost, promptTitle);
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains(notificationService.Messages, message => message.Summary == "Gallery prompt bound");
+            Assert.Contains("Gallery prompt bound", notificationService.Messages.Select(message => message.Summary));
         });
         await ClickWorkflowCanvasTabAsync(cut, "workflow-canvas-tab-routes");
         cut.WaitForElement("[data-testid='workflow-canvas-edit-edge']");
@@ -2527,25 +2511,35 @@ public sealed class WorkflowsPageTests
             createdAtUtc,
             createdAtUtc);
 
-    private static Task RunWorkflowCanvasPreviewAsync(
+    private static async Task RunWorkflowCanvasPreviewAsync(
         IRenderedComponent<WorkflowCanvasEditor> cut,
         WorkflowDefinition definition) {
+        await OpenWorkflowSettingsAsync(cut);
         cut.WaitForAssertion(() => Assert.Equal(
             definition.Name,
             cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value")));
-        return cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-run-preview']").ClickAsync());
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-run-preview']").ClickAsync());
     }
 
-    private static Task ClickWorkflowCanvasTabAsync(IRenderedComponent<IComponent> cut, string testId) {
+    private static async Task OpenWorkflowSettingsAsync(IRenderedComponent<IComponent> cut) {
+        var toggle = cut.WaitForElement("[data-testid='workflow-canvas-toggle-inspector']");
+        if (toggle.GetAttribute("aria-pressed") == "false") {
+            await toggle.ClickAsync();
+        }
+    }
+
+    private static async Task ClickWorkflowCanvasTabAsync(IRenderedComponent<IComponent> cut, string testId) {
+        await OpenWorkflowSettingsAsync(cut);
         var tab = cut.Find($"[data-testid='{testId}']");
         if (string.Equals(tab.TagName, "button", StringComparison.OrdinalIgnoreCase)) {
-            return tab.ClickAsync();
+            await tab.ClickAsync();
+            return;
         }
 
         var button = tab.QuerySelector("button") ??
                      tab.QuerySelector("[role='tab']") ??
                      throw new InvalidOperationException($"Workflow canvas tab '{testId}' did not render a clickable tab element.");
-        return button.ClickAsync();
+        await button.ClickAsync();
     }
 
     private static async Task SelectWorkflowCanvasNodeAsync(IRenderedComponent<IComponent> cut, string nodeName)

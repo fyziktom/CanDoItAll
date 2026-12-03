@@ -5,7 +5,7 @@
 @if (ready && !lifetime.IsCancellationRequested) {
     <WorkflowCanvasSurface RetainedDraft="@RestoreDraft()" RetainDraft="RetainDraft"
                            Definition="Definition" HeadObservation="HeadObservation" Components="Components" ProviderOptions="ProviderOptions"
-                           LibraryRefreshRequired="LibraryRefreshRequired" LibraryRefreshRequested="LibraryRefreshRequested"
+                           LibraryReady="LibraryReady" LibraryRefreshRequired="LibraryRefreshRequired" LibraryRefreshRequested="LibraryRefreshRequested"
                            Executors="@ExecutorCatalog.ListExecutors()" Backends="@RuntimeBackendCatalog.ListBackends()"
                            Secrets="secretOptions" SecretLoadError="@secretLoadError" OwnerToken="lifetime.Token"
                            ShowNewDraft="NewDraftRequested.HasDelegate" NewDraftRequested="NewDraftRequested" DocumentOperations="DocumentOwner.Operations" BindPrompt="BindingOwner.BindAsync"

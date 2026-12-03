@@ -61,6 +61,7 @@ public sealed class ProcessAuthoringMultiSessionBrowserTests {
             await b.GetByTestId("processes-definition-discard").ClickAsync();
             await Assertions.Expect(b.GetByTestId("processes-definition-editor-name")).ToHaveValueAsync("Second committed revision");
             await b.GetByTestId("processes-detail-tab-steps").ClickAsync();
+            await ProcessCanvasBrowser.OpenStepSettingsAsync(b, "outcome");
             await b.GetByTestId("processes-step-title").FillAsync("Stale cross-family title");
             await a.GetByTestId("processes-detail-tab-roles").ClickAsync();
             await a.GetByTestId("processes-role-second-owner").ClickAsync();

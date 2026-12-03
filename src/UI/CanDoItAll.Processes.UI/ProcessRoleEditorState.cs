@@ -8,6 +8,9 @@ namespace CanDoItAll.Processes.UI;
 public sealed class ProcessRoleEditorState {
 
     public ProcessDefinitionRoleEditorProjection RoleEditor { get; set; } = default!;
+    internal bool PinnedToRole { get; init; }
+    internal bool IsSubmitting => executing;
+    private ProcessDefinitionRoleDraftProjection? observedRole;
 
     public ProcessWorkspaceShellScope Scope { get; set; } = default!;
 
@@ -73,11 +76,18 @@ public sealed class ProcessRoleEditorState {
             SyncedVersionToken = null;
             HasConflict = false;
         }
-        CommandNotice = RoleEditor.LastCommandReceipt?.Summary;
+        if (!PinnedToRole) {
+            CommandNotice = RoleEditor.LastCommandReceipt?.Summary;
+        }
         if (SyncedVersionToken == RoleEditor.VersionToken) {
             return;
         }
         if (IsDirty) {
+            if (PinnedToRole && observedRole is not null && RoleEditor.Roles.FirstOrDefault(role => role.RoleKey == SelectedRoleKey)?.Draft == observedRole) {
+                SyncedVersionToken = RoleEditor.VersionToken;
+                HasConflict = false;
+                return;
+            }
             HasConflict = true;
             return;
         }
@@ -93,9 +103,14 @@ public sealed class ProcessRoleEditorState {
             : RoleEditor.SelectedRole;
 
     public Task OpenRoleDetailsAsync(ProcessDefinitionRoleKey roleKey) {
+        SelectRole(roleKey);
+        RoleDetailDialogOpen = true;
+        return Task.CompletedTask;
+    }
+
+    public void SelectRole(ProcessDefinitionRoleKey roleKey) {
         if (SelectedRoleKey == roleKey && baseline is not null) {
-            RoleDetailDialogOpen = true;
-            return Task.CompletedTask;
+            return;
         }
         submission = null;
         SelectedRoleKey = roleKey;
@@ -103,8 +118,6 @@ public sealed class ProcessRoleEditorState {
         HasConflict = false;
         SelectedTemplateActionKey = RoleEditor.TemplateActions.FirstOrDefault()?.ActionKey.Value ?? string.Empty;
         SyncSelectedRole();
-        RoleDetailDialogOpen = true;
-        return Task.CompletedTask;
     }
 
     public Task CloseRoleDetailsAsync() {
@@ -143,6 +156,7 @@ public sealed class ProcessRoleEditorState {
         }
 
         var draft = role.Draft;
+        observedRole = draft;
         RoleDisplayName = draft.DisplayName;
         RolePurpose = draft.Purpose;
         RoleStaffingIntent = draft.StaffingIntent;
@@ -167,7 +181,8 @@ public sealed class ProcessRoleEditorState {
     }
 
     public async Task ExecuteAsync(ProcessDefinitionRoleCommandKind commandKind) {
-        if (executing || Disabled || NumericInputError is not null || commandKind == ProcessDefinitionRoleCommandKind.SaveRole && HasWorkflowInputErrors) {
+        if (executing || Disabled || PinnedToRole && (HasConflict || commandKind == ProcessDefinitionRoleCommandKind.AddRole) ||
+            NumericInputError is not null || commandKind == ProcessDefinitionRoleCommandKind.SaveRole && HasWorkflowInputErrors) {
             return;
         }
         var draft = CreateDraft();
@@ -285,7 +300,7 @@ public sealed class ProcessRoleEditorState {
 
     public bool IsCommandDisabled(ProcessDefinitionRoleCommandProjection command)
         => !command.IsEnabled ||
-           Disabled || NumericInputError is not null ||
+           Disabled || PinnedToRole && HasConflict || NumericInputError is not null ||
            command.Kind == ProcessDefinitionRoleCommandKind.SaveRole && HasWorkflowInputErrors;
 
     public string? ResolveCommandDisabledReason(ProcessDefinitionRoleCommandProjection command)
