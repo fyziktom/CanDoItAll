@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1335 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1337 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -13483,7 +13483,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
-      "sha256_lf": "fd3a12140b07802966bdbbdc6c311a8c32b581ca8c7b38534bf380068edc9a33",
+      "sha256_lf": "d93ab56b1b418111eceb47c8274d18e7c2954d1bf8aaa7746dbd7d00c6d5f15c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Processes.ProcessWorkspaceShell",
@@ -13499,7 +13499,8 @@
       "descendants": [
         "AgentChatContextSurfaceProvider",
         "ChatWorkspacePanel",
-        "ProcessWorkspaceSurface"
+        "ProcessWorkspaceSurface",
+        "ProcessWorkspaceTeamReview"
       ],
       "assets": "CanDoItAll.Modules.Processes",
       "scenario": "CanDoItAll.Modules.Processes",
@@ -13514,6 +13515,28 @@
           "reason": "Typed ILogger injection references the owning component; it is not a rendered or dynamically activated child."
         }
       ]
+    },
+    {
+      "identity": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceTeamReview.razor",
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceTeamReview.razor",
+      "sha256_lf": "14cb3f97a800d897b7c16ea6ae5dff143b24db3c199a4a409010f859f83240ff",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Modules.Processes.ProcessWorkspaceTeamReview",
+      "project": "src/Modules/CanDoItAll.Modules.Processes/CanDoItAll.Modules.Processes.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor"
+      ],
+      "native_owner": "Captures authority and definition identity and coordinates ProcessLaunchApplicationService, ProcessTeamHistory and IProcessStaffingHrReviewer.",
+      "visual_owner": "ProcessTeamReviewDialog",
+      "descendants": [
+        "ProcessTeamReviewDialog"
+      ],
+      "assets": "CanDoItAll.Modules.Processes",
+      "scenario": "CanDoItAll.Modules.Processes",
+      "evidence": "CanDoItAll.Modules.Processes",
+      "rationale": "The process workspace owns cancellable team previews, explicit HR review, and admission of the selected team."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.Processes/Pages/LiveProcessesPage.razor",
@@ -14637,7 +14660,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureCanvasDialogs.razor",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureCanvasDialogs.razor",
-      "sha256_lf": "f6bb8ed81431c8815413b7e43a9147627b12fbb319183803fc398d5a72cb0a5a",
+      "sha256_lf": "42c3c7890040c0849a93bf52fbf6d8e0ef86fe123368949cbe30a7a66f817f53",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureCanvasDialogs",
@@ -14847,7 +14870,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureProcessAssignmentDialog.razor",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureProcessAssignmentDialog.razor",
-      "sha256_lf": "3dc539cd0ed2354350cb21790c253117b92337390bfa3839dd8e470eb06143b4",
+      "sha256_lf": "5b81beadcedd8dfbbb5ade730ec575882cc125b42b3b4de887d911315c58b14f",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureProcessAssignmentDialog",
@@ -15377,7 +15400,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ProcessPreparations.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ProcessPreparations.cs",
-      "sha256_lf": "702c2f0aceff5194ead08a72f5d6e7964e11912aae142a38ce84199f9d667dcc",
+      "sha256_lf": "178656043187627f2d0161bff178cbeedc6b29b5ea83569e8b8d6269b6a0a401",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage, CanDoItAll.Modules.Workbench.Pages.ProcessStartRestoreOutcome",
@@ -15397,7 +15420,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Processes.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Processes.cs",
-      "sha256_lf": "25c5e2bd86c67aa5bbfc6e137dadffe61cc1c4d576c3198a5da5ddbb41ec9417",
+      "sha256_lf": "95f1fd6bc8833d17937bac730fc368bd7df846d78f64a596c11961fde9857531",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage, CanDoItAll.Modules.Workbench.Pages.ProcessLinkReceipt, CanDoItAll.Modules.Workbench.Pages.ProjectStructureProcessStartAgentMetadata",
@@ -15542,7 +15565,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.SelectionPanel.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.SelectionPanel.cs",
-      "sha256_lf": "7f4c07641ec048dd5e9439f292d81b4164f798328481f7705d7f9cdf3233f9f4",
+      "sha256_lf": "6bca0d940f44553876f2526510de263d87ff6bba9d4b2bd5811af3c71555d65e",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -15706,7 +15729,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.razor",
-      "sha256_lf": "957aef5f3931703127f46903a2f58a9a58f49e035d41f0f1b6344adfb67bfb8d",
+      "sha256_lf": "68d55bb0f3634aee4ef4b5281151b803236590d43a26581db5f7ab391a38589a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -24050,7 +24073,7 @@
     {
       "identity": "src/Sandboxes/CanDoItAll.Workbench.Structure.UiSandbox/wwwroot/css/structure-fast.css",
       "path": "src/Sandboxes/CanDoItAll.Workbench.Structure.UiSandbox/wwwroot/css/structure-fast.css",
-      "sha256_lf": "569d79d469775d239b70486c2350a87d14045a90a01c58d357166cf476e0b40b",
+      "sha256_lf": "a29f99df783f40c24177db8d3eeae43e5812f9aed44eae7f80233ade64d3a526",
       "kind": "ASSET",
       "role": "SCENARIO",
       "type": "Not a component type",
@@ -28223,7 +28246,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
-      "sha256_lf": "b4e1174ba74f89e8feb866658e286878fa7757846b6ef9b31448621c729300ee",
+      "sha256_lf": "c0a44dbe03f638904f833ee3f70e8c5eccf76d47921b844e47bdb9e221695b0c",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.RemovalBridge, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.DecisionBranchSpec, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.PromptBindingExecutionPair",
@@ -34439,6 +34462,35 @@
       "rationale": "Child process selection and parent-to-child artifact mappings are applied to the owning step draft."
     },
     {
+      "identity": "src/UI/CanDoItAll.Processes.UI/ProcessTeamReviewDialog.razor",
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessTeamReviewDialog.razor",
+      "sha256_lf": "1b7be9dd0859eb25359f0aec4bbcd45fe5a25ef72c97b07696afb5368508fb56",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Processes.UI.ProcessTeamReviewDialog",
+      "project": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceTeamReview.razor"
+      ],
+      "native_owner": "ProcessWorkspaceTeamReview owns paging, selections and the effects of review and launch buttons.",
+      "visual_owner": "CanDoItAll.Processes.UI",
+      "descendants": [
+        "Dialog",
+        "Stack",
+        "FormField",
+        "SelectInput",
+        "Button",
+        "TextBlock",
+        "Alert",
+        "Cluster"
+      ],
+      "assets": "CanDoItAll.Processes.UI",
+      "scenario": "CanDoItAll.Processes.UI",
+      "evidence": "CanDoItAll.Processes.UI",
+      "rationale": "Presents current and previous team sources, the proposed executor for each step, and separate review and launch actions."
+    },
+    {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessTemplateLibraryPanel.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessTemplateLibraryPanel.razor",
       "sha256_lf": "2e6b7598132a54daa5fda98db9002dc8941f6a6bf9902e2a17f666d1f35f74c1",
@@ -34465,7 +34517,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor",
-      "sha256_lf": "d82f1931f41e4012a673a34b2938b4248a9df2d3d475b58f2803f775181ec42f",
+      "sha256_lf": "d53aacdd686b224dce72e797fac0231dddcfab7aa19cfbffcd9a502e64df838a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessWorkspaceSurface",
@@ -36232,7 +36284,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Execution.UI/Processes/ProcessAssignmentDialog.razor",
       "path": "src/UI/CanDoItAll.Workbench.Execution.UI/Processes/ProcessAssignmentDialog.razor",
-      "sha256_lf": "90e7ee648b9f6510e3f307e3243bae88678d379f36a287af10b17d6d7f88759d",
+      "sha256_lf": "8b6b0707bb5a16c7b8db9cbc920fe16244805600e32e9edeb7f524b080d54814",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Execution.UI.Processes.ProcessAssignmentDialog",
@@ -37837,7 +37889,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Structure.UI/StructureWorkspace.razor.css",
       "path": "src/UI/CanDoItAll.Workbench.Structure.UI/StructureWorkspace.razor.css",
-      "sha256_lf": "c0267516f46f0b51c775fd3869c9320830cc0fea4fc21a33b5e4a194091844ed",
+      "sha256_lf": "dfa00d74d4859c6c42c0742d81405dad4e291972c4d75eedc85de4c02f1c5ddb",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",

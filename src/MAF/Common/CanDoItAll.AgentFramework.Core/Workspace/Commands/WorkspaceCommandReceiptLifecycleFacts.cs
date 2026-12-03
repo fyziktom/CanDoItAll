@@ -17,6 +17,8 @@ public sealed record WorkspaceCommandReceiptLifecycleFact(
     string Name,
     string Value)
 {
+    public const string StartupReceipt = "startupReceipt";
+
     public string Format()
         => string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Value)
             ? string.Empty

@@ -1,0 +1,63 @@
+@namespace CanDoItAll.Processes.UI
+<Dialog IsOpen="true" Title="Review launch team" Size="ModalSize.Wide" DenseChrome="true"
+        OnClose="Close" TestId="processes-team-review">
+    <ChildContent>
+        <Stack GapScale="LayoutGap.Medium">
+            <FormField Text="Team source">
+                <SelectInput TValue="Guid?" Value="PreviousRun" ValueChanged="SelectTeam" Disabled="@Busy" aria-label="Team source" data-testid="processes-team-source">
+                    <option value="">Current algorithmic match</option>
+                    @foreach (var team in Teams) {
+                        <option value="@team.Id">@team.Label</option>
+                    }
+                </SelectInput>
+            </FormField>
+            @if (HasMoreTeams) {
+                <Button Text="Load earlier teams" Click="LoadMore" Disabled="@Busy" />
+            }
+            @if (Busy) {
+                <TextBlock Value="Checking the launch team…" />
+            }
+            @if (Notice.Length > 0) {
+                <Alert AlertStyle="AlertStyle.Info"><TextBlock Value="@Notice" /></Alert>
+            }
+            @foreach (var row in Steps) {
+                <Stack GapScale="LayoutGap.Small" @key="row.StepKey">
+                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="@row.Title" />
+                    <TextBlock Value="@row.Member" />
+                    @if (row.Reason.Length > 0) {
+                        <TextBlock TextStyle="TextStyle.Note" Value="@row.Reason" />
+                    }
+                </Stack>
+            }
+        </Stack>
+    </ChildContent>
+    <Footer>
+        <Cluster JustifyContent="JustifyContent.End" Gap="LayoutGap.Small">
+            @if (HasHrReview) {
+                <Button Text="Reset HR review" Disabled="@Busy" Click="ResetReview" />
+            }
+            <Button Text="Ask HR to review" Icon="support_agent" Disabled="@(Busy || !CanReview)" Click="Review" data-testid="processes-team-hr" />
+            <Button Text="Launch reviewed team" Icon="rocket_launch" Disabled="@(Busy || !CanLaunch)" Click="Launch" data-testid="processes-team-launch" />
+        </Cluster>
+    </Footer>
+</Dialog>
+
+@code {
+    public sealed record Option(Guid Id, string Label);
+    public sealed record Step(string StepKey, string Title, string Member, string Reason);
+    [Parameter] public Guid? PreviousRun { get; set; }
+    [Parameter] public IReadOnlyList<Option> Teams { get; set; } = [];
+    [Parameter] public IReadOnlyList<Step> Steps { get; set; } = [];
+    [Parameter] public string Notice { get; set; } = string.Empty;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool CanReview { get; set; }
+    [Parameter] public bool HasHrReview { get; set; }
+    [Parameter] public EventCallback ResetReview { get; set; }
+    [Parameter] public bool CanLaunch { get; set; }
+    [Parameter] public bool HasMoreTeams { get; set; }
+    [Parameter] public EventCallback LoadMore { get; set; }
+    [Parameter] public EventCallback<Guid?> SelectTeam { get; set; }
+    [Parameter] public EventCallback Review { get; set; }
+    [Parameter] public EventCallback Launch { get; set; }
+    [Parameter] public EventCallback Close { get; set; }
+}

@@ -60,6 +60,7 @@ public sealed class ProcessWorkbenchBrowserTests {
         var errors = new List<string>();
         page.PageError += (_, error) => errors.Add(error);
         try {
+            await CheckWorkflowTeamPreviewAsync(page, host);
             await page.GotoAsync($"{host.BaseUrl}/projects/{host.ProjectId:D}/structure");
             await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
             await page.GetByTestId("project-structure-canvas-loaded").WaitForAsync();
@@ -89,10 +90,17 @@ public sealed class ProcessWorkbenchBrowserTests {
                 }
                 """, processNode);
             await page.Mouse.ClickAsync(point.X, point.Y, new() { Button = MouseButton.Right });
-            await page.Locator(".cw-context-menu__action[data-action-id='start-process']").ClickAsync();
+            var start = page.Locator(".cw-context-menu__action[data-action-id='start-process']");
+            await Assertions.Expect(start).ToBeVisibleAsync();
+            await page.ScreenshotAsync(new() { Path = Path.Combine(host.Evidence, "project-start-context-menu.png") });
+            await start.ClickAsync();
             await page.GetByTestId("project-structure-process-start-continue").ClickAsync();
             var assignment = page.GetByTestId("project-structure-process-assignment-dialog");
             await Assertions.Expect(assignment).ToContainTextAsync("1 of 1 roles assigned");
+            await assignment.GetByTestId("project-structure-load-teams").ClickAsync();
+            await Assertions.Expect(assignment.GetByTestId("project-structure-team-source")).ToHaveValueAsync(string.Empty);
+            await Assertions.Expect(assignment).ToContainTextAsync("No previous runs");
+            await Assertions.Expect(assignment.GetByTestId("project-structure-process-assignment-ask-hr")).ToBeDisabledAsync();
             var review = assignment.GetByTestId("project-structure-process-assignment-review-start");
             await Assertions.Expect(review).ToHaveTextAsync("Prepare reviewed launch");
             await review.ClickAsync();
@@ -170,6 +178,28 @@ public sealed class ProcessWorkbenchBrowserTests {
         } finally {
             await context.Tracing.StopAsync(new() { Path = Path.Combine(host.Evidence, "workbench-trace.zip") });
         }
+    }
+
+    private static async Task CheckWorkflowTeamPreviewAsync(IPage page, ProcessNativeBrowserHost host) {
+        await page.GotoAsync($"{host.BaseUrl}/projects/{host.ProjectId:D}/processes/workspace?definitionKey={ProcessNativeBrowserHost.CompleteDefinition}");
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        await Assertions.Expect(page.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
+        await page.GetByTestId("processes-review-launch-team").ClickAsync();
+        var dialog = page.GetByTestId("processes-team-review");
+        await Assertions.Expect(dialog).ToContainTextAsync("Native workflow outcome");
+        var source = dialog.GetByRole(AriaRole.Combobox, new() { Name = "Team source" });
+        await Assertions.Expect(source).ToBeEnabledAsync();
+        await Assertions.Expect(source).ToHaveValueAsync(string.Empty);
+        await Assertions.Expect(source.Locator("option:checked")).ToHaveTextAsync("Current algorithmic match");
+        await Assertions.Expect(dialog.GetByTestId("processes-team-hr")).ToBeDisabledAsync();
+        var launch = dialog.GetByTestId("processes-team-launch");
+        await Assertions.Expect(launch).ToBeEnabledAsync();
+        await Assertions.Expect(launch).ToBeInViewportAsync();
+        await page.ScreenshotAsync(new() { Path = Path.Combine(host.Evidence, "process-workspace-team-review.png") });
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+        await Assertions.Expect(dialog).ToHaveCountAsync(0);
+        Assert.Empty(await host.ReadAsync(services => services.GetRequiredService<IWorkflowRuntimeManager>()
+            .ListRunsAsync(host.Workflows[ProcessNativeBrowserHost.CompleteDefinition].Id)));
     }
 
     private sealed record HttpLaunchRequest(string DefinitionKey, Guid ProjectId, string ProjectNodeId, bool RunReadiness, bool Execute,

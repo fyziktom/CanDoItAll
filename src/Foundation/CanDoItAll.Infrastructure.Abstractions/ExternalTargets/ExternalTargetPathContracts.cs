@@ -46,4 +46,7 @@ public interface IExternalTargetPathRegistry
 public interface IExternalTargetPathRegistryFactory
 {
     IExternalTargetPathRegistry Create(IEnumerable<ExternalTargetRootBinding> bindings);
+
+    IExternalTargetPathRegistry CreateForInspection(IEnumerable<ExternalTargetRootBinding> bindings)
+        => throw new NotSupportedException("This registry cannot inspect a folder without filesystem probes.");
 }

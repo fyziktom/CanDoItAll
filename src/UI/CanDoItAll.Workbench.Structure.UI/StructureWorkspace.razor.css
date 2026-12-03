@@ -40,6 +40,11 @@
     z-index: 700;
 }
 
+/* Keep the open canvas menu above the floating panels, including a recently focused panel. */
+.project-structure-page ::deep .cw-stage-surface:has(.cw-context-menu:not(:empty)) .cw-floating-window {
+    z-index: 610 !important;
+}
+
 .project-structure-page ::deep .project-structure-toolbar-windows {
     display: flex;
     align-items: center;

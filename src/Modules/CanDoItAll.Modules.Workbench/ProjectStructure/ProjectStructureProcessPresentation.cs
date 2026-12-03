@@ -15,5 +15,12 @@ internal static class ProjectStructureProcessPresentation {
             state.EstimateOnlyMode, state.Estimate, state.PreviousLaunchNotice,
             state.IsAccepted ? ProcessReviewPhase.Accepted : state.PreparedRequest?.PreparedAdmissionId is not null
                 ? ProcessReviewPhase.Prepared : ProcessReviewPhase.Unprepared,
-            state.PreparedRequest is not null || !string.IsNullOrWhiteSpace(state.Error));
+            state.PreparedRequest is not null || !string.IsNullOrWhiteSpace(state.Error)) {
+            PreviousTeams = state.PreviousTeams.Select(team => new PreviousTeamOption(team.RunId.Value,
+                $"{team.EndedAtUtc.ToLocalTime():g} · {team.Disposition} · {team.RunId.Value:D}")).ToArray(),
+            TeamHistoryLoaded = state.TeamHistoryLoaded,
+            HasHrCandidates = state.HasHrCandidates,
+            HasMoreTeams = state.NextTeamPage is not null,
+            SelectedTeamRunId = state.PreviousTeamRunId
+        };
 }

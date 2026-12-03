@@ -501,6 +501,16 @@ public partial class ProjectStructurePage
                 .Append(':')
                 .Append(processStartDialog.ConfirmHrManagerMatch)
                 .Append(':')
+                .Append(processStartDialog.HasHrCandidates)
+                .Append(':')
+                .Append(processStartDialog.HrReview?.ExecutionRunId)
+                .Append(':')
+                .Append(processStartDialog.TeamHistoryLoaded)
+                .Append(':')
+                .Append(processStartDialog.PreviousTeamRunId)
+                .Append(':')
+                .Append(processStartDialog.NextTeamPage?.RunId.Value)
+                .Append(':')
                 .Append(processStartDialog.AssignmentsReviewed)
                 .Append(':')
                 .Append(processStartDialog.ResolvedRoleCount)
@@ -511,6 +521,9 @@ public partial class ProjectStructurePage
                 .Append(':')
                 .Append(processStartDialog.Error);
 
+            foreach (var team in processStartDialog.PreviousTeams) {
+                builder.Append("|team:").Append(team.RunId.Value).Append(':').Append(team.EndedAtUtc.UtcTicks).Append(':').Append(team.Disposition);
+            }
             foreach (var role in processStartDialog.Roles)
             {
                 builder.Append("|role:")

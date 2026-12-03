@@ -38,6 +38,10 @@ public sealed class ExternalTargetPathRegistryFactory : IExternalTargetPathRegis
             dataProtectionProvider,
             physicalPathPolicyFactory);
     }
+
+    public IExternalTargetPathRegistry CreateForInspection(IEnumerable<ExternalTargetRootBinding> bindings)
+        => new ExternalTargetPathRegistry(bindings, dataProtectionProvider,
+            new PhysicalFileSystemPathPolicyFactory(PhysicalFileSystemCaseSensitivity.Sensitive));
 }
 
 public sealed class ExternalTargetPathRegistry : IExternalTargetPathRegistry

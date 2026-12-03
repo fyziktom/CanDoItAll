@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Data;
 using System.Data.Common;
 using CanDoItAll.Processes.Abstractions;
+using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Projections;
 using CanDoItAll.Processes.Runtime;
 using Microsoft.EntityFrameworkCore;
@@ -948,6 +949,21 @@ public sealed class EfProcessRunRecordStore(ProcessPersistenceDbContext dbContex
         ProcessRunRecordListQuery query,
         Guid[] projectIds)
     {
+        if (query.UnscopedOnly) {
+            recordsQuery = recordsQuery.Where(record => record.ProjectId == null &&
+                !dbContext.RuntimeStates.Any(state => state.RunId == record.RunId && state.ProjectAdmissionProjectId != null));
+        }
+        if (query.ProjectBinding is { } binding) {
+            recordsQuery = recordsQuery.Where(record => record.ProjectId == binding.ProjectId &&
+                dbContext.RuntimeStates.Any(state => state.RunId == record.RunId &&
+                    state.ProjectAdmissionDatabaseProfileId == binding.DatabaseProfileId &&
+                    state.ProjectAdmissionProjectId == binding.ProjectId &&
+                    state.ProjectAdmissionLifetimeId == binding.LifetimeId));
+        }
+        if (query.RequireAssignedAgent) {
+            recordsQuery = recordsQuery.Where(record => dbContext.RuntimeStepAssignments.Any(assignment =>
+                assignment.RunId == record.RunId && assignment.ExecutorKind == ProcessLaunchExecutorKinds.Agent));
+        }
         if (!query.IncludeSuperseded)
         {
             recordsQuery = recordsQuery.Where(record => record.LifecycleState == ProcessRunRecordLifecycleState.Current);

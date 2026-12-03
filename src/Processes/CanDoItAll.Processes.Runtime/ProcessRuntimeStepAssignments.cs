@@ -42,6 +42,8 @@ public sealed record ProcessRuntimeStepAssignmentBoundedSearchResult(
     IReadOnlyList<ProcessRuntimeStepAssignment> Assignments,
     bool LimitExceeded);
 
+public sealed record ProcessStepExecutorIdentity(string StepKey, string RoleKey, string ExecutorKind, string ExecutorId);
+
 public interface IProcessRuntimeStepAssignmentStore
 {
     public const int MaximumBatchRunCount = 2_049;
@@ -54,6 +56,12 @@ public interface IProcessRuntimeStepAssignmentStore
     ValueTask<IReadOnlyList<ProcessRuntimeStepAssignment>> LoadByRunAsync(
         ProcessRunId runId,
         CancellationToken cancellationToken = default);
+
+    async ValueTask<IReadOnlyList<ProcessStepExecutorIdentity>> LoadExecutorIdentitiesAsync(
+        ProcessRunId runId, CancellationToken cancellationToken = default) {
+        var rows = await LoadByRunAsync(runId, cancellationToken).ConfigureAwait(false);
+        return rows.Select(row => new ProcessStepExecutorIdentity(row.StepKey, row.RoleKey, row.ExecutorKind, row.ExecutorId)).ToArray();
+    }
 
     async ValueTask<IReadOnlyList<ProcessRuntimeStepAssignment>> LoadByRunsAsync(
         IReadOnlyList<ProcessRunId> runIds,

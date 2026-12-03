@@ -32,7 +32,8 @@ public sealed partial class ProcessLaunchApplicationService(
     IProcessPreparedLaunchStore? preparedLaunchStore = null,
     IProcessLaunchAuthorityPolicy? launchAuthorityPolicy = null,
     ProcessExecutableDefinitionResolver? executableDefinitions = null,
-    ProcessDecisionLaunchAdmissionCoordinator? decisionAdmissions = null)
+    ProcessDecisionLaunchAdmissionCoordinator? decisionAdmissions = null,
+    ProcessTeamHistory? teamHistory = null)
 {
     private const string ProcessRunNodePrefix = "process-run:";
     private const string ProcessRunIdVariableName = "ProcessRunId";
@@ -99,6 +100,7 @@ public sealed partial class ProcessLaunchApplicationService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request = request with { IncludeStaffingCandidates = false };
         ProcessDecisionLaunchAdmissionCoordinator.RequireRequest(request);
         if (preparedLaunchStore is not null) {
             return await LaunchPreparedAsync(request, cancellationToken).ConfigureAwait(false);
@@ -296,18 +298,32 @@ public sealed partial class ProcessLaunchApplicationService(
         }
 
         var plan = compileResult.Plan with { ExecutableDefinitions = selected.Closure };
+        var executorOverrides = request.ExecutorOverrides;
+        if (request.PreviousTeamRunId is { } previousRun) {
+            var history = teamHistory ?? throw new InvalidOperationException("Process team history is unavailable.");
+            var previousTeam = await history.ReadAsync(previousRun, plan.Definition.DefinitionId, request.ProjectId, request.ProjectAdmission, cancellationToken);
+            var explicitSteps = executorOverrides.Select(item => item.StepKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            executorOverrides = [.. previousTeam.Where(item => !explicitSteps.Contains(item.StepKey)), .. executorOverrides];
+        }
+        var runId = ProcessRunId.New();
+        var managedArtifactRoot = BuildManagedProcessArtifactRoot(runId);
+        var scopedVariables = EnrichDefinitionLaunchVariables(EnrichLaunchScopeVariables(NormalizeLaunchVariables(request.Variables), request), selected.Definition);
+        var effectiveLaunchVariables = EnrichRunLaunchVariables(scopedVariables, runId, managedArtifactRoot);
         var executorResolution = await executorResolver.ResolveAsync(
             new ProcessLaunchExecutorResolutionRequest(
                 selected.Definition,
                 plan,
                 selected.LiveRunProfile,
-                request.Variables)
+                effectiveLaunchVariables)
             {
-                ExecutorOverrides = request.ExecutorOverrides,
+                ExecutorOverrides = executorOverrides,
+                IncludeStaffingCandidates = request.IncludeStaffingCandidates,
+                ProspectiveRunId = runId,
+                AgentCeiling = (request.Authority?.Principal as ProcessLaunchPrincipal.AgentExecution)?.Ceiling,
                 StepVariablesByKey = selected.Definition.Steps.ToDictionary(
                     step => step.Key,
                     step => (IReadOnlyDictionary<string, string>)EnrichStepLaunchVariables(
-                        request.Variables,
+                        effectiveLaunchVariables,
                         step),
                     StringComparer.OrdinalIgnoreCase)
             },
@@ -318,9 +334,10 @@ public sealed partial class ProcessLaunchApplicationService(
             kernelBuild,
             plan,
             executorResolution,
-            nowUtc);
+            nowUtc, runId, managedArtifactRoot, effectiveLaunchVariables);
         var assignments = assignmentBuild.Assignments;
-        var readinessFindings = executorResolution.Findings
+        var teamFindings = request.PreviousTeamRunId is null ? [] : ProcessTeamHistory.CheckBindings(executorOverrides, executorResolution.Bindings);
+        var readinessFindings = executorResolution.Findings.Concat(teamFindings)
             .Concat(assignmentBuild.Findings)
             .ToArray();
         var blockingFindings = readinessFindings
@@ -334,13 +351,14 @@ public sealed partial class ProcessLaunchApplicationService(
             .ToArray();
         if (assignmentBlockingFindings.Length > 0 ||
             mandatoryBlockingFindings.Length > 0 ||
-            (request.RunReadiness && blockingFindings.Length > 0))
+            ((request.RunReadiness || request.PreviousTeamRunId is not null) && blockingFindings.Length > 0))
         {
             var blockedLaunchPlan = CreateLaunchPlanView(
                 selected,
                 plan,
                 assignments,
-                readinessFindings);
+                readinessFindings,
+                executorResolution.StaffingCandidatesByStep);
             return new ProcessLaunchPreparation(
                 new ProcessLaunchResult(
                     plan.Definition.DefinitionId,
@@ -366,7 +384,8 @@ public sealed partial class ProcessLaunchApplicationService(
             selected,
             plan,
             assignments,
-            readinessFindings);
+            readinessFindings,
+            executorResolution.StaffingCandidatesByStep);
 
         return new ProcessLaunchPreparation(
             EarlyResult: null,
@@ -509,20 +528,13 @@ public sealed partial class ProcessLaunchApplicationService(
         ProcessTemplateKernelBuildResult kernelBuild,
         ProcessInstancePlan plan,
         ProcessLaunchExecutorResolution executorResolution,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc, ProcessRunId runId, string managedArtifactRoot, IReadOnlyDictionary<string, string> effectiveLaunchVariables)
     {
         var executorByStepKey = executorResolution.Bindings.ToDictionary(
             binding => binding.StepKey,
             StringComparer.OrdinalIgnoreCase);
         var stepsByKey = selection.Definition.Steps.ToDictionary(step => step.Key, StringComparer.OrdinalIgnoreCase);
         var roleByKey = selection.Definition.RoleUsages.ToDictionary(role => role.Key, StringComparer.OrdinalIgnoreCase);
-        var launchVariables = EnrichLaunchScopeVariables(
-            NormalizeLaunchVariables(request.Variables),
-            request);
-        launchVariables = EnrichDefinitionLaunchVariables(launchVariables, selection.Definition);
-        var runId = ProcessRunId.New();
-        var managedArtifactRoot = BuildManagedProcessArtifactRoot(runId);
-        var effectiveLaunchVariables = EnrichRunLaunchVariables(launchVariables, runId, managedArtifactRoot);
         var assignments = new List<ProcessRuntimeStepAssignment>();
         var findings = new List<ProcessLaunchReadinessFinding>();
 
@@ -694,7 +706,8 @@ public sealed partial class ProcessLaunchApplicationService(
         ProcessTemplateSelection selection,
         ProcessInstancePlan plan,
         IReadOnlyList<ProcessRuntimeStepAssignment> assignments,
-        IReadOnlyList<ProcessLaunchReadinessFinding> findings)
+        IReadOnlyList<ProcessLaunchReadinessFinding> findings,
+        IReadOnlyDictionary<string, IReadOnlyList<ProcessStaffingCandidate>>? candidates = null)
     {
         var assignmentByStepKey = assignments.ToDictionary(assignment => assignment.StepKey, StringComparer.OrdinalIgnoreCase);
         var templateStepByKey = selection.Definition.Steps.ToDictionary(step => step.Key, StringComparer.OrdinalIgnoreCase);
@@ -731,7 +744,8 @@ public sealed partial class ProcessLaunchApplicationService(
                     RoleResourceKey = FirstNonEmpty(assignment?.RoleResourceKey, role?.RoleResourceKey),
                     RoleDisplayName = FirstNonEmpty(assignment?.RoleDisplayName, role?.DisplayName, assignment?.RoleKey),
                     CapabilityScope = ProcessCapabilityScope.Normalize(templateStep?.CapabilityScope),
-                    RequiredRuntimeToolNames = step.RequiredRuntimeToolNames
+                    RequiredRuntimeToolNames = step.RequiredRuntimeToolNames,
+                    StaffingCandidates = candidates?.GetValueOrDefault(step.StepKey) ?? []
                 };
             })
             .ToArray();

@@ -20,6 +20,10 @@ public sealed record ProcessLaunchRequest(
     bool Execute)
 {
     public IReadOnlyList<ProcessLaunchExecutorOverride> ExecutorOverrides { get; init; } = [];
+    [JsonIgnore]
+    public bool IncludeStaffingCandidates { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessRunId? PreviousTeamRunId { get; init; }
     public ProcessRunId? RootRunIdOverride { get; init; }
 
     [JsonIgnore]
@@ -150,6 +154,8 @@ public sealed record ProcessLaunchStepView(
     public ProcessCapabilityScope CapabilityScope { get; init; } = ProcessCapabilityScope.Empty;
 
     public IReadOnlyList<string> RequiredRuntimeToolNames { get; init; } = [];
+    [JsonIgnore]
+    public IReadOnlyList<ProcessStaffingCandidate> StaffingCandidates { get; init; } = [];
 }
 
 public sealed record ProcessLaunchReadinessFinding
@@ -199,6 +205,9 @@ public sealed record ProcessLaunchExecutorResolutionRequest(
     IReadOnlyDictionary<string, string> Variables)
 {
     public IReadOnlyList<ProcessLaunchExecutorOverride> ExecutorOverrides { get; init; } = [];
+    public bool IncludeStaffingCandidates { get; init; }
+    public ProcessLaunchAgentCeiling? AgentCeiling { get; init; }
+    public ProcessRunId ProspectiveRunId { get; init; }
 
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> StepVariablesByKey { get; init; } =
         new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
@@ -208,6 +217,8 @@ public sealed record ProcessLaunchExecutorResolution(
     IReadOnlyList<ProcessLaunchExecutorBinding> Bindings,
     IReadOnlyList<ProcessLaunchReadinessFinding> Findings)
 {
+    public IReadOnlyDictionary<string, IReadOnlyList<ProcessStaffingCandidate>> StaffingCandidatesByStep { get; init; } =
+        new Dictionary<string, IReadOnlyList<ProcessStaffingCandidate>>(StringComparer.OrdinalIgnoreCase);
     public IReadOnlyDictionary<string, IReadOnlySet<ProcessHostCapabilityId>> EffectiveHostCapabilitiesByStep { get; init; } =
         new Dictionary<string, IReadOnlySet<ProcessHostCapabilityId>>(StringComparer.OrdinalIgnoreCase);
 

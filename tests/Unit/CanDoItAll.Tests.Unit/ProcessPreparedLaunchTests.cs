@@ -171,6 +171,33 @@ public sealed class ProcessPreparedLaunchTests {
         Agent
     }
 
+    [Fact]
+    public async Task Candidate_list_is_preview_only_and_a_prepared_selection_is_rechecked_before_acceptance() {
+        var options = new DbContextOptionsBuilder<ProcessPersistenceDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString("N")).Options;
+        var store = new EfProcessPreparedLaunchStore(new Factory(options), options);
+        var resolver = new AllStepsExecutorResolver();
+        var unit = new RejectingUnitOfWork();
+        var service = CompilerService(store, resolver, unit);
+        var request = CompilerRequest() with { IncludeStaffingCandidates = true };
+        var plain = await service.PreviewAsync(request);
+        var row = plain.LaunchPlan.Steps.First(step => step.StaffingCandidates.Count > 0);
+        var ready = Assert.Single(row.StaffingCandidates);
+        request = request with {
+            CallerIntentId = new(Guid.NewGuid()), Authority = ProcessPreparedLaunchFixture.Local(Guid.NewGuid()),
+            ExecutorOverrides = [new(row.StepKey, row.RoleKey, row.ExecutorKind, ready.AgentId.ToString("D"), ready.DisplayName, "Chosen by operator")]
+        };
+        var prepared = await service.PreviewAsync(request);
+        var receipt = await store.GetAsync(prepared.Observation!.AdmissionId);
+        Assert.False(receipt!.Preparation.Request.IncludeStaffingCandidates);
+        Assert.All(receipt.Preparation.Review.Steps, step => Assert.Empty(step.StaffingCandidates));
+        resolver.RejectReviewedTeam = true;
+        var blocked = await service.LaunchAsync(request with { PreparedAdmissionId = prepared.Observation.AdmissionId });
+        Assert.Equal(ProcessLaunchStage.Blocked, blocked.Stage);
+        Assert.Contains(blocked.LaunchPlan.ReadinessFindings, issue => issue.Code == "test.folder_revoked");
+        Assert.Null(unit.Request);
+        Assert.Null((await store.GetAsync(prepared.Observation.AdmissionId))!.AcceptedAtUtc);
+    }
+
     [Theory]
     [InlineData(PrincipalKind.Local)]
     [InlineData(PrincipalKind.Authenticated)]
@@ -262,12 +289,19 @@ public sealed class ProcessPreparedLaunchTests {
         ProcessHostCapabilityId? effectiveHostCapability = null,
         ProcessHostCapabilitySnapshot? hostCapabilities = null) : IProcessLaunchExecutorResolver {
         public int Calls { get; private set; }
+        public bool RejectReviewedTeam { get; set; }
+        private readonly Guid agent = Guid.NewGuid();
 
         public ValueTask<ProcessLaunchExecutorResolution> ResolveAsync(
             ProcessLaunchExecutorResolutionRequest request,
             CancellationToken cancellationToken = default) {
             cancellationToken.ThrowIfCancellationRequested();
             Calls++;
+            if (RejectReviewedTeam) {
+                return ValueTask.FromResult(new ProcessLaunchExecutorResolution([], [
+                    new(ProcessLaunchReadinessSeverity.Error, "test.folder_revoked", "The destination permission has been revoked.")
+                ]));
+            }
             var templateSteps = request.Definition.Steps.ToDictionary(
                 step => step.Key,
                 StringComparer.OrdinalIgnoreCase);
@@ -284,7 +318,7 @@ public sealed class ProcessPreparedLaunchTests {
                         step.StepKey,
                         roleKey,
                         ProcessLaunchExecutorKinds.Agent,
-                        "unit-test-executor",
+                        agent.ToString("D"),
                         "Unit test executor",
                         "sha256:unit-test-readiness",
                         "Resolved by the focused launch test.");
@@ -299,6 +333,9 @@ public sealed class ProcessPreparedLaunchTests {
                         StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, IReadOnlySet<ProcessHostCapabilityId>>(StringComparer.OrdinalIgnoreCase);
             return ValueTask.FromResult(new ProcessLaunchExecutorResolution(bindings, []) {
+                StaffingCandidatesByStep = bindings.ToDictionary(binding => binding.StepKey,
+                    binding => (IReadOnlyList<ProcessStaffingCandidate>)(request.IncludeStaffingCandidates
+                        ? [new(agent, binding.ExecutorDisplayName, true, 10, "Ready", [])] : [])),
                 EffectiveHostCapabilitiesByStep = effectiveHostCapabilitiesByStep,
                 HostCapabilities = hostCapabilities
             });

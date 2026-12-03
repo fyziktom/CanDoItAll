@@ -23,7 +23,7 @@ public sealed class ProcessBrowserQaLiveTests(ITestOutputHelper output) {
     private const string RoleKey = "delivery-owner";
     private const string Model = "gpt-6-luna";
 
-    [LiveBrowserQaFact]
+    [LiveProviderFact]
     public async Task Real_provider_delivers_an_interactive_page_and_completes_native_browser_QA() {
         Assert.Equal("1", Environment.GetEnvironmentVariable("CANDOITALL_RUN_LIVE_PROVIDER_TESTS"));
         Assert.False(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY")));
@@ -151,8 +151,8 @@ public sealed class ProcessBrowserQaLiveTests(ITestOutputHelper output) {
     };
 }
 
-internal sealed class LiveBrowserQaFactAttribute : FactAttribute {
-    public LiveBrowserQaFactAttribute() {
+internal sealed class LiveProviderFactAttribute : FactAttribute {
+    public LiveProviderFactAttribute() {
         if (Environment.GetEnvironmentVariable("CANDOITALL_RUN_LIVE_PROVIDER_TESTS") != "1") {
             Skip = "Set CANDOITALL_RUN_LIVE_PROVIDER_TESTS=1 and configure the provider, PostgreSQL fixture and proof directory.";
         }

@@ -324,6 +324,8 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                                    AssignProcessStartAgent="@(value => DispatchProcessStartAsync(processStartReceiver, () => OpenManualProcessStartAgentPickerAsync(value)))"
                                    ProcessStartAssignmentsReviewedChanged="@(value => DispatchProcessStartAsync(processStartReceiver, () => HandleProcessStartAssignmentsReviewedChanged(value)))"
                                    RequestHrManagerMatch="@(() => DispatchProcessStartAsync(processStartReceiver, RequestHrManagerMatchAsync))"
+                                   LoadPreviousTeams="@(() => DispatchProcessStartAsync(processStartReceiver, LoadPreviousTeamsAsync))"
+                                   PreviousTeamChanged="@(id => DispatchProcessStartAsync(processStartReceiver, () => ChangePreviousTeamAsync(id)))"
                                    CancelHrManagerMatch="@(() => DispatchProcessStartAsync(processStartReceiver, CancelHrManagerMatchAsync))"
                                    ExecuteHrManagerMatch="@(() => DispatchProcessStartAsync(processStartReceiver, ExecuteHrManagerMatchAsync))"
                                    EditPreviewNode="EditAttachmentPreviewNodeAsync"

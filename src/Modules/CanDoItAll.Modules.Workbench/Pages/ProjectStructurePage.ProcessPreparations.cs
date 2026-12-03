@@ -49,6 +49,8 @@ public partial class ProjectStructurePage {
             LinkStartedRun = request.LinkTarget is not null,
             LaunchVariables = request.Variables.ToFrozenDictionary(StringComparer.Ordinal),
             PreparedRequest = request,
+            PreviousTeamRunId = request.PreviousTeamRunId?.Value,
+            ReviewedDefinitions = saved.Preparation.InitialCommit.InitialPlan?.ExecutableDefinitions,
             IntentStorageKey = storageKey,
             LaunchObservation = new(saved.Preparation.AdmissionId,
                 accepted ? saved.Preparation.InitialCommit.Mutation.State.RunId : null,
@@ -132,7 +134,7 @@ public partial class ProjectStructurePage {
             processStartDialog = MapProcessStartDialogState(dialog, prepared.LaunchPlan,
                 admission is null ? "Resolve the launch findings before preparing this intent again."
                     : "The launch plan is saved. Review these exact assignments, then select Start reviewed run.",
-                string.Join(" ", prepared.Warnings)) with {
+                string.Join(" ", prepared.Warnings), retainAlternatives: true) with {
                 PreparedRequest = request with { PreparedAdmissionId = admission },
                 LaunchObservation = prepared.Observation
             };

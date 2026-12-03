@@ -20,7 +20,7 @@ using System.Text.Json;
 namespace CanDoItAll.Tests.Unit.Processes;
 
 [Trait("Category", "UnixRuntimePortability")]
-public sealed class ProcessLaunchExecutorResolverTests
+public sealed partial class ProcessLaunchExecutorResolverTests
 {
     private static readonly IProcessHostCapabilitySnapshotProvider AvailableHostCapabilities =
         new StaticProcessHostCapabilitySnapshotProvider(
@@ -2776,7 +2776,8 @@ public sealed class ProcessLaunchExecutorResolverTests
     private sealed class ResolverWorkspaceService(
         IReadOnlyList<AgentDefinition> agents,
         IReadOnlyList<ProviderProfile> providers,
-        IReadOnlyList<CapabilityCatalogItem>? capabilities = null) : IAgentFrameworkWorkspaceService
+        IReadOnlyList<CapabilityCatalogItem>? capabilities = null,
+        Func<ExecutionRunRequest, ExecutionRunResult>? execute = null) : IAgentFrameworkWorkspaceService
     {
         public int ListAgentsCallCount { get; private set; }
 
@@ -2865,7 +2866,8 @@ public sealed class ProcessLaunchExecutorResolverTests
 
         public Task<ChatSessionRecord> RenameChatSessionAsync(Guid agentId, Guid chatSessionId, string title, string expectedTitle, CancellationToken cancellationToken = default) => throw Unused();
 
-        public Task<ExecutionRunResult> ExecuteRunAsync(ExecutionRunRequest request, CancellationToken cancellationToken = default) => throw Unused();
+        public Task<ExecutionRunResult> ExecuteRunAsync(ExecutionRunRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(execute?.Invoke(request) ?? throw Unused());
 
         public Task<ExecutionRunResult> ContinueExecutionRunAsync(Guid executionRunId, AgentExecutionOperationId activityOperationId, bool approved, bool autoApprovePendingToolCalls = false, CancellationToken cancellationToken = default) => throw Unused();
 

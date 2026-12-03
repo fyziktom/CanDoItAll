@@ -36,6 +36,9 @@ public sealed class WorkspaceBackedAgentReferenceDataProvider(
                 TimeSpan.Zero));
         }
 
+        if (normalizedRequest.RequireCurrent) {
+            return LoadAsync(normalizedRequest, cancellationToken);
+        }
         return cache.GetOrCreateAsync(
             normalizedRequest,
             now,

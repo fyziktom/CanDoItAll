@@ -22,6 +22,10 @@
                 @if (!IsCatalog) {
                     <PageHeaderActionButton Icon="list" Label="Definitions" TooltipText="Browse process definitions in this scope."
                                             Click="Session.OpenCatalog" data-testid="processes-open-catalog" />
+                    @if (ReviewTeam.HasDelegate && Session.Shell is not null && Session.DefinitionCatalog.SelectedItem?.CanLaunch == true) {
+                        <PageHeaderActionButton Icon="group" Label="Review launch team" TooltipText="Compare a previous team or ask HR to review the current match."
+                                                Disabled="@Session.IsBusy" Click="ReviewTeam" data-testid="processes-review-launch-team" />
+                    }
                 }
                 @if (Session.Shell is null) {
                     <PageHeaderActionButton Icon="refresh"
@@ -204,6 +208,7 @@
 
 
 @code {
+    [Parameter] public EventCallback ReviewTeam { get; set; }
     [Parameter] public bool IsCatalog { get; set; }
     [Parameter] public ProcessCatalogView CatalogView { get; set; }
     [Parameter] public EventCallback<ProcessCatalogView> CatalogViewChanged { get; set; }

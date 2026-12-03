@@ -89,10 +89,13 @@
                                     SpeakLatestAssistantMessageRequested="SpeakLatestManagerChatAssistantMessageAsync"
                                     SelectionGeneration="workspaceGeneration">
     <ChildContent Context="chat">
-        <ProcessWorkspaceSurface Session="@this" ManagerChat="chat" IsCatalog="@IsCatalog"
+        <ProcessWorkspaceSurface Session="@this" ManagerChat="chat" IsCatalog="@IsCatalog" ReviewTeam="OpenTeamReview"
                                  CatalogView="@Route.CatalogView" CatalogViewChanged="ChangeCatalogViewAsync" />
     </ChildContent>
 </ChatWorkspacePanel>
+@if (teamReviewOpen && shell?.DefinitionCatalog.SelectedItem is { CanLaunch: true } item && teamReviewContext == (ProjectId, item.Key.Value, acceptedProfileGeneration)) {
+    <ProcessWorkspaceTeamReview @key="teamReviewContext" Definition="@item.Key" ProjectId="@ProjectId" Close="CloseTeamReview" Launch="AcceptTeamReviewAsync" />
+}
 }
 
 @code {
@@ -769,6 +772,9 @@
                 loadedShell = ReconcileDefinitionRead(loadedShell, completionSequence);
             }
             shell = loadedShell;
+            if (teamReviewOpen && teamReviewContext != (ProjectId, shell.DefinitionCatalog.SelectedItem?.Key.Value, originProfileGeneration)) {
+                CloseTeamReview();
+            }
             processEditing.Acknowledge(changeSequence);
             loadedRunId = route.RunId;
             acceptedProfileGeneration = originProfileGeneration;
@@ -1108,7 +1114,27 @@
         }
     }
 
-    private async Task LaunchSelectedDefinitionAsync() {
+    private bool teamReviewOpen;
+    private (Guid? Project, string Definition, long? Profile) teamReviewContext;
+
+    private void OpenTeamReview() {
+        if (shell?.DefinitionCatalog.SelectedItem is { CanLaunch: true } selected) {
+            teamReviewContext = (ProjectId, selected.Key.Value, acceptedProfileGeneration);
+            teamReviewOpen = true;
+        }
+    }
+
+    private void CloseTeamReview() => teamReviewOpen = false;
+
+    private async Task AcceptTeamReviewAsync(ProcessLaunchRequest reviewed) {
+        if (!teamReviewOpen || teamReviewContext != (ProjectId, shell?.DefinitionCatalog.SelectedItem?.Key.Value, DatabaseRuntimeState.GetSnapshot().Generation)) {
+            return;
+        }
+        CloseTeamReview();
+        await LaunchSelectedDefinitionAsync(reviewed);
+    }
+
+    private async Task LaunchSelectedDefinitionAsync(ProcessLaunchRequest? reviewed = null) {
         var selectedDefinition = shell?.DefinitionCatalog.SelectedItem;
         if (selectedDefinition?.CanLaunch != true || WorkspaceBusy) {
             catalogCommandNotice = "Select an available published definition before launching.";
@@ -1136,10 +1162,16 @@
             }
             ProcessLaunchRequest request;
             if (pendingLaunchStorageKey == storageKey && pendingLaunchRequest is { } retained) {
+                if (reviewed is not null) {
+                    throw new InvalidOperationException("A previous launch is awaiting observation. Use the launch action to observe it before starting with another team.");
+                }
                 request = retained;
             } else {
                 var stored = await JsRuntime.InvokeAsync<string?>("sessionStorage.getItem", storageKey);
                 if (!string.IsNullOrEmpty(stored)) {
+                    if (reviewed is not null) {
+                        throw new InvalidOperationException("A previous launch is awaiting observation. Observe the existing launch before starting with another team.");
+                    }
                     if (!Guid.TryParse(stored, out var intentId) || intentId == Guid.Empty) {
                         throw new InvalidOperationException("The browser process launch identity is invalid; it requires reconciliation before another launch.");
                     }
@@ -1152,13 +1184,14 @@
                 } else {
                     var authority = projectId is null ? caller
                         : await authorities.CaptureLocalAsync(projectId, ProcessLaunchOperatorSurface.UserInterface);
-                    var variables = new Dictionary<string, string>(StringComparer.Ordinal) {
-                        ["LaunchSource"] = projectId.HasValue ? "project-processes-ui" : "processes-ui"
-                    };
-                    if (projectId.HasValue) {
-                        variables["ProjectId"] = projectId.Value.ToString("D");
+                    if (reviewed is not null && (reviewed.ProjectAdmission != authority.ProjectAdmission || reviewed.DefinitionKey != definitionKey)) {
+                        throw new InvalidOperationException("The project or definition changed. Open the team review again before launching.");
                     }
-                    request = new(definitionKey, null, null, projectId, null, "processes-ui", variables, true, true) {
+                    request = ProcessWorkspaceTeamReview.CreateRequest(definitionKey, projectId) with {
+                        Execute = true,
+                        ResolvedDefinitions = reviewed?.ResolvedDefinitions,
+                        PreviousTeamRunId = reviewed?.PreviousTeamRunId,
+                        ExecutorOverrides = reviewed?.ExecutorOverrides ?? [],
                         CallerIntentId = new(Guid.NewGuid()),
                         Authority = authority,
                         ProjectAdmission = authority.ProjectAdmission

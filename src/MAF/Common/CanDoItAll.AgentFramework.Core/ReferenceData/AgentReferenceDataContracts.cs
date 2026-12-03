@@ -18,6 +18,8 @@ public sealed record AgentReferenceDataRequest(
     bool EnabledProvidersOnly = false,
     ProviderProfilePurpose? ProviderPurpose = null)
 {
+    public bool RequireCurrent { get; init; }
+
     private const AgentReferenceDataSections KnownSections =
         AgentReferenceDataSections.Agents |
         AgentReferenceDataSections.Providers;

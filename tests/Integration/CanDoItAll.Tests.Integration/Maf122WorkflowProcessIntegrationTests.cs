@@ -17,7 +17,7 @@ using Xunit.Abstractions;
 namespace CanDoItAll.Tests.Integration.Processes;
 
 [Trait("Category", "HostPlatform")]
-public sealed class Maf122WorkflowProcessIntegrationTests(ITestOutputHelper output) {
+public sealed partial class Maf122WorkflowProcessIntegrationTests(ITestOutputHelper output) {
     private const string DefinitionKey = "maf122-workflow-outcome";
     private const string StepKey = "workflow-outcome";
     private const string RoleKey = "workflow-owner";
@@ -167,17 +167,17 @@ public sealed class Maf122WorkflowProcessIntegrationTests(ITestOutputHelper outp
     private static WorkflowEdge Edge(string source, string target) => new(new(source + "-" + target), new(source), null,
         new(target), null, WorkflowEdgeKind.Direct, string.Empty) { Routing = WorkflowEdgeRouting.Always };
 
-    private static string WritePack(string root) {
+    private static string WritePack(string root, string title = "Workflow outcome", string notes = "Return a typed outcome from the configured workflow.") {
         var packRoot = Path.Combine(root, "workflow-process-pack");
         var definitionRoot = Path.Combine(packRoot, DefinitionKey);
         Directory.CreateDirectory(definitionRoot);
         var definition = new ProcessTemplateDefinitionDocument {
-            Key = DefinitionKey, DisplayName = "Workflow outcome", Summary = "Map one real workflow outcome.",
+            Key = DefinitionKey, DisplayName = title, Summary = "Map one real workflow outcome.",
             Criticality = "Low", OperatingMode = "GovernedLive", AutonomyLevel = "Guarded",
             RoleUsages = [new() { Key = RoleKey, RoleResourceKey = RoleKey, DisplayName = "Workflow owner",
                 PreferredExecutorKind = ProcessLaunchExecutorKinds.Workflow, IsRequired = true }],
-            Steps = [new() { Key = StepKey, Title = "Workflow outcome", StepKind = "Start",
-                Notes = "Return a typed outcome from the configured workflow.",
+            Steps = [new() { Key = StepKey, Title = title, StepKind = "Start",
+                Notes = notes,
                 AllowedOperations = [ProcessOperationContractNames.ReadProcessContext],
                 OperationTargetScope = ProcessOperationContractNames.ExternalProductTargetReadOnly,
                 RoleAssignments = [new() { RoleKey = RoleKey, ResponsibilityKind = "Responsible", IsRequired = true }]

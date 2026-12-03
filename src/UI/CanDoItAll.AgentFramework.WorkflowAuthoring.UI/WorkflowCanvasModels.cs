@@ -178,6 +178,27 @@ public sealed class WorkflowCanvasEdgeDraft(
     public string ConditionExpression { get; set => Changes.Set(WorkflowDraftField.ConditionExpression, ref field, value); } = string.Empty;
 
     public WorkflowEdgeRouting Routing { get; set => Changes.Set(WorkflowDraftField.Routing, ref field, value); } = WorkflowEdgeRouting.Always;
+
+    internal void ChangeEndpoints(WorkflowNodeId source, WorkflowNodeId target) {
+        if (SourceNodeId != source) {
+            SourceNodeId = source;
+            SourcePortId = null;
+        }
+        if (TargetNodeId != target) {
+            TargetNodeId = target;
+            TargetPortId = null;
+        }
+    }
+
+    internal void ChangeRouting(WorkflowEdgeRouting routing) {
+        if (Routing.Kind == routing.Kind) {
+            Routing = routing with { RoutingLanguage = Routing.RoutingLanguage };
+            return;
+        }
+        Kind = WorkflowRouteEditing.ResolveEdgeKindForRoute(routing.Kind);
+        ConditionExpression = string.Empty;
+        Routing = routing;
+    }
 }
 
 public static class WorkflowCanvasDefinitionMapper

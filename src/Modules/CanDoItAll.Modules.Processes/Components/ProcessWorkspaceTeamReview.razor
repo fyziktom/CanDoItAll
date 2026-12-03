@@ -1,0 +1,156 @@
+@namespace CanDoItAll.Modules.Processes
+@using CanDoItAll.Processes.Contracts
+@implements IDisposable
+@inject ProcessLaunchApplicationService Launcher
+@inject IProcessLaunchOperatorAuthoritySource Authorities
+@inject ProcessTeamHistory History
+@inject IProcessStaffingHrReviewer Reviewer
+@inject ILogger<ProcessWorkspaceTeamReview> Logger
+
+<ProcessTeamReviewDialog PreviousRun="previousRun" Teams="teams" Steps="rows" Notice="@notice" Busy="busy"
+                         CanReview="@(preview?.LaunchPlan.Steps.Any(step => step.StaffingCandidates.Count > 0) == true)"
+                         CanLaunch="@canLaunch" HasMoreTeams="@(nextTeamPage is not null)" LoadMore="LoadMoreAsync"
+                         HasHrReview="hrRequested" ResetReview="@(() => SelectTeamAsync(previousRun))"
+                         SelectTeam="SelectTeamAsync" Review="ReviewAsync" Launch="LaunchAsync" Close="Close" />
+
+@code {
+    [Parameter, EditorRequired] public ProcessDefinitionCatalogItemKey Definition { get; set; }
+    [Parameter] public Guid? ProjectId { get; set; }
+    [Parameter] public EventCallback<ProcessLaunchRequest> Launch { get; set; }
+    [Parameter] public EventCallback Close { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private ProcessLaunchRequest? request;
+    private ProcessLaunchResult? preview;
+    private IReadOnlyList<ProcessTeamReviewDialog.Option> teams = [];
+    private IReadOnlyList<ProcessTeamReviewDialog.Step> rows = [];
+    private Guid? previousRun;
+    private ProcessRunRecordCursor? nextTeamPage;
+    private string notice = string.Empty;
+    private bool busy;
+    private bool canLaunch;
+    private bool hrRequested;
+
+    protected override Task OnInitializedAsync() => RunAsync(async token => {
+        var authority = await Authorities.CaptureUserInterfaceAsync(ProjectId, token);
+        var definitions = await Launcher.ResolveForPreparationAsync(Definition.Value, null, ProjectId, authority.ProjectAdmission, token);
+        request = CreateRequest(Definition.Value, ProjectId) with { ResolvedDefinitions = definitions, ProjectAdmission = authority.ProjectAdmission,
+            IncludeStaffingCandidates = true };
+        await PreviewAsync(token);
+        await LoadPageAsync(token);
+    });
+
+    private async Task LoadPageAsync(CancellationToken token) {
+        var page = await History.ListAsync(preview!.DefinitionId, ProjectId, request!.ProjectAdmission, nextTeamPage, token);
+        teams = [.. teams, .. page.Teams.Select(team => new ProcessTeamReviewDialog.Option(team.RunId.Value,
+            $"{team.EndedAtUtc.ToLocalTime():g} · {team.Disposition} · {team.RunId.Value:D}"))];
+        nextTeamPage = page.NextCursor;
+    }
+
+    private Task LoadMoreAsync() {
+        var wasReady = canLaunch;
+        var currentNotice = notice;
+        return RunAsync(async token => {
+            await LoadPageAsync(token);
+            canLaunch = wasReady;
+            notice = currentNotice;
+        });
+    }
+
+    internal static ProcessLaunchRequest CreateRequest(string definition, Guid? projectId) {
+        var variables = new Dictionary<string, string>(StringComparer.Ordinal) {
+            ["LaunchSource"] = projectId.HasValue ? "project-processes-ui" : "processes-ui"
+        };
+        if (projectId.HasValue) {
+            variables["ProjectId"] = projectId.Value.ToString("D");
+        }
+        return new(definition, null, null, projectId, null, "processes-ui", variables, true, false);
+    }
+
+    private Task SelectTeamAsync(Guid? source) {
+        if (busy || request is null || source.HasValue && !teams.Any(team => team.Id == source)) {
+            return Task.CompletedTask;
+        }
+        previousRun = source;
+        hrRequested = false;
+        request = request with { PreviousTeamRunId = source is { } id ? new(id) : null, ExecutorOverrides = [] };
+        preview = null;
+        rows = [];
+        return RunAsync(PreviewAsync);
+    }
+
+    private async Task PreviewAsync(CancellationToken token) {
+        preview = await Launcher.PreviewAsync(request!, token);
+        var plan = preview.LaunchPlan;
+        rows = plan.Steps.Where(step => step.RoleKey.Length > 0 || step.IsBlocked).Select(step =>
+            new ProcessTeamReviewDialog.Step(step.StepKey, step.Title, step.ExecutorDisplayName, step.BlockedReason ??
+                step.StaffingCandidates.FirstOrDefault(candidate => Guid.TryParse(step.ExecutorId, out var id) && candidate.AgentId == id)?.MatchSummary ?? string.Empty)).ToArray();
+        notice = string.Join(" ", preview.Warnings);
+        canLaunch = preview.Stage == ProcessLaunchStage.Planned;
+    }
+
+    private Task ReviewAsync() => RunAsync(async token => {
+        if (request is null || preview is null) {
+            return;
+        }
+        hrRequested = true;
+        await PreviewAsync(token);
+        canLaunch = false;
+        if (!preview.LaunchPlan.Steps.Any(step => step.StaffingCandidates.Count > 0)) {
+            notice = "No current agent candidates are available for HR review.";
+            return;
+        }
+        var review = await Reviewer.ReviewAsync(preview.LaunchPlan, token);
+        var recommendations = review.Recommendations.ToDictionary(row => row.StepKey, StringComparer.OrdinalIgnoreCase);
+        var overrides = new List<ProcessLaunchExecutorOverride>();
+        foreach (var step in preview.LaunchPlan.Steps.Where(step => step.StaffingCandidates.Count > 0)) {
+            if (recommendations.GetValueOrDefault(step.StepKey) is not { AgentId: { } id } choice ||
+                step.StaffingCandidates.FirstOrDefault(candidate => candidate.AgentId == id && candidate.IsReady) is not { } selected) {
+                notice = $"HR review {review.ExecutionRunId:D} could not staff {step.Title}. {recommendations.GetValueOrDefault(step.StepKey)?.Rationale}";
+                return;
+            }
+            overrides.Add(new(step.StepKey, step.RoleKey, ProcessLaunchExecutorKinds.Agent, id.ToString("D"), selected.DisplayName,
+                $"Reviewed by HR execution {review.ExecutionRunId:D}."));
+        }
+        request = request with { ExecutorOverrides = overrides };
+        await PreviewAsync(token);
+        rows = rows.Select(row => recommendations.TryGetValue(row.StepKey, out var choice) ? row with { Reason = choice.Rationale } : row).ToArray();
+        notice = $"HR review {review.ExecutionRunId:D}. {notice}".Trim();
+    });
+
+    private async Task LaunchAsync() {
+        if (busy || !canLaunch || request is null || preview is null || lifetime.IsCancellationRequested) {
+            return;
+        }
+        var reviewed = request.ExecutorOverrides.ToDictionary(item => item.StepKey, StringComparer.OrdinalIgnoreCase);
+        foreach (var step in preview.LaunchPlan.Steps.Where(step => ProcessLaunchExecutorKinds.CanResolveAsAgent(step.ExecutorKind))) {
+            reviewed.TryAdd(step.StepKey, new(step.StepKey, step.RoleKey, step.ExecutorKind, step.ExecutorId, step.ExecutorDisplayName,
+                "Selected during process workspace launch review."));
+        }
+        await Launch.InvokeAsync(request with { ExecutorOverrides = reviewed.Values.ToArray() });
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> operation) {
+        if (busy || lifetime.IsCancellationRequested) {
+            return;
+        }
+        busy = true;
+        canLaunch = false;
+        notice = string.Empty;
+        try {
+            await operation(lifetime.Token);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) {
+            canLaunch = false;
+            Logger.LogWarning("Process staffing operation for {Definition} failed with {ErrorType}", Definition.Value, error.GetType().Name);
+            notice = ProcessPublicReceiptTextPolicy.NormalizePublicMessage(error.Message, "The launch team could not be verified.");
+        } finally {
+            busy = false;
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

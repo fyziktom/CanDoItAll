@@ -10,6 +10,29 @@ namespace CanDoItAll.Tests.Components.WorkbenchExecution;
 
 public sealed class ProcessRendererTests {
     [Fact]
+    public void Restored_previous_team_stays_selected_when_its_history_page_arrives() {
+        using var context = Context();
+        var selected = new PreviousTeamOption(Guid.NewGuid(), "Earlier reviewed team");
+        var recent = new PreviousTeamOption(Guid.NewGuid(), "More recent team");
+        var view = View() with { ReviewPhase = ProcessReviewPhase.Prepared, SelectedTeamRunId = selected.RunId };
+        var cut = context.Render<ProcessAssignmentDialog>(p => p.Add(c => c.Dialog, view));
+
+        void AssertSelectedTeam(string label) {
+            var source = cut.Find("[data-testid='project-structure-team-source']");
+            var option = Assert.Single(source.QuerySelectorAll($"option[value='{selected.RunId:D}']"));
+            Assert.Equal(label, option.TextContent);
+            Assert.Equal(selected.RunId.ToString("D"), source.GetAttribute("value"));
+        }
+
+        AssertSelectedTeam($"Selected previous run {selected.RunId:D}");
+        view = view with { TeamHistoryLoaded = true, HasMoreTeams = true, PreviousTeams = [recent] };
+        cut.Render(p => p.Add(c => c.Dialog, view));
+        AssertSelectedTeam($"Selected previous run {selected.RunId:D}");
+        cut.Render(p => p.Add(c => c.Dialog, view with { HasMoreTeams = false, PreviousTeams = [recent, selected] }));
+        AssertSelectedTeam(selected.Label);
+    }
+
+    [Fact]
     public async Task Accepted_review_keeps_readonly_agent_details_available() {
         using var context = Context();
         var host = context.Render<DialogHost>();

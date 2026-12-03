@@ -213,6 +213,7 @@ public static class ProcessesModuleServiceCollectionExtensions
         services.TryAddSingleton<ProcessRuntimeToolPreflightContributionCatalog>();
         services.AddProcessHostCapabilityRuntime();
         services.TryAddScoped<IProcessRuntimeToolPreflightService, ProcessRuntimeToolPreflightService>();
+        services.TryAddScoped<Func<IProcessRuntimeToolPreflightService>>(services => services.GetRequiredService<IProcessRuntimeToolPreflightService>);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IWorkspaceCommandReceiptLifecycleFactExtractor, DotNetWorkspaceCommandReceiptLifecycleFactExtractor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IProcessLaunchVariableContributor, WorkspaceProductTargetAliasLaunchVariableContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IProcessLaunchVariableContributor, WorkspaceProductTargetFilesystemStateLaunchVariableContributor>());
@@ -267,6 +268,7 @@ public static class ProcessesModuleServiceCollectionExtensions
         services.TryAddScoped<ProcessRunRecordAssembler>();
         services.TryAddScoped<ProcessRunRecordBackfillProcessor>();
         services.TryAddScoped<ProcessRunRecordQueryService>();
+        services.TryAddScoped<ProcessTeamHistory>();
         services.TryAddScoped<ProcessRunManagerAgentSelector>();
         services.TryAddScoped<IProcessRunNarrativeGenerator, AgentFrameworkProcessRunNarrativeGenerator>();
         services.TryAddScoped<ProcessRunRecordBatchProcessor>();
@@ -276,6 +278,7 @@ public static class ProcessesModuleServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IProcessRuntimeRunCancellationObserver, AgentFrameworkProcessRuntimeCancellationObserver>());
         services.TryAddScoped<IProcessLaunchDriverCatalogProvider, StandardProcessLaunchDriverCatalogProvider>();
         services.TryAddScoped<IProcessLaunchExecutorResolver, AgentFrameworkProcessLaunchExecutorResolver>();
+        services.TryAddScoped<IProcessStaffingHrReviewer, AgentFrameworkProcessStaffingHrReviewer>();
         services.TryAddSingleton<ILaunchVariableTemplateResolver, LaunchVariableTemplateResolver>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IProcessRecoveryAdviceProvider, GenericProcessRecoveryAdviceProvider>());
         services.TryAddSingleton<IProcessStepRecoveryInstructionBuilder, ProcessStepRecoveryInstructionBuilder>();

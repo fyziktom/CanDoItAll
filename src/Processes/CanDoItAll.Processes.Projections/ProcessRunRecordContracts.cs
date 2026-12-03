@@ -370,6 +370,9 @@ public sealed record ProcessRunRecordCursor(
 
 public sealed record ProcessRunRecordListQuery(int Take = 50)
 {
+    public bool UnscopedOnly { get; init; }
+    public ProcessProjectionProjectBinding? ProjectBinding { get; init; }
+    public bool RequireAssignedAgent { get; init; }
     public ProcessRunRecordListPayload Payload { get; init; } = ProcessRunRecordListPayload.Compact;
 
     public IReadOnlyList<ProcessRunId> RunIds { get; init; } = [];

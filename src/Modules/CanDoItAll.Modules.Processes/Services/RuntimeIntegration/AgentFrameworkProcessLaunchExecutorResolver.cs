@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
+using CanDoItAll.Infrastructure.Storage;
 using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.AgentFramework.Hosting;
 using CanDoItAll.Processes.Application;
@@ -37,7 +38,9 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
     IWorkflowCatalogService workflowCatalog,
     IWorkflowExecutorRuntimeAvailabilityCatalog? workflowExecutorAvailabilityCatalog = null,
     IProcessHostCapabilitySnapshotProvider? hostCapabilitySnapshotProvider = null,
-    ICanDoItAllAgentWorkspaceFactory? workspaceFactory = null) : IProcessLaunchExecutorResolver
+    ICanDoItAllAgentWorkspaceFactory? workspaceFactory = null,
+    IExternalTargetPathRegistryFactory? externalTargetRegistries = null,
+    Func<IProcessRuntimeToolPreflightService>? runtimeToolPreflight = null) : IProcessLaunchExecutorResolver
 {
     public async ValueTask<ProcessLaunchExecutorResolution> ResolveAsync(
         ProcessLaunchExecutorResolutionRequest request,
@@ -64,7 +67,9 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
         }
 
         var referenceData = await agentReferenceDataProvider
-            .GetAsync(AgentReferenceDataRequest.AgentsAndProviders(), cancellationToken)
+            .GetAsync(AgentReferenceDataRequest.AgentsAndProviders() with {
+                RequireCurrent = request.IncludeStaffingCandidates || request.ExecutorOverrides.Count > 0
+            }, cancellationToken)
             .ConfigureAwait(false);
         var agents = referenceData.Agents;
         var providerById = referenceData.ProviderById;
@@ -87,6 +92,7 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
                 pair => new HashSet<ProcessHostCapabilityId>(pair.Value),
                 StringComparer.OrdinalIgnoreCase);
         IReadOnlyList<CapabilityCatalogItem>? capabilityCatalog = null;
+        var staffing = new Dictionary<string, IReadOnlyList<ProcessStaffingCandidate>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var planStep in request.Plan.Steps.Where(step => step.IsExecutable))
         {
@@ -173,84 +179,72 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
                 continue;
             }
 
-            var candidate = executorOverride is null
-                ? SelectAgent(readinessRequest, agents, providerById, providerProfileService)
-                : ResolveOverrideAgent(executorOverride, agents, providerById, providerProfileService, findings, planStep.StepKey, roleKey);
-            if (candidate is null)
-            {
-                if (executorOverride is null)
-                {
-                    var addedReadinessFailure = AddBestRoleFitReadinessFailure(
-                        findings,
-                        readinessRequest,
-                        agents,
-                        providerById,
-                        providerProfileService,
-                        planStep.StepKey,
-                        roleKey);
+            var requiredTools = readinessRequest.RequiredRuntimeToolNames ?? [];
+            var needsBrowser = requiredTools.Any(tool => tool.StartsWith("browser_", StringComparison.OrdinalIgnoreCase));
+            var requiredSkills = (readinessRequest.RequiredCapabilities ?? [])
+                .Where(capability => capability.Kind == AccessCapabilityKind.Skill)
+                .Select(skill => new AgentCapabilityRequirement(roleKey, CapabilityKind.Skill, skill.Key.Value, "Required by this process step."))
+                .ToArray();
+            if (needsBrowser || requiredSkills.Length > 0 || requiredTools.Count > 0 && runtimeToolPreflight is not null) {
+                capabilityCatalog ??= workspaceFactory is null ? [] : await workspaceFactory.GetOrganizationWorkspaceService()
+                    .ListCapabilitiesAsync(cancellationToken).ConfigureAwait(false);
+            }
 
-                    if (!addedReadinessFailure)
-                    {
-                        findings.Add(new ProcessLaunchReadinessFinding(
-                            ProcessLaunchReadinessSeverity.Error,
-                            "process.launch.agent_missing",
-                            FormatMissingAgentMessage(roleQuery, planStep.StepKey),
-                            planStep.StepKey,
-                            roleKey));
+            var stepVariables = ResolveStepVariables(request, planStep.StepKey);
+            var folder = ProcessStaffingFolderReadiness.Evaluate(readinessRequest, stepVariables,
+                request.AgentCeiling, externalTargetRegistries);
+            var assessed = new List<AssessedCandidate>();
+            var activeAgents = agents.Where(agent => !agent.IsTemplate && agent.Status == AgentLifecycleStatus.Active);
+            if (!request.IncludeStaffingCandidates && executorOverride is not null) {
+                Guid.TryParse(executorOverride.ExecutorId, out var pinnedId);
+                activeAgents = activeAgents.Where(agent => agent.Id == pinnedId);
+            }
+            foreach (var agent in activeAgents) {
+                cancellationToken.ThrowIfCancellationRequested();
+                var assessment = Assess(agent, readinessRequest, folder, providerById, needsBrowser, hostCapabilitySnapshot, requiredSkills, capabilityCatalog ?? []);
+                if (assessment.IsReady && runtimeToolPreflight is not null && requiredTools.Count > 0) {
+                    var prospective = new ProcessRuntimeStepAssignment(request.ProspectiveRunId, request.Plan.Header.PlanId, planStep.StepInstanceId,
+                        planStep.StepKey, roleKey, readinessRequest.RoleResourceKey, readinessRequest.RoleDisplayName, ProcessLaunchExecutorKinds.Agent,
+                        agent.Id.ToString("D"), agent.Name, string.Empty, assessment.Readiness.ReadinessHash, string.Empty, [], [],
+                        readinessRequest.AllowedOperations, readinessRequest.OperationTargetScope, stepVariables, null, request.Plan.Header.CreatedAtUtc) {
+                        CapabilityScope = templateStep.CapabilityScope
+                    };
+                    var preflight = await runtimeToolPreflight().EvaluateAsync(new(prospective, agent, requiredTools, capabilityCatalog), cancellationToken);
+                    if (!preflight.IsSatisfied) {
+                        assessment = assessment with { Findings = [new ProcessLaunchReadinessFinding(ProcessLaunchReadinessSeverity.Error,
+                            "process.launch.required_tools_unavailable", preflight.Summary, planStep.StepKey, roleKey) { MustBlockLaunch = true }] };
                     }
                 }
+                assessed.Add(assessment);
+            }
+            var candidates = assessed
+                .OrderByDescending(candidate => candidate.IsReady)
+                .ThenByDescending(candidate => candidate.Readiness.Score)
+                .ThenBy(candidate => candidate.Agent.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(candidate => candidate.Agent.Id)
+                .ToArray();
+            if (request.IncludeStaffingCandidates) {
+                staffing[planStep.StepKey] = candidates.Where(candidate => candidate.Readiness.HasRoleFit)
+                    .Select(candidate => candidate.ToPublicCandidate()).ToArray();
+            }
 
+            var candidate = ChooseCandidate(candidates, executorOverride, roleQuery, planStep.StepKey, roleKey, findings);
+            if (candidate is null) {
+                continue;
+            }
+            if (!candidate.IsReady) {
+                findings.AddRange(candidate.Findings);
                 continue;
             }
 
-            var readiness = AgentProcessReadinessEvaluator.Evaluate(candidate.Agent, readinessRequest);
-            if (!readiness.IsExecutionReady)
-            {
-                AddReadinessFindings(findings, readiness, planStep.StepKey, roleKey);
+            var effectiveCapabilities = effectiveHostCapabilitiesByStep.GetValueOrDefault(planStep.StepKey) ?? [];
+            effectiveCapabilities.UnionWith(candidate.HostCapabilities);
+            if (effectiveCapabilities.Count > ProcessHostCapabilitySnapshot.MaximumCapabilities) {
+                findings.Add(new ProcessLaunchReadinessFinding(ProcessLaunchReadinessSeverity.Error, "process.launch.host_capability_limit_exceeded",
+                    $"Step '{planStep.StepKey}' exceeds the effective process host capability limit.", planStep.StepKey, roleKey) { MustBlockLaunch = true });
                 continue;
             }
-
-            var requiredRuntimeToolNames = readinessRequest.RequiredRuntimeToolNames ?? [];
-            if (requiredRuntimeToolNames.Any(toolName =>
-                    toolName.StartsWith("browser_", StringComparison.OrdinalIgnoreCase)))
-            {
-                capabilityCatalog ??= workspaceFactory is null
-                    ? []
-                    : await workspaceFactory
-                        .GetOrganizationWorkspaceService()
-                        .ListCapabilitiesAsync(cancellationToken)
-                        .ConfigureAwait(false);
-                var browserHostEvaluation = EvaluateBrowserHostCapabilities(
-                    planStep.StepKey,
-                    roleKey,
-                    candidate.Agent,
-                    requiredRuntimeToolNames,
-                    capabilityCatalog,
-                    hostCapabilitySnapshot);
-                if (browserHostEvaluation.Finding is not null)
-                {
-                    findings.Add(browserHostEvaluation.Finding);
-                    continue;
-                }
-
-                var effectiveCapabilities = effectiveHostCapabilitiesByStep.GetValueOrDefault(planStep.StepKey) ?? [];
-                effectiveCapabilities.UnionWith(browserHostEvaluation.RequiredCapabilities);
-                if (effectiveCapabilities.Count > ProcessHostCapabilitySnapshot.MaximumCapabilities)
-                {
-                    findings.Add(new ProcessLaunchReadinessFinding(
-                        ProcessLaunchReadinessSeverity.Error,
-                        "process.launch.host_capability_limit_exceeded",
-                        $"Step '{planStep.StepKey}' requires more than {ProcessHostCapabilitySnapshot.MaximumCapabilities} effective process host capabilities.",
-                        planStep.StepKey,
-                        roleKey)
-                    {
-                        MustBlockLaunch = true
-                    });
-                    continue;
-                }
-
-                effectiveHostCapabilitiesByStep[planStep.StepKey] = effectiveCapabilities;
-            }
+            effectiveHostCapabilitiesByStep[planStep.StepKey] = effectiveCapabilities;
 
             bindings.Add(new ProcessLaunchExecutorBinding(
                 planStep.StepKey,
@@ -258,7 +252,7 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
                 ProcessLaunchExecutorKinds.Agent,
                 candidate.Agent.Id.ToString("D"),
                 candidate.Agent.Name,
-                readiness.ReadinessHash,
+                candidate.Readiness.ReadinessHash,
                 ResolveAssignmentReason(profileAssignment, executorOverride, candidate, roleQuery, requestedExecutorKind)));
         }
 
@@ -272,6 +266,7 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
 
         return new ProcessLaunchExecutorResolution(bindings, findings)
         {
+            StaffingCandidatesByStep = staffing,
             EffectiveHostCapabilitiesByStep = effectiveHostCapabilitiesByStep.ToDictionary(
                 pair => pair.Key,
                 pair => (IReadOnlySet<ProcessHostCapabilityId>)pair.Value,
@@ -892,178 +887,82 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
     private static string ResolveAssignmentReason(
         ProcessTemplateLiveRunAssignmentDocument? profileAssignment,
         ProcessLaunchExecutorOverride? executorOverride,
-        AgentProviderCandidate candidate,
+        AssessedCandidate candidate,
         ProcessRoleQuery roleQuery,
         string requestedExecutorKind)
     {
         if (!string.IsNullOrWhiteSpace(executorOverride?.AssignmentReason))
         {
-            return $"{executorOverride.AssignmentReason.Trim()} {candidate.ReadinessSummary}";
+            return $"{executorOverride.AssignmentReason.Trim()} {candidate.Readiness.ReadinessSummary}";
         }
 
         if (!string.IsNullOrWhiteSpace(profileAssignment?.BindingReason))
         {
-            return $"{profileAssignment.BindingReason.Trim()} {candidate.ReadinessSummary}";
+            return $"{profileAssignment.BindingReason.Trim()} {candidate.Readiness.ReadinessSummary}";
         }
 
         if (string.Equals(requestedExecutorKind, ProcessLaunchExecutorKinds.Agent, StringComparison.OrdinalIgnoreCase))
         {
-            return $"Resolved active agent '{candidate.Agent.Name}' by role '{roleQuery.BindingRoleKey}' using {candidate.MatchSummary}. {candidate.ReadinessSummary}";
+            return $"Resolved active agent '{candidate.Agent.Name}' by role '{roleQuery.BindingRoleKey}' using {candidate.Readiness.MatchSummary}. {candidate.Readiness.ReadinessSummary}";
         }
 
-        return $"Resolved active agent '{candidate.Agent.Name}' by hybrid executor intent '{requestedExecutorKind}' for role '{roleQuery.BindingRoleKey}' using {candidate.MatchSummary}. {candidate.ReadinessSummary}";
+        return $"Resolved active agent '{candidate.Agent.Name}' by hybrid executor intent '{requestedExecutorKind}' for role '{roleQuery.BindingRoleKey}' using {candidate.Readiness.MatchSummary}. {candidate.Readiness.ReadinessSummary}";
     }
 
-    private static AgentProviderCandidate? SelectAgent(
-        AgentProcessRoleReadinessRequest readinessRequest,
-        IReadOnlyList<AgentDefinition> agents,
-        IReadOnlyDictionary<Guid, ProviderProfile> providerById,
-        IProviderProfileService providerProfileService)
-    {
-        var matches = new List<AgentRoleMatch>();
-
-        foreach (var agent in agents
-            .Where(agent => !agent.IsTemplate && agent.Status == AgentLifecycleStatus.Active)
-            .OrderBy(agent => agent.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            if (agent.ProviderProfileId is not { } providerId ||
-                !providerById.TryGetValue(providerId, out var provider) ||
-                !provider.IsEnabled ||
-                !ProcessProviderReadinessRules.CanExecuteGovernedProcessStep(provider, providerProfileService))
-            {
-                continue;
-            }
-
-            var readiness = AgentProcessReadinessEvaluator.Evaluate(agent, readinessRequest);
-            if (readiness.IsExecutionReady && readiness.HasRoleFit)
-            {
-                matches.Add(new AgentRoleMatch(
-                    agent,
-                    provider,
-                    readiness.Score,
-                    readiness.MatchSummary,
-                    readiness.ReadinessHash,
-                    readiness.ReadinessSummary));
+    private AssessedCandidate Assess(AgentDefinition agent, AgentProcessRoleReadinessRequest step, ProcessStaffingFolderAccess folder,
+        IReadOnlyDictionary<Guid, ProviderProfile> providers, bool needsBrowser, ProcessHostCapabilitySnapshot snapshot,
+        IReadOnlyList<AgentCapabilityRequirement> requiredSkills, IReadOnlyList<CapabilityCatalogItem> catalog) {
+        var readiness = AgentProcessReadinessEvaluator.Evaluate(agent, step);
+        var issues = new List<ProcessLaunchReadinessFinding>();
+        AddReadinessFindings(issues, readiness, step.StepKey, step.RoleKey);
+        if (agent.ProviderProfileId is not { } providerId || !providers.TryGetValue(providerId, out var provider) ||
+            !provider.IsEnabled || !ProcessProviderReadinessRules.CanExecuteGovernedProcessStep(provider, providerProfileService)) {
+            issues.Add(new(ProcessLaunchReadinessSeverity.Error, "process.launch.override_provider_unavailable",
+                $"Agent '{agent.Name}' has no enabled provider capable of governed process output.", step.StepKey, step.RoleKey));
+        }
+        var access = ProcessStaffingFolderReadiness.ForAgent(folder, agent);
+        if (access == ProcessStaffingFolderAccess.Unavailable) {
+            issues.Add(new ProcessLaunchReadinessFinding(ProcessLaunchReadinessSeverity.Error, "process.launch.folder_access_unavailable",
+                $"The configured external folder cannot be used by '{agent.Name}' for this step. Check its host binding, the step's folder scope and the required file permission.",
+                step.StepKey, step.RoleKey) { MustBlockLaunch = true });
+        }
+        if (requiredSkills.Count > 0) {
+            foreach (var diagnostic in AgentCapabilityRequirementEvaluator.Evaluate(agent, catalog, requiredSkills).Diagnostics
+                .Where(diagnostic => diagnostic.Code != AgentCapabilityDiagnosticCode.MissingRequiredCapability ||
+                    readiness.Findings.All(finding => finding.Code != "agent.readiness.required-capability-missing"))) {
+                issues.Add(new ProcessLaunchReadinessFinding(ProcessLaunchReadinessSeverity.Error, "process.launch.required_skill_unavailable",
+                    diagnostic.Message, step.StepKey, step.RoleKey) { MustBlockLaunch = true });
             }
         }
 
-        var bestMatch = matches
-            .OrderByDescending(match => match.Score)
-            .ThenBy(match => match.Agent.Name, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
-
-        return bestMatch is null
-            ? null
-            : new AgentProviderCandidate(
-                bestMatch.Agent,
-                bestMatch.Provider,
-                bestMatch.Score,
-                bestMatch.Summary,
-                bestMatch.ReadinessHash,
-                bestMatch.ReadinessSummary);
-    }
-
-    private static bool AddBestRoleFitReadinessFailure(
-        List<ProcessLaunchReadinessFinding> findings,
-        AgentProcessRoleReadinessRequest readinessRequest,
-        IReadOnlyList<AgentDefinition> agents,
-        IReadOnlyDictionary<Guid, ProviderProfile> providerById,
-        IProviderProfileService providerProfileService,
-        string stepKey,
-        string roleKey)
-    {
-        var bestFailure = agents
-            .Where(agent => !agent.IsTemplate && agent.Status == AgentLifecycleStatus.Active)
-            .Select(agent => ResolveReadinessFailure(agent, readinessRequest, providerById, providerProfileService))
-            .OfType<AgentReadinessFailure>()
-            .OrderByDescending(failure => failure.Readiness.Score)
-            .ThenBy(failure => failure.Agent.Name, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
-
-        if (bestFailure is null)
-        {
-            return false;
-        }
-
-        AddReadinessFindings(findings, bestFailure.Readiness, stepKey, roleKey);
-        return true;
-    }
-
-    private static AgentReadinessFailure? ResolveReadinessFailure(
-        AgentDefinition agent,
-        AgentProcessRoleReadinessRequest readinessRequest,
-        IReadOnlyDictionary<Guid, ProviderProfile> providerById,
-        IProviderProfileService providerProfileService)
-    {
-        if (agent.ProviderProfileId is not { } providerId ||
-            !providerById.TryGetValue(providerId, out var provider) ||
-            !provider.IsEnabled ||
-            !ProcessProviderReadinessRules.CanExecuteGovernedProcessStep(provider, providerProfileService))
-        {
-            return null;
-        }
-
-        var readiness = AgentProcessReadinessEvaluator.Evaluate(agent, readinessRequest);
-        return readiness.HasRoleFit &&
-               !readiness.IsExecutionReady &&
-               readiness.Findings.Any(finding => finding.Severity == AgentProcessReadinessFindingSeverity.Error)
-            ? new AgentReadinessFailure(agent, readiness)
+        var browser = needsBrowser
+            ? EvaluateBrowserHostCapabilities(step.StepKey, step.RoleKey, agent, step.RequiredRuntimeToolNames!, catalog, snapshot)
             : null;
+        if (browser?.Finding is { } browserIssue) {
+            issues.Add(browserIssue);
+        }
+        return new(agent, readiness, issues, access, browser?.RequiredCapabilities ?? new HashSet<ProcessHostCapabilityId>());
     }
 
-    private static AgentProviderCandidate? ResolveOverrideAgent(
-        ProcessLaunchExecutorOverride executorOverride,
-        IReadOnlyList<AgentDefinition> agents,
-        IReadOnlyDictionary<Guid, ProviderProfile> providerById,
-        IProviderProfileService providerProfileService,
-        List<ProcessLaunchReadinessFinding> findings,
-        string stepKey,
-        string roleKey)
-    {
-        if (!Guid.TryParse(executorOverride.ExecutorId, out var agentId) || agentId == Guid.Empty)
-        {
-            findings.Add(new ProcessLaunchReadinessFinding(
-                ProcessLaunchReadinessSeverity.Error,
-                "process.launch.override_agent_invalid",
-                $"Step '{stepKey}' role '{roleKey}' selected invalid agent id '{executorOverride.ExecutorId}'.",
-                stepKey,
-                roleKey));
+    private static AssessedCandidate? ChooseCandidate(IReadOnlyList<AssessedCandidate> candidates, ProcessLaunchExecutorOverride? selected,
+        ProcessRoleQuery roleQuery, string stepKey, string roleKey, List<ProcessLaunchReadinessFinding> findings) {
+        if (selected is null) {
+            var best = candidates.FirstOrDefault(candidate => candidate.Readiness.HasRoleFit);
+            if (best is null) {
+                findings.Add(new(ProcessLaunchReadinessSeverity.Error, "process.launch.agent_missing", FormatMissingAgentMessage(roleQuery, stepKey), stepKey, roleKey));
+            }
+            return best;
+        }
+        if (!Guid.TryParse(selected.ExecutorId, out var id) || id == Guid.Empty) {
+            findings.Add(new(ProcessLaunchReadinessSeverity.Error, "process.launch.override_agent_invalid", "The selected agent identifier is invalid.", stepKey, roleKey));
             return null;
         }
-
-        var agent = agents.FirstOrDefault(candidate => candidate.Id == agentId);
-        if (agent is null || agent.IsTemplate || agent.Status != AgentLifecycleStatus.Active)
-        {
-            findings.Add(new ProcessLaunchReadinessFinding(
-                ProcessLaunchReadinessSeverity.Error,
-                "process.launch.override_agent_unavailable",
-                $"Step '{stepKey}' role '{roleKey}' selected unavailable agent '{executorOverride.ExecutorDisplayName}'.",
-                stepKey,
-                roleKey));
-            return null;
+        var candidate = candidates.FirstOrDefault(candidate => candidate.Agent.Id == id);
+        if (candidate is null) {
+            findings.Add(new(ProcessLaunchReadinessSeverity.Error, "process.launch.override_agent_unavailable",
+                $"Step '{stepKey}' selected an agent that is missing, inactive or a template.", stepKey, roleKey));
         }
-
-        if (agent.ProviderProfileId is not { } providerId ||
-            !providerById.TryGetValue(providerId, out var provider) ||
-            !provider.IsEnabled ||
-            !ProcessProviderReadinessRules.CanExecuteGovernedProcessStep(provider, providerProfileService))
-        {
-            findings.Add(new ProcessLaunchReadinessFinding(
-                ProcessLaunchReadinessSeverity.Error,
-                "process.launch.override_provider_unavailable",
-                $"Step '{stepKey}' role '{roleKey}' selected agent '{agent.Name}' without an enabled governed-output-capable provider.",
-                stepKey,
-                roleKey));
-            return null;
-        }
-
-        return new AgentProviderCandidate(
-            agent,
-            provider,
-            0,
-            "manual launch review selection",
-            string.Empty,
-            string.Empty);
+        return candidate;
     }
 
     private static AgentProcessRoleReadinessRequest CreateReadinessRequest(
@@ -1212,27 +1111,24 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
         return string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
     }
 
-    private sealed record AgentRoleMatch(
-        AgentDefinition Agent,
-        ProviderProfile Provider,
-        int Score,
-        string Summary,
-        string ReadinessHash,
-        string ReadinessSummary);
+    private sealed record ProcessRoleQuery(string BindingRoleKey, IReadOnlyList<string> MatchKeys);
 
-    private sealed record ProcessRoleQuery(
-        string BindingRoleKey,
-        IReadOnlyList<string> MatchKeys);
+    private sealed record AssessedCandidate(AgentDefinition Agent, AgentProcessRoleReadinessResult Readiness,
+        IReadOnlyList<ProcessLaunchReadinessFinding> Findings, ProcessStaffingFolderAccess FolderAccess,
+        IReadOnlySet<ProcessHostCapabilityId> HostCapabilities) {
+        public bool IsReady => Readiness.HasRoleFit && Findings.Count == 0;
 
-    private sealed record AgentReadinessFailure(
-        AgentDefinition Agent,
-        AgentProcessRoleReadinessResult Readiness);
+        public ProcessStaffingCandidate ToPublicCandidate() => new(Agent.Id,
+            ProcessPublicReceiptTextPolicy.NormalizePublicMessage(Agent.Name, "Agent"), IsReady, Readiness.Score,
+            ProcessPublicReceiptTextPolicy.NormalizePublicMessage(Readiness.MatchSummary, "No matching evidence."), Findings) {
+            Tools = PublicNames(Agent.Capabilities.Where(capability => capability.Kind == CapabilityKind.Tool).Select(capability => capability.CapabilityKey)
+                .Concat(AgentProcessReadinessEvaluator.ResolveWorkspaceToolNames(Agent))),
+            Skills = PublicNames(Agent.Capabilities.Where(capability => capability.Kind == CapabilityKind.Skill).Select(capability => capability.CapabilityKey)),
+            FolderAccess = FolderAccess
+        };
 
-    private sealed record AgentProviderCandidate(
-        AgentDefinition Agent,
-        ProviderProfile Provider,
-        int MatchScore,
-        string MatchSummary,
-        string ReadinessHash,
-        string ReadinessSummary);
+        private static IReadOnlyList<string> PublicNames(IEnumerable<string> values) =>
+            values.Select(value => ProcessPublicReceiptTextPolicy.NormalizePublicToken(value, "unknown"))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
 }

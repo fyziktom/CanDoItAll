@@ -249,7 +249,7 @@ internal static class ProcessTemplateKernelBuilder
         return new ProcessRouteTarget(ProcessRouteTargetKind.Escalate);
     }
 
-    private static string ComputeDefinitionContentHash(ProcessTemplateDefinitionDocument definition)
+    internal static string ComputeDefinitionContentHash(ProcessTemplateDefinitionDocument definition)
     {
         var json = JsonSerializer.Serialize(definition, ProcessTemplateJsonContext.Default.ProcessTemplateDefinitionDocument);
         var executionGuidanceFingerprint = string.Join(

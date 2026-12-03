@@ -76,6 +76,15 @@ public sealed class EfProcessRuntimeStepAssignmentStore(ProcessPersistenceDbCont
         return rows.Select(ToAssignment).ToArray();
     }
 
+    public async ValueTask<IReadOnlyList<ProcessStepExecutorIdentity>> LoadExecutorIdentitiesAsync(
+        ProcessRunId runId, CancellationToken cancellationToken = default) {
+        return await dbContext.RuntimeStepAssignments.AsNoTracking()
+            .Where(row => row.RunId == runId.Value)
+            .OrderBy(row => row.StepKey)
+            .Select(row => new ProcessStepExecutorIdentity(row.StepKey, row.RoleKey, row.ExecutorKind, row.ExecutorId))
+            .ToArrayAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async ValueTask<IReadOnlyList<ProcessRuntimeStepAssignment>> LoadByRunsAsync(
         IReadOnlyList<ProcessRunId> runIds,
         CancellationToken cancellationToken = default)

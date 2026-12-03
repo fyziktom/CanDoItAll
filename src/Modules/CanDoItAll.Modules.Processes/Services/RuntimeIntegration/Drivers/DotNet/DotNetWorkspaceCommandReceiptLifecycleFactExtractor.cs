@@ -24,7 +24,7 @@ internal sealed class DotNetWorkspaceCommandReceiptLifecycleFactExtractor : IWor
                      .Distinct(StringComparer.OrdinalIgnoreCase)
                      .Take(3))
         {
-            lifecycleFacts.Add(new WorkspaceCommandReceiptLifecycleFact("startupReceipt", startupPath));
+            lifecycleFacts.Add(new WorkspaceCommandReceiptLifecycleFact(WorkspaceCommandReceiptLifecycleFact.StartupReceipt, startupPath));
         }
 
         foreach (var url in ExtractLoopbackUrls(string.Join(' ', context.Stdout, context.Stderr))

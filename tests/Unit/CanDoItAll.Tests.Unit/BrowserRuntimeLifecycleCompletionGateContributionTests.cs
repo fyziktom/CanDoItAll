@@ -10,6 +10,24 @@ namespace CanDoItAll.Tests.Unit.Processes;
 
 public sealed class BrowserRuntimeLifecycleCompletionGateContributionTests
 {
+    [Theory]
+    [InlineData(@"\\files\Podklady týmu\ověření\startup.json", @"\\FILES\Podklady týmu\ověření\startup.json", true)]
+    [InlineData(@"C:\Podklady týmu\ověření\startup.json", "C:/Podklady týmu/ověření/startup.json", true)]
+    [InlineData("/srv/team proofs/archive; old/ověření/startup.json", "/srv/team proofs/archive; old/ověření/startup.json", true)]
+    [InlineData("/workspace/a/artifacts/qa/startup.json", "/workspace/b/artifacts/qa/startup.json", false)]
+    [InlineData("/workspace/Team/artifacts/qa/startup.json", "/workspace/team/artifacts/qa/startup.json", false)]
+    [InlineData("artifacts/Team/qa/startup.json", "artifacts/team/qa/startup.json", false)]
+    [InlineData(@"artifacts\Team\qa\startup.json", "artifacts/Team/qa/startup.json", true)]
+    public void Correlates_the_complete_startup_receipt_identity(string started, string stopped, bool expected) {
+        var context = CreateContext(Guid.NewGuid(), "http://127.0.0.1:5173", "http://127.0.0.1:5173");
+        var receipts = context.ToolReceipts!.ToArray();
+        const string previous = "artifacts/qa/stale/startup.json";
+        receipts[0] = receipts[0] with { RequestSummary = $"args={previous}; startupReceipt={started}; hostUrl=http://127.0.0.1:5173" };
+        receipts[3] = receipts[3] with { RequestSummary = $"args={previous}; startupReceipt={stopped}" };
+        var issue = new BrowserRuntimeLifecycleCompletionGateContribution().Validate(context with { ToolReceipts = receipts });
+        Assert.Equal(expected, issue is null);
+    }
+
     public enum StaticProofFault { None, MissingStartup, DifferentCleanup, DifferentBrowserHost }
 
     [Theory]

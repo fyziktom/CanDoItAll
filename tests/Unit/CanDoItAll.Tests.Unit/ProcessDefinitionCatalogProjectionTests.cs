@@ -1704,7 +1704,7 @@ public sealed class ProcessDefinitionCatalogProjectionTests
     }
 
     [Fact]
-    public void Blazor_result_writeback_reuses_one_plain_note_under_the_target_work_item()
+    public void Blazor_result_writeback_reuses_one_plain_note_under_the_launch_selected_parent()
     {
         var repositoryRoot = FindRepositoryRoot();
         var processRoot = Path.Combine(repositoryRoot, "Templates", "Processes");
@@ -1727,6 +1727,9 @@ public sealed class ProcessDefinitionCatalogProjectionTests
         {
             var definition = loader.LoadDefinition(definitionKey);
             var stepRoot = Path.Combine(processRoot, "processes", definitionKey, "steps");
+            var contract = File.ReadAllText(Path.Combine(stepRoot, "resolve-blazor-contract.md"));
+            Assert.Contains("ProjectNodeId", contract, StringComparison.Ordinal);
+            Assert.Contains("WorkItem or delivery ProjectBlock", contract, StringComparison.Ordinal);
 
             foreach (var stepKey in stepKeys)
             {
@@ -1737,6 +1740,8 @@ public sealed class ProcessDefinitionCatalogProjectionTests
                     expectation => expectation.Key.Contains("project-structure-result-writeback", StringComparison.Ordinal));
 
                 Assert.Contains("use that WorkItem as the direct parent", guidance, StringComparison.Ordinal);
+                Assert.Contains("use that exact delivery ProjectBlock as the direct parent", guidance, StringComparison.Ordinal);
+                Assert.Contains("missing selected node, return Blocked", guidance, StringComparison.Ordinal);
                 Assert.Contains("never fall back to the project root", guidance, StringComparison.OrdinalIgnoreCase);
                 Assert.Contains("look for a result Note for the current process run", guidance, StringComparison.Ordinal);
                 Assert.Contains("project_structure_node_reparent", guidance, StringComparison.Ordinal);
@@ -1746,7 +1751,7 @@ public sealed class ProcessDefinitionCatalogProjectionTests
                 Assert.Contains("metadataJson `{}`", guidance, StringComparison.Ordinal);
                 Assert.Contains("Read back the final Note", guidance, StringComparison.Ordinal);
 
-                var parentContract = definitionKey == "blazor-app-delivery" ? "launch-selected WorkItem or delivery ProjectBlock" : "target WorkItem";
+                const string parentContract = "launch-selected WorkItem or delivery ProjectBlock";
                 Assert.Contains($"exactly one plain Note directly under the {parentContract}", step.Notes, StringComparison.Ordinal);
                 Assert.Contains("never fall back to the project root", step.Notes, StringComparison.Ordinal);
                 Assert.Contains("Before creation, use project_structure_read", step.Notes, StringComparison.Ordinal);

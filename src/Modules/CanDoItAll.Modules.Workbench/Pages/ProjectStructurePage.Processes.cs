@@ -7,6 +7,7 @@ using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Projections;
 using CanDoItAll.SharedKernel;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
@@ -14,6 +15,7 @@ namespace CanDoItAll.Modules.Workbench.Pages;
 
 public partial class ProjectStructurePage
 {
+    [Inject] private IServiceProvider StaffingServices { get; set; } = default!;
     private const string ProjectStructureHrManagerName = "HR Staffing Manager";
     private static readonly TimeSpan ProcessStartPreviewTimeout = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan ProcessStartHistoricalEstimateTimeout = TimeSpan.FromSeconds(15);
@@ -444,6 +446,15 @@ public partial class ProjectStructurePage
                 return;
             }
 
+            if (dialog.RequiredGapCount > 0 && !dialog.IsAccepted) {
+                processStartDialog = dialog with {
+                    IsBusy = false,
+                    Error = "Resolve every required role before starting the process."
+                };
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+
             if (dialog.PreparedRequest?.PreparedAdmissionId is null) {
                 await PrepareReviewedProcessStartAsync(dialog);
                 return;
@@ -453,15 +464,6 @@ public partial class ProjectStructurePage
                 processStartDialog = dialog with {
                     IsBusy = false,
                     Error = "Review the proposed role assignments and confirm them before starting the process."
-                };
-                await InvokeAsync(StateHasChanged);
-                return;
-            }
-
-            if (dialog.RequiredGapCount > 0 && !dialog.IsAccepted) {
-                processStartDialog = dialog with {
-                    IsBusy = false,
-                    Error = "Resolve every required role before starting the process."
                 };
                 await InvokeAsync(StateHasChanged);
                 return;
@@ -529,7 +531,6 @@ public partial class ProjectStructurePage
         }
 
         dialog = dialog with { PreparedRequest = null, LaunchObservation = null, LaunchIntentId = new(Guid.NewGuid()), AssignmentsReviewed = false };
-        var launchRequest = await CreateProcessLaunchRequestAsync(dialog, execute: false, runReadiness);
         processStartDialog = dialog with {
             IsBusy = true,
             Error = string.Empty,
@@ -541,6 +542,10 @@ public partial class ProjectStructurePage
 
         using var previewTimeout = new CancellationTokenSource(ProcessStartPreviewTimeout);
         try {
+            var launchRequest = await CreateProcessLaunchRequestAsync(dialog, execute: false, runReadiness, previewTimeout.Token);
+            if (!IsCurrentProcessStart(dialog)) {
+                return;
+            }
             var agentMetadata = await LoadProcessStartAgentMetadataAsync(previewTimeout.Token);
             var preview = await ProcessLaunchService.PreviewAsync(launchRequest, previewTimeout.Token);
             if (!IsCurrentProcessStart(dialog)) {
@@ -552,7 +557,7 @@ public partial class ProjectStructurePage
                 ? string.Join(" ", preview.Warnings)
                 : statusMessage;
             processStartDialog = MapProcessStartDialogState(
-                dialog,
+                dialog with { ReviewedDefinitions = launchRequest.ResolvedDefinitions },
                 preview.LaunchPlan,
                 previewStatusMessage,
                 string.Empty);
@@ -666,7 +671,7 @@ public partial class ProjectStructurePage
 
     private Task RequestHrManagerMatchAsync()
     {
-        if (processStartDialog is not { IsBusy: false, IsAccepted: false })
+        if (processStartDialog is not { IsBusy: false, IsAccepted: false, HasHrCandidates: true })
         {
             return Task.CompletedTask;
         }
@@ -695,29 +700,79 @@ public partial class ProjectStructurePage
     }
 
     private async Task ExecuteHrManagerMatchAsync() {
-        if (processStartDialog is not { IsBusy: false, IsAccepted: false } dialog || !IsCurrentProcessStart(dialog)) {
+        if (processStartDialog is not { IsBusy: false, IsAccepted: false, HasHrCandidates: true, ConfirmHrManagerMatch: true } dialog || !IsCurrentProcessStart(dialog)) {
             return;
         }
 
+        processStartDialog = dialog with { IsBusy = true, ConfirmHrManagerMatch = false, StatusMessage = "Reviewing current candidates with the HR agent." };
         try {
-            await PreviewProcessStartAsync(
-                dialog,
-                $"{ProjectStructureHrManagerName} refreshed the staffing suggestions from the active agent directory.",
-                runReadiness: true);
+            var request = await CreateProcessLaunchRequestAsync(dialog, execute: false);
+            var plan = (await ProcessLaunchService.PreviewAsync(request)).LaunchPlan;
+            if (!IsCurrentProcessStart(dialog)) {
+                return;
+            }
+            var reviewer = StaffingServices.GetRequiredService<IProcessStaffingHrReviewer>();
+            var review = await reviewer.ReviewAsync(plan);
+            if (!IsCurrentProcessStart(dialog)) {
+                return;
+            }
+            var reviewed = MapProcessStartDialogState(dialog, plan, $"HR review {review.ExecutionRunId:D} is ready.", string.Empty);
+            var recommendations = review.Recommendations.ToDictionary(item => item.StepKey, StringComparer.OrdinalIgnoreCase);
+            var roles = reviewed.Roles.Select(role => {
+                if (!recommendations.TryGetValue(role.StepKey, out var choice)) {
+                    return role;
+                }
+                if (choice.AgentId is { } agent && role.DirectoryCandidates.Any(item => item.CandidateId == agent && item.IsResolvable)) {
+                    return SelectCandidate(role, agent) with { SelectionSummary = choice.Rationale };
+                }
+                return role with { IsResolved = false, Candidates = role.Candidates.Select(item => item with { IsSelected = false }).ToArray(),
+                    DirectoryCandidates = role.DirectoryCandidates.Select(item => item with { IsSelected = false }).ToArray(), SelectionSummary = choice.Rationale };
+            }).ToArray();
+            processStartDialog = reviewed with { Roles = roles, Estimate = BuildCurrentProcessStartEstimate(roles), HrReview = review,
+                PreparedRequest = null, LaunchObservation = null, LaunchIntentId = new(Guid.NewGuid()) };
         } catch (Exception exception) when (exception is not OperationCanceledException) {
             await SetProcessActionExceptionAsync(exception, "requesting HR manager staffing", dialog);
         }
     }
 
+    private async Task LoadPreviousTeamsAsync() {
+        if (processStartDialog is not { IsBusy: false, IsAccepted: false } dialog || !IsCurrentProcessStart(dialog)) {
+            return;
+        }
+        processStartDialog = dialog with { IsBusy = true };
+        try {
+            var history = StaffingServices.GetRequiredService<ProcessTeamHistory>();
+            var page = await history.ListAsync(new(dialog.ProcessDefinitionId), dialog.ProjectId, dialog.LaunchAuthority?.ProjectAdmission, dialog.NextTeamPage);
+            if (IsCurrentProcessStart(dialog) && processStartDialog is { } current && current.LaunchIntentId == dialog.LaunchIntentId) {
+                processStartDialog = current with { IsBusy = false, PreviousTeams = [.. current.PreviousTeams, .. page.Teams], NextTeamPage = page.NextCursor,
+                    TeamHistoryLoaded = true };
+            }
+        } catch (Exception exception) when (exception is not OperationCanceledException) {
+            if (processStartDialog?.LaunchIntentId == dialog.LaunchIntentId) {
+                await SetProcessActionExceptionAsync(exception, "loading previous teams", dialog);
+            }
+        }
+    }
+
+    private Task ChangePreviousTeamAsync(Guid? runId) {
+        if (processStartDialog is not { IsBusy: false, IsAccepted: false } dialog || !IsCurrentProcessStart(dialog) ||
+            (runId.HasValue && runId != dialog.PreviousTeamRunId && !dialog.PreviousTeams.Any(team => team.RunId.Value == runId))) {
+            return Task.CompletedTask;
+        }
+        return PreviewProcessStartAsync(dialog with { PreviousTeamRunId = runId, Roles = [], HrReview = null },
+            runId is null ? "Review the current algorithmic match." : "Review the previous team against current requirements.", true);
+    }
+
     private async Task<ProcessLaunchRequest> CreateProcessLaunchRequestAsync(
         ProjectStructureProcessStartDialogState dialog,
         bool execute,
-        bool runReadiness = true) {
+        bool runReadiness = true,
+        CancellationToken cancellationToken = default) {
         var sourceVariables = dialog.LaunchVariables
             ?? throw new InvalidOperationException("The process launch context could not be prepared. Close the dialog and try again.");
         var variables = new Dictionary<string, string>(sourceVariables, StringComparer.Ordinal);
-        var definitions = await ProcessLaunchService.ResolveForPreparationAsync(dialog.DefinitionKey, new ProcessDefinitionId(dialog.ProcessDefinitionId),
-            dialog.ProjectId, dialog.LaunchAuthority?.ProjectAdmission);
+        var definitions = dialog.ReviewedDefinitions ?? await ProcessLaunchService.ResolveForPreparationAsync(dialog.DefinitionKey, new ProcessDefinitionId(dialog.ProcessDefinitionId),
+            dialog.ProjectId, dialog.LaunchAuthority?.ProjectAdmission, cancellationToken);
         if (dialog.SourceSnapshot is { } snapshot && !string.IsNullOrWhiteSpace(dialog.DefinitionKey)) {
             var context = new ProcessLaunchPreparationContext(dialog.DefinitionKey, IsSubprocess: false, snapshot);
             ProcessLaunchVariablePreparationService.Enrich(
@@ -734,6 +789,9 @@ public partial class ProjectStructurePage
             RunReadiness: runReadiness,
             Execute: execute) {
             ExecutorOverrides = CreateExecutorOverrides(dialog),
+            PreviousTeamRunId = dialog.PreviousTeamRunId is { } previous ? new(previous) : null,
+            IncludeStaffingCandidates = true,
+            ProjectAdmission = dialog.LaunchAuthority?.ProjectAdmission,
             ResolvedDefinitions = definitions
         };
     }
@@ -829,8 +887,8 @@ public partial class ProjectStructurePage
                     selectedCandidate.ExecutorKind,
                     executorId.ToString("D"),
                     selectedCandidate.DisplayName,
-                    selectedCandidate.IsRecommended
-                        ? "Accepted HR manager recommendation during project-structure launch review."
+                    dialog.HrReview?.Recommendations.Any(item => item.StepKey == role.StepKey && item.AgentId == executorId) == true
+                        ? $"Reviewed by HR execution {dialog.HrReview.ExecutionRunId:D}."
                         : "Selected during project-structure launch review.");
             })
             .Where(item => item is not null)
@@ -842,7 +900,8 @@ public partial class ProjectStructurePage
         ProjectStructureProcessStartDialogState dialog,
         ProcessLaunchPlanView launchPlan,
         string statusMessage,
-        string error)
+        string error,
+        bool retainAlternatives = false)
     {
         var steps = launchPlan.Steps
             .Where(step =>
@@ -855,7 +914,8 @@ public partial class ProjectStructurePage
             steps = launchPlan.Steps.ToList();
         }
 
-        var roles = steps.Select(MapProcessStartRoleState).ToList();
+        var roles = steps.Select(step => MapProcessStartRoleState(step, retainAlternatives
+            ? dialog.Roles.FirstOrDefault(role => role.StepKey == step.StepKey && role.RoleKey == step.RoleKey) : null)).ToList();
         processStartEstimateDefinitionKey = launchPlan.DefinitionKey;
         processStartEstimateAssignmentCount = steps.Count;
         var estimate = BuildProcessStartEstimate(
@@ -886,9 +946,14 @@ public partial class ProjectStructurePage
         };
     }
 
-    private ProjectStructureProcessStartRoleState MapProcessStartRoleState(ProcessLaunchStepView step)
+    private ProjectStructureProcessStartRoleState MapProcessStartRoleState(ProcessLaunchStepView step, ProjectStructureProcessStartRoleState? previous)
     {
         var directoryCandidates = BuildProcessStartDirectoryCandidates(step);
+        if (previous is not null && step.StaffingCandidates.Count == 0 && directoryCandidates.Count == 1) {
+            var bound = directoryCandidates[0];
+            directoryCandidates = [bound, .. previous.DirectoryCandidates.Where(item => item.CandidateId != bound.CandidateId)
+                .Select(item => item with { IsSelected = false, IsRecommended = false })];
+        }
         var candidates = BuildProcessStartCandidates(step, directoryCandidates);
         var selected = candidates.FirstOrDefault(candidate => candidate.IsSelected);
         var isResolved = !step.IsBlocked && selected?.IsResolvable == true;
@@ -960,65 +1025,35 @@ public partial class ProjectStructurePage
         var selectedAgentId = Guid.TryParse(step.ExecutorId, out var parsedAgentId)
             ? parsedAgentId
             : (Guid?)null;
-        var candidates = processStartAgentMetadataById.Values
-            .Select(agent => new { Agent = agent, Readiness = EvaluateAgentForStep(agent, step) })
-            .Where(item => item.Readiness.IsExecutionReady && item.Readiness.HasRoleFit)
-            .OrderByDescending(item => item.Readiness.Score)
-            .ThenBy(item => item.Agent.DisplayName, StringComparer.OrdinalIgnoreCase)
-            .Select(item => CreateCandidateState(
-                step,
-                item.Agent.AgentId,
-                isSelected: selectedAgentId.HasValue && item.Agent.AgentId == selectedAgentId.Value,
-                isRecommended: true))
-            .ToList();
-
-        if (selectedAgentId.HasValue &&
-            candidates.All(candidate => candidate.CandidateId != selectedAgentId.Value))
-        {
-            candidates.Insert(
-                0,
-                CreateCandidateState(
-                    step,
-                    selectedAgentId.Value,
-                    isSelected: true,
-                    isRecommended: true));
+        if (step.WorkflowBinding is not null && selectedAgentId is { } workflowId) {
+            return [new(workflowId, null, step.ExecutorDisplayName, "Workflow", step.ExecutorKind, string.Empty,
+                true, false, false, !step.IsBlocked, step.BlockedReason ?? "Bound workflow", string.Empty, "workflow-catalog")];
         }
-
-        return candidates;
+        if (step.StaffingCandidates.Count == 0 && selectedAgentId is { } bound && ProcessLaunchExecutorKinds.CanResolveAsAgent(step.ExecutorKind)) {
+            return [new(bound, bound, step.ExecutorDisplayName, "Agent", step.ExecutorKind, string.Empty,
+                true, false, false, !step.IsBlocked, step.BlockedReason ?? "Selected for this launch plan.", string.Empty, "process-launch")];
+        }
+        return step.StaffingCandidates.Select(candidate => CreateCandidateState(candidate, candidate.AgentId == selectedAgentId)).ToArray();
     }
 
-    private ProjectStructureProcessStartCandidateState CreateCandidateState(
-        ProcessLaunchStepView step,
-        Guid agentId,
-        bool isSelected,
-        bool isRecommended)
-    {
+    private ProjectStructureProcessStartCandidateState CreateCandidateState(ProcessStaffingCandidate candidate, bool isSelected) {
+        var agentId = candidate.AgentId;
         processStartAgentMetadataById.TryGetValue(agentId, out var metadata);
-        var displayName = metadata?.DisplayName ??
-            (!string.IsNullOrWhiteSpace(step.ExecutorDisplayName) ? step.ExecutorDisplayName : $"Agent {agentId:D}");
-        var readiness = metadata is null ? null : EvaluateAgentForStep(metadata, step);
-        var isResolvable = metadata is null || readiness?.IsExecutionReady == true;
-        var isRoleFit = metadata is null || readiness?.HasRoleFit == true;
-        var isReadyRecommendation = isRecommended && isResolvable && isRoleFit;
-        var roleScore = readiness?.Score ?? 0;
-        var summary = readiness is null
-            ? $"Available active agent for step '{step.StepKey}'."
-            : readiness.IsExecutionReady && readiness.HasRoleFit
-                ? $"{readiness.MatchSummary}. {readiness.ReadinessSummary}"
-                : readiness.ReadinessSummary;
+        var summary = string.Join(" ", candidate.Findings.Select(finding => finding.Message).Prepend(candidate.MatchSummary));
+        var roleScore = candidate.MatchScore;
         return new ProjectStructureProcessStartCandidateState(
             agentId,
             agentId,
-            displayName,
+            candidate.DisplayName,
             "Agent",
-            string.IsNullOrWhiteSpace(step.ExecutorKind) ? ProcessLaunchExecutorKinds.Agent : step.ExecutorKind,
+            ProcessLaunchExecutorKinds.Agent,
             FormatProcessStartCandidateScore(roleScore),
             isSelected,
-            isReadyRecommendation,
-            RequiresProvisioning: !isResolvable,
-            IsResolvable: isResolvable,
+            isSelected && candidate.IsReady,
+            RequiresProvisioning: !candidate.IsReady,
+            IsResolvable: candidate.IsReady,
             summary,
-            metadata?.StatusLabel ?? "Active",
+            metadata?.StatusLabel ?? string.Empty,
             metadata?.ProviderName ?? "agent-directory",
             metadata?.ProviderName ?? string.Empty,
             metadata?.Model ?? string.Empty,
@@ -1027,8 +1062,8 @@ public partial class ProjectStructurePage
             metadata?.StatusLabel ?? string.Empty,
             metadata?.WorkloadLabel ?? string.Empty,
             metadata?.AvatarImageUrl ?? string.Empty,
-            metadata?.ToolNames,
-            metadata?.SkillNames,
+            candidate.Tools,
+            candidate.Skills,
             roleScore);
     }
 
@@ -1483,30 +1518,10 @@ public partial class ProjectStructurePage
             ? step.Title
             : $"{step.Title} ({ResolveStepRoleLabel(step)})";
 
-    private static AgentProcessRoleReadinessResult EvaluateAgentForStep(
-        ProjectStructureProcessStartAgentMetadata metadata,
-        ProcessLaunchStepView step)
-    {
-        return AgentProcessReadinessEvaluator.Evaluate(
-            metadata.Agent,
-            new AgentProcessRoleReadinessRequest(
-                step.StepKey,
-                step.Title,
-                step.RoleKey,
-                step.RoleResourceKey,
-                ResolveStepRoleLabel(step),
-                step.AllowedOperations,
-                step.OperationTargetScope,
-                step.RequiredRuntimeToolNames));
-    }
-
     private static string ResolveStepRoleLabel(ProcessLaunchStepView step)
         => FirstNonEmpty(step.RoleDisplayName, step.RoleResourceKey, step.RoleKey);
 
     private sealed record ProjectStructureProcessStartAgentMetadata(
-        AgentDefinition Agent,
-        Guid AgentId,
-        string DisplayName,
         string ProviderName,
         string Model,
         string RoleTitle,
@@ -1514,35 +1529,13 @@ public partial class ProjectStructurePage
         string StatusLabel,
         string WorkloadLabel,
         string AvatarImageUrl,
-        IReadOnlyList<string> ToolNames,
-        IReadOnlyList<string> SkillNames,
-        IReadOnlyList<string> Tags,
         ProviderProfile? ProviderProfile)
     {
         public static ProjectStructureProcessStartAgentMetadata FromAgent(
             AgentDefinition agent,
             ProviderProfile? provider)
         {
-            var toolNames = agent.Capabilities
-                .Where(item => item.Kind is not CapabilityKind.Skill)
-                .Select(ResolveCapabilityDisplayName)
-                .Concat(AgentProcessReadinessEvaluator.ResolveWorkspaceToolNames(agent))
-                .Where(item => !string.IsNullOrWhiteSpace(item))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            var skillNames = agent.Capabilities
-                .Where(item => item.Kind == CapabilityKind.Skill)
-                .Select(ResolveCapabilityDisplayName)
-                .Where(item => !string.IsNullOrWhiteSpace(item))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
             return new ProjectStructureProcessStartAgentMetadata(
-                agent,
-                agent.Id,
-                agent.Name,
                 provider?.Name ?? string.Empty,
                 agent.Model,
                 agent.RoleTitle,
@@ -1550,15 +1543,7 @@ public partial class ProjectStructurePage
                 agent.Status.ToString(),
                 agent.Workload.ToString(),
                 agent.AvatarImageUrl ?? string.Empty,
-                toolNames,
-                skillNames,
-                agent.Tags,
                 provider);
         }
-
-        private static string ResolveCapabilityDisplayName(AgentCapabilityAssignment capability)
-            => !string.IsNullOrWhiteSpace(capability.CapabilityKey)
-                ? capability.CapabilityKey
-                : capability.Kind.ToString();
     }
 }

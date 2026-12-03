@@ -665,7 +665,6 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             return Task.CompletedTask;
         }
 
-        edgeKind = ResolveEdgeKindForRoute(edgeRoute.Kind);
         if (edgeRoute.HasInvalidFanOutIndex) {
             errorMessage = WorkflowRouteDraft.InvalidIndexMessage;
             return Task.CompletedTask;
@@ -680,11 +679,9 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         if (editingEdgeId is { } edgeId &&
             document.Edges.FirstOrDefault(edge => edge.Id == edgeId) is { } existing)
         {
-            existing.SourceNodeId = source;
-            existing.TargetNodeId = target;
-            existing.Kind = edgeKind;
+            existing.ChangeEndpoints(source, target);
+            existing.ChangeRouting(routing);
             existing.ConditionExpression = edgeCondition;
-            existing.Routing = routing;
         }
         else
         {
@@ -787,7 +784,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         }
         else if (incomingEdges.Length > 0 || outgoingEdges.Length > 0)
         {
-            errorMessage = "Removed node had branching or incomplete routes. Connect the remaining nodes manually before running the workflow.";
+            errorMessage = "The incident routes could not be combined. Connect the remaining nodes manually before running the workflow.";
             NotificationService.Warning("Workflow route needs attention", errorMessage);
         }
 
@@ -818,17 +815,19 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             return null;
         }
 
-        var routeSource = incoming.Routing.Kind != WorkflowRouteKind.Always
-            ? incoming
-            : outgoing.Routing.Kind != WorkflowRouteKind.Always
-                ? outgoing
-                : incoming;
+        static bool HasRoutingRule(WorkflowCanvasEdgeDraft edge) =>
+            edge.Routing.Kind != WorkflowRouteKind.Always || edge.Kind != WorkflowEdgeKind.Direct || !string.IsNullOrWhiteSpace(edge.ConditionExpression);
+        var outgoingHasRule = HasRoutingRule(outgoing);
+        if (outgoingHasRule && HasRoutingRule(incoming)) {
+            return null;
+        }
+        var routeSource = outgoingHasRule ? outgoing : incoming;
         return new RemovalBridge(
             incoming.SourceNodeId,
             outgoing.TargetNodeId,
             incoming.SourcePortId,
             outgoing.TargetPortId,
-            ResolveEdgeKindForRoute(routeSource.Routing.Kind),
+            routeSource.Kind,
             routeSource.ConditionExpression,
             routeSource.Routing);
     }
@@ -2993,18 +2992,10 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             return Task.CompletedTask;
         }
 
-        var edgeKind = ResolveEdgeKindForRoute(routing.Kind);
         if (window.EditingEdge is { } existing)
         {
-            if (existing.TargetNodeId != target.Id) {
-                existing.TargetPortId = null;
-                existing.TargetNodeId = target.Id;
-            }
-            if (existing.Routing.Kind != routing.Kind) {
-                existing.Kind = edgeKind;
-                existing.ConditionExpression = string.Empty;
-            }
-            existing.Routing = routing;
+            existing.ChangeEndpoints(node.Id, target.Id);
+            existing.ChangeRouting(routing);
         }
         else
         {
@@ -3013,7 +3004,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
                 node.Id,
                 target.Id)
             {
-                Kind = edgeKind,
+                Kind = ResolveEdgeKindForRoute(routing.Kind),
                 Routing = routing
             });
         }
@@ -3229,7 +3220,8 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         }
 
         edgeRoute.Kind = routeKind;
-        edgeKind = ResolveEdgeKindForRoute(routeKind);
+        var original = editingEdgeId is { } id ? document.Edges.FirstOrDefault(edge => edge.Id == id) : null;
+        edgeKind = original?.Routing.Kind == routeKind ? original.Kind : ResolveEdgeKindForRoute(routeKind);
         if (routeKind == WorkflowRouteKind.SwitchDefault)
         {
             edgeRoute.JsonPath = string.Empty;

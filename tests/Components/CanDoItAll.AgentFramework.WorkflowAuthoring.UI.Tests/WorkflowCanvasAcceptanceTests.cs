@@ -96,6 +96,94 @@ public sealed class WorkflowCanvasAcceptanceTests {
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Editing_a_global_route_preserves_legacy_semantics_and_only_releases_ports_on_changed_endpoints(bool changeSource, bool changeTarget) {
+        await using var context = CreateContext();
+        var draft = WorkflowCanvasDefinitionMapper.CreateDraft([]);
+        var reviewer = WorkflowCanvasDefinitionMapper.CreateNode(WorkflowNodeKind.HumanInput, draft.Nodes, [], 0, 0);
+        draft.Nodes.Insert(1, reviewer);
+        var original = Assert.Single(draft.Edges);
+        original.Kind = WorkflowEdgeKind.Conditional;
+        original.ConditionExpression = "approved == true";
+        original.Routing = original.Routing with { RoutingLanguage = WorkflowRoutingLanguages.LegacyConditionExpression };
+        WorkflowDefinitionSaveRequest? submitted = null;
+        var definition = WorkflowCanvasDefinitionMapper.ToDefinition(draft);
+        var cut = Render(context, definition, new((request, _) => {
+            submitted = request;
+            return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Accepted(Accept(definition, request)));
+        }, Valid));
+        await cut.Find("[data-testid=workflow-canvas-toggle-inspector]").ClickAsync();
+        await cut.Find("[data-testid=workflow-canvas-tab-routes]").ClickAsync();
+        await cut.Find("[data-testid=workflow-canvas-edit-edge]").ClickAsync();
+        if (changeSource) {
+            await cut.Find("[data-testid=workflow-canvas-edge-source]").ChangeAsync(new() { Value = reviewer.Id.Value });
+        }
+        if (changeTarget) {
+            await cut.Find("[data-testid=workflow-canvas-edge-target]").ChangeAsync(new() { Value = reviewer.Id.Value });
+        }
+        await cut.Find("[data-testid=workflow-canvas-edge-route-label]").ChangeAsync(new() { Value = "Approved purchases" });
+        await cut.Find("[data-testid=workflow-canvas-add-edge]").ClickAsync();
+        await cut.Find("[data-testid=workflow-canvas-save]").ClickAsync();
+        var saved = Assert.Single(Assert.IsType<WorkflowDefinitionSaveRequest>(submitted).Graph.Edges);
+        Assert.Equal(original.Id, saved.Id);
+        Assert.Equal(WorkflowEdgeKind.Conditional, saved.Kind);
+        Assert.Equal(original.ConditionExpression, saved.ConditionExpression);
+        Assert.Equal(original.Routing.RoutingLanguage, saved.Routing.RoutingLanguage);
+        Assert.Equal("Approved purchases", saved.Routing.Label);
+        Assert.Equal(changeSource ? reviewer.Id : original.SourceNodeId, saved.SourceNodeId);
+        Assert.Equal(changeTarget ? reviewer.Id : original.TargetNodeId, saved.TargetNodeId);
+        Assert.Equal(changeSource ? null : original.SourcePortId, saved.SourcePortId);
+        Assert.Equal(changeTarget ? null : original.TargetPortId, saved.TargetPortId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removing_a_review_node_keeps_a_single_legacy_rule_and_requires_manual_routing_for_two_rules(bool guardIncoming) {
+        await using var context = CreateContext();
+        var dialogs = context.Render<DialogHost>();
+        var draft = WorkflowCanvasDefinitionMapper.CreateDraft([]);
+        var reviewer = WorkflowCanvasDefinitionMapper.CreateNode(WorkflowNodeKind.HumanInput, draft.Nodes, [], 0, 0);
+        draft.Nodes.Insert(1, reviewer);
+        var incoming = Assert.Single(draft.Edges);
+        var end = incoming.TargetNodeId;
+        incoming.TargetNodeId = reviewer.Id;
+        if (guardIncoming) {
+            incoming.Kind = WorkflowEdgeKind.Conditional;
+            incoming.Routing = WorkflowEdgeRouting.Predicate("$.amount", WorkflowRouteOperator.GreaterThan, "10000", WorkflowRouteValueKind.Number);
+        }
+        draft.Edges.Add(new(new("release"), reviewer.Id, end) {
+            Kind = WorkflowEdgeKind.Conditional,
+            ConditionExpression = "approved == true"
+        });
+        var definition = WorkflowCanvasDefinitionMapper.ToDefinition(draft);
+        WorkflowDefinitionSaveRequest? submitted = null;
+        var cut = Render(context, definition, new((request, _) => {
+            submitted = request;
+            return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Accepted(Accept(definition, request)));
+        }, Valid));
+        var canvas = cut.FindComponent<CanvasWorkbench>().Instance;
+        await cut.InvokeAsync(() => canvas.NodeOpened.InvokeAsync(reviewer.Id.Value));
+        var pending = cut.InvokeAsync(() => cut.Find("[data-testid=workflow-canvas-remove-node]").ClickAsync());
+        await dialogs.WaitForElement("[data-testid=confirm-link-removal]").ClickAsync();
+        await pending;
+        await cut.Find("[data-testid=workflow-canvas-save]").ClickAsync();
+        var graph = Assert.IsType<WorkflowDefinitionSaveRequest>(submitted).Graph;
+        Assert.DoesNotContain(graph.Nodes, node => node.Id == reviewer.Id);
+        if (guardIncoming) {
+            Assert.Empty(graph.Edges);
+        } else {
+            var remaining = Assert.Single(graph.Edges);
+            Assert.Equal(incoming.SourceNodeId, remaining.SourceNodeId);
+            Assert.Equal(end, remaining.TargetNodeId);
+            Assert.Equal(WorkflowEdgeKind.Conditional, remaining.Kind);
+            Assert.Equal("approved == true", remaining.ConditionExpression);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Removing_a_canvas_connection_requires_an_explicit_decision(bool confirm) {

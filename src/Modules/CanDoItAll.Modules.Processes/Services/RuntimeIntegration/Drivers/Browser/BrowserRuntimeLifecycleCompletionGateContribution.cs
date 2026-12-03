@@ -74,7 +74,7 @@ internal sealed class BrowserRuntimeLifecycleCompletionGateContribution : IProce
             receipt.StartedAtUtc >= runReceipt.CompletedAtUtc &&
             runFacts.StartupReceiptPaths.Intersect(
                 BrowserRuntimeLifecycleReceipt.From(receipt).StartupReceiptPaths,
-                StringComparer.OrdinalIgnoreCase).Any());
+                StringComparer.Ordinal).Any());
         if (stopReceipt is null) {
             return CreateIssue(
                 context,

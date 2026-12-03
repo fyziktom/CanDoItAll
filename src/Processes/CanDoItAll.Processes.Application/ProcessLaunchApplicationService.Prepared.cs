@@ -2,6 +2,7 @@ using CanDoItAll.Processes.Abstractions;
 using CanDoItAll.Processes.Builder;
 using CanDoItAll.Processes.Core;
 using CanDoItAll.Processes.Runtime;
+using CanDoItAll.Processes.Templates;
 
 namespace CanDoItAll.Processes.Application;
 
@@ -54,6 +55,17 @@ public sealed partial class ProcessLaunchApplicationService {
             }
             return await ContinueAcceptedLaunchAsync(snapshot, cancellationToken).ConfigureAwait(false);
         }
+        if (snapshot.Preparation.Request.PreviousTeamRunId.HasValue ||
+                snapshot.Preparation.Request.ExecutorOverrides.Any(item => ProcessLaunchExecutorKinds.CanResolveAsAgent(item.ExecutorKind))) {
+            var issues = await RecheckPreparedTeamAsync(snapshot.Preparation, cancellationToken).ConfigureAwait(false);
+            if (issues.Count > 0) {
+                var review = snapshot.Preparation.Review;
+                return new(review.DefinitionId, review.PlanId, null, ProcessLaunchStage.Blocked, string.Empty,
+                    review with { ReadinessFindings = [.. review.ReadinessFindings, .. issues] }, issues.Select(issue => issue.Message).ToArray()) {
+                    Observation = Observation(snapshot, knownAccepted: false)
+                };
+            }
+        }
         ProcessRuntimeCommitResult committed;
         try {
             committed = await unitOfWork.CommitAsync(snapshot.Preparation.InitialCommit with {
@@ -80,6 +92,7 @@ public sealed partial class ProcessLaunchApplicationService {
 
     private async Task<(ProcessPreparedLaunchSnapshot? Snapshot, ProcessLaunchResult? EarlyResult)> PrepareDurableLaunchAsync(
         ProcessLaunchRequest request, CancellationToken cancellationToken) {
+        request = request with { IncludeStaffingCandidates = false };
         ValidatePreparedRequest(request);
         var store = RequirePreparedStore();
         var fingerprint = ProcessLaunchIntentFingerprint.Compute(request);
@@ -128,6 +141,39 @@ public sealed partial class ProcessLaunchApplicationService {
             RequireMatchingRequest(result, request, fingerprint);
         }
         return (result, null);
+    }
+
+    private async Task<IReadOnlyList<ProcessLaunchReadinessFinding>> RecheckPreparedTeamAsync(ProcessPreparedLaunch preparation, CancellationToken token) {
+        var commit = preparation.InitialCommit;
+        var plan = commit.InitialPlan ?? throw new InvalidOperationException("Team verification requires the saved process plan.");
+        var members = (commit.InitialAssignments ?? []).Where(item => ProcessLaunchExecutorKinds.CanResolveAsAgent(item.ExecutorKind))
+            .ToDictionary(item => item.StepKey, StringComparer.OrdinalIgnoreCase);
+        if (members.Count == 0) {
+            return [new(ProcessLaunchReadinessSeverity.Error, "process.launch.prepared_team_missing", "No saved agent bindings are available to verify.")];
+        }
+        ProcessTemplateDefinitionDocument definition;
+        if (plan.ExecutableDefinitions is { } captured) {
+            definition = ProcessExecutableDefinitionResolver.Decode(captured, captured.DefinitionKey).Definition;
+        } else {
+            definition = ResolveDefinition(preparation.Request).Definition;
+            if (ProcessTemplateKernelBuilder.ComputeDefinitionContentHash(definition) != plan.Definition.DefinitionContentHash) {
+                return [new(ProcessLaunchReadinessSeverity.Error, "process.launch.prepared_definition_changed",
+                    "The original process definition changed. Prepare a new team review.")];
+            }
+        }
+        var expected = members.Values.Select(item => new ProcessLaunchExecutorOverride(item.StepKey, item.RoleKey, item.ExecutorKind,
+            item.ExecutorId, item.ExecutorDisplayName, item.AssignmentReason)).ToArray();
+        var profile = new ProcessTemplateLiveRunProfileDocument { Assignments = members.Values.Select(item => new ProcessTemplateLiveRunAssignmentDocument {
+            StepKey = item.StepKey, RoleKey = item.RoleKey, ExecutorKind = item.ExecutorKind
+        }).ToList() };
+        var resolution = await executorResolver.ResolveAsync(new(definition,
+            plan with { Steps = plan.Steps.Where(step => members.ContainsKey(step.StepKey)).ToArray() }, profile, preparation.Request.Variables) {
+            ExecutorOverrides = expected, ProspectiveRunId = commit.OriginalState.RunId,
+            AgentCeiling = (preparation.Authority?.Principal as ProcessLaunchPrincipal.AgentExecution)?.Ceiling,
+            StepVariablesByKey = members.ToDictionary(pair => pair.Key, pair => pair.Value.LaunchVariables, StringComparer.OrdinalIgnoreCase)
+        }, token).ConfigureAwait(false);
+        return [.. resolution.Findings.Where(finding => finding.Severity == ProcessLaunchReadinessSeverity.Error),
+            .. ProcessTeamHistory.CheckBindings(expected, resolution.Bindings)];
     }
 
     private async Task<ProcessLaunchResult> ContinueAcceptedLaunchAsync(ProcessPreparedLaunchSnapshot known,

@@ -28,6 +28,42 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         new ProcessDefinitionCatalogItemKey("customer-onboarding")).Value;
 
     [Fact]
+    public async Task Algorithmic_preview_and_history_lookup_do_not_call_HR_and_confirmed_review_changes_the_team_without_starting_a_run() {
+        var launch = new ProcessLaunchProbe();
+        var hr = new StaffingReviewer();
+        await using var harness = await CreateHarnessAsync(launch, reviewer: hr);
+        var target = await CreateTargetAsync(harness, "Procurement onboarding");
+        var cut = RenderProject(harness, target);
+        await OpenStartDialogAsync(cut, target);
+        await cut.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
+        await cut.WaitForElement("[data-testid='project-structure-load-teams']").ClickAsync(new MouseEventArgs());
+        var source = cut.WaitForElement("[data-testid='project-structure-team-source']");
+        Assert.Contains("Current algorithmic match", source.TextContent);
+        Assert.Contains("No previous runs", cut.Find("[data-testid='project-structure-process-assignment-dialog']").TextContent);
+        Assert.Contains("Recommended match", cut.Find("[data-testid='project-structure-process-assignment-dialog']").TextContent);
+        Assert.Equal(0, hr.Calls);
+        await cut.Find("[data-testid='project-structure-process-assignment-ask-hr']").ClickAsync(new MouseEventArgs());
+        Assert.Equal(0, hr.Calls);
+        await cut.Find("[data-testid='project-structure-process-assignment-confirm-hr']").ClickAsync(new MouseEventArgs());
+        cut.WaitForAssertion(() => Assert.Equal(hr.Execution, GetStartDialog(cut).HrReview?.ExecutionRunId));
+        Assert.Equal(1, hr.Calls);
+        Assert.All(GetStartDialog(cut).Roles, role => Assert.Equal(ProcessLaunchProbe.AlternateExecutorId,
+            Assert.Single(role.Candidates, candidate => candidate.IsSelected).TechnicalAgentId));
+        Assert.Null(launch.QueuedRunId);
+    }
+
+    private sealed class StaffingReviewer : IProcessStaffingHrReviewer {
+        public int Calls { get; private set; }
+        public Guid Execution { get; } = Guid.NewGuid();
+        public Task<ProcessStaffingHrReview> ReviewAsync(ProcessLaunchPlanView plan, CancellationToken cancellationToken = default) {
+            Calls++;
+            var choices = plan.Steps.Where(step => step.StaffingCandidates.Count > 0).Select(step =>
+                new ProcessStaffingHrRecommendation(step.StepKey, ProcessLaunchProbe.AlternateExecutorId, "The agent has the required skill.")).ToArray();
+            return Task.FromResult(new ProcessStaffingHrReview(Guid.NewGuid(), Execution, choices));
+        }
+    }
+
+    [Fact]
     public async Task Opening_context_must_finish_before_continue_can_prepare_a_launch() {
         var probe = new ProcessLaunchProbe();
         await using var harness = await CreateHarnessAsync(probe);
@@ -191,12 +227,20 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         }
 
         await launch;
-        Assert.Equal(2, probe.ResolutionRequests.Count);
+        Assert.Equal(3, probe.ResolutionRequests.Count);
         var launchRequest = probe.ResolutionRequests[1];
+        var recheck = probe.ResolutionRequests[2];
+        Assert.Equal(launchRequest.Plan.Header.PlanId, recheck.Plan.Header.PlanId);
+        AssertOrigin(recheck, first);
         AssertOrigin(launchRequest, first);
-        Assert.Equal(
-            previewRequest.Variables.OrderBy(pair => pair.Key, StringComparer.Ordinal),
-            launchRequest.Variables.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        Assert.NotEqual(previewRequest.ProspectiveRunId, launchRequest.ProspectiveRunId);
+        Assert.Equal(launchRequest.ProspectiveRunId, recheck.ProspectiveRunId);
+        Assert.Equal(previewRequest.Variables.Keys.Order(), launchRequest.Variables.Keys.Order());
+        foreach (var (key, original) in previewRequest.Variables) {
+            var expected = original.Replace(previewRequest.ProspectiveRunId.Value.ToString("D"),
+                launchRequest.ProspectiveRunId.Value.ToString("D"), StringComparison.Ordinal);
+            Assert.Equal(expected, launchRequest.Variables[key]);
+        }
         Assert.Equal(2, probe.PreparedContexts.Count);
         Assert.Same(probe.PreparedContexts[0].Source, probe.PreparedContexts[1].Source);
         Assert.Equal(first.TargetNodeId, launchRequest.Variables[ProcessLaunchProbe.SelectedSourceVariable]);
@@ -307,7 +351,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
     }
 
     [Fact]
-    public async Task Starting_the_saved_review_does_not_resolve_a_new_plan() {
+    public async Task Starting_the_saved_review_rechecks_the_original_agents_without_replacing_the_plan() {
         var probe = new ProcessLaunchProbe();
         await using var harness = await CreateHarnessAsync(probe);
         var target = await CreateTargetAsync(harness, "Saved review");
@@ -318,9 +362,12 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var request = GetStartDialog(cut).PreparedRequest!;
         var planId = GetStartDialog(cut).LaunchPlanId;
         Assert.Equal(2, probe.ResolutionRequests.Count);
-        probe.FailPreview = true;
         await cut.Find("[data-testid='project-structure-process-assignment-review-start']").ClickAsync(new MouseEventArgs());
-        Assert.Equal(2, probe.ResolutionRequests.Count);
+        Assert.Equal(3, probe.ResolutionRequests.Count);
+        var recheck = probe.ResolutionRequests[2];
+        Assert.Equal(planId, recheck.Plan.Header.PlanId.Value);
+        Assert.Equal(request.ExecutorOverrides.Select(item => (item.StepKey, item.ExecutorId)).OrderBy(item => item.StepKey),
+            recheck.ExecutorOverrides.Select(item => (item.StepKey, item.ExecutorId)).OrderBy(item => item.StepKey));
         var saved = Assert.IsType<ProcessPreparedLaunchSnapshot>(await harness.Context.Services
             .GetRequiredService<IProcessPreparedLaunchStore>().GetAsync(request.PreparedAdmissionId!.Value));
         Assert.NotNull(saved.AcceptedAtUtc);
@@ -353,7 +400,8 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var graph = await harness.Context.Services.GetRequiredService<ProjectWorkbenchService>().GetStructureAsync(target.ProjectId);
         Assert.Single(graph.Links, link => link.SourceId == target.TargetNodeId &&
             link.TargetId == ProjectStructureProcessNodeKeys.BuildProcessRunNodeKey(runId.Value) && link.Kind == ProjectObjectLinkKind.Uses);
-        Assert.Equal(2, probe.ResolutionRequests.Count);
+        Assert.Equal(3, probe.ResolutionRequests.Count);
+        Assert.Equal(probe.ResolutionRequests[1].Plan.Header.PlanId, probe.ResolutionRequests[2].Plan.Header.PlanId);
     }
 
     [Fact]
@@ -528,7 +576,8 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         });
     }
 
-    private static Task<ComponentTestHarness> CreateHarnessAsync(ProcessLaunchProbe probe, ProcessLinkSaveGate? saveGate = null)
+    private static Task<ComponentTestHarness> CreateHarnessAsync(ProcessLaunchProbe probe, ProcessLinkSaveGate? saveGate = null,
+        IProcessStaffingHrReviewer? reviewer = null)
         => ComponentTestHarness.CreateAsync(services => {
             services.Replace(ServiceDescriptor.Singleton<ISecretVault>(new InMemorySecretVault()));
             services.Replace(ServiceDescriptor.Singleton<IAgentReferenceDataProvider>(probe));
@@ -536,6 +585,9 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
             services.Replace(ServiceDescriptor.Singleton<IProcessRuntimeDispatchQueue>(probe));
             services.Replace(ServiceDescriptor.Singleton<IProcessLaunchArtifactInitializer>(probe));
             services.AddSingleton<IProcessLaunchVariableContributor>(probe);
+            if (reviewer is not null) {
+                services.Replace(ServiceDescriptor.Singleton(reviewer));
+            }
             if (saveGate is not null) {
                 services.AddSingleton<IDbContextFactory<WorkbenchDbContext>>(provider => new ProcessLinkReadFactory(new PooledDbContextFactory<WorkbenchDbContext>(
                     new DbContextOptionsBuilder<WorkbenchDbContext>(provider.GetRequiredService<DbContextOptions<WorkbenchDbContext>>())
@@ -772,7 +824,14 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
                         "Resolved by the component scope test.");
                 })
                 .ToArray();
-            return new ProcessLaunchExecutorResolution(bindings, []);
+            IReadOnlyList<ProcessStaffingCandidate> candidates = [
+                new(ExecutorId, "Scope test executor", true, 90, "Ready for this step.", []),
+                new(AlternateExecutorId, AlternateExecutor.Name, true, 80, "Ready for this step.", [])
+            ];
+            return new ProcessLaunchExecutorResolution(bindings, []) {
+                StaffingCandidatesByStep = bindings.Where(_ => request.IncludeStaffingCandidates)
+                    .ToDictionary(binding => binding.StepKey, _ => candidates, StringComparer.OrdinalIgnoreCase)
+            };
         }
 
         public async ValueTask EnqueueAsync(

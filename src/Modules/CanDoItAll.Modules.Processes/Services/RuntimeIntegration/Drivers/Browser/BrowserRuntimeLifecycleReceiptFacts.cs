@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.Modules.Processes;
@@ -35,13 +36,18 @@ internal static class BrowserRuntimeLifecycleReceiptFacts
             return [];
         }
 
-        return Regex.Matches(
-                text,
-                @"(?:startupReceipt=)?(?<path>[A-Za-z]:\\[^\s;|""'<>]*startup\.json|(?:\.?/)?(?:artifacts|outputs|data|tool-runs|process-runs)/[^\s;|""'<>]*startup\.json)",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
-            .Select(match => NormalizeLifecyclePath(match.Groups["path"].Value))
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        const string prefix = WorkspaceCommandReceiptLifecycleFact.StartupReceipt + "=";
+        var facts = Regex.Split(text, @";[ \t]+(?=[A-Za-z][A-Za-z0-9]*=)|[\r\n]+")
+            .Where(field => field.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var paths = facts.Length > 0
+            ? facts.Select(field => field[prefix.Length..])
+            : Regex.Matches(text,
+                @"(?<![\w./\\:-])(?:[A-Za-z]:[\\/]|[/\\]{1,2}|(?:\./)?(?:artifacts|outputs|data|tool-runs|process-runs)/)(?:[^/\\\s;|""'<>]+[\\/])*startup\.json(?=$|[\s;|""'<>,)])",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Select(match => match.Value);
+        return paths.Select(NormalizeLifecyclePath)
+            .Where(path => path.EndsWith("/startup.json", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.Ordinal)
             .ToArray();
     }
 
@@ -62,10 +68,12 @@ internal static class BrowserRuntimeLifecycleReceiptFacts
             .ToArray();
     }
 
-    internal static string NormalizeLifecyclePath(string value)
-        => string.IsNullOrWhiteSpace(value)
-            ? string.Empty
-            : value.Trim().TrimEnd('.', ',', ';').Replace('\\', '/');
+    private static string NormalizeLifecyclePath(string value) {
+        var path = value.Trim().Replace('\\', '/');
+        var windowsPath = path.StartsWith("//", StringComparison.Ordinal) ||
+            path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1..3] == ":/";
+        return windowsPath ? path.ToLowerInvariant() : path;
+    }
 
     internal static string NormalizeLoopbackAuthority(string value)
     {

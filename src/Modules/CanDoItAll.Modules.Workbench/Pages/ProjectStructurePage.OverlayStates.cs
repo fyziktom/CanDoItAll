@@ -231,11 +231,11 @@ public sealed record ProjectStructureProcessStartDialogState(
         ProjectStructureProcessStartStage.Staffing when EstimateOnlyMode =>
             "The launch plan estimate is visible before execution. Review the estimate and assignments; the process only starts after the final Start action is confirmed.",
         ProjectStructureProcessStartStage.Staffing =>
-            "Required process roles must be paired before the launch can continue. Select the resources manually or ask the HR manager to match them from CRM-HR and the AI agent directory.",
+            "Review the proposed team, reuse a previous team or choose an agent for each step. You can also ask HR to assess the candidates.",
         _ when EstimateOnlyMode =>
             "This prepares a launch plan and estimate for the selected project node without approving, provisioning, or starting the process.",
         _ =>
-            "This prepares a launch plan for the selected project node. You will review HR role assignments before anything is approved, provisioned, or started."
+            "Prepare a launch plan for this project node. You can review the team and estimated cost before starting the process."
     };
 
     public string SubmitLabel => Stage switch
@@ -275,6 +275,13 @@ public sealed record ProjectStructureProcessStartDialogState(
     internal ProcessLaunchLinkTarget? LaunchLinkTarget { get; init; }
 
     internal ProcessLaunchRequest? PreparedRequest { get; init; }
+    internal CanDoItAll.Processes.Builder.ProcessExecutableDefinitionClosure? ReviewedDefinitions { get; init; }
+    internal Guid? PreviousTeamRunId { get; init; }
+    internal IReadOnlyList<ProcessPreviousTeam> PreviousTeams { get; init; } = [];
+    internal bool TeamHistoryLoaded { get; init; }
+    internal CanDoItAll.Processes.Projections.ProcessRunRecordCursor? NextTeamPage { get; init; }
+    internal ProcessStaffingHrReview? HrReview { get; init; }
+    internal bool HasHrCandidates => Roles.Any(role => role.DirectoryCandidates.Any(candidate => candidate.TechnicalAgentId.HasValue));
 
     internal string? IntentStorageKey { get; init; }
 

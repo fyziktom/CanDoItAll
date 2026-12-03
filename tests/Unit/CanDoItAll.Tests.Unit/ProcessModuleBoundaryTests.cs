@@ -357,6 +357,7 @@ public sealed class ProcessModuleBoundaryTests
             [
                 Path.Combine(runtimeIntegrationDirectory, "ProcessProductCompletionPathGate.cs"),
                 Path.Combine(runtimeIntegrationDirectory, "ProcessProductFilesystemInspector.cs"),
+                Path.Combine(runtimeIntegrationDirectory, "ProcessStaffingFolderReadiness.cs"),
                 Path.Combine(runtimeIntegrationDirectory, "ProcessProductRootResolver.cs")
             ]);
         var findings = guardedFiles

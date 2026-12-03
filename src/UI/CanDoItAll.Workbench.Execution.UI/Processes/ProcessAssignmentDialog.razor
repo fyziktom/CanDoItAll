@@ -134,6 +134,33 @@
                     }
                 </div>
 
+                @if (Dialog.HasPreparedAdmission && !Dialog.IsAccepted) {
+                    <Button Text="Rebuild team selection" Icon="refresh" Disabled="@Dialog.IsBusy"
+                            Click="@(() => PreviousTeamChanged.InvokeAsync(Dialog.SelectedTeamRunId))" />
+                }
+                @if (!Dialog.TeamHistoryLoaded) {
+                    <Button Text="Choose a previous team" Icon="history" Click="LoadPreviousTeams" Disabled="@(Dialog.IsBusy || Dialog.IsAccepted)"
+                            data-testid="project-structure-load-teams" />
+                }
+                @if (Dialog.TeamHistoryLoaded || Dialog.SelectedTeamRunId.HasValue) {
+                    <SelectInput TValue="Guid?" Value="Dialog.SelectedTeamRunId" ValueChanged="PreviousTeamChanged"
+                                 Disabled="@(Dialog.IsBusy || Dialog.IsAccepted)" aria-label="Team source" data-testid="project-structure-team-source">
+                        <option value="">Current algorithmic match</option>
+                        @if (Dialog.SelectedTeamRunId is { } selectedRun) {
+                            var selectedTeam = Dialog.PreviousTeams.FirstOrDefault(team => team.RunId == selectedRun);
+                            <option value="@selectedRun">@(selectedTeam?.Label ?? $"Selected previous run {selectedRun:D}")</option>
+                        }
+                        @foreach (var team in Dialog.PreviousTeams.Where(team => team.RunId != Dialog.SelectedTeamRunId)) {
+                            <option value="@team.RunId">@team.Label</option>
+                        }
+                    </SelectInput>
+                    @if (Dialog.HasMoreTeams) {
+                        <Button Text="Load earlier teams" Click="LoadPreviousTeams" Disabled="@(Dialog.IsBusy || Dialog.IsAccepted)" />
+                    }
+                    @if (Dialog.PreviousTeams.Count == 0 && !Dialog.SelectedTeamRunId.HasValue) {
+                        <TextBlock TextStyle="TextStyle.Note" Value="No previous runs for this definition in this project." />
+                    }
+                }
                 <div class="project-structure-assignment-help"
                      data-testid="project-structure-process-assignment-hr-help">
                     <span aria-hidden="true"><Icon Name="support_agent" /></span>
@@ -142,7 +169,8 @@
                         <small>Ask the HR AI agent for suggestions</small>
                     </div>
                     <button type="button"
-                            disabled="@(Dialog.IsBusy || Dialog.IsAccepted || childBusy)"
+                            disabled="@(Dialog.IsBusy || Dialog.IsAccepted || childBusy || !Dialog.HasHrCandidates)"
+                            title="@(Dialog.HasHrCandidates ? "Review the available agent candidates" : "No agent candidates to review")"
                             @onclick="RequestHrManagerMatch"
                             data-testid="project-structure-process-assignment-ask-hr">
                         <Icon Name="auto_awesome" />
@@ -239,7 +267,7 @@
                                     var badgePrefix = $"project-structure-process-assignment-summary-{role.LaunchPlanRoleId:D}-{displayCandidate.CandidateId:D}";
                                     <div class="project-structure-assignment-recommendation">
                                         <Icon Name="auto_awesome" />
-                                        <span>@(displayCandidate.IsRecommended ? "HR AI recommended" : "Available match")</span>
+                                        <span>@(displayCandidate.IsRecommended ? "Recommended match" : "Available match")</span>
                                     </div>
                                     <div class="@ResolveCandidatePanelClass(selected)">
                                         <Avatar Alt="@displayCandidate.DisplayName"
@@ -501,6 +529,8 @@
 
     [Parameter]
     public EventCallback RequestHrManagerMatch { get; set; }
+    [Parameter] public EventCallback LoadPreviousTeams { get; set; }
+    [Parameter] public EventCallback<Guid?> PreviousTeamChanged { get; set; }
 
     [Parameter]
     public EventCallback CancelHrManagerMatch { get; set; }

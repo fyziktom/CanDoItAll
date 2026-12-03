@@ -4,6 +4,7 @@
 <ProcessAssignmentDialog @key="Dialog.DialogId" Dialog="@ProjectStructureProcessPresentation.Start(Dialog)"
     Close="Close" ReviewAndStartProcess="ReviewAndStartProcess" PrepareAnotherProcessLaunch="PrepareAnotherProcessLaunch"
     RequestHrManagerMatch="RequestHrManagerMatch" CancelHrManagerMatch="CancelHrManagerMatch"
+    LoadPreviousTeams="LoadPreviousTeams" PreviousTeamChanged="PreviousTeamChanged"
     ExecuteHrManagerMatch="ExecuteHrManagerMatch" SelectProcessStartCandidate="SelectProcessStartCandidate"
     AssignProcessStartAgent="AssignProcessStartAgent" />
 
@@ -22,6 +23,8 @@
 
     [Parameter]
     public EventCallback RequestHrManagerMatch { get; set; }
+    [Parameter] public EventCallback LoadPreviousTeams { get; set; }
+    [Parameter] public EventCallback<Guid?> PreviousTeamChanged { get; set; }
 
     [Parameter]
     public EventCallback CancelHrManagerMatch { get; set; }

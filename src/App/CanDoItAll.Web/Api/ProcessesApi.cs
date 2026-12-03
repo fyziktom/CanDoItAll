@@ -796,7 +796,8 @@ internal static class ProcessesApi
             variables, request.RunReadiness, request.Execute) {
             CallerIntentId = request.CallerIntentId is { } intent ? new(intent) : null,
             PreparedAdmissionId = request.PreparedAdmissionId is { } admission ? new(admission) : null,
-            Decision = request.Decision
+            Decision = request.Decision,
+            PreviousTeamRunId = request.PreviousTeamRunId is { } previous ? new(previous) : null
         };
         var caller = await ResolveOperatorAsync(context, authoritySource, projectId: null, cancellationToken);
         var replay = await ProcessLaunchProducerRequests.FindReplayAsync(input, caller, preparations, cancellationToken);
@@ -1183,7 +1184,9 @@ internal sealed record ProcessLaunchApiRequest(
     bool Execute = false,
     Guid? CallerIntentId = null,
     Guid? PreparedAdmissionId = null,
-    ProcessLaunchDecisionOptions? Decision = null);
+    ProcessLaunchDecisionOptions? Decision = null) {
+    public Guid? PreviousTeamRunId { get; init; }
+}
 
 /// <summary>
 /// Body of <c>POST /api/processes/runs/{runId}/dispatch</c>. Every member is optional, but the JSON object itself is

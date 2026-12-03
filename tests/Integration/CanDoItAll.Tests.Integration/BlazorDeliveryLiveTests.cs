@@ -25,11 +25,11 @@ public sealed class BlazorDeliveryLiveTests(ITestOutputHelper output) {
     private const string DefinitionKey = "blazor-app-delivery";
     private const string Model = "gpt-6.1-sol";
 
-    [LiveBrowserQaFact]
+    [LiveProviderFact]
     public Task Builtin_delivery_builds_Blazor_and_completes_browser_QA_and_structure_writeback()
         => RunDeliveryAsync(deliveryBlock: false);
 
-    [LiveBrowserQaFact]
+    [LiveProviderFact]
     public Task Delivery_block_launch_builds_a_playable_PWA_and_records_the_result_without_a_WorkItem()
         => RunDeliveryAsync(deliveryBlock: true);
 
