@@ -6933,7 +6933,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/css/output.css",
       "path": "src/App/CanDoItAll.Web/wwwroot/css/output.css",
-      "sha256_lf": "3af9111223b5150ea691c1784f498185b8cbfc7c977b4f8004fcffa8ace1611f",
+      "sha256_lf": "b7a054b349b951671e27faf856343d6156832831ab2281c820be7fec73f1b327",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -28700,7 +28700,7 @@
     {
       "identity": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogCard.razor",
       "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogCard.razor",
-      "sha256_lf": "23521a4a9941d475bbb86fe4a227bb54e7201047e7486ee94c2b261be28025be",
+      "sha256_lf": "4a42bb40bf438ba1d9d57bc5a654551fc24c6baa16aff4d53bf6159a04e8c44f",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AppComponents.CatalogCard",
