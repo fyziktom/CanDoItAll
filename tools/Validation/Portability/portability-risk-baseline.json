@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T22:05:13.581432+00:00",
+  "generated_utc": "2026-12-03T22:22:40.648897+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16194,
+  "allowance_count": 16198,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -67355,6 +67355,30 @@
       "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectStructureProcessLaunchContextBuilder.cs",
       "category": "windows-path",
       "source_fingerprint": "130cdb0dba4945afc6c25430bfb52befb68da9d280d518c83070c3950d1cea96",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectStructureProcessLaunchContextBuilder.cs",
+      "category": "windows-path",
+      "source_fingerprint": "636467c1e9b31f02288a8b829aee305d4b99d6c79b70eac09658b4623ffc54b6",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectStructureProcessLaunchContextBuilder.cs",
+      "category": "windows-path",
+      "source_fingerprint": "662e30df8f25eef21edb70ec39020a12ebe13d0cea023f0acdcf9a97de106ca0",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectStructureProcessLaunchContextBuilder.cs",
+      "category": "windows-path",
+      "source_fingerprint": "ba0b0ce36029de753a04585938797c2e618e0b0545e65cce01e9288d311cccd8",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectStructureProcessLaunchContextBuilder.cs",
+      "category": "windows-path",
+      "source_fingerprint": "cc6ec0d8d86bf799b165ab843799471d497057fc50f0a7e99611efafba64cbe9",
       "count": 1
     },
     {

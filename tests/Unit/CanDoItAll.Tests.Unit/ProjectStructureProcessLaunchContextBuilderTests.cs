@@ -32,6 +32,42 @@ public sealed class ProjectStructureProcessLaunchContextBuilderTests
     }
 
     [Fact]
+    public void Build_redacts_the_configured_output_tree_without_rewriting_nearby_paths_or_urls()
+    {
+        var projectId = Guid.NewGuid();
+        const string root = "/exports/release";
+        var focus = CreateNode(
+            "focus",
+            ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(projectId),
+            $"Target ({root})",
+            notes: $"Use {root}, then '{root}/reports/current.txt'. Keep {root}-archive, {root}.bak, /api/reports and https://example.test{root}/docs?next={root}.",
+            metadataJson: CreateProjectBlockMetadata(outputRoot: root + "/"));
+
+        var context = ProjectStructureProcessLaunchContextBuilder.Build(CreateSurface(projectId, focus), focus);
+
+        Assert.Contains("Target ([storage-path])", context.ContextSummary, StringComparison.Ordinal);
+        Assert.Contains("Use [storage-path], then '[storage-path]'.", context.ContextSummary, StringComparison.Ordinal);
+        Assert.Contains($"Keep {root}-archive, {root}.bak, /api/reports and https://example.test{root}/docs?next={root}.", context.ContextSummary, StringComparison.Ordinal);
+        Assert.Equal(root + "/", context.OutputRoot);
+    }
+
+    [Fact]
+    public void Build_uses_the_path_syntax_for_case_comparison_across_hosts()
+    {
+        var projectId = Guid.NewGuid();
+        var parent = ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(projectId);
+        ProjectStructureProcessLaunchContext Build(string root, string title)
+        {
+            var focus = CreateNode("focus", parent, title, metadataJson: CreateProjectBlockMetadata(outputRoot: root));
+            return ProjectStructureProcessLaunchContextBuilder.Build(CreateSurface(projectId, focus), focus);
+        }
+
+        Assert.Contains("Target [storage-path]", Build(@"C:\Exports\Release", @"Target c:\exports\RELEASE").ContextSummary, StringComparison.Ordinal);
+        Assert.Contains("Target [storage-path]", Build(@"\\Server\Exports\Release", @"Target \\server\exports\RELEASE").ContextSummary, StringComparison.Ordinal);
+        Assert.Contains("Target /exports/RELEASE", Build("/Exports/Release", "Target /exports/RELEASE").ContextSummary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Build_orders_the_hierarchy_marks_the_focus_and_redacts_storage_paths()
     {
         var projectId = Guid.NewGuid();

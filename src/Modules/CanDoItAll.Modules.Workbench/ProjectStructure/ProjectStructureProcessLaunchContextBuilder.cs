@@ -8,21 +8,21 @@ internal static class ProjectStructureProcessLaunchContextBuilder
 {
     private const int ContextRowLimit = 40;
     private const int VisualTargetAssetLimit = 8;
+    private const string StoragePathMarker = "[storage-path]";
+    private const string OutputPathGroup = "outputPath";
 
     public static ProjectStructureProcessLaunchContext Build(
         ProjectStructureSurface? surface,
         ProjectStructureNode? focusNode)
     {
-        return new ProjectStructureProcessLaunchContext(
-            BuildContextSummary(surface, focusNode),
-            ProjectStructureOutputRootAuthorityResolver.ResolveProcessOutputRoot(
-                surface,
-                focusNode));
+        var outputRoot = ProjectStructureOutputRootAuthorityResolver.ResolveProcessOutputRoot(surface, focusNode);
+        return new ProjectStructureProcessLaunchContext(BuildContextSummary(surface, focusNode, outputRoot), outputRoot);
     }
 
     private static string BuildContextSummary(
         ProjectStructureSurface? surface,
-        ProjectStructureNode? focusNode)
+        ProjectStructureNode? focusNode,
+        string outputRoot)
     {
         if (surface is null || focusNode is null)
         {
@@ -38,10 +38,13 @@ internal static class ProjectStructureProcessLaunchContextBuilder
             return string.Empty;
         }
 
+        var rootPattern = CreateOutputRootPattern(outputRoot);
+        string RedactRoot(string text) => rootPattern?.Replace(text,
+            static match => match.Groups[OutputPathGroup].Success ? StoragePathMarker : match.Value) ?? text;
         var builder = new StringBuilder();
-        builder.AppendLine($"Project structure source: {surface.ProjectName} ({surface.ProjectId:D}).");
-        builder.AppendLine($"Selected node: {focusNode.Title} ({focusNode.Id}).");
-        AppendVisualTargetAssetSummary(builder, contextRows);
+        builder.AppendLine($"Project structure source: {RedactRoot(surface.ProjectName)} ({surface.ProjectId:D}).");
+        builder.AppendLine($"Selected node: {RedactRoot(focusNode.Title)} ({focusNode.Id}).");
+        AppendVisualTargetAssetSummary(builder, contextRows, RedactRoot);
         foreach (var (node, depth) in rows)
         {
             var marker = string.Equals(node.Id, focusNode.Id, StringComparison.Ordinal)
@@ -50,12 +53,12 @@ internal static class ProjectStructureProcessLaunchContextBuilder
             var subtype = string.IsNullOrWhiteSpace(node.ObjectSubtype)
                 ? node.ObjectType.ToString()
                 : $"{node.ObjectType}/{node.ObjectSubtype}";
-            var notes = NormalizeContextText(string.Join(" ", node.Subtitle, node.Notes), 420);
+            var notes = NormalizeContextText(RedactRoot(string.Join(" ", node.Subtitle, node.Notes)), 420);
             var indent = depth <= 0 ? string.Empty : new string(' ', Math.Min(depth, 8) * 2);
 
             builder.Append("- ");
             builder.Append(indent);
-            builder.Append(node.Title);
+            builder.Append(RedactRoot(node.Title));
             builder.Append(marker);
             builder.Append(" [");
             builder.Append(subtype);
@@ -76,7 +79,8 @@ internal static class ProjectStructureProcessLaunchContextBuilder
 
     private static void AppendVisualTargetAssetSummary(
         StringBuilder builder,
-        IReadOnlyList<(ProjectStructureNode Node, int Depth)> contextRows)
+        IReadOnlyList<(ProjectStructureNode Node, int Depth)> contextRows,
+        Func<string, string> redactRoot)
     {
         var assets = contextRows
             .Select(row => row.Node)
@@ -103,10 +107,10 @@ internal static class ProjectStructureProcessLaunchContextBuilder
             var contentType = string.IsNullOrWhiteSpace(asset.MediaContentType)
                 ? "unknown content type"
                 : asset.MediaContentType;
-            var notes = NormalizeContextText(string.Join(" ", asset.Subtitle, asset.Notes), 360);
+            var notes = NormalizeContextText(redactRoot(string.Join(" ", asset.Subtitle, asset.Notes)), 360);
 
             builder.Append("- ");
-            builder.Append(asset.Title);
+            builder.Append(redactRoot(asset.Title));
             builder.Append(" (");
             builder.Append(asset.Id);
             builder.Append(") [");
@@ -244,16 +248,34 @@ internal static class ProjectStructureProcessLaunchContextBuilder
             : normalized[..maxLength].TrimEnd() + "...";
     }
 
+    private static Regex? CreateOutputRootPattern(string outputRoot)
+    {
+        var root = outputRoot.TrimEnd('/', '\\');
+        var windowsRoot = root.StartsWith(@"\\", StringComparison.Ordinal) ||
+            root.Length >= 3 && char.IsAsciiLetter(root[0]) && root[1] == ':' && root[2] is '\\' or '/';
+        if (!windowsRoot && !root.StartsWith('/'))
+        {
+            return null;
+        }
+
+        var options = windowsRoot ? RegexOptions.CultureInvariant | RegexOptions.IgnoreCase : RegexOptions.CultureInvariant;
+        const string webUrl = """\b(?i:https?://)[^\s"'`<>]+""";
+        const string pathStart = """(?<![^\s"'`(\[<=:])""";
+        const string descendants = """(?:[/\\][^\s"'`<>|]*)?""";
+        const string pathEnd = """(?=$|[\s"'`)\]>,;!?]|\.(?=\s|$))""";
+        return new Regex($"""{webUrl}|{pathStart}(?<{OutputPathGroup}>{Regex.Escape(root)}{descendants}){pathEnd}""", options);
+    }
+
     private static string RedactNonCitableContextPaths(string value)
     {
         var withoutNativePaths = Regex.Replace(
             value,
             @"(?:file://[^\s""'<>]+|[A-Za-z]:\\[^\s""'<>|]+|\\\\[^\s""'<>|]+)",
-            "[storage-path]");
+            StoragePathMarker);
         return Regex.Replace(
             withoutNativePaths,
             @"\b(?:artifacts/scopes|project-media|managed-files|tool-runs)[^\s""'<>]*",
-            "[storage-path]",
+            StoragePathMarker,
             RegexOptions.IgnoreCase);
     }
 }
