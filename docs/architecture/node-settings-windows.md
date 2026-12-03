@@ -55,4 +55,6 @@ Chromium exercised the product workspace at 1440 × 900 and 1920 × 1080 in both
 
 Visual review caught a half-width workflow form and a clipped toolbar action at 1440 px. Stretching the form and using the existing labelled Toolbox icon gave the fields and toolbar actions their intended space. The narrower viewport was checked again after the toolbar change.
 
+The retained receipt workflow added an executor to the desktop comparison. Its Executor, Payload, Routes and JSON tabs need more space than Start or End. The node window wraps those tabs so the full labels remain visible at the default size and after resizing. The process window uses the same arrangement for long section lists.
+
 On the native process canvas, the role and its reference both opened Staffing and Template and bindings. An artifact opened directly on Artifacts, a subprocess boundary on Subprocess, and the review-disposition router in Branching code review exposed only Routes. The two-domain browser regression used actual keyboard clipboard shortcuts and mouse gestures to edit the destination, drag its header, resize its lower corner and close it. The reference retained its value and active section throughout.

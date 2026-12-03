@@ -11,7 +11,7 @@
     }
     @if (State.SelectedStepKey is not null) {
         <Tabs SelectedIndex="@CurrentIndex" SelectedIndexChanged="ChangeSectionAsync" RenderMode="TabRenderMode.Server"
-              Density="TabsDensity.Compact" OverflowMode="TabsOverflowMode.Auto" AriaLabel="Step settings sections">
+              Density="TabsDensity.Compact" OverflowMode="TabsOverflowMode.Wrap" AriaLabel="Step settings sections">
             @foreach (var section in Sections) {
                 <TabsItem Text="@section.ToString()" data-testid="@($"processes-settings-tab-{section.ToString().ToLowerInvariant()}")">
                     @switch (section) {

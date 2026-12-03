@@ -13,7 +13,8 @@
     </div>
 
     @if (InWindow) {
-        <Tabs SelectedIndex="SectionIndex" SelectedIndexChanged="SectionIndexChanged" RenderMode="TabRenderMode.Server" Density="TabsDensity.Compact" AriaLabel="Role settings sections">
+        <Tabs SelectedIndex="SectionIndex" SelectedIndexChanged="SectionIndexChanged" RenderMode="TabRenderMode.Server"
+              Density="TabsDensity.Compact" OverflowMode="TabsOverflowMode.Wrap" AriaLabel="Role settings sections">
             <TabsItem Text="Staffing">@Identity</TabsItem>
             <TabsItem Text="Template and bindings">@Bindings</TabsItem>
         </Tabs>

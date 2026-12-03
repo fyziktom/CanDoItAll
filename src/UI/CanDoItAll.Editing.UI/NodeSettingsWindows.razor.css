@@ -8,3 +8,8 @@
     align-content: start;
     overscroll-behavior: contain;
 }
+
+.node-settings-window ::deep .cad-tabs--overflow-wrap > [role="tablist"] {
+    flex-wrap: wrap;
+    overflow: visible;
+}

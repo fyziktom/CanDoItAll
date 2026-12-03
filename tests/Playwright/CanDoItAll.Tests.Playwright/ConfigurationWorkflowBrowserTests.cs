@@ -46,6 +46,16 @@ public sealed class ConfigurationWorkflowBrowserTests(PlaywrightAppFixture fixtu
             await page.GetByTestId("workflow-canvas-toggle-selection").ClickAsync();
         }
         var genericWindow = await OpenNode("generic");
+        await Assertions.Expect(genericWindow.GetByTestId("workflow-node-tab-json")).ToBeVisibleAsync();
+        Assert.True(await genericWindow.GetByRole(AriaRole.Tablist).EvaluateAsync<bool>("""
+            list => {
+                const bounds = list.getBoundingClientRect();
+                return list.scrollWidth <= list.clientWidth + 1 && [...list.querySelectorAll('[role=tab]')].every(tab => {
+                    const button = tab.getBoundingClientRect();
+                    return button.left >= bounds.left - 1 && button.right <= bounds.right + 1;
+                });
+            }
+            """), "All executor sections must fit inside the node window without horizontal scrolling.");
         await genericWindow.GetByTestId("workflow-canvas-executor-settings-title").FillAsync("Žlutý document 東京");
         await genericWindow.GetByTestId("workflow-canvas-executor-settings-content").FillAsync("Exact safe draft content — never executed.");
         await genericWindow.GetByTestId("workflow-canvas-executor-settings-content").PressAsync("Escape");

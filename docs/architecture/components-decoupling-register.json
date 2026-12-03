@@ -28195,7 +28195,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
-      "sha256_lf": "9fb37f81f0b2d2fa1c2628235077abf8a69d47760eb4862ce8561ded89d346dd",
+      "sha256_lf": "78acb6b588629183a22dfa1b77ec02a3bd9515b8c45429adf1015d409e2dc6eb",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface",
@@ -32904,7 +32904,7 @@
     {
       "identity": "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor.css",
       "path": "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor.css",
-      "sha256_lf": "97018113db3d4a2f775f8e89789c1ba6acc23f68cba012ec9f22d9118c3a534c",
+      "sha256_lf": "c74fa31e75f26dbf5f5e0260e16e1ecfe401754c91a6b2707189bf0570908e94",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -34156,7 +34156,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionStepEditorPanel.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionStepEditorPanel.razor",
-      "sha256_lf": "4f65f2a7ae5aa070b1b7ba7d78ad0ac57f2dfceb2d371ed370ceedad3a7251f7",
+      "sha256_lf": "df4076b807b7761aab2c21a9eef1799c3aae747d9ec53a58850a52765d28870c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessDefinitionStepEditorPanel",
@@ -34210,7 +34210,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessRoleSettingsForm.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessRoleSettingsForm.razor",
-      "sha256_lf": "8d0444bbe6a738a6a4f8546600331c03a743932f3968b8c868ca1ebd29fc1bb8",
+      "sha256_lf": "682b5ed06b67cd4366a33ad750c5273e00b517dbf98e98a75622cc1479695b70",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessRoleSettingsForm",

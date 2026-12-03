@@ -483,6 +483,7 @@
         }
         <TextBlock TextStyle="TextStyle.Note" Value="@($"{WorkflowCanvasDefinitionMapper.ResolveDefaultNodeName(selected.Kind)} / {selected.Id.Value}")" />
         <Tabs SelectedIndex="@window.Section" SelectedIndexChanged="index => window.Section = index" Density="TabsDensity.Compact"
+              OverflowMode="TabsOverflowMode.Wrap"
               RenderMode="TabRenderMode.Server" AriaLabel="@($"Settings for {window.Title}")">
             <TabsItem Text="@window.SettingsLabel" Icon="tune" data-testid="workflow-node-tab-settings">
                 <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
