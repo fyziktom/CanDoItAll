@@ -87,6 +87,10 @@ public sealed partial class ProcessLaunchExecutorResolverTests {
         Assert.Empty(Directory.EnumerateFileSystemEntries(root.FullName));
         root.Delete();
         Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(step, variables, null, factories));
+        await File.WriteAllTextAsync(root.FullName, "existing file");
+        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(step, variables, null, factories));
+        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(read, variables, null, factories));
+        Assert.Equal("existing file", await File.ReadAllTextAsync(root.FullName));
     }
 
     [Theory]

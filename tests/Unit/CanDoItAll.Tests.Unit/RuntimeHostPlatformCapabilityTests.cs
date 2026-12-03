@@ -576,6 +576,7 @@ public sealed class RuntimeHostPlatformCapabilityTests
             "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/ApiAuthorityFileRead.cs",
             "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/DataProtectionKeyRingProtection.cs",
             "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/DatasetActivationService.cs",
+            "src/Foundation/CanDoItAll.Infrastructure/FileSystem/DirectoryAccessProbe.cs",
             "src/Foundation/CanDoItAll.Infrastructure/FileSystem/DurableFileWriter.cs",
             "src/Foundation/CanDoItAll.Infrastructure/FileSystem/ExistingPrivateFileReader.cs",
             "src/Foundation/CanDoItAll.Infrastructure/FileSystem/PhysicalFileSystemPathPolicy.cs",
