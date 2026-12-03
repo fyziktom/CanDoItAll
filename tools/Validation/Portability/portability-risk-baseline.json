@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T13:13:14.426236+00:00",
+  "generated_utc": "2026-12-03T14:28:44.048439+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16162,
+  "allowance_count": 16164,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -75362,6 +75362,12 @@
       "count": 1
     },
     {
+      "path": "src/Sandboxes/CanDoItAll.AgentFramework.UiSandbox/WorkflowSandboxFixture.cs",
+      "category": "case-policy",
+      "source_fingerprint": "ca2fef2ab00a890ad3866dd9416f3df0253055eac6a2330850997fa3bd80ed41",
+      "count": 1
+    },
+    {
       "path": "src/Sandboxes/CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox/README.md",
       "category": "shell-elevation",
       "source_fingerprint": "e6fe155f5c42a09b6e8de398b9d959ae1ac3b8d7bee8518693ff1b3f708767cd",
@@ -78221,6 +78227,12 @@
       "path": "src/UI/CanDoItAll.AppComponents.Navigation/UrlTokenMap.cs",
       "category": "case-policy",
       "source_fingerprint": "f0ef8ff951c8f9794370e235164624b383104bc31d60daecda3706d8e2d63d22",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogTree.razor",
+      "category": "case-policy",
+      "source_fingerprint": "6f9a19fae3839052a53d75d099e684fa276d28dbd3d13a5cc54a05b8c596a811",
       "count": 1
     },
     {

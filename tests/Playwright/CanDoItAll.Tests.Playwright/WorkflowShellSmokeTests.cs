@@ -87,17 +87,33 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         await appTabs.GetByTitle("Workflows", new() { Exact = true }).ClickAsync();
         await page.GetByTestId("workflows-tab-workflows").ClickAsync();
         var referenceRow = page.GetByTestId("workflows-catalog-item").Filter(new() { HasTextString = referenceName });
+        var cards = page.GetByTestId("workflows-catalog-cards");
+        var referenceCard = cards.GetByRole(AriaRole.Article, new() { Name = referenceName, Exact = true });
         await Assertions.Expect(referenceRow).ToBeVisibleAsync();
         var treeWidth = await page.GetByTestId("workflows-tree-scroll").EvaluateAsync<double>("tree => tree.clientWidth");
         var catalogWidth = await page.GetByTestId("workflows-catalog").EvaluateAsync<double>("catalog => catalog.clientWidth");
-        Assert.True(treeWidth > catalogWidth * 0.8, $"The workflow tree used {treeWidth}px of the {catalogWidth}px catalog.");
+        var cardsWidth = await cards.EvaluateAsync<double>("grid => grid.clientWidth");
+        Assert.True(treeWidth >= 200 && treeWidth < catalogWidth * 0.35 && cardsWidth > catalogWidth * 0.6,
+            $"The workflow catalog is {catalogWidth}px wide, with {treeWidth}px for navigation and {cardsWidth}px for cards.");
         Assert.True(await referenceRow.Locator(".cda-treeview__text").EvaluateAsync<bool>(
             "label => label.clientWidth > 0 && label.scrollWidth <= label.clientWidth + 1"), "The short workflow name was clipped.");
+        await Assertions.Expect(referenceCard).ToBeVisibleAsync();
+        await CaptureAsync("workflow-catalog-large.png");
+        await page.GetByTestId("workflows-catalog-filter-backend").SelectOptionAsync(((int)WorkflowRuntimeBackendKind.DurableTask).ToString());
+        await Assertions.Expect(cards).ToContainTextAsync("No matching workflows");
+        await Assertions.Expect(referenceRow).ToHaveCountAsync(0);
+        await page.GetByTestId("workflows-catalog-filters-reset").ClickAsync();
+        await page.GetByTestId("workflows-catalog-search").FillAsync(referenceName);
+        await Assertions.Expect(cards.GetByTestId("workflows-catalog-card-open")).ToHaveCountAsync(1);
         await referenceRow.ClickAsync();
         await page.GetByTestId("workflows-detail").WaitForAsync();
         await CaptureAsync("workflow-catalog-details-large.png");
-        await page.GetByTestId("workflows-open-editor").ClickAsync();
+        await page.GetByTestId("workflows-detail").GetByRole(AriaRole.Button, new() { Name = "Close" }).ClickAsync();
+        await referenceCard.GetByTestId("workflows-catalog-card-open").ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(referenceName);
+        await appTabs.GetByTitle("Workflows", new() { Exact = true }).ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflows-catalog-search")).ToHaveValueAsync(referenceName);
+        await Assertions.Expect(cards.GetByTestId("workflows-catalog-card-open")).ToHaveCountAsync(1);
         await appTabs.GetByTitle(starterName, new() { Exact = true }).ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(localName);
         var canvas = page.GetByTestId("workflow-canvas-editor").Locator(".cw-canvas-host");

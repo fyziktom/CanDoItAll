@@ -54,17 +54,19 @@ public sealed class ProcessDefinitionCatalogProjectionService
         ValidateScope(scope);
         ArgumentNullException.ThrowIfNull(query);
 
-        var normalizedQuery = NormalizeQuery(query);
+        var pageSize = query.Take <= 0 ? DefaultTake : Math.Min(query.Take, MaximumTake);
         var pack = templatePackLoader.Load();
         var allItems = await CurrentItemsAsync(scope, cancellationToken);
-        var normalizedSearchText = normalizedQuery.SearchText ?? string.Empty;
-        var scopeFilteredItems = FilterByScope(allItems, normalizedQuery.ScopeFilter)
+        var normalizedSearchText = query.SearchText?.Trim() ?? string.Empty;
+        var matches = FilterItems(FilterByScope(allItems, query.ScopeFilter), normalizedSearchText)
+            .Where(item => query.StatusFilter is null || item.Status == query.StatusFilter)
             .ToArray();
-        var matches = FilterItems(scopeFilteredItems, normalizedSearchText).ToArray();
-        var selectedItem = ResolveSelectedItem(matches, normalizedQuery.SelectedDefinitionKey);
-        var filteredItems = matches.Take(normalizedQuery.Take).ToArray();
-        var selectedKey = selectedItem?.Key ?? normalizedQuery.SelectedDefinitionKey;
-        var summary = CreateSummary(pack, filteredItems.Length, normalizedSearchText);
+        var pageCount = matches.Length == 0 ? 1 : (matches.Length - 1) / pageSize + 1;
+        var page = Math.Clamp(query.PageNumber, 1, pageCount);
+        var selectedItem = ResolveSelectedItem(matches, query.SelectedDefinitionKey);
+        var filteredItems = matches.Skip((page - 1) * pageSize).Take(pageSize).ToArray();
+        var selectedKey = selectedItem?.Key ?? query.SelectedDefinitionKey;
+        var summary = CreateSummary(pack, matches.Length, normalizedSearchText);
 
         return new ProcessDefinitionCatalogProjection(
             PublishedDefinitionCount: allItems.Count(item => item.CanLaunch),
@@ -73,11 +75,15 @@ public sealed class ProcessDefinitionCatalogProjectionService
             summary,
             normalizedSearchText,
             selectedKey,
-            CreateScopeGroups(scope, allItems, normalizedQuery.ScopeFilter),
+            CreateScopeGroups(scope, allItems, query.ScopeFilter),
             filteredItems,
             selectedItem,
             SelectedEditor: null,
-            lastCommandReceipt);
+            lastCommandReceipt) {
+            MatchingDefinitionCount = matches.Length,
+            PageNumber = page,
+            PageCount = pageCount
+        };
     }
 
     public async Task<IReadOnlyList<ProcessDefinitionCatalogItemProjection>> GetCompleteCatalogItemsAsync(
@@ -93,7 +99,7 @@ public sealed class ProcessDefinitionCatalogProjectionService
             ? string.Empty
             : searchText.Trim();
         IReadOnlyList<ProcessDefinitionCatalogItemProjection> items = FilterItems(
-                FilterByScope(await CurrentItemsAsync(scope, cancellationToken), scopeFilter).ToArray(),
+                FilterByScope(await CurrentItemsAsync(scope, cancellationToken), scopeFilter),
                 normalizedSearchText)
             .ToArray();
 
@@ -164,17 +170,6 @@ public sealed class ProcessDefinitionCatalogProjectionService
             summary));
     }
 
-    private static ProcessDefinitionCatalogQueryProjection NormalizeQuery(
-        ProcessDefinitionCatalogQueryProjection query)
-    {
-        var take = query.Take <= 0 ? DefaultTake : Math.Min(query.Take, MaximumTake);
-        return new ProcessDefinitionCatalogQueryProjection(
-            string.IsNullOrWhiteSpace(query.SearchText) ? string.Empty : query.SearchText.Trim(),
-            query.SelectedDefinitionKey,
-            query.ScopeFilter,
-            take);
-    }
-
     private static ProcessDefinitionCatalogItemProjection CreateCatalogItem(
         ProcessTemplateDefinitionSummary definition)
         => new(
@@ -189,7 +184,7 @@ public sealed class ProcessDefinitionCatalogProjectionService
             CompatibilityIssueCount: 0);
 
     private static IEnumerable<ProcessDefinitionCatalogItemProjection> FilterItems(
-        IReadOnlyList<ProcessDefinitionCatalogItemProjection> items,
+        IEnumerable<ProcessDefinitionCatalogItemProjection> items,
         string searchText)
     {
         if (string.IsNullOrWhiteSpace(searchText))

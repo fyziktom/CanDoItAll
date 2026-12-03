@@ -1,40 +1,78 @@
-<SurfaceCard data-testid="workflows-catalog">
-    <Split Gap="LayoutGap.Small">
-        <h2 class="workflows-card-title">Workflow definitions</h2>
-        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.End">
-            <Button Text="Templates"
-                    Icon="content_copy"
-                    Tone="ButtonTone.Default"
-                    Click="OpenTemplatesAsync"
-                    Disabled="@Presentation.IsBusy"
-                    data-testid="workflows-open-template-catalogue" />
-        </Cluster>
-    </Split>
-
-    <FormField Text="Search workflows">
-        <TextInput Value="@Presentation.Search" ValueChanged="SearchAsync"
-                 Placeholder="Name, description or tag" Disabled="Presentation.IsBusy"
-                 data-testid="workflows-catalog-search" />
-    </FormField>
-    <Cluster Gap="LayoutGap.Small">
-        <Button Icon="chevron_left" aria-label="Previous workflow page"
-                Click="@(() => PageAsync(-1))" Disabled="@(Presentation.IsBusy || !Presentation.Page.HasPrevious)"
-                data-testid="workflows-catalog-previous" />
-        <TextBlock Value="@Presentation.Page.Text" data-testid="workflows-catalog-page" />
-        <Button Icon="chevron_right" aria-label="Next workflow page"
-                Click="@(() => PageAsync(1))" Disabled="@(Presentation.IsBusy || !Presentation.Page.HasNext)"
-                data-testid="workflows-catalog-next" />
-    </Cluster>
+<div data-testid="workflows-catalog">
+    <CatalogFilterBar @ref="filterBar" Search="@searchDraft" SearchChanged="ChangeSearchDraft" OnSearchSubmit="SearchAsync"
+                      SearchLabel="Search workflows" SearchPlaceholder="Name, description or tag" SearchTestId="workflows-catalog-search"
+                      SearchRevision="@Presentation.FilterRevision" MaximumSearchLength="@WorkflowCatalogPresentation.MaximumSearchLength"
+                      SearchSubmitTestId="workflows-catalog-search-submit"
+                      Disabled="@Presentation.IsBusy">
+        <Filters>
+            <PrefixedField Class="min-w-0">
+                <SelectInput TValue="int?" Value="@Presentation.Status.Selected" ValueExpression="@(() => Presentation.Status.Selected)"
+                             ValueChanged="StatusAsync" Density="FormDensity.Comfortable" Disabled="@Presentation.IsBusy" aria-label="Workflow lifecycle" data-testid="workflows-catalog-filter-status">
+                    <option value="">All statuses</option>
+                    @foreach (var status in Presentation.Status.Options) {
+                        <option value="@status.Id">@status.Label</option>
+                    }
+                </SelectInput>
+            </PrefixedField>
+            <PrefixedField Class="min-w-0">
+                <SelectInput TValue="int?" Value="@Presentation.Backend.Selected" ValueExpression="@(() => Presentation.Backend.Selected)"
+                             ValueChanged="BackendAsync" Density="FormDensity.Comfortable" Disabled="@Presentation.IsBusy" aria-label="Runtime backend" data-testid="workflows-catalog-filter-backend">
+                    <option value="">All backends</option>
+                    @foreach (var backend in Presentation.Backend.Options) {
+                        <option value="@backend.Id">@backend.Label</option>
+                    }
+                </SelectInput>
+            </PrefixedField>
+        </Filters>
+        <Actions>
+            <Button Text="Reset" Icon="restart_alt" Tone="ButtonTone.Default" Density="ButtonDensity.Comfortable" Click="ResetAsync" Disabled="@(Presentation.IsBusy || !HasDraftFilters)" data-testid="workflows-catalog-filters-reset" />
+            <Button Text="Templates" Icon="content_copy" Density="ButtonDensity.Comfortable" Click="OpenTemplatesAsync" Disabled="@Presentation.IsBusy" data-testid="workflows-open-template-catalogue" />
+        </Actions>
+    </CatalogFilterBar>
     @if (Presentation.ReadError.Length > 0) {
         <Alert AlertStyle="AlertStyle.Warning" data-testid="workflows-catalog-read-error">@Presentation.ReadError</Alert>
     }
 
-    <CatalogTree Items="@TreeNodes" AriaLabel="Workflow definitions by lifecycle"
-                 EmptyText="@(string.IsNullOrWhiteSpace(Presentation.Search)
-                     ? "No workflows yet. Create a workflow or choose a template to get started."
-                     : "No matching workflows. Try another name, description or tag.")"
-                 OnSelect="SelectTreeAsync" ScrollTestId="workflows-tree-scroll" />
-</SurfaceCard>
+    <CatalogBrowserLayout TreeItems="@TreeNodes" TreeTitle="By lifecycle" TreeLabel="Workflow definitions by lifecycle"
+                          TreeCount="@Presentation.Cards.Length.ToString()" TreeEmptyText="@EmptyTitle" OnTreeSelect="SelectTreeAsync"
+                          TreeScrollTestId="workflows-tree-scroll" TestId="workflows-catalog-layout">
+        <ResultsHeader>
+            <Split Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                <h2 class="workflows-card-title">Workflow definitions</h2>
+                <Cluster Gap="LayoutGap.Small">
+                    <Button Icon="chevron_left" aria-label="Previous workflow page" Click="@(() => PageAsync(-1))"
+                            Disabled="@(Presentation.IsBusy || !Presentation.Page.HasPrevious)" data-testid="workflows-catalog-previous" />
+                    <TextBlock Value="@Presentation.Page.Text" data-testid="workflows-catalog-page" />
+                    <Button Icon="chevron_right" aria-label="Next workflow page" Click="@(() => PageAsync(1))"
+                            Disabled="@(Presentation.IsBusy || !Presentation.Page.HasNext)" data-testid="workflows-catalog-next" />
+                </Cluster>
+            </Split>
+        </ResultsHeader>
+        <ChildContent>
+            <CatalogCardGrid TItem="WorkflowCatalogCard" Items="@Presentation.Cards" TestId="workflows-catalog-cards">
+                <CardTemplate Context="item">
+                    <CatalogCard @key="item.Id" Title="@item.Name" Description="@item.Description" Icon="account_tree"
+                                 StatusText="@item.Status.Text" StatusTone="@item.Status.Tone" TestId="@($"workflows-catalog-card-{item.Id:D}")">
+                        <Metadata>
+                            <StatusBadge Tone="neutral" Text="@item.Backend" />
+                            @foreach (var tag in item.Tags) {
+                                <StatusBadge Tone="secondary" Text="@tag" />
+                            }
+                            <TextBlock Value="@($"Updated {item.UpdatedAt}")" />
+                        </Metadata>
+                        <Actions>
+                            <Button Text="Details" Icon="info" Size="ButtonSize.Small" Disabled="@Presentation.IsBusy" Click="@(() => DetailAsync(item.Id))" data-testid="workflows-catalog-card-details" />
+                            <Button Text="Open editor" Icon="open_in_new" Size="ButtonSize.Small" Tone="ButtonTone.Primary" Disabled="@Presentation.IsBusy" Click="@(() => OpenAsync(item.Id))" data-testid="workflows-catalog-card-open" />
+                        </Actions>
+                    </CatalogCard>
+                </CardTemplate>
+                <EmptyContent>
+                    <EmptyState Title="@EmptyTitle" Description="@(Presentation.HasFilters ? "Change your search or reset the filters." : "Create a workflow or choose a template to get started.")" />
+                </EmptyContent>
+            </CatalogCardGrid>
+        </ChildContent>
+    </CatalogBrowserLayout>
+</div>
 
 @if (Presentation.ShowDetails) {
     <Dialog IsOpen="true" Title="@(Presentation.Definition?.Name ?? "Workflow details")" Eyebrow="Workflow definition"
@@ -109,7 +147,7 @@
         </ChildContent>
         <Footer>
             <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
-                <Button Text="Open editor" Icon="open_in_new" Tone="ButtonTone.Primary" Click="OpenAsync"
+                <Button Text="Open editor" Icon="open_in_new" Tone="ButtonTone.Primary" Click="@(() => OpenAsync(Presentation.Definition?.Id))"
                         Disabled="@(Presentation.Definition is null || Presentation.DetailUnavailable)" data-testid="workflows-open-editor" />
             </Cluster>
         </Footer>
@@ -119,6 +157,18 @@
 @code {
     [Parameter, EditorRequired] public WorkflowCatalogPresentation Presentation { get; set; } = new();
     [Parameter] public EventCallback<WorkflowIntent> Intent { get; set; }
+    private CatalogFilterBar? filterBar;
+    private string searchDraft = "";
+    private long appliedFilterRevision = -1;
+    private bool HasDraftFilters => !string.IsNullOrWhiteSpace(searchDraft) || Presentation.HasFilters;
+    private string EmptyTitle => Presentation.HasFilters ? "No matching workflows" : "No workflows yet";
+
+    protected override void OnParametersSet() {
+        if (appliedFilterRevision != Presentation.FilterRevision) {
+            searchDraft = Presentation.Search;
+            appliedFilterRevision = Presentation.FilterRevision;
+        }
+    }
     private WorkflowDefinitionView? selectedDefinition => Presentation.DetailLoading || Presentation.DetailUnavailable ? null : Presentation.Definition;
     private IReadOnlyList<TreeViewNode> TreeNodes => Presentation.Tree.Select(MapTree).ToImmutableArray();
     private static TreeViewNode MapTree(WorkflowTreeEntry entry) => new() {
@@ -128,9 +178,21 @@
     };
     private Task SelectTreeAsync(string key) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.SelectDefinition, TreeKey: new(key)));
     private Task CloseAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.CloseDefinition));
-    private Task OpenAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.OpenDefinition, Presentation.Definition?.Id));
+    private Task DetailAsync(Guid id) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.SelectDefinition, id));
+    private Task OpenAsync(Guid? id) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.OpenDefinition, id));
     private Task OpenTemplatesAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.OpenTemplates));
     private Task PublishAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.Publish, Presentation.Definition?.Id));
-    private Task SearchAsync(string text) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.CatalogSearch, Text: text));
+    private void ChangeSearchDraft(string text) => searchDraft = text;
+    private Task SearchAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.CatalogSearch, Text: searchDraft));
+    private Task StatusAsync(int? status) => ApplyFacetAsync(WorkflowAction.CatalogStatus, status);
+    private Task BackendAsync(int? backend) => ApplyFacetAsync(WorkflowAction.CatalogBackend, backend);
+    private Task ApplyFacetAsync(WorkflowAction action, int? option) {
+        filterBar?.CancelPendingSearch();
+        return Intent.InvokeAsync(new(Presentation.Revision, action, Text: searchDraft, FilterOption: option));
+    }
+    private Task ResetAsync() {
+        searchDraft = "";
+        return ApplyFacetAsync(WorkflowAction.ClearCatalogFilters, null);
+    }
     private Task PageAsync(int delta) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.CatalogPage, Delta: delta));
 }

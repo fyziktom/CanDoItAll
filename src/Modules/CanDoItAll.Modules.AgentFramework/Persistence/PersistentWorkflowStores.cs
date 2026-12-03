@@ -82,6 +82,9 @@ public sealed partial class PersistentWorkflowCatalogService(
         {
             filtered = filtered.Where(item => item.Status == query.Status.Value);
         }
+        if (query.PreferredBackend.HasValue) {
+            filtered = filtered.Where(item => item.PreferredBackend == query.PreferredBackend.Value);
+        }
 
         if (query.Text is not null)
         {

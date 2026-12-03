@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1320 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1324 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -6933,7 +6933,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/css/output.css",
       "path": "src/App/CanDoItAll.Web/wwwroot/css/output.css",
-      "sha256_lf": "c7cf72fc21dff00b21fef4e0025d8d2d963af88fba0cdedb7497cf2e930c2c8c",
+      "sha256_lf": "3af9111223b5150ea691c1784f498185b8cbfc7c977b4f8004fcffa8ace1611f",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -9973,7 +9973,7 @@
     {
       "identity": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowCatalogSurface.razor",
       "path": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowCatalogSurface.razor",
-      "sha256_lf": "eb720c96f1661641d0b8c205b8df6506803e557a426243edb0d9d7072cd35ef8",
+      "sha256_lf": "5c62e31e6b8420652d1f1ff263ebc1d0e04c1e87241f1bb3da7ccaca2e27cf24",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Workflows.UI.WorkflowCatalogSurface",
@@ -9985,13 +9985,16 @@
       "native_owner": "Callers above own effects and authority",
       "visual_owner": "CanDoItAll.AgentFramework.Workflows.UI",
       "descendants": [
-        "CatalogTree",
+        "CatalogBrowserLayout",
+        "CatalogCard",
+        "CatalogCardGrid",
+        "CatalogFilterBar",
         "Dialog"
       ],
       "assets": "CanDoItAll.AgentFramework.Workflows.UI",
       "scenario": "CanDoItAll.AgentFramework.Workflows.UI",
       "evidence": "CanDoItAll.AgentFramework.Workflows.UI",
-      "rationale": "Presents workflow search and paging, the shared catalog tree and the selected definition dialog. Opening the editor raises a record-specific intent."
+      "rationale": "The workflow tree and cards present one filtered result page. The host owns reads and record-specific detail and editor navigation."
     },
     {
       "identity": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowHistorySurface.razor",
@@ -10122,7 +10125,7 @@
     {
       "identity": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/wwwroot/workflows.css",
       "path": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/wwwroot/workflows.css",
-      "sha256_lf": "6440a9ebf231aba8b0b349521020898e5f59edf51adad8fbb9810020da4a558e",
+      "sha256_lf": "e3b85cb3f55fc92fce1ac86105e9c0945129469943bd3873fd6abbdf19c2c653",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -12142,7 +12145,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowOverviewPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowOverviewPanel.razor.cs",
-      "sha256_lf": "1ad694ade30fb432818a8a719ce83df99d9613cb4255c38cc9d941cd802db260",
+      "sha256_lf": "0817629891fccd644041a7cd967c84db5b023b19d31733ae159f60dfa91fca8d",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.WorkflowOverviewPanel",
@@ -12227,7 +12230,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.Url.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.Url.cs",
-      "sha256_lf": "f7209f0e10ad84010224a27721e1eb261bad521e4744ffd98a1861dbff88d870",
+      "sha256_lf": "46a9f25fd8a670c716a02aa71358bab06409aa30d3d0469503a51f8427e4b27d",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.WorkflowsPage",
@@ -12284,7 +12287,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor.cs",
-      "sha256_lf": "c1450eaee1edb89c446106d2c6e94d1e2f47fbf1eab1ef9dea3e33afd173b8a6",
+      "sha256_lf": "d5957c0f1040933a28d444b201a012625bfa6c292466832ec3970bdafaacc2f1",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.WorkflowsPage, CanDoItAll.Modules.AgentFramework.Pages.WorkflowRouteRequest, CanDoItAll.Modules.AgentFramework.Pages.ProjectWorkflowRouteValidation, CanDoItAll.Modules.AgentFramework.Pages.PageOwner",
@@ -13476,7 +13479,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
-      "sha256_lf": "bd7f2160651ec772df3a2e1549fe5b49cff3c1c70210521c3339beff7f1f6bdd",
+      "sha256_lf": "8ae495459f9ae4f6aa0235970a1e79a1c29e3d34b055d39740229ef43dd17293",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Processes.ProcessWorkspaceShell",
@@ -28669,18 +28672,120 @@
       "rationale": "Evaluated build/import input; no rendering body. Dependency evaluation is recorded separately."
     },
     {
-      "identity": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogTree.razor",
-      "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogTree.razor",
-      "sha256_lf": "a52ed9e37fc9cb83a53ad934110fd481f503c098ad60adaa55dd09f30a9f2cd5",
+      "identity": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogBrowserLayout.razor",
+      "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogBrowserLayout.razor",
+      "sha256_lf": "55b1e97566fe8814fff551a81204b289625ffae9bda0e3533764e7c5484c37a1",
       "kind": "RAZOR",
       "role": "PRODUCT",
-      "type": "CanDoItAll.AppComponents.CatalogTree",
+      "type": "CanDoItAll.AppComponents.CatalogBrowserLayout",
       "project": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CanDoItAll.AppComponents.RecordBrowsing.csproj",
       "classification": "EXTRACTED_RENDERER",
       "caller": [
         "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowCatalogSurface.razor",
         "src/UI/CanDoItAll.Processes.UI/ProcessCatalogSurface.razor",
         "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor"
+      ],
+      "native_owner": "Feature callers own catalog data and record activation",
+      "visual_owner": "CanDoItAll.AppComponents.RecordBrowsing",
+      "descendants": [
+        "ListDetailShell",
+        "ListPanelHeader",
+        "CatalogTree"
+      ],
+      "assets": "CanDoItAll.AppComponents.RecordBrowsing",
+      "scenario": "CanDoItAll.AppComponents.RecordBrowsing",
+      "evidence": "CanDoItAll.AppComponents.RecordBrowsing",
+      "rationale": "Places the shared catalog tree beside the feature-owned results header and body. The feature handles tree activation."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogCard.razor",
+      "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogCard.razor",
+      "sha256_lf": "23521a4a9941d475bbb86fe4a227bb54e7201047e7486ee94c2b261be28025be",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.AppComponents.CatalogCard",
+      "project": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CanDoItAll.AppComponents.RecordBrowsing.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowCatalogSurface.razor",
+        "src/UI/CanDoItAll.Processes.UI/ProcessCatalogSurface.razor",
+        "src/UI/CanDoItAll.Projects.UI/ProjectPortfolioCards.razor"
+      ],
+      "native_owner": "Feature callers own catalog data and record activation",
+      "visual_owner": "CanDoItAll.AppComponents.RecordBrowsing",
+      "descendants": [
+        "Card",
+        "Cluster",
+        "StatusBadge",
+        "CardActions"
+      ],
+      "assets": "CanDoItAll.AppComponents.RecordBrowsing",
+      "scenario": "CanDoItAll.AppComponents.RecordBrowsing",
+      "evidence": "CanDoItAll.AppComponents.RecordBrowsing",
+      "rationale": "Presents a record title, optional description, status and metadata with explicit feature-owned actions."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogCardGrid.razor",
+      "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogCardGrid.razor",
+      "sha256_lf": "9f1b3196fa625f8f49227a2ea23a8023af18a55024232af93bf4fc3ff4cc2133",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.AppComponents.CatalogCardGrid",
+      "project": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CanDoItAll.AppComponents.RecordBrowsing.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowCatalogSurface.razor",
+        "src/UI/CanDoItAll.Processes.UI/ProcessCatalogSurface.razor",
+        "src/UI/CanDoItAll.Projects.UI/ProjectPortfolioCards.razor"
+      ],
+      "native_owner": "Feature callers own catalog data and record activation",
+      "visual_owner": "CanDoItAll.AppComponents.RecordBrowsing",
+      "descendants": [
+        "Grid"
+      ],
+      "assets": "CanDoItAll.AppComponents.RecordBrowsing",
+      "scenario": "CanDoItAll.AppComponents.RecordBrowsing",
+      "evidence": "CanDoItAll.AppComponents.RecordBrowsing",
+      "rationale": "Fits the feature-provided cards to the width of the results pane and presents its empty state when the current result page has no items."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogFilterBar.razor",
+      "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogFilterBar.razor",
+      "sha256_lf": "cf9a52aa6ac09909bcc98762133e0064366bc4270ecaa144096739a392d6c659",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.AppComponents.CatalogFilterBar",
+      "project": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CanDoItAll.AppComponents.RecordBrowsing.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowCatalogSurface.razor",
+        "src/UI/CanDoItAll.Processes.UI/ProcessCatalogSurface.razor",
+        "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor"
+      ],
+      "native_owner": "Feature callers own catalog data and record activation",
+      "visual_owner": "CanDoItAll.AppComponents.RecordBrowsing",
+      "descendants": [
+        "Cluster",
+        "PrefixedField",
+        "TextInput",
+        "Button"
+      ],
+      "assets": "CanDoItAll.AppComponents.RecordBrowsing",
+      "scenario": "CanDoItAll.AppComponents.RecordBrowsing",
+      "evidence": "CanDoItAll.AppComponents.RecordBrowsing",
+      "rationale": "Collects search text, applies it after a typing pause or explicit submission, and hosts feature-specific filters and actions. The feature owns the query."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogTree.razor",
+      "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogTree.razor",
+      "sha256_lf": "eea359fdc16a83badce14d4f0c48ffaa8f47d8faec586c3066925f73b5ac3eee",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.AppComponents.CatalogTree",
+      "project": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CanDoItAll.AppComponents.RecordBrowsing.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CatalogBrowserLayout.razor"
       ],
       "native_owner": "Feature callers own catalog data and record activation",
       "visual_owner": "CanDoItAll.AppComponents.RecordBrowsing",
@@ -33821,7 +33926,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessCatalogSurface.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessCatalogSurface.razor",
-      "sha256_lf": "c55b9b55cff7fbbbacd5ef7394f77151d76fbe88c18cb9d2b890554a0423e2f5",
+      "sha256_lf": "b93943ca4bb5a37c31babe5d357683b3ec5282ad7a0fa02c5153c44edc80033f",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessCatalogSurface",
@@ -33833,12 +33938,15 @@
       "native_owner": "ProcessWorkspaceShell owns queries, scope and navigation",
       "visual_owner": "CanDoItAll.Processes.UI",
       "descendants": [
-        "CatalogTree"
+        "CatalogBrowserLayout",
+        "CatalogCard",
+        "CatalogCardGrid",
+        "CatalogFilterBar"
       ],
       "assets": "CanDoItAll.Processes.UI",
       "scenario": "CanDoItAll.Processes.UI",
       "evidence": "CanDoItAll.Processes.UI",
-      "rationale": "Renders dashboard summaries, recent runs, search and definition browsing. The shared catalog tree handles hierarchy interaction and the session resolves record and run intents."
+      "rationale": "The dashboard presents summaries and recent runs. The catalog renders one filtered page of definitions in its tree and cards and forwards record selection to the session."
     },
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor",
@@ -34098,7 +34206,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor",
-      "sha256_lf": "2d55e56c27418276da55d1c33e3676317292f10f18c3daf8cae854e3c53bee1a",
+      "sha256_lf": "281423ec4702ce0106ef4de5db15862e23a87146573449ffc466334f844288c2",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessWorkspaceSurface",
@@ -34632,7 +34740,7 @@
     {
       "identity": "src/UI/CanDoItAll.Projects.UI/ProjectPortfolioCards.razor",
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectPortfolioCards.razor",
-      "sha256_lf": "d313c1f8123b1e7f7221589306fb483cd6fec8209fee21b534a7fc5000d05fb4",
+      "sha256_lf": "acf54ec8b67ab9c910dd29582a3dee88734f4df3cf34b137cb98febc782a5fa4",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Projects.UI.ProjectPortfolioCards",
@@ -34643,16 +34751,19 @@
       ],
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.Projects.UI",
-      "descendants": [],
+      "descendants": [
+        "CatalogCard",
+        "CatalogCardGrid"
+      ],
       "assets": "CanDoItAll.Projects.UI",
       "scenario": "CanDoItAll.Projects.UI",
       "evidence": "CanDoItAll.Projects.UI",
-      "rationale": "Reviewed family presentation seam. The shared Card encloses each project with a semantic border, solid surface, padding and a contained action row in both themes. Host-owned data and action callbacks are unchanged; evaluated closure remains within the family contract."
+      "rationale": "Uses the shared catalog cards for project summaries, relationships, status and project actions."
     },
     {
       "identity": "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor",
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor",
-      "sha256_lf": "f1856937775462aa2cd63cffd46493bc4bb2d9bae1958f7d274cfdf093ca2b4e",
+      "sha256_lf": "534c6dbe713bc5b55244b7d8118d6abae5c7671534f5d0c8da26344b6cd4a1ff",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Projects.UI.ProjectsBoard",
@@ -34665,19 +34776,20 @@
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.Projects.UI",
       "descendants": [
-        "CatalogTree",
+        "CatalogBrowserLayout",
+        "CatalogFilterBar",
         "Dialog",
         "ProjectPortfolioCards"
       ],
       "assets": "CanDoItAll.Projects.UI",
       "scenario": "CanDoItAll.Projects.UI",
       "evidence": "CanDoItAll.Projects.UI",
-      "rationale": "The project portfolio delegates hierarchy interaction to the shared catalog tree. Scope filtering, the project cards and file views stay with their existing owners."
+      "rationale": "Shares the filter toolbar and catalog layout with workflows and processes. The portfolio owns its query, hierarchy, cards and files tabs."
     },
     {
       "identity": "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor.css",
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor.css",
-      "sha256_lf": "29b8f5951e8ddda26908014096b3764e26f3e5e53edc1704a8f9b3da1621b610",
+      "sha256_lf": "2d786d47422a36ce846e7b083bf9ed2e9f355b83659cd7ea6208794b0c1eda2f",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",

@@ -104,6 +104,11 @@ public sealed class WorkflowCatalogSearchPersistenceIntegrationTests(ITestOutput
             .ToArray();
         Assert.Equal(2, lastPageCommands.Length);
         Assert.All(lastPageCommands, command => Assert.Contains(lastPageQuery.PageSize, command.ParameterValues));
+
+        var durablePage = await searchService.SearchDefinitionsAsync(new("needle", WorkflowLifecycleStatus.Active,
+            pageSize: 1, preferredBackend: WorkflowRuntimeBackendKind.DurableTask));
+        Assert.Equal(1, durablePage.TotalCount);
+        Assert.Equal(seededCatalog.MatchingIds[4], Assert.Single(durablePage.Items).Id);
     }
 
     [Theory]
@@ -243,14 +248,15 @@ public sealed class WorkflowCatalogSearchPersistenceIntegrationTests(ITestOutput
             (Guid.NewGuid(), "Epsilon NEEDLE", "Fifth current match", BaselineUtc.AddMinutes(1))
         };
         var records = matchingDefinitions
-            .Select(item => CreateRecord(
+            .Select((item, index) => CreateRecord(
                 item.Item1,
                 Guid.NewGuid(),
                 revision: 1,
                 item.Item2,
                 item.Item3,
                 WorkflowLifecycleStatus.Active,
-                item.Item4))
+                item.Item4,
+                index == matchingDefinitions.Length - 1 ? WorkflowRuntimeBackendKind.DurableTask : WorkflowRuntimeBackendKind.InProcess))
             .ToList();
         var heads = records
             .Select(record => CreateHead(record.WorkflowId, record.VersionId))
@@ -305,9 +311,10 @@ public sealed class WorkflowCatalogSearchPersistenceIntegrationTests(ITestOutput
         string name,
         string description,
         WorkflowLifecycleStatus status,
-        DateTimeOffset updatedAtUtc)
+        DateTimeOffset updatedAtUtc,
+        WorkflowRuntimeBackendKind backend = WorkflowRuntimeBackendKind.InProcess)
         => WorkflowDefinitionRecord.FromDefinition(JsonSerializer.Deserialize<WorkflowDefinition>(CreateDefinitionJson(
-            workflowId, versionId, name, description, status, updatedAtUtc), JsonOptions)!, revision);
+            workflowId, versionId, name, description, status, updatedAtUtc, backend), JsonOptions)!, revision);
 
     private static string CreateDefinitionJson(
         Guid workflowId,
@@ -315,7 +322,8 @@ public sealed class WorkflowCatalogSearchPersistenceIntegrationTests(ITestOutput
         string name,
         string description,
         WorkflowLifecycleStatus status,
-        DateTimeOffset updatedAtUtc)
+        DateTimeOffset updatedAtUtc,
+        WorkflowRuntimeBackendKind backend = WorkflowRuntimeBackendKind.InProcess)
     {
         var startNode = CreateNode("start", WorkflowNodeKind.Start);
         var endNode = CreateNode("end", WorkflowNodeKind.End);
@@ -339,7 +347,7 @@ public sealed class WorkflowCatalogSearchPersistenceIntegrationTests(ITestOutput
                         ConditionExpression: string.Empty)
                 ]),
             new WorkflowRuntimePolicy(
-                WorkflowRuntimeBackendKind.InProcess,
+                backend,
                 AllowInProcessPreviewRuns: true,
                 RequireDurableProductionRuns: false,
                 ExposeAzureFunctionsStatusEndpoint: false,

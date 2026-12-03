@@ -10,8 +10,7 @@ public sealed class WorkflowCatalogReader(IWorkflowCatalogSearchService search, 
         CancellationToken cancellationToken) {
         var page = await search.SearchDefinitionsAsync(query, cancellationToken);
         if (page.PageIndex > 0 && page.Items.Count == 0) {
-            page = await search.SearchDefinitionsAsync(new(query.Text, query.Status,
-                Math.Max(0, page.TotalPages - 1), query.PageSize), cancellationToken);
+            page = await search.SearchDefinitionsAsync(query.WithPage(Math.Max(0, page.TotalPages - 1)), cancellationToken);
         }
         var item = selected is { } id ? page.Items.FirstOrDefault(item => item.Id == id) : null;
         if (selected is { } selectedId && item is null) {

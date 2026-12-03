@@ -48,6 +48,9 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
     public ProcessTemplateBrowserState TemplateBrowserState { get; private set; } = new();
     public string? SelectedDefinitionKey { get; private set; }
     public ProcessDefinitionCatalogScopeKind SelectedDefinitionScope { get; private set; } = ProcessDefinitionCatalogScopeKind.All;
+    public ProcessDefinitionCatalogItemStatus? SelectedDefinitionStatus { get; private set; }
+    public long DefinitionFilterRevision { get; private set; }
+    private int definitionPage = 1;
     public string PendingSearchText { get; private set; } = string.Empty;
     public int ActiveDetailTabIndex { get; private set; }
     public int SelectedRunViewIndex { get; private set; } = 1;
@@ -130,8 +133,11 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
     }
     private string NextVersion() => $"scenario-{++revision}";
     private void Reload() {
+        DefinitionFilterRevision++;
         var request = new ProcessWorkspaceShellRequest(Scope, new(null, SelectedRuntimeRunId, null),
-            new(PendingSearchText, SelectedDefinitionKey is { } key ? new(key) : null, SelectedDefinitionScope, 50), templateQuery, false,
+            new(PendingSearchText, SelectedDefinitionKey is { } key ? new(key) : null, SelectedDefinitionScope, 50) {
+                StatusFilter = SelectedDefinitionStatus, PageNumber = definitionPage
+            }, templateQuery, false,
             new(RuntimeHistoryWindow, RuntimeEventPage, 25, SelectedRuntimeRunId));
         CurrentShell = ProcessScenarioData.CreateShell(request, null);
         SelectedDefinitionKey = DefinitionCatalog.SelectedDefinitionKey?.Value;
@@ -153,10 +159,13 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
         Reload();
     });
     public Task ForceRefreshAsync() => RefreshAsync();
-    public Task ApplyDefinitionSearchAsync() => RefreshAsync();
-    public void UpdateDefinitionSearchText(ChangeEventArgs args) => PendingSearchText = args.Value?.ToString() ?? string.Empty;
-    public Task ClearDefinitionSearchAsync() => Change(() => {
+    public Task ApplyDefinitionSearchAsync() => SelectDefinitionPageAsync(1);
+    public void UpdateDefinitionSearchText(string value) => PendingSearchText = value;
+    public Task ResetDefinitionFiltersAsync() => Change(() => {
         PendingSearchText = string.Empty;
+        SelectedDefinitionScope = ProcessDefinitionCatalogScopeKind.All;
+        SelectedDefinitionStatus = null;
+        definitionPage = 1;
         Reload();
     });
     public Task SelectDefinitionAsync(ProcessDefinitionCatalogItemKey key) => Change(() => {
@@ -167,6 +176,16 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
     });
     public Task SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind scopeKind) => Change(() => {
         SelectedDefinitionScope = scopeKind;
+        definitionPage = 1;
+        Reload();
+    });
+    public Task SelectDefinitionStatusAsync(ProcessDefinitionCatalogItemStatus? status) => Change(() => {
+        SelectedDefinitionStatus = status;
+        definitionPage = 1;
+        Reload();
+    });
+    public Task SelectDefinitionPageAsync(int page) => Change(() => {
+        definitionPage = page;
         Reload();
     });
     public Task HandleDetailTabChangedAsync(int index) => Change(() => ActiveDetailTabIndex = index);

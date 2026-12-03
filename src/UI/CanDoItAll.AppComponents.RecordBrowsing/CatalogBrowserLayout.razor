@@ -1,0 +1,27 @@
+<ListDetailShell ListPaneWidth="clamp(15rem, 23%, 22rem)" Dense="true"
+                 ListPaneClass="min-h-0" DetailPaneClass="min-h-0" data-testid="@TestId">
+    <ListHeader>
+        <ListPanelHeader Title="@TreeTitle" Dense="true" Count="@TreeCount" HelpText="@TreeHelpText" />
+    </ListHeader>
+    <ListContent>
+        <CatalogTree Items="@TreeItems" AriaLabel="@TreeLabel" EmptyText="@TreeEmptyText"
+                     OnSelect="@OnTreeSelect" TreeTestId="@TreeTestId" ScrollTestId="@TreeScrollTestId" />
+    </ListContent>
+    <DetailHeader>@ResultsHeader</DetailHeader>
+    <DetailContent>@ChildContent</DetailContent>
+</ListDetailShell>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TreeViewNode> TreeItems { get; set; } = [];
+    [Parameter, EditorRequired] public string TreeTitle { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string TreeLabel { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string TreeEmptyText { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public EventCallback<string> OnTreeSelect { get; set; }
+    [Parameter] public string? TreeCount { get; set; }
+    [Parameter] public string? TreeHelpText { get; set; }
+    [Parameter] public string? TreeScrollTestId { get; set; }
+    [Parameter] public string? TreeTestId { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public RenderFragment? ResultsHeader { get; set; }
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+}

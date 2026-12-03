@@ -3,6 +3,13 @@ using CanDoItAll.Processes.Projections;
 namespace CanDoItAll.Processes.UI;
 
 internal static class ProcessDefinitionLabels {
+    public static string BadgeTone(this ProcessDefinitionCatalogItemStatus status) => status switch {
+        ProcessDefinitionCatalogItemStatus.TemplateDefault => "info",
+        ProcessDefinitionCatalogItemStatus.Published => "success",
+        ProcessDefinitionCatalogItemStatus.RequiresReview => "warning",
+        _ => "neutral"
+    };
+
     public static string DisplayText(this ProcessDefinitionCatalogItemStatus status) => status switch {
         ProcessDefinitionCatalogItemStatus.TemplateDefault => "Default template",
         ProcessDefinitionCatalogItemStatus.RequiresReview => "Needs review",

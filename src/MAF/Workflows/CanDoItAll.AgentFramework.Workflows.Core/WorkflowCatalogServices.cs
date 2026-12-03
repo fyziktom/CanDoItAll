@@ -73,6 +73,7 @@ public sealed class InMemoryWorkflowCatalogService :
             var filtered = store.Definitions.Values
                 .Select(versions => versions[^1])
                 .Where(definition => !query.Status.HasValue || definition.Status == query.Status.Value)
+                .Where(definition => !query.PreferredBackend.HasValue || definition.RuntimePolicy.PreferredBackend == query.PreferredBackend.Value)
                 .Where(definition => query.Text is null || string.Equals(query.Text, DefinitionSharingTags.Api, StringComparison.OrdinalIgnoreCase) ||
                                      definition.Name.Contains(query.Text, StringComparison.OrdinalIgnoreCase) ||
                                      definition.Description.Contains(query.Text, StringComparison.OrdinalIgnoreCase));

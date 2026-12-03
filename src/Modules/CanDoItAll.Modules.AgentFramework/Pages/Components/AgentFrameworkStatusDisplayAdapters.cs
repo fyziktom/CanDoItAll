@@ -13,6 +13,17 @@ internal static class WorkflowBackendDisplay {
     };
 }
 
+internal static class WorkflowLifecycleDisplay {
+    public static string Tone(WorkflowLifecycleStatus? status) => status switch {
+        WorkflowLifecycleStatus.Active => "success",
+        WorkflowLifecycleStatus.Draft => "info",
+        WorkflowLifecycleStatus.Suspended => "warning",
+        WorkflowLifecycleStatus.Archived => "neutral",
+        null => "danger",
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unsupported workflow lifecycle status.")
+    };
+}
+
 public static class CapabilityProofDisplayAdapter
 {
     public static AgentFrameworkStatusBadge BuildBadge(CapabilityProofStatus status)

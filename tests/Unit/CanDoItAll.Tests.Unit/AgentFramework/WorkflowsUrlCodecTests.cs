@@ -108,5 +108,16 @@ public sealed class WorkflowsUrlCodecTests {
         Assert.Empty(UrlStateTriggers.Missing(typeof(WorkflowsPage), Codec.Keys));
     }
 
+    [Fact]
+    public void Catalog_filter_and_page_links_are_canonical_and_workspace_links_drop_them() {
+        const string filters = "?tab=workflows&q=Review&status=draft&backend=durable-task&catalogPage=3";
+        var state = Read(filters);
+        Assert.Equal("Review", state.CatalogQuery.Text);
+        Assert.Equal(2, state.CatalogQuery.PageIndex);
+        Assert.Equal(filters, Codec.Format(state));
+        Assert.Equal("", new WorkflowsUrlCodec(Workflow).Format(state with { Tab = WorkflowTab.Editor }));
+        Assert.Equal("?tab=workflows", Codec.Format(Read("?tab=workflows&status=invalid&backend=invalid&catalogPage=-1")));
+    }
+
     private static WorkflowsUrlState Read(string query) => Codec.Read(UrlQuery.Parse(query));
 }

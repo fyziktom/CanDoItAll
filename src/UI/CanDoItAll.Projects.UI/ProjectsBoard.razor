@@ -54,117 +54,94 @@
     </Stats>
 </PageHeader>
 
-            <div class="projects-board__filters">
-                <PrefixedField
-                               Class="min-w-0">
-                    <TextInput Value="@ProjectSearch"
-                               Density="FormDensity.Comfortable"
-                           @oninput="HandleProjectSearchInput"
-                           maxlength="@ProjectFileFilter.MaximumTextLength"
-                           placeholder="Search by name or current phase"
-                           data-testid="projects-search-input" />
-                </PrefixedField>
-                <PrefixedField
-
-                               PrefixPaddingRem="4.6"
-                               SuffixPaddingRem="2.25"
-                               StackOnMobile="true"
-                               Class="min-w-0">
-                    <SelectInput TValue="ProjectStatus?"
-                                 Density="FormDensity.Comfortable"
-                                 @bind-Value="StatusFilterProxy">
-                        <option value="">All statuses</option>
-                        @foreach (var status in Enum.GetValues<ProjectStatus>())
-                        {
-                            <option value="@status.ToString()">@status</option>
-                        }
-                    </SelectInput>
-                </PrefixedField>
-                <PrefixedField
-
-                               PrefixPaddingRem="3.1"
-                               SuffixPaddingRem="2.25"
-                               StackOnMobile="true"
-                               Class="min-w-0">
-                    <SelectInput TValue="ProjectPartyPortfolioCategory?"
-                                 @bind-Value="RelatedPartyCategoryFilterProxy"
-                                 Density="FormDensity.Comfortable"
-                                 data-testid="project-related-party-category-filter">
-                        <option value="">Any relationship</option>
-                        @foreach (var category in Enum.GetValues<ProjectPartyPortfolioCategory>())
-                        {
-                            <option value="@category.ToString()">@ResolveCategoryLabel(category)</option>
-                        }
-                    </SelectInput>
-                </PrefixedField>
-                <PrefixedField
-
-                               PrefixPaddingRem="4.2"
-                               SuffixPaddingRem="2.25"
-                               StackOnMobile="true"
-                               Class="min-w-0">
-                    <SelectInput @bind-Value="RelatedPartyValueFilterProxy"
-                                 Density="FormDensity.Comfortable"
-                                 data-testid="project-related-party-value-filter">
-                        <option value="">Any party</option>
-                        @foreach (var value in ProjectProjection.AvailableRelatedPartyValues)
-                        {
-                            <option value="@value">@value</option>
-                        }
-                    </SelectInput>
-                </PrefixedField>
-                <PrefixedField
-
-                               PrefixPaddingRem="4.9"
-                               SuffixPaddingRem="2.25"
-                               StackOnMobile="true"
-                               Class="min-w-0">
-                    <SelectInput TValue="Guid?"
-                                 @bind-Value="HierarchyFilterProjectIdProxy"
-                                 Density="FormDensity.Comfortable"
-                                 data-testid="hierarchy-filter-project">
-                        <option value="">Any project</option>
-                        @foreach (var project in MainProjectOptions)
-                        {
-                            <option value="@project.Id">@project.Name</option>
-                        }
-                    </SelectInput>
-                </PrefixedField>
-                <PrefixedField
-
-                               PrefixPaddingRem="3.8"
-                               SuffixPaddingRem="2.25"
-                               StackOnMobile="true"
-                               Class="min-w-0">
-                    <SelectInput TValue="ProjectHierarchyFilterMode"
-                                 Density="FormDensity.Comfortable"
-                                 @bind-Value="HierarchyFilterModeProxy"
-                                 data-testid="hierarchy-filter-mode">
-                        <option value="@ProjectHierarchyFilterMode.Descendants">Project scope</option>
-                        <option value="@ProjectHierarchyFilterMode.Children">Subprojects</option>
-                        <option value="@ProjectHierarchyFilterMode.Parents">Parents</option>
-                        <option value="@ProjectHierarchyFilterMode.Related">Related</option>
-                    </SelectInput>
-                </PrefixedField>
-                    <CheckboxOption
-                        TValue="bool"
-                            Text="Include subprojects"
-                        Value="@IncludeSubprojects"
-                        Density="FormDensity.Comfortable"
-                              ValueChanged="IncludeSubprojectsChanged"
-                              Disabled="@(HierarchyFilterProjectId is null || HierarchyFilterMode != ProjectHierarchyFilterMode.Descendants)"
-                              aria-label="Include subprojects"
-                              data-testid="project-include-subprojects-filter" />
-                <TooltipTarget Text="Reset filters"
-                               Position="TooltipPosition.Bottom"
-                               TestId="projects-reset-filters-tooltip">
-                <Button Tone="ButtonTone.Default"
-                        Icon="restart_alt"
-                        Density="ButtonDensity.Comfortable"
-                aria-label="Reset filters"
-                Click="ResetFilters" />
-                </TooltipTarget>
-            </div>
+<CatalogFilterBar Search="@ProjectSearch" SearchChanged="ProjectSearchChanged" SearchLabel="Search projects"
+                  SearchPlaceholder="Search by name or current phase" MaximumSearchLength="@ProjectFileFilter.MaximumTextLength"
+                  SearchTestId="projects-search-input">
+    <Filters>
+        <PrefixedField PrefixPaddingRem="4.6"
+                       SuffixPaddingRem="2.25"
+                       StackOnMobile="true"
+                       Class="min-w-0">
+            <SelectInput TValue="ProjectStatus?" aria-label="Project status"
+                         Density="FormDensity.Comfortable"
+                         @bind-Value="StatusFilterProxy">
+                <option value="">All statuses</option>
+                @foreach (var status in Enum.GetValues<ProjectStatus>())
+                {
+                    <option value="@status.ToString()">@status</option>
+                }
+            </SelectInput>
+        </PrefixedField>
+        <PrefixedField PrefixPaddingRem="3.1"
+                       SuffixPaddingRem="2.25"
+                       StackOnMobile="true"
+                       Class="min-w-0">
+            <SelectInput TValue="ProjectPartyPortfolioCategory?" aria-label="Relationship type"
+                         @bind-Value="RelatedPartyCategoryFilterProxy"
+                         Density="FormDensity.Comfortable"
+                         data-testid="project-related-party-category-filter">
+                <option value="">Any relationship</option>
+                @foreach (var category in Enum.GetValues<ProjectPartyPortfolioCategory>())
+                {
+                    <option value="@category.ToString()">@ResolveCategoryLabel(category)</option>
+                }
+            </SelectInput>
+        </PrefixedField>
+        <PrefixedField PrefixPaddingRem="4.2"
+                       SuffixPaddingRem="2.25"
+                       StackOnMobile="true"
+                       Class="min-w-0">
+            <SelectInput aria-label="Related party" @bind-Value="RelatedPartyValueFilterProxy"
+                         Density="FormDensity.Comfortable"
+                         data-testid="project-related-party-value-filter">
+                <option value="">Any party</option>
+                @foreach (var value in ProjectProjection.AvailableRelatedPartyValues)
+                {
+                    <option value="@value">@value</option>
+                }
+            </SelectInput>
+        </PrefixedField>
+        <PrefixedField PrefixPaddingRem="4.9"
+                       SuffixPaddingRem="2.25"
+                       StackOnMobile="true"
+                       Class="min-w-0">
+            <SelectInput TValue="Guid?" aria-label="Project hierarchy"
+                         @bind-Value="HierarchyFilterProjectIdProxy"
+                         Density="FormDensity.Comfortable"
+                         data-testid="hierarchy-filter-project">
+                <option value="">Any project</option>
+                @foreach (var project in MainProjectOptions)
+                {
+                    <option value="@project.Id">@project.Name</option>
+                }
+            </SelectInput>
+        </PrefixedField>
+        <PrefixedField PrefixPaddingRem="3.8"
+                       SuffixPaddingRem="2.25"
+                       StackOnMobile="true"
+                       Class="min-w-0">
+            <SelectInput TValue="ProjectHierarchyFilterMode" aria-label="Hierarchy mode"
+                         Density="FormDensity.Comfortable"
+                         @bind-Value="HierarchyFilterModeProxy"
+                         data-testid="hierarchy-filter-mode">
+                <option value="@ProjectHierarchyFilterMode.Descendants">Project scope</option>
+                <option value="@ProjectHierarchyFilterMode.Children">Subprojects</option>
+                <option value="@ProjectHierarchyFilterMode.Parents">Parents</option>
+                <option value="@ProjectHierarchyFilterMode.Related">Related</option>
+            </SelectInput>
+        </PrefixedField>
+        <CheckboxOption TValue="bool" Text="Include subprojects" Value="@IncludeSubprojects"
+                        Density="FormDensity.Comfortable" ValueChanged="IncludeSubprojectsChanged"
+                        Disabled="@(HierarchyFilterProjectId is null || HierarchyFilterMode != ProjectHierarchyFilterMode.Descendants)"
+                        aria-label="Include subprojects" data-testid="project-include-subprojects-filter" />
+    </Filters>
+    <Actions>
+        <TooltipTarget Text="Reset filters" Position="TooltipPosition.Bottom" TestId="projects-reset-filters-tooltip">
+            <Button Tone="ButtonTone.Default" Icon="restart_alt" Density="ButtonDensity.Comfortable"
+                    aria-label="Reset filters" Click="ResetFilters" />
+        </TooltipTarget>
+    </Actions>
+</CatalogFilterBar>
 
     @if (isProjectPackageDialogOpen)
     {
@@ -253,25 +230,12 @@
         </Dialog>
     }
 
-    <ListDetailShell ListPaneWidth="22rem"
-                     Dense="true"
-                     ListPaneClass="min-h-0"
-                     DetailPaneClass="min-h-0"
-                     data-testid="projects-tree-workspace">
-        <ListHeader>
-            <ListPanelHeader Title="Portfolio tree"
-                             Dense="true"
-                             Count="@($"{ProjectTreeNodes.Count} root(s)")"
-                             HelpText="Use the hierarchy tree to choose a project without leaving the portfolio board." />
-        </ListHeader>
-        <ListContent>
-            <CatalogTree Items="@ProjectTreeNodes"
-                         AriaLabel="Project hierarchy"
-                         EmptyText="No projects match the current filters."
-                         OnSelect="HandleProjectTreeSelectAsync"
-                         ScrollTestId="projects-tree-scroll" />
-        </ListContent>
-        <DetailHeader>
+    <CatalogBrowserLayout TreeItems="@ProjectTreeNodes" TreeTitle="Portfolio tree" TreeLabel="Project hierarchy"
+                          TreeCount="@($"{ProjectTreeNodes.Count} root(s)")"
+                          TreeHelpText="Use the hierarchy tree to choose a project without leaving the portfolio board."
+                          TreeEmptyText="No projects match the current filters." OnTreeSelect="HandleProjectTreeSelectAsync"
+                          TreeScrollTestId="projects-tree-scroll" TestId="projects-tree-workspace">
+        <ResultsHeader>
             <Cluster Gap="LayoutGap.Small"
                      JustifyContent="JustifyContent.SpaceBetween"
                      Class="min-w-0">
@@ -285,8 +249,8 @@
                           Text="@($"{FilteredProjectSummaries.Count} visible")" />
                 </Cluster>
             </Cluster>
-        </DetailHeader>
-        <DetailContent>
+        </ResultsHeader>
+        <ChildContent>
             <Tabs SelectedIndex="@selectedPortfolioTabIndex"
                   SelectedIndexChanged="HandlePortfolioTabChanged"
                   BorderMode="TabsBorderMode.Soft"
@@ -315,8 +279,8 @@
                     </TabsItem>
                 </TabItems>
             </Tabs>
-        </DetailContent>
-    </ListDetailShell>
+        </ChildContent>
+    </CatalogBrowserLayout>
 
 @code {
     [Parameter]
@@ -522,10 +486,6 @@
         set => _ = ProjectSearchChanged.InvokeAsync(value);
     }
 
-    private Task HandleProjectSearchInput(ChangeEventArgs args)
-    {
-        return ProjectSearchChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty);
-    }
 
     private Task HandleProjectPackagePathInput(ChangeEventArgs args)
     {

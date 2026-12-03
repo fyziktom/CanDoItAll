@@ -139,16 +139,6 @@ public partial class WorkflowOverviewPanel : IDisposable {
             _ => state.ToString()
         };
 
-    private static string ResolveLifecycleTone(WorkflowLifecycleStatus? status)
-        => status switch {
-            WorkflowLifecycleStatus.Active => "success",
-            WorkflowLifecycleStatus.Draft => "info",
-            WorkflowLifecycleStatus.Suspended => "warning",
-            WorkflowLifecycleStatus.Archived => "neutral",
-            null => "danger",
-            _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unsupported workflow lifecycle status.")
-        };
-
     private static string ResolveRunTone(WorkflowRunState state)
         => state switch {
             WorkflowRunState.Completed => "success",
@@ -177,13 +167,13 @@ public partial class WorkflowOverviewPanel : IDisposable {
         ],
         AsOf = snapshot is null ? "" : WorkflowPresentationTime.Format(snapshot.AsOfUtc),
         TopWorkflows = snapshot?.TopWorkflows.Select(row => new WorkflowRankedView(row.Name, row.Status?.ToString() ?? "Deleted",
-            ResolveLifecycleTone(row.Status), WorkflowPresentationTime.Format(row.LastRunAtUtc), FormatCount(row.RunCount), FormatFailureCount(row.FailedRunCount))).ToImmutableArray() ?? [],
+            WorkflowLifecycleDisplay.Tone(row.Status), WorkflowPresentationTime.Format(row.LastRunAtUtc), FormatCount(row.RunCount), FormatFailureCount(row.FailedRunCount))).ToImmutableArray() ?? [],
         RecentRuns = snapshot?.RecentRuns.Select(row => new WorkflowActivityView(row.WorkflowName,
             WorkflowEventPresentationPolicy.RunSummary(row.Run.State, row.Run.Summary), WorkflowPresentationTime.Format(row.Run.UpdatedAtUtc), FormatRunState(row.Run.State), ResolveRunTone(row.Run.State))).ToImmutableArray() ?? [],
         RecentlyUpdatedDefinitions = snapshot?.RecentlyUpdatedDefinitions.Select(row => new WorkflowActivityView(row.Name,
-            row.Description, WorkflowPresentationTime.Format(row.UpdatedAtUtc), row.Status.ToString(), ResolveLifecycleTone(row.Status), WorkflowBackendDisplay.Label(row.PreferredBackend))).ToImmutableArray() ?? [],
+            row.Description, WorkflowPresentationTime.Format(row.UpdatedAtUtc), row.Status.ToString(), WorkflowLifecycleDisplay.Tone(row.Status), WorkflowBackendDisplay.Label(row.PreferredBackend))).ToImmutableArray() ?? [],
         Lifecycle = snapshot is null ? [] : LifecycleStatuses.Select(status => new WorkflowBadge(
-            $"{status}: {FormatCount(snapshot.DefinitionsByStatus.GetValueOrDefault(status))}", ResolveLifecycleTone(status))).ToImmutableArray(),
+            $"{status}: {FormatCount(snapshot.DefinitionsByStatus.GetValueOrDefault(status))}", WorkflowLifecycleDisplay.Tone(status))).ToImmutableArray(),
         RunStates = snapshot?.RunsByState.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key)
             .Select(pair => new WorkflowChartPointView(FormatRunState(pair.Key), pair.Value)).ToImmutableArray() ?? [],
         Backends = snapshot?.RunsByBackend.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key)

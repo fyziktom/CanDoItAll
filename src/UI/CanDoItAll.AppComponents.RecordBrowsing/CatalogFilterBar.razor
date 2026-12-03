@@ -1,0 +1,89 @@
+@implements IDisposable
+
+<Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap"
+         Class="w-full min-w-0" role="search" aria-label="@SearchLabel">
+    <PrefixedField Class="min-w-0">
+        <TextInput Value="@Search" ValueChanged="ChangeSearchAsync" Immediate="true"
+                   Density="FormDensity.Comfortable" Disabled="@Disabled"
+                   Placeholder="@SearchPlaceholder" aria-label="@SearchLabel" maxlength="@MaximumSearchLength"
+                   @onkeydown="HandleSearchKeyAsync" data-testid="@SearchTestId" />
+    </PrefixedField>
+    @if (OnSearchSubmit.HasDelegate) {
+        <Button Icon="search" Tone="ButtonTone.Default" Size="ButtonSize.Small" Class="ui-button--quick"
+                title="@SearchLabel" aria-label="@SearchLabel" data-testid="@SearchSubmitTestId"
+                Click="SubmitSearchAsync" Disabled="@Disabled" />
+    }
+    @Filters
+    @Actions
+</Cluster>
+
+@code {
+    [Parameter] public string Search { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public EventCallback<string> SearchChanged { get; set; }
+    [Parameter, EditorRequired] public string SearchLabel { get; set; } = string.Empty;
+    [Parameter] public string? SearchPlaceholder { get; set; }
+    [Parameter] public string? SearchTestId { get; set; }
+    [Parameter] public string? SearchSubmitTestId { get; set; }
+    [Parameter] public int? MaximumSearchLength { get; set; }
+    [Parameter] public long SearchRevision { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback OnSearchSubmit { get; set; }
+    [Parameter] public RenderFragment? Filters { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(250);
+    private CancellationTokenSource? pending;
+    private string? pendingText;
+    private long previousRevision;
+
+    protected override void OnParametersSet() {
+        if (pending is not null && (Disabled || previousRevision != SearchRevision || !string.Equals(Search, pendingText, StringComparison.Ordinal))) {
+            CancelPendingSearch();
+        }
+        previousRevision = SearchRevision;
+    }
+
+    private async Task ChangeSearchAsync(string? value) {
+        CancelPendingSearch();
+        var text = value ?? string.Empty;
+        if (!OnSearchSubmit.HasDelegate) {
+            await SearchChanged.InvokeAsync(text);
+            return;
+        }
+
+        using var change = new CancellationTokenSource();
+        pending = change;
+        pendingText = text;
+        try {
+            await SearchChanged.InvokeAsync(text);
+            try {
+                await Task.Delay(SearchDelay, change.Token);
+            } catch (OperationCanceledException) when (change.IsCancellationRequested) {
+                return;
+            }
+            if (ReferenceEquals(pending, change)) {
+                await SubmitSearchAsync();
+            }
+        } finally {
+            if (ReferenceEquals(pending, change)) {
+                pending = null;
+            }
+        }
+    }
+
+    public void CancelPendingSearch() {
+        pending?.Cancel();
+        pending = null;
+        pendingText = null;
+    }
+
+    private Task SubmitSearchAsync() {
+        CancelPendingSearch();
+        return Disabled ? Task.CompletedTask : OnSearchSubmit.InvokeAsync();
+    }
+
+    private Task HandleSearchKeyAsync(KeyboardEventArgs args)
+        => args.Key == "Enter" ? SubmitSearchAsync() : Task.CompletedTask;
+
+    public void Dispose() => CancelPendingSearch();
+}

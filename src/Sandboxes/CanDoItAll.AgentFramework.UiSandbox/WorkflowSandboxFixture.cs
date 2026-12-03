@@ -19,6 +19,8 @@ public sealed class WorkflowSandboxFixture {
     public bool TemplatesOpen { get; private set; }
     public string IntentLog { get; private set; } = "No intent";
     private long revision;
+    private long filterRevision;
+    private WorkflowCatalogPresentation unfilteredCatalog = new();
     private static readonly Guid DefinitionId = Guid.Parse("52000000-0000-0000-0000-000000000001");
     private static readonly Guid RunId = Guid.Parse("52000000-0000-0000-0000-000000000002");
     private static readonly Guid RequestId = Guid.Parse("52000000-0000-0000-0000-000000000003");
@@ -39,13 +41,15 @@ public sealed class WorkflowSandboxFixture {
         };
         Catalog = new() {
             ShowDetails = scenario is WorkflowScenario.DefinitionLoading or WorkflowScenario.DefinitionUnavailable or WorkflowScenario.ValidationIssues or WorkflowScenario.PublishedDefinition,
-            Revision = revision, DefinitionCount = 1,
-            Definition = new(DefinitionId, "Review incoming material", "A sample workflow with clear human review.", "Draft", "InProcess", 3, 2, true),
+            Revision = revision, FilterRevision = ++filterRevision, DefinitionCount = 1, Page = new(0, 1, 1, "Page 1 of 1 · 1 workflow"),
+            Definition = new(DefinitionId, "Review incoming material", "A sample workflow with clear human review.", "Draft", "In process", 3, 2, true),
+            Status = new(null, [new(0, "Draft"), new(1, "Active")]),
+            Backend = new(null, [new(0, "In process"), new(1, "Durable task")]),
             Tree = [new(new("sample-workflow"), "Review incoming material", "account_tree", true, true, [])],
             ValidationText = "Valid", ValidationTone = "success", SettingsSummary = "In-process preview is enabled."
         };
         if (scenario == WorkflowScenario.EmptyDefinitions) {
-            Catalog = Catalog with { DefinitionCount = 0, Definition = null, Tree = [] };
+            Catalog = Catalog with { DefinitionCount = 0, Definition = null, Tree = [], Page = new(0, 0, 0, "Page 1 of 1 · 0 workflows") };
             Shell = Shell with { DefinitionCount = "0" };
         }
         if (scenario == WorkflowScenario.DefinitionLoading) {
@@ -61,6 +65,11 @@ public sealed class WorkflowSandboxFixture {
         if (scenario == WorkflowScenario.PublishedDefinition) {
             Catalog = Catalog with { Definition = Catalog.Definition! with { Status = "Active", CanPublish = false } };
         }
+        if (Catalog.Definition is { } definition) {
+            Catalog = Catalog with { Cards = [new(definition.Id, definition.Name, definition.Description,
+                new(definition.Status, definition.CanPublish ? "info" : "success"), definition.Backend, timestamp, [])] };
+        }
+        unfilteredCatalog = Catalog;
         var run = new WorkflowRunView(RunId, scenario == WorkflowScenario.PendingInput ? "WaitingForInput" : "Completed",
             "success", "InProcess", timestamp, "Review completed with an encoded <script>untrusted()</script> sample.", true, scenario == WorkflowScenario.PendingInput);
         History = new() {
@@ -104,6 +113,12 @@ public sealed class WorkflowSandboxFixture {
             case WorkflowAction.SelectDefinition:
                 Catalog = Catalog with { ShowDetails = true };
                 break;
+            case WorkflowAction.CatalogSearch:
+            case WorkflowAction.CatalogStatus:
+            case WorkflowAction.CatalogBackend:
+            case WorkflowAction.ClearCatalogFilters:
+                FilterCatalog(intent);
+                break;
             case WorkflowAction.CloseDefinition:
                 Catalog = Catalog with { ShowDetails = false };
                 break;
@@ -115,7 +130,11 @@ public sealed class WorkflowSandboxFixture {
                 Shell = Shell with { IsWorkspace = true, IsNewDraft = true, ActiveTab = WorkflowTab.Editor };
                 break;
             case WorkflowAction.Publish:
-                Catalog = Catalog with { Definition = Catalog.Definition! with { Status = "Active", CanPublish = false } };
+                unfilteredCatalog = unfilteredCatalog with {
+                    Definition = unfilteredCatalog.Definition! with { Status = "Active", CanPublish = false },
+                    Cards = [unfilteredCatalog.Cards.Single() with { Status = new("Active", "success") }]
+                };
+                FilterCatalog(new(Catalog.Revision, WorkflowAction.CatalogSearch, Text: Catalog.Search));
                 break;
             case WorkflowAction.OpenTemplates:
                 TemplatesOpen = true;
@@ -127,6 +146,23 @@ public sealed class WorkflowSandboxFixture {
                 History = History with { TestSucceeded = true, TestMessage = "Sample intent received." };
                 break;
         }
+    }
+
+    private void FilterCatalog(WorkflowIntent intent) {
+        var reset = intent.Action == WorkflowAction.ClearCatalogFilters;
+        var search = reset ? "" : intent.Text?.Trim() ?? "";
+        var status = reset ? null : intent.Action == WorkflowAction.CatalogStatus ? intent.FilterOption : Catalog.Status.Selected;
+        var backend = reset ? null : intent.Action == WorkflowAction.CatalogBackend ? intent.FilterOption : Catalog.Backend.Selected;
+        var cards = unfilteredCatalog.Cards.Where(card =>
+            (card.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || card.Description.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
+            (!status.HasValue || Catalog.Status.Options.Single(option => option.Id == status).Label == card.Status.Text) &&
+            (!backend.HasValue || Catalog.Backend.Options.Single(option => option.Id == backend).Label == card.Backend)).ToImmutableArray();
+        Catalog = Catalog with {
+            FilterRevision = ++filterRevision, Search = search, Definition = unfilteredCatalog.Definition,
+            Status = Catalog.Status with { Selected = status }, Backend = Catalog.Backend with { Selected = backend },
+            Cards = cards, Tree = cards.Length == 0 ? [] : unfilteredCatalog.Tree, DefinitionCount = cards.Length,
+            Page = new(0, cards.Length, cards.Length, cards.Length == 0 ? "Page 1 of 1 · 0 workflows" : "Page 1 of 1 · 1 workflow")
+        };
     }
 
     public void Query(WorkflowQueryIntent intent) {

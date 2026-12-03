@@ -83,7 +83,6 @@ public static class WorkflowDefinitionTreeNodeBuilder
             Text = definition.Name,
             Icon = "account_tree",
             Tooltip = BuildDefinitionTooltip(definition),
-            BadgeText = string.Join(" · ", definition.Tags.Append(WorkflowBackendDisplay.Label(definition.PreferredBackend))),
             IsSelected = selectedDefinitionId == definition.Id,
             DataTestId = "workflows-catalog-item"
         };

@@ -116,7 +116,8 @@ public sealed class WorkflowsPageTests
         var cut = harness.Context.Render<WorkflowsPage>();
         cut.WaitForElement("[data-testid='workflows-catalog-search']");
         if (filteredOut) {
-            await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-catalog-search']").Change("No matching workflow"));
+            await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-catalog-search']").Input("No matching workflow"));
+            await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-catalog-search-submit']").ClickAsync());
             cut.WaitForAssertion(() => Assert.Contains("0 workflows", cut.Find("[data-testid='workflows-catalog-page']").TextContent));
         }
         var counter = harness.Context.Services.GetRequiredService<WorkflowCatalogReadCounter>();
@@ -206,11 +207,13 @@ public sealed class WorkflowsPageTests
         page.Render();
         page.WaitForAssertion(() => {
             Assert.Equal("shared", page.Find("[data-testid=workflows-detail-tags]").TextContent.Trim());
+            Assert.Contains("shared", page.Find($"[data-testid='workflows-catalog-card-{saved.Id.Value:D}']").TextContent, StringComparison.Ordinal);
             var row = Assert.Single(page.FindAll("[data-testid=workflows-catalog-item]"), item => item.TextContent.Contains(saved.Name, StringComparison.Ordinal));
-            Assert.Contains("shared", row.TextContent, StringComparison.Ordinal);
+            Assert.DoesNotContain("shared", row.TextContent, StringComparison.Ordinal);
         });
         await page.InvokeAsync(() => page.Find("[data-testid=workflows-detail] button[aria-label='Close']").ClickAsync());
-        await page.InvokeAsync(() => page.Find("[data-testid=workflows-catalog-search]").Change("api"));
+        await page.InvokeAsync(() => page.Find("[data-testid=workflows-catalog-search]").Input("api"));
+        await page.InvokeAsync(() => page.Find("[data-testid=workflows-catalog-search-submit]").ClickAsync());
         page.WaitForAssertion(() => Assert.DoesNotContain(page.FindAll("[data-testid=workflows-catalog-item]"),
             item => item.TextContent.Contains(saved.Name, StringComparison.Ordinal)));
         Assert.Equal(saved.VersionId, (await catalog.GetDefinitionAsync(saved.Id))!.Definition.VersionId);

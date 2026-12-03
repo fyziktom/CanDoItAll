@@ -22,7 +22,7 @@ public interface IProcessWorkspaceSession {
     bool CanStartAnotherLaunch { get; }
     Task ChangeManagerChatHistoryWindowAsync(ChangeEventArgs args);
     Task ChangeRuntimeHistoryWindowAsync(ChangeEventArgs args);
-    Task ClearDefinitionSearchAsync();
+    Task ResetDefinitionFiltersAsync();
     Task CloseEventDetailDialogAsync();
     Task CloseRunDetailDialogAsync();
     ProcessWorkspaceShellProjection CurrentShell { get; }
@@ -65,12 +65,14 @@ public interface IProcessWorkspaceSession {
     string ScopeEyebrow { get; }
     Task SelectDefinitionAsync(ProcessDefinitionCatalogItemKey key);
     Task SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind scopeKind);
+    Task SelectDefinitionStatusAsync(ProcessDefinitionCatalogItemStatus? status);
+    Task SelectDefinitionPageAsync(int page);
     Task SelectManagerChatAgentAsync(ChangeEventArgs args);
     Task SelectRuntimeRunAsync(ChangeEventArgs args);
     Task SelectRuntimeRunAsync(Guid runId);
     string? SelectedDefinitionKey { get; }
     Task StartNewProcessLaunchAsync();
-    void UpdateDefinitionSearchText(ChangeEventArgs args);
+    void UpdateDefinitionSearchText(string value);
     int ActiveDetailTabIndex { get; }
     string? AgentContextNotice { get; }
     string? CatalogCommandNotice { get; }
@@ -95,6 +97,8 @@ public interface IProcessWorkspaceSession {
     int RuntimeEventPage { get; }
     ProcessRuntimeHistoryWindow RuntimeHistoryWindow { get; }
     ProcessDefinitionCatalogScopeKind SelectedDefinitionScope { get; }
+    ProcessDefinitionCatalogItemStatus? SelectedDefinitionStatus { get; }
+    long DefinitionFilterRevision { get; }
     int SelectedRunViewIndex { get; }
     Guid? SelectedRuntimeRunId { get; }
     ProcessWorkspaceShellProjection? Shell { get; }

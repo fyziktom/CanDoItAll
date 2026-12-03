@@ -9,7 +9,7 @@
             <Stats>
                 <CompactStatStrip data-testid="processes-command-strip">
                     @if (!IsCatalog && Session.Shell is not null && Session.DefinitionCatalog.SelectedItem is { } definition) {
-                        <CompactStat Tone="@ResolveDefinitionTone(definition.Status)" Text="@definition.Status.DisplayText()" />
+                        <CompactStat Tone="@definition.Status.BadgeTone()" Text="@definition.Status.DisplayText()" />
                         <CompactStat Tone="neutral" Text="@ProcessDefinitionLabels.Criticality(definition.Criticality)" />
                         <CompactStat Tone="info" Text="@ProcessDefinitionLabels.OperatingMode(definition.OperatingMode)" />
                     }
@@ -1641,16 +1641,6 @@
         => Enum.TryParse<ProcessDefinitionOperatingModeKind>(ReadChangeValue(args), out var parsed)
             ? parsed
             : ProcessDefinitionOperatingModeKind.AssistedExecution;
-
-
-    private static string ResolveDefinitionTone(ProcessDefinitionCatalogItemStatus status)
-        => status switch {
-            ProcessDefinitionCatalogItemStatus.TemplateDefault => "info",
-            ProcessDefinitionCatalogItemStatus.Published => "success",
-            ProcessDefinitionCatalogItemStatus.Draft => "neutral",
-            ProcessDefinitionCatalogItemStatus.RequiresReview => "warning",
-            _ => "neutral"
-        };
 
 
     private static string ResolveEditorStatusTone(ProcessDefinitionAuthoringStatus status)

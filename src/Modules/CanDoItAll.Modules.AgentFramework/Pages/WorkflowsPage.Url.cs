@@ -38,4 +38,8 @@ public partial class WorkflowsPage {
     [SupplyParameterFromQuery(Name = WorkflowsUrlCodec.WorkflowKey)] public string? WorkflowIdQuery { get; set; }
     [SupplyParameterFromQuery(Name = WorkflowsUrlCodec.RunKey)] public string? RunIdQuery { get; set; }
     [SupplyParameterFromQuery(Name = WorkflowsUrlCodec.DialogKey)] public string? DialogQuery { get; set; }
+    [SupplyParameterFromQuery(Name = WorkflowsUrlCodec.SearchKey)] public string? SearchQuery { get; set; }
+    [SupplyParameterFromQuery(Name = WorkflowsUrlCodec.StatusKey)] public string? StatusQuery { get; set; }
+    [SupplyParameterFromQuery(Name = WorkflowsUrlCodec.BackendKey)] public string? BackendQuery { get; set; }
+    [SupplyParameterFromQuery(Name = WorkflowsUrlCodec.CatalogPageKey)] public string? CatalogPageQuery { get; set; }
 }

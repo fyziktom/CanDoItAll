@@ -117,6 +117,11 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private WorkflowCatalogItem? selectedCatalogItem;
     private WorkflowHeadObservation? headObservation;
     private WorkflowCatalogSearchQuery catalogQuery = new();
+    private long catalogFilterRevision;
+    private static readonly ImmutableArray<WorkflowCatalogOption> CatalogStatuses = Enum.GetValues<WorkflowLifecycleStatus>()
+        .Select(value => new WorkflowCatalogOption((int)value, value.ToString())).ToImmutableArray();
+    private static readonly ImmutableArray<WorkflowCatalogOption> CatalogBackends = Enum.GetValues<WorkflowRuntimeBackendKind>()
+        .Select(value => new WorkflowCatalogOption((int)value, WorkflowBackendDisplay.Label(value))).ToImmutableArray();
     private int catalogTotalCount;
     private int catalogTotalPages;
     private long catalogReadGeneration;
@@ -379,9 +384,15 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
 
     private WorkflowCatalogPresentation CatalogPresentation => new() {
         Revision = presentationRevision,
+        FilterRevision = catalogFilterRevision,
         IsBusy = isBusy || isLoading,
         DefinitionCount = catalogTotalCount,
         Search = catalogQuery.Text ?? string.Empty,
+        Status = new((int?)catalogQuery.Status, CatalogStatuses),
+        Backend = new((int?)catalogQuery.PreferredBackend, CatalogBackends),
+        Cards = definitions.Select(item => new WorkflowCatalogCard(item.Id.Value, item.Name, item.Description,
+            new(item.Status.ToString(), WorkflowLifecycleDisplay.Tone(item.Status)), WorkflowBackendDisplay.Label(item.PreferredBackend),
+            FormatDate(item.UpdatedAtUtc), item.Tags.ToImmutableArray())).ToImmutableArray(),
         Page = new(catalogQuery.PageIndex, catalogTotalPages, catalogTotalCount,
             $"Page {catalogQuery.PageIndex + 1} of {Math.Max(1, catalogTotalPages)} · {catalogTotalCount} workflows"),
         ReadError = catalogReadError,
@@ -474,14 +485,21 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
                 await RefreshAsync();
                 break;
             case WorkflowAction.CatalogSearch:
-                catalogQuery = new(intent.Text, catalogQuery.Status, pageSize: catalogQuery.PageSize);
-                await RefreshVisibleCatalogAsync();
+                await ApplyCatalogQueryAsync(new(intent.Text, catalogQuery.Status, pageSize: catalogQuery.PageSize, preferredBackend: catalogQuery.PreferredBackend));
+                break;
+            case WorkflowAction.CatalogStatus when !intent.FilterOption.HasValue || CatalogStatuses.Any(option => option.Id == intent.FilterOption):
+                await ApplyCatalogQueryAsync(new(intent.Text, (WorkflowLifecycleStatus?)intent.FilterOption, pageSize: catalogQuery.PageSize, preferredBackend: catalogQuery.PreferredBackend));
+                break;
+            case WorkflowAction.CatalogBackend when !intent.FilterOption.HasValue || CatalogBackends.Any(option => option.Id == intent.FilterOption):
+                await ApplyCatalogQueryAsync(new(intent.Text, catalogQuery.Status, pageSize: catalogQuery.PageSize, preferredBackend: (WorkflowRuntimeBackendKind?)intent.FilterOption));
+                break;
+            case WorkflowAction.ClearCatalogFilters:
+                await ApplyCatalogQueryAsync(new(pageSize: catalogQuery.PageSize));
                 break;
             case WorkflowAction.CatalogPage when intent.Delta is -1 or 1:
                 var nextPage = catalogQuery.PageIndex + intent.Delta;
                 if (nextPage >= 0 && nextPage < catalogTotalPages) {
-                    catalogQuery = new(catalogQuery.Text, catalogQuery.Status, nextPage, catalogQuery.PageSize);
-                    await RefreshVisibleCatalogAsync();
+                    await ApplyCatalogQueryAsync(catalogQuery.WithPage(nextPage));
                 }
                 break;
             case WorkflowAction.CreateStarter:
@@ -496,11 +514,15 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             case WorkflowAction.SelectDefinition when intent.TreeKey is { } key:
                 await HandleWorkflowTreeSelectAsync(key.Value);
                 break;
+            case WorkflowAction.SelectDefinition when intent.TargetId is { } detailId && definitions.Any(item => item.Id.Value == detailId):
+                await SelectCatalogItemAsync(new(detailId));
+                break;
             case WorkflowAction.OpenTemplates:
                 await OpenTemplateCatalogueDialogAsync();
                 break;
-            case WorkflowAction.OpenDefinition when intent.TargetId is { } target && target == CurrentDefinitionId?.Value && !hasRouteIdentityFailure:
-                var context = route with { Tab = WorkflowTab.Editor, RunId = null, Dialog = null };
+            case WorkflowAction.OpenDefinition when intent.TargetId is { } target && !hasRouteIdentityFailure &&
+                (target == CurrentDefinitionId?.Value || definitions.Any(item => item.Id.Value == target)):
+                var context = route with { Tab = WorkflowTab.Editor, ProjectId = target == CurrentDefinitionId?.Value ? route.ProjectId : null, RunId = null, Dialog = null };
                 OpenWorkspace(new WorkflowsUrlCodec(target).Href(WorkflowsUrlCodec.DefinitionPath(target), context));
                 break;
             case WorkflowAction.NewDraft:
@@ -608,7 +630,26 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         headObservation = observedId is { } id ? new(id, read.Selected?.VersionId) : null;
         catalogTotalCount = read.Page.TotalCount;
         catalogTotalPages = read.Page.TotalPages;
-        catalogQuery = new(catalogQuery.Text, catalogQuery.Status, read.Page.PageIndex, read.Page.PageSize);
+        if (catalogQuery.PageIndex != read.Page.PageIndex) {
+            SetCatalogQuery(catalogQuery.WithPage(read.Page.PageIndex));
+            url.Navigate(route with { CatalogQuery = catalogQuery }, UrlHistoryMode.Replace);
+        }
+    }
+
+    private bool SetCatalogQuery(WorkflowCatalogSearchQuery query) {
+        if (query == catalogQuery) {
+            return false;
+        }
+        catalogQuery = query;
+        catalogFilterRevision++;
+        return true;
+    }
+
+    private async Task ApplyCatalogQueryAsync(WorkflowCatalogSearchQuery query) {
+        if (route.Tab == WorkflowTab.Catalog && SetCatalogQuery(query)) {
+            url.Navigate(route with { CatalogQuery = query });
+            await RefreshVisibleCatalogAsync();
+        }
     }
 
     private async Task RefreshVisibleCatalogAsync() {
@@ -654,15 +695,19 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         if (!change.IsChanged) {
             return;
         }
+        var filtersChanged = SetCatalogQuery(change.Current.CatalogQuery);
         if (!RendererInfo.IsInteractive) {
             routeIdentity = CreateRouteIdentity(change.Current);
             activeWorkflowTabIndex = (int)change.Current.Tab;
             return;
         }
 
-        if (!change.IsInitial && change.Previous.SameSelection(change.Current)) {
+        if (!change.IsInitial && change.Previous.SameSelection(change.Current) && !(isLoading && filtersChanged)) {
             if (change.Current.Tab != change.Previous.Tab) {
                 await ShowTabAsync((int)change.Current.Tab);
+            }
+            if (filtersChanged) {
+                await RefreshVisibleCatalogAsync();
             }
 
             await ReconcileRunDetailAsync();
@@ -990,11 +1035,11 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
     }
 
-    private async Task HandleWorkflowTreeSelectAsync(string nodeId) {
-        if (!WorkflowDefinitionTreeNodeBuilder.TryReadDefinitionId(nodeId, out var definitionId)) {
-            return;
-        }
+    private Task HandleWorkflowTreeSelectAsync(string nodeId)
+        => WorkflowDefinitionTreeNodeBuilder.TryReadDefinitionId(nodeId, out var id) && definitions.Any(item => item.Id == id)
+            ? SelectCatalogItemAsync(id) : Task.CompletedTask;
 
+    private async Task SelectCatalogItemAsync(WorkflowId definitionId) {
         url.Navigate(route with {
             ProjectId = selectedRouteProject?.ProjectId,
             WorkflowId = definitionId.Value,
@@ -1949,6 +1994,9 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
 
         url.Navigate(route with { Tab = (WorkflowTab)index, Dialog = null });
+        if (SetCatalogQuery(route.CatalogQuery)) {
+            await RefreshVisibleCatalogAsync();
+        }
         await ShowTabAsync(index);
     }
 

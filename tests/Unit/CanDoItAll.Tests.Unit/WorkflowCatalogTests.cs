@@ -244,6 +244,11 @@ public sealed class WorkflowCatalogTests
         Assert.Equal(oldest.Id, Assert.Single(secondPage.Items).Id);
         Assert.Equal(2, beyondLastPage.TotalCount);
         Assert.Empty(beyondLastPage.Items);
+
+        var wrongBackend = await catalog.SearchDefinitionsAsync(new("needle", WorkflowLifecycleStatus.Draft,
+            preferredBackend: WorkflowRuntimeBackendKind.DurableTask));
+        Assert.Equal(0, wrongBackend.TotalCount);
+        Assert.Empty(wrongBackend.Items);
     }
 
     [Fact]

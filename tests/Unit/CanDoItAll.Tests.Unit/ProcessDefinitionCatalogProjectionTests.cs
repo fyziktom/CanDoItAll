@@ -185,12 +185,30 @@ public sealed class ProcessDefinitionCatalogProjectionTests
         var searched = await service.GetCompleteCatalogItemsAsync(
             ProcessWorkspaceShellScope.Global,
             "searchable target");
+        var lastPage = await service.GetCatalogAsync(ProcessWorkspaceShellScope.Global,
+            new(null, null, ProcessDefinitionCatalogScopeKind.Global, Take: 50) {
+                StatusFilter = ProcessDefinitionCatalogItemStatus.TemplateDefault, PageNumber = int.MaxValue
+            });
+        var narrowed = await service.GetCatalogAsync(ProcessWorkspaceShellScope.Global,
+            new("searchable target", null, ProcessDefinitionCatalogScopeKind.Global, Take: 50) {
+                StatusFilter = ProcessDefinitionCatalogItemStatus.TemplateDefault
+            });
+        var noDrafts = await service.GetCatalogAsync(ProcessWorkspaceShellScope.Global,
+            new("searchable target", null, ProcessDefinitionCatalogScopeKind.Global, Take: 50) {
+                StatusFilter = ProcessDefinitionCatalogItemStatus.Draft, PageNumber = 2
+            });
 
         Assert.Equal(200, paged.Items.Count);
         Assert.DoesNotContain(paged.Items, item => item.Key.Value == "catalog-target");
         Assert.Equal(201, complete.Count);
         Assert.Contains(complete, item => item.Key.Value == "catalog-target");
         Assert.Equal("catalog-target", Assert.Single(searched).Key.Value);
+        Assert.Equal((201, 5, 5), (lastPage.MatchingDefinitionCount, lastPage.PageNumber, lastPage.PageCount));
+        Assert.Equal("catalog-target", Assert.Single(lastPage.Items).Key.Value);
+        Assert.Equal((201, 1, 1), (narrowed.TotalDefinitionCount, narrowed.MatchingDefinitionCount, narrowed.PageCount));
+        Assert.Equal("catalog-target", Assert.Single(narrowed.Items).Key.Value);
+        Assert.Equal((201, 0, 1), (noDrafts.TotalDefinitionCount, noDrafts.MatchingDefinitionCount, noDrafts.PageNumber));
+        Assert.Empty(noDrafts.Items);
     }
 
     [Fact]

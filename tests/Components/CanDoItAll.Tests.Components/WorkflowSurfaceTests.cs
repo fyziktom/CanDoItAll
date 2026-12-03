@@ -28,6 +28,26 @@ public sealed class WorkflowSurfaceTests {
     }
 
     [Fact]
+    public async Task Catalog_cards_open_the_same_definition_as_the_tree_and_filters_update_both_panes() {
+        using var context = AgentChatSurfaceTests.Context();
+        var cut = context.Render<CanDoItAll.AgentFramework.UiSandbox.Components.WorkflowSpecimen>();
+        var card = cut.Find("[role='article']");
+        Assert.Equal("Review incoming material", card.GetAttribute("aria-label"));
+        await card.QuerySelector("[data-testid='workflows-catalog-card-details']")!.ClickAsync();
+        cut.WaitForElement("[data-testid='workflows-detail']");
+        await cut.Find("[data-testid='workflows-detail'] button[aria-label='Close']").ClickAsync();
+        await cut.Find("[data-testid='workflows-catalog-filter-backend']").ChangeAsync(new() { Value = "1" });
+        cut.WaitForAssertion(() => {
+            Assert.Empty(cut.FindAll("[role='article']"));
+            Assert.DoesNotContain("Review incoming material", cut.Find("[data-testid='workflows-tree-scroll']").TextContent);
+        });
+        await cut.Find("[data-testid='workflows-catalog-filters-reset']").ClickAsync();
+        Assert.Contains("Review incoming material", cut.Find("[data-testid='workflows-tree-scroll']").TextContent);
+        await cut.Find("[data-testid='workflows-catalog-card-open']").ClickAsync();
+        Assert.Equal("true", cut.Find("[data-testid='workflows-tab-editor']").GetAttribute("aria-selected"));
+    }
+
+    [Fact]
     public void Human_response_and_paging_intents_keep_the_rendered_revision_and_exact_target() {
         using var context = AgentChatSurfaceTests.Context();
         var fixture = new WorkflowSandboxFixture();

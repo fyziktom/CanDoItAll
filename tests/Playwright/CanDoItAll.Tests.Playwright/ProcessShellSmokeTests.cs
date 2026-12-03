@@ -22,14 +22,14 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         var catalog = tabs.GetByRole(AriaRole.Tab, new() { Name = "Processes", Exact = true });
         await page.GetByTestId("processes-catalog-definitions").ClickAsync();
 
-        var first = await OpenDefinitionAsync("software-delivery");
+        var first = await OpenDefinitionAsync("software-delivery", fromCard: true);
         await page.GetByTestId("processes-tab-definitions").ClickAsync();
         var name = page.GetByTestId("processes-definition-editor-name");
         await name.FillAsync("Unsaved process A");
         await name.PressAsync("Tab");
 
         await catalog.ClickAsync();
-        var second = await OpenDefinitionAsync("architecture-decision-governance");
+        var second = await OpenDefinitionAsync("architecture-decision-governance", fromCard: false);
         Assert.NotEqual(first, second);
         await page.GetByTestId("processes-tab-definitions").ClickAsync();
         await Assertions.Expect(name).Not.ToHaveValueAsync("Unsaved process A");
@@ -45,8 +45,9 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         await page.GetByTestId("processes-tab-definitions").ClickAsync();
         await Assertions.Expect(name).ToHaveValueAsync("Unsaved process B");
 
-        async Task<string> OpenDefinitionAsync(string key) {
-            await page.GetByTestId($"processes-definition-{key}").ClickAsync();
+        async Task<string> OpenDefinitionAsync(string key, bool fromCard) {
+            var entry = fromCard ? $"processes-definition-open-{key}" : $"processes-definition-{key}";
+            await page.GetByTestId(entry).ClickAsync();
             await page.GetByTestId("processes-definition-canvas").WaitForAsync();
             await Assertions.Expect(page.GetByTestId("processes-definition-tree")).ToHaveCountAsync(0);
             var title = new ProcessTemplatePackLoader().LoadDefinition(key).DisplayName;
@@ -192,19 +193,39 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         var readableCatalog = await firstCatalogRow.EvaluateAsync<bool>("""
             row => {
                 const region = row.closest("[data-testid='processes-definition-list-scroll']").getBoundingClientRect();
+                const cards = document.querySelector("[data-testid='processes-definition-cards']").getBoundingClientRect();
+                const firstCard = document.querySelector("[data-testid='processes-definition-cards'] [role=article]").getBoundingClientRect();
                 const bounds = row.getBoundingClientRect();
                 const label = row.querySelector(".cda-treeview__text").getBoundingClientRect();
                 return bounds.left >= region.left && bounds.right <= region.right + 1 &&
+                    region.width >= 220 && region.width <= 390 && cards.left >= region.right &&
+                    cards.width >= 700 && firstCard.right <= cards.right && firstCard.top < innerHeight - 120 &&
                     label.width >= 140 && label.left >= region.left && label.right <= region.right + 1;
             }
             """);
-        Assert.True(readableCatalog, "Definition names must be visible inside the desktop catalog.");
+        Assert.True(readableCatalog, "The desktop catalog must show a readable left tree beside the visible cards.");
         await page.ScreenshotAsync(new() { Path = Path.Combine(artifactDirectory, "processes-global-definition-catalog.png") });
+        const string architectureKey = "architecture-decision-governance";
+        await page.GetByTestId("processes-definition-search").FillAsync(architectureKey);
+        await Assertions.Expect(page).ToHaveURLAsync(new Regex($"[?&]q={architectureKey}(&|$)"));
+        var architectureCard = page.GetByTestId($"processes-definition-card-{architectureKey}");
+        await Assertions.Expect(architectureCard).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("processes-definition-card-software-delivery")).ToHaveCountAsync(0);
+        await page.GetByTestId("processes-definition-filter-status").SelectOptionAsync("Draft");
+        await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]status=draft(&|$)"));
+        await Assertions.Expect(architectureCard).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId($"processes-definition-{architectureKey}")).ToHaveCountAsync(0);
+        await page.GoBackAsync();
+        await Assertions.Expect(architectureCard).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("processes-definition-search")).ToHaveValueAsync(architectureKey);
+        await page.GetByTestId("processes-definition-filters-reset").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("processes-definition-card-software-delivery")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("processes-definition-search")).ToHaveValueAsync(string.Empty);
+        await page.GetByTestId("processes-definition-filter-scope").SelectOptionAsync("Global");
         await page.GetByTestId("processes-definition-search").FillAsync("architecture");
-        await page.GetByTestId("processes-definition-search-submit").ClickAsync();
-        await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]q=architecture(&|$)"));
-        await page.GetByTestId("processes-definition-architecture-decision-governance").WaitForAsync();
-        await page.GetByTestId("processes-definition-architecture-decision-governance").ClickAsync();
+        await page.GetByTestId("processes-definition-search").PressAsync("Enter");
+        await Assertions.Expect(page.GetByTestId($"processes-definition-{architectureKey}")).ToBeVisibleAsync();
+        await page.GetByTestId($"processes-definition-open-{architectureKey}").ClickAsync();
         await page.GetByTestId("processes-definition-canvas").WaitForAsync();
         await AssertUnobstructedInitialStepAsync(page, "step:decision-intake");
         await page.ScreenshotAsync(new() { Path = Path.Combine(artifactDirectory, "processes-initial-canvas.png") });

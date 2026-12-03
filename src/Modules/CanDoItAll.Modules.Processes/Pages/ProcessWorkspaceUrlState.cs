@@ -32,7 +32,9 @@ public sealed record ProcessWorkspaceUrlState(
     int Page = 1,
     bool RunDialog = false,
     Guid? EventId = null,
-    ProcessCatalogView CatalogView = ProcessCatalogView.Dashboard) {
+    ProcessCatalogView CatalogView = ProcessCatalogView.Dashboard,
+    ProcessDefinitionCatalogItemStatus? CatalogStatus = null,
+    int CatalogPage = 1) {
     public ProcessWorkspaceDetailTabKey EffectiveTab => Tab ?? DefaultTab(RunId, LaunchPlanId);
 
     // Keeps the visible tab when an intent changes the selection that decides the default tab.
@@ -53,6 +55,8 @@ public sealed class ProcessWorkspaceUrlCodec : IUrlStateCodec<ProcessWorkspaceUr
     public const string LaunchPlanKey = "launchPlanId";
     public const string SearchKey = "q";
     public const string ScopeKey = "scope";
+    public const string CatalogStatusKey = "status";
+    public const string CatalogPageKey = "catalogPage";
     public const string RunKey = "runId";
     public const string RunViewKey = "runView";
     public const string WindowKey = "window";
@@ -103,6 +107,13 @@ public sealed class ProcessWorkspaceUrlCodec : IUrlStateCodec<ProcessWorkspaceUr
         (ProcessDefinitionCatalogScopeKind.Global, "global"),
         (ProcessDefinitionCatalogScopeKind.Project, "project"));
 
+    private static UrlTokenMap<ProcessDefinitionCatalogItemStatus> Statuses { get; } = new(
+        (ProcessDefinitionCatalogItemStatus.TemplateDefault, "default-template"),
+        (ProcessDefinitionCatalogItemStatus.Draft, "draft"),
+        (ProcessDefinitionCatalogItemStatus.Published, "published"),
+        (ProcessDefinitionCatalogItemStatus.RequiresReview, "needs-review"),
+        (ProcessDefinitionCatalogItemStatus.Archived, "archived"));
+
     public static UrlTokenMap<ProcessRuntimeHistoryWindow> Windows { get; } = new(
         (ProcessRuntimeHistoryWindow.LiveHour, "1h"),
         (ProcessRuntimeHistoryWindow.OneDay, "1d"),
@@ -114,7 +125,7 @@ public sealed class ProcessWorkspaceUrlCodec : IUrlStateCodec<ProcessWorkspaceUr
 
     public IReadOnlyList<string> Keys { get; } = [
         ViewKey, TabKey, DefinitionKey, ProcessKey, LaunchPlanKey, SearchKey, ScopeKey, RunKey, RunViewKey,
-        WindowKey, ChatWindowKey, PageKey, DialogKey, EventKey
+        WindowKey, ChatWindowKey, PageKey, DialogKey, EventKey, CatalogStatusKey, CatalogPageKey
     ];
 
     public ProcessWorkspaceUrlState Read(UrlQuery query) {
@@ -124,12 +135,13 @@ public sealed class ProcessWorkspaceUrlCodec : IUrlStateCodec<ProcessWorkspaceUr
         var tab = query.GetToken(TabKey, Tabs) ?? defaultTab;
         var onRuns = tab == ProcessWorkspaceDetailTabKey.Runs;
         var runDialog = onRuns && runId.HasValue && query.GetToken(DialogKey, Dialogs) == ProcessWorkspaceDialog.Run;
+        var view = query.GetToken(ViewKey, Views, ProcessCatalogView.Dashboard);
         return new(
             tab == ProcessWorkspaceUrlState.DefaultTab(runId, launchPlanId) ? null : tab,
             query.GetText(DefinitionKey, MaximumTextLength),
             query.GetId(ProcessKey),
             launchPlanId,
-            query.GetText(SearchKey, MaximumTextLength),
+            query.GetText(SearchKey, ProcessDefinitionCatalogQueryProjection.MaximumSearchLength),
             query.GetToken(ScopeKey, Scopes, ProcessDefinitionCatalogScopeKind.All),
             runId,
             onRuns ? query.GetToken(RunViewKey, RunViews, ProcessWorkspaceRunView.Activity) : ProcessWorkspaceRunView.Activity,
@@ -138,7 +150,9 @@ public sealed class ProcessWorkspaceUrlCodec : IUrlStateCodec<ProcessWorkspaceUr
             ProcessWorkspaceUrlState.HasEventPages(tab) ? query.GetPage(PageKey) : 1,
             runDialog,
             onRuns && !runDialog ? query.GetId(EventKey) : null,
-            query.GetToken(ViewKey, Views, ProcessCatalogView.Dashboard));
+            view,
+            view == ProcessCatalogView.Definitions ? query.GetToken(CatalogStatusKey, Statuses) : null,
+            view == ProcessCatalogView.Definitions ? query.GetPage(CatalogPageKey) : 1);
     }
 
     public void Write(ProcessWorkspaceUrlState state, UrlQueryWriter query) {
@@ -152,6 +166,10 @@ public sealed class ProcessWorkspaceUrlCodec : IUrlStateCodec<ProcessWorkspaceUr
         query.Id(LaunchPlanKey, state.LaunchPlanId);
         query.Text(SearchKey, state.Search);
         query.Token(ScopeKey, state.Scope, Scopes, ProcessDefinitionCatalogScopeKind.All);
+        if (state.CatalogView == ProcessCatalogView.Definitions) {
+            query.Token(CatalogStatusKey, state.CatalogStatus, Statuses);
+            query.Page(CatalogPageKey, state.CatalogPage);
+        }
         query.Id(RunKey, state.RunId);
         if (onRuns) {
             query.Token(RunViewKey, state.RunView, RunViews, ProcessWorkspaceRunView.Activity);

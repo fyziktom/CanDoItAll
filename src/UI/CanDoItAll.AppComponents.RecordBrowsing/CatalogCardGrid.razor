@@ -1,0 +1,20 @@
+@typeparam TItem
+
+<div class="h-full min-h-0 w-full overflow-y-auto pr-1 [scrollbar-gutter:stable]" data-testid="@TestId">
+    @if (Items.Count == 0) {
+        @EmptyContent
+    } else {
+        <Grid Gap="LayoutGap.Medium" ColumnTemplate="repeat(auto-fill, minmax(min(100%, 20rem), 1fr))">
+            @foreach (var item in Items) {
+                @CardTemplate(item)
+            }
+        </Grid>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TItem> Items { get; set; } = [];
+    [Parameter, EditorRequired] public RenderFragment<TItem> CardTemplate { get; set; } = default!;
+    [Parameter] public RenderFragment? EmptyContent { get; set; }
+    [Parameter] public string? TestId { get; set; }
+}

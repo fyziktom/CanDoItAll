@@ -124,6 +124,12 @@
     [SupplyParameterFromQuery(Name = ProcessWorkspaceUrlCodec.ScopeKey)]
     public string? ScopeQuery { get; set; }
 
+    [SupplyParameterFromQuery(Name = ProcessWorkspaceUrlCodec.CatalogStatusKey)]
+    public string? CatalogStatusQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = ProcessWorkspaceUrlCodec.CatalogPageKey)]
+    public string? CatalogPageQuery { get; set; }
+
     [SupplyParameterFromQuery(Name = ProcessWorkspaceUrlCodec.RunKey)]
     public string? RunIdQuery { get; set; }
 
@@ -206,6 +212,7 @@
     private const string UnknownAuthoringOutcome = "The authoring command's outcome is unknown. Check its saved status before continuing. Refresh only reads and does not repeat the command.";
     private string? agentContextNotice;
     private string pendingSearchText = string.Empty;
+    private long definitionFilterRevision;
     private string? catalogCommandNotice;
     private ProcessLaunchRequest? pendingLaunchRequest;
     private string? pendingLaunchStorageKey;
@@ -586,7 +593,8 @@
     }
 
     private async Task ApplyRouteAsync(ProcessWorkspaceUrlState previous, ProcessWorkspaceUrlState current, bool reload) {
-        if (reload || !string.Equals(previous.Search, current.Search, StringComparison.Ordinal)) {
+        if (IsCatalog || reload || !string.Equals(previous.Search, current.Search, StringComparison.Ordinal)) {
+            definitionFilterRevision++;
             pendingSearchText = current.Search ?? string.Empty;
         }
 
@@ -712,7 +720,7 @@
                         ? new ProcessDefinitionCatalogItemKey(definitionKey)
                         : null,
                     route.Scope,
-                    Take: 50),
+                    Take: 50) { StatusFilter = route.CatalogStatus, PageNumber = route.CatalogPage },
                 new ProcessTemplateCatalogQueryProjection(
                     templateSearchText,
                     selectedTemplateCategory,
@@ -764,6 +772,9 @@
             processEditing.Acknowledge(changeSequence);
             loadedRunId = route.RunId;
             acceptedProfileGeneration = originProfileGeneration;
+            if (IsCatalog && route.CatalogPage != shell.DefinitionCatalog.PageNumber) {
+                PublishResolved(Route with { CatalogPage = shell.DefinitionCatalog.PageNumber });
+            }
             if (!HasUnresolvedNonRunRouteSelection && !IsCatalog) {
                 await BindDraftSlotAsync();
                 if (!OwnsWorkspaceRead()) {
@@ -1242,24 +1253,22 @@
         Navigation.NavigateTo($"/agents?processContext={Uri.EscapeDataString(shell.AgentEntry.ContextKey)}");
     }
 
-    private void UpdateDefinitionSearchText(ChangeEventArgs args) {
-        pendingSearchText = args.Value?.ToString() ?? string.Empty;
-    }
-
     // Every definition selection replaces the legacy selection keys that would contradict it.
     private ProcessWorkspaceUrlState WithDefinitionSelection(string? definitionKey)
         => Route.Pinned with { DefinitionKey = definitionKey, ProcessId = null, LaunchPlanId = null };
 
-    private Task ApplyDefinitionSearchAsync() {
-        var search = pendingSearchText.Trim();
+    private Task ApplyDefinitionFiltersAsync(ProcessDefinitionCatalogScopeKind scope, ProcessDefinitionCatalogItemStatus? status) {
         selectedTemplateItemKey = null;
-        return NavigateAsync(WithDefinitionSelection(null) with { Search = search.Length == 0 ? null : search }, UrlHistoryMode.Push);
+        var search = pendingSearchText.Trim();
+        pendingSearchText = search;
+        return NavigateAsync(WithDefinitionSelection(null) with {
+            Search = search.Length == 0 ? null : search, Scope = scope, CatalogStatus = status, CatalogPage = 1
+        }, UrlHistoryMode.Push);
     }
 
-    private Task ClearDefinitionSearchAsync() {
+    private Task ResetDefinitionFiltersAsync() {
         pendingSearchText = string.Empty;
-        selectedTemplateItemKey = null;
-        return NavigateAsync(WithDefinitionSelection(null) with { Search = null }, UrlHistoryMode.Push);
+        return ApplyDefinitionFiltersAsync(ProcessDefinitionCatalogScopeKind.All, null);
     }
 
     private Task ChangeCatalogViewAsync(ProcessCatalogView view)
@@ -1274,11 +1283,6 @@
         }
         selectedTemplateItemKey = null;
         return NavigateAsync(WithDefinitionSelection(key.Value), UrlHistoryMode.Push);
-    }
-
-    private Task SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind scopeKind) {
-        selectedTemplateItemKey = null;
-        return NavigateAsync(WithDefinitionSelection(null) with { Scope = scopeKind }, UrlHistoryMode.Push);
     }
 
     private async Task FeedDefaultsAsync() {
@@ -2644,12 +2648,12 @@
 
     bool IProcessWorkspaceSession.AgentContextDisabled => AgentContextDisabled;
     string IProcessWorkspaceSession.AgentContextTooltip => AgentContextTooltip;
-    Task IProcessWorkspaceSession.ApplyDefinitionSearchAsync() => DispatchViewActionAsync(() => ApplyDefinitionSearchAsync());
+    Task IProcessWorkspaceSession.ApplyDefinitionSearchAsync() => DispatchViewActionAsync(() => ApplyDefinitionFiltersAsync(Route.Scope, Route.CatalogStatus));
     Task IProcessWorkspaceSession.ApplyTemplateCatalogQueryAsync(ProcessTemplateCatalogQueryProjection query) => DispatchViewActionAsync(() => ApplyTemplateCatalogQueryAsync(query));
     bool IProcessWorkspaceSession.CanStartAnotherLaunch => CanStartAnotherLaunch;
     Task IProcessWorkspaceSession.ChangeManagerChatHistoryWindowAsync(ChangeEventArgs args) => DispatchViewActionAsync(() => ChangeManagerChatHistoryWindowAsync(args));
     Task IProcessWorkspaceSession.ChangeRuntimeHistoryWindowAsync(ChangeEventArgs args) => DispatchViewActionAsync(() => ChangeRuntimeHistoryWindowAsync(args));
-    Task IProcessWorkspaceSession.ClearDefinitionSearchAsync() => DispatchViewActionAsync(() => ClearDefinitionSearchAsync());
+    Task IProcessWorkspaceSession.ResetDefinitionFiltersAsync() => DispatchViewActionAsync(ResetDefinitionFiltersAsync);
     Task IProcessWorkspaceSession.CloseEventDetailDialogAsync() => DispatchViewActionAsync(() => CloseEventDetailDialogAsync());
     Task IProcessWorkspaceSession.CloseRunDetailDialogAsync() => DispatchViewActionAsync(() => CloseRunDetailDialogAsync());
     ProcessWorkspaceShellProjection IProcessWorkspaceSession.CurrentShell => CurrentShell;
@@ -2734,13 +2738,15 @@
     ProcessWorkspaceShellScope IProcessWorkspaceSession.ResolveScope() => ResolveScope();
     string IProcessWorkspaceSession.ScopeEyebrow => ScopeEyebrow;
     Task IProcessWorkspaceSession.SelectDefinitionAsync(ProcessDefinitionCatalogItemKey key) => DispatchViewActionAsync(() => SelectDefinitionAsync(key));
-    Task IProcessWorkspaceSession.SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind scopeKind) => DispatchViewActionAsync(() => SelectDefinitionScopeAsync(scopeKind));
+    Task IProcessWorkspaceSession.SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind scopeKind) => DispatchViewActionAsync(() => ApplyDefinitionFiltersAsync(scopeKind, Route.CatalogStatus));
+    Task IProcessWorkspaceSession.SelectDefinitionStatusAsync(ProcessDefinitionCatalogItemStatus? status) => DispatchViewActionAsync(() => ApplyDefinitionFiltersAsync(Route.Scope, status));
+    Task IProcessWorkspaceSession.SelectDefinitionPageAsync(int page) => DispatchViewActionAsync(() => NavigateAsync(Route with { CatalogPage = page }, UrlHistoryMode.Push));
     Task IProcessWorkspaceSession.SelectManagerChatAgentAsync(ChangeEventArgs args) => DispatchViewActionAsync(() => SelectManagerChatAgentAsync(args));
     Task IProcessWorkspaceSession.SelectRuntimeRunAsync(ChangeEventArgs args) => DispatchViewActionAsync(() => SelectRuntimeRunAsync(args));
     Task IProcessWorkspaceSession.SelectRuntimeRunAsync(Guid runId) => DispatchViewActionAsync(() => SelectRuntimeRunAsync(runId));
     string? IProcessWorkspaceSession.SelectedDefinitionKey => Route.DefinitionKey;
     Task IProcessWorkspaceSession.StartNewProcessLaunchAsync() => DispatchViewActionAsync(() => StartNewProcessLaunchAsync());
-    void IProcessWorkspaceSession.UpdateDefinitionSearchText(ChangeEventArgs args) => DispatchViewAction(() => UpdateDefinitionSearchText(args));
+    void IProcessWorkspaceSession.UpdateDefinitionSearchText(string value) => DispatchViewAction(() => pendingSearchText = value);
     int IProcessWorkspaceSession.ActiveDetailTabIndex => ResolveDetailTabIndex(ActiveTab);
     string? IProcessWorkspaceSession.UnavailableSelectionText => UnavailableSelectionText;
     string? IProcessWorkspaceSession.AgentContextNotice => agentContextNotice;
@@ -2766,6 +2772,8 @@
     int IProcessWorkspaceSession.RuntimeEventPage => Route.Page - 1;
     ProcessRuntimeHistoryWindow IProcessWorkspaceSession.RuntimeHistoryWindow => Route.Window;
     ProcessDefinitionCatalogScopeKind IProcessWorkspaceSession.SelectedDefinitionScope => Route.Scope;
+    ProcessDefinitionCatalogItemStatus? IProcessWorkspaceSession.SelectedDefinitionStatus => Route.CatalogStatus;
+    long IProcessWorkspaceSession.DefinitionFilterRevision => definitionFilterRevision;
     int IProcessWorkspaceSession.SelectedRunViewIndex => (int)Route.RunView;
     Guid? IProcessWorkspaceSession.SelectedRuntimeRunId => SelectedRuntimeRunId;
     ProcessWorkspaceShellProjection? IProcessWorkspaceSession.Shell => shell;

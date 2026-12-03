@@ -891,7 +891,11 @@ public sealed record ProcessDefinitionCatalogQueryProjection(
     string? SearchText,
     ProcessDefinitionCatalogItemKey? SelectedDefinitionKey,
     ProcessDefinitionCatalogScopeKind ScopeFilter,
-    int Take);
+    int Take) {
+    public const int MaximumSearchLength = 200;
+    public ProcessDefinitionCatalogItemStatus? StatusFilter { get; init; }
+    public int PageNumber { get; init; } = 1;
+}
 
 public sealed record ProcessWorkspaceShellRequest(
     ProcessWorkspaceShellScope Scope,
@@ -1227,6 +1231,9 @@ public sealed record ProcessDefinitionCatalogProjection(
     ProcessDefinitionEditorProjection? SelectedEditor,
     ProcessDefinitionCatalogCommandReceipt? LastCommandReceipt) {
     public int TotalDefinitionCount => ScopeGroups.Sum(group => group.ScopeKind == ProcessDefinitionCatalogScopeKind.All ? group.Count : 0);
+    public int MatchingDefinitionCount { get; init; }
+    public int PageNumber { get; init; } = 1;
+    public int PageCount { get; init; } = 1;
 }
 
 public sealed record ProcessLiveRunSummaryProjection(

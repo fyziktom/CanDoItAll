@@ -38,12 +38,13 @@ public sealed class WorkflowCatalogReaderTests {
                 return query.PageIndex == 3 ? new([], 3, 2, 3) : new([Item("Remaining")], 1, 2, 3);
             }
         };
-        var result = await new WorkflowCatalogReader(ports, ports).ReadAsync(new("same filter", WorkflowLifecycleStatus.Draft, 3, 2), null, default);
+        var result = await new WorkflowCatalogReader(ports, ports).ReadAsync(new("same filter", WorkflowLifecycleStatus.Draft, 3, 2, WorkflowRuntimeBackendKind.DurableTask), null, default);
         Assert.Equal(1, result.Page.PageIndex);
         Assert.Equal(2, queries.Count);
         Assert.All(queries, query => {
             Assert.Equal("same filter", query.Text);
             Assert.Equal(WorkflowLifecycleStatus.Draft, query.Status);
+            Assert.Equal(WorkflowRuntimeBackendKind.DurableTask, query.PreferredBackend);
             Assert.Equal(2, query.PageSize);
         });
         Assert.Equal(0, ports.LookupCalls);

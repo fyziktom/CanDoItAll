@@ -31,22 +31,27 @@
 
     private void UpdateTree() {
         currentExpansion.Clear();
-        renderedItems = ApplyExpansion(Items);
+        renderedItems = ApplyTreeState(Items);
     }
 
-    private IReadOnlyList<TreeViewNode> ApplyExpansion(IReadOnlyList<TreeViewNode> items) {
+    private IReadOnlyList<TreeViewNode> ApplyTreeState(IReadOnlyList<TreeViewNode> items) {
         TreeViewNode[]? changed = null;
         for (var index = 0; index < items.Count; index++) {
             var node = items[index];
-            if (!node.HasChildren) {
-                continue;
+            if (node.HasChildren) {
+                var expanded = expansionOverrides.GetValueOrDefault(node.Id, node.IsExpanded);
+                currentExpansion[node.Id] = expanded;
+                var children = ApplyTreeState(node.Children);
+                if (expanded != node.IsExpanded || !ReferenceEquals(children, node.Children)) {
+                    node = node with { IsExpanded = expanded, Children = children };
+                }
             }
-            var expanded = expansionOverrides.GetValueOrDefault(node.Id, node.IsExpanded);
-            currentExpansion[node.Id] = expanded;
-            var children = ApplyExpansion(node.Children);
-            if (expanded != node.IsExpanded || !ReferenceEquals(children, node.Children)) {
+            if (!string.IsNullOrWhiteSpace(node.Tooltip) && !node.Tooltip.Contains(node.Text, StringComparison.OrdinalIgnoreCase)) {
+                node = node with { Tooltip = $"{node.Text} · {node.Tooltip}" };
+            }
+            if (!ReferenceEquals(node, items[index])) {
                 changed ??= items.ToArray();
-                changed[index] = node with { IsExpanded = expanded, Children = children };
+                changed[index] = node;
             }
         }
         return changed ?? items;

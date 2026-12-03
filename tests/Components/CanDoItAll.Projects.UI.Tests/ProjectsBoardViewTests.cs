@@ -9,6 +9,35 @@ namespace CanDoItAll.Tests.Components.ProjectsUi;
 
 public sealed class ProjectsBoardViewTests {
     [Fact]
+    public async Task Portfolio_search_and_card_actions_keep_the_project_identity() {
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddCanDoItAllBaseLib();
+        var project = new ProjectSummary(Guid.NewGuid(), "Retained project title", ProjectStatus.Active,
+            "Delivery", 0, 0, 0, DateTimeOffset.UnixEpoch);
+        var searches = new List<string>();
+        var previews = new List<Guid>();
+        var structures = new List<Guid>();
+        var cut = context.Render<ProjectsBoard>(parameters => parameters
+            .Add(board => board.ProjectSummaries, [project])
+            .Add(board => board.ProjectProjection, ProjectFileFilterProjection.Create([project], [], new ProjectFileFilter()))
+            .Add(board => board.ProjectSearchChanged, searches.Add)
+            .Add(board => board.OpenProjectPreview, previews.Add)
+            .Add(board => board.OpenStructure, structures.Add));
+
+        var card = cut.Find("[data-testid='project-card']");
+        Assert.Equal(project.Name, card.GetAttribute("aria-label"));
+        Assert.Equal(project.Name, card.QuerySelector("h3")!.TextContent);
+        Assert.Contains(project.CurrentPhase, card.TextContent, StringComparison.Ordinal);
+        await cut.Find("[data-testid='project-card-details-button']").ClickAsync();
+        await cut.Find("[data-testid='project-card-structure-button']").ClickAsync();
+        await cut.Find("[data-testid='projects-search-input']").InputAsync(new ChangeEventArgs { Value = "delivery" });
+        Assert.Equal([project.Id], previews);
+        Assert.Equal([project.Id], structures);
+        Assert.Equal(["delivery"], searches);
+    }
+
+    [Fact]
     public void A_project_with_two_parents_has_distinct_keyboard_targets_that_open_the_same_project() {
         using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;

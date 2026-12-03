@@ -7,14 +7,19 @@ public enum WorkflowAction {
     Refresh, CreateStarter, OpenAgents, ChangeTab, SelectDefinition, OpenTemplates, Publish,
     TestInputChanged, RunTest, CancelRun, SelectRun, RunDetails, EventDetails, RunPage, EventPage,
     ResponseChanged, Respond, TemplateSearch, SelectTemplate, PreviewTemplate, CatalogSearch, CatalogPage,
-    InspectUnconfirmedDraft, OpenInspectedDraft, OpenDefinition, CloseDefinition, NewDraft
+    InspectUnconfirmedDraft, OpenInspectedDraft, OpenDefinition, CloseDefinition, NewDraft,
+    CatalogStatus, CatalogBackend, ClearCatalogFilters
 }
 public readonly record struct WorkflowTreeKey(string Value);
 public readonly record struct WorkflowTemplateKey(string Value);
 public sealed record WorkflowIntent(long Revision, WorkflowAction Action, Guid? TargetId = null,
     string? Text = null, int Delta = 0, WorkflowTab Tab = WorkflowTab.Dashboard,
-    WorkflowTreeKey? TreeKey = null, WorkflowTemplateKey? TemplateKey = null);
+    WorkflowTreeKey? TreeKey = null, WorkflowTemplateKey? TemplateKey = null, int? FilterOption = null);
 public sealed record WorkflowBadge(string Text, string Tone);
+public sealed record WorkflowCatalogOption(int Id, string Label);
+public sealed record WorkflowCatalogFacet(int? Selected, ImmutableArray<WorkflowCatalogOption> Options);
+public sealed record WorkflowCatalogCard(Guid Id, string Name, string Description, WorkflowBadge Status,
+    string Backend, string UpdatedAt, ImmutableArray<string> Tags);
 public sealed record WorkflowMetric(string Label, string Value, string TestId);
 public sealed record WorkflowTreeEntry(WorkflowTreeKey Key, string Text, string Icon, bool Expanded, bool Selected,
     ImmutableArray<WorkflowTreeEntry> Children, string Tooltip = "", bool Disabled = false, bool Selectable = true,
@@ -37,10 +42,16 @@ public sealed record WorkflowPager(int Index, int TotalPages, int TotalCount, st
 }
 
 public sealed record WorkflowCatalogPresentation {
+    public const int MaximumSearchLength = 256;
     public long Revision { get; init; }
+    public long FilterRevision { get; init; }
     public bool IsBusy { get; init; }
     public int DefinitionCount { get; init; }
     public string Search { get; init; } = "";
+    public WorkflowCatalogFacet Status { get; init; } = new(null, []);
+    public WorkflowCatalogFacet Backend { get; init; } = new(null, []);
+    public ImmutableArray<WorkflowCatalogCard> Cards { get; init; } = [];
+    public bool HasFilters => Search.Length > 0 || Status.Selected.HasValue || Backend.Selected.HasValue;
     public WorkflowPager Page { get; init; } = new(0, 1, 0, "");
     public bool ShowDetails { get; init; }
     public string ReadError { get; init; } = "";

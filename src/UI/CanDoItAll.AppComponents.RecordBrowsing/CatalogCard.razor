@@ -1,0 +1,53 @@
+<Card Class="flex h-full min-w-0 flex-col gap-3 border-[var(--tone-border)] bg-[var(--tone-surface-soft)] shadow-none"
+      role="article" aria-label="@Title" data-testid="@TestId">
+    <Cluster AlignItems="AlignItems.Start" Wrap="FlexWrap.NoWrap" Gap="LayoutGap.Small">
+        @if (!string.IsNullOrWhiteSpace(Monogram) || !string.IsNullOrWhiteSpace(Icon)) {
+            <div class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--tone-border)] bg-[var(--tone-surface)] text-xs font-bold uppercase tracking-wide text-chrome-600" aria-hidden="true">
+                @if (!string.IsNullOrWhiteSpace(Monogram)) {
+                    @Monogram
+                } else {
+                    <CanDoItAll.Components.BaseLib.Icon Name="@Icon" />
+                }
+            </div>
+        }
+        <div class="min-w-0 flex-1">
+            <div class="flex min-w-0 items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                    @if (!string.IsNullOrWhiteSpace(Eyebrow)) {
+                        <TextBlock TextStyle="TextStyle.Eyebrow" Value="@Eyebrow" />
+                    }
+                    <h3 class="line-clamp-2 text-base font-bold leading-5 tracking-tight text-chrome-950 [overflow-wrap:anywhere]" title="@Title">@Title</h3>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(StatusText)) {
+                    <StatusBadge Tone="@StatusTone" Text="@StatusText" />
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Description)) {
+                <p class="mt-2 line-clamp-2 text-sm leading-5 text-[var(--tone-text-muted)] [overflow-wrap:anywhere]" title="@Description">@Description</p>
+            }
+            @Info
+        </div>
+    </Cluster>
+    @if (Metadata is not null) {
+        <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap">@Metadata</Cluster>
+    }
+    @if (Actions is not null) {
+        <CardActions Secondary="true" Class="mt-auto border-[var(--tone-border)]">
+            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">@Actions</Cluster>
+        </CardActions>
+    }
+</Card>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Eyebrow { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Monogram { get; set; }
+    [Parameter] public string? StatusText { get; set; }
+    [Parameter] public string StatusTone { get; set; } = "neutral";
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public RenderFragment? Info { get; set; }
+    [Parameter] public RenderFragment? Metadata { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

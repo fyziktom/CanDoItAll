@@ -51,45 +51,85 @@
         </Stack>
     </TabsItem>
     <TabsItem Text="Definitions" Icon="account_tree" data-testid="processes-catalog-definitions">
-        <Stack GapScale="LayoutGap.Small" Class="h-full min-h-0">
-            <ListPanelHeader Title="Process definitions" Dense="true" Count="@($"{Session.DefinitionCatalog.Items.Count} shown / {Session.DefinitionTotalText} total")">
+        <Stack GapScale="LayoutGap.Small" Class="h-full min-h-0 w-full min-w-0">
+            <CatalogFilterBar @ref="filterBar" Search="@Session.PendingSearchText" SearchChanged="Session.UpdateDefinitionSearchText"
+                              SearchRevision="@Session.DefinitionFilterRevision" OnSearchSubmit="Session.ApplyDefinitionSearchAsync"
+                              SearchLabel="Search process definitions" SearchPlaceholder="Search definitions"
+                              MaximumSearchLength="@ProcessDefinitionCatalogQueryProjection.MaximumSearchLength"
+                              SearchTestId="processes-definition-search" SearchSubmitTestId="processes-definition-search-submit">
                 <Filters>
-                    <FilterBar>
-                        <input class="form-input ui-input ui-input--outlined min-w-[16rem] flex-1"
-                               value="@Session.PendingSearchText"
-                               @oninput="Session.UpdateDefinitionSearchText"
-                               @onkeydown="HandleSearchKeyAsync"
-                               placeholder="Search definitions"
-                               aria-label="Search process definitions"
-                               data-testid="processes-definition-search" />
-                        <Button Icon="search"
-                                Class="ui-button--quick"
-                                Tone="ButtonTone.Default"
-                                Size="ButtonSize.Small"
-                                title="Search definitions"
-                                aria-label="Search definitions"
-                                Disabled="@Session.IsBusy"
-                                Click="Session.ApplyDefinitionSearchAsync"
-                                data-testid="processes-definition-search-submit" />
-                        <Button Icon="close"
-                                Class="ui-button--quick"
-                                Tone="ButtonTone.Default"
-                                Size="ButtonSize.Small"
-                                title="Clear search"
-                                aria-label="Clear search"
-                                Disabled="@Session.IsBusy"
-                                Click="Session.ClearDefinitionSearchAsync"
-                                data-testid="processes-definition-search-clear" />
-                    </FilterBar>
+                    <PrefixedField Class="min-w-0">
+                        <SelectInput TValue="ProcessDefinitionCatalogScopeKind" Value="@Session.SelectedDefinitionScope" ValueChanged="SelectScopeAsync"
+                                     Density="FormDensity.Comfortable" aria-label="Definition scope" data-testid="processes-definition-filter-scope">
+                            <option value="@ProcessDefinitionCatalogScopeKind.All">All scopes</option>
+                            <option value="@ProcessDefinitionCatalogScopeKind.Global">Global definitions</option>
+                            <option value="@ProcessDefinitionCatalogScopeKind.Project">Project definitions</option>
+                        </SelectInput>
+                    </PrefixedField>
+                    <PrefixedField Class="min-w-0">
+                        <SelectInput TValue="ProcessDefinitionCatalogItemStatus?" Value="@Session.SelectedDefinitionStatus" ValueChanged="SelectStatusAsync"
+                                     Density="FormDensity.Comfortable" aria-label="Definition status" data-testid="processes-definition-filter-status">
+                            <option value="">All statuses</option>
+                            @foreach (var status in Enum.GetValues<ProcessDefinitionCatalogItemStatus>()) {
+                                <option value="@status">@status.DisplayText()</option>
+                            }
+                        </SelectInput>
+                    </PrefixedField>
                 </Filters>
-            </ListPanelHeader>
-            <CatalogTree Items="@ProcessDefinitionTreeNodes" AriaLabel="Process definitions by scope"
-                         EmptyText="No process definitions match the current filters."
-                         OnSelect="HandleDefinitionTreeSelectAsync" ScrollTestId="processes-definition-list-scroll"
-                         TreeTestId="processes-definition-tree" />
-            @if (Session.DefinitionCatalog.Items.Count == 0) {
-                <EmptyState Title="No matching definitions" Description="Clear the search or choose another scope." />
-            }
+                <Actions>
+                    <Button Text="Reset" Icon="restart_alt" Tone="ButtonTone.Default" Density="ButtonDensity.Comfortable"
+                            aria-label="Reset filters" Click="ResetFiltersAsync" data-testid="processes-definition-filters-reset" />
+                </Actions>
+            </CatalogFilterBar>
+            <CatalogBrowserLayout TreeItems="@ProcessDefinitionTreeNodes" TreeTitle="By scope" TreeLabel="Process definitions by scope"
+                                  TreeEmptyText="No definitions." OnTreeSelect="HandleDefinitionTreeSelectAsync"
+                                  TreeScrollTestId="processes-definition-list-scroll" TreeTestId="processes-definition-tree"
+                                  TestId="processes-definition-browser">
+                <ResultsHeader>
+                    <Split AlignItems="AlignItems.Center">
+                        <TextBlock TextStyle="TextStyle.Subtitle2" Value="@DefinitionCountText" data-testid="processes-definition-count" />
+                        @if (Catalog.PageCount > 1) {
+                            <Cluster AlignItems="AlignItems.Center" Gap="LayoutGap.Small">
+                                <Button Icon="chevron_left" aria-label="Previous definition page" Disabled="@(!CanChangePage || Catalog.PageNumber == 1)"
+                                        Click="@(() => SelectPageAsync(Catalog.PageNumber - 1))" />
+                                <TextBlock TextStyle="TextStyle.Note" Value="@($"Page {Catalog.PageNumber} of {Catalog.PageCount}")" />
+                                <Button Icon="chevron_right" aria-label="Next definition page" Disabled="@(!CanChangePage || Catalog.PageNumber == Catalog.PageCount)"
+                                        Click="@(() => SelectPageAsync(Catalog.PageNumber + 1))" />
+                            </Cluster>
+                        }
+                    </Split>
+                </ResultsHeader>
+                <ChildContent>
+                    <CatalogCardGrid @key="(Catalog.PageNumber, Catalog.SearchText, Session.SelectedDefinitionScope, Session.SelectedDefinitionStatus)"
+                                     TItem="ProcessDefinitionCatalogItemProjection" Items="@Catalog.Items" TestId="processes-definition-cards">
+                        <CardTemplate Context="item">
+                            <CatalogCard @key="item.Key" Title="@item.Name" Eyebrow="@(item.ScopeKind == ProcessDefinitionCatalogScopeKind.Global ? "Global process" : "Project process")"
+                                         Description="@item.Summary" Icon="account_tree" StatusTone="@item.Status.BadgeTone()" StatusText="@item.Status.DisplayText()"
+                                         TestId="@BuildDefinitionItemTestId(item.Key, "card-")">
+                                <Metadata>
+                                    <StatusBadge Tone="neutral" Text="@($"{ProcessDefinitionLabels.Criticality(item.Criticality)} criticality")" />
+                                    <StatusBadge Tone="neutral" Text="@ProcessDefinitionLabels.OperatingMode(item.OperatingMode)" />
+                                    @if (item.CompatibilityIssueCount > 0) {
+                                        <StatusBadge Tone="warning" Text="@($"{item.CompatibilityIssueCount} compatibility findings")" />
+                                    }
+                                </Metadata>
+                                <Actions>
+                                    <Button Text="Open editor" Icon="edit" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                            Disabled="@Session.IsBusy" aria-label="@($"Open editor for {item.Name}")"
+                                            Click="@(() => Session.SelectDefinitionAsync(item.Key))" data-testid="@BuildDefinitionItemTestId(item.Key, "open-")" />
+                                </Actions>
+                            </CatalogCard>
+                        </CardTemplate>
+                        <EmptyContent>
+                            @if (Catalog.TotalDefinitionCount == 0) {
+                                <EmptyState Title="No process definitions" Description="Use Feed defaults to load the default definitions." />
+                            } else {
+                                <EmptyState Title="No matching definitions" Description="Change the search, scope, or status to find a definition." />
+                            }
+                        </EmptyContent>
+                    </CatalogCardGrid>
+                </ChildContent>
+            </CatalogBrowserLayout>
         </Stack>
     </TabsItem>
 </Tabs>
@@ -102,8 +142,32 @@
     [Parameter] public ProcessCatalogView View { get; set; }
     [Parameter] public EventCallback<ProcessCatalogView> ViewChanged { get; set; }
 
-    private Task HandleSearchKeyAsync(KeyboardEventArgs args)
-        => args.Key == "Enter" && !Session.IsBusy ? Session.ApplyDefinitionSearchAsync() : Task.CompletedTask;
+    private CatalogFilterBar? filterBar;
+    private ProcessDefinitionCatalogProjection Catalog => Session.DefinitionCatalog;
+    private bool CanChangePage => !Session.IsBusy && string.Equals(Session.PendingSearchText.Trim(), Catalog.SearchText, StringComparison.Ordinal);
+    private string DefinitionCountText => Catalog.MatchingDefinitionCount != Catalog.TotalDefinitionCount
+        ? $"{Catalog.MatchingDefinitionCount} of {Catalog.TotalDefinitionCount} definitions"
+        : Catalog.TotalDefinitionCount == 1 ? "1 definition" : $"{Catalog.TotalDefinitionCount} definitions";
+
+    private Task ResetFiltersAsync() {
+        filterBar?.CancelPendingSearch();
+        return Session.ResetDefinitionFiltersAsync();
+    }
+
+    private Task SelectScopeAsync(ProcessDefinitionCatalogScopeKind scope) {
+        filterBar?.CancelPendingSearch();
+        return Session.SelectDefinitionScopeAsync(scope);
+    }
+
+    private Task SelectStatusAsync(ProcessDefinitionCatalogItemStatus? status) {
+        filterBar?.CancelPendingSearch();
+        return Session.SelectDefinitionStatusAsync(status);
+    }
+
+    private Task SelectPageAsync(int page) {
+        filterBar?.CancelPendingSearch();
+        return Session.SelectDefinitionPageAsync(page);
+    }
 
     private bool HasRuntime => Session.CurrentShell.Provenance.LiveRuns is
         { State: ProcessProjectionComponentState.Present } or
@@ -142,11 +206,10 @@
                     Text = "All definitions",
                     Icon = ResolveScopeIcon(ProcessDefinitionCatalogScopeKind.All),
                     Tooltip = "Show all visible process definitions.",
-                    BadgeText = Session.DefinitionCatalog.ScopeGroups.FirstOrDefault(group => group.ScopeKind == ProcessDefinitionCatalogScopeKind.All)?.Count.ToString(CultureInfo.InvariantCulture) ?? Session.DefinitionCatalog.Items.Count.ToString(CultureInfo.InvariantCulture),
                     IsSelected = Session.SelectedDefinitionScope == ProcessDefinitionCatalogScopeKind.All,
                     DataTestId = BuildScopeTestId(ProcessDefinitionCatalogScopeKind.All)
                 },
-                BuildScopeTreeNode(ProcessDefinitionCatalogScopeKind.Global, "Global defaults", globalItems),
+                BuildScopeTreeNode(ProcessDefinitionCatalogScopeKind.Global, "Global definitions", globalItems),
                 BuildScopeTreeNode(ProcessDefinitionCatalogScopeKind.Project, "Project definitions", projectItems)
             ];
         }
@@ -154,17 +217,17 @@
 
     private TreeViewNode BuildScopeTreeNode(
         ProcessDefinitionCatalogScopeKind scopeKind,
-        string fallbackLabel,
+        string label,
         IReadOnlyList<TreeViewNode> children) {
         var group = Session.DefinitionCatalog.ScopeGroups.FirstOrDefault(item => item.ScopeKind == scopeKind);
         var nodeId = BuildScopeTreeNodeId(scopeKind);
         return new TreeViewNode {
             Id = nodeId,
             IsDisabled = Session.IsBusy,
-            Text = group?.Label ?? fallbackLabel,
+            Text = label,
             Icon = ResolveScopeIcon(scopeKind),
-            Tooltip = group?.Description ?? fallbackLabel,
-            BadgeText = (group?.Count ?? children.Count).ToString(CultureInfo.InvariantCulture),
+            Tooltip = group?.Description ?? label,
+            BadgeText = children.Count.ToString(CultureInfo.CurrentCulture),
             IsExpanded = true,
             IsSelected = Session.SelectedDefinitionScope == scopeKind,
             DataTestId = BuildScopeTestId(scopeKind),
@@ -180,20 +243,19 @@
             Text = item.Name,
             Icon = ResolveDefinitionIcon(item.Status),
             Tooltip = item.Summary,
-            BadgeText = item.Status.DisplayText(),
             DataTestId = BuildDefinitionItemTestId(item.Key)
         };
 
     private async Task HandleDefinitionTreeSelectAsync(string nodeId) {
         if (string.Equals(nodeId, AllDefinitionsTreeNodeId, StringComparison.Ordinal)) {
-            await Session.SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind.All);
+            await SelectScopeAsync(ProcessDefinitionCatalogScopeKind.All);
             return;
         }
 
         if (nodeId.StartsWith(ScopeTreeNodePrefix, StringComparison.Ordinal)) {
             var scopeValue = nodeId[ScopeTreeNodePrefix.Length..];
             if (Enum.TryParse<ProcessDefinitionCatalogScopeKind>(scopeValue, ignoreCase: false, out var scopeKind)) {
-                await Session.SelectDefinitionScopeAsync(scopeKind);
+                await SelectScopeAsync(scopeKind);
             }
 
             return;
@@ -230,11 +292,11 @@
     private static string BuildDefinitionTreeNodeId(ProcessDefinitionCatalogItemKey key)
         => $"{DefinitionTreeNodePrefix}{key.Value}";
 
-    private static string BuildDefinitionItemTestId(ProcessDefinitionCatalogItemKey key) {
+    private static string BuildDefinitionItemTestId(ProcessDefinitionCatalogItemKey key, string prefix = "") {
         var normalized = new string(key.Value
             .Select(character => char.IsLetterOrDigit(character) ? char.ToLowerInvariant(character) : '-')
             .ToArray());
-        return $"processes-definition-{normalized}";
+        return $"processes-definition-{prefix}{normalized}";
     }
 
 }

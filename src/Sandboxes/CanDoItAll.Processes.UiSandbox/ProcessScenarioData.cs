@@ -481,6 +481,9 @@ public static class ProcessScenarioData {
                 .Where(item => item.Name.Contains(query.SearchText, StringComparison.OrdinalIgnoreCase) ||
                                item.Key.Value.Contains(query.SearchText, StringComparison.OrdinalIgnoreCase))
                 .ToArray();
+        if (query.StatusFilter is { } status) {
+            filtered = filtered.Where(item => item.Status == status).ToArray();
+        }
         var selected = query.SelectedDefinitionKey is { } selectedKey
             ? filtered.FirstOrDefault(item => item.Key == selectedKey)
             : filtered.FirstOrDefault();
@@ -502,7 +505,7 @@ public static class ProcessScenarioData {
             filtered,
             selected,
             selected is null || !loadOptions.IncludeSelectedEditor ? null : CreateEditor(selected.Key, templateQuery, loadOptions),
-            lastReceipt);
+            lastReceipt) { MatchingDefinitionCount = filtered.Length };
     }
 
     public static ProcessDefinitionEditorProjection CreateEditor(

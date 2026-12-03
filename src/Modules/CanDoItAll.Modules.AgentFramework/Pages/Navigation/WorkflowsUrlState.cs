@@ -1,4 +1,6 @@
 using CanDoItAll.AgentFramework.Workflows.UI;
+using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.AppComponents.Navigation;
 using CanDoItAll.SharedKernel;
 
@@ -14,6 +16,7 @@ public sealed record WorkflowsUrlState {
     public Guid? WorkflowId { get; init; }
     public Guid? RunId { get; init; }
     public WorkflowsPageDialog? Dialog { get; init; }
+    public WorkflowCatalogSearchQuery CatalogQuery { get; init; } = new();
 
     public bool SameSelection(WorkflowsUrlState other)
         => ProjectId == other.ProjectId && WorkflowId == other.WorkflowId && RunId == other.RunId;
@@ -26,6 +29,10 @@ public sealed class WorkflowsUrlCodec : IUrlStateCodec<WorkflowsUrlState> {
     public const string WorkflowKey = "workflowId";
     public const string RunKey = WorkflowWorkspaceRoute.RunKey;
     public const string DialogKey = "dialog";
+    public const string SearchKey = "q";
+    public const string StatusKey = "status";
+    public const string BackendKey = "backend";
+    public const string CatalogPageKey = "catalogPage";
 
     public const string NewPath = Path + "/new";
     public static WorkflowsUrlCodec Instance { get; } = new();
@@ -71,14 +78,21 @@ public sealed class WorkflowsUrlCodec : IUrlStateCodec<WorkflowsUrlState> {
         (WorkflowTab.Analytics, "analytics")).WithAliases(("catalog", WorkflowTab.Catalog));
 
     public static UrlTokenMap<WorkflowsPageDialog> Dialogs { get; } = new((WorkflowsPageDialog.RunDetails, "run-details"));
-
-    public IReadOnlyList<string> Keys { get; } = [TabKey, ProjectKey, WorkflowKey, RunKey, DialogKey];
+    private static readonly UrlTokenMap<WorkflowLifecycleStatus> Statuses = new((WorkflowLifecycleStatus.Draft, "draft"),
+        (WorkflowLifecycleStatus.Active, "active"), (WorkflowLifecycleStatus.Suspended, "suspended"), (WorkflowLifecycleStatus.Archived, "archived"));
+    private static readonly UrlTokenMap<WorkflowRuntimeBackendKind> Backends = new((WorkflowRuntimeBackendKind.InProcess, "in-process"),
+        (WorkflowRuntimeBackendKind.DurableTask, "durable-task"), (WorkflowRuntimeBackendKind.AzureFunctions, "azure-functions"));
+    public IReadOnlyList<string> Keys { get; } = [TabKey, ProjectKey, WorkflowKey, RunKey, DialogKey, SearchKey, StatusKey, BackendKey, CatalogPageKey];
 
     public WorkflowsUrlState Read(UrlQuery query) {
         ArgumentNullException.ThrowIfNull(query);
         var runId = IsNewDraft ? null : query.GetId(RunKey);
+        var tab = NormalizeTab(query.GetToken(TabKey, Tabs, DefaultSection(runId)));
         return new() {
-            Tab = NormalizeTab(query.GetToken(TabKey, Tabs, DefaultSection(runId))),
+            Tab = tab,
+            CatalogQuery = !IsWorkspace && tab == WorkflowTab.Catalog
+                ? new(query.GetText(SearchKey, WorkflowCatalogPresentation.MaximumSearchLength), query.GetToken(StatusKey, Statuses),
+                    query.GetPage(CatalogPageKey) - 1, preferredBackend: query.GetToken(BackendKey, Backends)) : new(),
             ProjectId = IsNewDraft ? null : query.GetId(ProjectKey),
             WorkflowId = IsNewDraft ? null : DefinitionId ?? query.GetId(WorkflowKey),
             RunId = runId,
@@ -97,6 +111,12 @@ public sealed class WorkflowsUrlCodec : IUrlStateCodec<WorkflowsUrlState> {
         query.Id(RunKey, state.RunId);
         if (state.RunId is not null) {
             query.Token(DialogKey, state.Dialog, Dialogs);
+        }
+        if (!IsWorkspace && state.Tab == WorkflowTab.Catalog) {
+            query.Text(SearchKey, state.CatalogQuery.Text);
+            query.Token(StatusKey, state.CatalogQuery.Status, Statuses);
+            query.Token(BackendKey, state.CatalogQuery.PreferredBackend, Backends);
+            query.Page(CatalogPageKey, state.CatalogQuery.PageIndex + 1);
         }
     }
     private WorkflowTab NormalizeTab(WorkflowTab tab)

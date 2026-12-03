@@ -300,7 +300,7 @@ public sealed partial class ProcessWorkspaceShellTests
 
         cut.Find("[data-testid='processes-catalog-definitions']").Click();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-definition-tree']")));
-        cut.Find("[data-testid='processes-definition-architecture-decision-governance']").Click();
+        cut.Find("[data-testid='processes-definition-open-architecture-decision-governance']").Click();
         Assert.Equal("/processes/workspace?definitionKey=architecture-decision-governance", CurrentLocation(context));
         Assert.Equal(CanDoItAll.SharedKernel.WorkbenchNavigation.OpenTabHistoryState, navigation.History.First().Options.HistoryEntryState);
     }
@@ -1211,7 +1211,53 @@ public sealed partial class ProcessWorkspaceShellTests
         cut.Find("[data-testid='processes-definition-search-submit']").Click();
 
         cut.WaitForAssertion(() => Assert.Equal("architecture", client.Requests.Last().DefinitionCatalogQuery.SearchText));
-        Assert.Contains("Architecture decision governance", cut.Markup, StringComparison.Ordinal);
+        Assert.Single(cut.FindAll("[data-testid='processes-definition-cards'] [role='article']"));
+        Assert.Single(cut.FindAll("[data-testid='processes-definition-tree'] [aria-level='2']"));
+        Assert.Contains("Default template", cut.Find("[data-testid='processes-definition-card-architecture-decision-governance']").TextContent, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll("[data-testid='processes-definition-blazor-app-delivery']"));
+    }
+
+    [Fact]
+    public void Definition_catalog_combines_search_scope_and_status_from_the_URL_and_resets_both_views() {
+        using var context = CreateContext(out var client);
+        NavigateTo(context, "/processes?view=definitions&q=architecture&scope=global&status=default-template");
+        var cut = context.Render<ProcessWorkspaceShell>(p => p.Add(shell => shell.IsCatalog, true));
+        cut.WaitForElement("[data-testid='processes-definition-card-architecture-decision-governance']");
+        Assert.Equal(ProcessDefinitionCatalogItemStatus.TemplateDefault, client.LastRequest!.DefinitionCatalogQuery.StatusFilter);
+        Assert.Equal("1 of 2 definitions", cut.Find("[data-testid='processes-definition-count']").TextContent);
+        cut.Find("[data-testid='processes-definition-filter-status']").Change("Draft");
+        cut.WaitForAssertion(() => Assert.Equal(ProcessDefinitionCatalogItemStatus.Draft, client.LastRequest.DefinitionCatalogQuery.StatusFilter));
+        Assert.Contains("No matching definitions", cut.Markup, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll("[data-testid='processes-definition-tree'] [aria-level='2']"));
+        Assert.Equal("/processes?view=definitions&q=architecture&scope=global&status=draft", CurrentLocation(context));
+
+        cut.Find("[data-testid='processes-definition-filters-reset']").Click();
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-testid='processes-definition-cards'] [role='article']").Count));
+        Assert.Equal(2, cut.FindAll("[data-testid='processes-definition-tree'] [aria-level='2']").Count);
+        Assert.Equal("/processes?view=definitions", CurrentLocation(context));
+    }
+
+    [Fact]
+    public void Definition_catalog_pages_keep_the_cards_and_tree_on_the_same_result_page() {
+        using var context = CreateContext(out var client);
+        client.ShellResultTransform = (index, shell) => {
+            var page = client.Requests[index].DefinitionCatalogQuery.PageNumber;
+            var catalog = shell.DefinitionCatalog;
+            return shell with { DefinitionCatalog = catalog with { Items = [catalog.Items[page - 1]], PageNumber = page, PageCount = 2 } };
+        };
+        NavigateTo(context, "/processes?view=definitions");
+        var cut = context.Render<ProcessWorkspaceShell>(p => p.Add(shell => shell.IsCatalog, true));
+        cut.WaitForElement("[data-testid='processes-definition-card-blazor-app-delivery']");
+        cut.Find("button[aria-label='Next definition page']").Click();
+        cut.WaitForElement("[data-testid='processes-definition-card-architecture-decision-governance']");
+        Assert.Equal("/processes?view=definitions&catalogPage=2", CurrentLocation(context));
+        Assert.NotNull(cut.Find("[data-testid='processes-definition-architecture-decision-governance']"));
+        Assert.Empty(cut.FindAll("[data-testid='processes-definition-blazor-app-delivery']"));
+        Assert.True(cut.Find("button[aria-label='Next definition page']").HasAttribute("disabled"));
+
+        cut.Find("button[aria-label='Previous definition page']").Click();
+        cut.WaitForElement("[data-testid='processes-definition-card-blazor-app-delivery']");
+        Assert.Equal("/processes?view=definitions", CurrentLocation(context));
     }
 
     [Fact]
@@ -4532,6 +4578,9 @@ public sealed partial class ProcessWorkspaceShellTests
                     .Where(item => item.Name.Contains(query.SearchText, StringComparison.OrdinalIgnoreCase) ||
                                    item.Key.Value.Contains(query.SearchText, StringComparison.OrdinalIgnoreCase))
                     .ToArray();
+            if (query.StatusFilter is { } status) {
+                filtered = filtered.Where(item => item.Status == status).ToArray();
+            }
             var selected = query.SelectedDefinitionKey is { } selectedKey
                 ? filtered.FirstOrDefault(item => item.Key == selectedKey)
                 : filtered.FirstOrDefault();
@@ -4553,7 +4602,7 @@ public sealed partial class ProcessWorkspaceShellTests
                 filtered,
                 selected,
                 selected is null || !loadOptions.IncludeSelectedEditor ? null : CreateEditor(selected.Key, templateQuery, loadOptions),
-                lastReceipt);
+                lastReceipt) { MatchingDefinitionCount = filtered.Length };
         }
 
         private static ProcessDefinitionEditorProjection CreateEditor(

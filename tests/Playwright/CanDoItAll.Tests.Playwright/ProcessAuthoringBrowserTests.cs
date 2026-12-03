@@ -265,7 +265,7 @@ public sealed class ProcessAuthoringBrowserTests {
             Assert.Empty(errors);
             await page.ScreenshotAsync(new() { Path = Path.Combine(host.Evidence, "pc2-" + scenario + ".png"), FullPage = true });
             await page.GetByTestId("processes-open-catalog").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("processes-catalog-tabs")).ToContainTextAsync("2 shown / 2 total");
+            await Assertions.Expect(page.GetByTestId("processes-definition-count")).ToHaveTextAsync("2 definitions");
             if (control.IncludeRoleResource) {
                 await host.RestartAsync();
                 var restarted = await host.ReadAsync(services => services.GetRequiredService<ProcessAuthoringWorkspace>()

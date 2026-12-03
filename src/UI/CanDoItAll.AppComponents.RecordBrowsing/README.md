@@ -31,12 +31,23 @@ Their namespaces and public types are unchanged; AppComponents forwards the old 
 types. StorageSelection and the Agent editor reuse these actual controls without acquiring
 AppComponents' runtime dependencies. Their scoped styles travel with this Razor library.
 
-## Catalog tree
+## Catalogs
 
 Projects, workflows and processes use `CatalogTree` to browse their hierarchies. Each
 feature supplies its nodes, their initial expansion and selection, and the activation
 callback. The catalog retains the operator's expansion choices when a search or refresh
 changes the items. Keyboard navigation comes from the BaseLib workbench tree.
+
+`CatalogBrowserLayout` places that tree beside a results pane with a feature-owned header.
+`CatalogCardGrid<TItem>` fits columns to the available results width. Its item template composes
+`CatalogCard` with a title, status, description and the feature's metadata and actions. Projects
+uses this layout for its Cards and Files tabs. Workflow and process catalogs use it for their definitions.
+
+`CatalogFilterBar` reports each edit through `SearchChanged`. Projects immediately applies its
+local filter. Server-backed catalogs retain the pending text and supply `OnSearchSubmit` for a
+single commit after a 250 ms pause or an immediate commit using Enter or the Search button. An
+external text change or a new `SearchRevision` invalidates pending work. Feature filter and reset
+actions can also call `CancelPendingSearch` before changing their query.
 
 ## Controlled query
 

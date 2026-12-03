@@ -11,7 +11,8 @@ public sealed record WorkflowCatalogSearchQuery
         string? text = null,
         WorkflowLifecycleStatus? status = null,
         int pageIndex = 0,
-        int pageSize = DefaultPageSize)
+        int pageSize = DefaultPageSize,
+        WorkflowRuntimeBackendKind? preferredBackend = null)
     {
         if (pageIndex < 0)
         {
@@ -34,9 +35,13 @@ public sealed record WorkflowCatalogSearchQuery
         {
             throw new ArgumentOutOfRangeException(nameof(status), status, "Workflow lifecycle status is not defined.");
         }
+        if (preferredBackend.HasValue && !Enum.IsDefined(preferredBackend.Value)) {
+            throw new ArgumentOutOfRangeException(nameof(preferredBackend), preferredBackend, "Workflow runtime backend is not defined.");
+        }
 
         Text = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         Status = status;
+        PreferredBackend = preferredBackend;
         PageIndex = pageIndex;
         PageSize = pageSize;
     }
@@ -44,12 +49,15 @@ public sealed record WorkflowCatalogSearchQuery
     public string? Text { get; }
 
     public WorkflowLifecycleStatus? Status { get; }
+    public WorkflowRuntimeBackendKind? PreferredBackend { get; }
 
     public int PageIndex { get; }
 
     public int PageSize { get; }
 
     public int Offset => PageIndex * PageSize;
+
+    public WorkflowCatalogSearchQuery WithPage(int index) => new(Text, Status, index, PageSize, PreferredBackend);
 }
 
 public sealed record WorkflowCatalogSearchPage(
