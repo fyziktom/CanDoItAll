@@ -43,10 +43,12 @@ internal static class ProcessPreviousTeamsApi {
     }
 }
 
+[Description("Page of ended runs with agent assignments for the requested process definition and project scope, ordered from newest to oldest.")]
 internal sealed record ProcessPreviousTeamsApiResponse(
     [property: Description("Eligible prior runs for this scope and definition, including their final disposition.")] IReadOnlyList<ProcessPreviousTeamApiView> Teams,
     [property: Description("Continuation cursor to repeat with the same scope and definition, or null on the last page.")] string? NextCursor);
 
+[Description("An ended process run whose assigned team can be selected for a new launch of the same definition and scope.")]
 internal sealed record ProcessPreviousTeamApiView(
     [property: Description("Supply this ID as previousTeamRunId to recheck the run's team for a new launch.")] Guid RunId,
     [property: Description("UTC time at which this run ended.")] DateTimeOffset EndedAtUtc,

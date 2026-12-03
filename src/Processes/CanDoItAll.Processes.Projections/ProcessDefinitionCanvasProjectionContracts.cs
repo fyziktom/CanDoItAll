@@ -216,6 +216,7 @@ public sealed record ProcessDefinitionCanvasEditorNodeProjection(
     IReadOnlyList<ProcessDefinitionCanvasPortProjection> Ports,
     [property: Description("Behavior category of the definition step.")]
     ProcessDefinitionStepKind? StepKind = null) {
+    [Description("Opaque key of the source step for a cloned canvas reference. Null when this node has no separate reference owner or the source step cannot be identified.")]
     public ProcessDefinitionStepKey? ReferenceOwnerStepKey { get; init; }
 }
 
