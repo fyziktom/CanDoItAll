@@ -16,6 +16,56 @@ public sealed class SchedulerBrowserTests(PlaywrightAppFixture fixture) {
     private static readonly string Artifacts = Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "output", "playwright", "scheduler-ui");
 
     [Fact]
+    public async Task Process_schedule_editor_persists_review_mode_and_restores_it_after_reload() {
+        Directory.CreateDirectory(Artifacts);
+        await using var context = await fixture.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1440, Height = 900 } });
+        var page = await context.NewPageAsync();
+        page.SetDefaultNavigationTimeout(120_000);
+        var errors = Observe(page);
+        var name = "Quarterly process review " + Guid.NewGuid().ToString("N")[..8];
+        await page.GotoAsync(fixture.BaseUrl + "/scheduler", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        await page.GetByTestId("scheduler-tab-new").ClickAsync();
+        await page.GetByTestId("scheduler-target-open").ClickAsync();
+        var process = page.GetByTestId("scheduler-target-card").Filter(new() { Has = page.GetByText("Process", new() { Exact = true }) }).First;
+        await process.ClickAsync();
+        await Assertions.Expect(page.GetByTestId("scheduler-target-dialog")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("scheduler-process-staffing")).ToHaveValueAsync("Algorithmic");
+        await page.GetByTestId("scheduler-name").FillAsync(name);
+        await page.GetByTestId("scheduler-process-staffing").SelectOptionAsync("HrReviewed");
+        await Assertions.Expect(page.GetByTestId("scheduler-process-team")).ToHaveValueAsync("");
+        await Assertions.Expect(page.GetByTestId("scheduler-name")).ToHaveValueAsync(name);
+        await page.GetByTestId("scheduler-save").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("scheduler-draft-receipt")).ToContainTextAsync("Committed");
+        var receipt = await page.GetByTestId("scheduler-draft-receipt").InnerTextAsync();
+        var id = Guid.Parse(System.Text.RegularExpressions.Regex.Match(receipt, @"Plan:\s*([0-9a-fA-F-]{36})").Groups[1].Value);
+        await using var owners = await TestApplicationBootstrap.BuildServiceProviderAsync(fixture.OwnedDatabaseProfile, "Scheduler.Browser.Process",
+            TestSchemaBootstrapModules.Full, new Dictionary<string, string?> {
+                [LocalRuntimeHostedWorkerPolicy.LaneKindConfigurationKey] = LocalRuntimeHostedWorkerPolicy.McpToolHostLaneKind
+            });
+        await using var scope = owners.CreateAsyncScope();
+        var scheduler = scope.ServiceProvider.GetRequiredService<ISchedulerPlannerService>();
+        var saved = await scheduler.GetPlanEditorAsync(id);
+        Assert.Equal(name, saved.Name);
+        Assert.Equal(CanDoItAll.Processes.Abstractions.ProcessStaffingMode.HrReviewed, saved.ProcessOptions?.StaffingMode);
+        await page.GetByTestId("scheduler-tab-schedules").ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("/scheduler\\?tab=schedules$"));
+        await Assertions.Expect(page.GetByTestId("scheduler-plan-list")).ToContainTextAsync(name);
+        var card = page.GetByTestId("scheduler-plan-card").Filter(new() { HasText = name });
+        await card.GetByTestId("scheduler-plan-edit").ClickAsync();
+        await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await Assertions.Expect(page.GetByTestId("scheduler-edit-name")).ToHaveValueAsync(name);
+        await Assertions.Expect(page.GetByTestId("scheduler-process-staffing")).ToHaveValueAsync("HrReviewed");
+        await ScreenshotAsync(page, "process-staffing-editor");
+        await page.GetByTestId("scheduler-process-staffing").SelectOptionAsync("Algorithmic");
+        await page.GetByTestId("scheduler-edit-save").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("scheduler-draft-receipt")).ToContainTextAsync("Committed");
+        await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await Assertions.Expect(page.GetByTestId("scheduler-process-staffing")).ToHaveValueAsync("Algorithmic");
+        Assert.Empty(errors);
+    }
+
+    [Fact]
     public async Task Production_route_uses_real_owner_and_exact_persisted_workflow_identity() {
         Directory.CreateDirectory(Artifacts);
         await using var provider = await TestApplicationBootstrap.BuildServiceProviderAsync(fixture.OwnedDatabaseProfile, "Scheduler.Browser.Seed",

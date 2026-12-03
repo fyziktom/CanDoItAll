@@ -36,6 +36,12 @@ public static class ProcessLaunchIntentFingerprint {
         if (request.PreviousTeamRunId is { } previousTeam) {
             requestHash = Hash($"process-launch-previous-team/v1\n{requestHash}\n{previousTeam.Value:D}");
         }
+        if (request.StaffingMode != Abstractions.ProcessStaffingMode.Algorithmic) {
+            requestHash = Hash($"process-launch-staffing/v1\n{requestHash}\n{request.StaffingMode}");
+        }
+        if (request.Authority?.Schedule is { } schedule) {
+            requestHash = Hash(JsonSerializer.Serialize(new { Request = requestHash, Schedule = schedule }));
+        }
         if (request.Decision is { } selection) {
             selection.Validate();
             requestHash = Hash("process-launch-decision-selection/v1\n" + JsonSerializer.Serialize(new { Request = requestHash, Decision = selection }));
@@ -48,7 +54,9 @@ public static class ProcessLaunchIntentFingerprint {
             : requestHash;
     }
 
-    public static string CallerFingerprint(ProcessLaunchAuthority? authority) => Hash(JsonSerializer.Serialize(Caller(authority)));
+    public static string CallerFingerprint(ProcessLaunchAuthority? authority) => authority?.Schedule is { } schedule
+        ? Hash(JsonSerializer.Serialize(new { Caller = Caller(authority), Schedule = schedule }))
+        : Hash(JsonSerializer.Serialize(Caller(authority)));
 
     public static void RequireSameCaller(ProcessPreparedLaunch preparation, ProcessLaunchAuthority? caller) {
         if (preparation.Authority is null || caller is null ||

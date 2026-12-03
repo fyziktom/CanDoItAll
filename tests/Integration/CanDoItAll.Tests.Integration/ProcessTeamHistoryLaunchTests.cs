@@ -27,20 +27,7 @@ public sealed class ProcessTeamHistoryLaunchTests {
             new(ProjectObjectType.WorkItem, "Verify a claim", "", "Review the claim and attach the decision to this item.",
                 ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(project), ObjectSubtype: ProjectObjectSubtypePolicy.Task));
         var store = services.GetRequiredService<ISandboxWorkspaceStore>();
-        var catalog = await store.LoadCatalogAsync();
-        var template = catalog.Agents.Single(agent => agent.TemplateKey == "delivery-manager");
-        var provider = catalog.Providers.First(item => item.Kind == ProviderKind.OpenAi && item.Transport == ProviderTransportKind.Responses && item.IsEnabled);
-        var configuration = AgentProjectStructureAccessMetadata.Write(
-            AgentWorkspaceToolAccessMetadata.Write("{}", AgentWorkspaceToolAccessProfiles.CreateSettings(AgentWorkspaceToolProfileKind.SoftwareDevelopment)),
-            new() { CanRead = true, CanWrite = true, CanWriteNonTaskStructure = true, AllowedProjectIds = [project] });
-        AgentDefinition CreateAgent(string name) => template with {
-            Id = Guid.NewGuid(), Name = name, RoleTitle = "Delivery Manager", IsTemplate = false, TemplateKey = "",
-            Status = AgentLifecycleStatus.Active, ProviderProfileId = provider.Id, Model = provider.DefaultModel,
-            Permissions = AgentPermissionsPolicy.Default, Tags = [.. template.Tags, role], ConfigurationJson = configuration
-        };
-        var suggested = CreateAgent("A Claims Delivery Manager");
-        var previous = CreateAgent("Z Claims Delivery Manager");
-        await store.UpdateCatalogAsync(current => current with { Agents = [.. current.Agents, suggested, previous] });
+        var (suggested, previous) = await CreateDeliveryAgentsAsync(store, project, role);
         var authority = await services.GetRequiredService<IProcessLaunchOperatorAuthoritySource>().CaptureUserInterfaceAsync(project);
         var variables = await services.GetRequiredService<ProjectStructureProcessNodeService>().BuildProjectScopedLaunchVariablesAsync(
             new(project, task.Id, definition, null, "team-history-test", new Dictionary<string, string>()),
@@ -80,5 +67,24 @@ public sealed class ProcessTeamHistoryLaunchTests {
         Assert.Contains(denied.LaunchPlan.ReadinessFindings, issue => issue.StepKey == write && issue.Severity == ProcessLaunchReadinessSeverity.Error);
         Assert.DoesNotContain(denied.LaunchPlan.Steps, step => step.StepKey == write && step.ExecutorId == suggested.Id.ToString("D"));
         AssertTeam(await launcher.PreviewAsync(request), suggested.Id, suggested.Id);
+    }
+
+    internal static async Task<(AgentDefinition Suggested, AgentDefinition Previous)> CreateDeliveryAgentsAsync(
+        ISandboxWorkspaceStore store, Guid project, string role) {
+        var catalog = await store.LoadCatalogAsync();
+        var template = catalog.Agents.Single(agent => agent.TemplateKey == "delivery-manager");
+        var provider = catalog.Providers.First(item => item.Kind == ProviderKind.OpenAi && item.Transport == ProviderTransportKind.Responses && item.IsEnabled);
+        var configuration = AgentProjectStructureAccessMetadata.Write(
+            AgentWorkspaceToolAccessMetadata.Write("{}", AgentWorkspaceToolAccessProfiles.CreateSettings(AgentWorkspaceToolProfileKind.SoftwareDevelopment)),
+            new() { CanRead = true, CanWrite = true, CanWriteNonTaskStructure = true, AllowedProjectIds = [project] });
+        AgentDefinition CreateAgent(string name) => template with {
+            Id = Guid.NewGuid(), Name = name, RoleTitle = "Delivery Manager", IsTemplate = false, TemplateKey = "",
+            Status = AgentLifecycleStatus.Active, ProviderProfileId = provider.Id, Model = provider.DefaultModel,
+            Permissions = AgentPermissionsPolicy.Default, Tags = [.. template.Tags, role], ConfigurationJson = configuration
+        };
+        var suggested = CreateAgent("A Claims Delivery Manager");
+        var previous = CreateAgent("Z Claims Delivery Manager");
+        await store.UpdateCatalogAsync(current => current with { Agents = [.. current.Agents, suggested, previous] });
+        return (suggested, previous);
     }
 }

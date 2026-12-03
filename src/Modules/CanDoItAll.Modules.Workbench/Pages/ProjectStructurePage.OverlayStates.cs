@@ -220,8 +220,8 @@ public sealed record ProjectStructureProcessStartDialogState(
     internal ProjectStructurePage.ProjectStructureActionContext? Context { get; init; }
     public string Title => Stage switch
     {
-        ProjectStructureProcessStartStage.Staffing when EstimateOnlyMode => $"Estimate and assign roles for {TargetNodeTitle}",
-        ProjectStructureProcessStartStage.Staffing => $"Assign roles for {TargetNodeTitle}",
+        ProjectStructureProcessStartStage.Staffing when EstimateOnlyMode => $"Estimate {NodeTitle}",
+        ProjectStructureProcessStartStage.Staffing => $"Review launch team for {NodeTitle}",
         _ when EstimateOnlyMode => $"Estimate {NodeTitle}",
         _ => $"Start {NodeTitle}"
     };
@@ -229,9 +229,11 @@ public sealed record ProjectStructureProcessStartDialogState(
     public string Copy => Stage switch
     {
         ProjectStructureProcessStartStage.Staffing when EstimateOnlyMode =>
-            "The launch plan estimate is visible before execution. Review the estimate and assignments; the process only starts after the final Start action is confirmed.",
+            $"Review the team and estimated cost for {TargetNodeTitle}. You can close this estimate or prepare a launch.",
+        ProjectStructureProcessStartStage.Staffing when HasHrCandidates =>
+            $"Review the team for {TargetNodeTitle}. Reuse a previous team, choose an agent for each step or ask HR to assess the candidates.",
         ProjectStructureProcessStartStage.Staffing =>
-            "Review the proposed team, reuse a previous team or choose an agent for each step. You can also ask HR to assess the candidates.",
+            $"Review the assignments and estimated cost for {TargetNodeTitle}.",
         _ when EstimateOnlyMode =>
             "This prepares a launch plan and estimate for the selected project node without approving, provisioning, or starting the process.",
         _ =>
@@ -241,7 +243,7 @@ public sealed record ProjectStructureProcessStartDialogState(
     public string SubmitLabel => Stage switch
     {
         ProjectStructureProcessStartStage.Staffing => "Start",
-        _ => "Continue"
+        _ => "Retry team review"
     };
 
     public string TargetNodeId => string.IsNullOrWhiteSpace(ParentNodeId) ? NodeId : ParentNodeId!;

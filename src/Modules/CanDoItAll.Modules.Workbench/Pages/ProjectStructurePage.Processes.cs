@@ -43,9 +43,6 @@ public partial class ProjectStructurePage
     private IAgentReferenceDataProvider AgentReferenceDataProvider { get; set; } = default!;
 
     [Inject]
-    private IProcessHistoricalRunCostReader ProcessHistoricalRunCostReader { get; set; } = default!;
-
-    [Inject]
     private IProcessLaunchVariablePreparer ProcessLaunchVariablePreparationService { get; set; } = default!;
 
     [Inject]
@@ -340,7 +337,7 @@ public partial class ProjectStructurePage
             targetNode?.Id,
             targetNode?.Title ?? string.Empty,
             null,
-            ProjectStructureProcessStartStage.Confirm,
+            ProjectStructureProcessStartStage.Loading,
             true,
             false,
             string.Empty,
@@ -369,13 +366,8 @@ public partial class ProjectStructurePage
             if (!IsCurrentProcessStart(dialog)) {
                 return;
             }
-            var originalAdmission = dialog.Context!.Admission;
-            if (authority.ProjectAdmission is not { } capturedAdmission ||
-                capturedAdmission.DatabaseProfileId != originalAdmission.DatabaseProfileId ||
-                capturedAdmission.ProjectId != originalAdmission.ProjectId || capturedAdmission.LifetimeId != originalAdmission.LifetimeId) {
-                throw new InvalidOperationException("The original project lifetime changed. Reopen the process launch.");
-            }
-            var launchSurface = dialog.Context.Surface;
+            RequireOriginalProcessLaunchProject(dialog, authority.ProjectAdmission);
+            var launchSurface = dialog.Context!.Surface;
             if (launchSurface?.ProjectId != dialog.ProjectId) {
                 throw new InvalidOperationException("Wait for the selected project structure to finish loading before starting a process.");
             }
@@ -390,8 +382,7 @@ public partial class ProjectStructurePage
             if (!IsCurrentProcessStart(dialog)) {
                 return;
             }
-            processStartDialog = dialog with {
-                IsBusy = false,
+            dialog = dialog with {
                 LaunchAuthority = authority,
                 LaunchLinkTarget = linkTarget,
                 IntentStorageKey = storageKey,
@@ -401,21 +392,27 @@ public partial class ProjectStructurePage
                     variables.GetValueOrDefault(ProjectStructureProcessLaunchContext.ContextSummaryVariableName)).Source,
                 LinkStartedRun = linkStartedRun
             };
+            processStartDialog = dialog;
+            await OpenTeamReviewAsync(dialog);
         } catch (Exception exception) when (exception is not OperationCanceledException) {
             await SetProcessActionExceptionAsync(exception, "preparing the process launch context", dialog);
             return;
         }
 
         await InvokeAsync(StateHasChanged);
-        if (estimateOnly && IsCurrentProcessStart(dialog)) {
-            await ExecuteProcessStartAsync();
-        }
     }
 
     private void CloseProcessStartDialog()
     {
         ResetProcessStartEstimateState();
         processStartDialog = null;
+    }
+
+    private async Task OpenTeamReviewAsync(ProjectStructureProcessStartDialogState dialog) {
+        await PreviewProcessStartAsync(dialog, string.Empty, runReadiness: true);
+        if (IsCurrentProcessStart(dialog) && processStartDialog is { Stage: ProjectStructureProcessStartStage.Staffing }) {
+            await LoadPreviousTeamsAsync();
+        }
     }
 
     private async Task ReviewAndStartProcessAsync() {
@@ -438,11 +435,16 @@ public partial class ProjectStructurePage
         }
 
         try {
-            if (dialog.Stage == ProjectStructureProcessStartStage.Confirm) {
-                await PreviewProcessStartAsync(
-                    dialog,
-                    "Launch plan prepared. Review the resolved assignments before starting.",
-                    runReadiness: false);
+            if (dialog.Stage == ProjectStructureProcessStartStage.Loading) {
+                if (dialog.LaunchVariables is null) {
+                    var parent = dialog.Context?.Surface?.Nodes.FirstOrDefault(node => node.Id == dialog.ParentNodeId);
+                    if (dialog.ParentNodeId is not null && parent is null) {
+                        throw new InvalidOperationException("The original launch target is unavailable. Reopen the process on its target.");
+                    }
+                    await OpenProcessDialogAsync(dialog.ProcessDefinitionId, dialog.NodeId, dialog.NodeTitle, parent, dialog.EstimateOnlyMode);
+                } else {
+                    await OpenTeamReviewAsync(dialog);
+                }
                 return;
             }
 
@@ -547,6 +549,9 @@ public partial class ProjectStructurePage
                 return;
             }
             var agentMetadata = await LoadProcessStartAgentMetadataAsync(previewTimeout.Token);
+            if (!IsCurrentProcessStart(dialog)) {
+                return;
+            }
             var preview = await ProcessLaunchService.PreviewAsync(launchRequest, previewTimeout.Token);
             if (!IsCurrentProcessStart(dialog)) {
                 return;
@@ -636,7 +641,7 @@ public partial class ProjectStructurePage
     private Task OpenManualProcessStartAgentPickerAsync(Guid launchPlanRoleId)
     {
         if (processStartDialog is not { IsBusy: false, IsAccepted: false } dialog || !IsCurrentProcessStart(dialog) ||
-            !dialog.Roles.Any(role => role.LaunchPlanRoleId == launchPlanRoleId)) {
+            !dialog.Roles.Any(role => role.LaunchPlanRoleId == launchPlanRoleId && role.HasSelectableAgent)) {
             return Task.CompletedTask;
         }
 
@@ -935,9 +940,7 @@ public partial class ProjectStructurePage
             Stage = ProjectStructureProcessStartStage.Staffing,
             IsBusy = false,
             ConfirmHrManagerMatch = false,
-            StatusMessage = AppendProcessStartEstimateStatusMessage(
-                baseStatusMessage,
-                "Provider price estimate is visible while historical run costs load."),
+            StatusMessage = baseStatusMessage,
             StageActivatedAtUtc = DateTimeOffset.UtcNow,
             AssignmentsReviewed = false,
             Roles = roles,
@@ -1216,7 +1219,9 @@ public partial class ProjectStructurePage
     {
         try
         {
-            var historicalCostEstimate = await ProcessHistoricalRunCostReader.ReadAsync(
+            await using var estimateScope = StaffingServices.CreateAsyncScope();
+            var reader = estimateScope.ServiceProvider.GetRequiredService<IProcessHistoricalRunCostReader>();
+            var historicalCostEstimate = await reader.ReadAsync(
                 new ProcessHistoricalRunCostQuery(
                     definitionId,
                     definitionKey,
@@ -1276,7 +1281,7 @@ public partial class ProjectStructurePage
                 {
                     StatusMessage = AppendProcessStartEstimateStatusMessage(
                         processStartDialog.StatusMessage,
-                        $"Historical cost lookup did not finish within {ProcessStartHistoricalEstimateTimeout.TotalSeconds:N0} seconds; provider price estimate remains visible.")
+                        $"Historical cost lookup did not finish within {ProcessStartHistoricalEstimateTimeout.TotalSeconds:N0} seconds.")
                 };
                 StateHasChanged();
             });
@@ -1306,7 +1311,7 @@ public partial class ProjectStructurePage
                 {
                     StatusMessage = AppendProcessStartEstimateStatusMessage(
                         processStartDialog.StatusMessage,
-                        "Historical cost lookup failed; provider price estimate remains visible.")
+                        "Historical cost lookup failed.")
                 };
                 StateHasChanged();
             });
@@ -1357,8 +1362,8 @@ public partial class ProjectStructurePage
         }
 
         return historicalCostEstimate.CompletedRunCount > 0
-            ? "Provider price estimate is ready; historical runs had no resolved usage cost."
-            : "Provider price estimate is ready; no historical completed runs were found.";
+            ? "Completed runs had no recorded usage cost."
+            : "No completed runs were found for a historical estimate.";
     }
 
     private static string AppendProcessStartEstimateStatusMessage(string currentMessage, string addition)

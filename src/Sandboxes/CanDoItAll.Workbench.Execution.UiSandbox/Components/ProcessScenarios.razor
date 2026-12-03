@@ -8,7 +8,7 @@
         Description="Synthetic in-memory presentation. Preparing, matching, and accepting here do not launch a native Process or call a model." />
     <Stack Orientation="Orientation.Horizontal" GapScale="LayoutGap.Small">
         <Button Text="Link process" Click="OpenLink" />
-        <Button Text="Confirm process" Click="OpenConfirm" />
+        <Button Text="Team loading error" Click="OpenLoadingError" />
         <Button Text="Staffing" Click="OpenStaffing" />
         <Button Text="Long staffing" Click="@(() => OpenStaffing(true))" />
         <Button Text="Accepted run" Click="OpenAccepted" />
@@ -33,7 +33,7 @@
             PrepareAnotherProcessLaunch="OpenStaffing" RequestHrManagerMatch="RequestHr" CancelHrManagerMatch="CancelHr"
             ExecuteHrManagerMatch="ConfirmHr" SelectProcessStartCandidate="SelectCandidate" AssignProcessStartAgent="OpenPicker" />
     } else {
-        <ProcessStartDialog View="current" Actions="@(new(Continue, PrepareAnother, Close))" />
+        <ProcessStartDialog View="current" Actions="@(new(Retry, PrepareAnother, Close))" />
     }
 }
 
@@ -65,14 +65,14 @@
 
     private Task SubmitLink() {
         receipt = $"Scenario selected saved definition {link!.SelectedDefinitionId:D}; no native write.";
-        OpenConfirm();
+        OpenStaffing();
         return InvokeAsync(StateHasChanged);
     }
 
-    private void OpenConfirm() {
+    private void OpenLoadingError() {
         link = null;
         staffing = false;
-        start = ScenarioView(2);
+        start = ScenarioView(2) with { IsBusy = false, Error = "The team preview could not be loaded." };
     }
 
     private void OpenStaffing() => OpenStaffing(false);
@@ -89,8 +89,8 @@
             StatusMessage = "Synthetic accepted identity retained. Opening this scenario never starts another run." };
     }
 
-    private Task Continue() {
-        staffing = true;
+    private Task Retry() {
+        OpenStaffing();
         return InvokeAsync(StateHasChanged);
     }
 

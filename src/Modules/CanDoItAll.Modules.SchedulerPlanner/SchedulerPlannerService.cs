@@ -141,13 +141,14 @@ public sealed class SchedulerPlannerService(
     ILogger<SchedulerPlannerService> logger,
     IWorkflowScheduledSourceAuthorityPolicy? sourceAuthority = null,
     IWorkflowStructureLaunchPreparation? structurePreparation = null,
-    CoordinatedDatabaseTransaction? transactions = null) : ISchedulerPlannerService
+    CoordinatedDatabaseTransaction? transactions = null,
+    Func<SchedulerProcessTargets>? processes = null) : ISchedulerPlannerService
 {
     public async Task<SchedulerPlannerWorkspace> GetWorkspaceAsync(
         SchedulerWorkspaceQuery? query = null,
         CancellationToken cancellationToken = default)
     {
-        var targetOptions = await ListTargetOptionsAsync(cancellationToken);
+        var targetOptions = await ListTargetOptionsAsync(cancellationToken, includeProcesses: query?.WorkflowTargetsOnly != true);
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var requested = query?.Plans ?? new();
@@ -190,7 +191,7 @@ public sealed class SchedulerPlannerService(
     public async Task<SchedulerPlanEditorModel> CreateDefaultEditorAsync(CancellationToken cancellationToken = default)
     {
         var targets = await ListTargetOptionsAsync(cancellationToken);
-        var firstTarget = targets.FirstOrDefault(item => item.Kind == SchedulerPlanTargetKind.Workflow);
+        var firstTarget = targets.FirstOrDefault();
         return new SchedulerPlanEditorModel
         {
             Name = firstTarget is null ? "Scheduled run" : $"{firstTarget.Name} schedule",
@@ -231,7 +232,7 @@ public sealed class SchedulerPlannerService(
                 throw new SchedulerPlanValidationException("An existing schedule requires its original revision. Open the schedule before saving.");
             }
 
-            var target = await ResolveTargetAsync(editor.TargetKind, editor.TargetId, editor.TargetVersionId, cancellationToken);
+            var target = await ResolveTargetAsync(editor.TargetKind, editor.TargetId, editor.TargetVersionId, editor.ProcessOptions?.ProjectId, cancellationToken);
             var normalizedInputJson = await ResolveValidatedInputJsonAsync(editor, target, cancellationToken);
             var preparedAuthority = editor.StructureAuthority;
             if (preparedAuthority?.ProjectScope is not null && editor.TargetKind == SchedulerPlanTargetKind.Workflow) {
@@ -252,6 +253,16 @@ public sealed class SchedulerPlannerService(
 
             if (editor.ExpectedDefinitionRevision is { } expectedRevision) {
                 RequireOriginalRevision(plan, expectedRevision);
+            }
+            if (editor.TargetKind == SchedulerPlanTargetKind.Process) {
+                if (plan?.StructureAuthorityJson is { } existingAuthority &&
+                    SchedulerFireSnapshot.ParseAuthority(existingAuthority)?.Channel != WorkflowStructureAuthorityChannel.LocalOperator) {
+                    throw new SchedulerPlanValidationException("An agent-authored schedule cannot be converted into an operator process schedule.");
+                }
+                normalizedInputJson = await (processes?.Invoke() ?? throw new SchedulerPlanValidationException("The process scheduler is unavailable."))
+                    .AdmitAsync(editor, plan?.TargetKind == SchedulerPlanTargetKind.Process ? SchedulerProcessInput.Read(plan.InputJson) : null, cancellationToken);
+            } else if (editor.ProcessOptions is not null) {
+                throw new SchedulerPlanValidationException("Process staffing settings require a process target.");
             }
 
             if (plan is null) {
@@ -298,14 +309,14 @@ public sealed class SchedulerPlannerService(
                 }
                 await dbContext.SaveChangesAsync(cancellationToken);
                 if (transaction is null) {
-                    committed = new(SchedulerMutationKind.Save, plan.Id, SchedulerMutationStage.Persisted, MapPlan(plan) with { NextPlannedFireAtUtc = null }, plan.InputJson);
+                    committed = new(SchedulerMutationKind.Save, plan.Id, SchedulerMutationStage.Persisted, MapPlan(plan) with { NextPlannedFireAtUtc = null }, SchedulerProcessInput.EditorInput(plan));
                 }
                 if (source is not null && preparedAuthority?.ProjectScope is not null) {
                     await source.RequireForMutationAsync(cancellationToken);
                 }
                 if (transaction is not null) {
                     await transaction.CommitAsync(cancellationToken);
-                    committed = new(SchedulerMutationKind.Save, plan.Id, SchedulerMutationStage.Persisted, MapPlan(plan) with { NextPlannedFireAtUtc = null }, plan.InputJson);
+                    committed = new(SchedulerMutationKind.Save, plan.Id, SchedulerMutationStage.Persisted, MapPlan(plan) with { NextPlannedFireAtUtc = null }, SchedulerProcessInput.EditorInput(plan));
                 }
                 coordination?.Dispose();
             }
@@ -357,7 +368,7 @@ public sealed class SchedulerPlannerService(
             plan.DefinitionRevision = Guid.NewGuid();
             plan.UpdatedAtUtc = clock.GetUtcNow();
             await dbContext.SaveChangesAsync(cancellationToken);
-            committed = new(isEnabled ? SchedulerMutationKind.Enable : SchedulerMutationKind.Disable, plan.Id, SchedulerMutationStage.Persisted, MapPlan(plan) with { NextPlannedFireAtUtc = null }, plan.InputJson);
+            committed = new(isEnabled ? SchedulerMutationKind.Enable : SchedulerMutationKind.Disable, plan.Id, SchedulerMutationStage.Persisted, MapPlan(plan) with { NextPlannedFireAtUtc = null }, SchedulerProcessInput.EditorInput(plan));
             await triggerScheduler.SynchronizePlanAsync(plan.Id, cancellationToken);
             committed = committed! with { Stage = SchedulerMutationStage.ProjectionSynchronized };
         } catch (Exception exception) when (committed is not null) {
@@ -382,7 +393,7 @@ public sealed class SchedulerPlannerService(
 
             dbContext.Set<SchedulerPlan>().Remove(plan);
             await dbContext.SaveChangesAsync(cancellationToken);
-            committed = new(SchedulerMutationKind.Delete, plan.Id, SchedulerMutationStage.Persisted, MapPlan(plan) with { NextPlannedFireAtUtc = null }, plan.InputJson);
+            committed = new(SchedulerMutationKind.Delete, plan.Id, SchedulerMutationStage.Persisted, MapPlan(plan) with { NextPlannedFireAtUtc = null }, SchedulerProcessInput.EditorInput(plan));
             await triggerScheduler.SynchronizePlanAsync(planId, cancellationToken);
             committed = committed! with { Stage = SchedulerMutationStage.ProjectionSynchronized };
 
@@ -405,7 +416,7 @@ public sealed class SchedulerPlannerService(
         return plan;
     }
 
-    private async Task<IReadOnlyList<SchedulerTargetOption>> ListTargetOptionsAsync(CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<SchedulerTargetOption>> ListTargetOptionsAsync(CancellationToken cancellationToken, bool includeProcesses = true)
     {
         var workflowTargets = (await workflowCatalogService.ListDefinitionsAsync(cancellationToken))
             .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
@@ -417,16 +428,18 @@ public sealed class SchedulerPlannerService(
                 item.Description,
                 $"{item.Status} / {item.PreferredBackend}"));
 
-        return workflowTargets.ToArray();
+        return !includeProcesses || processes is null ? workflowTargets.ToArray() : [.. workflowTargets, .. await processes().ListAsync(null, cancellationToken)];
     }
 
     private async Task<SchedulerTargetOption> ResolveTargetAsync(
         SchedulerPlanTargetKind targetKind,
         Guid targetId,
         Guid? targetVersionId,
+        Guid? projectId,
         CancellationToken cancellationToken)
     {
-        var targets = await ListTargetOptionsAsync(cancellationToken);
+        var targets = targetKind == SchedulerPlanTargetKind.Process && processes is not null
+            ? await processes().ListAsync(projectId, cancellationToken) : await ListTargetOptionsAsync(cancellationToken, includeProcesses: false);
         var target = targets.FirstOrDefault(item =>
             item.Kind == targetKind &&
             item.Id == targetId &&
@@ -701,7 +714,7 @@ public sealed class SchedulerPlannerService(
             plan.NextPlannedFireAtUtc,
             plan.LastFiredAtUtc,
             plan.LastError,
-            plan.UpdatedAtUtc) { DefinitionRevision = plan.DefinitionRevision };
+            plan.UpdatedAtUtc) { DefinitionRevision = plan.DefinitionRevision, ProcessOptions = plan.TargetKind == SchedulerPlanTargetKind.Process ? SchedulerProcessInput.Read(plan.InputJson)?.Options : null };
     }
 
     private static SchedulerPlanEditorModel MapEditor(SchedulerPlan plan)
@@ -714,6 +727,7 @@ public sealed class SchedulerPlannerService(
             Description = plan.Description,
             TargetKind = plan.TargetKind,
             TargetId = plan.TargetId,
+            ProcessOptions = plan.TargetKind == SchedulerPlanTargetKind.Process ? SchedulerProcessInput.Read(plan.InputJson)?.Options : null,
             TargetVersionId = plan.TargetVersionId,
             CronExpression = plan.CronExpression,
             TimeZoneId = plan.TimeZoneId,
@@ -721,7 +735,7 @@ public sealed class SchedulerPlannerService(
             IsEnabled = plan.IsEnabled,
             StartAtUtc = plan.StartAtUtc,
             EndAtUtc = plan.EndAtUtc,
-            InputJson = string.IsNullOrWhiteSpace(plan.InputJson) ? "{}" : plan.InputJson
+            InputJson = string.IsNullOrWhiteSpace(plan.InputJson) ? "{}" : SchedulerProcessInput.EditorInput(plan)
         };
     }
 
@@ -967,7 +981,8 @@ public sealed class QuartzCronDescriptionService : ICronDescriptionService
 
 public sealed class SchedulerTargetLauncher(
     IWorkflowLaunchService workflowLaunchService,
-    IWorkflowRuntimeManager workflowRuntimeManager) : ISchedulerTargetLauncher
+    IWorkflowRuntimeManager workflowRuntimeManager,
+    Func<SchedulerProcessTargets>? processes = null) : ISchedulerTargetLauncher
 {
     private const string WorkflowEventInlineJsonPropertyName = "inlineJson";
     private const string WorkflowNoMessagesPropertyName = "noMessages";
@@ -990,11 +1005,7 @@ public sealed class SchedulerTargetLauncher(
 
         return plan.TargetKind switch
         {
-            SchedulerPlanTargetKind.Process => throw new SchedulerTargetLaunchException(
-                "Process scheduler targets are unavailable while the Process module is rebuilt.",
-                SchedulerPlanRunRetryCategory.SchedulerFailure,
-                SchedulerPlanRunRoutes.Failed,
-                targetKind: SchedulerPlanTargetKind.Process),
+            SchedulerPlanTargetKind.Process => await (processes?.Invoke() ?? throw new SchedulerPlanValidationException("The process scheduler is unavailable.")).LaunchAsync(plan, context, cancellationToken),
             SchedulerPlanTargetKind.Workflow => await LaunchWorkflowAsync(plan, context, cancellationToken),
             _ => throw new InvalidOperationException($"Scheduler target kind '{plan.TargetKind}' is not supported.")
         };

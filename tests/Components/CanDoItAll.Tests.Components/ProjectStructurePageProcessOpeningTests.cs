@@ -11,6 +11,24 @@ namespace CanDoItAll.Tests.Components.ProjectStructure;
 
 public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
     [Fact]
+    public async Task Estimate_opens_the_team_and_cost_for_the_selected_target_without_preparing_a_run() {
+        var probe = new ProcessLaunchProbe();
+        await using var harness = await CreateHarnessAsync(probe);
+        var target = await CreateTargetAsync(harness, "Estimate invoice processing");
+        var cut = RenderProject(harness, target);
+        cut.WaitForAssertion(() => Assert.Contains(cut.FindComponent<CanvasWorkbench>().Instance.Surface.Nodes, node => node.Id == target.TargetNodeId));
+        await cut.InvokeAsync(() => cut.FindComponent<CanvasWorkbench>().Instance.OnContextAction(target.ProcessNodeId, "estimate-process", 0, 0));
+        var dialog = cut.WaitForElement("[data-testid='project-structure-process-assignment-dialog']");
+        Assert.Contains("Preflight estimate", dialog.TextContent);
+        Assert.NotNull(dialog.QuerySelector("[data-testid='project-structure-team-source']"));
+        var state = GetStartDialog(cut);
+        Assert.True(state.EstimateOnlyMode);
+        Assert.Equal(target.TargetNodeId, state.TargetNodeId);
+        Assert.Null(state.PreparedRequest);
+        Assert.Null(probe.QueuedRunId);
+    }
+
+    [Fact]
     public async Task Committed_process_link_is_observed_after_refresh_failure_without_another_write() {
         var probe = new ProcessLaunchProbe();
         var gate = new ProcessLinkSaveGate();
@@ -30,6 +48,8 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var surface = await harness.Context.Services.GetRequiredService<ProjectWorkbenchService>().GetStructureAsync(target.ProjectId);
         Assert.Single(surface.Links, link => link.SourceId == target.TargetNodeId && link.TargetId == target.ProcessNodeId);
         Assert.Equal(target.TargetNodeId, GetStartDialog(cut).TargetNodeId);
+        Assert.NotNull(cut.Find("[data-testid='project-structure-process-assignment-review-start']"));
+        Assert.Null(GetStartDialog(cut).PreparedRequest);
     }
 
     [Fact]
@@ -48,7 +68,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var nextId = GetStartDialog(cut).DialogId;
         Assert.NotEqual(firstId, nextId);
         await cut.InvokeAsync(() => submit.InvokeAsync());
-        Assert.Empty(probe.ResolutionRequests);
+        Assert.Equal(2, probe.ResolutionRequests.Count);
         Assert.Equal(nextId, GetStartDialog(cut).DialogId);
     }
 
@@ -64,7 +84,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
             cut.Instance.InsightsAuthentication = Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity())));
         });
         await cut.InvokeAsync(() => submit.InvokeAsync());
-        Assert.Empty(probe.ResolutionRequests);
+        Assert.Single(probe.ResolutionRequests);
         Assert.Null(probe.QueuedRunId);
     }
 
@@ -75,7 +95,6 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var target = await CreateTargetAsync(harness, "Saved process roles");
         var cut = RenderProject(harness, target);
         await OpenStartDialogAsync(cut, target);
-        await cut.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
         await PrepareReviewedAsync(cut);
         var before = GetStartDialog(cut);
         await cut.InvokeAsync(() => cut.FindComponent<ProjectStructureProcessAssignmentDialog>().Instance.SelectProcessStartCandidate

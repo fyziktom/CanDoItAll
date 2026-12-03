@@ -24,6 +24,8 @@ public sealed record ProcessLaunchRequest(
     public bool IncludeStaffingCandidates { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProcessRunId? PreviousTeamRunId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ProcessStaffingMode StaffingMode { get; init; }
     public ProcessRunId? RootRunIdOverride { get; init; }
 
     [JsonIgnore]
@@ -127,6 +129,8 @@ public sealed record ProcessLaunchPlanView(
     IReadOnlyList<ProcessLaunchReadinessFinding> ReadinessFindings) {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProcessLaunchDecisionReview? Decision { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessStaffingHrReview? StaffingReview { get; init; }
 }
 
 public sealed record ProcessLaunchStepView(

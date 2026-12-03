@@ -33,7 +33,8 @@ public sealed partial class ProcessLaunchApplicationService(
     IProcessLaunchAuthorityPolicy? launchAuthorityPolicy = null,
     ProcessExecutableDefinitionResolver? executableDefinitions = null,
     ProcessDecisionLaunchAdmissionCoordinator? decisionAdmissions = null,
-    ProcessTeamHistory? teamHistory = null)
+    ProcessTeamHistory? teamHistory = null,
+    ProcessLaunchStaffingReview? staffingReview = null)
 {
     private const string ProcessRunNodePrefix = "process-run:";
     private const string ProcessRunIdVariableName = "ProcessRunId";
@@ -63,6 +64,7 @@ public sealed partial class ProcessLaunchApplicationService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ValidateStaffingMode(request);
         ProcessDecisionLaunchAdmissionCoordinator.RequireRequest(request);
         if (UsesPreparedPreview(request)) {
             RequirePreparedStore();
@@ -100,6 +102,7 @@ public sealed partial class ProcessLaunchApplicationService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ValidateStaffingMode(request);
         request = request with { IncludeStaffingCandidates = false };
         ProcessDecisionLaunchAdmissionCoordinator.RequireRequest(request);
         if (preparedLaunchStore is not null) {
@@ -243,13 +246,15 @@ public sealed partial class ProcessLaunchApplicationService(
     private async Task<ProcessLaunchPreparation> PrepareLaunchAsync(
         ProcessLaunchRequest request,
         DateTimeOffset nowUtc,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ProcessRunId? prospectiveRunId = null,
+        ProcessTemplateSelection? selection = null)
     {
         request = request with
         {
             RequestedBy = ProcessActorIdentityPolicy.Normalize(request.RequestedBy, "process-launch")
         };
-        var selected = await ResolveExecutableSelectionAsync(request, cancellationToken).ConfigureAwait(false);
+        var selected = selection ?? await ResolveExecutableSelectionAsync(request, cancellationToken).ConfigureAwait(false);
         var driverCatalog = await driverCatalogProvider.LoadAsync(cancellationToken).ConfigureAwait(false);
         var kernelBuild = ProcessTemplateKernelBuilder.Build(
             selected.Definition,
@@ -305,7 +310,7 @@ public sealed partial class ProcessLaunchApplicationService(
             var explicitSteps = executorOverrides.Select(item => item.StepKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
             executorOverrides = [.. previousTeam.Where(item => !explicitSteps.Contains(item.StepKey)), .. executorOverrides];
         }
-        var runId = ProcessRunId.New();
+        var runId = prospectiveRunId ?? ProcessRunId.New();
         var managedArtifactRoot = BuildManagedProcessArtifactRoot(runId);
         var scopedVariables = EnrichDefinitionLaunchVariables(EnrichLaunchScopeVariables(NormalizeLaunchVariables(request.Variables), request), selected.Definition);
         var effectiveLaunchVariables = EnrichRunLaunchVariables(scopedVariables, runId, managedArtifactRoot);

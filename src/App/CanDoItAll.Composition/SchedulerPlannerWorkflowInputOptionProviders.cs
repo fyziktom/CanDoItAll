@@ -12,6 +12,8 @@ internal static class SchedulerPlannerWorkflowInputOptionProviderRegistrations
 {
     public static IServiceCollection AddSchedulerPlannerWorkflowInputOptionProviders(this IServiceCollection services)
     {
+        services.TryAddScoped<SchedulerProcessTargets>();
+        services.TryAddScoped<Func<SchedulerProcessTargets>>(provider => provider.GetRequiredService<SchedulerProcessTargets>);
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISchedulerWorkflowInputOptionProvider, CrmContactEmailSchedulerWorkflowInputOptionProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISchedulerWorkflowInputOptionProvider, ProjectStructureSchedulerWorkflowInputOptionProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISchedulerWorkflowInputOptionProvider, ProjectStructureNodeSchedulerWorkflowInputOptionProvider>());

@@ -1,5 +1,6 @@
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workspace.ApiAccess;
@@ -16,7 +17,7 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
     ProjectWriteAdmissionService projectAdmissions,
     ProjectProcessLaunchTargetQuery targets,
     IOptionsMonitor<ApiAccessOptions> apiOptions,
-    TimeProvider clock) : IProcessLaunchAuthorityPolicy, IProcessLaunchOperatorAuthoritySource, IProcessSourceAuthorityObservationPolicy {
+    TimeProvider clock, IWorkflowScheduledAuthorityPolicy? schedules = null) : IProcessLaunchAuthorityPolicy, IProcessLaunchOperatorAuthoritySource, IProcessSourceAuthorityObservationPolicy {
     public async Task<ProcessLaunchAuthority> CaptureLocalAsync(Guid? projectId, ProcessLaunchOperatorSurface surface,
         CancellationToken cancellationToken = default) {
         var authority = new ProcessLaunchAuthority(new ProcessLaunchPrincipal.LocalOperator(surface), database.Profile.Profile.Id,
@@ -114,6 +115,9 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
 
     public async Task RequireCurrentAsync(ProcessLaunchAuthority authority, CancellationToken cancellationToken = default) {
         await using var lease = await AcquireAsync(authority, authority, cancellationToken);
+        if (authority.Schedule is { } occurrence) {
+            await RequireScheduleAsync(occurrence, false, cancellationToken);
+        }
         if (authority.ProjectAdmission is { } project) {
             await projectAdmissions.RequireCurrentAsync(ToProject(project), cancellationToken);
         }
@@ -132,7 +136,7 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
         saved.Validate();
         caller.Validate();
         if (saved.DatabaseProfileId != database.Profile.Profile.Id || caller.DatabaseProfileId != saved.DatabaseProfileId ||
-                caller.ProjectAdmission != saved.ProjectAdmission ||
+                caller.ProjectAdmission != saved.ProjectAdmission || caller.Schedule != saved.Schedule ||
                 saved.Principal is ProcessLaunchPrincipal.AgentExecution original &&
                     (caller.Principal is not ProcessLaunchPrincipal.AgentExecution current ||
                         original.Ceiling.EffectiveSchemaVersion != current.Ceiling.EffectiveSchemaVersion ||
@@ -227,6 +231,9 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
         RequireSource(saved, caller, held);
         var required = new[] { saved.ProjectAdmission, ResolveSourceProject(saved) }.OfType<ProcessProjectAdmission>()
             .Distinct().Select(ToProject).ToArray();
+        if (saved.Schedule is { } occurrence) {
+            await RequireScheduleAsync(occurrence, true, cancellationToken);
+        }
         foreach (var project in required) {
             await projectAdmissions.RequireForMutationAsync(project, cancellationToken);
         }
@@ -235,6 +242,20 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
                 throw Denied("The prepared native target belongs to a different admitted project.");
             }
             await targets.RequireForMutationAsync(linkTarget, cancellationToken);
+        }
+    }
+
+    private async Task RequireScheduleAsync(ProcessLaunchScheduleBinding occurrence, bool forMutation, CancellationToken token) {
+        var policy = schedules ?? throw new InvalidOperationException("Scheduled process admission requires an occurrence authority policy.");
+        var source = new WorkflowStructureSchedulerAuthority(occurrence.PlanId, occurrence.FireAdmissionId, occurrence.AuthorityFingerprint);
+        try {
+            if (forMutation) {
+                await policy.RequireCurrentForMutationAsync(source, token);
+            } else {
+                await policy.RequireCurrentAsync(source, token);
+            }
+        } catch (UnauthorizedAccessException) {
+            throw Denied("The scheduled process occurrence is no longer authorized.");
         }
     }
 

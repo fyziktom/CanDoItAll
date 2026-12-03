@@ -279,6 +279,9 @@ public static class ProcessesModuleServiceCollectionExtensions
         services.TryAddScoped<IProcessLaunchDriverCatalogProvider, StandardProcessLaunchDriverCatalogProvider>();
         services.TryAddScoped<IProcessLaunchExecutorResolver, AgentFrameworkProcessLaunchExecutorResolver>();
         services.TryAddScoped<IProcessStaffingHrReviewer, AgentFrameworkProcessStaffingHrReviewer>();
+        services.TryAddScoped<IProcessStaffingReviewStore, EfProcessStaffingReviewStore>();
+        services.TryAddScoped(provider => new ProcessLaunchStaffingReview(provider.GetRequiredService<IProcessStaffingReviewStore>(),
+            () => provider.GetRequiredService<IProcessStaffingHrReviewer>()));
         services.TryAddSingleton<ILaunchVariableTemplateResolver, LaunchVariableTemplateResolver>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IProcessRecoveryAdviceProvider, GenericProcessRecoveryAdviceProvider>());
         services.TryAddSingleton<IProcessStepRecoveryInstructionBuilder, ProcessStepRecoveryInstructionBuilder>();

@@ -35,8 +35,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var target = await CreateTargetAsync(harness, "Procurement onboarding");
         var cut = RenderProject(harness, target);
         await OpenStartDialogAsync(cut, target);
-        await cut.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
-        await cut.WaitForElement("[data-testid='project-structure-load-teams']").ClickAsync(new MouseEventArgs());
+        Assert.Empty(cut.FindAll("[data-testid='project-structure-process-start-dialog']"));
         var source = cut.WaitForElement("[data-testid='project-structure-team-source']");
         Assert.Contains("Current algorithmic match", source.TextContent);
         Assert.Contains("No previous runs", cut.Find("[data-testid='project-structure-process-assignment-dialog']").TextContent);
@@ -64,7 +63,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
     }
 
     [Fact]
-    public async Task Opening_context_must_finish_before_continue_can_prepare_a_launch() {
+    public async Task Opening_context_completes_before_the_first_team_preview_and_does_not_launch() {
         var probe = new ProcessLaunchProbe();
         await using var harness = await CreateHarnessAsync(probe);
         var target = await CreateTargetAsync(harness, "Pending launch context");
@@ -78,7 +77,8 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
             openingId = dialog.DialogId;
             Assert.True(dialog.IsBusy);
             Assert.Null(dialog.LaunchVariables);
-            Assert.True(cut.Find("[data-testid='project-structure-process-start-continue']").HasAttribute("disabled"));
+            Assert.NotNull(cut.Find("[data-testid='project-structure-process-team-loading']"));
+            Assert.Empty(cut.FindAll("[data-testid='project-structure-process-assignment-review-start']"));
             await cut.InvokeAsync(() => cut.FindComponent<CanDoItAll.Workbench.Execution.UI.Processes.ProcessStartDialog>()
                 .Instance.Actions.Submit());
             Assert.Empty(probe.ResolutionRequests);
@@ -93,9 +93,10 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
             Assert.False(ready.IsBusy);
             Assert.NotNull(ready.LaunchVariables);
             Assert.NotNull(ready.LaunchAuthority);
-            Assert.False(cut.Find("[data-testid='project-structure-process-start-continue']").HasAttribute("disabled"));
+            Assert.False(cut.Find("[data-testid='project-structure-process-assignment-review-start']").HasAttribute("disabled"));
+            Assert.Null(ready.PreparedRequest);
+            Assert.Null(probe.QueuedRunId);
         });
-        await cut.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
         cut.WaitForAssertion(() => Assert.Equal(ProjectStructureProcessStartStage.Staffing, GetStartDialog(cut).Stage));
         AssertOrigin(Assert.Single(probe.ResolutionRequests), target);
     }
@@ -142,7 +143,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
             Assert.Empty(current.Error);
             AssertCurrentNavigation(harness, second);
         });
-        Assert.Empty(probe.ResolutionRequests);
+        AssertOrigin(Assert.Single(probe.ResolutionRequests), second);
     }
 
     [Theory]
@@ -155,16 +156,17 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var first = await CreateTargetAsync(harness, "Customer onboarding");
         var second = await CreateTargetAsync(harness, "Customer onboarding copy");
         var cut = RenderProject(harness, first);
-        await OpenStartDialogAsync(cut, first);
-        var admittedDialogId = GetStartDialog(cut).DialogId;
-        cut.Render(parameters => parameters.Add(page => page.ProjectId, first.ProjectId));
-        cut.WaitForAssertion(() => Assert.Equal(admittedDialogId, GetStartDialog(cut).DialogId));
         probe.PauseMetadata = pauseMetadata;
-        var preview = cut.Find("[data-testid='project-structure-process-start-continue']")
-            .ClickAsync(new MouseEventArgs());
+        var preview = OpenStartDialogAsync(cut, first);
         Guid currentDialogId;
         try {
             await probe.PreviewEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var firstDialogId = GetStartDialog(cut).DialogId;
+            cut.Render(parameters => parameters.Add(page => page.ProjectId, first.ProjectId));
+            Assert.Equal(firstDialogId, GetStartDialog(cut).DialogId);
+            probe.PauseMetadata = false;
+            probe.PausePreview = false;
+            probe.FailPreview = false;
             NavigateToProject(harness, cut, second);
             await OpenStartDialogAsync(cut, second);
             currentDialogId = GetStartDialog(cut).DialogId;
@@ -173,12 +175,16 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         }
 
         await preview;
-        AssertOrigin(Assert.Single(probe.ResolutionRequests), first);
+        Assert.Equal(pauseMetadata ? 1 : 2, probe.ResolutionRequests.Count);
+        AssertOrigin(probe.ResolutionRequests[^1], second);
+        if (!pauseMetadata) {
+            AssertOrigin(probe.ResolutionRequests[0], first);
+        }
         cut.WaitForAssertion(() => {
             var dialog = GetStartDialog(cut);
             Assert.Equal(currentDialogId, dialog.DialogId);
             Assert.Equal(second.ProjectId, dialog.ProjectId);
-            Assert.Equal(ProjectStructureProcessStartStage.Confirm, dialog.Stage);
+            Assert.Equal(ProjectStructureProcessStartStage.Staffing, dialog.Stage);
             Assert.False(dialog.IsBusy);
             Assert.Empty(dialog.Error);
             Assert.DoesNotContain(ProcessLaunchProbe.PreviewFailureMessage, cut.Markup, StringComparison.Ordinal);
@@ -194,8 +200,6 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var second = await CreateTargetAsync(harness, "Customer onboarding copy");
         var cut = RenderProject(harness, first);
         await OpenStartDialogAsync(cut, first);
-        await cut.Find("[data-testid='project-structure-process-start-continue']")
-            .ClickAsync(new MouseEventArgs());
         cut.WaitForAssertion(() => {
             var dialog = GetStartDialog(cut);
             Assert.Equal(ProjectStructureProcessStartStage.Staffing, dialog.Stage);
@@ -227,7 +231,8 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         }
 
         await launch;
-        Assert.Equal(3, probe.ResolutionRequests.Count);
+        Assert.Equal(4, probe.ResolutionRequests.Count);
+        AssertOrigin(probe.ResolutionRequests[3], second);
         var launchRequest = probe.ResolutionRequests[1];
         var recheck = probe.ResolutionRequests[2];
         Assert.Equal(launchRequest.Plan.Header.PlanId, recheck.Plan.Header.PlanId);
@@ -241,7 +246,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
                 launchRequest.ProspectiveRunId.Value.ToString("D"), StringComparison.Ordinal);
             Assert.Equal(expected, launchRequest.Variables[key]);
         }
-        Assert.Equal(2, probe.PreparedContexts.Count);
+        Assert.Equal(3, probe.PreparedContexts.Count);
         Assert.Same(probe.PreparedContexts[0].Source, probe.PreparedContexts[1].Source);
         Assert.Equal(first.TargetNodeId, launchRequest.Variables[ProcessLaunchProbe.SelectedSourceVariable]);
         Assert.NotEmpty(launchRequest.ExecutorOverrides);
@@ -269,7 +274,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
             var dialog = GetStartDialog(cut);
             Assert.Equal(currentDialogId, dialog.DialogId);
             Assert.Equal(second.ProjectId, dialog.ProjectId);
-            Assert.Equal(ProjectStructureProcessStartStage.Confirm, dialog.Stage);
+            Assert.Equal(ProjectStructureProcessStartStage.Staffing, dialog.Stage);
             Assert.Empty(dialog.Error);
             Assert.DoesNotContain("started for Delivery target", cut.Markup, StringComparison.Ordinal);
             AssertCurrentNavigation(harness, second);
@@ -282,9 +287,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         await using var harness = await CreateHarnessAsync(probe);
         var target = await CreateTargetAsync(harness, "Customer onboarding");
         var cut = RenderProject(harness, target);
-        await OpenStartDialogAsync(cut, target);
-        var preview = cut.Find("[data-testid='project-structure-process-start-continue']")
-            .ClickAsync(new MouseEventArgs());
+        var preview = OpenStartDialogAsync(cut, target);
         try {
             await probe.PreviewEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
         } finally {
@@ -297,7 +300,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         Assert.Contains(ProcessLaunchProbe.PreviewFailureMessage, failedDialog.Error, StringComparison.Ordinal);
         probe.FailPreview = false;
         probe.PausePreview = false;
-        await cut.Find("[data-testid='project-structure-process-start-continue']")
+        await cut.Find("[data-testid='project-structure-process-start-retry']")
             .ClickAsync(new MouseEventArgs());
 
         cut.WaitForAssertion(() => {
@@ -357,7 +360,6 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var target = await CreateTargetAsync(harness, "Saved review");
         var cut = RenderProject(harness, target);
         await OpenStartDialogAsync(cut, target);
-        await cut.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
         await PrepareReviewedAsync(cut);
         var request = GetStartDialog(cut).PreparedRequest!;
         var planId = GetStartDialog(cut).LaunchPlanId;
@@ -386,7 +388,6 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var target = await CreateTargetAsync(harness, "Accepted launch receipt");
         var cut = RenderProject(harness, target);
         await OpenStartDialogAsync(cut, target);
-        await cut.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
         await PrepareReviewedAsync(cut);
         var admission = GetStartDialog(cut).PreparedRequest!.PreparedAdmissionId!.Value;
         await cut.Find("[data-testid='project-structure-process-assignment-review-start']").ClickAsync(new MouseEventArgs());
@@ -411,7 +412,6 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var target = await CreateTargetAsync(harness, "Repeated launch");
         var original = RenderProject(harness, target);
         await OpenStartDialogAsync(original, target);
-        await original.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
         await PrepareReviewedAsync(original);
         var first = GetStartDialog(original);
         await original.Find("[data-testid='project-structure-process-assignment-review-start']").ClickAsync(new MouseEventArgs());
@@ -424,25 +424,34 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var removalsBefore = harness.Context.JSInterop.Invocations["sessionStorage.removeItem"].Count;
         harness.Context.JSInterop.Setup<string?>("sessionStorage.getItem", _ => true).SetResult(first.LaunchIntentId.Value.ToString("D"));
 
+        var other = await CreateTargetAsync(harness, "Another opening");
+        var unrelated = RenderProject(harness, other);
+        await OpenStartDialogAsync(unrelated, other);
+        var rejected = GetStartDialog(unrelated);
+        Assert.Contains("another Structure selection", rejected.Error, StringComparison.Ordinal);
+        Assert.Empty(rejected.PreviousLaunchNotice);
+        Assert.DoesNotContain(firstRunId.Value.ToString("D"), unrelated.Markup);
+        Assert.Equal(removalsBefore, harness.Context.JSInterop.Invocations["sessionStorage.removeItem"].Count);
+        unrelated.Dispose();
+
         var reopened = RenderProject(harness, target);
         reopened.WaitForAssertion(() => Assert.Contains(reopened.FindComponent<CanvasWorkbench>().Instance.Surface.Nodes,
             node => node.Id == target.TargetNodeId));
         await reopened.InvokeAsync(() => reopened.FindComponent<CanvasWorkbench>().Instance.OnContextAction(target.ProcessNodeId, "start-process", 0, 0));
         reopened.WaitForAssertion(() => {
             var fresh = GetStartDialog(reopened);
-            Assert.Equal(ProjectStructureProcessStartStage.Confirm, fresh.Stage);
+            Assert.Equal(ProjectStructureProcessStartStage.Staffing, fresh.Stage);
             Assert.NotNull(fresh.LaunchAuthority);
             Assert.NotEqual(first.LaunchIntentId, fresh.LaunchIntentId);
             Assert.Null(fresh.PreparedRequest);
             Assert.Contains(firstRunId.Value.ToString("D"), fresh.PreviousLaunchNotice, StringComparison.Ordinal);
             Assert.Contains(firstRunId.Value.ToString("D"),
-                reopened.Find("[data-testid='project-structure-process-start-previous-launch']").TextContent, StringComparison.Ordinal);
+                reopened.Find("[data-testid='project-structure-process-assignment-previous-launch']").TextContent, StringComparison.Ordinal);
         });
         var removals = harness.Context.JSInterop.Invocations["sessionStorage.removeItem"];
         Assert.Equal(removalsBefore + 1, removals.Count);
         Assert.Equal(storageKey, removals[^1].Arguments[0]);
 
-        await reopened.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
         await PrepareReviewedAsync(reopened);
         Assert.Contains(firstRunId.Value.ToString("D"),
             reopened.Find("[data-testid='project-structure-process-assignment-previous-launch']").TextContent, StringComparison.Ordinal);
@@ -459,7 +468,6 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var target = await CreateTargetAsync(harness, "Pending continuation");
         var original = RenderProject(harness, target);
         await OpenStartDialogAsync(original, target);
-        await original.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
         await PrepareReviewedAsync(original);
         var first = GetStartDialog(original);
         await original.Find("[data-testid='project-structure-process-assignment-review-start']").ClickAsync(new MouseEventArgs());
@@ -493,7 +501,6 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var target = await CreateTargetAsync(harness, "Reloaded review");
         var original = RenderProject(harness, target);
         await OpenStartDialogAsync(original, target);
-        await original.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
         await PrepareReviewedAsync(original);
         var before = GetStartDialog(original);
         var request = before.PreparedRequest!;
@@ -523,7 +530,6 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
         var target = await CreateTargetAsync(harness, "Changed review");
         var cut = RenderProject(harness, target);
         await OpenStartDialogAsync(cut, target);
-        await cut.Find("[data-testid='project-structure-process-start-continue']").ClickAsync(new MouseEventArgs());
         await PrepareReviewedAsync(cut);
         var before = GetStartDialog(cut);
         var role = before.Roles.First(item => item.DirectoryCandidates.Any(candidate => candidate.CandidateId == ProcessLaunchProbe.AlternateExecutorId));
@@ -563,15 +569,16 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
             Assert.NotNull(GetStartDialog(cut).LaunchAuthority);
             Assert.NotEqual(unknownIntent, GetStartDialog(cut).LaunchIntentId.Value);
         });
-        Assert.Empty(probe.ResolutionRequests);
+        AssertOrigin(Assert.Single(probe.ResolutionRequests), target);
         Assert.Null(probe.QueuedRunId);
     }
 
     private static async Task PrepareReviewedAsync(IRenderedComponent<ProjectStructurePage> cut) {
         await cut.Find("[data-testid='project-structure-process-assignment-review-start']").ClickAsync(new MouseEventArgs());
         cut.WaitForAssertion(() => {
-            Assert.NotNull(GetStartDialog(cut).PreparedRequest?.PreparedAdmissionId);
-            Assert.False(GetStartDialog(cut).AssignmentsReviewed);
+            var dialog = GetStartDialog(cut);
+            Assert.True(dialog.PreparedRequest?.PreparedAdmissionId is not null, $"{dialog.StatusMessage} {dialog.Error}");
+            Assert.False(dialog.AssignmentsReviewed);
             Assert.Contains("Start reviewed run", cut.Markup, StringComparison.Ordinal);
         });
     }
@@ -653,7 +660,7 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
             "start-process",
             0,
             0));
-        cut.WaitForElement("[data-testid='project-structure-process-start-continue']");
+        cut.WaitForAssertion(() => Assert.NotNull(GetStartDialog(cut)));
     }
 
     private static ProjectStructureProcessStartDialogState GetStartDialog(
@@ -799,11 +806,12 @@ public sealed partial class ProjectStructurePageProcessLaunchScopeTests {
             ProcessLaunchExecutorResolutionRequest request,
             CancellationToken cancellationToken = default) {
             ResolutionRequests.Add(request);
+            var failThisPreview = FailPreview;
             if (PausePreview) {
                 PreviewEntered.TrySetResult();
                 await ReleasePreview.Task.WaitAsync(cancellationToken);
             }
-            if (FailPreview) {
+            if (failThisPreview) {
                 throw new InvalidOperationException(PreviewFailureMessage);
             }
 

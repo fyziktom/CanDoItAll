@@ -81,7 +81,7 @@ public sealed class ProjectStructureProcessStartEstimateCalculatorTests
             ],
             historical);
 
-        Assert.Equal(1.23m, estimate.EstimatedCostUsd);
+        Assert.Equal(1.234m, estimate.EstimatedCostUsd);
         Assert.Equal("Historical", estimate.ConfidenceLabel);
         Assert.Equal("Historical run costs", estimate.SourceLabel);
         Assert.Contains("2 completed historical run(s) priced from actual usage", estimate.Summary);
@@ -112,6 +112,17 @@ public sealed class ProjectStructureProcessStartEstimateCalculatorTests
         Assert.Equal("Priced", estimate.ConfidenceLabel);
         Assert.Equal("Provider price lists", estimate.SourceLabel);
         Assert.Contains("historical completed run(s) were found, but none had resolvable actual usage cost", estimate.Summary);
+    }
+
+    [Fact]
+    public void Calculate_distinguishes_missing_prices_from_a_fully_priced_free_run() {
+        var provider = CreateProvider("Provider A", "free",
+            [new ProviderModelTokenPrice("free", 0m, 0m, 0m) { TariffKind = ProviderTariffKind.ExplicitFree }]);
+        var free = new ProjectStructureProcessStartEstimateAssignment(Guid.NewGuid(), "free", provider);
+        var unpriced = new ProjectStructureProcessStartEstimateAssignment(Guid.NewGuid(), "unknown", provider);
+        Assert.Null(ProjectStructureProcessStartEstimateCalculator.Calculate("review", 1, [unpriced]).EstimatedCostUsd);
+        Assert.Null(ProjectStructureProcessStartEstimateCalculator.Calculate("review", 2, [free, unpriced]).EstimatedCostUsd);
+        Assert.Equal(0m, ProjectStructureProcessStartEstimateCalculator.Calculate("review", 1, [free]).EstimatedCostUsd);
     }
 
     private static ProviderProfile CreateProvider(

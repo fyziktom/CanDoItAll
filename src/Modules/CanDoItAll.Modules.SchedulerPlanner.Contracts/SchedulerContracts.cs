@@ -7,6 +7,17 @@ public enum SchedulerPlanTargetKind {
     Workflow
 }
 
+public sealed record SchedulerProcessOptions(
+    CanDoItAll.Processes.Abstractions.ProcessStaffingMode StaffingMode = CanDoItAll.Processes.Abstractions.ProcessStaffingMode.Algorithmic,
+    Guid? PreviousTeamRunId = null, Guid? ProjectId = null);
+
+public sealed record SchedulerProcessChoice(Guid Id, string Label);
+public sealed record SchedulerTeamCursor(DateTimeOffset EndedAtUtc, Guid RunId);
+public sealed record SchedulerProcessChoices(IReadOnlyList<SchedulerProcessChoice> Projects, IReadOnlyList<SchedulerTargetOption> Targets,
+    IReadOnlyList<SchedulerProcessChoice> Teams, SchedulerTeamCursor? Next) {
+    public static SchedulerProcessChoices Empty { get; } = new([], [], [], null);
+}
+
 public enum SchedulerPlanRunDispatchStatus {
     Received,
     Dispatching,
@@ -69,6 +80,7 @@ public sealed record SchedulerPlanSummary(
     string LastError,
     DateTimeOffset UpdatedAtUtc) {
     public Guid DefinitionRevision { get; init; }
+    public SchedulerProcessOptions? ProcessOptions { get; init; }
     public SchedulerPlanCondition Condition => new(Id, DefinitionRevision);
 }
 
@@ -110,7 +122,9 @@ public sealed record SchedulerWorkflowInputValidationResult(
 public sealed record SchedulerPlanQuery(int Offset = 0, int Take = 100, string? Search = null,
     SchedulerPlanTargetKind? TargetKind = null, bool? IsEnabled = null, bool OrderByNextFire = false);
 
-public sealed record SchedulerWorkspaceQuery(SchedulerHistoryQuery History, SchedulerPlanQuery Plans);
+public sealed record SchedulerWorkspaceQuery(SchedulerHistoryQuery History, SchedulerPlanQuery Plans) {
+    public bool WorkflowTargetsOnly { get; init; }
+}
 
 public sealed class SchedulerHistoryQuery {
     public string Search { get; set; } = string.Empty;

@@ -12,6 +12,14 @@ public partial class ProjectStructurePage {
         public static ProcessStartRestoreOutcome RestoredIntent => new(true, string.Empty);
     }
 
+    private static void RequireOriginalProcessLaunchProject(ProjectStructureProcessStartDialogState dialog, ProcessProjectAdmission? admission) {
+        var original = dialog.Context!.Admission;
+        if (admission is null || admission.DatabaseProfileId != original.DatabaseProfileId ||
+            admission.ProjectId != original.ProjectId || admission.LifetimeId != original.LifetimeId) {
+            throw new InvalidOperationException("The original project lifetime changed. Reopen the process launch.");
+        }
+    }
+
     private async Task<ProcessStartRestoreOutcome> TryRestoreProcessStartAsync(ProjectStructureProcessStartDialogState dialog,
         ProcessLaunchAuthority caller, string storageKey) {
         if (IsCurrentProcessStart(dialog)) {
@@ -26,13 +34,17 @@ public partial class ProjectStructurePage {
         }
         var saved = await ProcessLaunchPreparations.FindByIntentAsync(new(intentId))
             ?? throw new InvalidOperationException($"Process launch intent {intentId:D} has no observable preparation yet. Reopen this dialog after the original request completes.");
-        if (IsSpentProcessLaunch(saved)) {
-            return new(false, await RetireSpentProcessStartIntentAsync(saved, storageKey));
-        }
         var request = ProcessLaunchProducerRequests.Restore(saved, caller, execute: true);
         if (request.ProjectId != dialog.ProjectId || request.ProjectNodeId != dialog.TargetNodeId ||
                 request.ProcessDefinitionId?.Value != dialog.ProcessDefinitionId) {
             throw new InvalidOperationException("The retained process preparation belongs to another Structure selection.");
+        }
+        if (!IsCurrentProcessStart(dialog)) {
+            return ProcessStartRestoreOutcome.RestoredIntent;
+        }
+        RequireOriginalProcessLaunchProject(dialog, request.ProjectAdmission);
+        if (IsSpentProcessLaunch(saved)) {
+            return new(false, await RetireSpentProcessStartIntentAsync(saved, storageKey));
         }
         var metadata = await LoadProcessStartAgentMetadataAsync(CancellationToken.None);
         if (!IsCurrentProcessStart(dialog)) {

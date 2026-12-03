@@ -30,7 +30,7 @@ public sealed class SchedulerAgentRuntimeToolProvider(
     public AgentRuntimeToolProviderDescriptor Descriptor { get; } = new(
         ProviderKey,
         "Scheduler Agent runtime tools",
-        "Provides identity-bound discovery and creation of workflow schedules. Process scheduling remains unavailable until its application boundary is refactored.",
+        "Provides identity-bound discovery and creation of workflow schedules. Process schedules are configured by the local operator.",
         ["scheduler", "workflow", "managed-agent"],
         [AgentRuntimeToolProviderPurpose.InteractiveChat]);
 
@@ -132,8 +132,7 @@ public sealed class SchedulerAgentRuntimeToolProvider(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var workspace = await schedulerPlannerService.GetWorkspaceAsync(
-            cancellationToken: cancellationToken);
+        var workspace = await schedulerPlannerService.GetWorkspaceAsync(new(new(), new()) { WorkflowTargetsOnly = true }, cancellationToken);
         var matches = workspace.TargetOptions
             .Where(item => item.Kind == SchedulerPlanTargetKind.Workflow)
             .Where(item => MatchesSearch(request.Text, item.Name, item.Description, item.Status))
@@ -159,7 +158,7 @@ public sealed class SchedulerAgentRuntimeToolProvider(
         ArgumentNullException.ThrowIfNull(request);
 
         var workspace = await schedulerPlannerService.GetWorkspaceAsync(new(new(), new(Take: NormalizeTake(request.Take),
-            Search: request.Text, TargetKind: SchedulerPlanTargetKind.Workflow, IsEnabled: request.IsEnabled, OrderByNextFire: true)), cancellationToken);
+            Search: request.Text, TargetKind: SchedulerPlanTargetKind.Workflow, IsEnabled: request.IsEnabled, OrderByNextFire: true)) { WorkflowTargetsOnly = true }, cancellationToken);
         var matches = workspace.Plans
             .Where(item => item.TargetKind == SchedulerPlanTargetKind.Workflow)
             .Where(item => !request.IsEnabled.HasValue || item.IsEnabled == request.IsEnabled.Value)
@@ -195,8 +194,7 @@ public sealed class SchedulerAgentRuntimeToolProvider(
                 "Workflow id is required. Search workflow targets and retry with a workflow id.");
         }
 
-        var workspace = await schedulerPlannerService.GetWorkspaceAsync(
-            cancellationToken: cancellationToken);
+        var workspace = await schedulerPlannerService.GetWorkspaceAsync(new(new(), new()) { WorkflowTargetsOnly = true }, cancellationToken);
         var target = workspace.TargetOptions.SingleOrDefault(item =>
             item.Kind == SchedulerPlanTargetKind.Workflow &&
             item.Id == request.WorkflowId &&

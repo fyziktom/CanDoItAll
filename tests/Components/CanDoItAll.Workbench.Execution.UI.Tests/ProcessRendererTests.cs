@@ -10,6 +10,35 @@ namespace CanDoItAll.Tests.Components.WorkbenchExecution;
 
 public sealed class ProcessRendererTests {
     [Fact]
+    public async Task Assignment_changes_require_an_eligible_alternative_in_both_views() {
+        using var context = Context();
+        var view = View();
+        var role = view.Roles[0];
+        var current = role.Candidates[0];
+        var unavailable = role.Candidates[1] with { IsResolvable = false };
+        var blockedRole = role with { Candidates = [current, unavailable], DirectoryCandidates = [current, unavailable] };
+        var cut = context.Render<ProcessAssignmentDialog>(p =>
+            p.Add(c => c.Dialog, view with { Roles = [blockedRole], HasHrCandidates = true }));
+        Assert.Empty(cut.FindAll(".project-structure-assignment-card__change"));
+        Assert.False(cut.Find("[data-testid='project-structure-process-assignment-ask-hr']").HasAttribute("disabled"));
+        await cut.Find($"[data-testid='project-structure-process-assignment-role-row-{role.LaunchPlanRoleId:D}']").ClickAsync(new MouseEventArgs());
+        Assert.Empty(cut.FindAll(".project-structure-assignment-candidate-add-card"));
+    }
+
+    [Theory]
+    [InlineData(null, "Unavailable")]
+    [InlineData("0", "$0.00")]
+    [InlineData("0.0025", "< $0.01")]
+    [InlineData("1.234", "$1.23")]
+    public void Estimate_distinguishes_missing_free_and_paid_prices(string? raw, string display) {
+        using var context = Context();
+        decimal? cost = raw is null ? null : decimal.Parse(raw, System.Globalization.CultureInfo.InvariantCulture);
+        var view = View() with { Estimate = new(cost, 30, 20, string.Empty, string.Empty, string.Empty) };
+        var cut = context.Render<ProcessAssignmentDialog>(p => p.Add(c => c.Dialog, view));
+        Assert.Equal(display, cut.Find("[data-testid='project-structure-process-estimate-price']").TextContent);
+    }
+
+    [Fact]
     public void Restored_previous_team_stays_selected_when_its_history_page_arrives() {
         using var context = Context();
         var selected = new PreviousTeamOption(Guid.NewGuid(), "Earlier reviewed team");

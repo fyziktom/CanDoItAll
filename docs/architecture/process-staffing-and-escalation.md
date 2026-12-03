@@ -20,9 +20,21 @@ The 35 receipts belonged to 24 distinct runs across three definitions. Four of t
 
 ## Acceptance and validation
 
+### Launch channels
+
+In Project Structure, **Start process** opens the team review for the selected node. The operator can review assignments, costs and target, select a previous team or ask HR before confirming the launch. Reopening a saved preparation checks its caller, project lifetime and source node.
+
+A scheduler plan can target a process definition and save its project scope, team source and staffing mode. The scheduler resolves readiness for the occurrence under the saved operator authority. A historical team is checked against the current definition, project lifetime and agent permissions. Acceptance checks the occurrence and takes a lock on the current schedule in the same database transaction as the process run. Disabling the schedule or changing the process target during HR assessment prevents the old preparation from starting. Each occurrence has its own launch intent. Recovery of the same occurrence retains the original intent and process run.
+
+In the scheduler editor, pick a process, choose **Process project**, then set **Staffing for each occurrence** and **Previous team**. The HR option requests one assessment per occurrence when eligible candidates are available. Saving or editing the schedule does not contact the provider.
+
+HTTP clients can use the same team options in the launch check and launch request and can page through eligible previous teams. [Request examples and retry responses](../process-team-launch-api.md)
+
+For unattended launches an explicit HR request reserves its intent before invoking the reviewer. The durable receipt binds the caller, request, definition and version to the result. A concurrent caller can observe that work is pending. A confirmed failure requires an explicit new intent for a second paid review. An unconfirmed outcome remains pending so a host restart cannot issue a duplicate provider call. An abstention or a revoked qualification blocks the proposed launch. Acceptance of an eligible team checks the selected agents again.
+
 The Process workspace offers **Review launch team** beside the normal launch action. The project structure offers the same choices in its assignment dialog. The initial selection comes from the launch resolver. A previous run supplies a team by step and role. The operator can ask HR to review either selection. An HR recommendation records its execution ID. Reviewing, loading history or opening the dialog cannot start the process.
 
-In **Processes**, open the definition, select **Review launch team** and use **Team source** to choose a run. In a project's process assignment dialog, select **Choose a previous team** to load the available runs. Review the resulting assignments and any blocked steps. Ask HR when a second assessment is useful. For example, two agents can have the same role while only one has the required skill and access to the output folder. The project dialog also supports replacing the executor of a specific step manually.
+In **Processes**, open the definition, select **Review launch team** and use **Team source** to choose a run. In Project Structure, select **Start process** on the node and pick a recent run in **Team source**. Review the resulting assignments and any blocked steps. Ask HR when a second assessment is useful. For example, two agents can have the same role while only one has the required skill and access to the output folder. The project dialog also supports replacing the executor of a specific step manually.
 
 | Owner | Inputs and decisions |
 | --- | --- |

@@ -4,6 +4,8 @@ using CanDoItAll.SchedulerPlanner.UI;
 namespace CanDoItAll.Modules.SchedulerPlanner.Presentation;
 
 public interface ISchedulerWorkspaceOwner {
+    Task<SchedulerProcessChoices> ProcessChoicesAsync(SchedulerDraftValues values, SchedulerTeamCursor? cursor, CancellationToken token)
+        => Task.FromResult(SchedulerProcessChoices.Empty);
     Task<SchedulerWorkspaceData> ReadAsync(SchedulerWorkspaceQuery query, CancellationToken cancellationToken);
     Task<SchedulerDraftValues> DefaultAsync(CancellationToken cancellationToken);
     Task<SchedulerDraftValues> EditorAsync(Guid id, CancellationToken cancellationToken);

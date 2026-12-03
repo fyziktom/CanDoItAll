@@ -2,15 +2,16 @@
     <Grid Gap="LayoutGap.Large" ColumnTemplateLg="minmax(0,1.25fr) minmax(18rem,0.75fr)">
         <SurfaceCard data-testid="scheduler-form">
             <TextBlock TextStyle="TextStyle.Eyebrow" Value="Setup" />
-            <h2 class="text-base font-semibold text-chrome-900">Schedule a workflow run</h2>
+            <h2 class="text-base font-semibold text-chrome-900">Schedule a run</h2>
             @if (Draft.Issues.Count > 0) {
-                <TextBlock Value="Workflow input needs attention" />
+                <TextBlock Value="Schedule input needs attention" />
             }
             <SchedulerDraftReceipt Workspace="Workspace" Draft="Draft" />
             <Stack GapScale="LayoutGap.Medium" Class="mt-4">
                 <label class="block">
                     <span class="cda-text-block cda-text-block--eyebrow-caption">Name</span>
-                    <input value="@Draft.Values.Name" @oninput="args => Set(Draft.Values with { Name = Text(args) })" class="form-input ui-input ui-input--outlined mt-1" data-testid="@Id("name")" />
+                    <input @bind:get="Draft.Values.Name" @bind:set="value => Set(Draft.Values with { Name = value ?? string.Empty })" @bind:event="oninput"
+                           class="form-input ui-input ui-input--outlined mt-1" data-testid="@Id("name")" />
                 </label>
                 <label class="block">
                     <span class="cda-text-block cda-text-block--eyebrow-caption">Description</span>
@@ -21,6 +22,9 @@
                     <Button Text="Choose" Icon="switch_account" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                             Click="@(() => Workspace.OpenPicker(Draft))" data-testid="@(Editing ? "scheduler-edit-target-open" : "scheduler-target-open")" />
                 </div>
+                @if (Draft.Values.TargetKind == SchedulerPlanTargetKind.Process) {
+                    <SchedulerProcessStaffingFields Workspace="Workspace" Draft="Draft" />
+                }
                 <label class="block">
                     <span class="cda-text-block cda-text-block--eyebrow-caption">Quartz CRON</span>
                     <input value="@Draft.Values.CronExpression" @oninput="args => Set(Draft.Values with { CronExpression = Text(args) })" class="form-input ui-input ui-input--outlined mt-1 font-mono" data-testid="@Id("cron")" />
@@ -130,7 +134,8 @@
     [Parameter, EditorRequired] public ISchedulerWorkspace Workspace { get; set; } = null!;
     [Parameter, EditorRequired] public SchedulerDraft Draft { get; set; } = null!;
     [Parameter] public bool Editing { get; set; }
-    private SchedulerTargetOption? Target => Workspace.Data?.TargetOptions.FirstOrDefault(item => (item.Kind, item.Id, item.VersionId) == (Draft.Values.TargetKind, Draft.Values.TargetId, Draft.Values.TargetVersionId));
+    private SchedulerTargetOption? Target => (Draft.ProcessChoices.Targets.Concat(Workspace.Data?.TargetOptions ?? []))
+        .FirstOrDefault(item => (item.Kind, item.Id, item.VersionId) == (Draft.Values.TargetKind, Draft.Values.TargetId, Draft.Values.TargetVersionId));
     private SchedulerPlanSummary? Plan => Workspace.Data?.Plans.FirstOrDefault(item => item.Id == Draft.Values.Id);
     private bool Locked => Draft.IsLocked || Draft.Values.Id is { } id && Workspace.IsPlanLocked(id);
     private string Id(string suffix) => $"scheduler-{(Editing ? "edit-" : string.Empty)}{suffix}";

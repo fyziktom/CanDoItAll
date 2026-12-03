@@ -26,6 +26,7 @@ internal static class ProcessesApi
             .Produces<ProcessApiContractResponse>();
 
         processes.MapProcessDefinitionsApi();
+        processes.MapProcessPreviousTeamsApi();
 
         processes.MapGet("/launch/decision-contracts", (ProcessDecisionLaunchAdmissionCoordinator admissions) => TypedResults.Ok(admissions.Contracts))
             .WithName("ListProcessDecisionContracts")
@@ -116,6 +117,7 @@ internal static class ProcessesApi
                 "GET /api/processes/definitions/{definitionKey}/roles",
                 "GET /api/processes/definitions/{definitionKey}/steps",
                 "GET /api/processes/launch/decision-contracts",
+                "GET /api/processes/launch/previous-teams",
                 "POST /api/processes/launch/check",
                 "POST /api/processes/launch",
                 "GET /api/processes/launch/{admissionId}",
@@ -713,6 +715,20 @@ internal static class ProcessesApi
     {
         try
         {
+            if (!Enum.IsDefined(request.StaffingMode)) {
+                return ApiEndpointResults.BadRequest("The process staffing mode is unknown.", "process.staffing_mode_invalid");
+            }
+            if (request.StaffingMode == ProcessStaffingMode.HrReviewed) {
+                if (context.User.Identity?.IsAuthenticated == true &&
+                    (!ApiAuthorizationPolicies.HasApiOrSpecificScope(context.User, ApiAccessScopeNames.ExecuteAgents) ||
+                     context.Features.Get<ApiAuthenticationObservation>()?.Credential is { } credential &&
+                     !credential.Scopes.Contains(ApiAccessScopeNames.ExecuteAgents, StringComparer.Ordinal))) {
+                    return ApiEndpointResults.Forbidden("HR review requires agent execution permission.", "process.staffing_review_forbidden");
+                }
+                if (request.CallerIntentId.GetValueOrDefault() == Guid.Empty) {
+                    return ApiEndpointResults.BadRequest("Supply a nonempty callerIntentId for this HR review and retain it for retries.", "process.staffing_review_intent_required");
+                }
+            }
             var launchRequest = await MapLaunchRequestAsync(
                 request,
                 context,
@@ -728,6 +744,12 @@ internal static class ProcessesApi
         }
         catch (ProcessLaunchDecisionRejectedException exception) {
             return ApiEndpointResults.BadRequest(exception.Message, "process.launch_decision_rejected");
+        }
+        catch (ProcessStaffingReviewPendingException) {
+            return ApiEndpointResults.Conflict("The original HR review is in progress or its outcome is unconfirmed. Retry later with the same input and callerIntentId.", "process.staffing_review_pending");
+        }
+        catch (ProcessStaffingReviewFailedException) {
+            return ApiEndpointResults.Conflict("The original HR review failed. Start a new paid assessment only after reviewing the failure, using a new callerIntentId.", "process.staffing_review_failed");
         }
         catch (ProcessLaunchIntentConflictException) {
             return Results.Conflict(new ApiErrorResponse([
@@ -797,7 +819,8 @@ internal static class ProcessesApi
             CallerIntentId = request.CallerIntentId is { } intent ? new(intent) : null,
             PreparedAdmissionId = request.PreparedAdmissionId is { } admission ? new(admission) : null,
             Decision = request.Decision,
-            PreviousTeamRunId = request.PreviousTeamRunId is { } previous ? new(previous) : null
+            PreviousTeamRunId = request.PreviousTeamRunId is { } previous ? new(previous) : null,
+            StaffingMode = request.StaffingMode
         };
         var caller = await ResolveOperatorAsync(context, authoritySource, projectId: null, cancellationToken);
         var replay = await ProcessLaunchProducerRequests.FindReplayAsync(input, caller, preparations, cancellationToken);
@@ -838,7 +861,7 @@ internal static class ProcessesApi
         };
     }
 
-    private static Task<ProcessLaunchAuthority> ResolveOperatorAsync(HttpContext context,
+    internal static Task<ProcessLaunchAuthority> ResolveOperatorAsync(HttpContext context,
         IProcessLaunchOperatorAuthoritySource source, Guid? projectId, CancellationToken cancellationToken) {
         if (context.User.Identity?.IsAuthenticated != true) {
             return source.CaptureLocalAsync(projectId, ProcessLaunchOperatorSurface.Api, cancellationToken);
@@ -869,7 +892,9 @@ internal static class ProcessesApi
                 result.LaunchPlan.LiveRunProfileKey,
                 result.LaunchPlan.PlanHash,
                 result.LaunchPlan.Steps.Select(MapLaunchStep).ToArray(),
-                result.LaunchPlan.ReadinessFindings.Select(MapReadinessFinding).ToArray()) { Decision = result.LaunchPlan.Decision },
+                result.LaunchPlan.ReadinessFindings.Select(MapReadinessFinding).ToArray()) {
+                    Decision = result.LaunchPlan.Decision, StaffingReview = result.LaunchPlan.StaffingReview
+                },
             result.Warnings) { Observation = result.Observation is { } observation ? MapLaunchObservation(observation) : null };
     }
 
@@ -1186,6 +1211,7 @@ internal sealed record ProcessLaunchApiRequest(
     Guid? PreparedAdmissionId = null,
     ProcessLaunchDecisionOptions? Decision = null) {
     public Guid? PreviousTeamRunId { get; init; }
+    public ProcessStaffingMode StaffingMode { get; init; }
 }
 
 /// <summary>
@@ -1354,6 +1380,8 @@ internal sealed record ProcessLaunchPlanApiView(
     IReadOnlyList<ProcessLaunchReadinessFindingApiView> ReadinessFindings) {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ProcessLaunchDecisionReview? Decision { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessStaffingHrReview? StaffingReview { get; init; }
 }
 
 /// <summary>

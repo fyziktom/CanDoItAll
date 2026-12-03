@@ -19,6 +19,9 @@ public sealed class SchedulerScenarioStore : ISchedulerWorkspaceOwner {
     public static readonly Guid VersionB = new("919c74c4-cddd-4399-abcd-0092e804a328");
     public static readonly Guid PlanA = new("16f257ae-ed84-4282-a2e0-c3710ac03f46");
     public static readonly Guid PlanB = new("b873adfd-ff14-4b30-bea6-7581a57eb313");
+    public static readonly Guid Process = new("95c416ed-5415-4148-8b7c-67c763dbdb26");
+    public static readonly Guid Project = new("61e889d6-5633-4152-b355-ea77fa0a7dd4");
+    public static readonly Guid PreviousRun = new("b45975f5-6c73-479c-b2c0-e007ae490ecb");
     public static readonly DateTimeOffset Now = new(2026, 9, 28, 9, 0, 0, TimeSpan.Zero);
     private TaskCompletionSource gate = NewSignal();
     public TaskCompletionSource Entered { get; private set; } = NewSignal();
@@ -104,6 +107,10 @@ public sealed class SchedulerScenarioStore : ISchedulerWorkspaceOwner {
         await WaitAsync(SchedulerWait.Editor, token);
         return Plans.GetValueOrDefault(id) ?? throw new KeyNotFoundException("The exact scenario plan is missing.");
     }
+    public Task<SchedulerProcessChoices> ProcessChoicesAsync(SchedulerDraftValues values, SchedulerTeamCursor? cursor, CancellationToken token) =>
+        Task.FromResult(new SchedulerProcessChoices([new(Project, "Claims")], Targets().Where(target => target.Kind == SchedulerPlanTargetKind.Process).ToArray(),
+            values.ProcessOptions?.ProjectId == Project && values.TargetId == Process ? [new(PreviousRun, "Previous claims review")] : [], null));
+
     public async Task<SchedulerWorkflowInputSchema> SchemaAsync(SchedulerDraftValues values, CancellationToken token) {
         await WaitAsync(SchedulerWait.Schema, token);
         if (!Targets().Any(target => (target.Id, target.VersionId) == (values.TargetId, values.TargetVersionId))) {
@@ -167,7 +174,8 @@ public sealed class SchedulerScenarioStore : ISchedulerWorkspaceOwner {
     public string DescribeCron(string expression, string timeZoneId) => $"Scenario description: {expression} ({timeZoneId}). Live Quartz behavior is validated separately.";
     private IReadOnlyList<SchedulerTargetOption> Targets() => [
         new(SchedulerPlanTargetKind.Workflow, WorkflowA, Scenario == SchedulerScenario.MissingVersion ? VersionB : VersionA, "Review workflow", "Harmless scenario target A", "Draft / InProcess"),
-        new(SchedulerPlanTargetKind.Workflow, WorkflowB, VersionB, "Report workflow", "Harmless scenario target B", "Published / InProcess")
+        new(SchedulerPlanTargetKind.Workflow, WorkflowB, VersionB, "Report workflow", "Harmless scenario target B", "Published / InProcess"),
+        new(SchedulerPlanTargetKind.Process, Process, null, "Claims review", "Assess and route incoming claims", "Published")
     ];
     public static SchedulerDraftValues DefaultValues() => new() { Name = "New review", TargetId = WorkflowA, TargetVersionId = VersionA, TimeZoneId = "UTC" };
     private static SchedulerPlanSummary Summary(SchedulerDraftValues values) => new(values.Id!.Value, values.Name, values.Description,

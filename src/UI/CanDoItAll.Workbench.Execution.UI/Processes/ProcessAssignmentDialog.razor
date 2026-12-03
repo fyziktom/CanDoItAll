@@ -66,6 +66,34 @@
         <div class="project-structure-assignment-shell">
             <aside class="project-structure-assignment-rail"
                    aria-label="Process roles">
+                <Stack GapScale="LayoutGap.Tiny" AlignItems="AlignItems.Stretch" Class="project-structure-assignment-source">
+                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Team source" />
+                    <SelectInput TValue="Guid?" Value="Dialog.SelectedTeamRunId" ValueChanged="PreviousTeamChanged"
+                                 Disabled="@(Dialog.IsBusy || Dialog.IsAccepted)" aria-label="Team source" data-testid="project-structure-team-source">
+                        <option value="">Current algorithmic match</option>
+                        @if (Dialog.SelectedTeamRunId is { } selectedRun) {
+                            var selectedTeam = Dialog.PreviousTeams.FirstOrDefault(team => team.RunId == selectedRun);
+                            <option value="@selectedRun">@(selectedTeam?.Label ?? $"Selected previous run {selectedRun:D}")</option>
+                        }
+                        @foreach (var team in Dialog.PreviousTeams.Where(team => team.RunId != Dialog.SelectedTeamRunId)) {
+                            <option value="@team.RunId">@team.Label</option>
+                        }
+                    </SelectInput>
+                    @if (Dialog.HasMoreTeams) {
+                        <Button Text="Load earlier teams" Click="LoadPreviousTeams" Disabled="@(Dialog.IsBusy || Dialog.IsAccepted)" />
+                    }
+                    @if (Dialog.TeamHistoryLoaded && Dialog.PreviousTeams.Count == 0 && !Dialog.SelectedTeamRunId.HasValue) {
+                        <TextBlock TextStyle="TextStyle.Note" Value="No previous runs for this definition in this project." />
+                    }
+                    @if (Dialog.HasPreparedAdmission && !Dialog.IsAccepted) {
+                        <Button Text="Rebuild team selection" Icon="refresh" Disabled="@Dialog.IsBusy"
+                                Click="@(() => PreviousTeamChanged.InvokeAsync(Dialog.SelectedTeamRunId))" />
+                    }
+                    @if (!Dialog.TeamHistoryLoaded) {
+                        <Button Text="Choose a previous team" Icon="history" Click="LoadPreviousTeams" Disabled="@(Dialog.IsBusy || Dialog.IsAccepted)"
+                                data-testid="project-structure-load-teams" />
+                    }
+                </Stack>
                 <div class="project-structure-assignment-search">
                     <Icon Name="search" />
                     <input type="search"
@@ -74,13 +102,6 @@
                            aria-label="Search roles"
                            data-testid="project-structure-process-assignment-role-search"
                            @oninput="HandleRoleSearchChanged" />
-                    <button type="button"
-                            aria-label="Filter roles"
-                            title="Filter roles"
-                            class="project-structure-assignment-icon-button"
-                            data-testid="project-structure-process-assignment-filter">
-                        <Icon Name="filter_list" />
-                    </button>
                 </div>
 
                 <div class="project-structure-assignment-rail__heading">
@@ -134,49 +155,24 @@
                     }
                 </div>
 
-                @if (Dialog.HasPreparedAdmission && !Dialog.IsAccepted) {
-                    <Button Text="Rebuild team selection" Icon="refresh" Disabled="@Dialog.IsBusy"
-                            Click="@(() => PreviousTeamChanged.InvokeAsync(Dialog.SelectedTeamRunId))" />
-                }
-                @if (!Dialog.TeamHistoryLoaded) {
-                    <Button Text="Choose a previous team" Icon="history" Click="LoadPreviousTeams" Disabled="@(Dialog.IsBusy || Dialog.IsAccepted)"
-                            data-testid="project-structure-load-teams" />
-                }
-                @if (Dialog.TeamHistoryLoaded || Dialog.SelectedTeamRunId.HasValue) {
-                    <SelectInput TValue="Guid?" Value="Dialog.SelectedTeamRunId" ValueChanged="PreviousTeamChanged"
-                                 Disabled="@(Dialog.IsBusy || Dialog.IsAccepted)" aria-label="Team source" data-testid="project-structure-team-source">
-                        <option value="">Current algorithmic match</option>
-                        @if (Dialog.SelectedTeamRunId is { } selectedRun) {
-                            var selectedTeam = Dialog.PreviousTeams.FirstOrDefault(team => team.RunId == selectedRun);
-                            <option value="@selectedRun">@(selectedTeam?.Label ?? $"Selected previous run {selectedRun:D}")</option>
-                        }
-                        @foreach (var team in Dialog.PreviousTeams.Where(team => team.RunId != Dialog.SelectedTeamRunId)) {
-                            <option value="@team.RunId">@team.Label</option>
-                        }
-                    </SelectInput>
-                    @if (Dialog.HasMoreTeams) {
-                        <Button Text="Load earlier teams" Click="LoadPreviousTeams" Disabled="@(Dialog.IsBusy || Dialog.IsAccepted)" />
-                    }
-                    @if (Dialog.PreviousTeams.Count == 0 && !Dialog.SelectedTeamRunId.HasValue) {
-                        <TextBlock TextStyle="TextStyle.Note" Value="No previous runs for this definition in this project." />
-                    }
-                }
-                <div class="project-structure-assignment-help"
-                     data-testid="project-structure-process-assignment-hr-help">
-                    <span aria-hidden="true"><Icon Name="support_agent" /></span>
-                    <div>
-                        <strong>Need help with assignments?</strong>
-                        <small>Ask the HR AI agent for suggestions</small>
+                @if (Dialog.HasHrCandidates) {
+                    <div class="project-structure-assignment-help"
+                         data-testid="project-structure-process-assignment-hr-help">
+                        <span aria-hidden="true"><Icon Name="support_agent" /></span>
+                        <div>
+                            <strong>Need help with assignments?</strong>
+                            <small>Ask the HR AI agent for suggestions</small>
+                        </div>
+                        <button type="button"
+                                disabled="@(Dialog.IsBusy || Dialog.IsAccepted || childBusy)"
+                                title="Review the available agent candidates"
+                                @onclick="RequestHrManagerMatch"
+                                data-testid="project-structure-process-assignment-ask-hr">
+                            <Icon Name="auto_awesome" />
+                            Ask HR AI
+                        </button>
                     </div>
-                    <button type="button"
-                            disabled="@(Dialog.IsBusy || Dialog.IsAccepted || childBusy || !Dialog.HasHrCandidates)"
-                            title="@(Dialog.HasHrCandidates ? "Review the available agent candidates" : "No agent candidates to review")"
-                            @onclick="RequestHrManagerMatch"
-                            data-testid="project-structure-process-assignment-ask-hr">
-                        <Icon Name="auto_awesome" />
-                        Ask HR AI
-                    </button>
-                </div>
+                }
             </aside>
 
             <main class="project-structure-assignment-workspace">
@@ -215,7 +211,7 @@
                              data-testid="project-structure-process-estimate-summary">
                         <div class="project-structure-assignment-estimate__copy">
                             <span>Preflight estimate</span>
-                            <strong>@FormatUsd(estimate.EstimatedCostUsd)</strong>
+                            <strong data-testid="project-structure-process-estimate-price">@FormatUsd(estimate.EstimatedCostUsd)</strong>
                             <small>@estimate.Summary</small>
                         </div>
                         <dl class="project-structure-assignment-estimate__metrics">
@@ -320,26 +316,31 @@
                                             </button>
                                         }
                                     </div>
-                                    <button type="button"
-                                            class="project-structure-assignment-card__change"
-                                            disabled="@(Dialog.IsBusy || Dialog.IsAccepted || childBusy)"
-                                            @onclick="@(() => AssignAgentAsync(role.LaunchPlanRoleId))"
-                                            data-testid="@($"project-structure-process-assignment-change-agent-{role.LaunchPlanRoleId:D}")">
-                                        @(selected ? "Change agent" : "Assign another agent")
-                                        <Icon Name="edit" />
-                                    </button>
+                                    @if (role.HasSelectableAgent) {
+                                        <button type="button"
+                                                class="project-structure-assignment-card__change"
+                                                disabled="@(Dialog.IsBusy || Dialog.IsAccepted || childBusy)"
+                                                @onclick="@(() => AssignAgentAsync(role.LaunchPlanRoleId))"
+                                                data-testid="@($"project-structure-process-assignment-change-agent-{role.LaunchPlanRoleId:D}")">
+                                            @(selected ? "Change agent" : "Assign another agent")
+                                            <Icon Name="edit" />
+                                        </button>
+                                    }
                                 }
                                 else {
                                     <div class="project-structure-assignment-empty">
                                         <span><Icon Name="hub" /></span>
                                         <strong>No agent assigned</strong>
-                                        <small>Select an agent from directory or use AI recommendation</small>
-                                        <button type="button"
-                                                disabled="@(Dialog.IsBusy || Dialog.IsAccepted || childBusy)"
-                                                @onclick="@(() => AssignAgentAsync(role.LaunchPlanRoleId))"
-                                                data-testid="@($"project-structure-process-assignment-assign-agent-{role.LaunchPlanRoleId:D}")">
-                                            Assign agent
-                                        </button>
+                                        @if (role.HasSelectableAgent) {
+                                            <button type="button"
+                                                    disabled="@(Dialog.IsBusy || Dialog.IsAccepted || childBusy)"
+                                                    @onclick="@(() => AssignAgentAsync(role.LaunchPlanRoleId))"
+                                                    data-testid="@($"project-structure-process-assignment-assign-agent-{role.LaunchPlanRoleId:D}")">
+                                                Assign agent
+                                            </button>
+                                        } else {
+                                            <small>No eligible agent is available for this role.</small>
+                                        }
                                     </div>
                                 }
                             </article>
@@ -444,15 +445,17 @@
                                 </article>
                             }
 
-                            <button type="button"
-                                    class="project-structure-assignment-candidate-add-card"
-                                    disabled="@(Dialog.IsBusy || Dialog.IsAccepted || childBusy)"
-                                    @onclick="@(() => AssignAgentAsync(activeRole.LaunchPlanRoleId))"
-                                    data-testid="@($"project-structure-process-assignment-candidate-add-agent-{activeRole.LaunchPlanRoleId:D}")">
-                                <span><Icon Name="add" /></span>
-                                <strong>Assign another agent</strong>
-                                <small>Show compatible active agents</small>
-                            </button>
+                            @if (activeRole.HasSelectableAgent) {
+                                <button type="button"
+                                        class="project-structure-assignment-candidate-add-card"
+                                        disabled="@(Dialog.IsBusy || Dialog.IsAccepted || childBusy)"
+                                        @onclick="@(() => AssignAgentAsync(activeRole.LaunchPlanRoleId))"
+                                        data-testid="@($"project-structure-process-assignment-candidate-add-agent-{activeRole.LaunchPlanRoleId:D}")">
+                                    <span><Icon Name="add" /></span>
+                                    <strong>Assign another agent</strong>
+                                    <small>Show compatible active agents</small>
+                                </button>
+                            }
                         </div>
                     </section>
                 }
@@ -554,8 +557,11 @@
             ? "1 min"
             : $"{minutes:N0} min";
 
-    private static string FormatUsd(decimal amount)
-        => string.Concat("$", amount.ToString("N2", System.Globalization.CultureInfo.InvariantCulture));
+    private static string FormatUsd(decimal? amount) => amount switch {
+        null => "Unavailable",
+        > 0m and < 0.01m => "< $0.01",
+        decimal value => "$" + value.ToString("N2", System.Globalization.CultureInfo.InvariantCulture)
+    };
 
     private ProjectStructureProcessStartRoleState? ActiveRole
         => selectedRoleId.HasValue
@@ -670,7 +676,7 @@
         var role = opening.Roles.FirstOrDefault(item => item.LaunchPlanRoleId == launchPlanRoleId);
         var assign = AssignProcessStartAgent;
         var select = SelectProcessStartCandidate;
-        if (role is null) {
+        if (role?.HasSelectableAgent != true) {
             return Task.CompletedTask;
         }
         return BeginChild(async cancellationToken => {

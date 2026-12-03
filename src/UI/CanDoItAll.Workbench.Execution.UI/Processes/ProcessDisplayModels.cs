@@ -9,7 +9,7 @@ public sealed record ProjectStructureProcessLinkOption(
 
 
 public enum ProjectStructureProcessStartStage {
-    Confirm,
+    Loading,
     Staffing
 }
 
@@ -57,11 +57,13 @@ public sealed record ProjectStructureProcessStartRoleState(
     public IReadOnlyList<ProjectStructureProcessStartCandidateState> DirectoryCandidates { get; init; } = [];
 
     public bool HasBlockingGap => IsRequired && !IsResolved;
+    public bool HasSelectableAgent => DirectoryCandidates.Any(candidate =>
+        candidate.TechnicalAgentId.HasValue && candidate.IsResolvable && !candidate.IsSelected);
 }
 
 
 public sealed record ProjectStructureProcessEstimateSummary(
-    decimal EstimatedCostUsd,
+    decimal? EstimatedCostUsd,
     int EstimatedElapsedMinutes,
     int EstimatedTouchMinutes,
     string ConfidenceLabel,

@@ -42,6 +42,7 @@ public sealed class SchedulerConflictReview {
         TargetKind = Target.Result.Kind,
         TargetId = Target.Result.Id,
         TargetVersionId = Target.Result.Version,
+        ProcessOptions = Target.Result.Options,
         InputJson = Target.Result.Input,
         IsEnabled = Enabled.Result
     };
@@ -51,8 +52,8 @@ public sealed class SchedulerConflictReview {
             => new(values.CronExpression, values.TimeZoneId, values.StartAtUtc, values.EndAtUtc, values.MisfirePolicy);
     }
 
-    public sealed record ScheduleTargetInput(SchedulerPlanTargetKind Kind, Guid Id, Guid? Version, string Input) {
+    public sealed record ScheduleTargetInput(SchedulerPlanTargetKind Kind, Guid Id, Guid? Version, string Input, SchedulerProcessOptions? Options = null) {
         public static ScheduleTargetInput From(SchedulerDraftValues values)
-            => new(values.TargetKind, values.TargetId, values.TargetVersionId, values.InputJson);
+            => new(values.TargetKind, values.TargetId, values.TargetVersionId, values.InputJson, values.ProcessOptions);
     }
 }

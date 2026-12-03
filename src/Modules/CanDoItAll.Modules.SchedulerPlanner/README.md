@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Product module for scheduling workflow versions through scheduler-owned Quartz projection. It owns scheduler plans, run history, cron description, target launch orchestration, and the `/scheduler` Blazor page.
+Product module for scheduling workflow versions and published processes through scheduler-owned Quartz projection. It owns scheduler plans, run history, cron description, target launch orchestration, and the `/scheduler` Blazor page.
 
 ## Project Type
 
@@ -20,7 +20,7 @@ The authoritative project and package dependency list is in [CanDoItAll.Modules.
 
 ## Architecture Notes
 
-Scheduler Planner coordinates Workflow launch through typed contracts. Process scheduler targets remain unavailable. `SchedulerPlannerDbContext` contains plans, display run history and retained fire admissions. The immutable canonical profile factory and existing physical Plan/Run mappings, legacy Automation columns and Plan/Run cascade remain unchanged. `SchedulerPlanner_FireAdmissions` has no Plan/Run cascade: a deleted or recreated plan must not erase the identity of a previously admitted fire. The complete `AppDbContext` remains the sole migration authority.
+Scheduler Planner coordinates launches through the Workflow and Process application owners. Operators can schedule a published process in the organization or a project, choose automatic matching or an HR review per occurrence, and optionally select a previous team from the same definition and project lifetime. Each occurrence has a separate durable process intent. Retrying the occurrence observes its accepted run and staffing decision. The process owner revalidates the scheduled authority during acceptance. The managed Scheduler agent can create Workflow schedules. Previous Process plans without a captured operator must be opened and saved by a local operator before firing. `SchedulerPlannerDbContext` contains plans, display run history and retained fire admissions. The immutable canonical profile factory and existing physical Plan/Run mappings, legacy Automation columns and Plan/Run cascade remain unchanged. `SchedulerPlanner_FireAdmissions` has no Plan/Run cascade: a deleted or recreated plan must not erase the identity of a previously admitted fire. The complete `AppDbContext` remains the sole migration authority.
 
 A fire freezes its exact Workflow version, canonical input, original correlation and saved authorizer ceiling before dispatch. Database claims are short and fenced by generation; provider execution is outside the transaction. The Workflow owner receives the preallocated run ID and stable caller key. Retry/recovery looks up that exact run and preserves accepted identity and post-admission observation failure. Separate background recovery observes accepted runs and expired interrupted claims; history/status reads have no launch or delivery side effects.
 

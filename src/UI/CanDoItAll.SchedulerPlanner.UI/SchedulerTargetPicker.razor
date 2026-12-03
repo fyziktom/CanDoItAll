@@ -2,7 +2,7 @@
 <Dialog IsOpen="@(Workspace.PickerDraft is not null)"
                     Eyebrow="Target"
                     Title="@(ReferenceEquals(Workspace.PickerDraft, Workspace.NewDraft) ? "Choose schedule target" : "Change schedule target")"
-                    Subtitle="Select an available workflow version."
+                    Subtitle="Select a published process or a workflow version."
                     Size="ModalSize.Wide"
                     DenseChrome="true"
                     TestId="scheduler-target-dialog"
@@ -114,7 +114,9 @@
     private IReadOnlyList<string> targetTagFilters = [];
     private bool showProcessTargets = true;
     private bool showWorkflowTargets = true;
-    private IReadOnlyList<SchedulerTargetOption> TargetOptions => Workspace.Data?.TargetOptions ?? [];
+    private IReadOnlyList<SchedulerTargetOption> TargetOptions => Workspace.PickerDraft?.Values.ProcessOptions?.ProjectId is not null
+        ? [.. (Workspace.Data?.TargetOptions ?? []).Where(item => item.Kind == SchedulerPlanTargetKind.Workflow), .. Workspace.PickerDraft.ProcessChoices.Targets]
+        : Workspace.Data?.TargetOptions ?? [];
     private IReadOnlyList<string> AvailableTargetTags => TargetOptions.SelectMany(BuildTargetTags).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(tag => tag, StringComparer.OrdinalIgnoreCase).ToArray();
     private IReadOnlyList<SchedulerTargetOption> FilteredTargetOptions => TargetOptions.Where(MatchesTargetTypeFilter).Where(MatchesTargetSearch).Where(MatchesTargetTagFilters)
         .OrderBy(item => item.Kind).ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();

@@ -69,18 +69,22 @@
 .project-structure-assignment-rail {
     background: color-mix(in srgb, var(--tone-surface) 96%, transparent);
     border-right: 1px solid var(--tone-border);
-    display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
     min-width: 0;
     padding: 1.25rem 0.95rem 1rem;
+}
+
+.project-structure-assignment-rail ::deep .project-structure-assignment-source {
+    margin-bottom: 1rem;
 }
 
 .project-structure-assignment-search {
     align-items: center;
     display: grid;
     gap: 0.6rem;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
 }
 
 .project-structure-assignment-search input {
@@ -99,7 +103,6 @@
     font-size: 1.2rem;
 }
 
-.project-structure-assignment-icon-button,
 .project-structure-assignment-segmented button,
 .project-structure-assignment-detail__close {
     align-items: center;
@@ -123,7 +126,9 @@
 }
 
 .project-structure-assignment-role-list {
+    align-content: start;
     display: grid;
+    flex: 1;
     gap: 0.7rem;
     min-height: 0;
     overflow: auto;

@@ -161,6 +161,7 @@ public sealed record SchedulerPlannerWorkspace(
 
 public sealed class SchedulerPlanEditorModel
 {
+    public SchedulerProcessOptions? ProcessOptions { get; set; }
     public Guid? Id { get; set; }
 
     public Guid? ExpectedDefinitionRevision { get; set; }

@@ -349,7 +349,7 @@ public sealed class ProcessRunRecordQueryService(IProcessRunRecordStore store)
         => value is null ? null : NormalizeUtc(value.Value);
 }
 
-internal static class ProcessRunRecordCursorCodec
+public static class ProcessRunRecordCursorCodec
 {
     private const byte CurrentVersion = 1;
     private const int EncodedPayloadLength = 25;

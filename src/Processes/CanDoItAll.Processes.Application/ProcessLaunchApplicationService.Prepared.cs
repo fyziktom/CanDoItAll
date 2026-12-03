@@ -55,7 +55,7 @@ public sealed partial class ProcessLaunchApplicationService {
             }
             return await ContinueAcceptedLaunchAsync(snapshot, cancellationToken).ConfigureAwait(false);
         }
-        if (snapshot.Preparation.Request.PreviousTeamRunId.HasValue ||
+        if (snapshot.Preparation.Request.StaffingMode == ProcessStaffingMode.HrReviewed || snapshot.Preparation.Request.PreviousTeamRunId.HasValue ||
                 snapshot.Preparation.Request.ExecutorOverrides.Any(item => ProcessLaunchExecutorKinds.CanResolveAsAgent(item.ExecutorKind))) {
             var issues = await RecheckPreparedTeamAsync(snapshot.Preparation, cancellationToken).ConfigureAwait(false);
             if (issues.Count > 0) {
@@ -103,6 +103,9 @@ public sealed partial class ProcessLaunchApplicationService {
                 : null;
         if (saved is not null) {
             RequireMatchingRequest(saved, request, fingerprint);
+            if (request.StaffingMode == ProcessStaffingMode.HrReviewed) {
+                await RequireStaffingAuthority().RequireCurrentAsync(request.Authority!, cancellationToken);
+            }
             return (saved, null);
         }
         if (request.PreparedAdmissionId is not null) {
@@ -110,7 +113,9 @@ public sealed partial class ProcessLaunchApplicationService {
         }
 
         var now = NormalizeUtc(clock.GetUtcNow());
-        var prepared = await PrepareLaunchAsync(request, now, cancellationToken).ConfigureAwait(false);
+        var prepared = request.StaffingMode == ProcessStaffingMode.HrReviewed
+            ? await PrepareHrReviewedTeamAsync(request, fingerprint, now, cancellationToken).ConfigureAwait(false)
+            : await PrepareLaunchAsync(request, now, cancellationToken).ConfigureAwait(false);
         if (prepared.EarlyResult is not null) {
             return (null, prepared.EarlyResult);
         }

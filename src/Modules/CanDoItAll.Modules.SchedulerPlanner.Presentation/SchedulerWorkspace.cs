@@ -328,7 +328,10 @@ public sealed class SchedulerWorkspace : ISchedulerWorkspace, IDisposable {
         if (PickerDraft is not { } draft) {
             return;
         }
-        SetValues(draft, draft.Values with { TargetKind = target.Kind, TargetId = target.Id, TargetVersionId = target.VersionId });
+        SetValues(draft, draft.Values with { TargetKind = target.Kind, TargetId = target.Id, TargetVersionId = target.VersionId,
+            ProcessOptions = target.Kind == SchedulerPlanTargetKind.Process ? (draft.Values.ProcessOptions ?? new()) with {
+                PreviousTeamRunId = draft.Values.TargetId == target.Id ? draft.Values.ProcessOptions?.PreviousTeamRunId : null
+            } : null });
         ClosePicker();
         await Input(draft).LoadAsync();
     }
@@ -336,6 +339,12 @@ public sealed class SchedulerWorkspace : ISchedulerWorkspace, IDisposable {
         draft.Values = values;
         Notify();
     }
+    public async Task SetProcessProjectAsync(SchedulerDraft draft, Guid? projectId) {
+        SetValues(draft, draft.Values with { ProcessOptions = (draft.Values.ProcessOptions ?? new()) with { ProjectId = projectId, PreviousTeamRunId = null } });
+        await Input(draft).LoadAsync();
+    }
+    public Task LoadMoreTeamsAsync(SchedulerDraft draft) => draft.ProcessChoices.Next is null || draft.SchemaStatus == SchedulerReadStatus.Loading
+        ? Task.CompletedTask : Input(draft).LoadAsync(appendTeams: true);
     public Task SetRawInputAsync(SchedulerDraft draft, string value) => Input(draft).RawAsync(value);
     public Task SetInputAsync(SchedulerDraft draft, WorkflowInputParameterDescriptor parameter, string value) => Input(draft).InputAsync(parameter, value);
 

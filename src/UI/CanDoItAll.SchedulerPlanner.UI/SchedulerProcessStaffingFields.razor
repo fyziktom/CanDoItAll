@@ -1,0 +1,45 @@
+@using CanDoItAll.Processes.Abstractions
+
+<FormField Text="Process project">
+    <SelectInput TValue="string" Value="@(Options.ProjectId?.ToString("D") ?? "")" ValueChanged="ProjectChanged" data-testid="scheduler-process-project">
+        <option value="">Organization</option>
+        @foreach (var project in Draft.ProcessChoices.Projects) {
+            <option value="@project.Id">@project.Label</option>
+        }
+        @if (Options.ProjectId is { } saved && !Draft.ProcessChoices.Projects.Any(project => project.Id == saved)) {
+            <option value="@saved">Saved project · @saved</option>
+        }
+    </SelectInput>
+</FormField>
+<FormField Text="Staffing for each occurrence">
+    <SelectInput TValue="ProcessStaffingMode" Value="@Options.StaffingMode" ValueChanged="ModeChanged" data-testid="scheduler-process-staffing">
+        <option value="@ProcessStaffingMode.Algorithmic">Automatic matching</option>
+        <option value="@ProcessStaffingMode.HrReviewed">HR agent review</option>
+    </SelectInput>
+</FormField>
+<FormField Text="Previous team">
+    <SelectInput TValue="string" Value="@(Options.PreviousTeamRunId?.ToString("D") ?? "")" ValueChanged="TeamChanged" data-testid="scheduler-process-team">
+        <option value="">Use current candidates</option>
+        @foreach (var team in Draft.ProcessChoices.Teams) {
+            <option value="@team.Id">@team.Label</option>
+        }
+        @if (Options.PreviousTeamRunId is { } previous && !Draft.ProcessChoices.Teams.Any(team => team.Id == previous)) {
+            <option value="@previous">Saved run · @previous</option>
+        }
+    </SelectInput>
+</FormField>
+@if (Draft.ProcessChoices.Next is not null) {
+    <Button Text="Load earlier teams" Click="@(() => Workspace.LoadMoreTeamsAsync(Draft))" Disabled="@(Draft.SchemaStatus == SchedulerReadStatus.Loading)" />
+}
+
+@code {
+    [Parameter, EditorRequired] public ISchedulerWorkspace Workspace { get; set; } = null!;
+    [Parameter, EditorRequired] public SchedulerDraft Draft { get; set; } = null!;
+    private SchedulerProcessOptions Options => Draft.Values.ProcessOptions ?? new();
+
+    private Task ProjectChanged(string value) => Workspace.SetProcessProjectAsync(Draft, string.IsNullOrEmpty(value) ? null : Guid.Parse(value));
+    private void TeamChanged(string value) => Workspace.SetValues(Draft, Draft.Values with {
+        ProcessOptions = Options with { PreviousTeamRunId = string.IsNullOrEmpty(value) ? null : Guid.Parse(value) }
+    });
+    private void ModeChanged(ProcessStaffingMode value) => Workspace.SetValues(Draft, Draft.Values with { ProcessOptions = Options with { StaffingMode = value } });
+}

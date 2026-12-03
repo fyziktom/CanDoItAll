@@ -187,6 +187,32 @@ public sealed partial class SchedulerSourceAuthorityPersistenceTests {
     }
 
     [Fact]
+    public async Task Agent_authored_schedule_cannot_create_or_be_rewritten_as_an_operator_process_occurrence() {
+        await using var app = await TestApplication.CreateAsync(Harness());
+        await using var scope = app.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var fixture = await Fixture.CreateAsync(services);
+        var service = services.GetRequiredService<ISchedulerPlannerService>();
+        var existing = await service.GetPlanEditorAsync(fixture.Plan.Id);
+        var original = existing.TargetId;
+        existing.TargetKind = SchedulerPlanTargetKind.Process;
+        existing.TargetVersionId = null;
+        existing.TargetId = CanDoItAll.Processes.Application.ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new("customer-onboarding")).Value;
+        existing.StructureAuthority = await services.GetRequiredService<IWorkflowStructureAuthorityFactory>()
+            .CaptureLocalOperatorAsync(WorkflowStructureOperatorSurface.UserInterface);
+        await Assert.ThrowsAsync<SchedulerPlanValidationException>(() => service.SavePlanAsync(existing));
+        var untouched = await service.GetPlanEditorAsync(fixture.Plan.Id);
+        Assert.Equal(SchedulerPlanTargetKind.Workflow, untouched.TargetKind);
+        Assert.Equal(original, untouched.TargetId);
+        existing.Id = null;
+        existing.ExpectedDefinitionRevision = null;
+        existing.StructureAuthority = fixture.Claim.Snapshot.Authority;
+        await Assert.ThrowsAsync<SchedulerPlanValidationException>(() => service.SavePlanAsync(existing));
+        await using var read = fixture.SchedulerContext();
+        Assert.False(await read.Set<SchedulerPlan>().AnyAsync(row => row.TargetKind == SchedulerPlanTargetKind.Process));
+    }
+
+    [Fact]
     public async Task Saved_schedule_requires_current_source_through_owner_save_and_releases_before_trigger_callback() {
         await using var app = await TestApplication.CreateAsync(Harness());
         await using var scope = app.Services.CreateAsyncScope();

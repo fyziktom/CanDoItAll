@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1337 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1338 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -14235,7 +14235,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.SchedulerPlanner.Contracts/CanDoItAll.Modules.SchedulerPlanner.Contracts.csproj",
       "path": "src/Modules/CanDoItAll.Modules.SchedulerPlanner.Contracts/CanDoItAll.Modules.SchedulerPlanner.Contracts.csproj",
-      "sha256_lf": "c9c9efd177acc5bf9805427783dfd397fea69b0a139d5f129bb4f6c13627e47b",
+      "sha256_lf": "1b2bdbcb2d189fe84617339ae32f6a6aa18ce138376efdba7f9048c94151eccb",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -14275,7 +14275,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.SchedulerPlanner/CanDoItAll.Modules.SchedulerPlanner.csproj",
       "path": "src/Modules/CanDoItAll.Modules.SchedulerPlanner/CanDoItAll.Modules.SchedulerPlanner.csproj",
-      "sha256_lf": "7eec497ac83db9394ffa1209f30eb1563da7335deaea5c65f7a8682ac9927b33",
+      "sha256_lf": "1ff9c7122bd03202380a8e2872ec790684eab250c3452e5035a9dc9df0d6fe19",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -15400,7 +15400,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ProcessPreparations.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ProcessPreparations.cs",
-      "sha256_lf": "178656043187627f2d0161bff178cbeedc6b29b5ea83569e8b8d6269b6a0a401",
+      "sha256_lf": "8a5cee401bade746d3b1670686de1916d26ee279c7173e2a269bda600cd7b52b",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage, CanDoItAll.Modules.Workbench.Pages.ProcessStartRestoreOutcome",
@@ -15420,7 +15420,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Processes.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Processes.cs",
-      "sha256_lf": "95f1fd6bc8833d17937bac730fc368bd7df846d78f64a596c11961fde9857531",
+      "sha256_lf": "f70aa288d8b96f3addb168bf59c79baeea8c1b103bc89229ad4c73302653ca03",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage, CanDoItAll.Modules.Workbench.Pages.ProcessLinkReceipt, CanDoItAll.Modules.Workbench.Pages.ProjectStructureProcessStartAgentMetadata",
@@ -22618,7 +22618,7 @@
     {
       "identity": "src/Sandboxes/CanDoItAll.Workbench.Execution.UiSandbox/Components/ProcessScenarios.razor",
       "path": "src/Sandboxes/CanDoItAll.Workbench.Execution.UiSandbox/Components/ProcessScenarios.razor",
-      "sha256_lf": "dec4e29a88b10c11db8ffcb236f3958488610403f4bcac2ecad9bfe190f802de",
+      "sha256_lf": "3f6ebc5eb0c1326af3ad5963e9df6300bb2400dfadbf489f79784ae3e95d60a8",
       "kind": "RAZOR",
       "role": "SCENARIO",
       "type": "CanDoItAll.Workbench.Execution.UiSandbox.Components.ProcessScenarios",
@@ -22788,7 +22788,7 @@
     {
       "identity": "src/Sandboxes/CanDoItAll.Workbench.Execution.UiSandbox/wwwroot/css/execution-fast.css",
       "path": "src/Sandboxes/CanDoItAll.Workbench.Execution.UiSandbox/wwwroot/css/execution-fast.css",
-      "sha256_lf": "c17e7c78bacdf0c70dfb94623be253765c901f336692a571bf1620aeabb1d108",
+      "sha256_lf": "50df46d9eb6c0a4c7a0f7e5284d7d697e7d6bd25ff0f8c4978f8d162b70dee43",
       "kind": "ASSET",
       "role": "SCENARIO",
       "type": "Not a component type",
@@ -35579,7 +35579,7 @@
     {
       "identity": "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerDraftForm.razor",
       "path": "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerDraftForm.razor",
-      "sha256_lf": "184b220d1ca85da945ae22b829070c995a62933c710e08824945ee4f6124f216",
+      "sha256_lf": "c423411d91248ac44dfb28154937216a03943117e74f195b3a43552e22255ece",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.SchedulerPlanner.UI.SchedulerDraftForm",
@@ -35591,7 +35591,8 @@
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.SchedulerPlanner.UI",
       "descendants": [
-        "SchedulerDraftReceipt"
+        "SchedulerDraftReceipt",
+        "SchedulerProcessStaffingFields"
       ],
       "assets": "CanDoItAll.SchedulerPlanner.UI",
       "scenario": "CanDoItAll.SchedulerPlanner.UI",
@@ -35679,6 +35680,30 @@
       "rationale": "CSS/JS asset input; host/static-web-asset and browser proof determine consumption."
     },
     {
+      "identity": "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerProcessStaffingFields.razor",
+      "path": "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerProcessStaffingFields.razor",
+      "sha256_lf": "a4acd947d181e6235e6e03d9d297f390a5f1bef82f30bc3f68cf905f50918bb5",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.SchedulerPlanner.UI.SchedulerProcessStaffingFields",
+      "project": "src/UI/CanDoItAll.SchedulerPlanner.UI/CanDoItAll.SchedulerPlanner.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerDraftForm.razor"
+      ],
+      "native_owner": "SchedulerWorkspaceSession owns the draft, scoped process choices and schedule writes.",
+      "visual_owner": "CanDoItAll.SchedulerPlanner.UI",
+      "descendants": [
+        "FormField",
+        "SelectInput",
+        "Button"
+      ],
+      "assets": "CanDoItAll.SchedulerPlanner.UI",
+      "scenario": "CanDoItAll.SchedulerPlanner.UI",
+      "evidence": "CanDoItAll.SchedulerPlanner.UI",
+      "rationale": "The schedule editor configures project scope, staffing mode and a previous team for each process occurrence."
+    },
+    {
       "identity": "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerSchedules.razor",
       "path": "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerSchedules.razor",
       "sha256_lf": "9b75f14ebf9ec24c3ef68541a01f2a4758dcac4df0877b686db0ea22bb0cd870",
@@ -35721,7 +35746,7 @@
     {
       "identity": "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerTargetPicker.razor",
       "path": "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerTargetPicker.razor",
-      "sha256_lf": "a3e1e7d6c45b2d0eb02499d7d7242b79eab55e96167b6505333f545e162434a0",
+      "sha256_lf": "fc632bd498646d0f2ac7b2f58d6bea2f1e5e64007100e68acff827393525bc63",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.SchedulerPlanner.UI.SchedulerTargetPicker",
@@ -36284,7 +36309,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Execution.UI/Processes/ProcessAssignmentDialog.razor",
       "path": "src/UI/CanDoItAll.Workbench.Execution.UI/Processes/ProcessAssignmentDialog.razor",
-      "sha256_lf": "8b6b0707bb5a16c7b8db9cbc920fe16244805600e32e9edeb7f524b080d54814",
+      "sha256_lf": "2035ec8e725a7468c6cc4c38f3ef835352ca548c46edd90e29cafb5129350251",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Execution.UI.Processes.ProcessAssignmentDialog",
@@ -36300,12 +36325,12 @@
       "assets": "CanDoItAll.Workbench.Execution.UI",
       "scenario": "CanDoItAll.Workbench.Execution.UI",
       "evidence": "CanDoItAll.Workbench.Execution.UI",
-      "rationale": "Reviewed family presentation seam. Actual descendants and evaluated closure accompany the family contract; host owns business effects."
+      "rationale": "The first actionable surface reviews scoped assignments, team sources, estimated costs and explicit HR matching before the host starts the process."
     },
     {
       "identity": "src/UI/CanDoItAll.Workbench.Execution.UI/Processes/ProcessAssignmentDialog.razor.css",
       "path": "src/UI/CanDoItAll.Workbench.Execution.UI/Processes/ProcessAssignmentDialog.razor.css",
-      "sha256_lf": "cbd5720360471f7474a7ad6a5ac587946e9bf1e82eca744e152b61476c145150",
+      "sha256_lf": "e51d7407b8b8abf74001a537ef52e949fc2d146b0b2f39697a05d1bba0132056",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -36348,7 +36373,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Execution.UI/Processes/ProcessStartDialog.razor",
       "path": "src/UI/CanDoItAll.Workbench.Execution.UI/Processes/ProcessStartDialog.razor",
-      "sha256_lf": "a3dc8649e7cddc51fae3ca7759c392f6ea64b81c0371a1c9949b4b076cf71791",
+      "sha256_lf": "8f436d6bcd52d96e453b4509ca987a6059068a790f1aef5359a1e8be49fdbc01",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Execution.UI.Processes.ProcessStartDialog",
@@ -36360,11 +36385,16 @@
       ],
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.Workbench.Execution.UI",
-      "descendants": [],
+      "descendants": [
+        "CanvasOverlayDialog",
+        "Button",
+        "Alert",
+        "TextBlock"
+      ],
       "assets": "CanDoItAll.Workbench.Execution.UI",
       "scenario": "CanDoItAll.Workbench.Execution.UI",
       "evidence": "CanDoItAll.Workbench.Execution.UI",
-      "rationale": "Reviewed family presentation seam. Actual descendants and evaluated closure accompany the family contract; host owns business effects."
+      "rationale": "While the host resolves the project target, this dialog presents progress and explicit recovery of an unavailable preparation."
     },
     {
       "identity": "src/UI/CanDoItAll.Workbench.Execution.UI/Processes/ProjectStructureProcessAgentDetailsDialog.razor",

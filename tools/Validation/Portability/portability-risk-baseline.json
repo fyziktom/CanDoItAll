@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T18:09:37.950729+00:00",
+  "generated_utc": "2026-12-03T19:25:04.147087+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16178,
+  "allowance_count": 16191,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -6920,6 +6920,12 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Api/ProcessPlanningOpenApiDescriptions.cs",
+      "category": "manager-discovery",
+      "source_fingerprint": "3f9f6ed626b51c485e8af99ddb5bc7ad7664a38803acec9e54053bd514d969a4",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Api/ProcessRunEventsApi.cs",
       "category": "manager-discovery",
       "source_fingerprint": "08344b393d3c4037731be92238935fdcf3befed6065a20403eea596c3d68d96c",
@@ -7307,6 +7313,12 @@
       "path": "src/App/CanDoItAll.Web/Api/ProcessesApi.cs",
       "category": "manager-discovery",
       "source_fingerprint": "8895b1e3eaa35910f18d5b6cddbfc51ec9272223ece571d5c3abf23c23ba1baf",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Api/ProcessesApi.cs",
+      "category": "manager-discovery",
+      "source_fingerprint": "93f83645d06ff77fa865091a96d11eaaa0b54764eb37c052191feeaa0f2133b5",
       "count": 1
     },
     {
@@ -13583,6 +13595,42 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261201150509_InitialPostgreSqlBaseline.cs",
       "category": "process-domain",
       "source_fingerprint": "f593bdd1ec214f5c0c1a68e7a2317c7e91b6399e3d03002baaabdbe62178beaa",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261203185040_AddProcessStaffingReviewReceipts.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "6d17fffbb9ede41fa2e7268e1d45b9aba8ed9bad91824838561ea35236ccdf35",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261203185040_AddProcessStaffingReviewReceipts.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "ef1332fc1205c98b68fdef493b4be76bac7954c013ca052a669e7a1c17daf5a6",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261203185040_AddProcessStaffingReviewReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "0b03ff87f4213d99bed0b9c8a543f3155d23a8c497f2887e49a33b82db0c6ff8",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261203185040_AddProcessStaffingReviewReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "3761224a03da118ff6883d6d0c19d6962e58a49e2f0d7fb7dbe50b3476989668",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261203185040_AddProcessStaffingReviewReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "4f5830d1534e1a3325a5a3f6baf0516a62e21678e3e0422c9107be9107d6534c",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261203185040_AddProcessStaffingReviewReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "a769e8aecd8c81d536a5893ec3c3c687dc33c9359e8577c3fdc5eca31aea9afa",
       "count": 1
     },
     {
@@ -60044,6 +60092,12 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.SchedulerPlanner.Contracts/CanDoItAll.Modules.SchedulerPlanner.Contracts.csproj",
+      "category": "manager-discovery",
+      "source_fingerprint": "e376816e6352259cdf64bdf9503376ecc8024c83846b94ebd12faff2554c9ced",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.SchedulerPlanner.Contracts/README.md",
       "category": "shell-elevation",
       "source_fingerprint": "cb64df91be7fa1b4228d1ca285a0319cc026391bec753d47ce7c32c6e10d9d97",
@@ -60083,6 +60137,12 @@
       "path": "src/Modules/CanDoItAll.Modules.SchedulerPlanner/AgentTools/SchedulerAgentRuntimeToolProvider.cs",
       "category": "case-policy",
       "source_fingerprint": "885444b73f286f5bff76ea4aaed450a88da8dc13e21f305c0e36dcfbf5b4a434",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.SchedulerPlanner/CanDoItAll.Modules.SchedulerPlanner.csproj",
+      "category": "manager-discovery",
+      "source_fingerprint": "547c06ac08f1caf03c55a3da2e272eb0bd016772354057f397bd28b2f4d25ba2",
       "count": 1
     },
     {
@@ -60131,6 +60191,12 @@
       "path": "src/Modules/CanDoItAll.Modules.SchedulerPlanner/SchedulerPlannerService.cs",
       "category": "permissions",
       "source_fingerprint": "9f40e3ae6e477892d69242808b3f0eda7b95d7a8c5f2466fc857324f06d0f249",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.SchedulerPlanner/SchedulerProcessTargets.cs",
+      "category": "case-policy",
+      "source_fingerprint": "18be37a5b9cb0691030fb9fd6a02e398c3217c2a46ec5cc547eb8708763b8dae",
       "count": 1
     },
     {
@@ -70679,6 +70745,18 @@
       "path": "src/Processes/CanDoItAll.Processes.Application/ProcessLaunchApplicationService.Prepared.cs",
       "category": "link-reparse",
       "source_fingerprint": "db30546f6006f8c660155bacc17b068bcc5b2e30f5a8ccaa0ed096834f8bc919",
+      "count": 1
+    },
+    {
+      "path": "src/Processes/CanDoItAll.Processes.Application/ProcessLaunchApplicationService.Staffing.cs",
+      "category": "case-policy",
+      "source_fingerprint": "315540eb5796b96460398bcf53655c88d350a553fddaf372d263ce6fa9ad6178",
+      "count": 1
+    },
+    {
+      "path": "src/Processes/CanDoItAll.Processes.Application/ProcessLaunchApplicationService.Staffing.cs",
+      "category": "case-policy",
+      "source_fingerprint": "f2daf07511ffc61f89a132baffa5e6f543fd402a99de10b61c5460eb11283e5d",
       "count": 1
     },
     {

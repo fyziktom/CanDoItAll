@@ -11,7 +11,7 @@ public sealed class SchedulerWorkspaceSession(
     ISchedulerPlannerService service, ISchedulerWorkflowInputSchemaService schemas,
     ISchedulerWorkflowInputOptionService options, ICronDescriptionService descriptions,
     IWorkflowStructureAuthorityFactory authority, ICanonicalRuntimeDatabase database,
-    ILogger<SchedulerWorkspaceSession> logger) : ISchedulerWorkspaceOwner {
+    ILogger<SchedulerWorkspaceSession> logger, SchedulerProcessTargets? processes = null) : ISchedulerWorkspaceOwner {
     private readonly Guid profileId = database.Profile.Profile.Id;
     private readonly long profileGeneration = database.Generation;
 
@@ -39,7 +39,20 @@ public sealed class SchedulerWorkspaceSession(
     }
     public Task<SchedulerWorkflowInputValidationResult> ValidateAsync(SchedulerDraftValues values, CancellationToken token) {
         RequireProfile();
+        if (values.TargetKind == SchedulerPlanTargetKind.Process) {
+            try {
+                SchedulerProcessInput.VariablesFrom(values.InputJson);
+                return Task.FromResult(new SchedulerWorkflowInputValidationResult(true, values.InputJson, []));
+            } catch (Exception exception) when (exception is SchedulerPlanValidationException or System.Text.Json.JsonException) {
+                return Task.FromResult(new SchedulerWorkflowInputValidationResult(false, values.InputJson, [new("variables", exception.Message)]));
+            }
+        }
         return schemas.ValidateInputAsync(new(values.TargetId), values.TargetVersionId is { } version ? new(version) : null, values.InputJson, token);
+    }
+    public Task<SchedulerProcessChoices> ProcessChoicesAsync(SchedulerDraftValues values, SchedulerTeamCursor? cursor, CancellationToken token) {
+        RequireProfile();
+        return (processes ?? throw new SchedulerPlanValidationException("Process scope and team selection are unavailable."))
+            .ChoicesAsync(values.TargetId, values.ProcessOptions?.ProjectId, cursor, token);
     }
     public string DescribeCron(string expression, string timeZoneId) => descriptions.Describe(expression, timeZoneId);
 
@@ -105,17 +118,17 @@ public sealed class SchedulerWorkspaceSession(
     }
     private static SchedulerDraftValues FromSaved(SchedulerPlanSummary plan, string input) => new() {
         Id = plan.Id, ExpectedDefinitionRevision = plan.DefinitionRevision, Name = plan.Name, Description = plan.Description, TargetKind = plan.TargetKind, TargetId = plan.TargetId,
-        TargetVersionId = plan.TargetVersionId, CronExpression = plan.CronExpression, TimeZoneId = plan.TimeZoneId,
+        ProcessOptions = plan.ProcessOptions, TargetVersionId = plan.TargetVersionId, CronExpression = plan.CronExpression, TimeZoneId = plan.TimeZoneId,
         MisfirePolicy = plan.MisfirePolicy, IsEnabled = plan.IsEnabled, StartAtUtc = plan.StartAtUtc, EndAtUtc = plan.EndAtUtc, InputJson = input
     };
     internal static SchedulerDraftValues ToValues(SchedulerPlanEditorModel editor) => new() {
         Id = editor.Id, ExpectedDefinitionRevision = editor.ExpectedDefinitionRevision, Name = editor.Name, Description = editor.Description, TargetKind = editor.TargetKind, TargetId = editor.TargetId,
-        TargetVersionId = editor.TargetVersionId, CronExpression = editor.CronExpression, TimeZoneId = editor.TimeZoneId,
+        ProcessOptions = editor.ProcessOptions, TargetVersionId = editor.TargetVersionId, CronExpression = editor.CronExpression, TimeZoneId = editor.TimeZoneId,
         MisfirePolicy = editor.MisfirePolicy, IsEnabled = editor.IsEnabled, StartAtUtc = editor.StartAtUtc, EndAtUtc = editor.EndAtUtc, InputJson = editor.InputJson
     };
     private static SchedulerPlanEditorModel ToEditor(SchedulerDraftValues values) => new() {
         Id = values.Id, ExpectedDefinitionRevision = values.ExpectedDefinitionRevision, Name = values.Name, Description = values.Description, TargetKind = values.TargetKind, TargetId = values.TargetId,
-        TargetVersionId = values.TargetVersionId, CronExpression = values.CronExpression, TimeZoneId = values.TimeZoneId,
+        ProcessOptions = values.ProcessOptions, TargetVersionId = values.TargetVersionId, CronExpression = values.CronExpression, TimeZoneId = values.TimeZoneId,
         MisfirePolicy = values.MisfirePolicy, IsEnabled = values.IsEnabled, StartAtUtc = values.StartAtUtc, EndAtUtc = values.EndAtUtc, InputJson = values.InputJson
     };
 }

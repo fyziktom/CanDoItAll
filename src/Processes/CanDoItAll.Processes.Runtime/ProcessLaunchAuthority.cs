@@ -108,6 +108,8 @@ public sealed record ProcessProjectMutationCeiling(bool CanCreateProjects, bool 
             (!CanChangeHierarchy || current.CanChangeHierarchy) && (!CanMoveNodesToSubproject || current.CanMoveNodesToSubproject);
 }
 
+public sealed record ProcessLaunchScheduleBinding(Guid PlanId, Guid FireAdmissionId, string AuthorityFingerprint);
+
 public sealed record ProcessLaunchAuthority(
     ProcessLaunchPrincipal Principal,
     Guid DatabaseProfileId,
@@ -116,8 +118,15 @@ public sealed record ProcessLaunchAuthority(
     bool CanCreateAssets,
     string PolicyFingerprint,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProcessProjectMutationCeiling? ProjectMutations = null) {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessLaunchScheduleBinding? Schedule { get; init; }
+
     public void Validate() {
         ProjectMutations?.Validate();
+        if (Schedule is { } schedule && (Principal is not ProcessLaunchPrincipal.LocalOperator { Surface: ProcessLaunchOperatorSurface.UserInterface } ||
+                schedule.PlanId == Guid.Empty || schedule.FireAdmissionId == Guid.Empty || schedule.AuthorityFingerprint is not { Length: 64 })) {
+            throw new InvalidOperationException("The scheduled process has an invalid operator or occurrence binding.");
+        }
         if (DatabaseProfileId == Guid.Empty || string.IsNullOrWhiteSpace(PolicyFingerprint) || PolicyFingerprint.Length > 256 ||
                 ProjectAdmission is { } admission && admission.DatabaseProfileId != DatabaseProfileId) {
             throw new InvalidOperationException("The saved process launch authority has an invalid profile or policy binding.");

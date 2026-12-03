@@ -66,11 +66,7 @@ public sealed class EfProcessPreparedLaunchStore(
             await source.RequireForMutationAsync(preparation.LinkTarget, cancellationToken);
         }
         if (preparation.CallerIntentId is { } intentId) {
-            if (context.Database.IsNpgsql()) {
-                var lockBytes = SHA256.HashData(Encoding.UTF8.GetBytes("process-launch-intent:" + intentId.Value.ToString("D")));
-                var lockKey = BinaryPrimitives.ReadInt64LittleEndian(lockBytes);
-                await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockKey})", cancellationToken).ConfigureAwait(false);
-            }
+            await LockIntentAsync(context, intentId, cancellationToken);
             var existing = await context.PreparedLaunches.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.CallerIntentId == intentId.Value, cancellationToken).ConfigureAwait(false);
             if (existing is not null) {
@@ -78,6 +74,10 @@ public sealed class EfProcessPreparedLaunchStore(
                     throw new ProcessLaunchIntentConflictException(intentId, "The process launch intent was already prepared with different requested content or target.");
                 }
                 return ProcessPreparedLaunchCodec.Read(existing);
+            }
+            if (preparation.Request.StaffingMode == ProcessStaffingMode.Algorithmic &&
+                    await context.Set<ProcessStaffingReviewEntity>().AnyAsync(item => item.IntentId == intentId.Value, cancellationToken)) {
+                throw new ProcessLaunchIntentConflictException(intentId, "The launch intent already requested an HR assessment.");
             }
         }
         context.PreparedLaunches.Add(entity);
@@ -93,6 +93,15 @@ public sealed class EfProcessPreparedLaunchStore(
             await source.DisposeAsync();
         }
         return ProcessPreparedLaunchCodec.Read(entity);
+    }
+
+    internal static Task LockIntentAsync(ProcessPersistenceDbContext context, ProcessLaunchIntentId intent, CancellationToken token) {
+        if (!context.Database.IsNpgsql()) {
+            return Task.CompletedTask;
+        }
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes("process-launch-intent:" + intent.Value.ToString("D")));
+        var key = BinaryPrimitives.ReadInt64LittleEndian(bytes);
+        return context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", token);
     }
 
     public async Task<ProcessLaunchContinuationClaim?> ClaimContinuationAsync(ProcessLaunchAdmissionId admissionId,

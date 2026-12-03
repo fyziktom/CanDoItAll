@@ -13,7 +13,7 @@ internal sealed class SchedulerInputSession(SchedulerDraft draft, ISchedulerWork
     private readonly Dictionary<string, string?> optionDependencies = new(StringComparer.Ordinal);
     private bool disposed;
 
-    public async Task LoadAsync() {
+    public async Task LoadAsync(bool appendTeams = false) {
         using var load = schemaLane.Begin();
         var target = draft.Values;
         foreach (var lane in optionLanes.Values) {
@@ -25,12 +25,24 @@ internal sealed class SchedulerInputSession(SchedulerDraft draft, ISchedulerWork
         draft.InputValues.Clear();
         draft.SchemaStatus = SchedulerReadStatus.Loading;
         changed();
-        if (target.TargetKind != SchedulerPlanTargetKind.Workflow || target.TargetId == Guid.Empty) {
+        if (!appendTeams) {
+            draft.ProcessChoices = SchedulerProcessChoices.Empty;
+        }
+        if (target.TargetId == Guid.Empty) {
             draft.SchemaStatus = SchedulerReadStatus.Ready;
             changed();
             return;
         }
         try {
+            if (target.TargetKind == SchedulerPlanTargetKind.Process) {
+                var choices = await owner.ProcessChoicesAsync(target, appendTeams ? draft.ProcessChoices.Next : null, load.Token);
+                if (load.IsCurrent && SameTarget(target, draft.Values) && target.ProcessOptions?.ProjectId == draft.Values.ProcessOptions?.ProjectId) {
+                    draft.ProcessChoices = appendTeams ? choices with { Teams = [.. draft.ProcessChoices.Teams, .. choices.Teams] } : choices;
+                    draft.SchemaStatus = SchedulerReadStatus.Ready;
+                    changed();
+                }
+                return;
+            }
             var schema = await owner.SchemaAsync(target, load.Token);
             if (!load.IsCurrent || !SameTarget(target, draft.Values)) {
                 return;

@@ -275,6 +275,7 @@ internal sealed class SchedulerMutations(ISchedulerWorkspaceOwner owner, Func<Ta
     private static SchedulerDraftValues Merge(SchedulerDraft draft, long submittedRevision, SchedulerDraftValues saved) => draft.Values with {
         Id = saved.Id,
         ExpectedDefinitionRevision = saved.ExpectedDefinitionRevision,
+        ProcessOptions = draft.LastChanged(SchedulerDraftField.ProcessOptions) <= submittedRevision ? saved.ProcessOptions : draft.Values.ProcessOptions,
         Name = draft.LastChanged(SchedulerDraftField.Name) <= submittedRevision ? saved.Name : draft.Values.Name,
         Description = draft.LastChanged(SchedulerDraftField.Description) <= submittedRevision ? saved.Description : draft.Values.Description,
         TargetKind = draft.LastChanged(SchedulerDraftField.TargetKind) <= submittedRevision ? saved.TargetKind : draft.Values.TargetKind,

@@ -13,6 +13,7 @@ public sealed record SchedulerMutationReceipt(
     SchedulerMutationStage Stage, string Message, SchedulerDraftValues? SavedValues = null);
 
 public sealed record SchedulerDraftValues {
+    public SchedulerProcessOptions? ProcessOptions { get; init; }
     public Guid? Id { get; init; }
     public Guid? ExpectedDefinitionRevision { get; init; }
     public string Name { get; init; } = string.Empty;
@@ -29,9 +30,10 @@ public sealed record SchedulerDraftValues {
     public string InputJson { get; init; } = "{}";
 }
 
-public enum SchedulerDraftField { Id, Name, Description, TargetKind, TargetId, TargetVersionId, CronExpression, TimeZoneId, MisfirePolicy, IsEnabled, StartAtUtc, EndAtUtc, InputJson }
+public enum SchedulerDraftField { Id, Name, Description, TargetKind, TargetId, TargetVersionId, CronExpression, TimeZoneId, MisfirePolicy, IsEnabled, StartAtUtc, EndAtUtc, InputJson, ProcessOptions }
 
 public sealed class SchedulerDraft(SchedulerDraftValues values) {
+    public SchedulerProcessChoices ProcessChoices { get; set; } = SchedulerProcessChoices.Empty;
     public Guid Origin { get; } = Guid.NewGuid();
     private SchedulerDraftValues values = values;
     private readonly Dictionary<SchedulerDraftField, long> revisions = [];
@@ -82,6 +84,9 @@ public sealed class SchedulerDraft(SchedulerDraftValues values) {
             }
             if (values.InputJson != value.InputJson) {
                 revisions[SchedulerDraftField.InputJson] = Revision;
+            }
+            if (values.ProcessOptions != value.ProcessOptions) {
+                revisions[SchedulerDraftField.ProcessOptions] = Revision;
             }
             values = value;
         }
@@ -151,6 +156,8 @@ public interface ISchedulerWorkspace {
     Task SelectTargetAsync(SchedulerTargetOption target);
     void SetValues(SchedulerDraft draft, SchedulerDraftValues values);
     Task SetRawInputAsync(SchedulerDraft draft, string value);
+    Task SetProcessProjectAsync(SchedulerDraft draft, Guid? projectId);
+    Task LoadMoreTeamsAsync(SchedulerDraft draft);
     Task SetInputAsync(SchedulerDraft draft, WorkflowInputParameterDescriptor parameter, string value);
     Task SaveAsync(SchedulerDraft draft);
     Task ToggleAsync(SchedulerPlanSummary plan);

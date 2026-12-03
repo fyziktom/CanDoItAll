@@ -15,6 +15,21 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace CanDoItAll.Tests.Unit.Processes;
 
 public sealed class ProcessPreparedLaunchTests {
+    [Fact]
+    public void Scheduled_intent_is_bound_to_its_occurrence_and_cannot_be_replayed_as_an_interactive_operator() {
+        var local = ProcessPreparedLaunchFixture.Local(Guid.NewGuid()) with {
+            Principal = new ProcessLaunchPrincipal.LocalOperator(ProcessLaunchOperatorSurface.UserInterface)
+        };
+        var source = new ProcessLaunchScheduleBinding(Guid.NewGuid(), Guid.NewGuid(), new string('A', 64));
+        var scheduled = local with { Schedule = source };
+        scheduled.Validate();
+        Assert.NotEqual(ProcessLaunchIntentFingerprint.CallerFingerprint(local), ProcessLaunchIntentFingerprint.CallerFingerprint(scheduled));
+        var other = scheduled with { Schedule = source with { FireAdmissionId = Guid.NewGuid() } };
+        Assert.NotEqual(ProcessLaunchIntentFingerprint.CallerFingerprint(other), ProcessLaunchIntentFingerprint.CallerFingerprint(scheduled));
+        var invalid = scheduled with { Principal = new ProcessLaunchPrincipal.LocalOperator(ProcessLaunchOperatorSurface.Api) };
+        Assert.Throws<InvalidOperationException>(invalid.Validate);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -231,15 +246,76 @@ public sealed class ProcessPreparedLaunchTests {
         Assert.Empty(await context.PreparedLaunches.ToArrayAsync());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Headless_HR_keeps_abstentions_blocked_and_revalidates_selected_agents_on_commit(bool abstain) {
+        var options = new DbContextOptionsBuilder<ProcessPersistenceDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString("N")).Options;
+        var factory = new Factory(options);
+        var store = new EfProcessPreparedLaunchStore(factory, options);
+        var reviewer = new TestReviewer(abstain);
+        var authority = new ReviewAuthority();
+        var resolver = new AllStepsExecutorResolver();
+        var unit = new RejectingUnitOfWork();
+        var coordinator = new ProcessLaunchStaffingReview(new EfProcessStaffingReviewStore(factory), () => reviewer);
+        var service = CompilerService(store, resolver, unit, authority, coordinator);
+        var request = CompilerRequest() with {
+            CallerIntentId = new(Guid.NewGuid()), Authority = ProcessPreparedLaunchFixture.Local(Guid.NewGuid()),
+            StaffingMode = ProcessStaffingMode.HrReviewed
+        };
+        var result = await service.PreviewAsync(request);
+        Assert.Equal(reviewer.Id, result.LaunchPlan.StaffingReview!.ExecutionRunId);
+        if (abstain) {
+            Assert.Equal(ProcessLaunchStage.Blocked, result.Stage);
+            Assert.Null(result.Observation);
+            Assert.Equal(ProcessLaunchStage.Blocked, (await service.LaunchAsync(request)).Stage);
+        } else {
+            Assert.Equal(ProcessLaunchStage.Planned, result.Stage);
+            authority.Revoked = true;
+            await Assert.ThrowsAsync<ProcessLaunchAuthorityRejectedException>(() => service.PreviewAsync(request));
+            authority.Revoked = false;
+            resolver.RejectReviewedTeam = true;
+            var refused = await service.LaunchAsync(request);
+            Assert.Equal(ProcessLaunchStage.Blocked, refused.Stage);
+            Assert.Contains(refused.LaunchPlan.ReadinessFindings, item => item.Code == "test.folder_revoked");
+        }
+        Assert.Null(unit.Request);
+        Assert.Equal(1, reviewer.Calls);
+    }
+
+    private sealed class TestReviewer(bool abstain) : IProcessStaffingHrReviewer {
+        public Guid Id { get; } = Guid.NewGuid();
+        public int Calls { get; private set; }
+
+        public Task<ProcessStaffingHrReview> ReviewAsync(ProcessLaunchPlanView plan, CancellationToken cancellationToken = default) {
+            Calls++;
+            var choices = plan.Steps.Where(step => step.StaffingCandidates.Count > 0)
+                .Select(step => new ProcessStaffingHrRecommendation(step.StepKey, abstain ? null : step.StaffingCandidates.Single().AgentId, "Test assessment"))
+                .ToArray();
+            return Task.FromResult(new ProcessStaffingHrReview(Guid.NewGuid(), Id, choices));
+        }
+    }
+
+    private sealed class ReviewAuthority : IProcessLaunchAuthorityPolicy {
+        public bool Revoked { get; set; }
+
+        public Task RequireCurrentAsync(ProcessLaunchAuthority authority, CancellationToken cancellationToken = default) =>
+            Revoked ? throw new ProcessLaunchAuthorityRejectedException("Expired review access.") : Task.CompletedTask;
+
+        public Task<IProcessLaunchAuthorityLease> AcquireAsync(ProcessLaunchAuthority saved, ProcessLaunchAuthority currentCaller,
+            CancellationToken cancellationToken = default) => throw new InvalidOperationException("Readiness must block before any mutation.");
+    }
+
     private static ProcessLaunchRequest CompilerRequest()
         => new("dotnet-runtime-command-writeback", null, null, null, null, "prepared-launch-test",
             new Dictionary<string, string>(), false, false);
 
     private static ProcessLaunchApplicationService CompilerService(IProcessPreparedLaunchStore store,
-        AllStepsExecutorResolver resolver, IProcessRuntimeUnitOfWork unitOfWork)
+        AllStepsExecutorResolver resolver, IProcessRuntimeUnitOfWork unitOfWork, IProcessLaunchAuthorityPolicy? authority = null,
+        ProcessLaunchStaffingReview? review = null)
         => new(new ProcessTemplatePackLoader(), new TestClock(), new TestDriverCatalogProvider(), resolver,
             null!, unitOfWork, null!, null!, null!, new GenericProcessStepBriefBuilder(), null!, null!,
-            new LaunchVariableTemplateResolver(), TestExternalTargetPathRegistry.Create(), store);
+            new LaunchVariableTemplateResolver(), TestExternalTargetPathRegistry.Create(), store, authority, staffingReview: review);
 
     private sealed class Factory(DbContextOptions<ProcessPersistenceDbContext> options) : IDbContextFactory<ProcessPersistenceDbContext> {
         public ProcessPersistenceDbContext CreateDbContext() => new(options);

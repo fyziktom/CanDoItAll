@@ -235,8 +235,9 @@ public sealed class SchedulerFireAdmissionStore(
             ReadSnapshot(admission);
             var now = clock.GetUtcNow();
             var knownRunId = result?.TargetRunId ?? (failure as SchedulerTargetLaunchException)?.TargetRunId;
-            if (knownRunId.HasValue && knownRunId != admission.PreparedWorkflowRunId) {
-                throw new InvalidOperationException("The Scheduler launcher returned a different Workflow run from its prepared admission.");
+            if (knownRunId.HasValue && (claim.Snapshot.TargetKind == SchedulerPlanTargetKind.Workflow && knownRunId != admission.PreparedWorkflowRunId ||
+                admission.AcceptedWorkflowRunId is { } accepted && knownRunId != accepted)) {
+                throw new InvalidOperationException("The Scheduler launcher returned a different run from its saved occurrence.");
             }
             admission.AcceptedWorkflowRunId ??= knownRunId;
             var terminalFailure = failure is SchedulerTargetLaunchException { TargetRunId: not null };
@@ -333,16 +334,18 @@ public sealed class SchedulerWorkflowAuthorityPolicy(
         bool forMutation, CancellationToken cancellationToken) {
         var admission = await database.Set<SchedulerFireAdmissionRecord>().AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == authority.FireAdmissionId && row.PlanId == authority.PlanId, cancellationToken);
-        var savedAuthority = admission is null ? null : SchedulerFireAdmissionStore.ReadSnapshot(admission).Authority;
+        var snapshot = admission is null ? null : SchedulerFireAdmissionStore.ReadSnapshot(admission);
         var plans = forMutation && database.Database.IsRelational()
             ? database.Set<SchedulerPlan>().FromSqlInterpolated($"SELECT * FROM \"SchedulerPlanner_Plans\" WHERE \"Id\" = {authority.PlanId} FOR SHARE")
             : database.Set<SchedulerPlan>();
         var current = await plans.AsNoTracking().Where(row => row.Id == authority.PlanId)
-            .Select(row => new { row.IsEnabled, row.StructureAuthorityJson }).SingleOrDefaultAsync(cancellationToken);
-        if (savedAuthority is null || current is not { IsEnabled: true, StructureAuthorityJson: not null } ||
+            .Select(row => new { row.IsEnabled, row.StructureAuthorityJson, row.TargetKind, row.TargetId, row.InputJson }).SingleOrDefaultAsync(cancellationToken);
+        if (snapshot?.Authority is not { } savedAuthority || current is not { IsEnabled: true, StructureAuthorityJson: not null } ||
+            snapshot.TargetKind == SchedulerPlanTargetKind.Process && (current.TargetKind != snapshot.TargetKind ||
+                current.TargetId != snapshot.TargetId || WorkflowLaunchIdempotencyRequestFactory.CanonicalizeInputJson(current.InputJson) != snapshot.InputJson) ||
             SchedulerFireSnapshot.Hash(current.StructureAuthorityJson) != authority.AuthorityFingerprint ||
             SchedulerFireSnapshot.Hash(SchedulerFireSnapshot.SerializeAuthority(savedAuthority)!) != authority.AuthorityFingerprint) {
-            throw new UnauthorizedAccessException("The scheduled Workflow authorizer ceiling was revoked, changed, or its plan is disabled or deleted.");
+            throw new UnauthorizedAccessException("The schedule was disabled, deleted, or its authorized launch changed.");
         }
     }
 }

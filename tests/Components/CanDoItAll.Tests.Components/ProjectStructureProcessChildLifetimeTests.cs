@@ -57,7 +57,9 @@ public sealed partial class ProjectStructureProcessAssignmentDialogTests {
     public void Repeated_picker_dispatch_has_one_owned_child() {
         using var context = CreateContext();
         var service = context.Services.GetRequiredService<DialogService>();
-        var role = CreateRole("Original role", false);
+        var role = CreateRole("Original role", false) with {
+            DirectoryCandidates = [CreateCandidate("Available reviewer", false, false, "4.0 score")]
+        };
         var cut = context.Render<ProjectStructureProcessAssignmentDialog>(parameters => parameters
             .Add(component => component.Dialog, CreateDialogState([role])));
         var assign = cut.Find($"[data-testid='project-structure-process-assignment-assign-agent-{role.LaunchPlanRoleId:D}']");

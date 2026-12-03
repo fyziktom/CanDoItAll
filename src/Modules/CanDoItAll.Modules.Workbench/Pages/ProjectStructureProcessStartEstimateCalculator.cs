@@ -25,7 +25,7 @@ internal static class ProjectStructureProcessStartEstimateCalculator
         if (historicalCostEstimate?.HasActualCost == true)
         {
             return new ProjectStructureProcessEstimateSummary(
-                EstimatedCostUsd: decimal.Round(historicalCostEstimate.AverageActualCostUsd, 2, MidpointRounding.AwayFromZero),
+                EstimatedCostUsd: historicalCostEstimate.AverageActualCostUsd,
                 EstimatedElapsedMinutes: Math.Max(15, assignmentCount * 30),
                 EstimatedTouchMinutes: Math.Max(10, assignmentCount * 20),
                 "Historical",
@@ -85,7 +85,9 @@ internal static class ProjectStructureProcessStartEstimateCalculator
         }
 
         return new ProjectStructureProcessEstimateSummary(
-            EstimatedCostUsd: decimal.Round(estimatedCostUsd, 2, MidpointRounding.AwayFromZero),
+            EstimatedCostUsd: estimatedCostUsd > 0m || (pricedAssignmentCount > 0 && pricedAssignmentCount == assignmentCount)
+                ? estimatedCostUsd
+                : null,
             EstimatedElapsedMinutes: Math.Max(15, assignmentCount * 30),
             EstimatedTouchMinutes: Math.Max(10, assignmentCount * 20),
             confidence,

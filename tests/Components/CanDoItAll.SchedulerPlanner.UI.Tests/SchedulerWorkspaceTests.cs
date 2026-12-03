@@ -17,6 +17,34 @@ public sealed class SchedulerWorkspaceTests : BunitContext {
     }
 
     [Fact]
+    public async Task Process_fields_save_and_reopen_the_scoped_team_and_changing_project_clears_it() {
+        var store = new SchedulerScenarioStore();
+        using var workspace = new SchedulerWorkspace(store);
+        await workspace.InitializeAsync();
+        workspace.Tab = SchedulerTab.NewSchedule;
+        var cut = Render<SchedulerWorkspaceSurface>(parameters => parameters.Add(item => item.Workspace, workspace));
+        cut.Find("[data-testid=scheduler-target-open]").Click();
+        cut.Find("button[aria-label='Select Claims review']").Click();
+        cut.Find("[data-testid=scheduler-process-project]").Change(SchedulerScenarioStore.Project.ToString());
+        cut.Find("[data-testid=scheduler-process-team]").Change(SchedulerScenarioStore.PreviousRun.ToString());
+        cut.Find("[data-testid=scheduler-name]").Input("Weekly claims review");
+        cut.Find("[data-testid=scheduler-process-staffing]").Change("HrReviewed");
+        cut.Find("[data-testid=scheduler-save]").Click();
+        var expected = new SchedulerProcessOptions(CanDoItAll.Processes.Abstractions.ProcessStaffingMode.HrReviewed,
+            SchedulerScenarioStore.PreviousRun, SchedulerScenarioStore.Project);
+        cut.WaitForAssertion(() => Assert.Equal(expected, Assert.Single(store.Submitted).ProcessOptions));
+        Assert.Equal("Weekly claims review", store.Submitted[0].Name);
+        var id = workspace.NewDraft.Values.Id!.Value;
+        await cut.InvokeAsync(() => workspace.EditAsync(id));
+        Assert.Equal(expected, store.Plans[id].ProcessOptions);
+        var editor = cut.Find("[data-testid=scheduler-edit-name]").Closest("[data-testid=scheduler-form]")!;
+        Assert.True(((AngleSharp.Html.Dom.IHtmlOptionElement)editor.QuerySelector("option[value='" + SchedulerScenarioStore.PreviousRun + "']")!).IsSelected);
+        editor.QuerySelector("[data-testid=scheduler-process-project]")!.Change("");
+        Assert.Null(workspace.EditDraft!.Values.ProcessOptions!.PreviousTeamRunId);
+        Assert.Equal(expected.StaffingMode, workspace.EditDraft.Values.ProcessOptions.StaffingMode);
+    }
+
+    [Fact]
     public async Task Calendar_view_date_timezone_and_selection_survive_remount_and_refresh() {
         using var workspace = new SchedulerWorkspace(new SchedulerScenarioStore());
         await workspace.InitializeAsync();

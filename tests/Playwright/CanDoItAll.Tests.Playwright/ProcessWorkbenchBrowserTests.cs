@@ -61,46 +61,14 @@ public sealed class ProcessWorkbenchBrowserTests {
         page.PageError += (_, error) => errors.Add(error);
         try {
             await CheckWorkflowTeamPreviewAsync(page, host);
-            await page.GotoAsync($"{host.BaseUrl}/projects/{host.ProjectId:D}/structure");
-            await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
-            await page.GetByTestId("project-structure-canvas-loaded").WaitForAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "Hide window", Exact = true }).ClickAsync();
-            await page.GetByRole(AriaRole.Button, new() { Name = "Fit canvas", Exact = true }).ClickAsync();
-            var point = await page.EvaluateAsync<ProcessCanvasBrowser.NodePoint>("""
-                async id => {
-                    const host = document.querySelector('.cw-canvas-host');
-                    const started = Date.now();
-                    let signature = '';
-                    let stableSince = started;
-                    while (Date.now() - started < 10000) {
-                        const point = window.CanDoItAll.canvasWorkbench.getHotZoneCenter(host, { zone: 'node-body', nodeId: id });
-                        const viewport = host.__canvasWorkbenchState?.ui;
-                        const rect = host.getBoundingClientRect();
-                        const current = JSON.stringify([point, viewport?.panX, viewport?.panY, viewport?.zoom, rect.x, rect.y]);
-                        if (current !== signature) {
-                            signature = current;
-                            stableSince = Date.now();
-                        }
-                        if (point && Date.now() - stableSince > 300) {
-                            return { x: rect.left + point.x, y: rect.top + point.y };
-                        }
-                        await new Promise(resolve => requestAnimationFrame(resolve));
-                    }
-                    throw new Error('The process node hit target did not settle.');
-                }
-                """, processNode);
-            await page.Mouse.ClickAsync(point.X, point.Y, new() { Button = MouseButton.Right });
-            var start = page.Locator(".cw-context-menu__action[data-action-id='start-process']");
-            await Assertions.Expect(start).ToBeVisibleAsync();
-            await page.ScreenshotAsync(new() { Path = Path.Combine(host.Evidence, "project-start-context-menu.png") });
-            await start.ClickAsync();
-            await page.GetByTestId("project-structure-process-start-continue").ClickAsync();
+            await OpenProjectTeamAsync(page, host, processNode);
             var assignment = page.GetByTestId("project-structure-process-assignment-dialog");
             await Assertions.Expect(assignment).ToContainTextAsync("1 of 1 roles assigned");
-            await assignment.GetByTestId("project-structure-load-teams").ClickAsync();
             await Assertions.Expect(assignment.GetByTestId("project-structure-team-source")).ToHaveValueAsync(string.Empty);
             await Assertions.Expect(assignment).ToContainTextAsync("No previous runs");
-            await Assertions.Expect(assignment.GetByTestId("project-structure-process-assignment-ask-hr")).ToBeDisabledAsync();
+            await Assertions.Expect(assignment.GetByTestId("project-structure-process-assignment-ask-hr")).ToHaveCountAsync(0);
+            await Assertions.Expect(assignment.GetByRole(AriaRole.Button, new() { Name = "Change agent" })).ToHaveCountAsync(0);
+            await Assertions.Expect(assignment.GetByTestId("project-structure-process-estimate-price")).ToHaveTextAsync("Unavailable");
             var review = assignment.GetByTestId("project-structure-process-assignment-review-start");
             await Assertions.Expect(review).ToHaveTextAsync("Prepare reviewed launch");
             await review.ClickAsync();
@@ -180,8 +148,105 @@ public sealed class ProcessWorkbenchBrowserTests {
         }
     }
 
+    [Fact]
+    public async Task Project_start_opens_the_agent_team_with_sources_and_manual_choices_before_any_run() {
+        await using var wire = await AgentResponseFixture.StartAsync("Reviewing a local staffing preview does not call a model.");
+        await using var host = await ProcessNativeBrowserHost.StartAsync(wire.BaseUrl);
+        const string key = ProcessNativeBrowserHost.WaitingDefinition;
+        const string roleKey = "invoice-reviewer";
+        var processNode = $"process-definition:{ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new(key)).Value:D}";
+        await host.ReadAsync(async services => {
+            var store = services.GetRequiredService<ISandboxWorkspaceStore>();
+            var catalog = await store.LoadCatalogAsync();
+            var original = catalog.Agents.Single(agent => agent.Id == host.AgentId);
+            AgentDefinition Reviewer(string name) => original with {
+                Id = Guid.NewGuid(), Name = name, RoleTitle = "Invoice reviewer", Tags = [roleKey], TemplateKey = string.Empty
+            };
+            await store.UpdateCatalogAsync(current => current with {
+                Agents = [.. current.Agents, Reviewer("Invoice control analyst"), Reviewer("Supplier accounts reviewer")]
+            });
+            var authoring = services.GetRequiredService<ProcessAuthoringWorkspace>();
+            var baseline = await authoring.ReadAsync(ProcessWorkspaceShellScope.ForProject(host.ProjectId), new(key), default);
+            var content = ProcessAuthoringCodec.Read(ProcessAuthoringCodec.Write(baseline.Content));
+            content.Definition.DisplayName = "Supplier invoice review";
+            content.Definition.LaunchDriverActivations.Clear();
+            content.Definition.RoleUsages = [new() { Key = roleKey, RoleResourceKey = roleKey, DisplayName = "Invoice reviewer",
+                PreferredExecutorKind = ProcessLaunchExecutorKinds.Agent, IsRequired = true }];
+            var step = content.Definition.Steps.Single();
+            step.Title = "Check the invoice against the purchase order";
+            step.RoleAssignments = [new() { RoleKey = roleKey, ResponsibilityKind = "Responsible", IsRequired = true }];
+            content = await services.GetRequiredService<ProcessExecutableDefinitionResolver>().PinPublicationAsync(baseline, content, default);
+            await authoring.CommitAsync(baseline, Guid.NewGuid(), ProcessAuthoringCodec.Hash("supplier invoice review"),
+                content, ProcessAuthoringLifecycle.Published, true, null, default);
+            var workbench = services.GetRequiredService<ProjectWorkbenchService>();
+            var target = await workbench.CreateObjectAsync(host.ProjectId, new ProjectObjectCreateRequest(
+                ProjectObjectType.ProjectBlock, "Quarterly supplier invoices", "Accounts payable", "Verify the approved spend.",
+                $"project:{host.ProjectId:D}", 450, 260, ObjectSubtype: "delivery"));
+            return await workbench.LinkObjectsAsync(host.ProjectId, target.Id, processNode, ProjectObjectLinkKind.Uses);
+        });
+
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 1920, Height = 1080 } });
+        await OpenProjectTeamAsync(page, host, processNode);
+        var dialog = page.GetByTestId("project-structure-process-assignment-dialog");
+        await Assertions.Expect(dialog).ToContainTextAsync("Quarterly supplier invoices");
+        await Assertions.Expect(dialog).ToContainTextAsync("Check the invoice against the purchase order");
+        await Assertions.Expect(dialog).ToContainTextAsync("1 of 1 roles assigned");
+        await Assertions.Expect(dialog.GetByRole(AriaRole.Combobox, new() { Name = "Team source" })).ToBeEnabledAsync();
+        await Assertions.Expect(dialog.GetByTestId("project-structure-process-assignment-ask-hr")).ToBeEnabledAsync();
+        await Assertions.Expect(dialog.GetByTestId("project-structure-process-estimate-price")).ToHaveTextAsync("$0.00");
+        await Assertions.Expect(dialog).ToContainTextAsync("No completed runs were found for a historical estimate.");
+        await Assertions.Expect(dialog).Not.ToContainTextAsync("while historical run costs load");
+        var manual = dialog.GetByRole(AriaRole.Button, new() { Name = "Change agent" });
+        await Assertions.Expect(manual).ToBeInViewportAsync();
+        await Assertions.Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Prepare reviewed launch" })).ToBeEnabledAsync();
+        await page.ScreenshotAsync(new() { Path = Path.Combine(host.Evidence, "project-invoice-team-first-screen.png") });
+        await manual.ClickAsync();
+        await Assertions.Expect(page.GetByText("Supplier accounts reviewer", new() { Exact = true }).Last).ToBeVisibleAsync();
+        Assert.Equal(0, wire.Requests);
+    }
+
+    private static async Task OpenProjectTeamAsync(IPage page, ProcessNativeBrowserHost host, string processNode) {
+        await page.GotoAsync($"{host.BaseUrl}/projects/{host.ProjectId:D}/structure",
+            new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120_000 });
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        await page.GetByTestId("project-structure-canvas-loaded").WaitForAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Hide window", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Fit canvas", Exact = true }).ClickAsync();
+        var point = await page.EvaluateAsync<ProcessCanvasBrowser.NodePoint>("""
+            async id => {
+                const host = document.querySelector('.cw-canvas-host');
+                const started = Date.now();
+                let signature = '';
+                let stableSince = started;
+                while (Date.now() - started < 10000) {
+                    const point = window.CanDoItAll.canvasWorkbench.getHotZoneCenter(host, { zone: 'node-body', nodeId: id });
+                    const viewport = host.__canvasWorkbenchState?.ui;
+                    const rect = host.getBoundingClientRect();
+                    const current = JSON.stringify([point, viewport?.panX, viewport?.panY, viewport?.zoom, rect.x, rect.y]);
+                    if (current !== signature) {
+                        signature = current;
+                        stableSince = Date.now();
+                    }
+                    if (point && Date.now() - stableSince > 300) {
+                        return { x: rect.left + point.x, y: rect.top + point.y };
+                    }
+                    await new Promise(resolve => requestAnimationFrame(resolve));
+                }
+                throw new Error('The process node hit target did not settle.');
+            }
+            """, processNode);
+        await page.Mouse.ClickAsync(point.X, point.Y, new() { Button = MouseButton.Right });
+        var start = page.Locator(".cw-context-menu__action[data-action-id='start-process']");
+        await Assertions.Expect(start).ToBeVisibleAsync();
+        await page.ScreenshotAsync(new() { Path = Path.Combine(host.Evidence, "project-start-context-menu.png") });
+        await start.ClickAsync();
+    }
+
     private static async Task CheckWorkflowTeamPreviewAsync(IPage page, ProcessNativeBrowserHost host) {
-        await page.GotoAsync($"{host.BaseUrl}/projects/{host.ProjectId:D}/processes/workspace?definitionKey={ProcessNativeBrowserHost.CompleteDefinition}");
+        await page.GotoAsync($"{host.BaseUrl}/projects/{host.ProjectId:D}/processes/workspace?definitionKey={ProcessNativeBrowserHost.CompleteDefinition}",
+            new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120_000 });
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await Assertions.Expect(page.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
         await page.GetByTestId("processes-review-launch-team").ClickAsync();
