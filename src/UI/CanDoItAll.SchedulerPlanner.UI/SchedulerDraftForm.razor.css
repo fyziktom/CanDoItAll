@@ -1,7 +1,7 @@
 .scheduler-editor-root ::deep .scheduler-target-summary {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
     align-items: center;
-    justify-content: space-between;
     gap: 0.9rem;
     min-height: 4.75rem;
     padding: 0.9rem;
