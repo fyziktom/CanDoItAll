@@ -412,7 +412,7 @@ public sealed class WorkflowsPageTests
         Assert.Equal($"/agents/workflows/{created.Id.Value:D}", new Uri(navigation.Uri).AbsolutePath);
         cut.Render();
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        await cut.Find("[data-testid='workflows-tab-history']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-history']").ClickAsync());
         cut.WaitForElement("[data-testid='workflows-run-test']");
         await cut.Find("[data-testid='workflows-run-test']").ClickAsync();
 
@@ -1011,7 +1011,7 @@ public sealed class WorkflowsPageTests
         Assert.Equal(0, counter.ListPendingExternalRequestsCount);
         Assert.DoesNotContain("Lazy history run", cut.Markup, StringComparison.Ordinal);
 
-        await cut.Find("[data-testid='workflows-tab-history']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-history']").ClickAsync());
 
         cut.WaitForAssertion(() =>
         {
@@ -2081,7 +2081,7 @@ public sealed class WorkflowsPageTests
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflows-tab-history']");
-        await cut.Find("[data-testid='workflows-tab-history']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-history']").ClickAsync());
 
         cut.WaitForAssertion(() =>
         {
@@ -2092,7 +2092,7 @@ public sealed class WorkflowsPageTests
             Assert.DoesNotContain(hiddenTail, cut.Markup);
         });
 
-        await cut.FindAll("[data-testid='workflows-event-detail']").First().ClickAsync();
+        await cut.InvokeAsync(() => cut.FindAll("[data-testid='workflows-event-detail']").First().ClickAsync());
 
         cut.WaitForAssertion(() =>
         {
@@ -2101,8 +2101,8 @@ public sealed class WorkflowsPageTests
             Assert.Contains("payload-0", cut.Markup);
         });
 
-        await cut.Find("[data-testid='workflows-event-detail-dialog'] button[aria-label='Close']").ClickAsync();
-        await cut.FindAll("[data-testid='workflows-run-detail']").First().ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-event-detail-dialog'] button[aria-label='Close']").ClickAsync());
+        await cut.InvokeAsync(() => cut.FindAll("[data-testid='workflows-run-detail']").First().ClickAsync());
 
         cut.WaitForAssertion(() =>
         {
@@ -2110,7 +2110,7 @@ public sealed class WorkflowsPageTests
             Assert.Contains("history-run-0", cut.Markup);
         });
 
-        await cut.Find("[data-testid='workflows-run-page-next']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-run-page-next']").ClickAsync());
 
         cut.WaitForAssertion(() =>
         {
@@ -2173,7 +2173,7 @@ public sealed class WorkflowsPageTests
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflows-tab-history']");
-        await cut.Find("[data-testid='workflows-tab-history']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-history']").ClickAsync());
 
         cut.WaitForAssertion(() =>
         {

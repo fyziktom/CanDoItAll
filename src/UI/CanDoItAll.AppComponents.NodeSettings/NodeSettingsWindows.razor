@@ -49,7 +49,7 @@
         }
         focusedVersion = version;
         try {
-            await using var module = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/CanDoItAll.Editing.UI/nodeSettingsFocus.js");
+            await using var module = await Js.InvokeAsync<IJSObjectReference>("import", "./_content/CanDoItAll.AppComponents.NodeSettings/nodeSettingsFocus.js");
             if (module is not null && ReferenceEquals(subscribed, owner) && owner.FocusVersion == version) {
                 await module.InvokeVoidAsync("focusWindow", host, owner.FocusWindowId);
             }

@@ -16,6 +16,7 @@
     <ProjectReference Include="../../Processes/CanDoItAll.Processes.Projections/CanDoItAll.Processes.Projections.csproj" />
     <ProjectReference Include="../CanDoItAll.AgentFramework.UI/CanDoItAll.AgentFramework.UI.csproj" />
     <ProjectReference Include="../CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj" />
+    <ProjectReference Include="../CanDoItAll.AppComponents.NodeSettings/CanDoItAll.AppComponents.NodeSettings.csproj" />
     <ProjectReference Include="../CanDoItAll.AppComponents.RecordBrowsing/CanDoItAll.AppComponents.RecordBrowsing.csproj" />
   </ItemGroup>
 </Project>

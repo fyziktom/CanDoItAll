@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1338 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1339 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -4715,21 +4715,23 @@
         "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowPreviewInputDialog.razor.css",
         "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowRouteFields.razor.css"
       ],
-      "evaluated_evidence": "209c8f808f98ed8ca750e72061b38f7493967fd597c3c03edfedc42502cdb63f",
+      "evaluated_evidence": "d3d923fc91ad1d828162fbb37ca19d9d0df707bb816acc8c119f9a4e8d45d06e",
       "evaluated_project_references": [
+        "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
+        "src/UI/CanDoItAll.AppComponents.NodeSettings/CanDoItAll.AppComponents.NodeSettings.csproj",
         "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/CanDoItAll.AgentFramework.Workflows.UI.csproj",
         "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.Definitions/CanDoItAll.AgentFramework.Workflows.Definitions.csproj",
         "src/Modules/CanDoItAll.Modules.Prompts.Contracts/CanDoItAll.Modules.Prompts.Contracts.csproj",
         "src/UI/CanDoItAll.Configuration.UI/CanDoItAll.Configuration.UI.csproj",
         "src/UI/CanDoItAll.Conversations.Components/CanDoItAll.Conversations.Components.csproj",
-        "C:/repositories/CanDoItAll.Components/src/CanDoItAll.Components.BaseLib/CanDoItAll.Components.BaseLib.csproj",
-        "C:/repositories/CanDoItAll.Components/src/CanDoItAll.Components.CanvasLib/CanDoItAll.Components.CanvasLib.csproj",
-        "C:/repositories/CanDoItAll.Components/src/CanDoItAll.Components.OverlayLib/CanDoItAll.Components.OverlayLib.csproj"
+        "../CanDoItAll.Components/src/CanDoItAll.Components.BaseLib/CanDoItAll.Components.BaseLib.csproj",
+        "../CanDoItAll.Components/src/CanDoItAll.Components.CanvasLib/CanDoItAll.Components.CanvasLib.csproj",
+        "../CanDoItAll.Components/src/CanDoItAll.Components.OverlayLib/CanDoItAll.Components.OverlayLib.csproj"
       ],
       "evaluated_packages": [
         {
           "Identity": "Microsoft.AspNetCore.Components.Web",
-          "Version": "10.0.10"
+          "Version": "10.0.14"
         }
       ],
       "static_assets": [
@@ -5240,24 +5242,25 @@
         "src/UI/CanDoItAll.Processes.UI/ProcessRunFilesSurface.razor.css",
         "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor.css"
       ],
-      "evaluated_evidence": "44f55a7b5884dee49242f60f0601fe4088787c04186676007bf72c08455f12dc",
+      "evaluated_evidence": "6fa967db0ee76d1a6e9e4b5f70f9f8f7dfffd8e261a7973574a3d9dc36f8f557",
       "evaluated_project_references": [
         "src/Processes/CanDoItAll.Processes.Projections/CanDoItAll.Processes.Projections.csproj",
         "src/UI/CanDoItAll.AgentFramework.UI/CanDoItAll.AgentFramework.UI.csproj",
         "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
+        "src/UI/CanDoItAll.AppComponents.NodeSettings/CanDoItAll.AppComponents.NodeSettings.csproj",
         "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CanDoItAll.AppComponents.RecordBrowsing.csproj",
-        "C:/repositories/CanDoItAll.Components/src/CanDoItAll.Components.BaseLib/CanDoItAll.Components.BaseLib.csproj",
-        "C:/repositories/CanDoItAll.Components/src/CanDoItAll.Components.CanvasLib/CanDoItAll.Components.CanvasLib.csproj",
-        "C:/repositories/CanDoItAll.Components/src/CanDoItAll.Components.Charts/CanDoItAll.Components.Charts.csproj",
-        "C:/repositories/CanDoItAll.Components/src/CanDoItAll.Components.Mermaid/CanDoItAll.Components.Mermaid.csproj",
-        "C:/repositories/CanDoItAll.Components/src/CanDoItAll.Components.OverlayLib/CanDoItAll.Components.OverlayLib.csproj",
-        "C:/repositories/CanDoItAll.FileTools/src/CanDoItAll.FileTools.FileBrowser.Components/CanDoItAll.FileTools.FileBrowser.Components.csproj",
-        "C:/repositories/CanDoItAll.FileTools/src/CanDoItAll.FileTools.FileInteraction.Components/CanDoItAll.FileTools.FileInteraction.Components.csproj"
+        "../CanDoItAll.Components/src/CanDoItAll.Components.BaseLib/CanDoItAll.Components.BaseLib.csproj",
+        "../CanDoItAll.Components/src/CanDoItAll.Components.CanvasLib/CanDoItAll.Components.CanvasLib.csproj",
+        "../CanDoItAll.Components/src/CanDoItAll.Components.Charts/CanDoItAll.Components.Charts.csproj",
+        "../CanDoItAll.Components/src/CanDoItAll.Components.Mermaid/CanDoItAll.Components.Mermaid.csproj",
+        "../CanDoItAll.Components/src/CanDoItAll.Components.OverlayLib/CanDoItAll.Components.OverlayLib.csproj",
+        "../CanDoItAll.FileTools/src/CanDoItAll.FileTools.FileBrowser.Components/CanDoItAll.FileTools.FileBrowser.Components.csproj",
+        "../CanDoItAll.FileTools/src/CanDoItAll.FileTools.FileInteraction.Components/CanDoItAll.FileTools.FileInteraction.Components.csproj"
       ],
       "evaluated_packages": [
         {
           "Identity": "Microsoft.AspNetCore.Components.Web",
-          "Version": "10.0.10"
+          "Version": "10.0.14"
         }
       ],
       "static_assets": [
@@ -6138,11 +6141,9 @@
       "evaluated": true,
       "proof": "docs/architecture/concurrent-editing-prompt-pilot.md",
       "asset_inputs": [
-        "src/UI/CanDoItAll.Editing.UI/MergeFieldView.razor.css",
-        "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor.css",
-        "src/UI/CanDoItAll.Editing.UI/wwwroot/nodeSettingsFocus.js"
+        "src/UI/CanDoItAll.Editing.UI/MergeFieldView.razor.css"
       ],
-      "evaluated_evidence": "6d28bfc65287afb9dcb2c89c37312bca2dacc2c4ee4c23b627b07cfd63a21284",
+      "evaluated_evidence": "4997fa3418eea1e22bbd2a1fb30f0038813c5437f0459221a168b62a41747de1",
       "evaluated_project_references": [
         "src/Foundation/CanDoItAll.Editing/CanDoItAll.Editing.csproj",
         "../CanDoItAll.Components/src/CanDoItAll.Components.BaseLib/CanDoItAll.Components.BaseLib.csproj"
@@ -6150,7 +6151,7 @@
       "evaluated_packages": [
         {
           "Identity": "Microsoft.AspNetCore.Components.Web",
-          "Version": "10.0.10"
+          "Version": "10.0.14"
         }
       ],
       "static_assets": [],
@@ -6315,6 +6316,45 @@
       "declared_project_references": [],
       "boundary_test_projects": [
         "tests/Installer/CanDoItAll.Installer.Database.Tests/CanDoItAll.Installer.Database.Tests.csproj"
+      ]
+    },
+    "CanDoItAll.AppComponents.NodeSettings": {
+      "project": "src/UI/CanDoItAll.AppComponents.NodeSettings/CanDoItAll.AppComponents.NodeSettings.csproj",
+      "boundary": "src/UI/CanDoItAll.AppComponents.NodeSettings/README.md",
+      "scenarios": [
+        "src/Sandboxes/CanDoItAll.Processes.UiSandbox/CanDoItAll.Processes.UiSandbox.csproj",
+        "src/Sandboxes/CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox/CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox.csproj"
+      ],
+      "evaluated": true,
+      "proof": "docs/architecture/ui-component-seams.md",
+      "asset_inputs": [
+        "src/UI/CanDoItAll.AppComponents.NodeSettings/NodeSettingsWindows.razor.css",
+        "src/UI/CanDoItAll.AppComponents.NodeSettings/wwwroot/nodeSettingsFocus.js"
+      ],
+      "evaluated_evidence": "adfba6020f91cb8a979debdf1d40e659e916d382cafb8aa4a119d4ee33cee57b",
+      "evaluated_project_references": [
+        "../CanDoItAll.Components/src/CanDoItAll.Components.OverlayLib/CanDoItAll.Components.OverlayLib.csproj"
+      ],
+      "evaluated_packages": [
+        {
+          "Identity": "Microsoft.AspNetCore.Components.Web",
+          "Version": "10.0.14"
+        }
+      ],
+      "static_assets": [
+        {
+          "manifest": "src/UI/CanDoItAll.AppComponents.NodeSettings/obj/Debug/net10.0/staticwebassets.build.json",
+          "sha256": "86d35a01c0f95bcaa1de586bd26a425c89d4460b1556e9fe62173ff9c8f9a27d",
+          "assets": 80,
+          "source_ids": [
+            "CanDoItAll.AppComponents.NodeSettings",
+            "CanDoItAll.Components.BaseLib",
+            "CanDoItAll.Components.OverlayLib"
+          ]
+        }
+      ],
+      "boundary_test_projects": [
+        "tests/Components/CanDoItAll.Tests.Components/CanDoItAll.Tests.Components.csproj"
       ]
     }
   },
@@ -28198,7 +28238,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI.csproj",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI.csproj",
-      "sha256_lf": "52ac437d805a773b2ab59f1a5b8ae3b53be9146adb844fe49179562b4a52d1c7",
+      "sha256_lf": "05fa069f3c85b6221c67bba625e2aa8b21cc1891639b51eb42eb71b63e045cbc",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -28675,6 +28715,90 @@
       "scenario": "CanDoItAll.AppComponents.Navigation",
       "evidence": "CanDoItAll.AppComponents.Navigation",
       "rationale": "Build input; no rendering body. Dependency direction is recorded in the project README and boundary tests."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.AppComponents.NodeSettings/CanDoItAll.AppComponents.NodeSettings.csproj",
+      "path": "src/UI/CanDoItAll.AppComponents.NodeSettings/CanDoItAll.AppComponents.NodeSettings.csproj",
+      "sha256_lf": "7ed79a9839a664e48ec97563f4426b5be986a52aa48a0d279d458d82677d378c",
+      "kind": "BUILD",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.AppComponents.NodeSettings/CanDoItAll.AppComponents.NodeSettings.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI.csproj",
+        "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj"
+      ],
+      "native_owner": "Prompt host owns access, observation, reads, writes and lifetime; renderer owns typed local review choices.",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.AppComponents.NodeSettings",
+      "scenario": "CanDoItAll.AppComponents.NodeSettings",
+      "evidence": "CanDoItAll.AppComponents.NodeSettings",
+      "rationale": "The Razor class library packages modeless window rendering, scoped CSS and the focus module for both node editors."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.AppComponents.NodeSettings/NodeSettingsWindows.razor",
+      "path": "src/UI/CanDoItAll.AppComponents.NodeSettings/NodeSettingsWindows.razor",
+      "sha256_lf": "294138f5cbf3cf66a2878a7d754f9b9037306c695afbcc1c23cd363a37caf7a9",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Editing.UI.NodeSettingsWindows",
+      "project": "src/UI/CanDoItAll.AppComponents.NodeSettings/CanDoItAll.AppComponents.NodeSettings.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
+        "src/UI/CanDoItAll.Processes.UI/ProcessCanvasNodeSettings.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "CanDoItAll.AppComponents.NodeSettings",
+      "descendants": [
+        "OverlayWindow"
+      ],
+      "assets": "CanDoItAll.AppComponents.NodeSettings",
+      "scenario": "CanDoItAll.AppComponents.NodeSettings",
+      "evidence": "CanDoItAll.AppComponents.NodeSettings",
+      "rationale": "Renders independently keyed modeless windows inside the owning canvas and manages focus across open, minimize, restore and close."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.AppComponents.NodeSettings/NodeSettingsWindows.razor.css",
+      "path": "src/UI/CanDoItAll.AppComponents.NodeSettings/NodeSettingsWindows.razor.css",
+      "sha256_lf": "c74fa31e75f26dbf5f5e0260e16e1ecfe401754c91a6b2707189bf0570908e94",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.AppComponents.NodeSettings/CanDoItAll.AppComponents.NodeSettings.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.AppComponents.NodeSettings/NodeSettingsWindows.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.AppComponents.NodeSettings",
+      "scenario": "CanDoItAll.AppComponents.NodeSettings",
+      "evidence": "CanDoItAll.AppComponents.NodeSettings",
+      "rationale": "The body grid fills its window, owns scrolling and retains the overlay chrome."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.AppComponents.NodeSettings/wwwroot/nodeSettingsFocus.js",
+      "path": "src/UI/CanDoItAll.AppComponents.NodeSettings/wwwroot/nodeSettingsFocus.js",
+      "sha256_lf": "2f92e3dec97a3777d9d34153a13f97c73d1256b0e8f77269f63594ade6e8a79c",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.AppComponents.NodeSettings/CanDoItAll.AppComponents.NodeSettings.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.AppComponents.NodeSettings/NodeSettingsWindows.razor"
+      ],
+      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.AppComponents.NodeSettings",
+      "scenario": "CanDoItAll.AppComponents.NodeSettings",
+      "evidence": "CanDoItAll.AppComponents.NodeSettings",
+      "rationale": "Focuses the requested window or restores keyboard focus after close; OverlayLib owns drag/resize."
     },
     {
       "identity": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/CanDoItAll.AppComponents.RecordBrowsing.csproj",
@@ -32698,7 +32822,7 @@
     {
       "identity": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
       "path": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
-      "sha256_lf": "63bb664948369be604fa7da9cf0f3eed3959b365e85b45ddf97fcf0d31b5a25e",
+      "sha256_lf": "30c5d33ecaf7d855d16771a88f76b6f576a89810b59e5f9bb0d4bf32b682a381",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -32900,69 +33024,6 @@
       "scenario": "CanDoItAll.Editing.UI",
       "evidence": "CanDoItAll.Editing.UI",
       "rationale": "Concurrent-editing pilot: pure merge or lightweight typed rendering only; no owner injection, reflection property grid or persistence dependency."
-    },
-    {
-      "identity": "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor",
-      "path": "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor",
-      "sha256_lf": "21524a8049bc0ea0488dc4e85908d0d0de10bd669144cab84e76ed06eedc9d94",
-      "kind": "RAZOR",
-      "role": "PRODUCT",
-      "type": "CanDoItAll.Editing.UI.NodeSettingsWindows",
-      "project": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
-      "classification": "EXTRACTED_RENDERER",
-      "caller": [
-        "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
-        "src/UI/CanDoItAll.Processes.UI/ProcessCanvasNodeSettings.razor"
-      ],
-      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
-      "visual_owner": "CanDoItAll.Editing.UI",
-      "descendants": [
-        "OverlayWindow"
-      ],
-      "assets": "CanDoItAll.Editing.UI",
-      "scenario": "CanDoItAll.Editing.UI",
-      "evidence": "CanDoItAll.Editing.UI",
-      "rationale": "Renders independently keyed modeless windows inside the owning canvas and manages focus across open, minimize, restore and close."
-    },
-    {
-      "identity": "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor.css",
-      "path": "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor.css",
-      "sha256_lf": "c74fa31e75f26dbf5f5e0260e16e1ecfe401754c91a6b2707189bf0570908e94",
-      "kind": "ASSET",
-      "role": "PRODUCT",
-      "type": "Not a component type",
-      "project": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
-      "classification": "NON_RENDERING",
-      "caller": [
-        "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor"
-      ],
-      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
-      "visual_owner": "No reusable rendering body",
-      "descendants": [],
-      "assets": "CanDoItAll.Editing.UI",
-      "scenario": "CanDoItAll.Editing.UI",
-      "evidence": "CanDoItAll.Editing.UI",
-      "rationale": "The body grid fills its window, owns scrolling and retains the overlay chrome."
-    },
-    {
-      "identity": "src/UI/CanDoItAll.Editing.UI/wwwroot/nodeSettingsFocus.js",
-      "path": "src/UI/CanDoItAll.Editing.UI/wwwroot/nodeSettingsFocus.js",
-      "sha256_lf": "2f92e3dec97a3777d9d34153a13f97c73d1256b0e8f77269f63594ade6e8a79c",
-      "kind": "ASSET",
-      "role": "PRODUCT",
-      "type": "Not a component type",
-      "project": "src/UI/CanDoItAll.Editing.UI/CanDoItAll.Editing.UI.csproj",
-      "classification": "NON_RENDERING",
-      "caller": [
-        "src/UI/CanDoItAll.Editing.UI/NodeSettingsWindows.razor"
-      ],
-      "native_owner": "The active feature workspace owns document identity, mutable authoring drafts and command dispatch.",
-      "visual_owner": "No reusable rendering body",
-      "descendants": [],
-      "assets": "CanDoItAll.Editing.UI",
-      "scenario": "CanDoItAll.Editing.UI",
-      "evidence": "CanDoItAll.Editing.UI",
-      "rationale": "Focuses the requested window or restores keyboard focus after close; OverlayLib owns drag/resize."
     },
     {
       "identity": "src/UI/CanDoItAll.Memory.UI/CanDoItAll.Memory.UI.csproj",
@@ -33951,7 +34012,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
       "path": "src/UI/CanDoItAll.Processes.UI/CanDoItAll.Processes.UI.csproj",
-      "sha256_lf": "1e4a72601fc01759cbbfaf9a41496f1faa37b20d52c8f9d267cf255d187809f3",
+      "sha256_lf": "04e64df6b8eb285821e9d1c92496697953813fdef4e71d9dafd1907faf2e4362",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",

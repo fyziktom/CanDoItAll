@@ -16,6 +16,7 @@ scanners, baselines and test commands here.
 | `CanDoItAll.Components.*`, `CanDoItAll.FileTools.*` (sibling repositories) | Product-neutral reusable capabilities | Application feature semantics |
 | `src/UI/CanDoItAll.AppComponents` | Application-wide, feature-neutral shell, navigation, overlays and host adaptation | Concrete module implementations |
 | `src/UI/CanDoItAll.AppComponents.RecordBrowsing` | The shared paged record browser, picker and selection family | Feature semantics of any one module |
+| `src/UI/CanDoItAll.AppComponents.NodeSettings` | Modeless node settings windows and keyboard focus for process and workflow canvases | Node-specific forms, drafts and persistence |
 | A feature rendering library under `src/UI` (`CanDoItAll.CrmHr.UI`, `CanDoItAll.Prompts.UI`) | A feature's renderers, its presentation types and the read ports they need | Persistence, provider implementations, Web composition |
 | A feature contracts assembly under `src/Modules` (`CanDoItAll.Modules.CrmHr.Contracts`, `CanDoItAll.Modules.Prompts.Contracts`, `CanDoItAll.Modules.Projects.Contracts`) | Stable feature models and enumerations the renderers and the owners share | Host-specific rendering |
 | A module under `src/Modules` | Routed hosts, owners, mutations, adapters and registrations | Reusable feature rendering logic |

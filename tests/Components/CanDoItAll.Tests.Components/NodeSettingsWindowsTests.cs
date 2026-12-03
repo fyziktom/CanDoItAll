@@ -15,7 +15,7 @@ public sealed class NodeSettingsWindowsTests : BunitContext {
 
     [Fact]
     public async Task Open_restores_the_same_window_and_keeps_its_form_and_geometry() {
-        var focus = JSInterop.SetupModule("./_content/CanDoItAll.Editing.UI/nodeSettingsFocus.js");
+        var focus = JSInterop.SetupModule("./_content/CanDoItAll.AppComponents.NodeSettings/nodeSettingsFocus.js");
         focus.Mode = JSRuntimeMode.Loose;
         var windows = new NodeSettingsWindowSet<int>();
         var cut = RenderWindows(windows);

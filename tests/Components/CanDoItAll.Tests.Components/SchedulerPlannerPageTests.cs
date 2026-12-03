@@ -343,7 +343,7 @@ public sealed partial class SchedulerPlannerPageTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains("Workflow input needs attention", cut.Markup);
+            Assert.Contains("Schedule input needs attention", cut.Markup);
             Assert.Contains("Email address is required.", cut.Markup);
             Assert.Equal(0, schedulerService.SaveCount);
         });
@@ -411,7 +411,7 @@ public sealed partial class SchedulerPlannerPageTests
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains("Workflow input needs attention", cut.Markup);
+            Assert.Contains("Schedule input needs attention", cut.Markup);
             Assert.Contains("Email address is required.", cut.Markup);
             Assert.Equal(0, schedulerService.SaveCount);
         });
