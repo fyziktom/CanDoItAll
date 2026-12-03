@@ -92,9 +92,9 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
     public bool AgentContextDisabled => IsBusy;
     public string AgentContextTooltip => "Show the selected scenario context.";
     public IReadOnlyList<ProcessWorkspaceDetailTabDescriptor> DetailTabs { get; } = [
+        new(ProcessWorkspaceDetailTabKey.Steps, "Steps", "account_tree", "Canvas and step contracts", null),
         new(ProcessWorkspaceDetailTabKey.Definition, "Definition", "edit_note", "Definition identity and governance", null),
         new(ProcessWorkspaceDetailTabKey.Roles, "Roles", "groups", "Role contracts", null),
-        new(ProcessWorkspaceDetailTabKey.Steps, "Steps", "account_tree", "Canvas and step contracts", null),
         new(ProcessWorkspaceDetailTabKey.Runs, "Runs", "rocket_launch", "Runtime projections", null),
         new(ProcessWorkspaceDetailTabKey.Graphs, "Graphs", "bar_chart", "Usage history", null),
         new(ProcessWorkspaceDetailTabKey.Analytics, "Analytics", "analytics", "Readiness", null),
@@ -161,7 +161,9 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
     });
     public Task SelectDefinitionAsync(ProcessDefinitionCatalogItemKey key) => Change(() => {
         SelectedDefinitionKey = key.Value;
+        ActiveDetailTabIndex = 0;
         Reload();
+        DefinitionOpened?.Invoke();
     });
     public Task SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind scopeKind) => Change(() => {
         SelectedDefinitionScope = scopeKind;
@@ -211,6 +213,8 @@ public sealed class ProcessScenarioSession : IProcessWorkspaceSession, ILiveProc
         ManagerChatErrorMessage = scenario == ProcessChatScenario.MissingAgent ? "The requested manager agent is not available." : null;
     }
     public event Action<string>? Navigate;
+    public event Action? DefinitionOpened;
+    public void OpenCatalog() => Navigate?.Invoke("/catalog");
     public Task ExecuteCommandAsync(ProcessWorkspaceCommandProjection command) => command.Kind switch {
         ProcessWorkspaceCommandKind.RefreshProjections => RefreshAsync(),
         ProcessWorkspaceCommandKind.OpenAgentContext => Change(OpenAgentContext),

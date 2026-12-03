@@ -54,6 +54,24 @@ public sealed class WorkflowAnalyticsPanelTests
     }
 
     [Fact]
+    public void Definition_workspace_uses_its_exact_id_even_outside_the_catalog_page() {
+        using var context = CreateContext();
+        var service = new RecordingWorkflowAnalyticsQueryService(CreateSnapshot());
+        var id = WorkflowId.New();
+        var cut = context.Render<WorkflowAnalyticsPanel>(parameters => parameters
+            .Add(component => component.QueryService, service)
+            .Add(component => component.Workflows, CreateWorkflowOptions())
+            .Add(component => component.FixedWorkflowId, id)
+            .Add(component => component.FixedWorkflowName, "Review workflow")
+            .Add(component => component.IsActive, true));
+
+        cut.WaitForElement("[data-testid='workflow-analytics-content']");
+        Assert.Equal(id, Assert.Single(service.Queries).WorkflowId);
+        Assert.Empty(cut.FindAll("[data-testid='workflow-analytics-scope']"));
+        Assert.Contains("Review workflow", cut.Markup);
+    }
+
+    [Fact]
     public void Panel_renders_typed_totals_beyond_recent_window_and_preserves_pricing_duration_and_model_semantics()
     {
         using var context = CreateContext();

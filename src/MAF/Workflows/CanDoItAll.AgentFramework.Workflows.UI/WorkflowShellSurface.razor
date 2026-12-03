@@ -1,31 +1,16 @@
 <HeadContent><link rel="stylesheet" href="_content/CanDoItAll.AgentFramework.Workflows.UI/workflows.css" /></HeadContent>
 <PageScaffold MaxWidthClass="max-w-full">
     <Header>
-        <PageHeader Eyebrow="AgentFramework"
-                    Title="Workflows"
-                    Description="Build, validate, test, and observe workflow executions as a peer option beside technical agents."
+        <PageHeader Eyebrow="@(Presentation.IsWorkspace ? "Workflow" : null)"
+                    Title="@(Presentation.IsWorkspace ? Presentation.IsNewDraft ? "New workflow" : Presentation.EditorTitle : "Workflows")"
                     Compact="true">
             <Stats>
-                <CompactStat Label="definitions"
-                             Value="@Presentation.DefinitionCount"
-                             TooltipText="Saved workflow definitions in the workflow catalog."
-                             Tone="info" />
-                <CompactStat Label="LLM components"
-                             Value="@Presentation.ComponentCount"
-                             TooltipText="Prepared LLM Call Components available to workflow nodes."
-                             Tone="success" />
-                <CompactStat Label="runs"
-                             Value="@Presentation.RunCount"
-                             TooltipText="Paged workflow runs for the selected workflow history."
-                             Tone="accent" />
-                <CompactStat Label="pending input"
-                             Value="@Presentation.PendingCount"
-                             TooltipText="Human-in-loop or approval requests waiting for a response."
-                             Tone="warning" />
-                <CompactStat Label="backend"
-                             Value="@Presentation.Backend"
-                             TooltipText="Workflow setting used when a run does not request a backend explicitly."
-                             Tone="info" />
+                @if (!Presentation.IsWorkspace) {
+                    <CompactStat Label="definitions" Value="@Presentation.DefinitionCount" Tone="info" />
+                } else if (Catalog.Definition is { } definition) {
+                    <StatusBadge Tone="@Catalog.ValidationTone" Text="@definition.Status" />
+                    <StatusBadge Tone="neutral" Text="@definition.Backend" />
+                }
             </Stats>
             <Actions>
                 <PageHeaderActionButton Icon="refresh"
@@ -35,20 +20,21 @@
                                         Disabled="@Presentation.IsBusy"
                                         IsBusy="@Presentation.IsBusy"
                                         data-testid="workflows-refresh" />
-                <PageHeaderActionButton Icon="add"
-                                        Label="Create starter"
-                                        TooltipText="Create the starter workflow definition."
-                                        Tone="ButtonTone.Primary"
-                                        Click="CreateStarterAsync"
-                                        Disabled="@(Presentation.IsBusy || Presentation.CreationBlocked)"
-                                        data-testid="workflows-create-starter" />
+                @if (!Presentation.IsWorkspace) {
+                    <PageHeaderActionButton Icon="add" Label="New workflow" Tone="ButtonTone.Primary" Click="NewDraftAsync"
+                                            Disabled="@Presentation.IsBusy" data-testid="workflows-new" />
+                    <PageHeaderActionButton Icon="playlist_add" Label="Create starter" Click="CreateStarterAsync"
+                                            Disabled="@(Presentation.IsBusy || Presentation.CreationBlocked)" data-testid="workflows-create-starter" />
+                    @if (Presentation.ActiveTab == WorkflowTab.Dashboard) {
+                        <PageHeaderActionButton Icon="query_stats" Label="Analytics" Click="@(() => SelectTabAsync(WorkflowTab.Analytics))"
+                                                data-testid="workflows-all-analytics" />
+                    }
+                }
                 @SharingActions
                 @CuratorAction
-                <PageHeaderActionButton Icon="support_agent"
-                                        Label="Open agents"
-                                        TooltipText="Open the technical agents workspace."
-                                        Click="OpenAgentsAsync"
-                                        data-testid="workflows-open-agents" />
+                @if (!Presentation.IsWorkspace) {
+                    <PageHeaderActionButton Icon="support_agent" Label="Open agents" Click="OpenAgentsAsync" data-testid="workflows-open-agents" />
+                }
             </Actions>
         </PageHeader>
     </Header>
@@ -91,13 +77,9 @@
             <p class="workflows-muted">Loading definitions and settings.</p>
         </SurfaceCard>
     } else {
-        <Tabs SelectedIndex="@((int)Presentation.ActiveTab)" SelectedIndexChanged="ChangeTabAsync"
-              RenderMode="TabRenderMode.Client" Density="TabsDensity.Normal" OverflowMode="TabsOverflowMode.Wrap"
-              AriaLabel="Workflow workspace tabs" data-testid="workflows-tabs">
-            <TabsItem Text="Dashboard" Icon="dashboard" data-testid="workflows-tab-dashboard">@Dashboard</TabsItem>
-            <TabsItem Text="Workflows" Icon="list_alt" BadgeText="@Presentation.DefinitionCount" data-testid="workflows-tab-workflows">
-                <WorkflowCatalogSurface Presentation="@Catalog" Intent="@Intent" />
-            </TabsItem>
+        @if (Presentation.IsWorkspace) {
+            <Tabs SelectedIndex="@WorkspaceIndex" SelectedIndexChanged="ChangeWorkspaceTabAsync" RenderMode="TabRenderMode.Client"
+                  OverflowMode="TabsOverflowMode.Scroll" Density="TabsDensity.Compact" AriaLabel="Workflow workspace tabs" data-testid="workflows-tabs">
             <TabsItem Text="Editor" Icon="edit_square" data-testid="workflows-tab-editor">
                 @if (Presentation.EditorLoading) {
                     <SurfaceCard data-testid="workflows-editor-loading">
@@ -115,11 +97,32 @@
                     @Editor
                 }
             </TabsItem>
-            <TabsItem Text="History" Icon="history" BadgeText="@Presentation.RunCount" data-testid="workflows-tab-history">
-                <WorkflowHistorySurface Presentation="@History" Intent="@Intent" />
-            </TabsItem>
-            <TabsItem Text="Analytics" Icon="query_stats" data-testid="workflows-tab-analytics">@Analytics</TabsItem>
-        </Tabs>
+            @if (!Presentation.IsNewDraft) {
+                <TabsItem Text="History" Icon="history" BadgeText="@Presentation.RunCount" data-testid="workflows-tab-history">
+                    <WorkflowHistorySurface Presentation="@History" Intent="@Intent" />
+                </TabsItem>
+                <TabsItem Text="Analytics" Icon="query_stats" data-testid="workflows-tab-analytics">@Analytics</TabsItem>
+            }
+            </Tabs>
+        } else {
+            <Tabs SelectedIndex="@(Presentation.ActiveTab == WorkflowTab.Catalog ? 1 : 0)" SelectedIndexChanged="ChangeCatalogTabAsync"
+                  RenderMode="TabRenderMode.Server" OverflowMode="TabsOverflowMode.Scroll" Density="TabsDensity.Compact"
+                  AriaLabel="Workflow navigation" data-testid="workflows-tabs">
+                <TabsItem Text="Dashboard" Icon="dashboard" data-testid="workflows-tab-dashboard">
+                    @if (Presentation.ActiveTab == WorkflowTab.Analytics) {
+                        <Button Text="Back to dashboard" Icon="arrow_back" Click="@(() => SelectTabAsync(WorkflowTab.Dashboard))" />
+                        @Analytics
+                    } else if (Presentation.ActiveTab == WorkflowTab.History) {
+                        <WorkflowHistorySurface Presentation="@History" Intent="@Intent" />
+                    } else {
+                        @Dashboard
+                    }
+                </TabsItem>
+                <TabsItem Text="Workflows" Icon="list_alt" BadgeText="@Presentation.DefinitionCount" data-testid="workflows-tab-workflows">
+                    <WorkflowCatalogSurface Presentation="@Catalog" Intent="@Intent" />
+                </TabsItem>
+            </Tabs>
+        }
         @Overlays
     }
 </ChildContent>
@@ -140,5 +143,11 @@
     private Task InspectUnconfirmedDraftAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.InspectUnconfirmedDraft));
     private Task OpenInspectedDraftAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.OpenInspectedDraft));
     private Task OpenAgentsAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.OpenAgents));
-    private Task ChangeTabAsync(int index) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.ChangeTab, Tab: (WorkflowTab)index));
+    private int WorkspaceIndex => Presentation.ActiveTab switch { WorkflowTab.History => 1, WorkflowTab.Analytics => 2, _ => 0 };
+    private Task ChangeWorkspaceTabAsync(int index) => SelectTabAsync(index switch {
+        0 => WorkflowTab.Editor, 1 => WorkflowTab.History, 2 => WorkflowTab.Analytics, _ => throw new ArgumentOutOfRangeException(nameof(index))
+    });
+    private Task ChangeCatalogTabAsync(int index) => SelectTabAsync(index == 1 ? WorkflowTab.Catalog : WorkflowTab.Dashboard);
+    private Task SelectTabAsync(WorkflowTab tab) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.ChangeTab, Tab: tab));
+    private Task NewDraftAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.NewDraft));
 }

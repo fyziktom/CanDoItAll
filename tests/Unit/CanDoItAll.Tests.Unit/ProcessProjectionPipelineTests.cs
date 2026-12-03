@@ -3496,15 +3496,18 @@ public sealed class ProcessProjectionPipelineTests
             return inner.LoadSnapshotsAsync(projectorName, projectionKeys, cancellationToken);
         }
 
+        public Task<bool> ContainsDefinitionRunAsync(ProcessDefinitionId definitionId, ProcessRunId runId, CancellationToken cancellationToken) =>
+            inner.ContainsDefinitionRunAsync(definitionId, runId, cancellationToken);
+
         public Task<IReadOnlyList<ProcessProjectionSnapshot>> ReadSnapshotsAsync(
             ProcessProjectorName projectorName,
             ProcessProjectionKeyPrefix projectionKeyPrefix,
             int take,
-            CancellationToken cancellationToken = default, ProcessProjectionProjectBinding? projectBinding = null)
+            CancellationToken cancellationToken = default, ProcessProjectionProjectBinding? projectBinding = null, ProcessDefinitionId? definitionId = null)
         {
             ReadSnapshotsCallCount++;
             LastReadSnapshotsTake = take;
-            return inner.ReadSnapshotsAsync(projectorName, projectionKeyPrefix, take, cancellationToken, projectBinding);
+            return inner.ReadSnapshotsAsync(projectorName, projectionKeyPrefix, take, cancellationToken, projectBinding, definitionId);
         }
 
         public Task AppendHistoryAsync(
@@ -3610,11 +3613,14 @@ public sealed class ProcessProjectionPipelineTests
             return Task.FromResult<IReadOnlyList<ProcessProjectionSnapshot>>([]);
         }
 
+        public Task<bool> ContainsDefinitionRunAsync(ProcessDefinitionId definitionId, ProcessRunId runId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<ProcessProjectionSnapshot>> ReadSnapshotsAsync(
             ProcessProjectorName projectorName,
             ProcessProjectionKeyPrefix projectionKeyPrefix,
             int take,
-            CancellationToken cancellationToken = default, ProcessProjectionProjectBinding? projectBinding = null)
+            CancellationToken cancellationToken = default, ProcessProjectionProjectBinding? projectBinding = null, ProcessDefinitionId? definitionId = null)
         {
             ReadSnapshotsCallCount++;
             return Task.FromResult<IReadOnlyList<ProcessProjectionSnapshot>>(

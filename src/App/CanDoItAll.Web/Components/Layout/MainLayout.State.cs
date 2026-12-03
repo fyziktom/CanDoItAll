@@ -123,7 +123,7 @@ public partial class MainLayout
     private AppShellMode ShellMode => IsFocusWorkbenchRoute ? AppShellMode.FocusWorkbench : AppShellMode.StandardPage;
 
     private bool IsFocusWorkbenchRoute
-        => CurrentUri.AbsolutePath.EndsWith("/structure", StringComparison.OrdinalIgnoreCase) ||
+        => CurrentDefinitionTab is not null || CurrentUri.AbsolutePath.EndsWith("/structure", StringComparison.OrdinalIgnoreCase) ||
            CurrentUri.AbsolutePath.EndsWith("/processes", StringComparison.OrdinalIgnoreCase) ||
            CurrentUri.AbsolutePath.EndsWith("/processes/live", StringComparison.OrdinalIgnoreCase);
 
@@ -237,6 +237,10 @@ public partial class MainLayout
             return;
         }
         collaborationDisposed = true;
+        foreach (var slot in definitionDrafts.Values) {
+            slot.Dispose();
+        }
+        definitionDrafts.Clear();
         layoutLifetime.Cancel();
         navigationCancellation?.Cancel();
         ++collaborationReadGeneration;

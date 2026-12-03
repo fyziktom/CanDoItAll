@@ -265,16 +265,11 @@
                              HelpText="Use the hierarchy tree to choose a project without leaving the portfolio board." />
         </ListHeader>
         <ListContent>
-            <div class="h-full min-h-0 overflow-y-auto pr-1"
-                 style="scrollbar-gutter:stable;"
-                 data-testid="projects-tree-scroll">
-                <TreeView Items="@ProjectTreeNodes"
-                          Style="TreeViewStyle.Workbench"
-                          AriaLabel="Project hierarchy"
-                          EmptyText="No projects match the current filters."
-                          OnSelect="HandleProjectTreeSelectAsync"
-                          OnToggle="HandleProjectTreeToggleAsync" />
-            </div>
+            <CatalogTree Items="@ProjectTreeNodes"
+                         AriaLabel="Project hierarchy"
+                         EmptyText="No projects match the current filters."
+                         OnSelect="HandleProjectTreeSelectAsync"
+                         ScrollTestId="projects-tree-scroll" />
         </ListContent>
         <DetailHeader>
             <Cluster Gap="LayoutGap.Small"
@@ -459,7 +454,6 @@
     [Parameter]
     public EventCallback ImportProjectsPackage { get; set; }
 
-    private readonly Dictionary<string, bool> projectTreeExpansionOverrides = [];
     private Guid? selectedTreeProjectId;
     private bool isProjectPackageDialogOpen;
     private int selectedPortfolioTabIndex;
@@ -485,8 +479,7 @@
         => ProjectPortfolioTreeNodeBuilder.Build(
             ProjectSummaries,
             HierarchyLinks,
-            selectedTreeProjectId,
-            projectTreeExpansionOverrides);
+            selectedTreeProjectId);
 
     private string SelectedTreeProjectName
         => selectedTreeProjectId.HasValue
@@ -520,28 +513,6 @@
         if (HierarchyFilterMode != ProjectHierarchyFilterMode.Descendants)
         {
             await HierarchyFilterModeChanged.InvokeAsync(ProjectHierarchyFilterMode.Descendants);
-        }
-    }
-
-    private Task HandleProjectTreeToggleAsync(string nodeId)
-    {
-        var node = EnumerateProjectTreeNodes(ProjectTreeNodes)
-            .First(node => string.Equals(node.Id, nodeId, StringComparison.Ordinal));
-        projectTreeExpansionOverrides[nodeId] = !node.IsExpanded;
-
-        return Task.CompletedTask;
-    }
-
-    private static IEnumerable<TreeViewNode> EnumerateProjectTreeNodes(IEnumerable<TreeViewNode> nodes)
-    {
-        foreach (var node in nodes)
-        {
-            yield return node;
-
-            foreach (var child in EnumerateProjectTreeNodes(node.Children))
-            {
-                yield return child;
-            }
         }
     }
 

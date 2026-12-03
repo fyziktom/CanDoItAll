@@ -107,10 +107,9 @@ public sealed class ProcessAuthoringMultiSessionBrowserTests {
         await page.GotoAsync(host.BaseUrl + "/processes");
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await Assertions.Expect(page.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
-        var definition = page.GetByTestId("processes-definition-" + ProcessNativeBrowserHost.CompleteDefinition);
-        if (await definition.GetAttributeAsync("aria-selected") != "true") {
-            await definition.ClickAsync();
-        }
+        await page.GetByTestId("processes-catalog-definitions").ClickAsync();
+        await page.GetByTestId("processes-definition-" + ProcessNativeBrowserHost.CompleteDefinition).ClickAsync();
+        await page.GetByTestId("processes-tab-definitions").ClickAsync();
         await Assertions.Expect(page.GetByTestId("processes-definition-editor-name")).ToHaveValueAsync(saved.Content.Definition.DisplayName);
     }
 

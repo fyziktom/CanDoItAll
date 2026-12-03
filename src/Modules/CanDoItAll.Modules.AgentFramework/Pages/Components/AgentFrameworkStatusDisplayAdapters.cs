@@ -4,6 +4,15 @@ namespace CanDoItAll.Modules.AgentFramework.Pages.Components;
 
 public sealed record AgentFrameworkStatusBadge(string Text, string Tone);
 
+internal static class WorkflowBackendDisplay {
+    public static string Label(WorkflowRuntimeBackendKind backend) => backend switch {
+        WorkflowRuntimeBackendKind.InProcess => "In process",
+        WorkflowRuntimeBackendKind.DurableTask => "Durable task",
+        WorkflowRuntimeBackendKind.AzureFunctions => "Azure Functions",
+        _ => throw new ArgumentOutOfRangeException(nameof(backend), backend, "Unsupported workflow backend.")
+    };
+}
+
 public static class CapabilityProofDisplayAdapter
 {
     public static AgentFrameworkStatusBadge BuildBadge(CapabilityProofStatus status)

@@ -6,6 +6,13 @@ integration, agent-chat context, and Blazor application surfaces.
 The module orchestrates the Processes domain through application/runtime contracts. It
 does not write persisted process state outside the process runtime.
 
+The global `/processes` page and each project's `/projects/{projectId}/processes` page
+open the Dashboard. Definitions keeps the search and scope in the catalog tab. Opening
+a definition creates or focuses its own workspace tab, starting in Steps. The other
+views cover the definition, roles, runs, graphs, analytics, exchange and manager chat.
+While a tab stays open, changing to another definition retains its unsaved authoring
+drafts in the current browser session.
+
 Live Processes shows the selected run even outside the history window. Launch feedback
 is only pending while that run's projection is unavailable; the projection owns its
 actual status. Structure launch dialogs retain browser intent identities across uncertain

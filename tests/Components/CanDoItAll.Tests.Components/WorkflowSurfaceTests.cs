@@ -22,7 +22,7 @@ public sealed class WorkflowSurfaceTests {
         }
         if (scenario == WorkflowScenario.DashboardAnalytics) {
             Assert.Single(cut.FindComponents<WorkflowOverviewSurface>());
-            cut.Find("[data-testid='workflows-tab-analytics']").Click();
+            cut.Find("[data-testid='workflows-all-analytics']").Click();
             cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<WorkflowAnalyticsSurface>()));
         }
     }

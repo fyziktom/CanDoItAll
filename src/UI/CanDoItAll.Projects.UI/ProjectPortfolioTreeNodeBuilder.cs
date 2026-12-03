@@ -5,12 +5,12 @@ namespace CanDoItAll.Modules.Projects.Pages.Components;
 public static class ProjectPortfolioTreeNodeBuilder
 {
     private const string ProjectNodePrefix = "project:";
+    private const char PathSeparator = '/';
 
     public static IReadOnlyList<TreeViewNode> Build(
         IReadOnlyList<ProjectSummary> projects,
         IReadOnlyList<ProjectHierarchyLinkSummary> hierarchyLinks,
-        Guid? selectedProjectId,
-        IReadOnlyDictionary<string, bool> expansionOverrides)
+        Guid? selectedProjectId)
     {
         if (projects.Count == 0)
         {
@@ -49,7 +49,7 @@ public static class ProjectPortfolioTreeNodeBuilder
                 project,
                 childrenByParent,
                 selectedProjectId,
-                expansionOverrides,
+                BuildProjectNodeId(project.Id),
                 []))
             .ToArray();
     }
@@ -60,18 +60,20 @@ public static class ProjectPortfolioTreeNodeBuilder
     public static bool TryReadProjectId(string nodeId, out Guid projectId)
     {
         projectId = Guid.Empty;
-        return nodeId.StartsWith(ProjectNodePrefix, StringComparison.OrdinalIgnoreCase) &&
-               Guid.TryParseExact(nodeId[ProjectNodePrefix.Length..], "N", out projectId);
+        if (!nodeId.StartsWith(ProjectNodePrefix, StringComparison.OrdinalIgnoreCase)) {
+            return false;
+        }
+        var path = nodeId.AsSpan(ProjectNodePrefix.Length);
+        return Guid.TryParseExact(path[(path.LastIndexOf(PathSeparator) + 1)..], "N", out projectId);
     }
 
     private static TreeViewNode BuildProjectNode(
         ProjectSummary project,
         IReadOnlyDictionary<Guid, ProjectSummary[]> childrenByParent,
         Guid? selectedProjectId,
-        IReadOnlyDictionary<string, bool> expansionOverrides,
+        string nodeId,
         HashSet<Guid> path)
     {
-        var nodeId = BuildProjectNodeId(project.Id);
         if (!path.Add(project.Id))
         {
             return new TreeViewNode
@@ -92,14 +94,12 @@ public static class ProjectPortfolioTreeNodeBuilder
                     child,
                     childrenByParent,
                     selectedProjectId,
-                    expansionOverrides,
+                    $"{nodeId}{PathSeparator}{child.Id:N}",
                     new HashSet<Guid>(path)))
                 .ToArray()
             : [];
         var hasSelectedDescendant = childNodes.Any(ContainsSelectedNode);
-        var isExpanded = expansionOverrides.TryGetValue(nodeId, out var expansionOverride)
-            ? expansionOverride
-            : path.Count == 1 || hasSelectedDescendant;
+        var isExpanded = path.Count == 1 || hasSelectedDescendant;
 
         return new TreeViewNode
         {

@@ -4,10 +4,10 @@ namespace CanDoItAll.AgentFramework.Workflows.UI;
 
 public enum WorkflowTab { Dashboard, Catalog, Editor, History, Analytics }
 public enum WorkflowAction {
-    Refresh, CreateStarter, OpenAgents, ChangeTab, SelectDefinition, ToggleTree, OpenTemplates, Publish,
+    Refresh, CreateStarter, OpenAgents, ChangeTab, SelectDefinition, OpenTemplates, Publish,
     TestInputChanged, RunTest, CancelRun, SelectRun, RunDetails, EventDetails, RunPage, EventPage,
     ResponseChanged, Respond, TemplateSearch, SelectTemplate, PreviewTemplate, CatalogSearch, CatalogPage,
-    InspectUnconfirmedDraft, OpenInspectedDraft
+    InspectUnconfirmedDraft, OpenInspectedDraft, OpenDefinition, CloseDefinition, NewDraft
 }
 public readonly record struct WorkflowTreeKey(string Value);
 public readonly record struct WorkflowTemplateKey(string Value);
@@ -42,6 +42,7 @@ public sealed record WorkflowCatalogPresentation {
     public int DefinitionCount { get; init; }
     public string Search { get; init; } = "";
     public WorkflowPager Page { get; init; } = new(0, 1, 0, "");
+    public bool ShowDetails { get; init; }
     public string ReadError { get; init; } = "";
     public ImmutableArray<WorkflowTreeEntry> Tree { get; init; } = [];
     public WorkflowDefinitionView? Definition { get; init; }
@@ -76,6 +77,8 @@ public sealed record WorkflowHistoryPresentation {
 
 public sealed record WorkflowShellPresentation {
     public long Revision { get; init; }
+    public bool IsWorkspace { get; init; }
+    public bool IsNewDraft { get; init; }
     public WorkflowTab ActiveTab { get; init; }
     public bool IsLoading { get; init; }
     public bool IsBusy { get; init; }

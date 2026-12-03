@@ -60,10 +60,9 @@ public sealed class ProcessDefinitionCatalogProjectionService
         var normalizedSearchText = normalizedQuery.SearchText ?? string.Empty;
         var scopeFilteredItems = FilterByScope(allItems, normalizedQuery.ScopeFilter)
             .ToArray();
-        var filteredItems = FilterItems(scopeFilteredItems, normalizedSearchText)
-            .Take(normalizedQuery.Take)
-            .ToArray();
-        var selectedItem = ResolveSelectedItem(filteredItems, normalizedQuery.SelectedDefinitionKey);
+        var matches = FilterItems(scopeFilteredItems, normalizedSearchText).ToArray();
+        var selectedItem = ResolveSelectedItem(matches, normalizedQuery.SelectedDefinitionKey);
+        var filteredItems = matches.Take(normalizedQuery.Take).ToArray();
         var selectedKey = selectedItem?.Key ?? normalizedQuery.SelectedDefinitionKey;
         var summary = CreateSummary(pack, filteredItems.Length, normalizedSearchText);
 

@@ -1,0 +1,11 @@
+@page "/processes/workspace"
+@page "/projects/{ProjectId:guid}/processes/workspace"
+
+<PageTitle>Process workspace</PageTitle>
+<ProcessWorkspaceShell @key="(ProjectId, DefinitionKey)" ProjectId="@ProjectId" WorkspaceKey="@DefinitionKey" IsDedicatedWorkspace="true" />
+
+@code {
+    [Parameter] public Guid? ProjectId { get; set; }
+    [SupplyParameterFromQuery(Name = ProcessWorkspaceUrlCodec.DefinitionKey)]
+    public string? DefinitionKey { get; set; }
+}

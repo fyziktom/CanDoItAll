@@ -22,7 +22,8 @@ public sealed record ProcessLiveProcessesQuery(
     TimeSpan Window,
     int Take,
     ProcessLiveProcessesLoadOptions? LoadOptions = null,
-    ProcessProjectionProjectBinding? ProjectBinding = null);
+    ProcessProjectionProjectBinding? ProjectBinding = null,
+    ProcessDefinitionId? DefinitionId = null);
 
 public sealed record ProcessLiveProcessesLoadOptions
 {
@@ -61,7 +62,8 @@ public sealed record ProcessRunHistoryQuery(
     DateTimeOffset ToUtc,
     int Take,
     int Skip = 0,
-    ProcessProjectionProjectBinding? ProjectBinding = null);
+    ProcessProjectionProjectBinding? ProjectBinding = null,
+    ProcessDefinitionId? DefinitionId = null);
 
 public sealed record ProcessRunHistoryResult(
     IReadOnlyList<ProcessTimelineEventProjection> Events,
@@ -82,6 +84,7 @@ public sealed record ProcessRuntimeWorkspaceQuery(
 {
     public IReadOnlyList<ProcessLiveProcessSnapshot>? PreviouslyLoadedRuns { get; init; }
 
+    public ProcessDefinitionId? DefinitionId { get; init; }
     public ProcessProjectionProjectBinding? ProjectBinding { get; init; }
 }
 
@@ -142,4 +145,5 @@ public sealed record ProcessProjectionHistoryQuery(
     int Take,
     long? AfterGlobalSequence = null,
     int Skip = 0,
-    ProcessProjectionProjectBinding? ProjectBinding = null);
+    ProcessProjectionProjectBinding? ProjectBinding = null,
+    ProcessDefinitionId? DefinitionId = null);

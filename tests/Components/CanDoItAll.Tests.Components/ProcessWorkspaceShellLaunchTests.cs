@@ -53,7 +53,7 @@ public sealed partial class ProcessWorkspaceShellTests {
     [InlineData(true)]
     public async Task Retired_feed_receipt_cannot_refresh_or_clear_successor_busy_state(bool fail) {
         using var context = CreateContext(out var client);
-        var cut = context.Render<ProcessWorkspaceShell>();
+        var cut = context.Render<ProcessWorkspaceShell>(p => p.Add(c => c.IsCatalog, true));
         cut.WaitForElement("[data-testid='processes-shell']");
         client.FeedCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var feeding = cut.InvokeAsync(() => cut.Find("[data-testid='processes-feed-defaults']").ClickAsync(new MouseEventArgs()));

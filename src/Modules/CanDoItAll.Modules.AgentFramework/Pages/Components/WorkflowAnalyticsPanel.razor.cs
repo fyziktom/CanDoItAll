@@ -33,6 +33,11 @@ public partial class WorkflowAnalyticsPanel : IDisposable {
     public IReadOnlyList<WorkflowCatalogItem> Workflows { get; set; } = [];
 
     [Parameter]
+    public WorkflowId? FixedWorkflowId { get; set; }
+
+    [Parameter] public string? FixedWorkflowName { get; set; }
+
+    [Parameter]
     public bool IsActive { get; set; }
 
     [Parameter]
@@ -73,7 +78,7 @@ public partial class WorkflowAnalyticsPanel : IDisposable {
     private IReadOnlyList<WorkflowRunSnapshot> RecentRuns => snapshot?.RecentRuns ?? [];
 
     private string ScopeDescription
-        => scopeKind switch {
+        => FixedWorkflowId.HasValue ? FixedWorkflowName ?? "Selected workflow" : scopeKind switch {
             WorkflowAnalyticsScopeKind.All => "All workflows",
             WorkflowAnalyticsScopeKind.SelectedWorkflow => OrderedWorkflows
                 .FirstOrDefault(workflow => workflow.Id.Value == selectedWorkflowValue)?.Name ?? "Selected workflow",
@@ -186,6 +191,11 @@ public partial class WorkflowAnalyticsPanel : IDisposable {
     }
 
     private void NormalizeScope() {
+        if (FixedWorkflowId is { } fixedId) {
+            scopeKind = WorkflowAnalyticsScopeKind.SelectedWorkflow;
+            selectedWorkflowValue = fixedId.Value;
+            return;
+        }
         if (Workflows.Count == 0) {
             scopeKind = WorkflowAnalyticsScopeKind.All;
             selectedWorkflowValue = null;
@@ -288,6 +298,7 @@ public partial class WorkflowAnalyticsPanel : IDisposable {
             new("Active durations", FormatCount(snapshot.Duration.ActiveRunCount), "workflow-analytics-duration-active")
         ],
         AsOf = snapshot is null ? "" : WorkflowPresentationTime.Format(snapshot.AsOfUtc),
+        FixedScope = FixedWorkflowId.HasValue,
         Scope = scopeKind,
         SelectedWorkflow = selectedWorkflowValue,
         ScopeDescription = ScopeDescription,

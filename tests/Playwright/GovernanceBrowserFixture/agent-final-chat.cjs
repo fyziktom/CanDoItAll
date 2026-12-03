@@ -268,23 +268,24 @@ async function workflowWeb() {
     const b = '53000000-0000-0000-0000-000000000002';
     const project = '53000000-0000-0000-0000-000000000003';
     const run = '53000000-0000-0000-0000-000000000101';
-    const route = id => '/agents/workflows?projectId=' + project + '&workflowId=' + id;
-    await navigate(route(a));
+    const route = id => '/agents/workflows/' + id + '?projectId=' + project;
+    const detailsRoute = id => '/agents/workflows?tab=workflows&projectId=' + project + '&workflowId=' + id;
+    await navigate('/agents/workflows');
     await page.getByTestId('workflow-overview-content').waitFor();
     await until(async () => !(await page.getByTestId('workflows-curator-open').isDisabled()), 'managed Curator ready');
     await inspect('Web workflow dashboard', page.getByTestId('workflow-overview-content'));
+    await navigate(detailsRoute(a), true);
     await workflowMode('HoldCurator');
     await page.getByTestId('workflows-curator-open').click();
     await until(async () => (await workflowState()).curatorStarts === 1, 'one Curator launch');
-    await navigate(route(b), true);
-    await page.getByTestId('workflow-overview-content').waitFor();
+    await navigate(detailsRoute(b), true);
+    await page.getByTestId('workflows-detail').waitFor();
     assert(await page.getByTestId('workflows-curator-open').isDisabled());
     await releaseWorkflows();
     await workflowMode('Normal');
     await until(async () => !(await page.getByTestId('workflows-curator-open').isDisabled()), 'Curator flight released');
     assert.equal((await workflowState()).curatorStarts, 1);
     result.checks.push('Web exact Curator identity and one flight across route change');
-    await workflowTab('workflows');
     await until(async () => (await page.getByTestId('workflows-detail').innerText()).includes('Browser workflow B'), 'exact B route');
     await page.goBack();
     await until(async () => (await page.getByTestId('workflows-detail').innerText()).includes('Browser workflow A'), 'browser Back applies A');
@@ -293,20 +294,21 @@ async function workflowWeb() {
     result.checks.push('Web project/workflow identity and browser back/forward');
     await workflowMode('HoldDefinition');
     const readsBefore = (await workflowState()).definitionReads;
-    await navigate(route(a), true);
+    await navigate(detailsRoute(a), true);
     await until(async () => (await workflowState()).definitionReads > readsBefore, 'held A definition');
     await workflowMode('Normal');
-    await navigate(route(b), true);
+    await navigate(detailsRoute(b), true);
     await until(async () => (await page.getByTestId('workflows-detail').innerText()).includes('Browser workflow B'), 'B accepted before A release');
     await releaseWorkflows();
     await pause(300);
     assert((await page.getByTestId('workflows-detail').innerText()).includes('Browser workflow B'));
     result.checks.push('Web delayed A definition cannot replace B');
-    await navigate(route(a), true);
+    await navigate(detailsRoute(a), true);
     await page.getByTestId('workflows-publish').waitFor();
     await page.getByTestId('workflows-publish').click();
     await until(async () => (await workflowState()).publishes === 1, 'Publish');
     await page.getByTestId('workflows-publish').waitFor({ state: 'hidden' });
+    await closeWorkflowDialog('workflows-detail');
     await page.getByTestId('workflows-open-template-catalogue').click();
     const templates = page.getByTestId('workflows-template-catalogue-dialog');
     await templates.getByTestId('workflows-template-catalogue-item').first().waitFor();
@@ -320,6 +322,7 @@ async function workflowWeb() {
     await until(async () => (await workflowState()).saves > beforeTemplate, 'template draft');
     await templates.waitFor({ state: 'hidden' });
     result.checks.push('Web Publish, template search, preview canvas and add draft');
+    await navigate('/agents/workflows', true);
     await page.getByTestId('workflows-create-starter').click();
     await until(async () => (await workflowState()).saves > beforeTemplate + 1, 'starter creation');
     await workflowTab('editor');
@@ -408,7 +411,7 @@ async function workflowWeb() {
     await until(async () => !(await page.getByTestId('workflows-run-test').isDisabled()), 'held test admission');
     await page.getByTestId('workflows-run-test').click();
     await until(async () => (await workflowState()).tests === beforeTest + 2, 'held test');
-    await navigate(route(b), true);
+    await navigate(route(b) + '&tab=history', true);
     await until(async () => (await page.getByTestId('workflows-run-item').innerText()).includes('Browser run B'), 'B history');
     await releaseWorkflows();
     await workflowMode('Normal');
@@ -417,10 +420,10 @@ async function workflowWeb() {
     result.checks.push('Web detached test cannot overwrite the new workflow');
     await workflowTab('analytics');
     await page.getByTestId('workflow-analytics-content').waitFor();
-    await page.getByTestId('workflow-analytics-scope').selectOption('SelectedWorkflow');
-    await page.getByTestId('workflow-analytics-workflow').selectOption(b);
+    assert.equal(await page.getByTestId('workflow-analytics-scope').count(), 0);
+    const analyticsReads = (await workflowState()).analyticsReads;
     await page.getByTestId('workflow-analytics-refresh').click();
-    await until(async () => (await workflowState()).analyticsReads >= 3, 'analytics scope');
+    await until(async () => (await workflowState()).analyticsReads > analyticsReads, 'record analytics refresh');
     await inspect('Web workflow analytics scope and refresh', page.getByTestId('workflow-analytics-content'));
     for (const dismiss of await page.getByRole('button', { name: 'Dismiss notification', exact: true }).all()) {
         if (await dismiss.isVisible()) await dismiss.click();
@@ -432,8 +435,7 @@ async function workflowWeb() {
     await workflowMode('Normal');
     await navigate('/agents/workflows?workflowId=ffffffff-ffff-ffff-ffff-ffffffffffff', true);
     await page.getByTestId('workflows-error').waitFor();
-    await workflowTab('workflows');
-    assert((await page.getByTestId('workflows-detail').innerText()).includes('No workflow selected'));
+    await page.getByTestId('workflows-editor-unavailable').waitFor();
     result.checks.push('Web safe failures and explicit missing workflow');
     result.counters = await workflowState();
 }
@@ -449,7 +451,7 @@ async function workflowSandbox() {
         await inspect(mode + ' Workflows ' + scenario, frame);
         if (scenario === 'Templates') await closeWorkflowDialog('workflows-template-catalogue-dialog');
     }
-    await workflowTab('analytics');
+    await page.getByTestId('workflows-all-analytics').click();
     await page.getByTestId('workflow-analytics-content').waitFor();
     await page.getByTestId('workflow-analytics-refresh').click();
     await until(async () => (await page.getByTestId('sandbox-intent').innerText()).includes('Refresh'), 'controlled workflow query intent');

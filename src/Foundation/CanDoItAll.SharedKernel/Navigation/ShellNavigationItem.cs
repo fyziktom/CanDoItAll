@@ -19,6 +19,8 @@ public sealed record ShellNavigationContribution(
 public interface IShellNavigationContributor
 {
     IEnumerable<ShellNavigationContribution> GetShellNavigationContributions();
+
+    WorkbenchTabDescriptor? ResolveDefinitionTab(Uri location) => null;
 }
 
 public sealed record ShellWorkspaceItem(

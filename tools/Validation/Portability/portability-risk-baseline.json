@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-02T12:06:07.383561+00:00",
+  "generated_utc": "2026-12-03T13:13:14.426236+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16151,
+  "allowance_count": 16162,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7714,7 +7714,7 @@
     {
       "path": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.State.cs",
       "category": "case-policy",
-      "source_fingerprint": "6d81d719cff138d011cfcac13621a2d6fadeb78dc86c2f9639449012e9f61eba",
+      "source_fingerprint": "02371f80d7314d1fe25c4408ee8ccf509e7037edca5582924d8bd72957fde522",
       "count": 1
     },
     {
@@ -7769,12 +7769,6 @@
       "path": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.Workbench.cs",
       "category": "case-policy",
       "source_fingerprint": "4478ffe9e78c5dc14dc9e486003f96307152276c5c0b36ede3736ddfe750c8c3",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.Workbench.cs",
-      "category": "case-policy",
-      "source_fingerprint": "5032d04b2e42d35a5a4a73966ad5b3eb6c983066051901fdcf131477870f45a6",
       "count": 1
     },
     {
@@ -47660,6 +47654,24 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Navigation/WorkflowsUrlState.cs",
+      "category": "case-policy",
+      "source_fingerprint": "39fed4402b8114e8e8c288897d2dab03930f9091e62952a4b8c6e3839571977b",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Navigation/WorkflowsUrlState.cs",
+      "category": "case-policy",
+      "source_fingerprint": "ade9f6ad5d52ce6639bfe66028eee5deb79ff44f32651fe6fd949c4d2e52087f",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Navigation/WorkflowsUrlState.cs",
+      "category": "case-policy",
+      "source_fingerprint": "bcbc04b90b2ad74a23f5b76526b496dc4dc7b11a358863a6a9452c4bcf9e9bd9",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowDefinitionTreeNodeBuilder.cs",
       "category": "case-policy",
       "source_fingerprint": "34dae6f692c589a2f11a4cd47da4a3075411082926e6f75dc51be77173444156",
@@ -51646,6 +51658,12 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
       "category": "case-policy",
+      "source_fingerprint": "bb9f53c9c02590c50b897aa79bfceb5856f87c10a60d319852810270d1720c87",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
+      "category": "case-policy",
       "source_fingerprint": "daadcfbb8caeecf8bd4f8d2d8a4aba032551eb563a1be5595bb14e32f411574c",
       "count": 1
     },
@@ -51653,6 +51671,30 @@
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
       "category": "manager-discovery",
       "source_fingerprint": "83ae272e377d769c1da1d0627ccb1a86c5de693bc6ecd0693810c92c3bb483e1",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Navigation/ProcessesShellNavigationContributor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "2f0e07c4cfe330f7cb791b5bf26331d774d43cfc2bb19f8d3a8eca8e659faeeb",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Navigation/ProcessesShellNavigationContributor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "990a5619a57283b0354b973846e159cf524698ae362e7b9a72313902bc478c53",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Navigation/ProcessesShellNavigationContributor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "f5bb5fafe4a0f42f0d037f1b6b8de9c38f6637fc1ee63cdfd7df43bd8328d132",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Navigation/ProcessesShellNavigationContributor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "ffce2dfc94d81e4c3ce1fe668282013a8743845e79c222f907db4477d4bd60c6",
       "count": 1
     },
     {
@@ -51686,6 +51728,24 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Pages/ProcessDefinitionWorkspacePage.razor",
+      "category": "manager-discovery",
+      "source_fingerprint": "6d1e6cc836a6071f8504c7a47f70814f5bd4d722cb7108dd604a52498593d677",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Pages/ProcessDefinitionWorkspacePage.razor",
+      "category": "manager-discovery",
+      "source_fingerprint": "72e41172112251935303846dfb2a3ef87973769090ab70d89e5cf4eceb42de58",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Pages/ProcessWorkspaceUrlState.cs",
+      "category": "manager-discovery",
+      "source_fingerprint": "8e8b3ebd4a36184e5513c794c3a1f3f27976d084fe043a3990046f99ff0d51c5",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.Processes/Pages/ProcessesPage.razor",
       "category": "manager-discovery",
       "source_fingerprint": "c4d42c58a6a2210d7e2e74d17929aaadb1db0ce3009af9e0fe79815c2455bbe4",
@@ -51701,6 +51761,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Processes/Properties/AssemblyInfo.cs",
       "category": "process-domain",
       "source_fingerprint": "1a898e09a682cf64d2f78f5b74ed8023eed654713445c4f7ba3c2608b4429c2c",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/README.md",
+      "category": "manager-discovery",
+      "source_fingerprint": "55be0c1c4e769568ac6b9dbd1815ac6672e2157a98e9b786427af65778173d4f",
       "count": 1
     },
     {
@@ -79418,6 +79484,12 @@
       "count": 1
     },
     {
+      "path": "src/UI/CanDoItAll.Processes.UI/ProcessCatalogSurface.razor",
+      "category": "case-policy",
+      "source_fingerprint": "d451c9ff57c24b039e5d143da5b869d573679a650db94c6b6edfdb4445189895",
+      "count": 2
+    },
+    {
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor",
       "category": "case-policy",
       "source_fingerprint": "1713150d3cf319a19d3507c898be758419a1099ccf1fe502dc7ee7dd368115a7",
@@ -79554,12 +79626,6 @@
       "category": "case-policy",
       "source_fingerprint": "2b8993a9ad793f0a3dabc569c15c1642f9c6d6753560c1b5ad39470c641d7efd",
       "count": 1
-    },
-    {
-      "path": "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor",
-      "category": "case-policy",
-      "source_fingerprint": "3383c49af5dae2aa2acabef3ae3f32f8d028df2ea6d06478aa92704bde26d944",
-      "count": 2
     },
     {
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor",
@@ -79714,14 +79780,14 @@
     {
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectPortfolioTreeNodeBuilder.cs",
       "category": "case-policy",
-      "source_fingerprint": "234453d161b977ac7acee404ec4444aa8a65e309721cf6795b5016f492b124e8",
-      "count": 1
+      "source_fingerprint": "c31f8998a38cdeba88f008747e8658a6f598ede8454ca7e7a3084435b08b143c",
+      "count": 3
     },
     {
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectPortfolioTreeNodeBuilder.cs",
       "category": "case-policy",
-      "source_fingerprint": "c31f8998a38cdeba88f008747e8658a6f598ede8454ca7e7a3084435b08b143c",
-      "count": 3
+      "source_fingerprint": "d4a4eaed3355f2ad768cd044af7e0616343490a3d7f844886dda34d5f7600356",
+      "count": 1
     },
     {
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor",

@@ -11,6 +11,24 @@ public sealed class WorkflowsUrlCodecTests {
     private static readonly Guid Workflow = Guid.Parse("7c9e6679-7425-40de-944b-e07fc1f90ae7");
     private static readonly Guid Run = Guid.Parse("4a0a9a2e-7c39-4d3e-9a7f-1d2c3b4a5e6f");
 
+    [Fact]
+    public void Only_workflow_catalog_composer_and_definition_paths_are_owned() {
+        Assert.Same(Codec, WorkflowsUrlCodec.ForPath("/agents/WORKFLOWS/"));
+        Assert.Same(WorkflowsUrlCodec.NewDraft, WorkflowsUrlCodec.ForPath("/agents/workflows/NEW/"));
+        Assert.Equal(Workflow, WorkflowsUrlCodec.ForPath($"/agents/workflows/{Workflow}/")?.DefinitionId);
+        Assert.Null(WorkflowsUrlCodec.ForPath("/agents/workflows-extra"));
+        Assert.Null(WorkflowsUrlCodec.ForPath("/agents/workflows/invalid"));
+        Assert.Null(WorkflowsUrlCodec.ForPath($"/agents/workflows/{Workflow}/other"));
+    }
+
+    [Fact]
+    public void Legacy_catalog_previews_stay_in_the_catalog_and_editor_links_open_the_matching_workspace() {
+        Assert.Null(WorkflowsUrlCodec.ForLegacyWorkspace(Read($"?tab=workflows&workflowId={Workflow}")));
+        Assert.Null(WorkflowsUrlCodec.ForLegacyWorkspace(Read($"?tab=editor&projectId={Project}")));
+        Assert.Equal(Workflow, WorkflowsUrlCodec.ForLegacyWorkspace(Read($"?tab=dashboard&workflowId={Workflow}"))?.DefinitionId);
+        Assert.Same(WorkflowsUrlCodec.NewDraft, WorkflowsUrlCodec.ForLegacyWorkspace(Read("?tab=editor")));
+    }
+
     [Theory]
     [InlineData(WorkflowTab.Dashboard, "")]
     [InlineData(WorkflowTab.Catalog, "?tab=workflows")]
@@ -72,6 +90,17 @@ public sealed class WorkflowsUrlCodecTests {
         Assert.True(history.SameSelection(history with { Tab = WorkflowTab.Editor, Dialog = WorkflowsPageDialog.RunDetails }));
         Assert.False(history.SameSelection(history with { RunId = null }));
         Assert.False(history.SameSelection(history with { ProjectId = Project }));
+    }
+
+    [Fact]
+    public void A_definition_path_owns_the_target_and_defaults_to_the_editor_or_linked_run() {
+        var codec = new WorkflowsUrlCodec(Workflow);
+        var selected = codec.Read($"?workflowId={Project}");
+        Assert.Equal(Workflow, selected.WorkflowId);
+        Assert.Equal(WorkflowTab.Editor, selected.Tab);
+        Assert.Equal("", codec.Format(selected));
+        Assert.Equal(WorkflowTab.History, codec.Read($"?runId={Run}").Tab);
+        Assert.Equal("?tab=analytics", codec.Format(selected with { Tab = WorkflowTab.Analytics }));
     }
 
     [Fact]

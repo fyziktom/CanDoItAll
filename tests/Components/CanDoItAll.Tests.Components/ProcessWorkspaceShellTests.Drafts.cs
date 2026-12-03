@@ -47,7 +47,6 @@ public sealed partial class ProcessWorkspaceShellTests {
             cut.WaitForAssertion(() => {
                 Assert.Equal(requestCount + 1, client.Requests.Count);
                 Assert.True(cut.Find("[data-testid='processes-command-launchrun']").HasAttribute("disabled"));
-                Assert.True(cut.Find("[data-testid='processes-feed-defaults']").HasAttribute("disabled"));
                 Assert.False(cut.Find("[data-testid='processes-refresh']").HasAttribute("disabled"));
             });
         } finally {
@@ -56,8 +55,23 @@ public sealed partial class ProcessWorkspaceShellTests {
         }
         cut.WaitForAssertion(() => {
             Assert.False(cut.Find("[data-testid='processes-command-launchrun']").HasAttribute("disabled"));
-            Assert.False(cut.Find("[data-testid='processes-feed-defaults']").HasAttribute("disabled"));
         });
+    }
+
+    [Fact]
+    public async Task Pending_catalog_refresh_disables_feed_defaults_until_its_read_completes() {
+        using var context = CreateContext(out var client);
+        var cut = context.Render<ProcessWorkspaceShell>(p => p.Add(c => c.IsCatalog, true));
+        cut.WaitForElement("[data-testid='processes-feed-defaults']");
+        client.DeferShellRequests = true;
+        var reading = cut.InvokeAsync(() => ((IProcessWorkspaceSession)cut.Instance).RefreshAsync());
+        try {
+            cut.WaitForAssertion(() => Assert.True(cut.Find("[data-testid='processes-feed-defaults']").HasAttribute("disabled")));
+        } finally {
+            client.CompleteShellRequest(0);
+            await reading;
+        }
+        cut.WaitForAssertion(() => Assert.False(cut.Find("[data-testid='processes-feed-defaults']").HasAttribute("disabled")));
     }
 
     [Theory]
@@ -545,13 +559,17 @@ public sealed partial class ProcessWorkspaceShellTests {
         Assert.False(session.IsBusy);
     }
 
-    private static Task OpenAuthoringFamilyAsync(IRenderedComponent<ProcessWorkspaceShell> cut, AuthoringFamily family)
-        => cut.InvokeAsync(() => ((IProcessWorkspaceSession)cut.Instance).HandleDetailTabChangedAsync((int)(family switch {
+    private static Task OpenAuthoringFamilyAsync(IRenderedComponent<ProcessWorkspaceShell> cut, AuthoringFamily family) {
+        var tab = family switch {
             AuthoringFamily.Role => ProcessWorkspaceDetailTabKey.Roles,
             AuthoringFamily.Step or AuthoringFamily.Canvas => ProcessWorkspaceDetailTabKey.Steps,
             AuthoringFamily.Template => ProcessWorkspaceDetailTabKey.Exchange,
             _ => ProcessWorkspaceDetailTabKey.Definition
-        })));
+        };
+        var session = (IProcessWorkspaceSession)cut.Instance;
+        var index = session.DetailTabs.Select(descriptor => descriptor.Key).ToList().IndexOf(tab);
+        return cut.InvokeAsync(() => session.HandleDetailTabChangedAsync(index));
+    }
 
     private static Task SendAuthoringAsync(IProcessWorkspaceSession session, AuthoringFamily family) {
         var editor = session.DefinitionCatalog.SelectedEditor!;

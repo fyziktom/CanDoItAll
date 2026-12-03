@@ -139,14 +139,6 @@ public partial class WorkflowOverviewPanel : IDisposable {
             _ => state.ToString()
         };
 
-    private static string FormatBackend(WorkflowRuntimeBackendKind backend)
-        => backend switch {
-            WorkflowRuntimeBackendKind.InProcess => "In process",
-            WorkflowRuntimeBackendKind.DurableTask => "Durable task",
-            WorkflowRuntimeBackendKind.AzureFunctions => "Azure Functions",
-            _ => throw new ArgumentOutOfRangeException(nameof(backend), backend, "Unsupported workflow backend.")
-        };
-
     private static string ResolveLifecycleTone(WorkflowLifecycleStatus? status)
         => status switch {
             WorkflowLifecycleStatus.Active => "success",
@@ -189,13 +181,13 @@ public partial class WorkflowOverviewPanel : IDisposable {
         RecentRuns = snapshot?.RecentRuns.Select(row => new WorkflowActivityView(row.WorkflowName,
             WorkflowEventPresentationPolicy.RunSummary(row.Run.State, row.Run.Summary), WorkflowPresentationTime.Format(row.Run.UpdatedAtUtc), FormatRunState(row.Run.State), ResolveRunTone(row.Run.State))).ToImmutableArray() ?? [],
         RecentlyUpdatedDefinitions = snapshot?.RecentlyUpdatedDefinitions.Select(row => new WorkflowActivityView(row.Name,
-            row.Description, WorkflowPresentationTime.Format(row.UpdatedAtUtc), row.Status.ToString(), ResolveLifecycleTone(row.Status), FormatBackend(row.PreferredBackend))).ToImmutableArray() ?? [],
+            row.Description, WorkflowPresentationTime.Format(row.UpdatedAtUtc), row.Status.ToString(), ResolveLifecycleTone(row.Status), WorkflowBackendDisplay.Label(row.PreferredBackend))).ToImmutableArray() ?? [],
         Lifecycle = snapshot is null ? [] : LifecycleStatuses.Select(status => new WorkflowBadge(
             $"{status}: {FormatCount(snapshot.DefinitionsByStatus.GetValueOrDefault(status))}", ResolveLifecycleTone(status))).ToImmutableArray(),
         RunStates = snapshot?.RunsByState.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key)
             .Select(pair => new WorkflowChartPointView(FormatRunState(pair.Key), pair.Value)).ToImmutableArray() ?? [],
         Backends = snapshot?.RunsByBackend.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key)
-            .Select(pair => new WorkflowChartPointView(FormatBackend(pair.Key), pair.Value)).ToImmutableArray() ?? []
+            .Select(pair => new WorkflowChartPointView(WorkflowBackendDisplay.Label(pair.Key), pair.Value)).ToImmutableArray() ?? []
     };
 
     private async Task HandleIntentAsync(WorkflowQueryIntent intent) {

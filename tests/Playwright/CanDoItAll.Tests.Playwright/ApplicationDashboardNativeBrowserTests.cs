@@ -65,7 +65,7 @@ public sealed class ApplicationDashboardNativeBrowserTests {
         foreach (var (name, route) in new[] { ("projects", "/projects"), ("agents", "/agents"), ("processes", "/processes/live"), ("scheduler", "/scheduler") }) {
             await Assertions.Expect(page.GetByTestId("dashboard-action-" + name)).ToHaveAttributeAsync("href", route);
         }
-        await Assertions.Expect(page.GetByTestId($"dashboard-workflow-{workflowRunId.Value:N}")).ToHaveAttributeAsync("href", $"/agents/workflows?workflowId={workflowId.Value:D}&runId={workflowRunId.Value:D}");
+        await Assertions.Expect(page.GetByTestId($"dashboard-workflow-{workflowRunId.Value:N}")).ToHaveAttributeAsync("href", $"/agents/workflows/{workflowId.Value:D}?runId={workflowRunId.Value:D}");
         await page.GetByTestId("dashboard-processes-tab").ClickAsync();
         await Assertions.Expect(page.GetByTestId($"dashboard-process-{processRunId:N}")).ToHaveAttributeAsync("href", $"/processes/live?runId={processRunId:D}");
         await Assertions.Expect(page.GetByText("Projection behind", new() { Exact = true })).ToBeVisibleAsync();

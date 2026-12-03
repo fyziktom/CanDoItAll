@@ -11,6 +11,51 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
 
     public Task DisposeAsync() => fixture.DisposeAsync();
 
+    [Fact]
+    public async Task Process_workspaces_retain_independent_drafts_and_reuse_the_open_definition_tab() {
+        await using var context = await fixture.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1920, Height = 1080 } });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync($"{fixture.BaseUrl}/processes");
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        await page.GetByTestId("processes-dashboard").WaitForAsync();
+        var tabs = page.GetByRole(AriaRole.Tablist, new() { Name = "Open workspace tabs", Exact = true });
+        var catalog = tabs.GetByRole(AriaRole.Tab, new() { Name = "Processes", Exact = true });
+        await page.GetByTestId("processes-catalog-definitions").ClickAsync();
+
+        var first = await OpenDefinitionAsync("software-delivery");
+        await page.GetByTestId("processes-tab-definitions").ClickAsync();
+        var name = page.GetByTestId("processes-definition-editor-name");
+        await name.FillAsync("Unsaved process A");
+        await name.PressAsync("Tab");
+
+        await catalog.ClickAsync();
+        var second = await OpenDefinitionAsync("architecture-decision-governance");
+        Assert.NotEqual(first, second);
+        await page.GetByTestId("processes-tab-definitions").ClickAsync();
+        await Assertions.Expect(name).Not.ToHaveValueAsync("Unsaved process A");
+        await name.FillAsync("Unsaved process B");
+        await name.PressAsync("Tab");
+
+        await tabs.GetByRole(AriaRole.Tab, new() { Name = first, Exact = true }).ClickAsync();
+        await Assertions.Expect(name).ToHaveValueAsync("Unsaved process A");
+        await catalog.ClickAsync();
+        await page.GetByTestId("processes-definition-architecture-decision-governance").ClickAsync();
+        await Assertions.Expect(tabs.GetByRole(AriaRole.Tab, new() { Name = second, Exact = true })).ToHaveCountAsync(1);
+        // Reopening an existing record can restore its last subtab or enter through the step editor.
+        await page.GetByTestId("processes-tab-definitions").ClickAsync();
+        await Assertions.Expect(name).ToHaveValueAsync("Unsaved process B");
+
+        async Task<string> OpenDefinitionAsync(string key) {
+            await page.GetByTestId($"processes-definition-{key}").ClickAsync();
+            await page.GetByTestId("processes-definition-canvas").WaitForAsync();
+            await Assertions.Expect(page.GetByTestId("processes-definition-tree")).ToHaveCountAsync(0);
+            var title = new ProcessTemplatePackLoader().LoadDefinition(key).DisplayName;
+            await Assertions.Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Breadcrumb" })).ToContainTextAsync(title);
+            await Assertions.Expect(tabs.GetByRole(AriaRole.Tab, new() { Name = title, Exact = true })).ToHaveAttributeAsync("aria-selected", "true");
+            return title;
+        }
+    }
+
     [Theory]
     [InlineData(2048, 1200)]
     [InlineData(1920, 1080)]
@@ -33,15 +78,18 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         Assert.True(response!.Ok, $"Expected /processes to return 2xx, got {(int)response.Status}.");
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await page.GetByTestId("processes-shell").WaitForAsync();
+        await page.GetByTestId("processes-catalog-definitions").ClickAsync();
         await page.GetByTestId("processes-definition-search").FillAsync("software-delivery");
         await page.GetByTestId("processes-definition-search-submit").ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]q=software-delivery(&|$)"));
         await page.GetByTestId("processes-definition-software-delivery").ClickAsync();
-        await page.GetByTestId("processes-detail-tab-steps").ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(new Regex("/processes/workspace[?]definitionKey=software-delivery$"));
         await page.GetByTestId("processes-definition-canvas").WaitForAsync();
         await page.Locator(".cw-canvas-host").WaitForAsync();
         await page.WaitForFunctionAsync("() => !!document.querySelector('.cw-canvas-host')?.__canvasWorkbenchState");
 
         var initial = await ReadProcessCanvasRuntimeAsync(page);
+        await AssertUnobstructedInitialStepAsync(page, "step:feature-intake");
         await page.GetByTitle("Maximize canvas", new() { Exact = true }).ClickAsync();
         await page.Locator(".cw-workbench-shell.is-maximized").WaitForAsync();
         await WaitForTwoAnimationFramesAsync(page);
@@ -64,7 +112,6 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         Assert.True(selected.BodyLocked);
         Assert.InRange(selected.RenderCount - maximized.RenderCount, 0, 6);
 
-        await page.GetByTestId("processes-canvas-toggle-toolbox").ClickAsync();
         var point = await ProcessCanvasBrowser.ReadNodePointAsync(page, "step:feature-intake");
         await page.Mouse.ClickAsync(point.X, point.Y);
         await ExpectTextContainsAsync(page.GetByTestId("processes-canvas-selection"), "Clarify .NET scope");
@@ -136,18 +183,35 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await page.GetByTestId("processes-shell").WaitForAsync();
         await page.GetByTestId("processes-command-strip").WaitForAsync();
-        await page.GetByTestId("processes-tab-definitions").WaitForAsync();
+        await page.GetByTestId("processes-dashboard").WaitForAsync();
+        await page.ScreenshotAsync(new() { Path = Path.Combine(artifactDirectory, "processes-global-dashboard.png") });
+        await page.GetByTestId("processes-catalog-definitions").ClickAsync();
         await page.GetByTestId("processes-definition-tree").WaitForAsync();
+        var firstCatalogRow = page.GetByTestId("processes-definition-list-scroll").Locator("[role=treeitem][aria-level='2']").First;
+        await firstCatalogRow.WaitForAsync();
+        var readableCatalog = await firstCatalogRow.EvaluateAsync<bool>("""
+            row => {
+                const region = row.closest("[data-testid='processes-definition-list-scroll']").getBoundingClientRect();
+                const bounds = row.getBoundingClientRect();
+                const label = row.querySelector(".cda-treeview__text").getBoundingClientRect();
+                return bounds.left >= region.left && bounds.right <= region.right + 1 &&
+                    label.width >= 140 && label.left >= region.left && label.right <= region.right + 1;
+            }
+            """);
+        Assert.True(readableCatalog, "Definition names must be visible inside the desktop catalog.");
+        await page.ScreenshotAsync(new() { Path = Path.Combine(artifactDirectory, "processes-global-definition-catalog.png") });
         await page.GetByTestId("processes-definition-search").FillAsync("architecture");
         await page.GetByTestId("processes-definition-search-submit").ClickAsync();
-        // A search clears the selection, and the page publishes the first match once the filtered catalog has loaded.
-        // Clicking earlier would hit the previous list while it is being replaced.
-        await Assertions.Expect(page).ToHaveURLAsync(new Regex("^(?=.*[?&]q=architecture(&|$))(?=.*[?&]definitionKey=[^&]+)"));
+        await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]q=architecture(&|$)"));
         await page.GetByTestId("processes-definition-architecture-decision-governance").WaitForAsync();
         await page.GetByTestId("processes-definition-architecture-decision-governance").ClickAsync();
+        await page.GetByTestId("processes-definition-canvas").WaitForAsync();
+        await AssertUnobstructedInitialStepAsync(page, "step:decision-intake");
+        await page.ScreenshotAsync(new() { Path = Path.Combine(artifactDirectory, "processes-initial-canvas.png") });
+        await page.GetByTestId("processes-tab-definitions").ClickAsync();
         await page.GetByTestId("processes-definition-editor").WaitForAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]definitionKey=architecture-decision-governance(&|$)"));
-        await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]q=architecture(&|$)"));
+        Assert.DoesNotContain("q=architecture", page.Url, StringComparison.Ordinal);
         await Assertions.Expect(page.GetByTestId("processes-definition-editor-name"))
             .ToHaveValueAsync(new ProcessTemplatePackLoader().LoadDefinition("architecture-decision-governance").DisplayName);
         await page.GetByTestId("processes-definition-editor-name").FillAsync("Architecture decision governance regression");
@@ -159,7 +223,7 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         await ExpectTextContainsAsync(page.GetByTestId("processes-definition-editor-receipt"), "published");
         await page.GetByTestId("processes-detail-tab-steps").ClickAsync();
         await page.GetByTestId("processes-detail-panel-steps").WaitForAsync();
-        await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]tab=steps(&|$)"));
+        await Assertions.Expect(page).ToHaveURLAsync(new Regex("/processes/workspace[?]definitionKey=architecture-decision-governance$"));
         await page.GetByTestId("processes-definition-canvas").WaitForAsync();
         await page.Locator(".cw-workbench").WaitForAsync();
         await page.Locator(".cw-workbench__canvas--nodes").WaitForAsync();
@@ -168,6 +232,7 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         await page.GetByTestId("processes-canvas-node-step-decision-intake")
             .EvaluateAsync("element => element.click()");
         await ExpectTextContainsAsync(page.GetByTestId("processes-canvas-selection"), "Capture architecture decision demand");
+        await page.GetByTestId("processes-canvas-toggle-toolbox").ClickAsync();
         await page.GetByTestId("processes-canvas-toolbox-process-step-implementation").ClickAsync();
         await ExpectTextContainsAsync(page.GetByTestId("processes-canvas-command-receipt"), "accepted");
         await page.GetByTestId("processes-canvas-node-step-implementation")
@@ -232,7 +297,7 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         await page.GetByTestId("processes-detail-tab-manager-chat").ClickAsync();
         await page.GetByTestId("processes-manager-chat-tab").WaitForAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]tab=manager-chat(&|$)"));
-        // Back and Forward move between the pushed tabs; a refresh reproduces the definition, search and tab.
+        // A refresh reproduces the selected definition and its detail tab.
         await page.GoBackAsync();
         await page.GetByTestId("processes-process-graphs-tab").WaitForAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]tab=graphs(&|$)"));
@@ -241,12 +306,7 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         await page.ReloadAsync();
         await page.GetByTestId("processes-manager-chat-tab").WaitForAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]definitionKey=architecture-decision-governance(&|$)"));
-        await Assertions.Expect(page).ToHaveURLAsync(new Regex("[?&]q=architecture(&|$)"));
-        await page.ScreenshotAsync(new PageScreenshotOptions
-        {
-            Path = Path.Combine(artifactDirectory, "processes-global-definition-catalog.png"),
-            FullPage = true
-        });
+        Assert.DoesNotContain("q=architecture", page.Url, StringComparison.Ordinal);
         Assert.False(await page.Locator("#blazor-error-ui").IsVisibleAsync());
 
         var liveResponse = await page.GotoAsync($"{fixture.BaseUrl}/processes/live");
@@ -270,6 +330,8 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
             .GetByRole(AriaRole.Tab, new() { Name = "Playwright Process Shell · Processes", Exact = true }))
             .ToHaveAttributeAsync("aria-selected", "true");
         await page.GetByTestId("processes-shell").WaitForAsync();
+        await page.GetByTestId("processes-catalog-definitions").ClickAsync();
+        await page.GetByTestId("processes-definition-architecture-decision-governance").ClickAsync();
         await page.GetByTestId("processes-detail-tab-runs").ClickAsync();
         await page.GetByTestId("processes-detail-panel-runs").WaitForAsync();
         await page.ScreenshotAsync(new PageScreenshotOptions
@@ -316,6 +378,29 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         var match = Regex.Match(page.Url, @"/projects/(?<projectId>[0-9a-fA-F-]+)/structure$", RegexOptions.IgnoreCase);
         Assert.True(match.Success, $"Could not parse project id from {page.Url}.");
         return Guid.Parse(match.Groups["projectId"].Value);
+    }
+
+    private static async Task AssertUnobstructedInitialStepAsync(IPage page, string nodeId) {
+        await Assertions.Expect(page.GetByTestId("processes-canvas-toolbox-window")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("processes-canvas-selection-window")).ToHaveCountAsync(0);
+        await ProcessCanvasBrowser.ReadNodePointAsync(page, nodeId);
+        await page.EvaluateAsync("() => document.fonts.ready.then(() => true)");
+        await page.WaitForFunctionAsync("""
+            id => {
+                const host = document.querySelector(".cw-canvas-host");
+                const state = host?.__canvasWorkbenchState;
+                const point = state?.layoutPositions.get(id);
+                const size = state?.measuredNodeSizes?.get(id) ?? state?.estimatedNodeSizes?.get(id)?.size;
+                if (!point || !size) return false;
+                const bounds = host.getBoundingClientRect();
+                const toolbar = host.closest(".cw-workbench-frame").querySelector(".cw-toolbar").getBoundingClientRect();
+                const left = bounds.left + (point.x - size.width / 2) * state.ui.zoom + state.ui.panX;
+                const top = bounds.top + (point.y - size.height / 2) * state.ui.zoom + state.ui.panY;
+                const right = left + size.width * state.ui.zoom;
+                return left >= bounds.left && right <= bounds.right && top >= toolbar.bottom &&
+                    document.elementFromPoint(left + 12, top + 20)?.closest(".cw-canvas-host") === host;
+            }
+            """, nodeId);
     }
 
     private static async Task ExpectTextContainsAsync(ILocator locator, string expectedText)

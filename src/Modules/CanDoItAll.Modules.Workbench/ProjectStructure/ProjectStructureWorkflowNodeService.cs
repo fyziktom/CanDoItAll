@@ -364,7 +364,7 @@ public sealed class ProjectStructureWorkflowNodeService(
                 ObjectSubtype: string.Empty,
                 MetadataJson: ProjectObjectMetadataSerializer.Serialize(metadata),
                 ExternalBinding: new ProjectObjectExternalBindingRequest(
-                    BuildWorkflowRoute(projectId, detail.Definition.Id),
+                    WorkflowWorkspaceRoute.ForDefinition(detail.Definition.Id.Value, projectId),
                     "workflow-definition",
                     detail.Definition.Id.Value),
                 PlacementIntent: ProjectObjectPlacementIntent.AutomaticAroundParent) {
@@ -460,7 +460,7 @@ public sealed class ProjectStructureWorkflowNodeService(
     private static ProjectStructureWorkflowNodeStartResult StartResult(ProjectWorkflowAdmission admission,
         WorkflowRunSnapshot? run, ProjectStructureWorkflowRunStatus status, IReadOnlyList<string> warnings)
         => new(admission.ProjectId, admission.NodeId, admission.Definition.Id, admission.Definition.VersionId,
-            admission.Binding.RunId, BuildWorkflowRunRoute(admission.ProjectId, admission.Definition.Id, admission.Binding.RunId),
+            admission.Binding.RunId, WorkflowWorkspaceRoute.ForDefinition(admission.Definition.Id.Value, admission.ProjectId, admission.Binding.RunId.Value),
             status with { IntentId = admission.Binding.IntentId, AdmissionSequence = admission.Binding.Sequence }, warnings) {
             IntentId = admission.Binding.IntentId,
             CallerSuppliedIntent = admission.CallerSuppliedIntent,
@@ -1185,16 +1185,6 @@ public sealed class ProjectStructureWorkflowNodeService(
                 $"Parent context: {parentNode.Title} ({parentNode.ObjectType}).",
                 "Project and parent node details are always included when this workflow starts from project structure."
             }.Where(item => !string.IsNullOrWhiteSpace(item)));
-    }
-
-    private static string BuildWorkflowRoute(Guid projectId, WorkflowId workflowId)
-    {
-        return $"/agents/workflows?projectId={projectId:D}&workflowId={workflowId.Value:D}";
-    }
-
-    private static string BuildWorkflowRunRoute(Guid projectId, WorkflowId workflowId, WorkflowRunId runId)
-    {
-        return $"/agents/workflows?projectId={projectId:D}&workflowId={workflowId.Value:D}&runId={runId.Value:D}";
     }
 
     private sealed record ProjectStructureWorkflowStartBackendSelection(

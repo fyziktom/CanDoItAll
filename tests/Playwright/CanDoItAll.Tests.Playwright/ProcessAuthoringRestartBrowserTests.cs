@@ -32,7 +32,7 @@ public sealed class ProcessAuthoringRestartBrowserTests {
             await page.GetByTestId("processes-detail-tab-steps").ClickAsync();
             await page.GetByTitle("Maximize canvas", new() { Exact = true }).ClickAsync();
             await Assertions.Expect(page.Locator(".cw-workbench-shell.is-maximized")).ToBeVisibleAsync();
-            await page.GetByTestId("processes-canvas-toggle-toolbox").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("processes-canvas-toolbox-window")).ToHaveCountAsync(0);
             var point = await ProcessCanvasBrowser.ReadNodePointAsync(page, "step:outcome");
             await page.Mouse.ClickAsync(point.X, point.Y);
             await Assertions.Expect(page.GetByTestId("processes-canvas-selection")).ToContainTextAsync("Published workflow outcome");
@@ -177,7 +177,7 @@ public sealed class ProcessAuthoringRestartBrowserTests {
             await Assertions.Expect(reopened.GetByTestId("processes-runtime-run-card").First).ToContainTextAsync("Completed");
             // The pasted run stays the explicit selection: the Runs tab is its default, so the address keeps only the identities.
             await Assertions.Expect(reopened).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(
-                $"/processes\\?definitionKey={host.DefinitionKey}&runId={run.Value:D}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+                $"/processes/workspace\\?definitionKey={host.DefinitionKey}&runId={run.Value:D}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
             await reopened.ScreenshotAsync(new() { Path = Path.Combine(host.Evidence, "restarted-exact-workflow.png") });
             using var recovered = await PostAsync("/api/processes/launch", request with { PreparedAdmissionId = admission });
             Assert.Equal(run.Value, recovered.RootElement.GetProperty("runId").GetGuid());
@@ -206,10 +206,9 @@ public sealed class ProcessAuthoringRestartBrowserTests {
         await page.GotoAsync(host.BaseUrl + "/processes");
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await Assertions.Expect(page.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
-        var definition = page.GetByTestId("processes-definition-" + host.DefinitionKey);
-        if (await definition.GetAttributeAsync("aria-selected") != "true") {
-            await definition.ClickAsync();
-        }
+        await page.GetByTestId("processes-catalog-definitions").ClickAsync();
+        await page.GetByTestId("processes-definition-" + host.DefinitionKey).ClickAsync();
+        await page.GetByTestId("processes-tab-definitions").ClickAsync();
         await Assertions.Expect(page.GetByTestId("processes-definition-editor-name")).ToHaveValueAsync(expectedName);
     }
 

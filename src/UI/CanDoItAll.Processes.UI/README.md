@@ -4,7 +4,7 @@ Shared Razor renderers for the global and project Processes and Live Processes w
 The library owns presentation and opening-scoped draft state. Native hosts own reads,
 writes, authority, accepted outcomes and reconciliation through typed session contracts.
 
-The eight renderer families cover the workspace, live workspace, canvas, role and step
+The renderers cover the process dashboard and catalog, definition workspace, live workspace, canvas, role and step
 editors, template library, run files and cancellation. The same components run in the
 [independent sandbox](../../Sandboxes/CanDoItAll.Processes.UiSandbox/README.md).
 

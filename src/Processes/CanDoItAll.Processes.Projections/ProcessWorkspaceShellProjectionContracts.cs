@@ -902,6 +902,7 @@ public sealed record ProcessWorkspaceShellRequest(
     ProcessRuntimeWorkspaceQueryProjection? RuntimeQuery = null,
     ProcessDefinitionWorkspaceLoadOptions? DefinitionLoadOptions = null) {
     public ProcessProjectionProjectBinding? ProjectBinding { get; init; }
+    public bool ScopeRuntimeToDefinition { get; init; }
 }
 
 public sealed record ProcessDefinitionWorkspaceLoadOptions

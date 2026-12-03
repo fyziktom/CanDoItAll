@@ -36,6 +36,7 @@ public sealed class ProcessWorkspaceUrlCodecTests {
     [InlineData("?tab=runs&page=1", "?tab=runs")]
     [InlineData("?tab=runs&page=3", "?tab=runs&page=3")]
     [InlineData("?tab=graphs&page=2", "?tab=graphs&page=2")]
+    [InlineData("?tab=analytics&page=2", "?tab=analytics&page=2")]
     [InlineData("?tab=definition&page=3", "")]
     [InlineData("?tab=runs&page=0", "?tab=runs")]
     [InlineData("?runId=" + Run + "&dialog=run", "?runId=" + Run + "&dialog=run")]
@@ -112,6 +113,19 @@ public sealed class ProcessWorkspaceUrlCodecTests {
             new ProcessWorkspaceUrlState(Tab: ProcessWorkspaceDetailTabKey.Steps, DefinitionKey: "blazor-app-delivery"));
 
         Assert.Equal("http://localhost/processes?tab=steps&definitionKey=blazor-app-delivery&utm=mail#detail", composed);
+    }
+
+    [Fact]
+    public void Dedicated_definition_routes_default_to_steps_and_preserve_explicit_definition_and_run_views() {
+        var codec = ProcessWorkspaceUrlCodec.Workspace;
+        var key = "Process / A";
+        var href = codec.Href(ProcessWorkspaceUrlCodec.WorkspacePath(null), new(Tab: ProcessWorkspaceDetailTabKey.Steps, DefinitionKey: key));
+
+        Assert.Equal("/processes/workspace?definitionKey=Process%20%2F%20A", href);
+        Assert.Equal(ProcessWorkspaceDetailTabKey.Steps, codec.Read(href).EffectiveTab);
+        Assert.Equal(key, codec.Read(href).DefinitionKey);
+        Assert.Equal(ProcessWorkspaceDetailTabKey.Definition, codec.Read(href + "&tab=definition").EffectiveTab);
+        Assert.Equal(ProcessWorkspaceDetailTabKey.Runs, codec.Read(href + "&runId=" + Run).EffectiveTab);
     }
 
     [Fact]

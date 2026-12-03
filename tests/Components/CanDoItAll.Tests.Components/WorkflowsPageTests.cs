@@ -2,7 +2,6 @@ using CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 using CanDoItAll.Editing;
 using Bunit;
 using AngleSharp.Dom;
-using System.Globalization;
 using System.Reflection;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
@@ -103,7 +102,7 @@ public sealed class WorkflowsPageTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Quiet_workflow_catalog_refresh_keeps_the_selected_draft_original_and_filter(bool filteredOut) {
+    public async Task Quiet_catalog_refresh_keeps_the_filter_and_updates_matching_rows(bool filteredOut) {
         await using var environment = CanDoItAllTestEnvironment.Create("workflow-catalog-live");
         await using var harness = await CreateInMemoryWorkflowHarnessAsync(environment, services => {
             services.AddSingleton<IEditingUiAccess, EditingUiTestAccess>();
@@ -113,21 +112,19 @@ public sealed class WorkflowsPageTests
         });
         var catalog = harness.Context.Services.GetRequiredService<IWorkflowCatalogService>();
         var original = await CreateCanvasLoadDefinitionAsync(catalog);
-        harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/agents/workflows?tab=editor&workflowId={original.Id.Value:D}");
+        harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo("/agents/workflows?tab=workflows");
         var cut = harness.Context.Render<WorkflowsPage>();
-        cut.WaitForElement("[data-testid='workflow-canvas-name']");
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("My retained draft"));
+        cut.WaitForElement("[data-testid='workflows-catalog-search']");
         if (filteredOut) {
             await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-catalog-search']").Change("No matching workflow"));
             cut.WaitForAssertion(() => Assert.Contains("0 workflows", cut.Find("[data-testid='workflows-catalog-page']").TextContent));
         }
         var counter = harness.Context.Services.GetRequiredService<WorkflowCatalogReadCounter>();
         var priorReads = counter.Calls;
-        var peer = await catalog.SaveDefinitionAsync(new(original.Id, original.VersionId, "Peer catalog name",
+        await catalog.SaveDefinitionAsync(new(original.Id, original.VersionId, "Peer catalog name",
             original.Description, original.Status, original.Graph, original.RuntimePolicy) { InputParameters = original.InputParameters });
         cut.WaitForAssertion(() => {
             Assert.True(counter.Calls > priorReads);
-            Assert.Equal("My retained draft", cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
             if (filteredOut) {
                 Assert.Equal("No matching workflow", cut.Find("[data-testid='workflows-catalog-search']").GetAttribute("value"));
                 Assert.Contains("0 workflows", cut.Find("[data-testid='workflows-catalog-page']").TextContent);
@@ -135,14 +132,26 @@ public sealed class WorkflowsPageTests
                 Assert.Contains("Peer catalog name", cut.Find("[data-testid='workflows-catalog-item']").TextContent);
             }
         });
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-workflows']").ClickAsync());
+    }
+
+    [Fact]
+    public async Task Refreshing_a_record_workspace_retains_a_stale_draft_and_rejects_its_save() {
+        await using var environment = CanDoItAllTestEnvironment.Create("workflow-record-live");
+        await using var harness = await CreateInMemoryWorkflowHarnessAsync(environment);
+        var catalog = harness.Context.Services.GetRequiredService<IWorkflowCatalogService>();
+        var original = await CreateCanvasLoadDefinitionAsync(catalog);
+        harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/agents/workflows/{original.Id.Value:D}");
+        var cut = harness.Context.Render<WorkflowsPage>();
+        cut.WaitForElement("[data-testid='workflow-canvas-name']");
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-name']").Change("My retained draft"));
+        var peer = await catalog.SaveDefinitionAsync(new(original.Id, original.VersionId, "Peer catalog name",
+            original.Description, original.Status, original.Graph, original.RuntimePolicy) { InputParameters = original.InputParameters });
+        cut.WaitForElement("[data-testid='workflow-canvas-updates']");
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-history']").ClickAsync());
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-refresh']").ClickAsync());
-        Assert.Equal("My retained draft", cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
-        if (filteredOut) {
-            Assert.Equal("No matching workflow", cut.Find("[data-testid='workflows-catalog-search']").GetAttribute("value"));
-        }
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-editor']").ClickAsync());
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-save']").Click());
+        Assert.Equal("My retained draft", cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
+        await cut.Find("[data-testid='workflow-canvas-save']").ClickAsync();
         cut.WaitForAssertion(() => Assert.Contains("Your draft is retained", cut.Find("[data-testid='workflow-canvas-operation-error']").TextContent));
         Assert.Equal(peer.VersionId, (await catalog.GetDefinitionAsync(original.Id))!.Definition.VersionId);
     }
@@ -189,17 +198,21 @@ public sealed class WorkflowsPageTests
         await page.InvokeAsync(() => api.Change(false));
         await page.InvokeAsync(() => page.Find("[data-testid=definition-sharing-template]").Change(true));
         await page.InvokeAsync(() => page.Find("[data-testid=workflow-sharing-save]").ClickAsync());
+        await page.InvokeAsync(() => page.Find("[data-testid=workflow-canvas-tab-definition]").ClickAsync());
+        Assert.Equal("Pending canvas title", page.Find("[data-testid=workflow-canvas-name]").GetAttribute("value"));
+
+        var navigation = harness.Context.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/agents/workflows?tab=workflows&workflowId={saved.Id.Value:D}");
+        page.Render();
         page.WaitForAssertion(() => {
             Assert.Equal("shared", page.Find("[data-testid=workflows-detail-tags]").TextContent.Trim());
             var row = Assert.Single(page.FindAll("[data-testid=workflows-catalog-item]"), item => item.TextContent.Contains(saved.Name, StringComparison.Ordinal));
             Assert.Contains("shared", row.TextContent, StringComparison.Ordinal);
         });
+        await page.InvokeAsync(() => page.Find("[data-testid=workflows-detail] button[aria-label='Close']").ClickAsync());
         await page.InvokeAsync(() => page.Find("[data-testid=workflows-catalog-search]").Change("api"));
         page.WaitForAssertion(() => Assert.DoesNotContain(page.FindAll("[data-testid=workflows-catalog-item]"),
             item => item.TextContent.Contains(saved.Name, StringComparison.Ordinal)));
-        Assert.Equal("shared", page.Find("[data-testid=workflows-detail-tags]").TextContent.Trim());
-        await page.InvokeAsync(() => page.Find("[data-testid=workflow-canvas-tab-definition]").ClickAsync());
-        Assert.Equal("Pending canvas title", page.Find("[data-testid=workflow-canvas-name]").GetAttribute("value"));
         Assert.Equal(saved.VersionId, (await catalog.GetDefinitionAsync(saved.Id))!.Definition.VersionId);
     }
 
@@ -316,7 +329,7 @@ public sealed class WorkflowsPageTests
         await firstOpenTask;
         Assert.Single(launcher.StartedAgentIds);
 
-        cut.Find("[data-testid='workflows-tab-workflows']").Click();
+        await cut.Find("[data-testid='workflows-tab-workflows']").ClickAsync();
         Assert.Single(cut.FindAll("[data-testid='workflows-curator-open']"));
     }
 
@@ -375,13 +388,13 @@ public sealed class WorkflowsPageTests
             Assert.DoesNotContain("disabled", cut.Find("[data-testid='workflows-create-starter']").OuterHtml, StringComparison.OrdinalIgnoreCase);
         });
 
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-create-starter']").Click());
+        await cut.Find("[data-testid='workflows-create-starter']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
             Assert.Contains(notificationService.Messages, message => message.Summary == "Workflow created");
         });
-        Assert.Single(await catalogService.ListDefinitionsAsync());
+        var created = Assert.Single(await catalogService.ListDefinitionsAsync());
         var component = Assert.Single(await componentLibrary.ListComponentsAsync());
         var defaultProvider = (await componentLibrary.ListProviderOptionsAsync()).FirstOrDefault(option => option.IsEnabled);
         if (defaultProvider is not null)
@@ -393,18 +406,12 @@ public sealed class WorkflowsPageTests
             Assert.Equal(expectedModel, component.Model);
         }
 
-        WaitForCatalogCount(cut, 1);
-        var workflowsTab = cut.Find("[data-testid='workflows-tab-workflows']");
-        Assert.Contains("Workflows", workflowsTab.TextContent);
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-workflows']").Click());
-        cut.WaitForAssertion(() =>
-        {
-            Assert.NotEmpty(cut.FindAll("[data-testid='workflows-catalog-item']"));
-        });
-
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-history']").Click());
+        Assert.Equal($"/agents/workflows/{created.Id.Value:D}", new Uri(navigation.Uri).AbsolutePath);
+        cut.Render();
+        cut.WaitForElement("[data-testid='workflow-canvas-editor']");
+        await cut.Find("[data-testid='workflows-tab-history']").ClickAsync();
         cut.WaitForElement("[data-testid='workflows-run-test']");
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-run-test']").Click());
+        await cut.Find("[data-testid='workflows-run-test']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -430,15 +437,16 @@ public sealed class WorkflowsPageTests
         {
             Assert.False(cut.Find("[data-testid='workflows-create-starter']").HasAttribute("disabled"));
         });
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-create-starter']").Click());
+        await cut.Find("[data-testid='workflows-create-starter']").ClickAsync();
         cut.WaitForAssertion(() =>
         {
             Assert.Contains(notificationService.Messages, message => message.Summary == "Workflow created");
         });
-        WaitForCatalogCount(cut, 1);
-
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-workflows']").Click());
-        cut.WaitForElement("[data-testid='workflows-publish']").Click();
+        var created = Assert.Single(await catalogService.ListDefinitionsAsync());
+        Assert.Equal($"/agents/workflows/{created.Id.Value:D}", new Uri(navigation.Uri).AbsolutePath);
+        navigation.NavigateTo($"/agents/workflows?tab=workflows&workflowId={created.Id.Value:D}");
+        cut.Render();
+        await cut.WaitForElement("[data-testid='workflows-publish']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -465,21 +473,24 @@ public sealed class WorkflowsPageTests
             Assert.False(cut.Find("[data-testid='workflows-create-starter']").HasAttribute("disabled"));
         });
 
-        racingCatalog.DelayNextList();
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-create-starter']").Click());
-        await racingCatalog.WaitForListAsync();
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-workflows']").Click());
-        racingCatalog.CompleteList();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-create-starter']").ClickAsync());
+        var created = Assert.Single(await racingCatalog.ListDefinitionsAsync());
+        var path = $"/agents/workflows/{created.Id.Value:D}";
+        Assert.Equal(path, new Uri(navigation.Uri).AbsolutePath);
 
-        cut.WaitForElement("[data-testid='workflows-publish']");
-        Assert.Contains("tab=workflows", navigation.Uri, StringComparison.Ordinal);
+        await harness.Context.DisposeRenderedComponentsAsync();
+        racingCatalog.Delay(created.Id);
+        var workspace = harness.Context.Render<WorkflowsPage>();
+        await racingCatalog.WaitForRequestAsync(created.Id).WaitAsync(TimeSpan.FromSeconds(10));
+        navigation.NavigateTo(path + "?tab=history");
+        workspace.WaitForAssertion(() => Assert.Equal(WorkflowTab.History,
+            workspace.FindComponent<WorkflowShellSurface>().Instance.Presentation.ActiveTab));
+        racingCatalog.Complete(created.Id);
+        workspace.WaitForAssertion(() => {
+            Assert.Equal(created.Id, ReadSelectedDefinition(workspace.Instance)?.Id);
+            Assert.Equal("true", workspace.Find("[data-testid='workflows-tab-history']").GetAttribute("aria-selected"));
+        });
     }
-
-    private static void WaitForCatalogCount(IRenderedComponent<WorkflowsPage> cut, int count)
-        => cut.WaitForAssertion(() => Assert.Contains(
-            count.ToString(CultureInfo.InvariantCulture),
-            cut.Find("[data-testid='workflows-tab-workflows']").TextContent,
-            StringComparison.Ordinal));
 
     [Theory]
     [InlineData(false)]
@@ -534,7 +545,7 @@ public sealed class WorkflowsPageTests
         Assert.Equal(0, counter.ListComponentsCount);
         Assert.Equal(0, counter.ListProviderOptionsCount);
 
-        cut.Find("[data-testid='workflows-tab-workflows']").Click();
+        await cut.Find("[data-testid='workflows-tab-workflows']").ClickAsync();
 
         cut.WaitForElement("[data-testid='workflows-catalog']");
         cut.WaitForAssertion(() =>
@@ -543,7 +554,7 @@ public sealed class WorkflowsPageTests
             Assert.Equal(0, counter.ListProviderOptionsCount);
         });
 
-        cut.Find("[data-testid='workflows-open-template-catalogue']").Click();
+        await cut.Find("[data-testid='workflows-open-template-catalogue']").ClickAsync();
 
         cut.WaitForElement("[data-testid='workflows-template-catalogue-dialog']");
         cut.WaitForAssertion(() =>
@@ -551,9 +562,12 @@ public sealed class WorkflowsPageTests
             Assert.Equal(0, counter.ListComponentsCount);
             Assert.Equal(0, counter.ListProviderOptionsCount);
         });
-        cut.Find("[data-testid='workflows-template-catalogue-close']").Click();
+        await cut.Find("[data-testid='workflows-template-catalogue-close']").ClickAsync();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-testid='workflows-template-catalogue-dialog']")));
 
-        cut.Find("[data-testid='workflows-tab-editor']").Click();
+        await cut.WaitForElement("[data-testid='workflows-new']:not([disabled])").ClickAsync();
+        Assert.Equal("/agents/workflows/new", new Uri(navigation.Uri).AbsolutePath);
+        cut.Render();
 
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
         cut.WaitForAssertion(() =>
@@ -575,24 +589,19 @@ public sealed class WorkflowsPageTests
         navigation.NavigateTo("/agents/workflows");
         var cut = harness.Context.Render<WorkflowsPage>();
 
-        cut.WaitForElement("[data-testid='workflows-tab-editor']");
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-editor']").Click());
-        cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        cut.WaitForAssertion(() =>
-        {
-            var surface = cut.FindComponent<CanvasWorkbench>().Instance.Surface;
-            Assert.DoesNotContain(surface.Nodes, node => node.Id == "work");
-        });
-
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-workflows']").Click());
+        cut.WaitForElement("[data-testid='workflows-tab-workflows']");
+        Assert.Empty(cut.FindComponents<WorkflowCanvasEditor>());
+        await cut.Find("[data-testid='workflows-tab-workflows']").ClickAsync();
         cut.WaitForElement("[data-testid='workflows-catalog']");
         cut.WaitForAssertion(() => Assert.Contains(
             cut.FindAll("[data-testid='workflows-catalog-item']"),
             item => item.TextContent.Contains(definition.Name, StringComparison.Ordinal)));
-        await cut.InvokeAsync(() => cut.FindAll("[data-testid='workflows-catalog-item']")
+        await cut.FindAll("[data-testid='workflows-catalog-item']")
             .First(item => item.TextContent.Contains(definition.Name, StringComparison.Ordinal))
-            .Click());
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-editor']").Click());
+            .ClickAsync();
+        await cut.Find("[data-testid='workflows-open-editor']").ClickAsync();
+        Assert.Equal($"/agents/workflows/{definition.Id.Value:D}", new Uri(navigation.Uri).AbsolutePath);
+        cut.Render();
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
 
         cut.WaitForAssertion(() =>
@@ -777,7 +786,7 @@ public sealed class WorkflowsPageTests
             Assert.Contains(surface.Position.SelectedEntities, entity =>
                 entity.Kind == "workflow-run" && entity.Id == requestedRun.RunId.Value.ToString("D"));
             Assert.Contains($"projectId={projectId:D}", surface.Position.Route, StringComparison.Ordinal);
-            Assert.Contains($"workflowId={targetDefinition.Id.Value:D}", surface.Position.Route, StringComparison.Ordinal);
+            Assert.Contains($"/agents/workflows/{targetDefinition.Id.Value:D}", surface.Position.Route, StringComparison.Ordinal);
             Assert.Contains($"runId={requestedRun.RunId.Value:D}", surface.Position.Route, StringComparison.Ordinal);
         });
     }
@@ -987,7 +996,7 @@ public sealed class WorkflowsPageTests
             now,
             RespondedAtUtc: null));
 
-        navigation.NavigateTo("/agents/workflows");
+        navigation.NavigateTo($"/agents/workflows/{definition.Id.Value:D}");
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflows-tabs']");
@@ -999,7 +1008,7 @@ public sealed class WorkflowsPageTests
         Assert.Equal(0, counter.ListPendingExternalRequestsCount);
         Assert.DoesNotContain("Lazy history run", cut.Markup, StringComparison.Ordinal);
 
-        cut.Find("[data-testid='workflows-tab-history']").Click();
+        await cut.Find("[data-testid='workflows-tab-history']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -1027,9 +1036,9 @@ public sealed class WorkflowsPageTests
         cut.WaitForElement("[data-testid='workflows-tab-workflows']");
         Assert.Empty(cut.FindAll("[data-testid='workflows-tab-templates']"));
         AssertNoWorkflowPageError(cut);
-        cut.Find("[data-testid='workflows-tab-workflows']").Click();
+        await cut.Find("[data-testid='workflows-tab-workflows']").ClickAsync();
         cut.WaitForElement("[data-testid='workflows-open-template-catalogue']");
-        cut.Find("[data-testid='workflows-open-template-catalogue']").Click();
+        await cut.Find("[data-testid='workflows-open-template-catalogue']").ClickAsync();
         cut.WaitForElement("[data-testid='workflows-template-catalogue-dialog']");
 
         cut.WaitForAssertion(() =>
@@ -1064,11 +1073,11 @@ public sealed class WorkflowsPageTests
         cut.WaitForElement("[data-testid='workflows-tab-workflows']");
         Assert.Empty(cut.FindAll("[data-testid='workflows-error']"));
 
-        cut.Find("[data-testid='workflows-tab-workflows']").Click();
+        await cut.Find("[data-testid='workflows-tab-workflows']").ClickAsync();
         cut.WaitForElement("[data-testid='workflows-catalog']");
         Assert.Empty(cut.FindAll("[data-testid='workflows-error']"));
 
-        cut.Find("[data-testid='workflows-open-template-catalogue']").Click();
+        await cut.Find("[data-testid='workflows-open-template-catalogue']").ClickAsync();
         cut.WaitForElement("[data-testid='workflows-template-catalogue-dialog']");
 
         cut.WaitForAssertion(() =>
@@ -1090,7 +1099,7 @@ public sealed class WorkflowsPageTests
         navigation.NavigateTo("/agents/workflows");
         var cut = harness.Context.Render<WorkflowsPage>();
 
-        OpenTemplatePreview(cut, "Local Folder Summary Markdown Report");
+        await OpenTemplatePreviewAsync(cut, "Local Folder Summary Markdown Report");
 
         cut.WaitForElement("[data-testid='workflows-template-preview-dialog']");
         cut.WaitForElement("[data-testid='workflows-template-preview-canvas']");
@@ -1124,8 +1133,8 @@ public sealed class WorkflowsPageTests
         navigation.NavigateTo("/agents/workflows");
         var cut = harness.Context.Render<WorkflowsPage>();
 
-        OpenTemplatePreview(cut, template.Name);
-        cut.WaitForElement("[data-testid='workflows-template-add-draft']").Click();
+        await OpenTemplatePreviewAsync(cut, template.Name);
+        await cut.WaitForElement("[data-testid='workflows-template-add-draft']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -1145,13 +1154,11 @@ public sealed class WorkflowsPageTests
         await using var harness = await CreateInMemoryWorkflowHarnessAsync(environment);
         var navigation = harness.Context.Services.GetRequiredService<NavigationManager>();
 
-        navigation.NavigateTo("/agents/workflows");
+        navigation.NavigateTo("/agents/workflows/new");
         var cut = harness.Context.Render<WorkflowsPage>();
 
-        cut.WaitForElement("[data-testid='workflows-tab-editor']");
-        ClickTabButton(cut, "Editor");
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        var toolboxSearch = EnsureWorkflowToolboxVisible(cut);
+        var toolboxSearch = await OpenWorkflowToolboxAsync(cut);
 
         toolboxSearch.Input("json");
         cut.WaitForAssertion(() =>
@@ -1193,16 +1200,14 @@ public sealed class WorkflowsPageTests
         await using var harness = await CreateInMemoryWorkflowHarnessAsync(environment);
         var navigation = harness.Context.Services.GetRequiredService<NavigationManager>();
 
-        navigation.NavigateTo("/agents/workflows");
+        navigation.NavigateTo("/agents/workflows/new");
         var cut = harness.Context.Render<WorkflowsPage>();
 
-        cut.WaitForElement("[data-testid='workflows-tab-editor']");
-        ClickTabButton(cut, "Editor");
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        var toolboxSearch = EnsureWorkflowToolboxVisible(cut);
+        var toolboxSearch = await OpenWorkflowToolboxAsync(cut);
 
         toolboxSearch.Input("image generation");
-        cut.WaitForElement("[data-testid='workflow-toolbox-executor-image-generate']").Click();
+        await cut.WaitForElement("[data-testid='workflow-toolbox-executor-image-generate']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -1225,7 +1230,7 @@ public sealed class WorkflowsPageTests
             .Add(editor => editor.Components, [component])
             .Add(editor => editor.ProviderOptions, []));
 
-        SelectWorkflowCanvasNode(cut, "HTTP request");
+        await SelectWorkflowCanvasNodeAsync(cut, "HTTP request");
         await ClickWorkflowCanvasTabAsync(cut, "workflow-canvas-tab-node");
         cut.WaitForAssertion(() =>
             Assert.Empty(cut.FindAll("[data-testid='workflow-canvas-node-instructions']")));
@@ -1237,7 +1242,7 @@ public sealed class WorkflowsPageTests
         cut.WaitForAssertion(() =>
             Assert.Empty(cut.FindAll("[data-testid='workflow-canvas-node-details-modal']")));
 
-        SelectWorkflowCanvasNode(cut, "Ask for hobby");
+        await SelectWorkflowCanvasNodeAsync(cut, "Ask for hobby");
         var humanInstructions = cut.WaitForElement("[data-testid='workflow-canvas-node-instructions']");
         Assert.False(humanInstructions.HasAttribute("readonly"));
         cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").Click();
@@ -1249,7 +1254,7 @@ public sealed class WorkflowsPageTests
         cut.WaitForAssertion(() =>
             Assert.Empty(cut.FindAll("[data-testid='workflow-canvas-node-details-modal']")));
 
-        SelectWorkflowCanvasNode(cut, "Summarize hobby");
+        await SelectWorkflowCanvasNodeAsync(cut, "Summarize hobby");
         Assert.True(cut
             .WaitForElement("[data-testid='workflow-canvas-node-instructions']")
             .HasAttribute("readonly"));
@@ -1275,11 +1280,9 @@ public sealed class WorkflowsPageTests
             promptTitle,
             "Return a concise workflow canvas test summary.");
 
-        navigation.NavigateTo("/agents/workflows");
+        navigation.NavigateTo("/agents/workflows/new");
         var cut = harness.Context.Render<WorkflowsPage>();
 
-        cut.WaitForElement("[data-testid='workflows-tab-editor']");
-        cut.Find("[data-testid='workflows-tab-editor']").Click();
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
         cut.Find("[data-testid='workflow-canvas-toggle-components']").Click();
         cut.WaitForElement("[data-testid='workflow-canvas-provider-options']");
@@ -1328,19 +1331,14 @@ public sealed class WorkflowsPageTests
         });
         Assert.Single(await runStore.ListRunsAsync());
 
-        cut.Find("[data-testid='workflow-canvas-save']").Click();
+        await cut.Find("[data-testid='workflow-canvas-save']").ClickAsync();
         cut.WaitForAssertion(() =>
         {
             Assert.Contains(notificationService.Messages, message => message.Summary == "Workflow saved");
         });
 
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-workflows']").Click());
-        cut.WaitForAssertion(() =>
-        {
-            Assert.NotEmpty(cut.FindAll("[data-testid='workflows-catalog-item']"));
-        });
-
         var definition = Assert.Single(await catalogService.ListDefinitionsAsync());
+        Assert.Equal($"/agents/workflows/{definition.Id.Value:D}", new Uri(navigation.Uri).AbsolutePath);
         var detail = await catalogService.GetDefinitionAsync(definition.Id);
 
         Assert.NotNull(detail);
@@ -1382,7 +1380,7 @@ public sealed class WorkflowsPageTests
             WorkflowValueShape.Text,
             WorkflowValueShape.Text,
             AgentPermissionsPolicy.Default));
-        await catalogService.SaveDefinitionAsync(new WorkflowDefinitionSaveRequest(
+        var definition = await catalogService.SaveDefinitionAsync(new WorkflowDefinitionSaveRequest(
             Id: null,
             ExpectedVersionId: null,
             workflowName,
@@ -1396,28 +1394,12 @@ public sealed class WorkflowsPageTests
                 ExposeAzureFunctionsStatusEndpoint: false,
                 ExposeAzureFunctionsMcpTool: false)));
 
-        navigation.NavigateTo("/agents/workflows");
+        var workspacePath = $"/agents/workflows/{definition.Id.Value:D}";
+        navigation.NavigateTo(workspacePath);
         var cut = harness.Context.Render<WorkflowsPage>();
-
-        cut.WaitForElement("[data-testid='workflows-tab-workflows']");
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-workflows']").ClickAsync());
-        cut.WaitForAssertion(() => Assert.Contains(
-            cut.FindAll("[data-testid='workflows-catalog-item']"),
-            item => item.TextContent.Contains(workflowName, StringComparison.Ordinal)));
-        await cut.InvokeAsync(() => cut.FindAll("[data-testid='workflows-catalog-item']")
-            .Single(item => item.TextContent.Contains(workflowName, StringComparison.Ordinal))
-            .ClickAsync());
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-editor']").ClickAsync());
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        cut.WaitForAssertion(() =>
-        {
-            Assert.Contains(
-                cut.FindAll("[data-testid='workflow-canvas-select-node']"),
-                item => item.TextContent.Contains("LlmCall", StringComparison.Ordinal));
-        });
-        await cut.InvokeAsync(() => cut.FindAll("[data-testid='workflow-canvas-select-node']")
-            .Single(item => item.TextContent.Contains("LlmCall", StringComparison.Ordinal))
-            .ClickAsync());
+        Assert.Empty(cut.FindAll("[data-testid='workflow-canvas-selection-window']"));
+        await SelectWorkflowCanvasNodeAsync(cut, "LlmCall");
         cut.WaitForElement("[data-testid='workflow-canvas-open-selected-node-details']");
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").ClickAsync());
 
@@ -1439,7 +1421,7 @@ public sealed class WorkflowsPageTests
             Assert.Equal(
                 promptTitle,
                 dialogHost.Find("[data-testid='prompt-gallery-editor-title']").GetAttribute("value"));
-            Assert.Equal("/agents/workflows", new Uri(navigation.Uri).AbsolutePath);
+            Assert.Equal(workspacePath, new Uri(navigation.Uri).AbsolutePath);
             Assert.NotEmpty(cut.FindAll("[data-testid='workflow-canvas-node-details-modal']"));
         });
 
@@ -1463,7 +1445,7 @@ public sealed class WorkflowsPageTests
                 promptTitle,
                 dialogHost.Find("[data-testid='prompt-gallery-search']").GetAttribute("value"));
             Assert.NotEmpty(cut.FindAll("[data-testid='workflow-canvas-node-details-modal']"));
-            Assert.Equal("/agents/workflows", new Uri(navigation.Uri).AbsolutePath);
+            Assert.Equal(workspacePath, new Uri(navigation.Uri).AbsolutePath);
         });
     }
 
@@ -1587,8 +1569,11 @@ public sealed class WorkflowsPageTests
             .Add(component => component.Components, [])
             .Add(component => component.ProviderOptions, []));
 
-        cut.WaitForAssertion(() =>
-        {
+        Assert.Empty(cut.FindComponents<CanvasFloatingWindow>());
+        await cut.WaitForElement("[data-testid='workflow-canvas-toggle-toolbox']").ClickAsync();
+        await cut.WaitForElement("[data-testid='workflow-canvas-toggle-selection']").ClickAsync();
+
+        cut.WaitForAssertion(() => {
             var windows = cut.FindComponents<CanvasFloatingWindow>();
 
             Assert.Equal(2, windows.Count);
@@ -1622,9 +1607,7 @@ public sealed class WorkflowsPageTests
         });
 
         var anotherNode = definition.Graph.Nodes.First(node => node.Id != definition.Graph.StartNodeId);
-        var picker = cut.FindAll(".workflow-canvas-node-picker")
-            .Single(item => item.TextContent.Contains(anotherNode.Name, StringComparison.Ordinal));
-        picker.Click();
+        await SelectWorkflowCanvasNodeAsync(cut, anotherNode.Name);
 
         cut.WaitForAssertion(() =>
         {
@@ -1710,11 +1693,9 @@ public sealed class WorkflowsPageTests
             promptTitle,
             "Keep the workflow route linear.");
 
-        navigation.NavigateTo("/agents/workflows");
+        navigation.NavigateTo("/agents/workflows/new");
         var cut = harness.Context.Render<WorkflowsPage>();
 
-        cut.WaitForElement("[data-testid='workflows-tab-editor']");
-        cut.Find("[data-testid='workflows-tab-editor']").Click();
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
         cut.Find("[data-testid='workflow-canvas-toggle-components']").Click();
         await SelectWorkflowPromptFromGalleryAsync(cut, dialogHost, promptTitle);
@@ -1808,11 +1789,9 @@ public sealed class WorkflowsPageTests
             promptTitle,
             "Route high-value invoices with a typed predicate.");
 
-        navigation.NavigateTo("/agents/workflows");
+        navigation.NavigateTo("/agents/workflows/new");
         var cut = harness.Context.Render<WorkflowsPage>();
 
-        cut.WaitForElement("[data-testid='workflows-tab-editor']");
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-editor']").Click());
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-components']").Click());
         await SelectWorkflowPromptFromGalleryAsync(cut, dialogHost, promptTitle);
@@ -1853,11 +1832,9 @@ public sealed class WorkflowsPageTests
         await using var harness = await CreateAuthorizedWorkflowHarnessAsync(RegisterDeterministicWorkflowLlmInvoker);
         var navigation = harness.Context.Services.GetRequiredService<NavigationManager>();
 
-        navigation.NavigateTo("/agents/workflows");
+        navigation.NavigateTo("/agents/workflows/new");
         var cut = harness.Context.Render<WorkflowsPage>();
 
-        cut.WaitForElement("[data-testid='workflows-tab-editor']");
-        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tab-editor']").ClickAsync(new MouseEventArgs()));
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
 
         var request = new CanvasWorkbenchCreateActionRequest(
@@ -2113,11 +2090,11 @@ public sealed class WorkflowsPageTests
                 now.AddSeconds(index)));
         }
 
-        navigation.NavigateTo("/agents/workflows");
+        navigation.NavigateTo($"/agents/workflows/{definition.Id.Value:D}");
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflows-tab-history']");
-        cut.Find("[data-testid='workflows-tab-history']").Click();
+        await cut.Find("[data-testid='workflows-tab-history']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -2128,7 +2105,7 @@ public sealed class WorkflowsPageTests
             Assert.DoesNotContain(hiddenTail, cut.Markup);
         });
 
-        cut.FindAll("[data-testid='workflows-event-detail']").First().Click();
+        await cut.FindAll("[data-testid='workflows-event-detail']").First().ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -2137,8 +2114,8 @@ public sealed class WorkflowsPageTests
             Assert.Contains("payload-0", cut.Markup);
         });
 
-        cut.Find("[data-testid='workflows-event-detail-dialog'] button[aria-label='Close']").Click();
-        cut.FindAll("[data-testid='workflows-run-detail']").First().Click();
+        await cut.Find("[data-testid='workflows-event-detail-dialog'] button[aria-label='Close']").ClickAsync();
+        await cut.FindAll("[data-testid='workflows-run-detail']").First().ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -2146,7 +2123,7 @@ public sealed class WorkflowsPageTests
             Assert.Contains("history-run-0", cut.Markup);
         });
 
-        cut.Find("[data-testid='workflows-run-page-next']").Click();
+        await cut.Find("[data-testid='workflows-run-page-next']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -2205,11 +2182,11 @@ public sealed class WorkflowsPageTests
             payloadJson,
             now));
 
-        navigation.NavigateTo("/agents/workflows");
+        navigation.NavigateTo($"/agents/workflows/{definition.Id.Value:D}");
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflows-tab-history']");
-        cut.Find("[data-testid='workflows-tab-history']").Click();
+        await cut.Find("[data-testid='workflows-tab-history']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -2217,7 +2194,7 @@ public sealed class WorkflowsPageTests
             Assert.DoesNotContain("raw-token-value", cut.Markup, StringComparison.Ordinal);
         });
 
-        cut.Find("[data-testid='workflows-event-detail']").Click();
+        await cut.Find("[data-testid='workflows-event-detail']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -2233,11 +2210,9 @@ public sealed class WorkflowsPageTests
         await using var harness = await CreateAuthorizedWorkflowHarnessAsync(RegisterDeterministicWorkflowLlmInvoker);
         var navigation = harness.Context.Services.GetRequiredService<NavigationManager>();
 
-        navigation.NavigateTo("/agents/workflows");
+        navigation.NavigateTo("/agents/workflows/new");
         var cut = harness.Context.Render<WorkflowsPage>();
 
-        cut.WaitForElement("[data-testid='workflows-tab-editor']");
-        cut.Find("[data-testid='workflows-tab-editor']").Click();
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
 
         FindButtonByTitle(cut, "Maximize canvas").Click();
@@ -2400,11 +2375,11 @@ public sealed class WorkflowsPageTests
         await dialogHost.InvokeAsync(() => dialogHost.Find("[data-testid='prompt-gallery-select']").ClickAsync());
     }
 
-    private static void OpenTemplatePreview(IRenderedComponent<IComponent> cut, string templateName)
+    private static async Task OpenTemplatePreviewAsync(IRenderedComponent<IComponent> cut, string templateName)
     {
         cut.WaitForElement("[data-testid='workflows-tab-workflows']");
-        cut.Find("[data-testid='workflows-tab-workflows']").Click();
-        cut.WaitForElement("[data-testid='workflows-open-template-catalogue']").Click();
+        await cut.Find("[data-testid='workflows-tab-workflows']").ClickAsync();
+        await cut.WaitForElement("[data-testid='workflows-open-template-catalogue']").ClickAsync();
         cut.WaitForElement("[data-testid='workflows-template-catalogue-dialog']");
         cut.WaitForAssertion(() =>
         {
@@ -2415,8 +2390,8 @@ public sealed class WorkflowsPageTests
 
         var templateItem = cut.FindAll("[data-testid='workflows-template-catalogue-item']")
             .First(item => item.TextContent.Contains(templateName, StringComparison.Ordinal));
-        templateItem.QuerySelector("[data-testid='workflows-template-preview']")
-            ?.Click();
+        var preview = Assert.Single(templateItem.QuerySelectorAll("[data-testid='workflows-template-preview']"));
+        await preview.ClickAsync();
     }
 
     private static async Task SaveTemplateDraftAsync(
@@ -2558,49 +2533,35 @@ public sealed class WorkflowsPageTests
         return cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-run-preview']").ClickAsync());
     }
 
-    private static Task ClickWorkflowCanvasTabAsync(IRenderedComponent<IComponent> cut, string testId)
-        => cut.InvokeAsync(() =>
-        {
-            var tab = cut.Find($"[data-testid='{testId}']");
-            if (string.Equals(tab.TagName, "button", StringComparison.OrdinalIgnoreCase))
-            {
-                tab.Click();
-                return;
-            }
+    private static Task ClickWorkflowCanvasTabAsync(IRenderedComponent<IComponent> cut, string testId) {
+        var tab = cut.Find($"[data-testid='{testId}']");
+        if (string.Equals(tab.TagName, "button", StringComparison.OrdinalIgnoreCase)) {
+            return tab.ClickAsync();
+        }
 
-            var button = tab.QuerySelector("button") ??
-                         tab.QuerySelector("[role='tab']") ??
-                         throw new InvalidOperationException($"Workflow canvas tab '{testId}' did not render a clickable tab element.");
-            button.Click();
-        });
+        var button = tab.QuerySelector("button") ??
+                     tab.QuerySelector("[role='tab']") ??
+                     throw new InvalidOperationException($"Workflow canvas tab '{testId}' did not render a clickable tab element.");
+        return button.ClickAsync();
+    }
 
-    private static void SelectWorkflowCanvasNode(IRenderedComponent<IComponent> cut, string nodeName)
+    private static async Task SelectWorkflowCanvasNodeAsync(IRenderedComponent<IComponent> cut, string nodeName)
     {
+        if (cut.FindAll("[data-testid='workflow-canvas-selection-window']").Count == 0) {
+            await cut.WaitForElement("[data-testid='workflow-canvas-toggle-selection']").ClickAsync();
+        }
         cut.WaitForAssertion(() => Assert.Contains(
             cut.FindAll("[data-testid='workflow-canvas-select-node']"),
             item => item.TextContent.Contains(nodeName, StringComparison.Ordinal)));
-        cut.FindAll("[data-testid='workflow-canvas-select-node']")
+        await cut.FindAll("[data-testid='workflow-canvas-select-node']")
             .Single(item => item.TextContent.Contains(nodeName, StringComparison.Ordinal))
-            .Click();
+            .ClickAsync();
     }
 
-    private static void ClickTabButton(IRenderedComponent<IComponent> cut, string text)
-    {
-        var button = cut.FindAll("button")
-            .First(button => button.TextContent.Contains(text, StringComparison.OrdinalIgnoreCase));
-        button.Click();
-    }
-
-    private static IElement EnsureWorkflowToolboxVisible(IRenderedComponent<IComponent> cut)
-    {
+    private static async Task<IElement> OpenWorkflowToolboxAsync(IRenderedComponent<IComponent> cut) {
         const string searchSelector = "input[placeholder='Search nodes, executors, files, HTTP, spreadsheets']";
-        var inputs = cut.FindAll(searchSelector);
-        if (inputs.Count > 0)
-        {
-            return inputs.First();
-        }
-
-        cut.Find("[data-testid='workflow-canvas-toggle-toolbox']").Click();
+        Assert.Empty(cut.FindAll("[data-testid='workflow-canvas-toolbox-window']"));
+        await cut.WaitForElement("[data-testid='workflow-canvas-toggle-toolbox']").ClickAsync();
         return cut.WaitForElement(searchSelector);
     }
 
@@ -3135,7 +3096,7 @@ public sealed class WorkflowsPageTests
         harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo("/agents/workflows");
         var cut = harness.Context.Render<WorkflowsPage>();
         const string templateName = "Local Folder Summary Markdown Report";
-        OpenTemplatePreview(cut, templateName);
+        await OpenTemplatePreviewAsync(cut, templateName);
         cut.WaitForElement("[data-testid='workflows-template-add-draft']:not([disabled])");
         var originalComponents = (await library.ListComponentsAsync()).Select(item => item.Id).ToHashSet();
         var originalDefinitions = (await catalog.ListDefinitionsAsync()).Count;
@@ -3166,8 +3127,8 @@ public sealed class WorkflowsPageTests
         if (committed) {
             var name = (await catalog.GetDefinitionAsync(unconfirmedId))!.Definition.Name;
             await ChangeTabAsync(WorkflowTab.Catalog);
-            cut.WaitForElement("[data-testid='workflows-tree-status-Draft']", TimeSpan.FromSeconds(10));
-            await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-tree-status-Draft']").ClickAsync());
+            cut.WaitForAssertion(() => Assert.Equal("true",
+                cut.Find("[data-testid='workflows-tree-status-Draft']").GetAttribute("aria-expanded")));
             cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("[data-testid='workflows-catalog-item']"),
                 row => row.TextContent.Contains(name, StringComparison.Ordinal)));
             await cut.InvokeAsync(() => cut.FindAll("[data-testid='workflows-catalog-item']")
@@ -3215,7 +3176,6 @@ public sealed class WorkflowsPageTests
         PersistentWorkflowCatalogService inner) : IWorkflowCatalogService
     {
         private readonly Dictionary<WorkflowId, PendingDefinitionRequest> pendingRequests = [];
-        private PendingDefinitionRequest? pendingList;
         public bool LoseSaveAcknowledgement { get; set; }
         public bool CommitBeforeFailure { get; set; }
         public int SaveCalls { get; private set; }
@@ -3241,26 +3201,8 @@ public sealed class WorkflowsPageTests
 
         public void ClearDelay(WorkflowId definitionId) => pendingRequests.Remove(definitionId);
 
-        // Holds the next catalog list until Complete is called; later lists pass through.
-        public void DelayNextList()
-            => pendingList = new PendingDefinitionRequest();
-
-        public Task WaitForListAsync()
-            => (pendingList ?? throw new InvalidOperationException("No workflow list is delayed.")).Started.Task;
-
-        public void CompleteList()
-            => (pendingList ?? throw new InvalidOperationException("No workflow list is delayed.")).Completion.TrySetResult(null);
-
-        public async Task<IReadOnlyList<WorkflowCatalogItem>> ListDefinitionsAsync(
-            CancellationToken cancellationToken = default)
-        {
-            if (pendingList is { } pending && pending.Started.TrySetResult())
-            {
-                await pending.Completion.Task.WaitAsync(cancellationToken);
-            }
-
-            return await inner.ListDefinitionsAsync(cancellationToken);
-        }
+        public Task<IReadOnlyList<WorkflowCatalogItem>> ListDefinitionsAsync(CancellationToken cancellationToken = default)
+            => inner.ListDefinitionsAsync(cancellationToken);
 
         public async Task<WorkflowDefinitionDetail?> GetDefinitionAsync(
             WorkflowId workflowId,

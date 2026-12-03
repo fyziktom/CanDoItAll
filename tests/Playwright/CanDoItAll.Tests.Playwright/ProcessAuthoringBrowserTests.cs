@@ -31,15 +31,18 @@ public sealed class ProcessAuthoringBrowserTests {
             await reopened.GotoAsync(page.Url);
             await PlaywrightAppFixture.CompleteDatabaseStartupAsync(reopened);
             await Assertions.Expect(reopened.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
-            await reopened.GetByTestId("processes-definition-" + ProcessNativeBrowserHost.CompleteDefinition).ClickAsync();
             await reopened.GetByTestId("processes-detail-tab-roles").ClickAsync();
             await Assertions.Expect(reopened.GetByTestId("processes-role-workflow-owner")).ToHaveCountAsync(0);
             await reopened.GetByTestId("processes-detail-tab-exchange").ClickAsync();
             var category = wholeProcess ? "processes" : "roles";
             var item = wholeProcess ? "process-pc1-workflow-outcome" : "role-pc1-workflow-outcome-workflow-owner";
             var command = wholeProcess ? "process" : "role";
-            await reopened.GetByTestId("processes-template-library-category-" + category).ClickAsync();
-            await reopened.GetByTestId("processes-template-library-item-" + item).ClickAsync();
+            var categoryButton = reopened.GetByTestId("processes-template-library-category-" + category);
+            await categoryButton.ClickAsync();
+            await Assertions.Expect(categoryButton).ToHaveAttributeAsync("aria-pressed", "true");
+            var itemButton = reopened.GetByTestId("processes-template-library-item-" + item);
+            await itemButton.ClickAsync();
+            await Assertions.Expect(itemButton).ToHaveAttributeAsync("aria-pressed", "true");
             await reopened.GetByTestId("processes-template-library-import-" + command).ClickAsync();
             await Assertions.Expect(reopened.GetByTestId("processes-template-library-import-receipt")).ToContainTextAsync("Accepted");
             Assert.Equal(1, Volatile.Read(ref control.ImportCommandCount));
@@ -47,7 +50,6 @@ public sealed class ProcessAuthoringBrowserTests {
 
             await reopened.ReloadAsync();
             await Assertions.Expect(reopened.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
-            await reopened.GetByTestId("processes-definition-" + ProcessNativeBrowserHost.CompleteDefinition).ClickAsync();
             await reopened.GetByTestId("processes-detail-tab-roles").ClickAsync();
             await reopened.GetByTestId("processes-role-workflow-owner").ClickAsync();
             await AssertResourceAsync(reopened);
@@ -85,6 +87,7 @@ public sealed class ProcessAuthoringBrowserTests {
             await Assertions.Expect(page.GetByTestId("processes-definition-editor-name")).ToHaveValueAsync("Later local draft");
             Assert.Equal(ProcessDefinitionEditorCommandStatus.Accepted, control.DefinitionResult!.Receipt.Status);
             Assert.Equal("Submitted native draft", control.DefinitionResult.Projection.Identity.Name);
+            await Assertions.Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Breadcrumb" })).ToContainTextAsync("Submitted native draft");
             await page.GetByTestId("processes-refresh").ClickAsync();
             await Assertions.Expect(page.GetByTestId("processes-definition-editor-receipt")).ToContainTextAsync("Accepted");
             await Assertions.Expect(page.GetByTestId("processes-definition-editor-name")).ToHaveValueAsync("Later local draft");
@@ -223,10 +226,9 @@ public sealed class ProcessAuthoringBrowserTests {
             await Assertions.Expect(page.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
             var initial = await host.ReadAsync(provider => provider.GetRequiredService<ProcessAuthoringWorkspace>()
                 .ReadAsync(ProcessWorkspaceShellScope.Global, new(ProcessNativeBrowserHost.CompleteDefinition), default));
-            var definition = page.GetByTestId("processes-definition-" + ProcessNativeBrowserHost.CompleteDefinition);
-            if (await definition.GetAttributeAsync("aria-selected") != "true") {
-                await definition.ClickAsync();
-            }
+            await page.GetByTestId("processes-catalog-definitions").ClickAsync();
+            await page.GetByTestId("processes-definition-" + ProcessNativeBrowserHost.CompleteDefinition).ClickAsync();
+            await page.GetByTestId("processes-tab-definitions").ClickAsync();
             await Assertions.Expect(page.GetByTestId("processes-definition-editor-name")).ToHaveValueAsync(initial.Content.Definition.DisplayName);
             await action(page, control);
             var persisted = await host.ReadAsync(async services => await services.GetRequiredService<ProcessAuthoringWorkspace>()
@@ -261,8 +263,9 @@ public sealed class ProcessAuthoringBrowserTests {
                 Assert.Equal(System.Text.Json.JsonSerializer.Serialize(originalSurvivor), System.Text.Json.JsonSerializer.Serialize(survivor));
             }
             Assert.Empty(errors);
-            await Assertions.Expect(page.GetByTestId("processes-command-strip")).ToContainTextAsync("2 definition(s)");
             await page.ScreenshotAsync(new() { Path = Path.Combine(host.Evidence, "pc2-" + scenario + ".png"), FullPage = true });
+            await page.GetByTestId("processes-open-catalog").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("processes-catalog-tabs")).ToContainTextAsync("2 shown / 2 total");
             if (control.IncludeRoleResource) {
                 await host.RestartAsync();
                 var restarted = await host.ReadAsync(services => services.GetRequiredService<ProcessAuthoringWorkspace>()
@@ -275,6 +278,7 @@ public sealed class ProcessAuthoringBrowserTests {
                 await freshPage.GotoAsync(host.BaseUrl + "/processes");
                 await PlaywrightAppFixture.CompleteDatabaseStartupAsync(freshPage);
                 await Assertions.Expect(freshPage.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
+                await freshPage.GetByTestId("processes-catalog-definitions").ClickAsync();
                 await freshPage.GetByTestId("processes-definition-" + ProcessNativeBrowserHost.CompleteDefinition).ClickAsync();
                 await freshPage.GetByTestId("processes-detail-tab-roles").ClickAsync();
                 await freshPage.GetByTestId("processes-role-workflow-owner").ClickAsync();

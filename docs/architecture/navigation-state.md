@@ -225,7 +225,8 @@ Defaults are omitted from every URL.
 | Route | Codec | Keys |
 |---|---|---|
 | `/agents` | `AgentsUrlCodec` (AgentFramework module) | `tab`; `agentId` + `agentSection` (editor dialog on `agents`, selection on `chat`, `capabilities`, `governance`); `teamId`; `simpleChatView`, `definitionId`, `conversationId`; `usageScope`, `usagePeriod` (overview); `providerId`, `providerSection`, `dialog=shared-connections`; history `range`, `to`, `from`, filters, `size`, `cursor` + `page`, `entryId` |
-| `/agents/workflows` | `WorkflowsUrlCodec` (AgentFramework module) | `tab` (History is the default when `runId` is present), `projectId`, `workflowId`, `runId`, `dialog=run-details` |
+| `/agents/workflows` | `WorkflowsUrlCodec` (AgentFramework module) | Dashboard by default. `tab=workflows` opens the catalog and `workflowId` opens its detail dialog. The dashboard also links to aggregate analytics. |
+| `/agents/workflows/{workflowId}`, `/agents/workflows/new` | `WorkflowsUrlCodec` | The definition opens in its own workbench tab. Editor is the default, with `tab=history` and `tab=analytics` for saved definitions. A `runId` opens History by default. Existing `projectId`, run-detail links and legacy query-based editor links remain supported. |
 | `/collaboration` | `CollaborationUrlCodec` (Collaboration module) | `view`, `unread`, `threadId` |
 | `/crm-hr/directory` | `DirectoryUrlCodec` (CRM / HR module) | `partyId`, `dialog=new-party`, `section`; catalog `q`, `tags`, `scope`, `page` |
 | `/crm-hr/crm` | `CrmUrlCodec` (CRM / HR module) | `accountId`, `opportunityId`, `interactionId`, `section`; catalog `q`, `tags`, `page` |
@@ -233,7 +234,8 @@ Defaults are omitted from every URL.
 | `/crm-hr/recruiting` | `RecruitingUrlCodec` (CRM / HR module) | `applicationId` (a `partyId` resolves to it), `dialog=new-application`, `section`; catalog `q`, `stage`, `page` |
 | `/crm-hr/agents` | `CrmHrAgentsUrlCodec` (CRM / HR module) | `partyId`, `section`; catalog `q`, `validation`, `page` |
 | `/crm-hr/assignments` | `AssignmentsUrlCodec` (CRM / HR module) | `projectId`, `tab`, `q`, `role`, `status`, `page` |
-| `/processes`, `/projects/{id}/processes` | `ProcessWorkspaceUrlCodec` (Processes module) | `tab` (Runs is the default with a `runId` or `launchPlanId`), `definitionKey`, `q`, `scope`, `runId`, `runView`, `window`, `chatWindow`, `page`, `dialog=run`, `eventId`; legacy `processId`, `launchPlanId` |
+| `/processes`, `/projects/{id}/processes` | `ProcessWorkspaceUrlCodec` (Processes module) | Dashboard by default. `view=definitions` opens the catalog, with `q` and `scope` for filtering. Legacy definition and run links open the corresponding workspace. |
+| `/processes/workspace`, `/projects/{id}/processes/workspace` | `ProcessWorkspaceUrlCodec` | The project scope and exact `definitionKey` identify a workbench tab. Opening a definition starts with Steps. The URL also carries the selected `tab`, `runId`, `runView`, `window`, `chatWindow`, `page`, `dialog=run` or `eventId`. Run and launch-plan links open Runs by default. |
 | `/processes/live`, `/projects/{id}/processes/live` | `LiveProcessesUrlCodec` (Processes module) | `tab`, `runId`, `status`, `window`, `page`, `dialog=run\|files`, `stepId`; `processStarted` is read once and removed |
 | `/scheduler` | `SchedulerUrlCodec` (Scheduler module) | `tab`, `planId` (editor dialog), `view` + `date` (calendar), `q`, `kind`, `state` (schedules), `historyQ`, `historyStatus`, `historyKind` |
 | `/test-lab` | `TestLabUrlCodec` (TestLab module) | `planId`, `section`, `projectId` (draft seed), `q`, `project`, `phase`, `result` |

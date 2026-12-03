@@ -32,6 +32,7 @@ public sealed partial class ProcessProjectAdmissionPersistenceTests {
         await using var owner = Context(services);
         var unit = new EfProcessRuntimeUnitOfWork(owner, coordinatedTransaction: coordinator, projectAdmissionPolicy: Policy(services, coordinator));
         var events = new List<ProcessRuntimeEventEnvelope>();
+        var definitions = new Dictionary<ProcessRunId, ProcessDefinitionId>();
         async Task<ProcessRunId> CommitRunAsync(ProcessProjectAdmission? admission) {
             var initial = ProcessProjectAdmissionFixture.Initial(admission);
             var committed = await unit.CommitAsync(initial);
@@ -40,6 +41,7 @@ public sealed partial class ProcessProjectAdmissionPersistenceTests {
             Assert.True((await unit.CommitAsync(cancellation)).Succeeded);
             events.AddRange(initial.Mutation.Events);
             events.AddRange(cancellation.Mutation.Events);
+            definitions.Add(committed.State.RunId, initial.InitialPlan!.Definition.DefinitionId);
             return committed.State.RunId;
         }
         var oldRun = await CommitRunAsync(original);
@@ -75,6 +77,17 @@ public sealed partial class ProcessProjectAdmissionPersistenceTests {
         Assert.Equal(currentRun, Assert.Single(scoped.Runs).RunId);
         var history = await query.GetRunHistoryAsync(new(null, now.AddDays(-1), now, 1, Skip: 1, ProjectBinding: binding));
         Assert.Equal(currentRun, Assert.Single(history.Events).RunId);
+        var definition = definitions[currentRun];
+        var definitionHistory = await query.GetRunHistoryAsync(new(null, now.AddDays(-1), now, 1, Skip: 1, DefinitionId: definition));
+        Assert.Equal(currentRun, Assert.Single(definitionHistory.Events).RunId);
+        var definitionRequest = new ProcessRuntimeWorkspaceQuery(now, TimeSpan.FromDays(1), 0, 10, 1, null, AutoSelectRun: false) {
+            DefinitionId = definition, PreviouslyLoadedRuns = global.Runs
+        };
+        var recordWorkspace = await query.GetRuntimeWorkspaceAsync(definitionRequest);
+        Assert.Equal(currentRun, Assert.Single(recordWorkspace.Runs).RunId);
+        Assert.NotEmpty(recordWorkspace.MetricEvents);
+        Assert.All(recordWorkspace.MetricEvents, item => Assert.Equal(currentRun, item.RunId));
+        await Assert.ThrowsAsync<ProcessProjectionAccessException>(() => query.GetRuntimeWorkspaceAsync(definitionRequest with { SelectedRunId = foreignRun }));
         var workspaceRequest = new ProcessRuntimeWorkspaceQuery(now, TimeSpan.FromDays(1), 0, 10, 10, currentRun) {
             ProjectBinding = binding, PreviouslyLoadedRuns = global.Runs
         };

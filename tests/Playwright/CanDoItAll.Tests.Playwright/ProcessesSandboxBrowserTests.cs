@@ -35,8 +35,13 @@ public sealed class ProcessesSandboxBrowserTests {
             $"{(published ? "published" : "source")}-{(fast ? "fast" : "parity")}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         try {
-            await page.GotoAsync(host.BaseUrl);
+            await page.GotoAsync(host.BaseUrl + "/catalog");
             await page.GetByTestId("process-scenario-ready").WaitForAsync();
+            await page.GetByTestId("processes-dashboard").WaitForAsync();
+            await page.GetByTestId("processes-catalog-definitions").ClickAsync();
+            await page.GetByTestId("processes-definition-blazor-app-delivery").ClickAsync();
+            await page.GetByTestId("processes-definition-canvas").WaitForAsync();
+            await Tab("definition");
             await Assertions.Expect(page.GetByTestId("processes-definition-editor-name")).ToBeVisibleAsync();
             Assert.True((await page.GetByTestId("process-scenario-toolbar").BoundingBoxAsync())!.Height < 110);
             await Assertions.Expect(page.Locator("html")).ToHaveAttributeAsync("data-asset-mode", fast ? "Fast" : "Parity");
@@ -67,7 +72,7 @@ public sealed class ProcessesSandboxBrowserTests {
             await page.WaitForFunctionAsync("() => !!document.querySelector('.cw-canvas-host')?.__canvasWorkbenchState");
             await page.GetByTitle("Maximize canvas", new() { Exact = true }).ClickAsync();
             await Assertions.Expect(page.Locator(".cw-workbench-shell.is-maximized")).ToBeVisibleAsync();
-            await page.GetByTestId("processes-canvas-toggle-toolbox").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("processes-canvas-toolbox-window")).ToHaveCountAsync(0);
             var point = await ProcessCanvasBrowser.ReadNodePointAsync(page, "step:architecture-decision");
             await page.Mouse.ClickAsync(point.X, point.Y);
             await Assertions.Expect(page.GetByTestId("processes-canvas-selection")).ToContainTextAsync("Architecture decision");

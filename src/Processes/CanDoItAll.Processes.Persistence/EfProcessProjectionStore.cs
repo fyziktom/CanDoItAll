@@ -1,4 +1,5 @@
 using CanDoItAll.Processes.Projections;
+using CanDoItAll.Processes.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
 namespace CanDoItAll.Processes.Persistence;
@@ -94,7 +95,8 @@ public sealed class EfProcessProjectionStore(ProcessPersistenceDbContext dbConte
         ProcessProjectionKeyPrefix projectionKeyPrefix,
         int take,
         CancellationToken cancellationToken = default,
-        ProcessProjectionProjectBinding? projectBinding = null)
+        ProcessProjectionProjectBinding? projectBinding = null,
+        ProcessDefinitionId? definitionId = null)
     {
         if (take <= 0)
         {
@@ -116,6 +118,14 @@ public sealed class EfProcessProjectionStore(ProcessPersistenceDbContext dbConte
                 state.ProjectAdmissionProjectId == project.ProjectId && state.ProjectAdmissionLifetimeId == project.LifetimeId &&
                 snapshot.ProjectionKey == livePrefix + state.RunId.ToString()));
         }
+        if (definitionId is { } definition) {
+            if (projectionKeyPrefix != ProcessRuntimeProjectionKeys.LivePrefix) {
+                throw new ArgumentException("Definition filtering requires live run snapshots.", nameof(projectionKeyPrefix));
+            }
+            var prefix = ProcessRuntimeProjectionKeys.LivePrefix.Value;
+            var keys = DefinitionRuns(definition).Select(run => prefix + run.ToString());
+            query = query.Where(snapshot => keys.Contains(snapshot.ProjectionKey));
+        }
         var rows = await query
             .OrderByDescending(snapshot => snapshot.UpdatedAtUtc)
             .ThenBy(snapshot => snapshot.ProjectionKey)
@@ -131,6 +141,15 @@ public sealed class EfProcessProjectionStore(ProcessPersistenceDbContext dbConte
 
         return snapshots;
     }
+
+    private IQueryable<Guid> DefinitionRuns(ProcessDefinitionId definitionId) =>
+        from state in dbContext.RuntimeStates
+        join plan in dbContext.InstancePlans on state.PlanId equals plan.PlanId
+        where plan.DefinitionId == definitionId.Value
+        select state.RunId;
+
+    public Task<bool> ContainsDefinitionRunAsync(ProcessDefinitionId definitionId, ProcessRunId runId, CancellationToken cancellationToken) =>
+        DefinitionRuns(definitionId).ContainsAsync(runId.Value, cancellationToken);
 
     public async Task AppendHistoryAsync(
         ProcessProjectionHistoryRecord history,
@@ -206,6 +225,10 @@ public sealed class EfProcessProjectionStore(ProcessPersistenceDbContext dbConte
                 state.ProjectAdmissionProjectId == project.ProjectId && state.ProjectAdmissionLifetimeId == project.LifetimeId));
         }
 
+        if (query.DefinitionId is { } definition) {
+            var runs = DefinitionRuns(definition);
+            rowsQuery = rowsQuery.Where(history => runs.Contains(history.RunId));
+        }
         if (query.AfterGlobalSequence is { } afterGlobalSequence)
         {
             rowsQuery = rowsQuery.Where(history => history.GlobalSequence > afterGlobalSequence);

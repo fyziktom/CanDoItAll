@@ -37,10 +37,10 @@ public sealed class ConfigurationWorkflowBrowserTests(PlaywrightAppFixture fixtu
                 errors.Add(message.Text);
             }
         };
-        await page.GotoAsync($"{fixture.BaseUrl}/agents/workflows?workflowId={definition.Id.Value:D}");
+        await page.GotoAsync($"{fixture.BaseUrl}/agents/workflows/{definition.Id.Value:D}");
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await page.WaitForFunctionAsync("() => typeof databaseSwitchListeners !== 'undefined' && databaseSwitchListeners.size === 1");
-        await page.GetByTestId("workflows-tab-editor").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflows-tab-editor")).ToHaveAttributeAsync("aria-selected", "true");
         await page.GetByTestId("workflow-canvas-editor").WaitForAsync();
         if (!await page.GetByTestId("workflow-canvas-selection-window").IsVisibleAsync()) {
             await page.GetByTestId("workflow-canvas-toggle-selection").ClickAsync();
@@ -78,7 +78,7 @@ public sealed class ConfigurationWorkflowBrowserTests(PlaywrightAppFixture fixtu
         await page.ReloadAsync();
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await page.WaitForFunctionAsync("() => typeof databaseSwitchListeners !== 'undefined' && databaseSwitchListeners.size === 1");
-        await page.GetByTestId("workflows-tab-editor").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflows-tab-editor")).ToHaveAttributeAsync("aria-selected", "true");
         await page.GetByTestId("workflow-canvas-editor").WaitForAsync();
         if (!await page.GetByTestId("workflow-canvas-selection-window").IsVisibleAsync()) {
             await page.GetByTestId("workflow-canvas-toggle-selection").ClickAsync();

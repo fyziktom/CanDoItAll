@@ -50,6 +50,7 @@ public interface IProcessWorkspaceSession {
     bool ManagerChatReloadDisabled { get; }
     Task NextRuntimeEventPageAsync();
     void OpenAgentContext();
+    void OpenCatalog();
     Task OpenChildRunAsync(Guid runId);
     Task OpenEventDetailDialogAsync(ProcessTimelineEventProjection runtimeEvent);
     Task OpenManagerChatTabAsync();
@@ -98,6 +99,11 @@ public interface IProcessWorkspaceSession {
     Guid? SelectedRuntimeRunId { get; }
     ProcessWorkspaceShellProjection? Shell { get; }
     ProcessStepEditorState StepEditorState { get; }
+}
+
+public enum ProcessCatalogView {
+    Dashboard,
+    Definitions
 }
 
 public enum ProcessWorkspaceDetailTabKey {

@@ -24,6 +24,8 @@ using CanDoItAll.Modules.AgentFramework.Pages.Navigation;
 namespace CanDoItAll.Modules.AgentFramework.Pages;
 
 public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
+    [CascadingParameter] public CanDoItAll.AppComponents.WorkbenchDraftSlot? DraftSlot { get; set; }
+
     private const int HistoryRunPageSize = 8;
     private const int HistoryEventPageSize = 8;
     private const int DashboardTabIndex = 0;
@@ -120,6 +122,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private long catalogReadGeneration;
     private readonly CancellationTokenSource catalogLifetime = new();
     private CancellationTokenSource catalogReadCancellation = new();
+    private string? catalogPrincipalStamp;
     private EditingObservation? catalogObservation;
     private Task? catalogObservationStart;
     private bool catalogRefreshPending;
@@ -198,7 +201,6 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private AgentChatNavigationIdentity selectedDefinitionNavigation;
     private Task? componentLibraryLoadTask;
     private Task? workflowCuratorResolutionTask;
-    private readonly HashSet<string> expandedWorkflowTreeNodeIds = [];
 
     private AgentChatContextSurface AgentChatSurface
         => AgentFrameworkWorkflowsChatContextBuilder.Build(
@@ -218,15 +220,17 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
 
     private WorkflowsUrlState route => url.State;
 
-    private AgentChatNavigationIdentity AgentChatNavigationFence => routeIdentity;
+    private AgentChatNavigationIdentity ChatNavigationIdentity => !routeIdentity.IsEmpty && CreateRouteIdentity(route) == routeIdentity
+        ? AgentChatNavigationIdentity.CreateForLocation(Navigation.BaseUri, Navigation.Uri, boundCodec.OwnedValues(route))
+        : default;
 
     private AgentChatNavigationIdentity CreateRouteIdentity(WorkflowsUrlState state)
         => AgentChatNavigationIdentity.CreateForLocation(
             Navigation.BaseUri,
-            Navigation.BaseUri + WorkflowsUrlCodec.Path.TrimStart('/'),
+            new Uri(Navigation.Uri).GetLeftPart(UriPartial.Path),
             [
                 new(WorkflowsUrlCodec.ProjectKey, state.ProjectId?.ToString("D")),
-                new(WorkflowsUrlCodec.WorkflowKey, state.WorkflowId?.ToString("D")),
+                new(WorkflowsUrlCodec.WorkflowKey, boundCodec.DefinitionId.HasValue ? null : state.WorkflowId?.ToString("D")),
                 new(WorkflowsUrlCodec.RunKey, state.RunId?.ToString("D"))
             ]);
 
@@ -332,6 +336,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private long presentationRevision;
     private bool disposed;
     private long tabGeneration;
+    private bool editorVisited;
     private long targetGeneration;
     private long overlayGeneration;
     private long templateGeneration;
@@ -353,6 +358,8 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private WorkflowShellPresentation ShellPresentation => new() {
         Revision = presentationRevision,
         ActiveTab = (WorkflowTab)activeWorkflowTabIndex,
+        IsWorkspace = IsDefinitionWorkspace,
+        IsNewDraft = boundCodec.IsNewDraft,
         IsLoading = isLoading,
         IsBusy = isBusy || isLoading,
         CreationBlocked = draftCreationUnknown is not null,
@@ -364,7 +371,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         ComponentCount = ComponentCountText,
         RunCount = HistoryRunCountText,
         PendingCount = PendingRequestCountText,
-        Backend = settings.DefaultRuntimePolicy.PreferredBackend.ToString(),
+        Backend = WorkflowBackendDisplay.Label(settings.DefaultRuntimePolicy.PreferredBackend),
         EditorTitle = SelectedDefinitionTitle,
         EditorLoading = IsSelectedDefinitionDetailPending,
         EditorUnavailable = hasRouteIdentityFailure || IsSelectedDefinitionDetailUnavailable
@@ -378,14 +385,15 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         Page = new(catalogQuery.PageIndex, catalogTotalPages, catalogTotalCount,
             $"Page {catalogQuery.PageIndex + 1} of {Math.Max(1, catalogTotalPages)} · {catalogTotalCount} workflows"),
         ReadError = catalogReadError,
+        ShowDetails = route.Tab == WorkflowTab.Catalog && route.WorkflowId.HasValue,
         Tree = WorkflowDefinitionTreeNodes.Select(MapTreeEntry).ToImmutableArray(),
         Definition = selectedDefinition is { } definition
             ? new(definition.Id.Value, definition.Name, definition.Description, definition.Status.ToString(),
-                definition.RuntimePolicy.PreferredBackend.ToString(), definition.Graph.Nodes.Count,
+                WorkflowBackendDisplay.Label(definition.RuntimePolicy.PreferredBackend), definition.Graph.Nodes.Count,
                 definition.Graph.Edges.Count, definition.Status == WorkflowLifecycleStatus.Draft) { Tags = SelectedDefinitionSummary?.Tags.ToImmutableArray() ?? [] }
             : SelectedDefinitionSummary is { } summary
                 ? new(summary.Id.Value, summary.Name, summary.Description, summary.Status.ToString(),
-                    summary.PreferredBackend.ToString(), 0, 0, false) { Tags = summary.Tags.ToImmutableArray() }
+                    WorkflowBackendDisplay.Label(summary.PreferredBackend), 0, 0, false) { Tags = summary.Tags.ToImmutableArray() }
                 : null,
         DetailLoading = IsSelectedDefinitionDetailPending,
         DetailUnavailable = hasRouteIdentityFailure || IsSelectedDefinitionDetailUnavailable,
@@ -437,12 +445,12 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         node.IsDisabled, node.IsSelectable, node.BadgeText, node.DataTestId, node.ChildrenDataTestId);
 
     private WorkflowRunView MapRun(WorkflowRunSnapshot run) => new(run.RunId.Value, run.State.ToString(),
-        ResolveRunTone(run.State), run.Backend.ToString(), FormatDate(run.UpdatedAtUtc), Truncate(ResolveRunDisplaySummary(run), 120),
+        ResolveRunTone(run.State), WorkflowBackendDisplay.Label(run.Backend), FormatDate(run.UpdatedAtUtc), Truncate(ResolveRunDisplaySummary(run), 120),
         selectedRun?.RunId == run.RunId, !IsTerminalRun(run));
 
     private WorkflowTemplateView MapTemplate(WorkflowTemplateDefinition template) => new(new(template.Key), template.Name,
         template.Description, BuildTemplateNodeKindSummary(template), template.Graph.Nodes.Count, template.Graph.Edges.Count,
-        template.InputParameters.Count, templatePack?.RuntimePolicy.PreferredBackend.ToString() ?? "-",
+        template.InputParameters.Count, templatePack is null ? "-" : WorkflowBackendDisplay.Label(templatePack.RuntimePolicy.PreferredBackend),
         template.InputParameters.Take(4).Select(input => new WorkflowTemplateInput(input.Label, input.Description,
             input.Key, input.Kind.ToString(), input.Required)).ToImmutableArray(),
         SelectedWorkflowTemplate is { } selected && IsSameWorkflowTemplate(template, selected));
@@ -488,11 +496,20 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             case WorkflowAction.SelectDefinition when intent.TreeKey is { } key:
                 await HandleWorkflowTreeSelectAsync(key.Value);
                 break;
-            case WorkflowAction.ToggleTree when intent.TreeKey is { } key:
-                await HandleWorkflowTreeToggleAsync(key.Value);
-                break;
             case WorkflowAction.OpenTemplates:
                 await OpenTemplateCatalogueDialogAsync();
+                break;
+            case WorkflowAction.OpenDefinition when intent.TargetId is { } target && target == CurrentDefinitionId?.Value && !hasRouteIdentityFailure:
+                var context = route with { Tab = WorkflowTab.Editor, RunId = null, Dialog = null };
+                OpenWorkspace(new WorkflowsUrlCodec(target).Href(WorkflowsUrlCodec.DefinitionPath(target), context));
+                break;
+            case WorkflowAction.NewDraft:
+                OpenWorkspace(WorkflowsUrlCodec.NewPath);
+                break;
+            case WorkflowAction.CloseDefinition:
+                url.Navigate(route with { WorkflowId = null, ProjectId = null, RunId = null, Dialog = null }, UrlHistoryMode.Replace);
+                routeIdentity = CreateRouteIdentity(route);
+                ClearSelectedDefinitionState();
                 break;
             case WorkflowAction.Publish when intent.TargetId == CurrentDefinitionId?.Value:
                 await PublishSelectedDefinitionAsync();
@@ -546,16 +563,13 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private IReadOnlyList<TreeViewNode> WorkflowDefinitionTreeNodes
         => WorkflowDefinitionTreeNodeBuilder.Build(
             definitions,
-            CurrentDefinitionId,
-            expandedWorkflowTreeNodeIds);
+            CurrentDefinitionId);
 
     private int HistoryRunTotalPages => CalculateTotalPages(historyRunTotalCount, HistoryRunPageSize);
 
     private int HistoryEventTotalPages => CalculateTotalPages(historyEventTotalCount, HistoryEventPageSize);
 
-    protected override void OnInitialized() {
-        url = new(Navigation, WorkflowsUrlCodec.Instance, NavigationHistory, typeof(WorkflowsPage));
-    }
+    protected override void OnInitialized() => BindLocation();
 
     private Task EnsureCatalogObservationAsync() => catalogObservationStart ??= StartCatalogObservationAsync();
 
@@ -574,9 +588,11 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
                 StateHasChanged();
             }), () => InvokeAsync(() => {
                 catalogObservationRetired = true;
+                DraftSlot?.Clear();
                 catalogReadError = "Workflow updates are unavailable. Reopen this workspace with current access.";
                 StateHasChanged();
             }), catalog: true);
+            catalogPrincipalStamp = observation.PrincipalStamp;
         } catch (Exception error) {
             catalogObservationRetired = true;
             catalogReadError = "Workflow updates are unavailable. Reopen this workspace with current access.";
@@ -627,6 +643,13 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     }
 
     protected override async Task OnParametersSetAsync() {
+        BindLocation();
+        if (RendererInfo.IsInteractive && MoveLegacyWorkspace()) {
+            BindLocation();
+            if (!IsDefinitionWorkspace) {
+                return;
+            }
+        }
         var change = url.Apply(canonicalize: RendererInfo.IsInteractive);
         if (!change.IsChanged) {
             return;
@@ -648,18 +671,19 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
 
         routeIdentity = CreateRouteIdentity(change.Current);
         activeWorkflowTabIndex = (int)change.Current.Tab;
+        editorVisited = activeWorkflowTabIndex == EditorTabIndex;
         presentationRevision++;
         var navigation = routeIdentity;
-        var tabRevision = ++tabGeneration;
-        await RefreshRouteAsync(WorkflowRouteRequest.Create(
+        tabGeneration++;
+        var current = await RefreshRouteAsync(WorkflowRouteRequest.Create(
             change.Current.ProjectId,
             change.Current.WorkflowId,
             change.Current.RunId), navigation);
-        if (disposed || navigation != routeIdentity || tabRevision != tabGeneration) {
+        if (!current || hasRouteIdentityFailure) {
             return;
         }
 
-        await EnsureTabRequirementsAsync(activeWorkflowTabIndex, tabRevision);
+        await EnsureTabRequirementsAsync(activeWorkflowTabIndex, tabGeneration);
         if (!disposed && navigation == routeIdentity) {
             await ReconcileRunDetailAsync();
         }
@@ -712,7 +736,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         return await write(token);
     }
 
-    private async Task RefreshRouteAsync(
+    private async Task<bool> RefreshRouteAsync(
         WorkflowRouteRequest route,
         AgentChatNavigationIdentity navigation) {
         var generation = BeginPageLoad(clearSelection: true);
@@ -722,6 +746,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             route.HasExplicitSelection ? route : null,
             generation,
             navigation);
+        return IsCurrentPageLoad(generation, navigation);
     }
 
     private long BeginPageLoad(bool clearSelection) {
@@ -790,7 +815,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private async Task LoadPageAsync(
         WorkflowId? preferredDefinitionId = null,
         WorkflowRunId? preferredRunId = null) {
-        var navigation = AgentChatNavigationFence;
+        var navigation = routeIdentity;
         var generation = ++pageLoadGeneration;
         var targetDefinition = preferredDefinitionId ?? CurrentDefinitionId;
         var route = selectedRouteProject is { } project && targetDefinition == CurrentDefinitionId
@@ -862,7 +887,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         var definitionId = requiredRoute?.WorkflowId ??
                            preferredDefinitionId ??
                            CurrentDefinitionId ??
-                           definitions.FirstOrDefault()?.Id;
+                           (activeWorkflowTabIndex == HistoryTabIndex && !IsDefinitionWorkspace ? definitions.FirstOrDefault()?.Id : null);
         if (definitionId.HasValue) {
             SetSelectedDefinitionPlaceholder(definitionId.Value);
         } else {
@@ -879,6 +904,13 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
                 FailRouteIdentity(errorMessage.Length > 0
                     ? errorMessage
                     : $"Workflow definition '{definitionId}' could not be loaded.");
+                return;
+            }
+        }
+
+        if (IsDefinitionWorkspace && selectedDefinition is { } saved && DraftSlot is { } slot) {
+            await slot.SetTitleAsync(saved.Name);
+            if (!IsCurrentPageLoad(generation, navigation)) {
                 return;
             }
         }
@@ -969,6 +1001,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             RunId = null,
             Dialog = null
         });
+        routeIdentity = CreateRouteIdentity(route);
         await SelectDefinitionAsync(definitionId);
     }
 
@@ -1025,14 +1058,6 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
 
         await OpenRunDetailDialogAsync(run);
-    }
-
-    private Task HandleWorkflowTreeToggleAsync(string nodeId) {
-        if (!expandedWorkflowTreeNodeIds.Add(nodeId)) {
-            expandedWorkflowTreeNodeIds.Remove(nodeId);
-        }
-
-        return Task.CompletedTask;
     }
 
     private async Task OpenTemplateCatalogueDialogAsync() {
@@ -1161,7 +1186,6 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             CloseTemplateCatalogueDialog();
             isBusy = false;
             OpenCreatedDefinition(saved.Id);
-            await LoadPageAsync(preferredDefinitionId: saved.Id);
         } catch (WorkflowDraftCreationUnknownException exception) {
             if (!Owns(owner)) {
                 return;
@@ -1276,7 +1300,6 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             CloseTemplatePreviewDialog();
             CloseTemplateCatalogueDialog();
             ClearSelectedDefinitionState();
-            OpenCreatedDefinition(inspected.Id);
             await LoadPageAsync(preferredDefinitionId: inspected.Id);
             if (CurrentDefinitionId == inspected.Id) {
                 await EnsureSelectedDefinitionLoadedAsync();
@@ -1287,6 +1310,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
                 draftCreationUnknown = null;
                 draftInspection = null;
                 draftInspectionError = string.Empty;
+                OpenCreatedDefinition(inspected.Id);
             }
         } catch (Exception error) {
             if (!disposed && ReferenceEquals(unconfirmed, draftCreationUnknown)) {
@@ -1335,7 +1359,6 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             isBusy = false;
             NotificationService.Success("Workflow created", "Starter workflow and LLM component were created.");
             OpenCreatedDefinition(definition.Id);
-            await LoadPageAsync(preferredDefinitionId: definition.Id);
         } catch (WorkflowDraftCreationUnknownException exception) {
             if (Owns(owner)) {
                 draftCreationUnknown = exception;
@@ -1873,25 +1896,25 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             return;
         }
         if (CurrentDefinitionId is null) {
-            url.Navigate(route with { ProjectId = null, WorkflowId = definition.Id.Value, RunId = null, Dialog = null }, UrlHistoryMode.Replace);
+            var destination = Navigation.ToAbsoluteUri(WorkflowsUrlCodec.DefinitionPath(definition.Id.Value));
+            DraftSlot?.MoveTo(destination);
+            Navigation.NavigateTo(destination.AbsoluteUri, replace: true);
+            return;
         }
         selectedDefinitionId = definition.Id;
         selectedDefinition = FreezeDefinition(definition);
         selectedDefinitionDetailLoaded = true;
         selectedDefinitionDetailUnavailable = false;
-        selectedDefinitionNavigation = AgentChatNavigationFence;
+        selectedDefinitionNavigation = routeIdentity;
         presentationRevision++;
         analyticsRefreshVersion++;
+        if (DraftSlot is { } slot) {
+            await slot.SetTitleAsync(definition.Name);
+        }
         await RefreshVisibleCatalogAsync();
     }
 
-    private async Task StartCanvasDraftAsync() {
-        url.Navigate(new WorkflowsUrlState { Tab = WorkflowTab.Editor });
-        ClearSelectedDefinitionState();
-        ClearHistoryState(markLoaded: false);
-        activeWorkflowTabIndex = EditorTabIndex;
-        await EnsureComponentLibraryLoadedAsync();
-    }
+    private void StartCanvasDraft() => OpenWorkspace(WorkflowsUrlCodec.NewPath);
 
     private async Task HandleCanvasPreviewRunCompletedAsync(WorkflowRunSnapshot run) {
         var owner = CaptureOwner();
@@ -1910,9 +1933,17 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     }
 
     private void OpenCreatedDefinition(WorkflowId definitionId)
-        => url.Navigate(route with { ProjectId = null, WorkflowId = definitionId.Value, RunId = null, Dialog = null });
+        => OpenWorkspace(WorkflowsUrlCodec.DefinitionPath(definitionId.Value));
+
+    private void OpenWorkspace(string path)
+        => Navigation.NavigateTo(path, new NavigationOptions { HistoryEntryState = WorkbenchNavigation.OpenTabHistoryState });
 
     private async Task HandleWorkflowTabChangedAsync(int index) {
+        var tab = (WorkflowTab)index;
+        if (IsDefinitionWorkspace && tab is not (WorkflowTab.Editor or WorkflowTab.History or WorkflowTab.Analytics)
+            || !IsDefinitionWorkspace && tab is not (WorkflowTab.Catalog or WorkflowTab.Dashboard or WorkflowTab.Analytics)) {
+            return;
+        }
         if (disposed || index == activeWorkflowTabIndex || !Enum.IsDefined((WorkflowTab)index)) {
             return;
         }
@@ -1927,17 +1958,16 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
 
         activeWorkflowTabIndex = index;
+        editorVisited |= index == EditorTabIndex;
         presentationRevision++;
         var generation = ++tabGeneration;
-        definitionLoadTask = null;
-        componentLibraryLoadTask = null;
-        RenewRead(ref selectionReadCancellation);
+        if (isLoading) {
+            return;
+        }
         RenewRead(ref runReadCancellation);
-        selectedDefinitionGeneration++;
         runPageGeneration++;
         selectedRunGeneration++;
         selectedRunRequestId = null;
-        isDefinitionSelectionLoading = false;
         isRunsPageLoading = false;
         isRunSelectionLoading = false;
         await EnsureTabRequirementsAsync(index, generation);
@@ -2094,7 +2124,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         RenewRead(ref selectionReadCancellation);
         RenewRead(ref runReadCancellation);
         selectedDefinitionGeneration++;
-        selectedDefinitionNavigation = AgentChatNavigationFence;
+        selectedDefinitionNavigation = routeIdentity;
         runPageGeneration++;
         selectedRunGeneration++;
         selectedRunRequestId = null;
@@ -2137,14 +2167,14 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         WorkflowId? definitionId,
         long selectionGeneration)
         => !disposed && selectedDefinitionGeneration == selectionGeneration &&
-           selectedDefinitionNavigation == AgentChatNavigationFence &&
+           selectedDefinitionNavigation == routeIdentity &&
            CurrentDefinitionId == definitionId;
 
     private bool IsCurrentPageLoad(
         long generation,
         AgentChatNavigationIdentity navigation)
         => !disposed && pageLoadGeneration == generation &&
-           navigation == AgentChatNavigationFence;
+           navigation == routeIdentity;
 
     private bool IsCurrentRunsPage(
         WorkflowId? definitionId,
@@ -2257,7 +2287,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         var humanPolicy = settings.HumanInLoopPolicy.AllowHumanInputNodes
             ? $"allows human input with {settings.HumanInLoopPolicy.DefaultRequestTimeoutMinutes} minute timeout"
             : "disables human input nodes";
-        return $"Default backend is {settings.DefaultRuntimePolicy.PreferredBackend}; artifact policy {artifactPolicy}; human-in-loop policy {humanPolicy}.";
+        return $"Default backend is {WorkflowBackendDisplay.Label(settings.DefaultRuntimePolicy.PreferredBackend)}. Artifact policy {artifactPolicy}. Human-in-loop policy {humanPolicy}.";
     }
 
     private static bool WorkflowTemplateMatchesSearch(WorkflowTemplateDefinition template, string query)
@@ -2696,11 +2726,11 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private readonly record struct PageOwner(long PageGeneration, long TargetGeneration,
         WorkflowId? DefinitionId, AgentChatNavigationIdentity Navigation);
 
-    private PageOwner CaptureOwner() => new(pageLoadGeneration, targetGeneration, CurrentDefinitionId, AgentChatNavigationFence);
+    private PageOwner CaptureOwner() => new(pageLoadGeneration, targetGeneration, CurrentDefinitionId, routeIdentity);
 
     private bool Owns(PageOwner owner) => !disposed && owner.PageGeneration == pageLoadGeneration
         && owner.TargetGeneration == targetGeneration && owner.DefinitionId == CurrentDefinitionId
-        && owner.Navigation == AgentChatNavigationFence;
+        && owner.Navigation == routeIdentity;
 
     private void InvalidateSelectionEffects() {
         RenewRead(ref catalogReadCancellation);

@@ -57,7 +57,8 @@ public sealed class ProcessRuntimeProjectionQueryService(
                 ProcessRuntimeProjectionKeys.LivePrefix,
                 ResolveLiveSnapshotReadLimit(query.Take),
                 cancellationToken,
-                query.ProjectBinding)
+                query.ProjectBinding,
+                query.DefinitionId)
             .ConfigureAwait(false);
         var runs = new List<ProcessLiveProcessSnapshot>(snapshots.Count);
 
@@ -194,7 +195,7 @@ public sealed class ProcessRuntimeProjectionQueryService(
                     query.ToUtc,
                     query.Take,
                     Skip: query.Skip,
-                    ProjectBinding: query.ProjectBinding),
+                    ProjectBinding: query.ProjectBinding, DefinitionId: query.DefinitionId),
                 cancellationToken)
             .ConfigureAwait(false);
         var events = new List<ProcessTimelineEventProjection>(records.Count);
@@ -236,7 +237,8 @@ public sealed class ProcessRuntimeProjectionQueryService(
             query.Window,
             query.TakeRuns,
             loadOptions.LiveProcesses,
-            query.ProjectBinding);
+            query.ProjectBinding,
+            query.DefinitionId);
         var enrichmentCache = new RuntimeRunEnrichmentCache(
             runtimeStateStore,
             assignmentStore,
@@ -245,7 +247,11 @@ public sealed class ProcessRuntimeProjectionQueryService(
                 !(await FilterProjectRunIdsAsync([requestedRun], project, enrichmentCache, cancellationToken)).Contains(requestedRun)) {
             throw new ProcessProjectionAccessException("The selected Process run does not belong to this exact project lifetime.");
         }
-        var liveProcesses = query.PreviouslyLoadedRuns is null
+        if (query.DefinitionId is { } definition && query.SelectedRunId is { } run &&
+            !await projectionStore.ContainsDefinitionRunAsync(definition, run, cancellationToken).ConfigureAwait(false)) {
+            throw new ProcessProjectionAccessException("The selected run does not belong to this process definition.");
+        }
+        var liveProcesses = query.PreviouslyLoadedRuns is null || query.DefinitionId.HasValue
             ? await GetLiveProcessesCoreAsync(
                     liveQuery,
                     enrichmentCache,
@@ -330,7 +336,7 @@ public sealed class ProcessRuntimeProjectionQueryService(
                         nowUtc - query.Window,
                         nowUtc,
                         Take: RuntimeMetricEventReadLimit,
-                        ProjectBinding: query.ProjectBinding),
+                        ProjectBinding: query.ProjectBinding, DefinitionId: query.DefinitionId),
                     enrichmentCache,
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -346,7 +352,7 @@ public sealed class ProcessRuntimeProjectionQueryService(
                             nowUtc,
                             Take: query.EventPageSize + 1,
                             Skip: historySkip,
-                            ProjectBinding: query.ProjectBinding),
+                            ProjectBinding: query.ProjectBinding, DefinitionId: query.DefinitionId),
                         enrichmentCache,
                         cancellationToken)
                     .ConfigureAwait(false)
@@ -358,7 +364,7 @@ public sealed class ProcessRuntimeProjectionQueryService(
                             nowUtc - query.Window,
                             nowUtc,
                             Take: RuntimeMetricEventReadLimit,
-                            ProjectBinding: query.ProjectBinding),
+                            ProjectBinding: query.ProjectBinding, DefinitionId: query.DefinitionId),
                         enrichmentCache,
                         cancellationToken)
                     .ConfigureAwait(false)
@@ -520,7 +526,7 @@ public sealed class ProcessRuntimeProjectionQueryService(
         ProcessProjectionFreshness? metricHistoryFreshness,
         ImmutableArray<ProcessRuntimeActiveAgentProjection> activeAgents)
     {
-        var liveRunsSource = query.PreviouslyLoadedRuns is null
+        var liveRunsSource = query.PreviouslyLoadedRuns is null || query.DefinitionId.HasValue
             ? ProcessProjectionComponentSource.RuntimeProjectionStore
             : ProcessProjectionComponentSource.ReusedRuntimeProjection;
         var liveRunsFingerprint = ProcessProjectionContentFingerprintFactory.Create(

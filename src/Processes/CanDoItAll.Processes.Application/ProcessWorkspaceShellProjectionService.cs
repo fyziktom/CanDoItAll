@@ -41,8 +41,6 @@ public sealed class ProcessWorkspaceShellProjectionService(
             CanOpenAgentContext: true,
             CanEditDefinitions: false,
             CanLaunchRuns: true);
-        var runtimeWorkspace = await LoadRuntimeWorkspaceAsync(request, observedAtUtc, cancellationToken).ConfigureAwait(false);
-
         var definitionLoadOptions = request.DefinitionLoadOptions ?? ProcessDefinitionWorkspaceLoadOptions.Full;
         var definitionCatalogQuery = ResolveDefinitionCatalogQuery(
             request.Selection,
@@ -61,6 +59,8 @@ public sealed class ProcessWorkspaceShellProjectionService(
             };
         }
 
+        var runtimeWorkspace = await LoadRuntimeWorkspaceAsync(request, definitionCatalog.SelectedItem,
+            observedAtUtc, cancellationToken).ConfigureAwait(false);
         ProcessDefinitionEditorProjection? selectedEditor = null;
         if (definitionLoadOptions.IncludeSelectedEditor && definitionCatalog.SelectedItem is { } selectedItem)
         {
@@ -301,10 +301,11 @@ public sealed class ProcessWorkspaceShellProjectionService(
 
     private async Task<ProcessRuntimeWorkspaceProjection> LoadRuntimeWorkspaceAsync(
         ProcessWorkspaceShellRequest request,
+        ProcessDefinitionCatalogItemProjection? selectedDefinition,
         DateTimeOffset observedAtUtc,
         CancellationToken cancellationToken)
     {
-        if (runtimeProjectionQueryService is null)
+        if (runtimeProjectionQueryService is null || request.ScopeRuntimeToDefinition && selectedDefinition is null)
         {
             var loadOptions = NormalizeRuntimeQuery(request).LoadOptions ??
                 ProcessRuntimeWorkspaceLoadOptions.Full;
@@ -320,6 +321,9 @@ public sealed class ProcessWorkspaceShellProjectionService(
         }
 
         var runtimeQuery = NormalizeRuntimeQuery(request);
+        ProcessDefinitionId? definitionId = request.ScopeRuntimeToDefinition
+            ? ProcessDefinitionCatalogProjectionService.CreateDefinitionId(selectedDefinition!.Key)
+            : null;
         var result = await runtimeProjectionQueryService
             .GetRuntimeWorkspaceAsync(
                 new ProcessRuntimeWorkspaceQuery(
@@ -333,6 +337,7 @@ public sealed class ProcessWorkspaceShellProjectionService(
                     runtimeQuery.LoadOptions ?? ProcessRuntimeWorkspaceLoadOptions.Full)
                 {
                     PreviouslyLoadedRuns = runtimeQuery.PreviouslyLoadedRuns,
+                    DefinitionId = definitionId,
                     ProjectBinding = request.ProjectBinding
                 },
                 cancellationToken)
@@ -341,6 +346,7 @@ public sealed class ProcessWorkspaceShellProjectionService(
         var usageLoad = await LoadRuntimeUsageObservationsAsync(
                 runtimeQuery,
                 result,
+                definitionId.HasValue,
                 observedAtUtc,
                 cancellationToken)
             .ConfigureAwait(false);
@@ -393,6 +399,7 @@ public sealed class ProcessWorkspaceShellProjectionService(
     private async Task<RuntimeUsageObservationLoad> LoadRuntimeUsageObservationsAsync(
         ProcessRuntimeWorkspaceQueryProjection runtimeQuery,
         ProcessRuntimeWorkspaceResult result,
+        bool definitionScoped,
         DateTimeOffset observedAtUtc,
         CancellationToken cancellationToken)
     {
@@ -441,6 +448,9 @@ public sealed class ProcessWorkspaceShellProjectionService(
         }
 
         var runIds = ResolveUsageTelemetryRunIds(runtimeQuery, result);
+        if (definitionScoped) {
+            runIds.IntersectWith(result.Runs.Select(run => run.RunId));
+        }
         if (result.ProjectRunIds is { } eligible) {
             runIds.IntersectWith(eligible);
         }

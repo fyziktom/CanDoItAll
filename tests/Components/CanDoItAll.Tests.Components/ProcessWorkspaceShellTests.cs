@@ -22,6 +22,7 @@ using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Abstractions;
 using CanDoItAll.Processes.Projections;
 using CanDoItAll.Processes.Runtime;
+using CanDoItAll.Processes.UI;
 using CanDoItAll.SharedKernel.Streaming;
 using CanDoItAll.Web.Composition;
 using Microsoft.AspNetCore.Components;
@@ -288,6 +289,57 @@ public sealed partial class ProcessWorkspaceShellTests
     private const string HiddenRunGroupsStorageKey = "candoitall.live-processes.hidden-run-groups.v2";
 
     [Fact]
+    public void Process_catalog_opens_a_dedicated_step_workspace_without_selecting_a_record_on_the_dashboard() {
+        using var context = CreateContext(out var client);
+        var navigation = (BunitNavigationManager)NavigateTo(context, "/processes");
+        var cut = context.Render<ProcessWorkspaceShell>(parameters => parameters.Add(p => p.IsCatalog, true));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-dashboard']")));
+        Assert.False(client.LastRequest!.DefinitionLoadOptions!.IncludeSelectedEditor);
+        Assert.Equal("/processes", CurrentLocation(context));
+        Assert.Empty(cut.FindAll("[data-testid='processes-detail-tabs']"));
+
+        cut.Find("[data-testid='processes-catalog-definitions']").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-definition-tree']")));
+        cut.Find("[data-testid='processes-definition-architecture-decision-governance']").Click();
+        Assert.Equal("/processes/workspace?definitionKey=architecture-decision-governance", CurrentLocation(context));
+        Assert.Equal(CanDoItAll.SharedKernel.WorkbenchNavigation.OpenTabHistoryState, navigation.History.First().Options.HistoryEntryState);
+    }
+
+    [Fact]
+    public void Run_only_deep_link_keeps_run_and_hides_unrelated_definition_actions() {
+        using var context = CreateContext(out var client);
+        NavigateTo(context, $"/processes/workspace?runId={ProjectSubprocessRunId:D}");
+        var cut = context.Render<ProcessWorkspaceShell>(p => p.Add(c => c.IsDedicatedWorkspace, true));
+        cut.WaitForElement("[data-testid='processes-detail-panel-runs']");
+        Assert.Equal(ProjectSubprocessRunId, client.LastRequest!.Selection.RunId);
+        Assert.False(client.LastRequest.ScopeRuntimeToDefinition);
+        Assert.Null(((IProcessWorkspaceSession)cut.Instance).DefinitionCatalog.SelectedItem);
+        Assert.Empty(cut.FindAll("[data-testid='processes-detail-tab-steps']"));
+        Assert.Empty(cut.FindAll("[data-testid='processes-command-launchrun']"));
+    }
+
+    [Theory]
+    [InlineData(ProcessProjectionComponentAbsenceReason.NoData, "0", "No recent process runs")]
+    [InlineData(ProcessProjectionComponentAbsenceReason.SourceUnavailable, "Unavailable", "Run activity is unavailable")]
+    public void Dashboard_distinguishes_empty_runtime_from_an_unavailable_source(
+        ProcessProjectionComponentAbsenceReason reason, string count, string message) {
+        using var context = CreateContext(out var client);
+        client.ShellResultTransform = (_, shell) => shell with {
+            Runtime = ProcessRuntimeWorkspaceProjection.Empty,
+            LiveRuns = shell.LiveRuns with { ActiveRunCount = 0, AttentionRunCount = 0 },
+            Provenance = shell.Provenance with {
+                LiveRuns = ProcessProjectionComponentProvenance.Absent(ProcessProjectionComponentSource.RuntimeProjectionStore, reason)
+            }
+        };
+        var cut = context.Render<ProcessWorkspaceShell>(p => p.Add(c => c.IsCatalog, true));
+        cut.WaitForElement("[data-testid='processes-dashboard']");
+        var cards = cut.FindComponents<MetricCard>().Select(card => card.Instance);
+        Assert.Equal(count, cards.Single(card => card.Label == "Active runs").Value);
+        Assert.Equal(count, cards.Single(card => card.Label == "Runs needing attention").Value);
+        Assert.Contains(message, cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Global_shell_renders_projection_tabs_and_command_strip()
     {
         using var context = CreateContext(out var client);
@@ -308,7 +360,7 @@ public sealed partial class ProcessWorkspaceShellTests
         Assert.Contains("Store pending", cut.Markup, StringComparison.Ordinal);
         Assert.NotNull(cut.Find("[data-testid='processes-command-strip']"));
         Assert.NotNull(cut.Find("[data-testid='processes-detail-tabs']"));
-        Assert.NotNull(cut.Find("[data-testid='processes-definition-tree']"));
+        Assert.Empty(cut.FindAll("[data-testid='processes-definition-tree']"));
     }
 
     [Fact]
@@ -892,7 +944,7 @@ public sealed partial class ProcessWorkspaceShellTests
     }
 
     [Fact]
-    public void Selecting_another_definition_replaces_the_legacy_selection_key_and_keeps_the_context_ready()
+    public async Task Selecting_another_definition_replaces_the_legacy_selection_key_and_keeps_the_context_ready()
     {
         using var context = CreateContext(out _);
         var registry = context.Services.GetRequiredService<IAgentChatContextRegistry>();
@@ -904,7 +956,7 @@ public sealed partial class ProcessWorkspaceShellTests
         cut.WaitForAssertion(() => Assert.Equal(AgentChatContextAccessState.Ready, registry.Capture()?.Scope.AccessState));
         ActivateProcessDetailTab(cut, "processes-tab-definitions", "processes-tab-panel-definitions");
 
-        cut.Find("[data-testid='processes-definition-architecture-decision-governance']").Click();
+        await cut.InvokeAsync(() => ((IProcessWorkspaceSession)cut.Instance).SelectDefinitionAsync(new("architecture-decision-governance")));
 
         cut.WaitForAssertion(() =>
         {
@@ -1151,7 +1203,8 @@ public sealed partial class ProcessWorkspaceShellTests
     public void Definition_search_passes_query_to_projection_client()
     {
         using var context = CreateContext(out var client);
-        var cut = context.Render<ProcessWorkspaceShell>();
+        NavigateTo(context, "/processes?view=definitions");
+        var cut = context.Render<ProcessWorkspaceShell>(parameters => parameters.Add(p => p.IsCatalog, true));
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-definition-search']")));
         cut.Find("[data-testid='processes-definition-search']").Input("architecture");
@@ -1165,20 +1218,22 @@ public sealed partial class ProcessWorkspaceShellTests
     public void Definition_scope_filter_passes_scope_to_projection_client()
     {
         using var context = CreateContext(out var client);
-        var cut = context.Render<ProcessWorkspaceShell>();
+        NavigateTo(context, "/processes?view=definitions");
+        var cut = context.Render<ProcessWorkspaceShell>(parameters => parameters.Add(p => p.IsCatalog, true));
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-definition-tree']")));
         cut.Find("[data-testid='processes-definition-scope-project']").Click();
 
         cut.WaitForAssertion(() => Assert.Equal(ProcessDefinitionCatalogScopeKind.Project, client.Requests.Last().DefinitionCatalogQuery.ScopeFilter));
-        Assert.Contains("No definitions match the current search", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("No matching definitions", cut.Markup, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Feed_defaults_button_uses_application_command_boundary()
     {
         using var context = CreateContext(out var client);
-        var cut = context.Render<ProcessWorkspaceShell>();
+        NavigateTo(context, "/processes?view=definitions");
+        var cut = context.Render<ProcessWorkspaceShell>(parameters => parameters.Add(p => p.IsCatalog, true));
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-feed-defaults']")));
         cut.Find("[data-testid='processes-feed-defaults']").Click();
@@ -1287,8 +1342,7 @@ public sealed partial class ProcessWorkspaceShellTests
             AgentChatContextAccessState.Loading,
             Assert.IsType<AgentChatContextSnapshot>(registry.Capture()).Scope.AccessState);
 
-        await cut.Find("[data-testid='processes-definition-architecture-decision-governance']")
-            .ClickAsync(new MouseEventArgs());
+        await cut.InvokeAsync(() => ((IProcessWorkspaceSession)cut.Instance).SelectDefinitionAsync(new("architecture-decision-governance")));
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(
@@ -1477,6 +1531,8 @@ public sealed partial class ProcessWorkspaceShellTests
             string.Equals(link.Kind, ProcessDefinitionCanvasEdgeKind.RoleBinding.ToString(), StringComparison.Ordinal) &&
             link.SourcePortId == "process:role" &&
             link.TargetPortId == "process:role");
+        Assert.Empty(cut.FindComponents<CanvasFloatingWindow>());
+        cut.Find("[data-testid='processes-canvas-toggle-toolbox']").Click();
         Assert.NotNull(cut.Find("[data-testid='processes-canvas-toolbox-window']"));
         Assert.NotNull(cut.Find("[data-testid='processes-canvas-toolbox']"));
         Assert.NotNull(cut.Find("[data-testid='processes-canvas-node-step-architecture-decision']"));
@@ -1501,6 +1557,7 @@ public sealed partial class ProcessWorkspaceShellTests
         var cut = context.Render<ProcessWorkspaceShell>();
         ActivateProcessDetailTab(cut, "processes-detail-tab-steps", "processes-detail-panel-steps");
 
+        cut.Find("[data-testid='processes-canvas-toggle-toolbox']").Click();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-canvas-toolbox-process-step-implementation']")));
         cut.Find("[data-testid='processes-canvas-node-step-architecture-decision']").Click();
         cut.Find("[data-testid='processes-canvas-toolbox-process-step-implementation']").Click();
@@ -1819,6 +1876,7 @@ public sealed partial class ProcessWorkspaceShellTests
 
         ActivateProcessDetailTab(cut, "processes-detail-tab-analytics", "processes-detail-panel-analytics");
         Assert.NotNull(cut.Find("[data-testid='processes-analytics-tab']"));
+        Assert.True(client.LastRequest?.RuntimeQuery?.LoadOptions?.IncludeHistory);
 
         ActivateProcessDetailTab(cut, "processes-detail-tab-manager-chat", "processes-detail-panel-manager-chat");
         Assert.NotNull(cut.Find("[data-testid='processes-manager-chat-tab']"));

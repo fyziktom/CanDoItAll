@@ -1,31 +1,3 @@
-.processes-workspace-root {
-    display: flex;
-    flex-direction: column;
-    height: calc(100dvh - 6.5rem);
-    min-height: 0;
-    overflow: hidden;
-}
-
-.processes-workspace-identity {
-    width: 100%;
-}
-
-.processes-workspace-identity__copy {
-    min-width: 0;
-}
-
-.processes-workspace-identity__title {
-    color: var(--tone-text-strong);
-    font-size: 1rem;
-    font-weight: 750;
-    line-height: 1.25;
-    margin: 0;
-}
-
-.processes-workspace-identity__badges {
-    margin-left: auto;
-}
-
 .processes-detail-tab-panel {
     min-height: 0;
     width: 100%;
@@ -42,46 +14,6 @@
     min-height: 0;
     min-width: 0;
     width: 100%;
-}
-
-.processes-definition-list-item {
-    align-items: stretch;
-    background: color-mix(in srgb, var(--tone-surface) 92%, transparent);
-    border: 1px solid var(--tone-border-soft);
-    border-radius: 0.5rem;
-    color: var(--tone-text-strong);
-    cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    padding: 0.7rem 0.75rem;
-    text-align: left;
-    transition: border-color 120ms ease, box-shadow 120ms ease;
-    width: 100%;
-}
-
-.processes-definition-list-item:hover,
-.processes-definition-list-item--selected {
-    border-color: var(--tone-info-soft-border);
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
-}
-
-.processes-definition-list-item__title {
-    font-size: 0.875rem;
-    font-weight: 750;
-    line-height: 1.25;
-}
-
-.processes-definition-list-item__summary {
-    color: var(--tone-text-muted);
-    font-size: 0.75rem;
-    line-height: 1.45;
-}
-
-.processes-definition-list-item__badges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
 }
 
 .processes-runtime-toolbar {

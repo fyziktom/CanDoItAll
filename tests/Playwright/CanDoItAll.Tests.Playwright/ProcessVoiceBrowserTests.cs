@@ -55,6 +55,7 @@ public sealed class ProcessVoiceBrowserTests {
             await page.GotoAsync(host.BaseUrl + route);
             await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
             await Assertions.Expect(page.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
+            await page.GetByTestId("processes-catalog-definitions").ClickAsync();
             await page.GetByTestId("processes-definition-" + ProcessNativeBrowserHost.CompleteDefinition).ClickAsync();
             await page.GetByTestId("processes-detail-tab-manager-chat").ClickAsync();
             var chat = page.GetByTestId("processes-manager-chat-tab");

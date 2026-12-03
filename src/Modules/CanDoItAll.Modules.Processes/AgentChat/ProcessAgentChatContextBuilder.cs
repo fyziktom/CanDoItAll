@@ -14,7 +14,9 @@ internal enum ProcessAgentChatWorkspaceView
     Graphs,
     Analytics,
     Exchange,
-    ManagerChat
+    ManagerChat,
+    Dashboard,
+    Catalog
 }
 
 internal enum ProcessAgentChatRunView
@@ -552,6 +554,8 @@ internal static class ProcessAgentChatContextBuilder
         ProcessAgentChatRunView runView)
         => view switch
         {
+            ProcessAgentChatWorkspaceView.Dashboard => "dashboard",
+            ProcessAgentChatWorkspaceView.Catalog => "definitions",
             ProcessAgentChatWorkspaceView.Definition => "definition",
             ProcessAgentChatWorkspaceView.Roles => "roles",
             ProcessAgentChatWorkspaceView.Steps => "steps",

@@ -22,7 +22,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
             new PromptVersionCreateRequest("WF1 original", draft.UpdatedAtUtc));
         var page = fixture.Page;
         await fixture.NavigateAsync("/agents/workflows");
-        await page.GetByTestId("workflows-tab-editor").ClickAsync();
+        await page.GetByTestId("workflows-new").ClickAsync();
         await page.WaitForFunctionAsync("""
             () => {
                 const h = document.querySelector('.cw-canvas-host');
@@ -40,6 +40,8 @@ public sealed partial class SharedProviderNativeConsumerTests {
             }
             """, originalCanvas);
         await page.GetByTestId("workflow-canvas-name").FillAsync(marker);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Toolbox", Exact = true }).ClickAsync();
+        await page.GetByTestId("workflow-canvas-toggle-selection").ClickAsync();
         if (!await page.GetByTestId("workflow-toolbox-node-StrictLogic").IsVisibleAsync()) {
             await page.GetByTestId("workflow-toolbox-group-workflow-nodes").ClickAsync();
         }
@@ -172,6 +174,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
         var successor = await fixture.PostAsync<PromptVersionSnapshot>($"api/prompt-gallery/items/{draft.PromptArtifactId:D}/versions",
             new PromptVersionCreateRequest("WF1 successor", changed.UpdatedAtUtc));
         Assert.NotEqual(version.PromptVersionId, successor.PromptVersionId);
+        await page.GetByTestId("workflow-canvas-toggle-selection").ClickAsync();
         await page.GetByTestId("workflow-canvas-select-node").Filter(new() { HasTextString = "WF1 deterministic" }).ClickAsync();
         await page.GetByTestId("workflow-canvas-tab-node").ClickAsync();
         await page.GetByTestId("workflow-canvas-remove-node").ClickAsync();

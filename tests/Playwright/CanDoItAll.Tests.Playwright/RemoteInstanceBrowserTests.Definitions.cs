@@ -87,7 +87,7 @@ public sealed partial class RemoteInstanceBrowserTests {
         await authorPage.GetByTestId($"llm-chat-definition-sharing-{chatId:D}").ClickAsync();
         await Assertions.Expect(chatEditor.GetByTestId("definition-sharing-api")).Not.ToBeCheckedAsync();
         await Assertions.Expect(chatEditor.GetByTestId("definition-sharing-template")).ToBeCheckedAsync();
-        await SharedProviderTwoInstanceUiAcceptanceTests.NavigateAsync(authorPage, $"{publisher.HttpsUrl}/agents/workflows?tab=editor&workflowId={definition.Id.Value:D}");
+        await SharedProviderTwoInstanceUiAcceptanceTests.NavigateAsync(authorPage, $"{publisher.HttpsUrl}/agents/workflows/{definition.Id.Value:D}");
         await authorPage.GetByTestId("workflow-canvas-tab-sharing").ClickAsync();
         await authorPage.GetByTestId("definition-sharing-api").UncheckAsync();
         await authorPage.GetByTestId("definition-sharing-template").CheckAsync();
@@ -153,9 +153,11 @@ public sealed partial class RemoteInstanceBrowserTests {
         await workflow.GetByTestId("remote-template-select").CheckAsync();
         await dialog.GetByTestId("remote-template-import").ClickAsync();
         await workflow.GetByTestId("remote-template-accepted").WaitForAsync();
-        await dialog.GetByTestId("remote-template-close").ClickAsync();
+        await workflow.GetByTestId("remote-template-open").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(workflowName);
         var localCatalog = local.GetRequiredService<IWorkflowCatalogService>();
         var copied = Assert.Single(await localCatalog.ListDefinitionsAsync(), entry => entry.Name == workflowName);
+        Assert.Equal($"/agents/workflows/{copied.Id.Value:D}", new Uri(page.Url).AbsolutePath);
         Assert.Equal(["api"], copied.Tags);
         Assert.NotEqual(definition.Id, copied.Id);
         Assert.Equal(WorkflowLifecycleStatus.Draft, copied.Status);

@@ -1,5 +1,6 @@
 @page "/"
 @page "/workspace"
+@page "/catalog"
 @page "/live"
 @page "/two"
 @implements IAsyncDisposable
@@ -12,6 +13,7 @@
 <Toolbar data-testid="process-scenario-toolbar">
     <ToolbarRow>
         <ToolbarActions>
+            <Button Text="Catalog" Click="@(() => Navigation.NavigateTo("/catalog"))" />
             <Button Text="Workspace" Click="@(() => Navigation.NavigateTo("/workspace"))" />
             <Button Text="Live processes" Click="@(() => Navigation.NavigateTo("/live"))" />
             <Button Text="Two workspaces" Click="@(() => Navigation.NavigateTo("/two"))" />
@@ -36,6 +38,8 @@
                     Message="cancellationMessage" CommandFinished="@(cancellationMessage is not null)" CancelAsync="CancelScenario" />
             </CancellationContent>
         </LiveProcessesSurface>
+    } else if (Navigation.Uri.EndsWith("/catalog", StringComparison.Ordinal)) {
+        <ProcessWorkspaceSurface Session="session" IsCatalog="true" CatalogView="catalogView" CatalogViewChanged="view => catalogView = view" />
     } else {
         <ProcessWorkspaceSurface Session="session" ManagerChat="ChatBinding" />
         @if (Navigation.Uri.EndsWith("/two", StringComparison.Ordinal)) {
@@ -54,6 +58,7 @@
 </Dialog>
 
 @code {
+    private ProcessCatalogView catalogView;
     private readonly ProcessScenarioSession session = new();
     private readonly ProcessScenarioSession secondSession = new();
     private readonly ProcessChatFixture chat = new();
@@ -72,6 +77,7 @@
         session.Changed += Changed;
         secondSession.Changed += Changed;
         session.Navigate += Navigate;
+        session.DefinitionOpened += OpenDefinition;
         secondSession.Navigate += Navigate;
         Navigation.LocationChanged += LocationChanged;
     }
@@ -80,6 +86,12 @@
             _ = InvokeAsync(StateHasChanged);
         }
     }
+    private void OpenDefinition() {
+        if (Navigation.Uri.EndsWith("/catalog", StringComparison.Ordinal)) {
+            Navigation.NavigateTo("/workspace");
+        }
+    }
+
     private void Navigate(string path) => Navigation.NavigateTo(path);
     private void Changed() => _ = InvokeAsync(async () => {
         if (disposed) {
@@ -116,6 +128,7 @@
         session.Changed -= Changed;
         secondSession.Changed -= Changed;
         session.Navigate -= Navigate;
+        session.DefinitionOpened -= OpenDefinition;
         secondSession.Navigate -= Navigate;
         Navigation.LocationChanged -= LocationChanged;
         if (files is not null) {

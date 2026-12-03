@@ -39,13 +39,37 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         Assert.True(response!.Ok, $"Expected /agents/workflows to return 2xx, got {(int)response.Status}.");
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await page.GetByTestId("workflows-tabs").WaitForAsync();
+        await page.GetByTestId("workflows-tab-workflows").ClickAsync();
+        await page.GetByTestId("workflows-catalog").WaitForAsync();
+        await Assertions.Expect(page.GetByTestId("workflows-tab-editor")).ToHaveCountAsync(0);
         await page.GetByTestId("workflows-create-starter").WaitForAsync();
         await page.GetByTestId("workflows-create-starter").ClickAsync();
         await ExpectTextContainsAsync(page.Locator("body"), "Starter workflow and LLM component were created.", timeoutMs: 30_000);
 
-        await page.GetByTestId("workflows-tab-workflows").ClickAsync();
-        await page.GetByTestId("workflows-catalog").WaitForAsync();
-        await page.GetByTestId("workflows-catalog-item").First.WaitForAsync();
+        await Assertions.Expect(page.GetByTestId("workflows-tab-editor")).ToHaveAttributeAsync("aria-selected", "true");
+        await Assertions.Expect(page.GetByTestId("workflow-canvas-toggle-selection")).ToHaveAttributeAsync("aria-pressed", "false");
+        await Assertions.Expect(page.GetByTestId("workflow-canvas-selection-window")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Toolbox", Exact = true })).ToHaveAttributeAsync("aria-pressed", "false");
+        await Assertions.Expect(page.GetByTestId("workflow-canvas-toolbox-window")).ToHaveCountAsync(0);
+        await page.WaitForFunctionAsync("""
+            () => {
+                const host = document.querySelector('.cw-canvas-host');
+                const scene = host && window.CanDoItAll?.canvasWorkbench?.getSceneSnapshot(host);
+                const start = scene?.nodes.find(node => node.id === 'start' && node.title === 'start');
+                if (!start || scene.minimap?.nodeCount !== 3) return false;
+                const bounds = host.getBoundingClientRect();
+                const titleLeft = bounds.left + start.left + 16;
+                const titleY = bounds.top + start.top + 45;
+                return [titleLeft, titleLeft + 32].every(x =>
+                    document.elementFromPoint(x, titleY)?.closest('.cw-canvas-host') === host);
+            }
+            """);
+        await CaptureAsync("workflow-workspace-entry-large.png");
+        var starterName = await page.GetByTestId("workflow-canvas-name").InputValueAsync();
+        const string referenceName = "Reference workflow";
+        const string localName = "Unsaved review draft";
+        await page.GetByTestId("workflow-canvas-name").FillAsync(localName);
+        await page.GetByTestId("workflow-canvas-name").PressAsync("Tab");
 
         await using (var services = await TestApplicationBootstrap.BuildServiceProviderAsync(fixture.OwnedDatabaseProfile,
             "Workflow.Smoke.Readback", TestSchemaBootstrapModules.Full)) {
@@ -53,7 +77,39 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
             var library = scope.ServiceProvider.GetRequiredService<IWorkflowComponentLibraryService>();
             var created = Assert.Single(await library.ListComponentsAsync(), component => component.Name.StartsWith("Starter LLM call ", StringComparison.Ordinal));
             Assert.Equal(providerId, created.ProviderProfileId);
+            var catalog = scope.ServiceProvider.GetRequiredService<IWorkflowCatalogService>();
+            var starter = Assert.Single(await catalog.ListDefinitionsAsync());
+            var source = (await catalog.GetDefinitionAsync(starter.Id))!.Definition;
+            await catalog.SaveDefinitionAsync(new(null, null, referenceName, source.Description, source.Status, source.Graph, source.RuntimePolicy));
+
         }
+        var appTabs = page.GetByRole(AriaRole.Tablist, new() { Name = "Open workspace tabs" });
+        await appTabs.GetByTitle("Workflows", new() { Exact = true }).ClickAsync();
+        await page.GetByTestId("workflows-tab-workflows").ClickAsync();
+        var referenceRow = page.GetByTestId("workflows-catalog-item").Filter(new() { HasTextString = referenceName });
+        await Assertions.Expect(referenceRow).ToBeVisibleAsync();
+        var treeWidth = await page.GetByTestId("workflows-tree-scroll").EvaluateAsync<double>("tree => tree.clientWidth");
+        var catalogWidth = await page.GetByTestId("workflows-catalog").EvaluateAsync<double>("catalog => catalog.clientWidth");
+        Assert.True(treeWidth > catalogWidth * 0.8, $"The workflow tree used {treeWidth}px of the {catalogWidth}px catalog.");
+        Assert.True(await referenceRow.Locator(".cda-treeview__text").EvaluateAsync<bool>(
+            "label => label.clientWidth > 0 && label.scrollWidth <= label.clientWidth + 1"), "The short workflow name was clipped.");
+        await referenceRow.ClickAsync();
+        await page.GetByTestId("workflows-detail").WaitForAsync();
+        await CaptureAsync("workflow-catalog-details-large.png");
+        await page.GetByTestId("workflows-open-editor").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(referenceName);
+        await appTabs.GetByTitle(starterName, new() { Exact = true }).ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(localName);
+        var canvas = page.GetByTestId("workflow-canvas-editor").Locator(".cw-canvas-host");
+        var docked = await canvas.BoundingBoxAsync() ?? throw new InvalidOperationException("The workflow canvas has no visible bounds.");
+        await page.GetByTestId("workflow-canvas-toggle-inspector").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflow-canvas-toggle-inspector")).ToHaveAttributeAsync("aria-pressed", "false");
+        var expanded = await canvas.BoundingBoxAsync() ?? throw new InvalidOperationException("The expanded workflow canvas is unavailable.");
+        Assert.True(expanded.Width > docked.Width + 100, $"Expected usable graph width to grow beyond {docked.Width}px, measured {expanded.Width}px.");
+        await CaptureAsync("workflow-workspace-expanded-large.png");
+        await page.GetByTestId("workflows-tab-analytics").ClickAsync();
+        await page.GetByTestId("workflow-analytics-content").WaitForAsync();
+        await Assertions.Expect(page.GetByTestId("workflow-analytics-scope")).ToHaveCountAsync(0);
         await page.GetByTestId("workflows-tab-history").ClickAsync();
         await page.GetByTestId("workflows-run-test").WaitForAsync();
         await page.GetByTestId("workflows-run-test").ClickAsync();
@@ -67,15 +123,14 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         }
         await page.GetByTestId("workflows-run-event").First.WaitForAsync();
         Assert.Equal(1, upstream.Requests);
-        if (Environment.GetEnvironmentVariable("CANDOITALL_PLAYWRIGHT_CAPTURE_EVIDENCE") == "true") {
-            await page.ScreenshotAsync(new PageScreenshotOptions
-        {
-            Path = Path.Combine(artifactDirectory, "workflow-shell-runtime-large.png"),
-            FullPage = true
-        });
-        }
-
+        await CaptureAsync("workflow-shell-runtime-large.png");
         Assert.False(await page.Locator("#blazor-error-ui").IsVisibleAsync());
+
+        async Task CaptureAsync(string name) {
+            if (Environment.GetEnvironmentVariable("CANDOITALL_PLAYWRIGHT_CAPTURE_EVIDENCE") == "true") {
+                await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(artifactDirectory, name) });
+            }
+        }
     }
 
     private async Task<Guid> SeedPreviewProviderAsync(string baseUrl) {

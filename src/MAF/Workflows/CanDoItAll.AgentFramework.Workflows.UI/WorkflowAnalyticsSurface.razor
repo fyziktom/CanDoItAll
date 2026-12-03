@@ -45,6 +45,7 @@
                 <Cluster Gap="LayoutGap.Medium"
                          AlignItems="AlignItems.End"
                          Wrap="FlexWrap.Wrap">
+                    @if (!Presentation.FixedScope) {
                     <FormField Text="Scope">
                         <SelectInput TValue="WorkflowAnalyticsScopeKind"
                                      Value="@Presentation.Scope"
@@ -72,6 +73,8 @@
                                 }
                             </SelectInput>
                         </FormField>
+                    }
+
                     }
 
                     <Button Text="Refresh analytics"

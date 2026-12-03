@@ -7,6 +7,9 @@ using System.Collections.Specialized;
 
 namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 
+public sealed record WorkflowCanvasDraft(WorkflowCanvasDocument Document, string? SelectedNode, CanvasWorkbenchUiState CanvasState,
+    bool SaveUnknown, bool BindingUnknown, bool PreviewUnknown, string Message, bool InspectorVisible, int InspectorTab);
+
 public sealed class WorkflowCanvasDocument
 {
     internal WorkflowDraftChanges Changes { get; } = new();

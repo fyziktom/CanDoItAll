@@ -4,7 +4,10 @@ using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.AgentFramework.Workflows.UI;
 using CanDoItAll.AppComponents.Navigation;
+using CanDoItAll.AppComponents;
+using CanDoItAll.Editing;
 using CanDoItAll.Modules.AgentFramework.Pages;
+using CanDoItAll.Modules.AgentFramework.Pages.Components;
 using CanDoItAll.Tests.Support;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,24 +18,23 @@ public sealed class WorkflowsUrlStateTests {
     private const string Path = "/agents/workflows";
 
     [Fact]
-    public async Task Tabs_runs_and_definitions_push_entries_and_a_run_link_lands_on_history() {
+    public async Task Legacy_identity_opens_the_editor_and_history_keeps_the_definition_in_the_path() {
         await using var fixture = await UrlFixture.CreateAsync();
+        var workspace = $"{Path}/{fixture.First.Id.Value:D}";
         fixture.Navigation.NavigateTo($"{Path}?workflowId={fixture.First.Id.Value:D}");
         fixture.Render();
+        Assert.Equal(workspace, fixture.Location);
+        Assert.Equal(WorkflowTab.Editor, fixture.Surface.Presentation.ActiveTab);
+        Assert.Empty(fixture.Cut.FindAll("[data-testid='workflows-tab-workflows']"));
 
         await fixture.Tab(WorkflowTab.History);
         fixture.Cut.WaitForAssertion(() => Assert.NotNull(fixture.Surface.History.SelectedRun));
-        Assert.Equal($"{Path}?tab=history&workflowId={fixture.First.Id.Value:D}", fixture.Location);
-
+        Assert.Equal(workspace + "?tab=history", fixture.Location);
+        Assert.Equal(AgentChatNavigationIdentity.CreateForLocation(fixture.Navigation.BaseUri, fixture.Navigation.Uri),
+            fixture.Cut.FindComponent<WorkflowAgentChatContextProvider>().Instance.ContextNavigationIdentity);
         await fixture.Emit(WorkflowAction.SelectRun, fixture.FirstRun.RunId.Value);
-        var runLocation = $"{Path}?workflowId={fixture.First.Id.Value:D}&runId={fixture.FirstRun.RunId.Value:D}";
+        var runLocation = $"{workspace}?runId={fixture.FirstRun.RunId.Value:D}";
         Assert.Equal(runLocation, fixture.Location);
-
-        await fixture.Select(fixture.Second);
-        fixture.Cut.WaitForAssertion(() => Assert.Equal(fixture.Second.Id.Value, fixture.Surface.Catalog.Definition?.Id));
-        Assert.Equal($"{Path}?tab=history&workflowId={fixture.Second.Id.Value:D}", fixture.Location);
-        Assert.Equal(4, fixture.Navigation.History.Count);
-        Assert.All(fixture.Navigation.History, entry => Assert.False(entry.Options.ReplaceHistoryEntry));
 
         fixture.Navigation.NavigateTo(runLocation);
         fixture.Cut.WaitForAssertion(() => {
@@ -45,19 +47,19 @@ public sealed class WorkflowsUrlStateTests {
     [Fact]
     public async Task Tab_only_back_and_forward_switch_the_tab_without_reloading_the_page() {
         await using var fixture = await UrlFixture.CreateAsync();
-        fixture.Navigation.NavigateTo($"{Path}?workflowId={fixture.First.Id.Value:D}");
+        fixture.Navigation.NavigateTo($"{Path}/{fixture.First.Id.Value:D}");
         fixture.Render();
         await fixture.Tab(WorkflowTab.History);
         var history = fixture.Location;
         fixture.Cut.WaitForAssertion(() => Assert.NotNull(fixture.Surface.History.SelectedRun));
         var reads = fixture.CatalogReads;
 
-        fixture.Navigation.NavigateTo($"{Path}?workflowId={fixture.First.Id.Value:D}");
-        fixture.Cut.WaitForAssertion(() => Assert.Equal(WorkflowTab.Dashboard, fixture.Surface.Presentation.ActiveTab));
+        fixture.Navigation.NavigateTo($"{Path}/{fixture.First.Id.Value:D}");
+        fixture.Cut.WaitForAssertion(() => Assert.Equal(WorkflowTab.Editor, fixture.Surface.Presentation.ActiveTab));
         fixture.Navigation.NavigateTo(history);
         fixture.Cut.WaitForAssertion(() => Assert.Equal(WorkflowTab.History, fixture.Surface.Presentation.ActiveTab));
 
-        Assert.Equal($"{Path}?tab=history&workflowId={fixture.First.Id.Value:D}", history);
+        Assert.Equal($"{Path}/{fixture.First.Id.Value:D}?tab=history", history);
         Assert.Equal(reads, fixture.CatalogReads);
         Assert.Equal(fixture.First.Id.Value, fixture.Surface.Catalog.Definition?.Id);
         Assert.Equal(fixture.FirstRun.RunId.Value, fixture.Surface.History.SelectedRun?.Id);
@@ -66,7 +68,7 @@ public sealed class WorkflowsUrlStateTests {
     [Fact]
     public async Task Run_details_are_an_overlay_that_closes_back_and_reopens_from_its_link() {
         await using var fixture = await UrlFixture.CreateAsync();
-        var runLocation = $"{Path}?workflowId={fixture.First.Id.Value:D}&runId={fixture.FirstRun.RunId.Value:D}";
+        var runLocation = $"{Path}/{fixture.First.Id.Value:D}?runId={fixture.FirstRun.RunId.Value:D}";
         fixture.Navigation.NavigateTo(runLocation);
         fixture.Render();
         fixture.Cut.WaitForAssertion(() => Assert.Equal(fixture.FirstRun.RunId.Value, fixture.Surface.History.SelectedRun?.Id));
@@ -76,6 +78,8 @@ public sealed class WorkflowsUrlStateTests {
         fixture.Cut.WaitForElement("[data-testid='workflows-run-detail-dialog']");
         var opened = fixture.Navigation.History.First();
         Assert.Equal(runLocation + "&dialog=run-details", fixture.Location);
+        Assert.Equal(AgentChatNavigationIdentity.CreateForLocation(fixture.Navigation.BaseUri, fixture.Navigation.Uri),
+            fixture.Cut.FindComponent<WorkflowAgentChatContextProvider>().Instance.ContextNavigationIdentity);
         Assert.Equal("cda-nav-parent:" + runLocation, opened.Options.HistoryEntryState);
 
         await fixture.Cut.InvokeAsync(() => fixture.Cut.Find("[data-testid='workflows-run-detail-dialog'] [aria-label='Close']").ClickAsync(new()));
@@ -93,7 +97,7 @@ public sealed class WorkflowsUrlStateTests {
     [Fact]
     public async Task A_deep_linked_run_detail_opens_with_the_page_and_closing_replaces_the_location() {
         await using var fixture = await UrlFixture.CreateAsync();
-        var runLocation = $"{Path}?workflowId={fixture.First.Id.Value:D}&runId={fixture.FirstRun.RunId.Value:D}";
+        var runLocation = $"{Path}/{fixture.First.Id.Value:D}?runId={fixture.FirstRun.RunId.Value:D}";
         fixture.Navigation.NavigateTo(runLocation + "&dialog=run-details");
         fixture.Render();
 
@@ -104,6 +108,42 @@ public sealed class WorkflowsUrlStateTests {
         Assert.Single(fixture.Navigation.History);
         Assert.True(fixture.Navigation.History.First().Options.ReplaceHistoryEntry);
         Assert.Equal(0, fixture.Back.BackCount);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Returning_to_an_open_tab_rechecks_the_actor_and_keeps_the_original_edit_version(bool changePrincipal) {
+        await using var environment = CanDoItAllTestEnvironment.Create("workflow-tab-retention");
+        var access = new EditingUiTestAccess();
+        await using var harness = await WorkflowsPageTests.CreateInMemoryWorkflowHarnessAsync(environment,
+            services => services.AddSingleton<IEditingUiAccess>(access));
+        var catalog = harness.Context.Services.GetRequiredService<IWorkflowCatalogService>();
+        var original = await WorkflowsPageTests.CreateHistoryDefinitionAsync(catalog);
+        using var slot = new WorkbenchDraftSlot(_ => Task.CompletedTask);
+        harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"{Path}/{original.Id.Value:D}");
+        var first = RenderWithSlot();
+        first.WaitForElement("[data-testid='workflow-canvas-name']").Change("Local review");
+        await harness.Context.DisposeComponentsAsync();
+        var peer = await catalog.SaveDefinitionAsync(new(original.Id, original.VersionId, "Changed while away", original.Description,
+            original.Status, original.Graph, original.RuntimePolicy));
+        if (changePrincipal) {
+            access.Principal = "second-test-operator";
+        }
+        var returned = RenderWithSlot();
+        var name = returned.WaitForElement("[data-testid='workflow-canvas-name']").GetAttribute("value");
+        Assert.Equal(changePrincipal ? peer.Name : "Local review", name);
+        if (!changePrincipal) {
+            returned.WaitForElement("[data-testid='workflow-canvas-updates']");
+            await returned.InvokeAsync(() => returned.Find("[data-testid='workflow-canvas-save']").ClickAsync());
+            returned.WaitForAssertion(() => Assert.Contains("Your draft is retained",
+                returned.Find("[data-testid='workflow-canvas-operation-error']").TextContent));
+        }
+        Assert.Equal(peer.VersionId, (await catalog.GetDefinitionAsync(original.Id))!.Definition.VersionId);
+
+        IRenderedComponent<CascadingValue<WorkbenchDraftSlot>> RenderWithSlot()
+            => harness.Context.Render<CascadingValue<WorkbenchDraftSlot>>(parameters => parameters
+                .Add(component => component.Value, slot).AddChildContent<WorkflowsPage>());
     }
 
     private sealed class UrlFixture : IAsyncDisposable {
@@ -134,8 +174,8 @@ public sealed class WorkflowsUrlStateTests {
             var environment = CanDoItAllTestEnvironment.Create("workflow-url-state");
             var catalog = new CountingCatalog();
             var harness = await WorkflowsPageTests.CreateInMemoryWorkflowHarnessAsync(environment, services => {
-                var descriptor = services.Last(item => item.ServiceType == typeof(IWorkflowCatalogService));
-                services.AddScoped<IWorkflowCatalogService>(provider => catalog.Wrap(Resolve(provider, descriptor)));
+                var descriptor = services.Last(item => item.ServiceType == typeof(IWorkflowCatalogSearchService));
+                services.AddScoped<IWorkflowCatalogSearchService>(provider => catalog.Wrap(Resolve(provider, descriptor)));
                 services.AddScoped<IAppNavigationHistory, TestNavigationHistory>();
             });
             var fixture = new UrlFixture(environment, harness, catalog);
@@ -169,8 +209,8 @@ public sealed class WorkflowsUrlStateTests {
             await Environment.DisposeAsync();
         }
 
-        private static IWorkflowCatalogService Resolve(IServiceProvider provider, ServiceDescriptor descriptor)
-            => (IWorkflowCatalogService)(descriptor.ImplementationFactory?.Invoke(provider)
+        private static IWorkflowCatalogSearchService Resolve(IServiceProvider provider, ServiceDescriptor descriptor)
+            => (IWorkflowCatalogSearchService)(descriptor.ImplementationFactory?.Invoke(provider)
                 ?? descriptor.ImplementationInstance
                 ?? ActivatorUtilities.CreateInstance(provider, descriptor.ImplementationType!));
     }
@@ -178,8 +218,8 @@ public sealed class WorkflowsUrlStateTests {
     private sealed class CountingCatalog {
         public int Reads { get; private set; }
 
-        public IWorkflowCatalogService Wrap(IWorkflowCatalogService inner) {
-            var proxy = System.Reflection.DispatchProxy.Create<IWorkflowCatalogService, CatalogProxy>();
+        public IWorkflowCatalogSearchService Wrap(IWorkflowCatalogSearchService inner) {
+            var proxy = System.Reflection.DispatchProxy.Create<IWorkflowCatalogSearchService, CatalogProxy>();
             var recorder = (CatalogProxy)(object)proxy;
             recorder.Inner = inner;
             recorder.Listed = () => Reads++;
@@ -188,11 +228,11 @@ public sealed class WorkflowsUrlStateTests {
     }
 
     public class CatalogProxy : System.Reflection.DispatchProxy {
-        public IWorkflowCatalogService Inner { get; set; } = default!;
+        public IWorkflowCatalogSearchService Inner { get; set; } = default!;
         public Action Listed { get; set; } = default!;
 
         protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) {
-            if (targetMethod!.Name == nameof(IWorkflowCatalogService.ListDefinitionsAsync)) {
+            if (targetMethod!.Name == nameof(IWorkflowCatalogSearchService.SearchDefinitionsAsync)) {
                 Listed();
             }
             return targetMethod.Invoke(Inner, args);

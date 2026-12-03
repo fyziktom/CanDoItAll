@@ -39,6 +39,19 @@ public sealed class ProcessDefinitionCatalogProjectionTests
     }
 
     [Fact]
+    public async Task Definition_workspace_can_open_a_visible_definition_beyond_the_first_catalog_page() {
+        using var pack = TemporaryProcessTemplatePack.CreateDefault();
+        var service = new ProcessDefinitionCatalogProjectionService(new ProcessTemplatePackLoader(pack.RootPath), new FixedProcessProjectionClock(Now));
+        var all = await service.GetCompleteCatalogItemsAsync(ProcessWorkspaceShellScope.Global);
+        var target = all[1].Key;
+
+        var page = await service.GetCatalogAsync(ProcessWorkspaceShellScope.Global, new(null, target, ProcessDefinitionCatalogScopeKind.All, Take: 1));
+
+        Assert.NotEqual(target, Assert.Single(page.Items).Key);
+        Assert.Equal(target, page.SelectedItem?.Key);
+    }
+
+    [Fact]
     public async Task Catalog_query_does_not_replace_a_missing_explicit_selection_with_the_first_item()
     {
         using var pack = TemporaryProcessTemplatePack.CreateDefault();

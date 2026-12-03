@@ -131,7 +131,9 @@ public partial class MainLayout {
             EnsureCurrent(read);
             var descriptor = await ResolveCurrentTabDescriptorAsync(read);
             EnsureCurrent(read);
-            await Workbench.TrackTabAsync(descriptor, read.Cancellation.Token, originalTabs: read.OpenTabs);
+            var replace = promotedDefinition is { } promotion && descriptor.TabId == promotion.Target ? promotion.Source : null;
+            promotedDefinition = null;
+            await Workbench.TrackTabAsync(descriptor, read.Cancellation.Token, originalTabs: read.OpenTabs, replaceTabId: replace);
             EnsureCurrent(read);
             StateHasChanged();
         } catch (OperationCanceledException) when (!IsCurrent(read)) {

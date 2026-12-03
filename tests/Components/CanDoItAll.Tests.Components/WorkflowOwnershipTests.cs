@@ -9,6 +9,8 @@ using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.AgentFramework.Pages;
 using CanDoItAll.Modules.AgentFramework.Pages.Components;
+using CanDoItAll.Modules.AgentFramework.Pages.Navigation;
+using CanDoItAll.AppComponents.Navigation;
 using CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 using CanDoItAll.Tests.Support;
 using Microsoft.AspNetCore.Components;
@@ -44,6 +46,7 @@ public sealed class WorkflowOwnershipTests {
         try {
             fixture.Cut.WaitForElement("[data-testid='workflow-canvas-new-draft']");
             await fixture.Cut.InvokeAsync(() => fixture.Cut.Find("[data-testid='workflow-canvas-new-draft']").ClickAsync());
+            fixture.Cut.Render(parameters => parameters.Add(component => component.DefinitionRouteId, (Guid?)null));
             Assert.True(cancellation.IsCancellationRequested);
             fixture.Cut.WaitForAssertion(() => {
                 Assert.Equal(2, calls);
@@ -223,7 +226,7 @@ public sealed class WorkflowOwnershipTests {
     [MemberData(nameof(ReadLifetimes))]
     public async Task Each_workflow_read_lane_retains_a_canceled_token_until_its_operation_finishes(
         DelayedReadLane lane, DelayedReadOutcome outcome, bool dispose) {
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(catalogSelection: lane == DelayedReadLane.Definition);
         var catalog = fixture.Harness.Context.Services.GetRequiredService<IWorkflowCatalogService>();
         var catalogRows = await catalog.ListDefinitionsAsync();
         var firstDetail = await catalog.GetDefinitionAsync(fixture.First.Id);
@@ -588,7 +591,8 @@ public sealed class WorkflowOwnershipTests {
     [Fact]
     public async Task Template_selection_supersedes_old_preview_intents_without_backend_writes() {
         await using var fixture = await Fixture.CreateAsync();
-        await fixture.Tab(WorkflowTab.Catalog);
+        await fixture.Cut.InvokeAsync(() => fixture.Harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo("/agents/workflows?tab=workflows"));
+        fixture.Cut.Render(parameters => parameters.Add(component => component.DefinitionRouteId, (Guid?)null));
         var definitionCount = fixture.Surface.Catalog.DefinitionCount;
         await fixture.Emit(WorkflowAction.OpenTemplates);
         var surface = fixture.Cut.FindComponent<WorkflowTemplateCatalogSurface>().Instance;
@@ -645,7 +649,7 @@ public sealed class WorkflowOwnershipTests {
         public required WorkflowRunSnapshot SecondRun { get; init; }
         public WorkflowShellSurface Surface => Cut.FindComponent<WorkflowShellSurface>().Instance;
 
-        public static async Task<Fixture> CreateAsync() {
+        public static async Task<Fixture> CreateAsync(bool catalogSelection = false) {
             var environment = CanDoItAllTestEnvironment.Create("workflow-final-owner");
             var probe = new Probe();
             var harness = await WorkflowsPageTests.CreateInMemoryWorkflowHarnessAsync(environment, services => {
@@ -667,7 +671,9 @@ public sealed class WorkflowOwnershipTests {
             var secondRun = Run(second);
             await store.SaveRunAsync(firstRun);
             await store.SaveRunAsync(secondRun);
-            harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/agents/workflows?workflowId={first.Id.Value:D}");
+            harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo(catalogSelection
+                ? $"/agents/workflows?tab=workflows&workflowId={first.Id.Value:D}"
+                : $"/agents/workflows/{first.Id.Value:D}?tab=analytics");
             var cut = harness.Context.Render<WorkflowsPage>();
             cut.WaitForAssertion(() => Assert.False(cut.FindComponent<WorkflowShellSurface>().Instance.Presentation.IsLoading));
             return new() { Environment = environment, Harness = harness, Cut = cut, Probe = probe, Store = store,
@@ -676,9 +682,20 @@ public sealed class WorkflowOwnershipTests {
 
         public Task Emit(WorkflowAction action, Guid? id = null, string? text = null, int delta = 0)
             => Cut.InvokeAsync(() => Surface.Intent.InvokeAsync(new(Surface.Presentation.Revision, action, id, text, delta)));
-        public Task Select(WorkflowDefinition definition) => Cut.InvokeAsync(() => Surface.Intent.InvokeAsync(new(
-            Surface.Presentation.Revision, WorkflowAction.SelectDefinition,
-            TreeKey: new(WorkflowDefinitionTreeNodeBuilder.BuildDefinitionNodeId(definition.Id)))));
+        public async Task Select(WorkflowDefinition definition) {
+            var tab = Surface.Presentation.ActiveTab;
+            if (tab == WorkflowTab.Catalog) {
+                await Cut.InvokeAsync(() => Surface.Intent.InvokeAsync(new(Surface.Presentation.Revision, WorkflowAction.SelectDefinition,
+                    TreeKey: new(WorkflowDefinitionTreeNodeBuilder.BuildDefinitionNodeId(definition.Id)))));
+                return;
+            }
+            var codec = new WorkflowsUrlCodec(definition.Id.Value);
+            var path = WorkflowsUrlCodec.DefinitionPath(definition.Id.Value);
+            await Cut.InvokeAsync(() => Harness.Context.Services.GetRequiredService<NavigationManager>()
+                .NavigateTo(codec.Href(path, new WorkflowsUrlState { Tab = tab })));
+            Cut.Render(parameters => parameters.Add(component => component.DefinitionRouteId, definition.Id.Value));
+        }
+
         public Task Tab(WorkflowTab tab) => Cut.InvokeAsync(() => Surface.Intent.InvokeAsync(new(
             Surface.Presentation.Revision, WorkflowAction.ChangeTab, Tab: tab)));
         public async ValueTask DisposeAsync() {

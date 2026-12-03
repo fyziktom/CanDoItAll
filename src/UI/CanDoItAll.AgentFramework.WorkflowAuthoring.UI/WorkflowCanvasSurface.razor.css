@@ -303,7 +303,7 @@
         z-index: 660 !important;
     }
 
-    .workflow-canvas-editor-shell ::deep .cw-main-grid {
+    .workflow-canvas-editor-shell ::deep .cw-main-grid:not(.cw-main-grid--canvas-only) {
         grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
         gap: 1rem;
     }

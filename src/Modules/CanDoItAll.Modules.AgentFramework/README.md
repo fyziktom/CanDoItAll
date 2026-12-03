@@ -37,6 +37,19 @@ safe module route; normal route publication and canonical authority checks still
 See [execution lifetime](../../../docs/architecture/agent-chat-execution-lifetime.md)
 for boundaries, retention and server-restart limits.
 
+The Workflows dashboard opens at `/agents/workflows`. Its Workflows tab provides the
+searchable catalog. Select a definition to review its status, tags, validation and
+publication action. **Open editor** opens the selected workflow at
+`/agents/workflows/{id}` in its own application tab. History and Analytics follow
+that definition. The dashboard's Analytics action covers the entire catalog.
+
+The step editor keeps its local graph and original version while another open
+definition is active. The Inspector toolbar button releases its column for the graph.
+Closing the application tab or reloading the browser ends the draft lifetime.
+**New workflow** opens `/agents/workflows/new`. The first accepted save gives that
+workspace its durable ID. Existing links with `workflowId`, `projectId`, `runId`
+and the run-detail dialog still resolve through the corresponding ownership checks.
+
 Workflow catalog list, search and lookup project the current head's metadata without
 loading its graph JSON. Six provenance and external-identity columns are populated by
 the same version append as the complete immutable definition. The pre-beta chain backfills existing rows before baseline adoption. The graph remains authoritative. Selected definition/version reads still load the complete document.

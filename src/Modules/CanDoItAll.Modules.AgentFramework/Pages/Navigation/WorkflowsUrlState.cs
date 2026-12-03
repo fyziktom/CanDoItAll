@@ -1,5 +1,6 @@
 using CanDoItAll.AgentFramework.Workflows.UI;
 using CanDoItAll.AppComponents.Navigation;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.Modules.AgentFramework.Pages.Navigation;
 
@@ -19,14 +20,48 @@ public sealed record WorkflowsUrlState {
 }
 
 public sealed class WorkflowsUrlCodec : IUrlStateCodec<WorkflowsUrlState> {
-    public const string Path = "/agents/workflows";
+    public const string Path = WorkflowWorkspaceRoute.Catalog;
     public const string TabKey = "tab";
-    public const string ProjectKey = "projectId";
+    public const string ProjectKey = WorkflowWorkspaceRoute.ProjectKey;
     public const string WorkflowKey = "workflowId";
-    public const string RunKey = "runId";
+    public const string RunKey = WorkflowWorkspaceRoute.RunKey;
     public const string DialogKey = "dialog";
 
+    public const string NewPath = Path + "/new";
     public static WorkflowsUrlCodec Instance { get; } = new();
+    public static WorkflowsUrlCodec NewDraft { get; } = new(null, true);
+
+    public WorkflowsUrlCodec(Guid? definitionId = null, bool newDraft = false) {
+        DefinitionId = definitionId;
+        IsNewDraft = newDraft;
+    }
+
+    public Guid? DefinitionId { get; }
+    public bool IsNewDraft { get; }
+    public bool IsWorkspace => DefinitionId.HasValue || IsNewDraft;
+    public string CanonicalPath => DefinitionId is { } id ? DefinitionPath(id) : IsNewDraft ? NewPath : Path;
+    public static string DefinitionPath(Guid id) => WorkflowWorkspaceRoute.ForDefinition(id);
+
+    public static WorkflowsUrlCodec? ForPath(string path) {
+        var normalized = path.TrimEnd('/');
+        if (normalized.Equals(Path, StringComparison.OrdinalIgnoreCase)) {
+            return Instance;
+        }
+        if (normalized.Equals(NewPath, StringComparison.OrdinalIgnoreCase)) {
+            return NewDraft;
+        }
+        return normalized.StartsWith(Path + "/", StringComparison.OrdinalIgnoreCase)
+            && Guid.TryParse(normalized.AsSpan(Path.Length + 1), out var id) ? new(id) : null;
+    }
+
+    public static WorkflowsUrlCodec? ForLegacyWorkspace(WorkflowsUrlState state) => state switch {
+        { WorkflowId: { } id, Tab: not WorkflowTab.Catalog } => new(id),
+        { WorkflowId: null, ProjectId: null, RunId: null, Tab: WorkflowTab.Editor } => NewDraft,
+        _ => null
+    };
+
+    private WorkflowTab DefaultSection(Guid? runId)
+        => runId.HasValue ? WorkflowTab.History : IsWorkspace ? WorkflowTab.Editor : WorkflowTab.Dashboard;
 
     public static UrlTokenMap<WorkflowTab> Tabs { get; } = new UrlTokenMap<WorkflowTab>(
         (WorkflowTab.Dashboard, "dashboard"),
@@ -39,15 +74,13 @@ public sealed class WorkflowsUrlCodec : IUrlStateCodec<WorkflowsUrlState> {
 
     public IReadOnlyList<string> Keys { get; } = [TabKey, ProjectKey, WorkflowKey, RunKey, DialogKey];
 
-    public static WorkflowTab DefaultTab(Guid? runId) => runId is null ? WorkflowTab.Dashboard : WorkflowTab.History;
-
     public WorkflowsUrlState Read(UrlQuery query) {
         ArgumentNullException.ThrowIfNull(query);
-        var runId = query.GetId(RunKey);
+        var runId = IsNewDraft ? null : query.GetId(RunKey);
         return new() {
-            Tab = query.GetToken(TabKey, Tabs, DefaultTab(runId)),
-            ProjectId = query.GetId(ProjectKey),
-            WorkflowId = query.GetId(WorkflowKey),
+            Tab = NormalizeTab(query.GetToken(TabKey, Tabs, DefaultSection(runId))),
+            ProjectId = IsNewDraft ? null : query.GetId(ProjectKey),
+            WorkflowId = IsNewDraft ? null : DefinitionId ?? query.GetId(WorkflowKey),
             RunId = runId,
             Dialog = runId is null ? null : query.GetToken(DialogKey, Dialogs)
         };
@@ -56,12 +89,16 @@ public sealed class WorkflowsUrlCodec : IUrlStateCodec<WorkflowsUrlState> {
     public void Write(WorkflowsUrlState state, UrlQueryWriter query) {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(query);
-        query.Token(TabKey, state.Tab, Tabs, DefaultTab(state.RunId));
+        query.Token(TabKey, NormalizeTab(state.Tab), Tabs, DefaultSection(state.RunId));
         query.Id(ProjectKey, state.ProjectId);
-        query.Id(WorkflowKey, state.WorkflowId);
+        if (!DefinitionId.HasValue && !IsNewDraft) {
+            query.Id(WorkflowKey, state.WorkflowId);
+        }
         query.Id(RunKey, state.RunId);
         if (state.RunId is not null) {
             query.Token(DialogKey, state.Dialog, Dialogs);
         }
     }
+    private WorkflowTab NormalizeTab(WorkflowTab tab)
+        => IsNewDraft || DefinitionId.HasValue && tab is WorkflowTab.Dashboard or WorkflowTab.Catalog ? WorkflowTab.Editor : tab;
 }

@@ -1,135 +1,120 @@
-<Grid Gap="LayoutGap.Large"
-                          Class="workflows-layout"
-                          ColumnTemplateXl="minmax(18rem,0.85fr) minmax(0,1.45fr)">
-                        <SurfaceCard data-testid="workflows-catalog">
-                            <Split Gap="LayoutGap.Small">
-                                <div>
-                                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Catalog" />
-                                    <h2 class="workflows-card-title">Workflow definitions</h2>
-                                </div>
-                                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.End">
-                                    <StatusBadge Tone="info" Text="@Presentation.DefinitionCount.ToString()" />
-                                    <Button Text="Templates"
-                                            Icon="content_copy"
-                                            Tone="ButtonTone.Default"
-                                            Click="OpenTemplatesAsync"
-                                            Disabled="@Presentation.IsBusy"
-                                            data-testid="workflows-open-template-catalogue" />
-                                </Cluster>
-                            </Split>
+<SurfaceCard data-testid="workflows-catalog">
+    <Split Gap="LayoutGap.Small">
+        <h2 class="workflows-card-title">Workflow definitions</h2>
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.End">
+            <Button Text="Templates"
+                    Icon="content_copy"
+                    Tone="ButtonTone.Default"
+                    Click="OpenTemplatesAsync"
+                    Disabled="@Presentation.IsBusy"
+                    data-testid="workflows-open-template-catalogue" />
+        </Cluster>
+    </Split>
 
-                            <FormField Text="Search workflows">
-                                <TextInput Value="@Presentation.Search" ValueChanged="SearchAsync"
-                                         Placeholder="Name, description or tag" Disabled="Presentation.IsBusy"
-                                         data-testid="workflows-catalog-search" />
-                            </FormField>
-                            <Cluster Gap="LayoutGap.Small">
-                                <Button Icon="chevron_left" aria-label="Previous workflow page"
-                                        Click="@(() => PageAsync(-1))" Disabled="@(Presentation.IsBusy || !Presentation.Page.HasPrevious)"
-                                        data-testid="workflows-catalog-previous" />
-                                <TextBlock Value="@Presentation.Page.Text" data-testid="workflows-catalog-page" />
-                                <Button Icon="chevron_right" aria-label="Next workflow page"
-                                        Click="@(() => PageAsync(1))" Disabled="@(Presentation.IsBusy || !Presentation.Page.HasNext)"
-                                        data-testid="workflows-catalog-next" />
-                            </Cluster>
-                            @if (Presentation.ReadError.Length > 0) {
-                                <Alert AlertStyle="AlertStyle.Warning" data-testid="workflows-catalog-read-error">@Presentation.ReadError</Alert>
-                            }
+    <FormField Text="Search workflows">
+        <TextInput Value="@Presentation.Search" ValueChanged="SearchAsync"
+                 Placeholder="Name, description or tag" Disabled="Presentation.IsBusy"
+                 data-testid="workflows-catalog-search" />
+    </FormField>
+    <Cluster Gap="LayoutGap.Small">
+        <Button Icon="chevron_left" aria-label="Previous workflow page"
+                Click="@(() => PageAsync(-1))" Disabled="@(Presentation.IsBusy || !Presentation.Page.HasPrevious)"
+                data-testid="workflows-catalog-previous" />
+        <TextBlock Value="@Presentation.Page.Text" data-testid="workflows-catalog-page" />
+        <Button Icon="chevron_right" aria-label="Next workflow page"
+                Click="@(() => PageAsync(1))" Disabled="@(Presentation.IsBusy || !Presentation.Page.HasNext)"
+                data-testid="workflows-catalog-next" />
+    </Cluster>
+    @if (Presentation.ReadError.Length > 0) {
+        <Alert AlertStyle="AlertStyle.Warning" data-testid="workflows-catalog-read-error">@Presentation.ReadError</Alert>
+    }
 
-                            @if (Presentation.DefinitionCount == 0) {
-                                <EmptyState Eyebrow="No workflows"
-                                            Title="Create a starter workflow"
-                                            Description="The workflow catalog is empty. Create the starter definition to validate the page and runtime wiring." />
-                            } else {
-                                <div class="workflow-definition-tree mt-4 max-h-[34rem] overflow-y-auto pr-1"
-                                     style="scrollbar-gutter:stable;"
-                                     data-testid="workflows-tree-scroll">
-                                    <TreeView Items="@TreeNodes"
-                                              Style="TreeViewStyle.Workbench"
-                                              AriaLabel="Workflow definitions by lifecycle"
-                                              EmptyText="No workflows are available."
-                                              OnSelect="SelectTreeAsync"
-                                              OnToggle="ToggleTreeAsync" />
-                                </div>
-                            }
-                        </SurfaceCard>
+    <CatalogTree Items="@TreeNodes" AriaLabel="Workflow definitions by lifecycle"
+                 EmptyText="@(string.IsNullOrWhiteSpace(Presentation.Search)
+                     ? "No workflows yet. Create a workflow or choose a template to get started."
+                     : "No matching workflows. Try another name, description or tag.")"
+                 OnSelect="SelectTreeAsync" ScrollTestId="workflows-tree-scroll" />
+</SurfaceCard>
 
-                        <SurfaceCard data-testid="workflows-detail">
-                            <Split Gap="LayoutGap.Small">
-                                <div>
-                                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Definition" />
-                                    <h2 class="workflows-card-title">@(Presentation.Definition?.Name ?? "Workflow detail")</h2>
-                                </div>
-                                <StatusBadge Tone="@Presentation.ValidationTone" Text="@Presentation.ValidationText" />
-                            </Split>
-                            @if (Presentation.Definition is { Tags.Length: > 0 } tagged) {
-                                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" data-testid="workflows-detail-tags">
-                                    @foreach (var tag in tagged.Tags) {
-                                        <StatusBadge Tone="neutral" Text="@tag" />
-                                    }
-                                </Cluster>
-                            }
+@if (Presentation.ShowDetails) {
+    <Dialog IsOpen="true" Title="@(Presentation.Definition?.Name ?? "Workflow details")" Eyebrow="Workflow definition"
+            Size="ModalSize.Medium" DenseChrome="true" OnClose="CloseAsync" TestId="workflows-detail">
+        <ChildContent>
+            @if (Presentation.Definition is { Tags.Length: > 0 } tagged) {
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" data-testid="workflows-detail-tags">
+                    @foreach (var tag in tagged.Tags) {
+                        <StatusBadge Tone="neutral" Text="@tag" />
+                    }
+                </Cluster>
+            }
 
-                            @if (selectedDefinition is null) {
-                                @if (Presentation.Definition is { } summary) {
-                                    <p class="workflows-muted mt-3">@summary.Description</p>
-                                    <Cluster Gap="LayoutGap.Small"
-                                             Wrap="FlexWrap.Wrap"
-                                             Class="mt-4">
-                                        <StatusBadge Tone="secondary" Text="@($"Status {summary.Status}")" />
-                                        <StatusBadge Tone="info" Text="@($"Backend {summary.Backend}")" />
-                                        <StatusBadge Tone="neutral" Text="@(Presentation.DetailUnavailable ? "Unavailable" : "Detail loading")" />
-                                    </Cluster>
-                                } else {
-                                    <EmptyState Eyebrow="Select workflow"
-                                                Title="No workflow selected"
-                                                Description="Choose a workflow definition to inspect validation, settings, and runtime state." />
-                                }
-                            } else {
-                                <p class="workflows-muted mt-3">@selectedDefinition.Description</p>
-                                <Cluster Gap="LayoutGap.Small"
-                                         Wrap="FlexWrap.Wrap"
-                                         Class="mt-4">
-                                    <StatusBadge Tone="@Presentation.ValidationTone" Text="@($"Status {selectedDefinition.Status}")" />
-                                    <StatusBadge Tone="info" Text="@($"Backend {selectedDefinition.Backend}")" />
-                                    <StatusBadge Tone="secondary" Text="@($"{selectedDefinition.NodeCount} node(s)")" />
-                                    <StatusBadge Tone="secondary" Text="@($"{selectedDefinition.EdgeCount} edge(s)")" />
-                                    @if (selectedDefinition.CanPublish) {
-                                        <Button Text="Publish"
-                                                Icon="publish"
-                                                Tone="ButtonTone.Primary"
-                                                Size="ButtonSize.Small"
-                                                Click="PublishAsync"
-                                                Disabled="@(Presentation.IsBusy || Presentation.Issues.Length > 0)"
-                                                IsBusy="@Presentation.IsBusy"
-                                                title="@(Presentation.Issues.IsEmpty ? "Publish this workflow for production runs." : "Resolve validation issues before publishing.")"
-                                                data-testid="workflows-publish" />
-                                    }
-                                </Cluster>
+            @if (selectedDefinition is null) {
+                @if (Presentation.Definition is { } summary) {
+                    <p class="workflows-muted mt-3">@summary.Description</p>
+                    <Cluster Gap="LayoutGap.Small"
+                             Wrap="FlexWrap.Wrap"
+                             Class="mt-4">
+                        <StatusBadge Tone="secondary" Text="@($"Status {summary.Status}")" />
+                        <StatusBadge Tone="info" Text="@($"Backend {summary.Backend}")" />
+                        <StatusBadge Tone="neutral" Text="@(Presentation.DetailUnavailable ? "Unavailable" : "Detail loading")" />
+                    </Cluster>
+                } else {
+                    <EmptyState Eyebrow="Select workflow"
+                                Title="No workflow selected"
+                                Description="Choose a workflow definition to inspect validation, settings, and runtime state." />
+                }
+            } else {
+                <p class="workflows-muted mt-3">@selectedDefinition.Description</p>
+                <Cluster Gap="LayoutGap.Small"
+                         Wrap="FlexWrap.Wrap"
+                         Class="mt-4">
+                    <StatusBadge Tone="@Presentation.ValidationTone" Text="@($"Status {selectedDefinition.Status}")" />
+                    <StatusBadge Tone="info" Text="@($"Backend {selectedDefinition.Backend}")" />
+                    <StatusBadge Tone="secondary" Text="@(selectedDefinition.NodeCount == 1 ? "1 node" : $"{selectedDefinition.NodeCount} nodes")" />
+                    <StatusBadge Tone="secondary" Text="@(selectedDefinition.EdgeCount == 1 ? "1 edge" : $"{selectedDefinition.EdgeCount} edges")" />
+                    @if (selectedDefinition.CanPublish) {
+                        <Button Text="Publish"
+                                Icon="publish"
+                                Tone="ButtonTone.Primary"
+                                Size="ButtonSize.Small"
+                                Click="PublishAsync"
+                                Disabled="@(Presentation.IsBusy || Presentation.Issues.Length > 0)"
+                                IsBusy="@Presentation.IsBusy"
+                                title="@(Presentation.Issues.IsEmpty ? "Publish this workflow for production runs." : "Resolve validation issues before publishing.")"
+                                data-testid="workflows-publish" />
+                    }
+                </Cluster>
 
-                                <div class="workflows-section">
-                                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Validation" />
-                                    @if (Presentation.Issues.Length == 0) {
-                                        <p class="workflows-muted">Definition is valid for the current component library and settings.</p>
-                                    } else {
-                                        <Stack GapScale="LayoutGap.Small">
-                                            @foreach (var issue in Presentation.Issues) {
-                                                <div class="workflows-issue" data-testid="workflows-validation-issue">
-                                                    <strong>@issue.Code</strong>
-                                                    <span>@issue.Message</span>
-                                                </div>
-                                            }
-                                        </Stack>
-                                    }
-                                </div>
-
-                                <div class="workflows-section">
-                                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Settings" />
-                                    <p class="workflows-muted">@Presentation.SettingsSummary</p>
+                <div class="workflows-section">
+                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Validation" />
+                    @if (Presentation.Issues.Length == 0) {
+                        <p class="workflows-muted">Definition is valid for the current component library and settings.</p>
+                    } else {
+                        <Stack GapScale="LayoutGap.Small">
+                            @foreach (var issue in Presentation.Issues) {
+                                <div class="workflows-issue" data-testid="workflows-validation-issue">
+                                    <strong>@issue.Code</strong>
+                                    <span>@issue.Message</span>
                                 </div>
                             }
-                        </SurfaceCard>
-                    </Grid>
+                        </Stack>
+                    }
+                </div>
+
+                <div class="workflows-section">
+                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Settings" />
+                    <p class="workflows-muted">@Presentation.SettingsSummary</p>
+                </div>
+            }
+        </ChildContent>
+        <Footer>
+            <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
+                <Button Text="Open editor" Icon="open_in_new" Tone="ButtonTone.Primary" Click="OpenAsync"
+                        Disabled="@(Presentation.Definition is null || Presentation.DetailUnavailable)" data-testid="workflows-open-editor" />
+            </Cluster>
+        </Footer>
+    </Dialog>
+}
 
 @code {
     [Parameter, EditorRequired] public WorkflowCatalogPresentation Presentation { get; set; } = new();
@@ -142,7 +127,8 @@
         DataTestId = entry.TestId, ChildrenDataTestId = entry.ChildrenTestId, Children = entry.Children.Select(MapTree).ToImmutableArray()
     };
     private Task SelectTreeAsync(string key) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.SelectDefinition, TreeKey: new(key)));
-    private Task ToggleTreeAsync(string key) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.ToggleTree, TreeKey: new(key)));
+    private Task CloseAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.CloseDefinition));
+    private Task OpenAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.OpenDefinition, Presentation.Definition?.Id));
     private Task OpenTemplatesAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.OpenTemplates));
     private Task PublishAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.Publish, Presentation.Definition?.Id));
     private Task SearchAsync(string text) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.CatalogSearch, Text: text));

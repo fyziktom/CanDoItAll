@@ -5,16 +5,12 @@
 
 <div class="processes-canvas-stage"
      data-testid="processes-definition-canvas">
-    <CanvasWorkbenchStage Eyebrow="Process canvas"
-                          Title="Definition canvas"
-                          Description="@Canvas.Viewport.LayoutSummary"
-                          Stats="CanvasStats">
+    <CanvasWorkbenchStage Title="Step graph" HelpText="@Canvas.Viewport.LayoutSummary">
         <HeaderActions>
             <Cluster Gap="LayoutGap.XSmall"
                      Class="flex-wrap">
-                <StatusBadge Tone="info" Text="@($"{Canvas.Nodes.Count} node(s)")" />
-                <StatusBadge Tone="neutral" Text="@($"{Canvas.Edges.Count} edge(s)")" />
-                <StatusBadge Tone="success" Text="@selection.Kind.ToString()" />
+                <StatusBadge Tone="neutral" Text="@(Canvas.Nodes.Count == 1 ? "1 node" : $"{Canvas.Nodes.Count} nodes")" />
+                <StatusBadge Tone="neutral" Text="@(Canvas.Edges.Count == 1 ? "1 connection" : $"{Canvas.Edges.Count} connections")" />
             </Cluster>
         </HeaderActions>
         <Canvas>
@@ -35,6 +31,7 @@
                                 Size="ButtonSize.Small"
                                 title="Toggle process canvas toolbox"
                                 aria-label="Toggle process canvas toolbox"
+                                aria-pressed="@toolboxWindowState.IsVisible.ToString().ToLowerInvariant()"
                                 Disabled="@Disabled"
                                 Click="ToggleToolboxWindowAsync"
                                 data-testid="processes-canvas-toggle-toolbox" />
@@ -43,6 +40,7 @@
                                 Size="ButtonSize.Small"
                                 title="Toggle process canvas selection"
                                 aria-label="Toggle process canvas selection"
+                                aria-pressed="@selectionWindowState.IsVisible.ToString().ToLowerInvariant()"
                                 Disabled="@Disabled"
                                 Click="ToggleSelectionWindowAsync"
                                 data-testid="processes-canvas-toggle-selection" />
@@ -51,6 +49,7 @@
                                 Size="ButtonSize.Small"
                                 title="Toggle process canvas editor"
                                 aria-label="Toggle process canvas editor"
+                                aria-pressed="@editorWindowState.IsVisible.ToString().ToLowerInvariant()"
                                 Disabled="@Disabled"
                                 Click="ToggleEditorWindowAsync"
                                 data-testid="processes-canvas-toggle-editor" />
@@ -263,8 +262,8 @@
     private ProcessDefinitionCanvasNodeKey? selectedNodeKey;
     private ProcessDefinitionCanvasEdgeKey? selectedEdgeKey;
     private ProcessDefinitionCanvasSelectionProjection selection = ProcessDefinitionCanvasSelectionProjection.None;
-    private CanvasWorkbenchUiState canvasUiState = CreateDefaultUiState([]);
-    private CanvasWorkbenchWindowState toolboxWindowState = CreateWindowState(width: 320, height: 440, isVisible: true);
+    private CanvasWorkbenchUiState canvasUiState = new();
+    private CanvasWorkbenchWindowState toolboxWindowState = CreateWindowState(width: 320, height: 440, isVisible: false);
     private CanvasWorkbenchWindowState selectionWindowState = CreateWindowState(width: 340, height: 360, isVisible: false);
     private CanvasWorkbenchWindowState editorWindowState = CreateWindowState(width: 360, height: 360, isVisible: false);
     private readonly Dictionary<string, (double X, double Y)> localNodePositions = new(StringComparer.Ordinal);
@@ -276,25 +275,6 @@
     private bool fitViewAfterRecompose;
 
     private CanvasWorkbenchSurface CanvasSurface => BuildCanvasSurface();
-
-    private IReadOnlyList<CanvasWorkbenchStat> CanvasStats =>
-    [
-        new() {
-            Label = "Nodes",
-            Value = Canvas.Nodes.Count.ToString(CultureInfo.InvariantCulture),
-            Tone = "info"
-        },
-        new() {
-            Label = "Edges",
-            Value = Canvas.Edges.Count.ToString(CultureInfo.InvariantCulture),
-            Tone = "secondary"
-        },
-        new() {
-            Label = "Selection",
-            Value = selection.Kind.ToString(),
-            Tone = selection.Kind == ProcessDefinitionCanvasSelectionKind.None ? "neutral" : "success"
-        }
-    ];
 
     private IReadOnlyList<ProcessDefinitionCanvasCommandProjection> VisibleCommands
         => Canvas.Commands
@@ -379,12 +359,24 @@
         syncedVersionToken = Canvas.VersionToken;
         syncedReceiptId = receiptId;
         fitViewAfterRecompose = acceptedRecomposition;
-        selectedNodeKey = Canvas.Selection.NodeKey;
-        selectedEdgeKey = Canvas.Selection.EdgeKey;
-        selection = Canvas.Selection;
+        selection = scopeChanged || definitionChanged ? ProcessDefinitionCanvasSelectionProjection.None : Canvas.Selection;
+        selectedNodeKey = selection.NodeKey;
+        selectedEdgeKey = selection.EdgeKey;
         List<string> selectedNodeIds = selectedNodeKey is null ? [] : [selectedNodeKey.Value.Value];
         if (scopeChanged || definitionChanged) {
-            canvasUiState = CreateDefaultUiState(selectedNodeIds);
+            var entry = Canvas.Nodes.FirstOrDefault(node => node.NodeKey == Canvas.Selection.NodeKey) ?? Canvas.Nodes.FirstOrDefault();
+            const double initialZoom = 0.85;
+            canvasUiState = new() {
+                Zoom = initialZoom,
+                PanX = 96 - ((entry?.X ?? 0) - (entry?.Width ?? 0) / 2) * initialZoom,
+                PanY = 155 - ((entry?.Y ?? 0) - (entry?.Height ?? 0) / 2) * initialZoom,
+                ShowMinimap = false,
+                SelectedNodeIds = selectedNodeIds,
+                ActiveInspectorTab = "process-definition"
+            };
+            toolboxWindowState.IsVisible = false;
+            selectionWindowState.IsVisible = false;
+            editorWindowState.IsVisible = false;
         } else {
             canvasUiState.SelectedNodeIds = selectedNodeIds;
             if (string.IsNullOrWhiteSpace(canvasUiState.ActiveInspectorTab)) {
@@ -407,9 +399,6 @@
             highlightedRoleKey = null;
         }
 
-        if (selection.Kind != ProcessDefinitionCanvasSelectionKind.None) {
-            selectionWindowState.IsVisible = true;
-        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender) {
@@ -422,7 +411,8 @@
     }
 
     private CanvasWorkbenchSurface BuildCanvasSurface() {
-        var selectedNodeIds = selectedNodeKey is null ? [] : new List<string> { selectedNodeKey.Value.Value };
+        List<string> selectedNodeIds = selectionWindowState.IsVisible && !selectionWindowState.IsMinimized && selectedNodeKey is { } nodeKey
+            ? [nodeKey.Value] : [];
         var uiState = CanvasWorkbenchUiState.Parse(canvasUiState.ToJson());
         uiState.SelectedNodeIds = selectedNodeIds;
         uiState.ActiveInspectorTab = "process-definition";
@@ -433,7 +423,7 @@
             DependencySourceId = Canvas.VersionToken.Value,
             UiState = uiState,
             Chrome = new CanvasWorkbenchChrome {
-                HintText = "Click to inspect a process item, drag nodes to tune layout, right-click for local actions, and use the floating windows for toolbox and selection work.",
+                HintText = "Select a node to inspect it. Drag to move it or right-click for actions.",
                 FocusActionLabel = "Focus process definition",
                 QuickCreateActions = Canvas.ToolboxActions
                     .Where(action => action.IsEnabled)
@@ -884,12 +874,6 @@
         nodeKey = new ProcessDefinitionCanvasNodeKey(keyText);
         return true;
     }
-
-    private static CanvasWorkbenchUiState CreateDefaultUiState(IReadOnlyList<string> selectedNodeIds)
-        => new() {
-            SelectedNodeIds = [.. selectedNodeIds],
-            ActiveInspectorTab = "process-definition"
-        };
 
     private static CanvasWorkbenchWindowState CreateWindowState(double width, double height, bool isVisible)
         => new() {

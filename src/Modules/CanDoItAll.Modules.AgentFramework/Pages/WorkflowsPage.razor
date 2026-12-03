@@ -1,9 +1,11 @@
 @using CanDoItAll.AgentFramework.WorkflowAuthoring.UI
 @page "/agents/workflows"
+@page "/agents/workflows/{DefinitionRouteId:guid}"
+@page "/agents/workflows/new"
 @using CanDoItAll.Components.CanvasLib
 @using CanDoItAll.AgentFramework.Workflows.UI
 @using CanDoItAll.AgentFramework.UI.Chat
-<PageTitle>Workflows</PageTitle>
+<PageTitle>@(IsDefinitionWorkspace ? SelectedDefinitionTitle : "Workflows")</PageTitle>
 <WorkflowShellSurface Presentation="@ShellPresentation" Catalog="@CatalogPresentation" History="@HistoryPresentation" Intent="HandleIntentAsync">
     <SharingActions>
         @if (!catalogObservationRetired && catalogObservation is { } sharingAuthority) {
@@ -14,48 +16,49 @@
         }
     </SharingActions>
     <CuratorAction>
-<AgentAvatarActionButton AgentName="@WorkflowCuratorDisplayName"
-                                         AvatarImageUrl="@WorkflowCuratorAvatarImageUrl"
-                                         FallbackText="WC"
-                                         Label="@($"Open {WorkflowCuratorDisplayName}")"
-                                         Click="OpenWorkflowCuratorAsync"
-                                         Disabled="@(workflowCuratorAgent is null || isOpeningWorkflowCurator || isBusy || AgentChatAccessState != AgentChatContextAccessState.Ready)"
-                                         TestId="workflows-curator-open"
-                                         TooltipTestId="workflows-curator-tooltip" />
+        <AgentAvatarActionButton AgentName="@WorkflowCuratorDisplayName"
+                                 AvatarImageUrl="@WorkflowCuratorAvatarImageUrl"
+                                 FallbackText="WC"
+                                 Label="@($"Open {WorkflowCuratorDisplayName}")"
+                                 Click="OpenWorkflowCuratorAsync"
+                                 Disabled="@(workflowCuratorAgent is null || isOpeningWorkflowCurator || isBusy || AgentChatAccessState != AgentChatContextAccessState.Ready)"
+                                 TestId="workflows-curator-open"
+                                 TooltipTestId="workflows-curator-tooltip" />
     </CuratorAction>
     <Dashboard>
-
-                    <WorkflowOverviewPanel QueryService="OverviewQueryService"
-                                           IsActive="@(activeWorkflowTabIndex == DashboardTabIndex)"
-                                           RefreshVersion="analyticsRefreshVersion" />
-
+        <WorkflowOverviewPanel QueryService="OverviewQueryService"
+                               IsActive="@(activeWorkflowTabIndex == DashboardTabIndex)"
+                               RefreshVersion="analyticsRefreshVersion" />
     </Dashboard>
     <Editor>
-        @{ var editorOwner = CaptureOwner(); }
-<WorkflowCanvasEditor @key="EditorDefinitionKey"
-                                              Definition="selectedDefinition"
-                                              HeadObservation="headObservation"
-                                              Authorize="AuthorizeCanvasAsync"
-                                              OwnerToken="editorCancellation.Token"
-                                              NewDraftRequested="StartCanvasDraftAsync"
-                                              Components="components"
-                                              ProviderOptions="providerOptions"
-                                              LibraryRefreshRequired="componentLibraryRefreshRequired"
-                                              LibraryRefreshRequested="RefreshComponentLibraryAsync"
-                                              SharingSaved="@(() => Owns(editorOwner) ? RefreshVisibleCatalogAsync() : Task.CompletedTask)"
-                                              DefinitionSaved="@(definition => Owns(editorOwner) ? HandleCanvasDefinitionAcceptedAsync(definition) : Task.CompletedTask)"
-                                              DefinitionPulled="@(definition => Owns(editorOwner) ? HandleCanvasDefinitionAcceptedAsync(definition) : Task.CompletedTask)"
-                                              PreviewRunCompleted="@(run => Owns(editorOwner) ? HandleCanvasPreviewRunCompletedAsync(run) : Task.CompletedTask)"
-                                              ComponentLibraryChanged="@(() => Owns(editorOwner) ? RefreshComponentLibraryAsync() : Task.CompletedTask)"
-                                              SelectedNodeChanged="@(node => Owns(editorOwner) ? HandleCanvasSelectedNodeChangedAsync(node) : Task.CompletedTask)" />
+        @if (editorVisited) {
+            var editorOwner = CaptureOwner();
+            <WorkflowCanvasEditor @key="EditorDefinitionKey"
+                                  Definition="selectedDefinition"
+                                  PrincipalStamp="@(catalogObservationRetired ? null : catalogPrincipalStamp)" ProjectId="selectedRouteProject?.ProjectId"
+                                  HeadObservation="headObservation"
+                                  Authorize="AuthorizeCanvasAsync"
+                                  OwnerToken="editorCancellation.Token"
+                                  NewDraftRequested="@(boundCodec.IsNewDraft ? default : EventCallback.Factory.Create(this, StartCanvasDraft))"
+                                  Components="components"
+                                  ProviderOptions="providerOptions"
+                                  LibraryRefreshRequired="componentLibraryRefreshRequired"
+                                  LibraryRefreshRequested="RefreshComponentLibraryAsync"
+                                  SharingSaved="@(() => Owns(editorOwner) ? RefreshVisibleCatalogAsync() : Task.CompletedTask)"
+                                  DefinitionSaved="@(definition => Owns(editorOwner) ? HandleCanvasDefinitionAcceptedAsync(definition) : Task.CompletedTask)"
+                                  DefinitionPulled="@(definition => Owns(editorOwner) ? HandleCanvasDefinitionAcceptedAsync(definition) : Task.CompletedTask)"
+                                  PreviewRunCompleted="@(run => Owns(editorOwner) ? HandleCanvasPreviewRunCompletedAsync(run) : Task.CompletedTask)"
+                                  ComponentLibraryChanged="@(() => Owns(editorOwner) ? RefreshComponentLibraryAsync() : Task.CompletedTask)"
+                                  SelectedNodeChanged="@(node => Owns(editorOwner) ? HandleCanvasSelectedNodeChangedAsync(node) : Task.CompletedTask)" />
+        }
     </Editor>
     <Analytics>
-
-                    <WorkflowAnalyticsPanel QueryService="AnalyticsQueryService"
-                                            Workflows="definitions"
-                                            IsActive="@(activeWorkflowTabIndex == AnalyticsTabIndex)"
-                                            RefreshVersion="analyticsRefreshVersion" />
-
+        <WorkflowAnalyticsPanel QueryService="AnalyticsQueryService"
+                                Workflows="definitions"
+                                FixedWorkflowId="@(IsDefinitionWorkspace ? CurrentDefinitionId : null)"
+                                FixedWorkflowName="@SelectedDefinitionTitle"
+                                IsActive="@(activeWorkflowTabIndex == AnalyticsTabIndex && !hasRouteIdentityFailure)"
+                                RefreshVersion="analyticsRefreshVersion" />
     </Analytics>
     <Overlays>
 @if (isTemplateCatalogueDialogOpen) {
@@ -83,7 +86,9 @@
             }
     </Overlays>
 </WorkflowShellSurface>
-<WorkflowAgentChatContextProvider Surface="@AgentChatSurface"
-                                  ContextNavigationIdentity="@AgentChatNavigationFence"
-                                  ContextAccessState="@AgentChatAccessState"
-                                  RefreshRequested="HandleAgentChatExecutionCompletedAsync" />
+@if (ChatNavigationIdentity is { IsEmpty: false } chatNavigation) {
+    <WorkflowAgentChatContextProvider Surface="@AgentChatSurface"
+                                      ContextNavigationIdentity="@chatNavigation"
+                                      ContextAccessState="@AgentChatAccessState"
+                                      RefreshRequested="HandleAgentChatExecutionCompletedAsync" />
+}

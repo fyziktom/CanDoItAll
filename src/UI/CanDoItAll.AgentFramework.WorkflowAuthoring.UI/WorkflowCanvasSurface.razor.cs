@@ -31,6 +31,8 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     private static readonly JsonSerializerOptions IndentedExecutorJsonOptions = CreateExecutorJsonOptions(writeIndented: true);
 
     [Parameter, EditorRequired] public WorkflowDocumentOperations DocumentOperations { get; set; } = default!;
+    [Parameter] public WorkflowCanvasDraft? RetainedDraft { get; set; }
+    [Parameter] public Action<WorkflowCanvasDraft>? RetainDraft { get; set; }
     [Parameter] public WorkflowHeadObservation? HeadObservation { get; set; }
     [Parameter] public EventCallback<WorkflowDefinition> DefinitionPulled { get; set; }
     [Parameter, EditorRequired] public WorkflowPreviewOperations PreviewOperations { get; set; } = default!;
@@ -54,6 +56,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     [Inject]
     public ILogger<WorkflowCanvasSurface> Logger { get; set; } = default!;
 
+    [Parameter] public bool ShowNewDraft { get; set; } = true;
     [Parameter] public EventCallback NewDraftRequested { get; set; }
 
     [Parameter]
@@ -92,6 +95,8 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             hint.Id == current.Current.Id && hint.VersionId != current.Current.VersionId
             ? "Another workflow update arrived. Check again before applying this comparison."
         : string.Empty;
+    private bool isBinding;
+    private bool isSaving;
     private bool saveUnknown;
     private bool bindingUnknown;
     private bool previewUnknown;
@@ -139,12 +144,13 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     private CanvasWorkbench? workbenchRef;
     private CanvasWorkbenchWindowState toolboxWindowState = CreateWindowState(width: 300, height: 380);
     private CanvasWorkbenchWindowState selectionWindowState = CreateWindowState(width: 260, height: 320);
-    private CanvasWorkbenchWindowState componentsWindowState = CreateWindowState(width: 320, height: 380, isVisible: false);
+    private CanvasWorkbenchWindowState componentsWindowState = CreateWindowState(width: 320, height: 380);
     private bool isNodeDetailsDialogOpen;
     private WorkflowCanvasNodeDraft? detailsNode;
     private bool isPreviewInputDialogOpen;
     private bool isBusy;
     private bool isTesting;
+    private bool inspectorVisible = true;
     private int workflowInspectorTabIndex;
 
     private WorkflowCanvasNodeDraft? SelectedNode
@@ -245,17 +251,24 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         document = Definition is null
             ? WorkflowCanvasDefinitionMapper.CreateDraft(componentOptions)
             : WorkflowCanvasDefinitionMapper.FromDefinition(Definition, componentOptions);
+        var retained = RetainedDraft is { } draft && draft.Document.DefinitionId == Definition?.Id ? draft : null;
+        if (retained is not null) {
+            document = retained.Document;
+        }
         currentReview.Clear();
         loadedDefinitionKey = incomingKey;
-        saveUnknown = false;
-        bindingUnknown = false;
-        previewUnknown = false;
+        saveUnknown = retained?.SaveUnknown ?? false;
+        bindingUnknown = retained?.BindingUnknown ?? false;
+        previewUnknown = retained?.PreviewUnknown ?? false;
+        errorMessage = retained?.Message ?? string.Empty;
+        inspectorVisible = retained?.InspectorVisible ?? true;
+        workflowInspectorTabIndex = retained?.InspectorTab ?? 0;
         validationRevision = null;
         previewRevision = null;
         detailsNode = null;
         isNodeDetailsDialogOpen = false;
-        selectedNodeId = document.StartNodeId.Value;
-        canvasUiState = CreateWorkflowCanvasUiState(selectedNodeId);
+        selectedNodeId = retained?.SelectedNode ?? document.StartNodeId.Value;
+        canvasUiState = retained?.CanvasState ?? CreateWorkflowCanvasUiState(selectedNodeId);
         validationIssues = [];
         testResult = null;
         isPreviewInputDialogOpen = false;
@@ -458,9 +471,11 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         var current = node is null ? null : ResolveSelectedComponent(node);
         var targetSignature = node is null ? null : JsonSerializer.Serialize(node);
         var targetRevision = revision;
+        isBinding = true;
         isBusy = true;
         try {
             var outcome = await BindPrompt(new(selection, pair.Provider, pair.Model, current), OwnerToken);
+            isBinding = false;
             if (outcome is WorkflowPromptBindingOutcome.Accepted accepted) {
                 acceptedBindings.Add(accepted.Component);
                 if (!Owns(occurrence)) {
@@ -495,6 +510,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
                 Logger.LogWarning("Workflow component acknowledgement unavailable: {FailureType}", error.GetType().Name);
             }
         } finally {
+            isBinding = false;
             if (Owns(occurrence)) {
                 isBusy = false;
             }
@@ -963,6 +979,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         var submission = WorkflowCanvasSubmission.Capture(document);
         var submitted = submission.Definition;
         var submittedRevision = submission.Revision;
+        isSaving = true;
         isBusy = true;
         errorMessage = string.Empty;
         try {
@@ -979,7 +996,9 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
                 }
                 var hasLaterEdits = revision != submittedRevision;
                 WorkflowDocumentAcceptance.Merge(document, submission, accepted.Definition);
+                isSaving = false;
                 errorMessage = hasLaterEdits ? "Workflow saved. Later edits remain unsaved." : string.Empty;
+                RetainCurrentDraft();
                 NotificationService.Success("Workflow saved", accepted.Definition.Name);
                 try {
                     await DefinitionSaved.InvokeAsync(accepted.Definition);
@@ -1010,6 +1029,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
                 Logger.LogWarning("Workflow save acknowledgement unavailable: {FailureType}", error.GetType().Name);
             }
         } finally {
+            isSaving = false;
             if (Owns(occurrence)) {
                 isBusy = false;
             }
@@ -2419,14 +2439,11 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         }
     }
 
-    private static CanvasWorkbenchWindowState CreateWindowState(
-        double width,
-        double height,
-        bool isVisible = true)
+    private static CanvasWorkbenchWindowState CreateWindowState(double width, double height)
         => CanvasWorkbenchWindowState.Normalize(
             new CanvasWorkbenchWindowState
             {
-                IsVisible = isVisible,
+                IsVisible = false,
                 Width = width,
                 Height = height
             });
@@ -3315,7 +3332,21 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         }
     }
 
+    private void RetainCurrentDraft() {
+        if (loadedDefinitionKey.Length == 0 || editingAccessRetired || RetainDraft is null) {
+            return;
+        }
+        var message = isSaving || isBinding || isTesting
+            ? "An operation was pending when you left this workflow. Check the saved workflow or run history before retrying."
+            : errorMessage;
+        RetainDraft(new(document, selectedNodeId, canvasUiState, saveUnknown || isSaving,
+            bindingUnknown || isBinding, previewUnknown || isTesting, message, inspectorVisible, workflowInspectorTabIndex));
+    }
+
     public void Dispose() {
+        if (!disposed) {
+            RetainCurrentDraft();
+        }
         disposed = true;
         activePreviewAttempt = null;
     }

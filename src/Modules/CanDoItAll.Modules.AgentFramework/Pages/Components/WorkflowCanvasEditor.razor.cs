@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace CanDoItAll.Modules.AgentFramework.Pages.Components;
 
 public partial class WorkflowCanvasEditor : IDisposable {
+    [CascadingParameter] public CanDoItAll.AppComponents.WorkbenchDraftSlot? DraftSlot { get; set; }
     [Inject] public IWorkflowCatalogService CatalogService { get; set; } = default!;
     [Inject] public WorkflowChanges Changes { get; set; } = default!;
     [Inject] public IWorkflowExecutorCatalog ExecutorCatalog { get; set; } = default!;
@@ -22,6 +23,8 @@ public partial class WorkflowCanvasEditor : IDisposable {
     [Inject] public SecretService SecretService { get; set; } = default!;
     [Inject] public IPromptGalleryService PromptGallery { get; set; } = default!;
     [Inject] public ILogger<WorkflowCanvasEditor> Logger { get; set; } = default!;
+    [Parameter] public string? PrincipalStamp { get; set; }
+    [Parameter] public Guid? ProjectId { get; set; }
     [Parameter] public WorkflowDefinition? Definition { get; set; }
     [Parameter] public WorkflowHeadObservation? HeadObservation { get; set; }
     [Parameter, EditorRequired] public Func<bool, CancellationToken, ValueTask> Authorize { get; set; }
@@ -48,6 +51,25 @@ public partial class WorkflowCanvasEditor : IDisposable {
     private string secretLoadError = string.Empty;
     private bool ready;
     private bool disposed;
+
+    private sealed record RetainedCanvas(CanDoItAll.Editing.EditingScope Scope, string PrincipalStamp, Guid? ProjectId, WorkflowCanvasDraft Draft);
+
+    private WorkflowCanvasDraft? RestoreDraft() {
+        if (DraftSlot?.Read<RetainedCanvas>() is not { } saved) {
+            return null;
+        }
+        if (saved.PrincipalStamp == PrincipalStamp && saved.Scope == Changes.Scope && saved.ProjectId == ProjectId) {
+            return saved.Draft;
+        }
+        DraftSlot.Clear();
+        return null;
+    }
+
+    private void RetainDraft(WorkflowCanvasDraft draft) {
+        if (PrincipalStamp is { } principal) {
+            DraftSlot?.Store(new RetainedCanvas(Changes.Scope, principal, ProjectId, draft));
+        }
+    }
 
     protected override async Task OnInitializedAsync() {
         lifetime = CancellationTokenSource.CreateLinkedTokenSource(OwnerToken);

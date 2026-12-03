@@ -91,7 +91,7 @@ public sealed class HomePageTests
         Assert.Equal("true", workflowTab.GetAttribute("aria-selected"));
         var workflow = cut.Find($"[data-testid='dashboard-workflow-{WorkflowRunId:N}']");
         Assert.Equal(
-            $"/agents/workflows?workflowId={WorkflowId:D}&runId={WorkflowRunId:D}",
+            $"/agents/workflows/{WorkflowId:D}?runId={WorkflowRunId:D}",
             workflow.GetAttribute("href"));
         Assert.Contains("Release workflow", workflow.TextContent, StringComparison.Ordinal);
         Assert.DoesNotContain("Preparing release artifacts", workflow.TextContent, StringComparison.Ordinal);

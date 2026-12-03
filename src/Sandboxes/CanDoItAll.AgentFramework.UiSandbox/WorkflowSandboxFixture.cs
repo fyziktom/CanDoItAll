@@ -32,11 +32,13 @@ public sealed class WorkflowSandboxFixture {
         TemplatesOpen = scenario == WorkflowScenario.Templates;
         var history = scenario is WorkflowScenario.EmptyHistory or WorkflowScenario.RunHistory or WorkflowScenario.PendingInput;
         Shell = new() {
+            IsWorkspace = history, EditorTitle = "Review incoming material",
             Revision = revision, ActiveTab = history ? WorkflowTab.History : scenario == WorkflowScenario.DashboardAnalytics ? WorkflowTab.Dashboard : WorkflowTab.Catalog,
             DefinitionCount = "1", ComponentCount = "2", RunCount = "1", PendingCount = scenario == WorkflowScenario.PendingInput ? "1" : "0", Backend = "InProcess",
             IsLoading = scenario == WorkflowScenario.Loading
         };
         Catalog = new() {
+            ShowDetails = scenario is WorkflowScenario.DefinitionLoading or WorkflowScenario.DefinitionUnavailable or WorkflowScenario.ValidationIssues or WorkflowScenario.PublishedDefinition,
             Revision = revision, DefinitionCount = 1,
             Definition = new(DefinitionId, "Review incoming material", "A sample workflow with clear human review.", "Draft", "InProcess", 3, 2, true),
             Tree = [new(new("sample-workflow"), "Review incoming material", "account_tree", true, true, [])],
@@ -98,6 +100,19 @@ public sealed class WorkflowSandboxFixture {
             case WorkflowAction.ResponseChanged:
                 History = History with { Requests = History.Requests.Select(request => request.Id == intent.TargetId
                     ? request with { ResponseJson = intent.Text ?? "" } : request).ToImmutableArray() };
+                break;
+            case WorkflowAction.SelectDefinition:
+                Catalog = Catalog with { ShowDetails = true };
+                break;
+            case WorkflowAction.CloseDefinition:
+                Catalog = Catalog with { ShowDetails = false };
+                break;
+            case WorkflowAction.OpenDefinition:
+                Shell = Shell with { IsWorkspace = true, ActiveTab = WorkflowTab.Editor };
+                Catalog = Catalog with { ShowDetails = false };
+                break;
+            case WorkflowAction.NewDraft:
+                Shell = Shell with { IsWorkspace = true, IsNewDraft = true, ActiveTab = WorkflowTab.Editor };
                 break;
             case WorkflowAction.Publish:
                 Catalog = Catalog with { Definition = Catalog.Definition! with { Status = "Active", CanPublish = false } };

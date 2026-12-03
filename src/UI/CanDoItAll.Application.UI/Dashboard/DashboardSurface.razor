@@ -1,4 +1,5 @@
 @using System.Globalization
+@using CanDoItAll.SharedKernel
 
 <PageScaffold MaxWidthClass="max-w-full">
     <Header>
@@ -382,8 +383,7 @@
     }
 
     private static string BuildWorkflowHref(Guid workflowId, Guid runId) {
-        return FormattableString.Invariant(
-            $"/agents/workflows?workflowId={workflowId:D}&runId={runId:D}");
+        return WorkflowWorkspaceRoute.ForDefinition(workflowId, runId: runId);
     }
 
     private static string BuildProcessHref(Guid runId) {

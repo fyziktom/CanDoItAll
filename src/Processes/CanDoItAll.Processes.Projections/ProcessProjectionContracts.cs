@@ -154,7 +154,10 @@ public interface IProcessProjectionStore
         ProcessProjectionKeyPrefix projectionKeyPrefix,
         int take,
         CancellationToken cancellationToken = default,
-        ProcessProjectionProjectBinding? projectBinding = null);
+        ProcessProjectionProjectBinding? projectBinding = null,
+        ProcessDefinitionId? definitionId = null);
+
+    Task<bool> ContainsDefinitionRunAsync(ProcessDefinitionId definitionId, ProcessRunId runId, CancellationToken cancellationToken);
 
     Task AppendHistoryAsync(
         ProcessProjectionHistoryRecord history,

@@ -5,24 +5,24 @@
               data-interactive="@interactive.ToString().ToLowerInvariant()"
               data-testid="processes-page-scaffold">
     <Header>
-        <PageHeader Eyebrow="@Session.ScopeEyebrow" Title="@Session.HeaderTitle" Compact="true">
+        <PageHeader Eyebrow="@Session.ScopeEyebrow" Title="@(IsCatalog ? Session.HeaderTitle : Session.Shell is null ? "Process" : Session.DefinitionCatalog.SelectedItem?.Name ?? "Process workspace")" Compact="true">
             <Stats>
                 <CompactStatStrip data-testid="processes-command-strip">
-                    <CompactStat Tone="info"
-                                 Text="@($"{Session.DefinitionTotalText} definition(s)")"
-                                 TooltipText="@Session.DefinitionTooltip" />
-                    <CompactStat Tone="success"
-                                 Text="@($"{Session.LiveRunActiveText} active")"
-                                 TooltipText="@Session.LiveRunTooltip" />
-                    <CompactStat Tone="warning"
-                                 Text="@($"{Session.LiveRunAttentionText} attention")"
-                                 TooltipText="Runs projected as needing operator attention." />
+                    @if (!IsCatalog && Session.Shell is not null && Session.DefinitionCatalog.SelectedItem is { } definition) {
+                        <CompactStat Tone="@ResolveDefinitionTone(definition.Status)" Text="@definition.Status.DisplayText()" />
+                        <CompactStat Tone="neutral" Text="@ProcessDefinitionLabels.Criticality(definition.Criticality)" />
+                        <CompactStat Tone="info" Text="@ProcessDefinitionLabels.OperatingMode(definition.OperatingMode)" />
+                    }
                     <CompactStat Tone="@Session.ProjectionTone"
                                  Text="@Session.ProjectionStatusText"
                                  TooltipText="@Session.ProjectionTooltip" />
                 </CompactStatStrip>
             </Stats>
             <Actions>
+                @if (!IsCatalog) {
+                    <PageHeaderActionButton Icon="list" Label="Definitions" TooltipText="Browse process definitions in this scope."
+                                            Click="Session.OpenCatalog" data-testid="processes-open-catalog" />
+                }
                 @if (Session.Shell is null) {
                     <PageHeaderActionButton Icon="refresh"
                                             Label="Refresh"
@@ -38,7 +38,7 @@
                                             Click="Session.OpenAgentContext"
                                             data-testid="processes-agent-context" />
                 } else {
-                    @foreach (var command in Session.Shell.Commands) {
+                    @foreach (var command in Session.Shell.Commands.Where(ShowCommand)) {
                         <PageHeaderActionButton Icon="@command.Icon"
                                                 Label="@(command.Kind == ProcessWorkspaceCommandKind.LaunchRun && Session.CanStartAnotherLaunch ? "Launch another run" : command.Text)"
                                                 TooltipText="@(command.Kind == ProcessWorkspaceCommandKind.LaunchRun && Session.CanStartAnotherLaunch ? "Start a separate process launch and keep the accepted run." : command.DisabledReason ?? command.Text)"
@@ -79,13 +79,13 @@
             </SurfaceCard>
         }
 
-        @if (Session.Shell is null) {
+        @if (Session.Shell is null && string.IsNullOrWhiteSpace(Session.ErrorMessage)) {
             <SurfaceCard data-testid="processes-shell-loading">
                 <TextBlock TextStyle="TextStyle.Eyebrow" Value="Loading" />
                 <h2 class="text-base font-semibold text-chrome-900">Refreshing process workspace</h2>
             </SurfaceCard>
-        } else {
-            <Stack GapScale="LayoutGap.Medium"
+        } else if (Session.Shell is not null) {
+            <Stack GapScale="LayoutGap.Small"
                    Class="processes-workspace-root min-h-0 flex-1"
                    data-testid="processes-shell">
                 @if (!string.IsNullOrWhiteSpace(Session.UnavailableSelectionText)) {
@@ -99,79 +99,30 @@
                     <p class="text-xs font-semibold text-[var(--tone-text-muted)]" data-testid="processes-agent-context-notice">@Session.AgentContextNotice</p>
                 }
 
-                <ListDetailShell ListPaneWidth="28rem"
-                                 Dense="true"
-                                 ListPaneClass="h-full min-h-0"
-                                 DetailPaneClass="h-full min-h-0"
-                                 data-testid="processes-workspace-list-detail">
-                    <ListHeader>
-                        <ListPanelHeader Title="Process definitions"
-                                         Description=""
-                                         Dense="true"
-                                         HelpText="Browse process contracts, filter the library, and keep selection synchronized with the detail workspace."
-                                         Count="@($"{Session.DefinitionCatalog.Items.Count} definition(s)")">
-                            <Filters>
-                                <FilterBar>
-                                    <input class="form-input ui-input ui-input--outlined min-w-[16rem] flex-1"
-                                           value="@Session.PendingSearchText"
-                                           @oninput="Session.UpdateDefinitionSearchText"
-                                           placeholder="Search definitions"
-                                           aria-label="Search process definitions"
-                                           data-testid="processes-definition-search" />
-                                    <Button Icon="search"
-                                            Class="ui-button--quick"
-                                            Tone="ButtonTone.Default"
-                                            Size="ButtonSize.Small"
-                                            title="Search definitions"
-                                            aria-label="Search definitions"
-                                            Disabled="@Session.IsBusy"
-                                            Click="Session.ApplyDefinitionSearchAsync"
-                                            data-testid="processes-definition-search-submit" />
-                                    <Button Icon="close"
-                                            Class="ui-button--quick"
-                                            Tone="ButtonTone.Default"
-                                            Size="ButtonSize.Small"
-                                            title="Clear search"
-                                            aria-label="Clear search"
-                                            Disabled="@Session.IsBusy"
-                                            Click="Session.ClearDefinitionSearchAsync"
-                                            data-testid="processes-definition-search-clear" />
-                                </FilterBar>
-                            </Filters>
-                        </ListPanelHeader>
-                    </ListHeader>
-
-                    <ListContent>
-                        @RenderDefinitionListPane()
-                    </ListContent>
-
-                    <DetailHeader>
-                        @RenderDefinitionIdentityHeader()
-                    </DetailHeader>
-
-                    <DetailContent>
-                        <Tabs SelectedIndex="@Session.ActiveDetailTabIndex"
-                              SelectedIndexChanged="Session.HandleDetailTabChangedAsync"
-                              RenderMode="TabRenderMode.Server"
-                              Density="TabsDensity.Compact"
-                              BorderMode="TabsBorderMode.Soft"
-                              OverflowMode="TabsOverflowMode.Auto"
-                              PanelOverflowMode="TabsPanelOverflowMode.Auto"
-                              FillHeight="true"
-                              Class="h-full min-h-0 w-full min-w-0"
-                              AriaLabel="Process workspace detail panels"
-                              data-testid="processes-detail-tabs">
-                            @foreach (var tab in Session.DetailTabs) {
-                                <TabsItem Text="@tab.Text"
-                                          Icon="@tab.Icon"
-                                          BadgeText="@tab.BadgeText"
-                                          data-testid="@BuildDetailTabTestId(tab.Key)">
-                                    @RenderDetailTab(tab)
-                                </TabsItem>
-                            }
-                        </Tabs>
-                    </DetailContent>
-                </ListDetailShell>
+                @if (IsCatalog) {
+                    <ProcessCatalogSurface Session="Session" View="CatalogView" ViewChanged="CatalogViewChanged" />
+                } else {
+                    <Tabs SelectedIndex="@Session.ActiveDetailTabIndex"
+                          SelectedIndexChanged="Session.HandleDetailTabChangedAsync"
+                          RenderMode="TabRenderMode.Server"
+                          Density="TabsDensity.Compact"
+                          BorderMode="TabsBorderMode.Soft"
+                          OverflowMode="TabsOverflowMode.Auto"
+                          PanelOverflowMode="TabsPanelOverflowMode.Auto"
+                          FillHeight="true"
+                          Class="h-full min-h-0 w-full min-w-0"
+                          AriaLabel="Process workspace detail panels"
+                          data-testid="processes-detail-tabs">
+                        @foreach (var tab in Session.DetailTabs) {
+                            <TabsItem Text="@tab.Text"
+                                      Icon="@tab.Icon"
+                                      BadgeText="@tab.BadgeText"
+                                      data-testid="@BuildDetailTabTestId(tab.Key)">
+                                @RenderDetailTab(tab)
+                            </TabsItem>
+                        }
+                    </Tabs>
+                }
             </Stack>
         }
     </ChildContent>
@@ -253,6 +204,17 @@
 
 
 @code {
+    [Parameter] public bool IsCatalog { get; set; }
+    [Parameter] public ProcessCatalogView CatalogView { get; set; }
+    [Parameter] public EventCallback<ProcessCatalogView> CatalogViewChanged { get; set; }
+
+    private bool ShowCommand(ProcessWorkspaceCommandProjection command) => command.Kind switch {
+        ProcessWorkspaceCommandKind.CreateDefinition => false,
+        ProcessWorkspaceCommandKind.FeedDefaults => IsCatalog,
+        ProcessWorkspaceCommandKind.LaunchRun => !IsCatalog && Session.DefinitionCatalog.SelectedItem is not null,
+        _ => true
+    };
+
     private bool interactive;
 
     protected override void OnAfterRender(bool firstRender) {
@@ -265,22 +227,9 @@
     [Parameter, EditorRequired] public IProcessWorkspaceSession Session { get; set; } = default!;
     [Parameter] public CanDoItAll.AgentFramework.UI.Chat.ChatWorkspaceBinding? ManagerChat { get; set; }
 
-    private const string AllDefinitionsTreeNodeId = "processes:scope:all";
-
-    private const string ScopeTreeNodePrefix = "processes:scope:";
-
-    private const string DefinitionTreeNodePrefix = "processes:definition:";
-
     private const decimal RuntimeUsageTokenThousandsDivisor = 1_000m;
 
     private const decimal RuntimeUsageCostUsdMultiplier = 1_000m;
-
-
-    private readonly HashSet<string> expandedDefinitionTreeNodeIds =
-    [
-        BuildScopeTreeNodeId(ProcessDefinitionCatalogScopeKind.Global),
-        BuildScopeTreeNodeId(ProcessDefinitionCatalogScopeKind.Project)
-    ];
 
 
     private static readonly ProcessDefinitionCriticalityLevel[] CriticalityOptions =
@@ -362,165 +311,11 @@
     </div>;
 
 
-    private RenderFragment RenderDefinitionListPane() => @<Stack GapScale="LayoutGap.Medium"
-                                                                 Class="h-full min-h-0 overflow-y-auto pr-1"
-                                                                 data-testid="processes-definition-list-scroll">
-        @if (!string.IsNullOrWhiteSpace(Session.CatalogCommandNotice)) {
-            <p class="text-xs font-semibold text-[var(--tone-text-muted)]" data-testid="processes-feed-defaults-receipt">@Session.CatalogCommandNotice</p>
-        }
-
-        <TreeView Items="@ProcessDefinitionTreeNodes"
-                  Style="TreeViewStyle.Workbench"
-                  AriaLabel="Process definitions by scope"
-                  EmptyText="No process definitions match the current filters."
-                  OnSelect="HandleDefinitionTreeSelectAsync"
-                  OnToggle="HandleDefinitionTreeToggleAsync"
-                  data-testid="processes-definition-tree" />
-
-        @if (Session.DefinitionCatalog.Items.Count == 0) {
-            <EmptyState Eyebrow="No matches"
-                        Title="No definitions match the current search"
-                        Description="Clear the search or use a broader definition term." />
-        }
-    </Stack>;
-
-
-    private RenderFragment RenderDefinitionIdentityHeader() => @<SurfaceCard Class="processes-workspace-identity">
-        <Split Breakpoint="LayoutBreakpoint.None"
-               AlignItems="AlignItems.Center"
-               Gap="LayoutGap.Small"
-               Wrap="FlexWrap.Wrap">
-            <Cluster Gap="LayoutGap.Small"
-                     Wrap="FlexWrap.NoWrap"
-                     Class="processes-workspace-identity__copy">
-                <TextBlock TextStyle="TextStyle.EyebrowCaption">Process</TextBlock>
-                <h2 class="processes-workspace-identity__title">@(Session.DefinitionCatalog.SelectedItem?.Name ?? Session.HeaderTitle)</h2>
-            </Cluster>
-            <CompactStatStrip Class="processes-workspace-identity__badges">
-                @if (Session.DefinitionCatalog.SelectedItem is { } selected) {
-                    <CompactStat Tone="@ResolveDefinitionTone(selected.Status)"
-                                 Text="@selected.Status.ToString()"
-                                 TooltipText="@($"Definition status: {selected.Status}.")" />
-                    <CompactStat Tone="neutral"
-                                 Text="@selected.Criticality"
-                                 TooltipText="Definition criticality." />
-                    <CompactStat Tone="info"
-                                 Text="@selected.OperatingMode"
-                                 TooltipText="Definition operating mode." />
-                    @if (selected.CompatibilityIssueCount > 0) {
-                        <CompactStat Tone="warning"
-                                     Text="@($"{selected.CompatibilityIssueCount} review")"
-                                     TooltipText="Template compatibility issues for the selected definition." />
-                    }
-                } else {
-                    <CompactStat Tone="neutral"
-                                 Text="No selection"
-                                 TooltipText="Select a process definition from the list." />
-                }
-            </CompactStatStrip>
-        </Split>
-    </SurfaceCard>;
-
-
-    private IReadOnlyList<TreeViewNode> ProcessDefinitionTreeNodes {
-        get {
-            var globalItems = Session.DefinitionCatalog.Items
-                .Where(item => item.ScopeKind == ProcessDefinitionCatalogScopeKind.Global)
-                .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(BuildDefinitionTreeNode)
-                .ToList();
-            var projectItems = Session.DefinitionCatalog.Items
-                .Where(item => item.ScopeKind == ProcessDefinitionCatalogScopeKind.Project)
-                .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(BuildDefinitionTreeNode)
-                .ToList();
-
-            return
-            [
-                new TreeViewNode {
-                    Id = AllDefinitionsTreeNodeId,
-                    Text = "All definitions",
-                    Icon = ResolveScopeIcon(ProcessDefinitionCatalogScopeKind.All),
-                    Tooltip = "Show all visible process definitions.",
-                    BadgeText = Session.DefinitionCatalog.ScopeGroups.FirstOrDefault(group => group.ScopeKind == ProcessDefinitionCatalogScopeKind.All)?.Count.ToString(CultureInfo.InvariantCulture) ?? Session.DefinitionCatalog.Items.Count.ToString(CultureInfo.InvariantCulture),
-                    IsSelected = Session.SelectedDefinitionScope == ProcessDefinitionCatalogScopeKind.All && Session.DefinitionCatalog.SelectedDefinitionKey is null,
-                    DataTestId = BuildScopeTestId(ProcessDefinitionCatalogScopeKind.All)
-                },
-                BuildScopeTreeNode(ProcessDefinitionCatalogScopeKind.Global, "Global defaults", globalItems),
-                BuildScopeTreeNode(ProcessDefinitionCatalogScopeKind.Project, "Project definitions", projectItems)
-            ];
-        }
-    }
-
-
-    private TreeViewNode BuildScopeTreeNode(
-        ProcessDefinitionCatalogScopeKind scopeKind,
-        string fallbackLabel,
-        IReadOnlyList<TreeViewNode> children) {
-        var group = Session.DefinitionCatalog.ScopeGroups.FirstOrDefault(item => item.ScopeKind == scopeKind);
-        var nodeId = BuildScopeTreeNodeId(scopeKind);
-        return new TreeViewNode {
-            Id = nodeId,
-            Text = group?.Label ?? fallbackLabel,
-            Icon = ResolveScopeIcon(scopeKind),
-            Tooltip = group?.Description ?? fallbackLabel,
-            BadgeText = (group?.Count ?? children.Count).ToString(CultureInfo.InvariantCulture),
-            IsExpanded = expandedDefinitionTreeNodeIds.Contains(nodeId),
-            IsSelected = Session.SelectedDefinitionScope == scopeKind && Session.DefinitionCatalog.SelectedDefinitionKey is null,
-            DataTestId = BuildScopeTestId(scopeKind),
-            ChildrenDataTestId = $"{BuildScopeTestId(scopeKind)}-children",
-            Children = children
-        };
-    }
-
-
-    private TreeViewNode BuildDefinitionTreeNode(ProcessDefinitionCatalogItemProjection item)
-        => new() {
-            Id = BuildDefinitionTreeNodeId(item.Key),
-            Text = item.Name,
-            Icon = ResolveDefinitionIcon(item.Status),
-            Tooltip = item.Summary,
-            BadgeText = item.Status.ToString(),
-            IsSelected = item.Key == Session.DefinitionCatalog.SelectedDefinitionKey,
-            DataTestId = BuildDefinitionItemTestId(item.Key)
-        };
-
-
-    private async Task HandleDefinitionTreeSelectAsync(string nodeId) {
-        if (string.Equals(nodeId, AllDefinitionsTreeNodeId, StringComparison.Ordinal)) {
-            await Session.SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind.All);
-            return;
-        }
-
-        if (nodeId.StartsWith(ScopeTreeNodePrefix, StringComparison.Ordinal)) {
-            var scopeValue = nodeId[ScopeTreeNodePrefix.Length..];
-            if (Enum.TryParse<ProcessDefinitionCatalogScopeKind>(scopeValue, ignoreCase: false, out var scopeKind)) {
-                await Session.SelectDefinitionScopeAsync(scopeKind);
-            }
-
-            return;
-        }
-
-        if (nodeId.StartsWith(DefinitionTreeNodePrefix, StringComparison.Ordinal)) {
-            await Session.SelectDefinitionAsync(new ProcessDefinitionCatalogItemKey(nodeId[DefinitionTreeNodePrefix.Length..]));
-        }
-    }
-
-
-    private Task HandleDefinitionTreeToggleAsync(string nodeId) {
-        if (!expandedDefinitionTreeNodeIds.Add(nodeId)) {
-            expandedDefinitionTreeNodeIds.Remove(nodeId);
-        }
-
-        return Task.CompletedTask;
-    }
-
-
     private RenderFragment RenderDefinitionBasicsTab() => @<div data-testid="processes-definition-basics-tab">
         @if (Session.DefinitionCatalog.SelectedEditor is null) {
             <EmptyState Eyebrow="No definition selected"
                         Title="Select a process definition"
-                        Description="The definition editor opens after a process is selected from the tree." />
+                        Description="Open a process from the definitions catalog to view its settings." />
         } else {
             @RenderDefinitionEditor(Session.DefinitionCatalog.SelectedEditor)
         }
@@ -663,9 +458,10 @@
 
     private RenderFragment RenderAnalyticsTab() => @<Stack GapScale="LayoutGap.Medium"
                                                            data-testid="processes-analytics-tab">
+        @RenderRuntimeToolbar("processes-analytics-toolbar")
         <Grid Gap="LayoutGap.Medium" ColumnsLg="4">
-            @RenderMetricCard("Readiness", Session.DefinitionCatalog.SelectedEditor?.Simulation.IsReadyForSimulation == true ? "Ready" : "Review", Session.DefinitionCatalog.SelectedEditor?.Simulation.IsReadyForSimulation == true ? "success" : "warning", "Simulation readiness from the selected definition projection.")
-            @RenderMetricCard("Compatibility", Session.DefinitionCatalog.TemplateCompatibilityIssueCount.ToString(CultureInfo.InvariantCulture), Session.DefinitionCatalog.TemplateCompatibilityIssueCount > 0 ? "warning" : "success", "Template compatibility issues for the current catalog.")
+            @RenderMetricCard("Readiness", Session.DefinitionCatalog.SelectedEditor?.Simulation.IsReadyForSimulation switch { true => "Ready", false => "Review", null => "Unavailable" }, Session.DefinitionCatalog.SelectedEditor?.Simulation.IsReadyForSimulation == true ? "success" : "neutral", "Simulation readiness for this definition.")
+            @RenderMetricCard("Compatibility", Session.DefinitionCatalog.SelectedItem?.CompatibilityIssueCount.ToString(CultureInfo.InvariantCulture) ?? "Unavailable", Session.DefinitionCatalog.SelectedItem?.CompatibilityIssueCount > 0 ? "warning" : "neutral", "Compatibility issues for this definition.")
             @RenderMetricCard("Runtime events", Session.CurrentShell.Runtime.Stats.EventCount.ToString(CultureInfo.InvariantCulture), "info", "Paged runtime history events in the selected window.")
             @RenderMetricCard("Projection backlog", Session.CurrentShell.Refresh.BacklogEventCount.ToString(CultureInfo.InvariantCulture), Session.ProjectionTone, Session.CurrentShell.Refresh.Summary)
         </Grid>
@@ -1074,7 +870,7 @@
                     <StatusBadge Tone="info" Text="@($"Published revision {executableRevision}")" />
                 }
                 <StatusBadge Tone="info" Text="@ResolveHistoryWindowText(Session.CurrentShell.Runtime.HistoryWindow)" />
-                <StatusBadge Tone="@ResolveEditorStatusTone(Session.DefinitionCatalog.SelectedEditor?.Status ?? ProcessDefinitionAuthoringStatus.TemplateDefault)" Text="@(Session.DefinitionCatalog.SelectedEditor?.Status.ToString() ?? "No definition")" />
+                <StatusBadge Tone="@ResolveEditorStatusTone(Session.DefinitionCatalog.SelectedEditor?.Status ?? ProcessDefinitionAuthoringStatus.TemplateDefault)" Text="@(Session.DefinitionCatalog.SelectedEditor?.Status.DisplayText() ?? "No definition")" />
             </Cluster>
             <Button Text="Launch"
                     Icon="rocket_launch"
@@ -1628,7 +1424,7 @@
                 <p class="text-sm leading-6 text-chrome-600">Edit identity, governance, contract, and simulation-readiness fields through the process projection boundary.</p>
             </Stack>
             <Cluster Gap="LayoutGap.XSmall" Class="flex-wrap">
-                <StatusBadge Tone="@ResolveEditorStatusTone(editor.Status)" Text="@editor.Status.ToString()" />
+                <StatusBadge Tone="@ResolveEditorStatusTone(editor.Status)" Text="@editor.Status.DisplayText()" />
                 <StatusBadge Tone="@ResolveEditorLintTone(editor.Lint)" Text="@ResolveEditorLintText(editor.Lint)" />
             </Cluster>
         </Split>
@@ -1722,7 +1518,7 @@
                     </Stack>
                 </Grid>
                 <Cluster Gap="LayoutGap.XSmall" Class="flex-wrap">
-                    <StatusBadge Tone="@ResolveEditorStatusTone(Session.DefinitionDraft.WorkingStatus)" Text="@Session.DefinitionDraft.WorkingStatus.ToString()" />
+                    <StatusBadge Tone="@ResolveEditorStatusTone(Session.DefinitionDraft.WorkingStatus)" Text="@Session.DefinitionDraft.WorkingStatus.DisplayText()" />
                     <StatusBadge Tone="neutral" Text="@($"{Session.DefinitionDraft.RequiredRoleCount} required role(s)")" />
                 </Cluster>
                 <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="processes-definition-governance-policy-input">Governance policy</label>
@@ -1847,25 +1643,6 @@
             : ProcessDefinitionOperatingModeKind.AssistedExecution;
 
 
-    private static string ResolveScopeIcon(ProcessDefinitionCatalogScopeKind scopeKind)
-        => scopeKind switch {
-            ProcessDefinitionCatalogScopeKind.All => "select_all",
-            ProcessDefinitionCatalogScopeKind.Global => "public",
-            ProcessDefinitionCatalogScopeKind.Project => "folder",
-            _ => "account_tree"
-        };
-
-
-    private static string ResolveDefinitionIcon(ProcessDefinitionCatalogItemStatus status)
-        => status switch {
-            ProcessDefinitionCatalogItemStatus.Published => "verified",
-            ProcessDefinitionCatalogItemStatus.Draft => "edit_note",
-            ProcessDefinitionCatalogItemStatus.RequiresReview => "report",
-            ProcessDefinitionCatalogItemStatus.TemplateDefault => "account_tree",
-            _ => "account_tree"
-        };
-
-
     private static string ResolveDefinitionTone(ProcessDefinitionCatalogItemStatus status)
         => status switch {
             ProcessDefinitionCatalogItemStatus.TemplateDefault => "info",
@@ -1921,26 +1698,6 @@
             ProcessDefinitionEditorCommandKind.Delete => ButtonTone.Danger,
             _ => ButtonTone.Default
         };
-
-
-    private static string BuildScopeTestId(ProcessDefinitionCatalogScopeKind kind)
-        => $"processes-definition-scope-{kind.ToString().ToLowerInvariant()}";
-
-
-    private static string BuildScopeTreeNodeId(ProcessDefinitionCatalogScopeKind kind)
-        => $"{ScopeTreeNodePrefix}{kind}";
-
-
-    private static string BuildDefinitionTreeNodeId(ProcessDefinitionCatalogItemKey key)
-        => $"{DefinitionTreeNodePrefix}{key.Value}";
-
-
-    private static string BuildDefinitionItemTestId(ProcessDefinitionCatalogItemKey key) {
-        var normalized = new string(key.Value
-            .Select(character => char.IsLetterOrDigit(character) ? char.ToLowerInvariant(character) : '-')
-            .ToArray());
-        return $"processes-definition-{normalized}";
-    }
 
 
     private static string BuildCommandTestId(ProcessWorkspaceCommandKind kind)

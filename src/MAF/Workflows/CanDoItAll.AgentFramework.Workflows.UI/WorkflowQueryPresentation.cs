@@ -32,6 +32,7 @@ public sealed record WorkflowAnalyticsPresentation {
     public WorkflowQueryState State { get; init; }
     public string Error { get; init; } = "";
     public string AsOf { get; init; } = "";
+    public bool FixedScope { get; init; }
     public WorkflowAnalyticsScopeKind Scope { get; init; }
     public Guid? SelectedWorkflow { get; init; }
     public string ScopeDescription { get; init; } = "";

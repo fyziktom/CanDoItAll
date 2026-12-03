@@ -1,0 +1,54 @@
+<div class="catalog-tree" data-testid="@ScrollTestId">
+    <TreeView Items="renderedItems"
+              Style="TreeViewStyle.Workbench"
+              AriaLabel="@AriaLabel"
+              EmptyText="@EmptyText"
+              OnSelect="OnSelect"
+              OnToggle="Toggle"
+              data-testid="@TreeTestId" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TreeViewNode> Items { get; set; } = [];
+    [Parameter, EditorRequired] public string AriaLabel { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string EmptyText { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public EventCallback<string> OnSelect { get; set; }
+    [Parameter] public string? ScrollTestId { get; set; }
+    [Parameter] public string? TreeTestId { get; set; }
+
+    private readonly Dictionary<string, bool> expansionOverrides = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> currentExpansion = new(StringComparer.Ordinal);
+    private IReadOnlyList<TreeViewNode> renderedItems = [];
+
+    protected override void OnParametersSet() => UpdateTree();
+
+    private void Toggle(string nodeId) {
+        if (currentExpansion.TryGetValue(nodeId, out var expanded)) {
+            expansionOverrides[nodeId] = !expanded;
+            UpdateTree();
+        }
+    }
+
+    private void UpdateTree() {
+        currentExpansion.Clear();
+        renderedItems = ApplyExpansion(Items);
+    }
+
+    private IReadOnlyList<TreeViewNode> ApplyExpansion(IReadOnlyList<TreeViewNode> items) {
+        TreeViewNode[]? changed = null;
+        for (var index = 0; index < items.Count; index++) {
+            var node = items[index];
+            if (!node.HasChildren) {
+                continue;
+            }
+            var expanded = expansionOverrides.GetValueOrDefault(node.Id, node.IsExpanded);
+            currentExpansion[node.Id] = expanded;
+            var children = ApplyExpansion(node.Children);
+            if (expanded != node.IsExpanded || !ReferenceEquals(children, node.Children)) {
+                changed ??= items.ToArray();
+                changed[index] = node with { IsExpanded = expanded, Children = children };
+            }
+        }
+        return changed ?? items;
+    }
+}

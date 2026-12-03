@@ -53,6 +53,7 @@
                         Icon="@ResolveCategoryIcon(category.Kind)"
                         Size="ButtonSize.Small"
                         Tone="@(category.IsSelected ? ButtonTone.Primary : ButtonTone.Default)"
+                        aria-pressed="@category.IsSelected.ToString().ToLowerInvariant()"
                         Click="@(() => SelectCategoryAsync(category.Kind))"
                         title="@category.Description"
                         data-testid="@BuildCategoryTestId(category.Kind)" />
@@ -69,6 +70,7 @@
                             Icon="@ResolveItemIcon(item.Kind)"
                             Size="ButtonSize.Small"
                             Tone="@(item.IsSelected ? ButtonTone.Primary : ButtonTone.Default)"
+                            aria-pressed="@item.IsSelected.ToString().ToLowerInvariant()"
                             Click="@(() => SelectItemAsync(item.Key))"
                             data-testid="@BuildItemTestId(item.Key)" />
                     <p class="text-xs leading-5 text-[var(--tone-text-muted)]">@item.Summary</p>
@@ -248,7 +250,9 @@
         });
 
     private Task SelectItemAsync(ProcessTemplateCatalogItemKey itemKey)
-        => QueryChanged.InvokeAsync(TemplateCatalog.Query with {
+        => TemplateCatalog.SelectedItem?.Key == itemKey && TemplateCatalog.Query.PreviewTab == ProcessTemplateCatalogPreviewTabKind.Overview
+            ? Task.CompletedTask
+            : QueryChanged.InvokeAsync(TemplateCatalog.Query with {
             SelectedItemKey = itemKey,
             PreviewTab = ProcessTemplateCatalogPreviewTabKind.Overview
         });

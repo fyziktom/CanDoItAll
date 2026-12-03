@@ -111,7 +111,10 @@
             {
                 <div class="app-page-body">
                     <CascadingValue TValue="IPageHeaderOutlet" Value="ToolbarState" IsFixed="true">
-                        @Body
+                        @{ var slot = CurrentDefinitionDraft; }
+                        <CascadingValue TValue="WorkbenchDraftSlot" @key="slot" Value="slot">
+                            @Body
+                        </CascadingValue>
                     </CascadingValue>
                 </div>
             }

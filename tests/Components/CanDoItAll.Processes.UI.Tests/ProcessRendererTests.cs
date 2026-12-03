@@ -30,9 +30,9 @@ public sealed class ProcessRendererTests {
     }
 
     [Theory]
-    [InlineData(0, "processes-definition-editor-name")]
-    [InlineData(1, "processes-definition-role-editor")]
-    [InlineData(2, "processes-definition-step-editor")]
+    [InlineData(1, "processes-definition-editor-name")]
+    [InlineData(2, "processes-definition-role-editor")]
+    [InlineData(0, "processes-definition-step-editor")]
     [InlineData(3, "processes-runs-tab-shell")]
     [InlineData(4, "processes-process-graphs-tab")]
     [InlineData(5, "processes-analytics-tab")]
@@ -122,6 +122,11 @@ public sealed class ProcessRendererTests {
         var canvas = ProcessScenarioData.CreateCanvas(new("blazor-app-delivery"));
         var a = context.Render<ProcessDefinitionCanvasPanel>(p => p.Add(c => c.Canvas, canvas).Add(c => c.Scope, ProcessWorkspaceShellScope.Global));
         var b = context.Render<ProcessDefinitionCanvasPanel>(p => p.Add(c => c.Canvas, canvas).Add(c => c.Scope, ProcessWorkspaceShellScope.Global));
+        Assert.Empty(a.FindComponents<CanvasFloatingWindow>());
+        Assert.Empty(b.FindComponents<CanvasFloatingWindow>());
+        Assert.Empty(a.FindComponent<CanvasWorkbench>().Instance.Surface.UiState.SelectedNodeIds);
+        a.Find("[data-testid='processes-canvas-toggle-toolbox']").Click();
+        b.Find("[data-testid='processes-canvas-toggle-toolbox']").Click();
         var first = a.FindComponents<CanvasFloatingWindow>().Select(c => c.Instance.WindowId).ToArray();
         var second = b.FindComponents<CanvasFloatingWindow>().Select(c => c.Instance.WindowId).ToArray();
         Assert.NotEmpty(first);

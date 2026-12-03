@@ -285,6 +285,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
             calls++;
             return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Unknown());
         }, Valid));
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-selection']").ClickAsync());
         await cut.InvokeAsync(() => cut.FindAll("[data-testid='workflow-canvas-select-node']")[1].ClickAsync());
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-tab-node']").ClickAsync());
         await cut.InvokeAsync(() => cut.Find($"[data-testid='{testId}']").Change("invalid original identity"));
@@ -304,6 +305,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
             calls++;
             return Task.FromResult<WorkflowDefinitionSaveOutcome>(new WorkflowDefinitionSaveOutcome.Unknown());
         }, Valid));
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-selection']").ClickAsync());
         await cut.InvokeAsync(() => cut.FindAll("[data-testid='workflow-canvas-select-node']")[1].ClickAsync());
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-tab-node']").ClickAsync());
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-executor-timeout']").Change("99999999999999999999"));

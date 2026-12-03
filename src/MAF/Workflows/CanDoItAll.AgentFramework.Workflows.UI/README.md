@@ -7,8 +7,8 @@ The catalog's search text, page information and read warning are values supplied
 native host. Search and previous/next actions emit typed intents; they do not load or
 replace a selected workflow document inside this rendering library.
 
-Dependencies are ASP.NET Components.Web, CanDoItAll.Components.BaseLib and
-CanDoItAll.Components.Charts. Repository builds resolve the Components packages
+Dependencies are ASP.NET Components.Web, CanDoItAll.Components.BaseLib,
+CanDoItAll.Components.Charts and the shared AppComponents.RecordBrowsing catalog tree. Repository builds resolve the Components packages
 to the authoritative sibling source. The library does not reference workflow
 runtime, persistence, Module, provider, project or workbench implementations.
 

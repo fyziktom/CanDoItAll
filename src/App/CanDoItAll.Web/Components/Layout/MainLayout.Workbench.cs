@@ -43,7 +43,7 @@ public partial class MainLayout
 
     private Task HandleSelectTabAsync(string tabId) => RunLayoutWorkAsync(nameof(HandleSelectTabAsync), async () => {
         var tab = Workbench.Tabs.FirstOrDefault(candidate => string.Equals(candidate.TabId, tabId, StringComparison.Ordinal));
-        if (tab is null)
+        if (tab is null || tab.TabId != Workbench.ActiveTabId && !CanLeaveCurrentDefinition())
         {
             return;
         }
@@ -55,9 +55,15 @@ public partial class MainLayout
     });
 
     private Task HandleCloseTabAsync(string tabId)
-        => CloseTabsAndNavigateAsync(nameof(HandleCloseTabAsync), () => Workbench.CloseAsync(tabId, layoutLifetime.Token));
+        => CloseTabsAndNavigateAsync(nameof(HandleCloseTabAsync), () => Workbench.CloseAsync(tabId, layoutLifetime.Token),
+            tabId == Workbench.ActiveTabId && Workbench.GetActiveTab()?.IsPinned == false);
 
-    private Task CloseTabsAndNavigateAsync(string operation, Func<Task> close) => RunLayoutWorkAsync(operation, async () => {
+    private bool CanLeaveCurrentDefinition() => CurrentDefinitionDraft?.CanLeave?.Invoke() != false;
+
+    private Task CloseTabsAndNavigateAsync(string operation, Func<Task> close, bool leavesActive) => RunLayoutWorkAsync(operation, async () => {
+        if (leavesActive && !CanLeaveCurrentDefinition()) {
+            return;
+        }
         var originalUri = CurrentUri;
         var originalNavigationGeneration = navigationGeneration;
         var originalNavigation = NavigationCompletion;
@@ -72,7 +78,7 @@ public partial class MainLayout
             return;
         }
         var activeTab = Workbench.GetActiveTab();
-        if (activeTab is not null && !string.Equals(CurrentRouteDisplay, activeTab.Route, StringComparison.OrdinalIgnoreCase))
+        if (activeTab is not null && !string.Equals(CurrentRouteDisplay, activeTab.Route, StringComparison.Ordinal))
         {
             NavigateToTab(activeTab.Route);
         }
@@ -86,13 +92,20 @@ public partial class MainLayout
 
     private Task HandleToggleSleepAsync(string tabId) => RunLayoutWorkAsync(nameof(Workbench.ToggleSleepAsync), () => Workbench.ToggleSleepAsync(tabId, layoutLifetime.Token));
 
-    private Task HandleCloseOthersAsync(string tabId) => CloseTabsAndNavigateAsync(nameof(Workbench.CloseOthersAsync), () => Workbench.CloseOthersAsync(tabId, layoutLifetime.Token));
+    private Task HandleCloseOthersAsync(string tabId) => CloseTabsAndNavigateAsync(nameof(Workbench.CloseOthersAsync),
+        () => Workbench.CloseOthersAsync(tabId, layoutLifetime.Token), tabId != Workbench.ActiveTabId);
 
-    private Task HandleCloseRightAsync(string tabId) => CloseTabsAndNavigateAsync(nameof(Workbench.CloseRightAsync), () => Workbench.CloseRightAsync(tabId, layoutLifetime.Token));
+    private Task HandleCloseRightAsync(string tabId) => CloseTabsAndNavigateAsync(nameof(Workbench.CloseRightAsync),
+        () => Workbench.CloseRightAsync(tabId, layoutLifetime.Token), Workbench.GetActiveTab() is { IsPinned: false } active &&
+            active.Order > Workbench.Tabs.FirstOrDefault(tab => tab.TabId == tabId)?.Order);
 
-    private Task HandleCloseBackgroundAsync(string tabId) => CloseTabsAndNavigateAsync(nameof(Workbench.CloseAllBackgroundAsync), () => Workbench.CloseAllBackgroundAsync(tabId, layoutLifetime.Token));
+    private Task HandleCloseBackgroundAsync(string tabId) => CloseTabsAndNavigateAsync(nameof(Workbench.CloseAllBackgroundAsync),
+        () => Workbench.CloseAllBackgroundAsync(tabId, layoutLifetime.Token), tabId != Workbench.ActiveTabId && Workbench.GetActiveTab()?.IsPinned == false);
 
     private Task HandleReopenRecentAsync(string tabId) => RunLayoutWorkAsync(nameof(HandleReopenRecentAsync), async () => {
+        if (!CanLeaveCurrentDefinition()) {
+            return;
+        }
         var originalUri = CurrentUri;
         await Workbench.ReopenRecentAsync(tabId, layoutLifetime.Token);
         if (!IsLayoutCurrent || CurrentUri != originalUri) {
@@ -110,6 +123,7 @@ public partial class MainLayout
     private void HandleWorkbenchChanged()
         => _ = RunLayoutWorkAsync(nameof(HandleWorkbenchChanged), () => InvokeAsync(() => {
             if (IsLayoutCurrent) {
+                ReleaseClosedDefinitionDrafts();
                 StateHasChanged();
             }
         }));
@@ -166,6 +180,18 @@ public partial class MainLayout
         var path = uri.AbsolutePath;
         var query = QueryHelpers.ParseQuery(uri.Query);
         var route = $"{path}{uri.Query}";
+
+        if (CurrentDefinitionTab is { } definition) {
+            if (definition.ProjectId is { } ownerId) {
+                var owner = await LoadExistingProjectForWorkbenchAsync(ownerId, read);
+                if (owner is null) {
+                    Navigation.NavigateTo("/projects", replace: true);
+                    return BuildPageDescriptor("/projects", "/projects");
+                }
+                definition = definition with { ProjectName = owner.Name, PhaseName = owner.CurrentPhase };
+            }
+            return definition with { Title = CurrentDefinitionDraft?.Title ?? definition.Title };
+        }
 
         if (read.ExplicitTab &&
             string.Equals(path, "/projects", StringComparison.OrdinalIgnoreCase) &&
@@ -415,7 +441,7 @@ public partial class MainLayout
 
     private static bool IsProjectScopedWorkbenchTab(WorkbenchTabState tab)
         => tab.ProjectId.HasValue &&
-           tab.TabKind is WorkbenchTabKinds.ProjectOverview or WorkbenchTabKinds.ProjectStructure or WorkbenchTabKinds.ProjectCalendar or WorkbenchTabKinds.Processes;
+           tab.TabKind is WorkbenchTabKinds.ProjectOverview or WorkbenchTabKinds.ProjectStructure or WorkbenchTabKinds.ProjectCalendar or WorkbenchTabKinds.Processes or WorkbenchTabKinds.ProcessDefinition;
 
     private static string ResolveWorkspaceId(string path)
         => path.Trim().ToLowerInvariant() switch

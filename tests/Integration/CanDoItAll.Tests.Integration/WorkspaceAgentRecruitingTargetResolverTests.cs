@@ -569,11 +569,14 @@ public sealed class WorkspaceAgentRecruitingTargetResolverTests
                     .OfType<ProcessProjectionSnapshot>()
                     .ToArray());
 
+        public Task<bool> ContainsDefinitionRunAsync(ProcessDefinitionId definitionId, ProcessRunId runId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<ProcessProjectionSnapshot>> ReadSnapshotsAsync(
             ProcessProjectorName projectorName,
             ProcessProjectionKeyPrefix projectionKeyPrefix,
             int take,
-            CancellationToken cancellationToken = default, ProcessProjectionProjectBinding? projectBinding = null)
+            CancellationToken cancellationToken = default, ProcessProjectionProjectBinding? projectBinding = null, ProcessDefinitionId? definitionId = null)
             => Task.FromResult<IReadOnlyList<ProcessProjectionSnapshot>>([]);
 
         public Task AppendHistoryAsync(

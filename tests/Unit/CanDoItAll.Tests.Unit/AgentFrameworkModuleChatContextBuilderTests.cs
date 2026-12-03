@@ -196,7 +196,8 @@ public sealed class AgentFrameworkModuleChatContextBuilderTests
         Assert.NotNull(history.Position.PrimarySelection);
         Assert.Empty(history.Position.SelectedEntities);
         Assert.DoesNotContain(history.Position.Facts, fact => fact.Name == "run-state");
-        Assert.Null(analytics.Position.PrimarySelection);
+        Assert.Equal(workflowId.ToString(), analytics.Position.PrimarySelection?.Id);
+        Assert.Equal($"/agents/workflows/{workflowId.Value:D}?tab=analytics", analytics.Position.Route);
         Assert.Empty(analytics.Position.SelectedEntities);
     }
 

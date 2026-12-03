@@ -7,7 +7,7 @@ readiness probes or profile activation services.
 `DashboardSurface` renders the native snapshot's recent/active distinctions, usage uncertainty,
 identity-bearing links and owner-selected activity. Web retains loading, per-profile caching,
 the five-minute timer, clock, refresh admission and retirement. The route contract is `/`,
-`/dashboard`, `/projects?projectId=…`, `/agents/workflows?workflowId=…&runId=…` and
+`/dashboard`, `/projects?projectId=…`, `/agents/workflows/{workflowId}?runId=…` and
 `/processes/live?runId=…`; native route consumers validate those identities.
 
 `RuntimeCapabilitiesSurface` renders the full mapped readiness snapshot and real

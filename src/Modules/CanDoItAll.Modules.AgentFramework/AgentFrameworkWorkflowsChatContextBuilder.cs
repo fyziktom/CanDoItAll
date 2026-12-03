@@ -1,4 +1,7 @@
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Workflows.UI;
+using CanDoItAll.AppComponents.Navigation;
+using CanDoItAll.Modules.AgentFramework.Pages.Navigation;
 
 namespace CanDoItAll.Modules.AgentFramework;
 
@@ -24,7 +27,7 @@ public sealed record WorkflowAgentChatProjectSelection(
 public static class AgentFrameworkWorkflowsChatContextBuilder
 {
     public const string SourceKind = "workflows";
-    public const string Route = "/agents/workflows";
+    public const string Route = WorkflowsUrlCodec.Path;
     public const string Module = "agent-framework";
     public const string Surface = "workflows";
 
@@ -72,9 +75,7 @@ public static class AgentFrameworkWorkflowsChatContextBuilder
 
         var viewToken = ResolveViewToken(view);
         var viewLabel = ResolveViewLabel(view);
-        var definitionId = SupportsDefinitionSelection(view)
-            ? selectedDefinitionId
-            : null;
+        var definitionId = view == AgentFrameworkWorkflowsChatView.Dashboard ? null : selectedDefinitionId;
         var definitionSummary = definitionId.HasValue && selectedDefinitionSummary?.Id == definitionId.Value
             ? selectedDefinitionSummary
             : null;
@@ -111,7 +112,7 @@ public static class AgentFrameworkWorkflowsChatContextBuilder
                 Module,
                 Surface,
                 viewToken,
-                BuildRoute(project, definitionId, run),
+                BuildRoute(view, project, definitionId, run),
                 primarySelection,
                 selectedEntities,
                 BuildFacts(
@@ -268,23 +269,21 @@ public static class AgentFrameworkWorkflowsChatContextBuilder
             : $"{ProjectSourceSegment}:{project.ProjectId:D}:{WorkflowSourceSegment}:{definitionId.Value.Value:D}";
     }
 
-    private static string BuildRoute(
-        WorkflowAgentChatProjectSelection? project,
-        WorkflowId? definitionId,
-        WorkflowRunSnapshot? run)
-    {
-        if (!definitionId.HasValue)
-        {
-            return Route;
+    private static string BuildRoute(AgentFrameworkWorkflowsChatView view, WorkflowAgentChatProjectSelection? project,
+        WorkflowId? definitionId, WorkflowRunSnapshot? run) {
+        var tab = view switch {
+            AgentFrameworkWorkflowsChatView.Dashboard => WorkflowTab.Dashboard,
+            AgentFrameworkWorkflowsChatView.Workflows => WorkflowTab.Catalog,
+            AgentFrameworkWorkflowsChatView.Editor => WorkflowTab.Editor,
+            AgentFrameworkWorkflowsChatView.History => WorkflowTab.History,
+            AgentFrameworkWorkflowsChatView.Analytics => WorkflowTab.Analytics,
+            _ => throw new ArgumentOutOfRangeException(nameof(view))
+        };
+        var state = new WorkflowsUrlState { Tab = tab, ProjectId = project?.ProjectId, WorkflowId = definitionId?.Value, RunId = run?.RunId.Value };
+        if (definitionId is { } id && tab is WorkflowTab.Editor or WorkflowTab.History or WorkflowTab.Analytics) {
+            return new WorkflowsUrlCodec(id.Value).Href(WorkflowsUrlCodec.DefinitionPath(id.Value), state);
         }
-
-        var projectQuery = project is null
-            ? string.Empty
-            : $"projectId={project.ProjectId:D}&";
-        var runQuery = run is null
-            ? string.Empty
-            : $"&runId={run.RunId.Value:D}";
-        return $"{Route}?{projectQuery}workflowId={definitionId.Value.Value:D}{runQuery}";
+        return tab == WorkflowTab.Editor ? WorkflowsUrlCodec.NewPath : WorkflowsUrlCodec.Instance.Href(Route, state);
     }
 
     private static string BuildProjectDisplayName(WorkflowAgentChatProjectSelection project)
@@ -334,12 +333,6 @@ public static class AgentFrameworkWorkflowsChatContextBuilder
             ? trimmed
             : trimmed[..AgentChatPositionLimits.MaximumLabelLength].TrimEnd();
     }
-
-    private static bool SupportsDefinitionSelection(AgentFrameworkWorkflowsChatView view)
-        => view is AgentFrameworkWorkflowsChatView.Dashboard or
-            AgentFrameworkWorkflowsChatView.Workflows or
-            AgentFrameworkWorkflowsChatView.Editor or
-            AgentFrameworkWorkflowsChatView.History;
 
     private static bool SupportsRunSelection(AgentFrameworkWorkflowsChatView view)
         => view is AgentFrameworkWorkflowsChatView.Dashboard or AgentFrameworkWorkflowsChatView.History;

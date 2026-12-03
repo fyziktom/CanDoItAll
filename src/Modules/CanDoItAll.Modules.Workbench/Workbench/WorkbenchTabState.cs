@@ -203,7 +203,7 @@ public sealed class WorkbenchStateService(
     }
 
     public async Task TrackTabAsync(WorkbenchTabDescriptor descriptor, CancellationToken cancellationToken = default,
-        IReadOnlyList<WorkbenchTabState>? originalTabs = null)
+        IReadOnlyList<WorkbenchTabState>? originalTabs = null, string? replaceTabId = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var normalizedRoute = NormalizeRoute(descriptor.Route);
@@ -239,9 +239,23 @@ public sealed class WorkbenchStateService(
             return;
         }
 
+        var insertAt = _tabs.Count;
+        if (replaceTabId is not null && replaceTabId != candidateTab.TabId) {
+            var previous = _tabs.Find(tab => tab.TabId == replaceTabId);
+            if (previous is not null && previous != existing) {
+                insertAt = _tabs.IndexOf(previous);
+                _tabs.Remove(previous);
+                if (existing is null) {
+                    candidateTab = candidateTab with { Order = previous.Order, IsPinned = previous.IsPinned, CanClose = previous.CanClose };
+                } else {
+                    Reindex();
+                }
+            }
+        }
+
         if (existing is null)
         {
-            _tabs.Add(candidateTab);
+            _tabs.Insert(insertAt, candidateTab);
             RemoveMatchingRecent(candidateTab);
             ActiveTabId = candidateTab.TabId;
         }
@@ -566,6 +580,17 @@ public sealed class WorkbenchStateService(
 
         _tabs.Clear();
         _tabs.AddRange(ordered.Select((tab, newIndex) => tab with { Order = newIndex }));
+        await PersistAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        NotifyStateChanged();
+    }
+
+    public async Task RenameAsync(string tabId, string title, CancellationToken cancellationToken = default) {
+        var tab = _tabs.Find(candidate => candidate.TabId == tabId);
+        if (tab is null || tab.Title == title) {
+            return;
+        }
+        ReplaceTab(tab with { Title = title });
         await PersistAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         NotifyStateChanged();

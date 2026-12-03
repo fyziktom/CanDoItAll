@@ -16,14 +16,17 @@
     <CanvasWorkbenchStage Eyebrow=""
                           Title="@document.Name"
                           Description=""
-                          Stats="CanvasStats">
+                          Stats="CanvasStats"
+                          Inspector="@(inspectorVisible ? InspectorContent : null)">
         <HeaderActions>
             <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                <Button Text="New draft"
+                @if (ShowNewDraft) {
+                    <Button Text="New draft"
                         Tone="ButtonTone.Default"
                         Click="ResetDraftAsync"
                         Disabled="@isBusy"
                         data-testid="workflow-canvas-new-draft" />
+                }
                 <Button Text="Validate"
                         Tone="ButtonTone.Default"
                         Click="ValidateAsync"
@@ -58,17 +61,22 @@
                              StateChanged="HandleCanvasStateChangedAsync">
                 <ToolbarLeftContent>
                     <Cluster Gap="LayoutGap.Tiny" Wrap="FlexWrap.Wrap">
-                        <Button Icon="widgets"
+                        <Button Icon="dock_to_right" Text="Inspector" Size="ButtonSize.Small"
+                                Click="@(() => inspectorVisible = !inspectorVisible)" aria-pressed="@(inspectorVisible ? "true" : "false")"
+                                title="Show or hide workflow properties" data-testid="workflow-canvas-toggle-inspector" />
+                        <Button Icon="widgets" Text="Toolbox" title="Show or hide node toolbox"
+                                aria-pressed="@(toolboxWindowState.IsVisible ? "true" : "false")"
                                 Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
                                 Click="ToggleToolboxWindowAsync"
                                 data-testid="workflow-canvas-toggle-toolbox" />
-                        <Button Icon="select_all"
+                        <Button Icon="select_all" aria-label="Show or hide node list" title="Node list"
+                                aria-pressed="@(selectionWindowState.IsVisible ? "true" : "false")"
                                 Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
                                 Click="ToggleSelectionWindowAsync"
                                 data-testid="workflow-canvas-toggle-selection" />
-                        <Button Icon="smart_toy"
+                        <Button Icon="smart_toy" aria-label="Show or hide component library" title="Component library"
                                 Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
                                 Click="ToggleComponentsWindowAsync"
@@ -252,8 +260,12 @@
                 </OverlayContent>
             </CanvasWorkbench>
         </Canvas>
-        <Inspector>
-            <Tabs SelectedIndex="@workflowInspectorTabIndex"
+    </CanvasWorkbenchStage>
+    </SurfaceCard>
+</div>
+
+@code {
+    private RenderFragment InspectorContent => @<Tabs SelectedIndex="@workflowInspectorTabIndex"
                   SelectedIndexChanged="HandleWorkflowInspectorTabChanged"
                   RenderMode="TabRenderMode.Server"
                   Density="TabsDensity.Compact"
@@ -702,11 +714,8 @@
                         @SharingRenderer(document.Baseline)
                     </TabsItem>
                 }
-            </Tabs>
-        </Inspector>
-    </CanvasWorkbenchStage>
-    </SurfaceCard>
-</div>
+            </Tabs>;
+}
 
 @if (currentReview.Review is { } review) {
     <WorkflowDefinitionReviewDialog Review="review" Previous="currentReview.Previous"

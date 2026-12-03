@@ -109,7 +109,7 @@ public sealed class WorkflowAssetUiTests {
             evidence.Targets["workflowId"] = definition.Id.Value;
             evidence.Targets["versionId"] = definition.VersionId.Value;
             evidence.Targets["projectId"] = projectId;
-            await oracle.NavigateAsync($"{host.BaseUrl}/agents/workflows?workflowId={definition.Id.Value:D}");
+            await oracle.NavigateAsync($"{host.BaseUrl}/agents/workflows/{definition.Id.Value:D}");
             await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
             await page.WaitForFunctionAsync("() => typeof databaseSwitchListeners !== 'undefined' && databaseSwitchListeners.size === 1");
             await page.GetByTestId("workflows-tab-history").ClickAsync();

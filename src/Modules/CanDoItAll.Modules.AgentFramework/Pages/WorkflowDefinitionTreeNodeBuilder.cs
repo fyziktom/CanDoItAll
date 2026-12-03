@@ -1,3 +1,4 @@
+using CanDoItAll.Modules.AgentFramework.Pages.Components;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Components.BaseLib;
 
@@ -10,8 +11,7 @@ public static class WorkflowDefinitionTreeNodeBuilder
 
     public static IReadOnlyList<TreeViewNode> Build(
         IReadOnlyList<WorkflowCatalogItem> definitions,
-        WorkflowId? selectedDefinitionId,
-        IReadOnlySet<string> expandedNodeIds)
+        WorkflowId? selectedDefinitionId)
     {
         if (definitions.Count == 0)
         {
@@ -21,7 +21,7 @@ public static class WorkflowDefinitionTreeNodeBuilder
         return definitions
             .GroupBy(definition => definition.Status)
             .OrderBy(group => group.Key)
-            .Select(group => BuildStatusNode(group, selectedDefinitionId, expandedNodeIds))
+            .Select(group => BuildStatusNode(group, selectedDefinitionId))
             .ToArray();
     }
 
@@ -47,8 +47,7 @@ public static class WorkflowDefinitionTreeNodeBuilder
 
     private static TreeViewNode BuildStatusNode(
         IGrouping<WorkflowLifecycleStatus, WorkflowCatalogItem> group,
-        WorkflowId? selectedDefinitionId,
-        IReadOnlySet<string> expandedNodeIds)
+        WorkflowId? selectedDefinitionId)
     {
         var statusNodeId = $"{StatusNodePrefix}{group.Key}";
         var groupItems = group.ToArray();
@@ -66,9 +65,7 @@ public static class WorkflowDefinitionTreeNodeBuilder
             Icon = ResolveStatusIcon(group.Key),
             BadgeText = definitions.Length.ToString(),
             Children = definitions,
-            IsExpanded = expandedNodeIds.Contains(statusNodeId) ||
-                group.Key == WorkflowLifecycleStatus.Active ||
-                containsSelectedDefinition,
+            IsExpanded = group.Key is WorkflowLifecycleStatus.Active or WorkflowLifecycleStatus.Draft || containsSelectedDefinition,
             IsSelectable = false,
             Tooltip = $"{definitions.Length} {group.Key} workflow definition(s)",
             DataTestId = $"workflows-tree-status-{group.Key}",
@@ -86,7 +83,7 @@ public static class WorkflowDefinitionTreeNodeBuilder
             Text = definition.Name,
             Icon = "account_tree",
             Tooltip = BuildDefinitionTooltip(definition),
-            BadgeText = string.Join(" · ", definition.Tags.Append(definition.PreferredBackend.ToString())),
+            BadgeText = string.Join(" · ", definition.Tags.Append(WorkflowBackendDisplay.Label(definition.PreferredBackend))),
             IsSelected = selectedDefinitionId == definition.Id,
             DataTestId = "workflows-catalog-item"
         };
@@ -98,7 +95,7 @@ public static class WorkflowDefinitionTreeNodeBuilder
             ? "No description"
             : definition.Description;
 
-        return string.Join(", ", new[] { $"{definition.Name} - {definition.Status}", definition.PreferredBackend.ToString() }
+        return string.Join(", ", new[] { $"{definition.Name} - {definition.Status}", WorkflowBackendDisplay.Label(definition.PreferredBackend) }
             .Concat(definition.Tags).Append(description));
     }
 

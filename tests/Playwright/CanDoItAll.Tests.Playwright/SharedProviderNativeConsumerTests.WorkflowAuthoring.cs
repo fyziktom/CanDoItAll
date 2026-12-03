@@ -10,44 +10,38 @@ public sealed partial class SharedProviderNativeConsumerTests {
 
     [Fact]
     [Trait("Category", "ExternalSharedProviderUi")]
-    public async Task Final_image_native_navigation_keeps_tab_drafts_and_retires_them_across_browser_history() {
+    public async Task Final_image_native_navigation_keeps_tab_drafts_and_resolves_legacy_workflow_links() {
         await using var fixture = await SharedProviderConsumerFixture.StartAsync();
         var first = await AuthorNativeDefinitionAsync(fixture, human: false);
         var second = await AuthorNativeDefinitionAsync(fixture, human: true);
         var page = fixture.Page;
-        var firstRoute = $"/agents/workflows?workflowId={first.Id.Value:D}";
-        var firstEditorRoute = $"/agents/workflows?tab=editor&workflowId={first.Id.Value:D}";
-        var secondRoute = $"/agents/workflows?workflowId={second.Id.Value:D}";
-        var secondEditorRoute = $"/agents/workflows?tab=editor&workflowId={second.Id.Value:D}";
-        await fixture.NavigateAsync(firstRoute);
+        var firstRoute = $"/agents/workflows/{first.Id.Value:D}";
+        var secondRoute = $"/agents/workflows/{second.Id.Value:D}";
+        await fixture.NavigateAsync($"/agents/workflows?workflowId={first.Id.Value:D}");
         await ExpectEditorAsync(first.Name);
-        await Assertions.Expect(page).ToHaveURLAsync(fixture.Address + firstEditorRoute);
+        await Assertions.Expect(page).ToHaveURLAsync(fixture.Address + firstRoute);
         var unsavedName = first.Name + " local draft";
         await page.GetByTestId("workflow-canvas-name").FillAsync(unsavedName);
-        foreach (var tab in new[] { "dashboard", "workflows", "history", "analytics" }) {
+        foreach (var tab in new[] { "history", "analytics" }) {
             await SelectTabAsync(tab);
             await ExpectEditorAsync(unsavedName);
         }
-        await fixture.NavigateAsync(secondRoute);
+        var appTabs = page.GetByRole(AriaRole.Tablist, new() { Name = "Open workspace tabs" });
+        await appTabs.GetByTitle(second.Name, new() { Exact = true }).ClickAsync();
         await ExpectEditorAsync(second.Name);
-        await Assertions.Expect(page).ToHaveURLAsync(fixture.Address + secondEditorRoute);
+        await Assertions.Expect(page).ToHaveURLAsync(fixture.Address + secondRoute);
         await page.GoBackAsync();
-        await Assertions.Expect(page).ToHaveURLAsync(fixture.Address + secondRoute);
-        await SharedProviderTwoInstanceUiAcceptanceTests.NavigateAsync(page, fixture.Address + firstEditorRoute,
-            _ => page.GoBackAsync());
-        await Assertions.Expect(page).ToHaveURLAsync(fixture.Address + firstEditorRoute);
-        await ExpectEditorAsync(first.Name);
-        await SharedProviderTwoInstanceUiAcceptanceTests.NavigateAsync(page, fixture.Address + secondRoute,
-            _ => page.GoForwardAsync());
+        await Assertions.Expect(page).ToHaveURLAsync(fixture.Address + firstRoute);
+        await ExpectEditorAsync(unsavedName);
+        await page.GoForwardAsync();
         await Assertions.Expect(page).ToHaveURLAsync(fixture.Address + secondRoute);
         await ExpectEditorAsync(second.Name);
-        await Assertions.Expect(page).ToHaveURLAsync(fixture.Address + secondEditorRoute);
         Assert.Equal(first.VersionId, (await ReadNativeDefinitionAsync(fixture, first.Id)).VersionId);
         Assert.Equal(second.VersionId, (await ReadNativeDefinitionAsync(fixture, second.Id)).VersionId);
         await fixture.ScreenshotAsync("wf1-native-browser-history-1920");
         await fixture.EvidenceAsync("wf1-native-browser-history", new {
             First = first.Id, FirstVersion = first.VersionId, Second = second.Id, SecondVersion = second.VersionId,
-            OrdinaryTabsRetainDraft = true, TargetChangeRetiresDraft = true, BackRestoresNativeDefinition = true,
+            OrdinaryTabsRetainDraft = true, ReferenceTabIsIndependent = true, BackRestoresUnsavedDraft = true,
             ForwardRestoresNativeDefinition = true, AdditionalVersions = 0
         });
 
@@ -154,7 +148,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
         await fixture.NavigateAsync($"/agents/workflows?workflowId={initial.Id.Value:D}");
         await page.GetByTestId("workflows-tab-editor").ClickAsync();
         await page.GetByTestId("workflow-canvas-name").FillAsync(name + " authored");
-        await page.GetByTestId("workflows-tab-dashboard").ClickAsync();
+        await page.GetByTestId("workflows-tab-analytics").ClickAsync();
         await page.GetByTestId("workflows-tab-editor").ClickAsync();
         await Assertions.Expect(page.GetByTestId("workflow-canvas-name")).ToHaveValueAsync(name + " authored");
         await page.GetByTestId("workflow-canvas-save").ClickAsync();

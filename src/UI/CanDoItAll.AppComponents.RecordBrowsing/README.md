@@ -31,6 +31,13 @@ Their namespaces and public types are unchanged; AppComponents forwards the old 
 types. StorageSelection and the Agent editor reuse these actual controls without acquiring
 AppComponents' runtime dependencies. Their scoped styles travel with this Razor library.
 
+## Catalog tree
+
+Projects, workflows and processes use `CatalogTree` to browse their hierarchies. Each
+feature supplies its nodes, their initial expansion and selection, and the activation
+callback. The catalog retains the operator's expansion choices when a search or refresh
+changes the items. Keyboard navigation comes from the BaseLib workbench tree.
+
 ## Controlled query
 
 `PagedRecordBrowser` keeps its own search, tags, filter and page unless the owner passes `Query`
