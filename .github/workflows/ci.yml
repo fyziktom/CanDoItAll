@@ -850,6 +850,9 @@ jobs:
     name: containers
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      BUILD_VERSION: ${{ needs.dependencies.outputs.release-version || format('sha-{0}', github.sha) }}
+      BUILD_REVISION: ${{ github.sha }}
     defaults:
       run:
         working-directory: CanDoItAll
@@ -908,30 +911,25 @@ jobs:
         run: bash tools/installer/test_publish_release.sh
 
       - name: Build and start the local stack
-        env:
-          BUILD_VERSION: ${{ needs.dependencies.outputs.release-version || 'dev' }}
-          BUILD_REVISION: ${{ github.sha }}
         run: docker compose --env-file .env.example -p "candoitall-app-ci-${{ github.run_id }}" up -d --build --wait --wait-timeout 360
 
-      - name: Save the healthy release image for Docker load
-        if: needs.dependencies.outputs.release-version != ''
+      - name: Save the healthy image for Docker load
+        if: github.event_name == 'push'
         shell: bash
-        env:
-          RELEASE_VERSION: ${{ needs.dependencies.outputs.release-version }}
         run: |
           set -euo pipefail
           container=$(docker compose --env-file .env.example -p "candoitall-app-ci-$GITHUB_RUN_ID" ps -q app)
           image_id=$(docker inspect --format '{{.Image}}' "$container")
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_VERSION"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$BUILD_VERSION"
           docker tag "$image_id" "$image"
           mkdir -p distribution
           cd distribution
-          archive="CanDoItAll-$RELEASE_VERSION-linux-amd64.tar.gz"
+          archive="CanDoItAll-$BUILD_VERSION-linux-amd64.tar.gz"
           docker save "$image" | gzip -n > "$archive"
           sha256sum "$archive" > "$archive.sha256"
 
       - uses: actions/upload-artifact@v6
-        if: needs.dependencies.outputs.release-version != ''
+        if: github.event_name == 'push'
         with:
           name: CanDoItAll-linux-amd64-${{ github.sha }}
           path: CanDoItAll/distribution/*
