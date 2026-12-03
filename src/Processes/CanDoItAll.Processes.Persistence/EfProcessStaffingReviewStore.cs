@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace CanDoItAll.Processes.Persistence;
 
-internal sealed class ProcessStaffingReviewEntity {
+public sealed class ProcessStaffingReviewEntity {
     public Guid IntentId { get; set; }
     public required string RequestFingerprint { get; set; }
     public DateTimeOffset RequestedAtUtc { get; set; }

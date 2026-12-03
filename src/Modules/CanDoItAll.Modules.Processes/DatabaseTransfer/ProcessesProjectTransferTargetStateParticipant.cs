@@ -24,6 +24,7 @@ internal sealed class ProcessesProjectTransferTargetStateParticipant(ProjectTran
         typeof(ProcessCancellationRecoveryEntity),
         typeof(ProcessRuntimeStepAssignmentEntity),
         typeof(ProcessPreparedLaunchEntity),
+        typeof(ProcessStaffingReviewEntity),
         typeof(ProcessAuthoringHeadEntity),
         typeof(ProcessAuthoringPublicationEntity),
         typeof(ProcessAuthoringReceiptEntity)
@@ -49,6 +50,10 @@ internal sealed class ProcessesProjectTransferTargetStateParticipant(ProjectTran
                 await dbContext.AuthoringPublications.AsNoTracking().AnyAsync(cancellationToken) ||
                 await dbContext.AuthoringReceipts.AsNoTracking().AnyAsync(cancellationToken)) {
             residues.Add(new("process authoring, publications or operation receipts affecting project definition selection") { BlocksSourceTransfer = true });
+        }
+        if (await dbContext.Set<ProcessStaffingReviewEntity>().AsNoTracking()
+                .AnyAsync(review => !review.Failed && review.ReviewJson == null, cancellationToken)) {
+            residues.Add(new("unfinished process HR staffing review"));
         }
         await foreach (var launch in dbContext.Set<ProcessPreparedLaunchEntity>().AsNoTracking()
                 .AsAsyncEnumerable().WithCancellation(cancellationToken)) {

@@ -597,7 +597,7 @@ public sealed class ProjectStructureAgentIntegrationTests
                 RequestedBy: "integration-test",
                 Variables: new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["OutputRoot"] = @"C:\temp\CanDoItAll\TetrisGame"
+                    ["OutputRoot"] = CreateTestOutputDirectory(application, "TetrisGame")
                 },
                 RunReadiness: false,
                 Execute: false));
@@ -1036,7 +1036,7 @@ public sealed class ProjectStructureAgentIntegrationTests
         var assignmentStore = scope.ServiceProvider.GetRequiredService<IProcessRuntimeStepAssignmentStore>();
 
         var projectId = await CreateProjectAsync(projects, "Process launch source node");
-        const string outputRoot = @"C:\temp\CanDoItAll\TetrisGame";
+        var outputRoot = CreateTestOutputDirectory(application, "TetrisGame");
         var deliveryNode = await workbench.CreateObjectAsync(
             projectId,
             new ProjectObjectCreateRequest(
@@ -1188,6 +1188,7 @@ public sealed class ProjectStructureAgentIntegrationTests
         var stateStore = scope.ServiceProvider.GetRequiredService<IProcessRuntimeStateStore>();
 
         var projectId = await CreateProjectAsync(projects, "Process subprocess launch");
+        var outputRoot = CreateTestOutputDirectory(application, "TetrisGame");
         var deliveryNode = await workbench.CreateObjectAsync(
             projectId,
             new ProjectObjectCreateRequest(
@@ -1201,7 +1202,7 @@ public sealed class ProjectStructureAgentIntegrationTests
                 null,
                 null,
                 "delivery",
-                MetadataJson: """{ "outputRoot": "C:\\temp\\CanDoItAll\\TetrisGame" }"""));
+                MetadataJson: CreateProjectBlockMetadata(outputRoot)));
         var architectureNode = await workbench.CreateObjectAsync(
             projectId,
             new ProjectObjectCreateRequest(
@@ -1393,7 +1394,7 @@ public sealed class ProjectStructureAgentIntegrationTests
             Assert.Equal(parentAssignment.StepInstanceId.ToString(), assignment.LaunchVariables["ParentProcessStepId"]);
             Assert.Equal("architecture-review", assignment.LaunchVariables["ParentProcessStepKey"]);
             Assert.Equal("dotnet-architecture-design-review", assignment.LaunchVariables["SubprocessDefinitionKey"]);
-            Assert.Equal(@"C:\temp\CanDoItAll\TetrisGame", assignment.LaunchVariables["OutputRoot"]);
+            Assert.Equal(outputRoot, assignment.LaunchVariables["OutputRoot"]);
             Assert.Equal("integration-test", assignment.LaunchVariables["ChildLaunchReason"]);
         });
 
@@ -1484,7 +1485,7 @@ public sealed class ProjectStructureAgentIntegrationTests
         var stateStore = scope.ServiceProvider.GetRequiredService<IProcessRuntimeStateStore>();
 
         var projectId = await CreateProjectAsync(projects, "Screenshot subprocess launch");
-        const string outputRoot = @"C:\temp\CanDoItAll\Calculator";
+        var outputRoot = CreateTestOutputDirectory(application, "Calculator");
         var deliveryNode = await workbench.CreateObjectAsync(
             projectId,
             new ProjectObjectCreateRequest(
@@ -1498,7 +1499,7 @@ public sealed class ProjectStructureAgentIntegrationTests
                 null,
                 null,
                 "delivery",
-                MetadataJson: $$"""{ "outputRoot": "{{outputRoot.Replace(@"\", @"\\", StringComparison.Ordinal)}}" }"""));
+                MetadataJson: CreateProjectBlockMetadata(outputRoot)));
         var parentDefinitionId = ProcessDefinitionCatalogProjectionService
             .CreateDefinitionId(new ProcessDefinitionCatalogItemKey("software-delivery"))
             .Value;
@@ -1586,7 +1587,7 @@ public sealed class ProjectStructureAgentIntegrationTests
                 null,
                 null,
                 "delivery",
-                MetadataJson: """{ "outputRoot": "C:\\temp\\CanDoItAll\\TetrisGame" }"""));
+                MetadataJson: CreateProjectBlockMetadata(CreateTestOutputDirectory(application, "TetrisGame"))));
         var parentDefinitionId = ProcessDefinitionCatalogProjectionService
             .CreateDefinitionId(new ProcessDefinitionCatalogItemKey("software-delivery"))
             .Value;
@@ -1695,7 +1696,7 @@ public sealed class ProjectStructureAgentIntegrationTests
                 null,
                 null,
                 "delivery",
-                MetadataJson: """{ "outputRoot": "C:\\temp\\CanDoItAll\\TetrisGame" }"""));
+                MetadataJson: CreateProjectBlockMetadata(CreateTestOutputDirectory(application, "TetrisGame"))));
         var parentDefinitionId = ProcessDefinitionCatalogProjectionService
             .CreateDefinitionId(new ProcessDefinitionCatalogItemKey("software-delivery"))
             .Value;
@@ -1821,7 +1822,7 @@ public sealed class ProjectStructureAgentIntegrationTests
                 null,
                 null,
                 "delivery",
-                MetadataJson: """{ "outputRoot": "C:\\temp\\CanDoItAll\\Calculator" }"""));
+                MetadataJson: CreateProjectBlockMetadata(CreateTestOutputDirectory(application, "Calculator"))));
         var parentDefinitionId = ProcessDefinitionCatalogProjectionService
             .CreateDefinitionId(new ProcessDefinitionCatalogItemKey("software-delivery"))
             .Value;
@@ -2101,6 +2102,9 @@ public sealed class ProjectStructureAgentIntegrationTests
                 RequestedBy: "integration-test"),
             DefaultAgent);
 
+        Assert.True(
+            subprocess.RunId.HasValue,
+            $"Child launch stage '{subprocess.Stage}' did not create a run. {string.Join(" | ", subprocess.Warnings)}");
         var childAssignments = await assignmentStore.LoadByRunAsync(new ProcessRunId(subprocess.RunId!.Value));
         var scaffoldAssignment = Assert.Single(childAssignments, assignment => assignment.StepKey == "scaffold-contract");
         var createProjectAssignment = Assert.Single(childAssignments, assignment => assignment.StepKey == "create-dotnet-project");
@@ -2373,7 +2377,7 @@ public sealed class ProjectStructureAgentIntegrationTests
                 null,
                 null,
                 "delivery",
-                MetadataJson: """{ "outputRoot": "C:\\temp\\CanDoItAll\\TetrisGame" }"""));
+                MetadataJson: CreateProjectBlockMetadata(CreateTestOutputDirectory(application, "TetrisGame"))));
         var definitionId = ProcessDefinitionCatalogProjectionService
             .CreateDefinitionId(new ProcessDefinitionCatalogItemKey("software-delivery"))
             .Value;
@@ -2687,7 +2691,7 @@ public sealed class ProjectStructureAgentIntegrationTests
                 null,
                 null,
                 "delivery",
-                MetadataJson: """{ "outputRoot": "C:\\temp\\CanDoItAll\\TetrisGame" }"""));
+                MetadataJson: CreateProjectBlockMetadata(CreateTestOutputDirectory(application, "TetrisGame"))));
         var definitionId = ProcessDefinitionCatalogProjectionService
             .CreateDefinitionId(new ProcessDefinitionCatalogItemKey("software-delivery"))
             .Value;
@@ -4977,6 +4981,9 @@ public sealed class ProjectStructureAgentIntegrationTests
                 Arguments = arguments
             }
         });
+
+    private static string CreateTestOutputDirectory(TestApplication application, string name)
+        => Directory.CreateDirectory(Path.Combine(application.RootPath, name)).FullName;
 
     private static string CreateProjectBlockMetadata(string outputRoot)
         => ProjectObjectMetadataSerializer.Serialize(new ProjectObjectMetadataEnvelope

@@ -18,6 +18,7 @@ using CanDoItAll.Modules.SchedulerPlanner;
 using CanDoItAll.Modules.TestLab;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workspace;
+using CanDoItAll.Processes.Abstractions;
 using CanDoItAll.Processes.Persistence;
 using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Runtime;
@@ -181,6 +182,53 @@ public sealed class ProjectTransferOwnerInspectionTests {
     }
 
     public enum AuthoringResidue { Head, Publication, Receipt }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Hr_staffing_reserves_only_the_target_during_review_and_uses_prepared_project_evidence_afterwards(bool projectScoped) {
+        await using var database = await HistoryPersistenceTestDatabase.CreateAsync();
+        await using var owner = database.Factory.CreateDbContext();
+        var runner = new ProjectTransferTargetInspectionRunner();
+        var operations = DatabaseTransferTestSupport.ForProfile(database.Profile, owner, runner, await database.ActivateDatasetAsync());
+        var guard = new ProjectTransferTargetStateGuard(CreateParticipants(runner), operations);
+        Assert.Contains(typeof(ProcessStaffingReviewEntity), guard.EntityTypesToLock);
+
+        var options = new DbContextOptionsBuilder<ProcessPersistenceDbContext>().UseNpgsql(database.Profile.ConnectionString).Options;
+        var factory = new ProcessFactory(options);
+        var reviews = new EfProcessStaffingReviewStore(factory);
+        var intent = new ProcessLaunchIntentId(Guid.NewGuid());
+        var project = projectScoped ? new ProcessProjectAdmission(database.Profile.Profile.Id, Guid.NewGuid(), Guid.NewGuid()) : null;
+        var prepared = ProcessPreparedLaunchFixture.Create(ProcessPreparedLaunchFixture.Local(database.Profile.Profile.Id, project), intent);
+        var request = prepared.Request with { StaffingMode = ProcessStaffingMode.HrReviewed };
+        var fingerprint = ProcessLaunchIntentFingerprint.Compute(request);
+        var assessment = await reviews.GetOrReviewAsync(intent, fingerprint, async _ => {
+            await guard.RunLockedImportAsync(database.Profile, async (session, token) => {
+                var residue = Assert.Single(await guard.FindLockedResiduesAsync(session, token));
+                Assert.Equal("unfinished process HR staffing review", residue.Description);
+                Assert.False(residue.BlocksSourceTransfer);
+                await guard.RequireSupportedSourceAsync(session, token);
+                return true;
+            });
+            return new(Guid.NewGuid(), Guid.NewGuid(), []);
+        }, default);
+        await Assert.ThrowsAsync<ProcessStaffingReviewFailedException>(() => reviews.GetOrReviewAsync(
+            new(Guid.NewGuid()), fingerprint, _ => throw new InvalidOperationException("Fixture review failed."), default));
+        Assert.Empty(await operations.RunIndependentAsync(database.Profile, guard.FindPreflightResiduesAsync));
+
+        var store = new EfProcessPreparedLaunchStore(factory, options);
+        await store.PrepareAsync(prepared with {
+            Request = request,
+            RequestFingerprint = fingerprint,
+            Review = prepared.Review with { StaffingReview = assessment }
+        });
+        var residues = await operations.RunIndependentAsync(database.Profile, guard.FindPreflightResiduesAsync);
+        if (projectScoped) {
+            Assert.Equal("retained process prepared launches linked to projects", Assert.Single(residues).Description);
+        } else {
+            Assert.Empty(residues);
+        }
+    }
 
     [Fact]
     public async Task All_twelve_areas_read_the_explicit_target_and_final_reads_share_its_locked_transaction() {
@@ -386,7 +434,7 @@ public sealed class ProjectTransferOwnerInspectionTests {
                 Assert.NotEmpty(probe.Commands);
                 Assert.All(probe.Commands, command => {
                     Assert.Equal(typeof(ProcessPersistenceDbContext), command.ContextType);
-                    Assert.Equal(37, command.EntityCount);
+                    Assert.Equal(38, command.EntityCount);
                     Assert.Same(owner.Database.GetDbConnection(), command.Connection);
                     Assert.Same(transaction.GetDbTransaction(), command.Transaction);
                 });
@@ -423,7 +471,7 @@ public sealed class ProjectTransferOwnerInspectionTests {
         Dictionary<Type, int> expected = new() {
             [typeof(SearchDbContext)] = 1, [typeof(StorageDbContext)] = 3,
             [typeof(WorkflowDbContext)] = CurrentDatabaseModelAssertions.WorkflowEntityCount, [typeof(AgentProjectAccessDbContext)] = 1, [typeof(AgentHistoryDbContext)] = 1,
-            [typeof(CollaborationDbContext)] = 4, [typeof(CrmHrDbContext)] = 30, [typeof(ProcessPersistenceDbContext)] = 37,
+            [typeof(CollaborationDbContext)] = 4, [typeof(CrmHrDbContext)] = 30, [typeof(ProcessPersistenceDbContext)] = 38,
             [typeof(ProjectsDbContext)] = 9, [typeof(PromptsDbContext)] = 10, [typeof(ResourcesDbContext)] = 1,
             [typeof(SchedulerPlannerDbContext)] = 3, [typeof(TestLabDbContext)] = 4, [typeof(WorkbenchDbContext)] = 16,
             [typeof(WorkspaceConnectorCommandDbContext)] = 2

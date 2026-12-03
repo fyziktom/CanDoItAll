@@ -22,7 +22,9 @@ public sealed partial class OwnerLifetimeHistoryMigrationTests {
         await MigrateCurrentAsync(database);
         CurrentDatabaseModelAssertions.Canonical(database.Model);
         Assert.False(database.Database.HasPendingModelChanges());
-        Assert.Equal(PostgreSqlMigrationBaseline.CurrentMigrationId, (await database.Database.GetAppliedMigrationsAsync()).Last());
+        var applied = (await database.Database.GetAppliedMigrationsAsync()).ToArray();
+        Assert.Equal(PostgreSqlMigrationBaseline.CurrentMigrationId, applied.First());
+        Assert.Equal(database.Database.GetMigrations(), applied);
         foreach (var table in new[] { EvidenceTable.ProcessAssets, EvidenceTable.WorkHistory }) {
             Assert.True(await database.Database.SqlQuery<bool>($"""
                 SELECT to_regclass({TableName(table)}) IS NOT NULL AS "Value"

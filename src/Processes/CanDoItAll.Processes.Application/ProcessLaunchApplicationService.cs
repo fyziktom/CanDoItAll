@@ -314,6 +314,10 @@ public sealed partial class ProcessLaunchApplicationService(
         var managedArtifactRoot = BuildManagedProcessArtifactRoot(runId);
         var scopedVariables = EnrichDefinitionLaunchVariables(EnrichLaunchScopeVariables(NormalizeLaunchVariables(request.Variables), request), selected.Definition);
         var effectiveLaunchVariables = EnrichRunLaunchVariables(scopedVariables, runId, managedArtifactRoot);
+        var resolvedVariablesByStep = selected.Definition.Steps.ToDictionary(
+            step => step.Key,
+            step => launchVariableTemplateResolver.Resolve(EnrichStepLaunchVariables(effectiveLaunchVariables, step)),
+            StringComparer.OrdinalIgnoreCase);
         var executorResolution = await executorResolver.ResolveAsync(
             new ProcessLaunchExecutorResolutionRequest(
                 selected.Definition,
@@ -325,11 +329,9 @@ public sealed partial class ProcessLaunchApplicationService(
                 IncludeStaffingCandidates = request.IncludeStaffingCandidates,
                 ProspectiveRunId = runId,
                 AgentCeiling = (request.Authority?.Principal as ProcessLaunchPrincipal.AgentExecution)?.Ceiling,
-                StepVariablesByKey = selected.Definition.Steps.ToDictionary(
-                    step => step.Key,
-                    step => (IReadOnlyDictionary<string, string>)EnrichStepLaunchVariables(
-                        effectiveLaunchVariables,
-                        step),
+                StepVariablesByKey = resolvedVariablesByStep.ToDictionary(
+                    pair => pair.Key,
+                    pair => pair.Value.Variables,
                     StringComparer.OrdinalIgnoreCase)
             },
             cancellationToken).ConfigureAwait(false);
@@ -339,7 +341,7 @@ public sealed partial class ProcessLaunchApplicationService(
             kernelBuild,
             plan,
             executorResolution,
-            nowUtc, runId, managedArtifactRoot, effectiveLaunchVariables);
+            nowUtc, runId, managedArtifactRoot, resolvedVariablesByStep);
         var assignments = assignmentBuild.Assignments;
         var teamFindings = request.PreviousTeamRunId is null ? [] : ProcessTeamHistory.CheckBindings(executorOverrides, executorResolution.Bindings);
         var readinessFindings = executorResolution.Findings.Concat(teamFindings)
@@ -533,7 +535,8 @@ public sealed partial class ProcessLaunchApplicationService(
         ProcessTemplateKernelBuildResult kernelBuild,
         ProcessInstancePlan plan,
         ProcessLaunchExecutorResolution executorResolution,
-        DateTimeOffset nowUtc, ProcessRunId runId, string managedArtifactRoot, IReadOnlyDictionary<string, string> effectiveLaunchVariables)
+        DateTimeOffset nowUtc, ProcessRunId runId, string managedArtifactRoot,
+        IReadOnlyDictionary<string, LaunchVariableTemplateResolutionResult> resolvedVariablesByStep)
     {
         var executorByStepKey = executorResolution.Bindings.ToDictionary(
             binding => binding.StepKey,
@@ -556,9 +559,8 @@ public sealed partial class ProcessLaunchApplicationService(
             var producedSlots = ResolveProducedSlots(templateStep, kernelBuild);
             var roleKey = binding?.RoleKey ?? ResolvePrimaryRoleKey(templateStep);
             roleByKey.TryGetValue(roleKey, out var role);
-            var stepLaunchVariables = EnrichStepLaunchVariables(effectiveLaunchVariables, templateStep);
-            var resolution = launchVariableTemplateResolver.Resolve(stepLaunchVariables);
-            stepLaunchVariables = resolution.Variables;
+            var resolution = resolvedVariablesByStep[templateStep.Key];
+            var stepLaunchVariables = resolution.Variables;
             findings.AddRange(CreateLaunchVariableReadinessFindings(planStep.StepKey, roleKey, resolution.Diagnostics));
             var branchGateResolution = ProcessRuntimeBranchGateResolver.Resolve(templateStep);
             if (!branchGateResolution.IsSupported)

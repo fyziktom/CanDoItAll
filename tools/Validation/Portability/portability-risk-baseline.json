@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T20:31:27.376042+00:00",
+  "generated_utc": "2026-12-03T22:05:13.581432+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16193,
+  "allowance_count": 16194,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -70901,7 +70901,7 @@
       "path": "src/Processes/CanDoItAll.Processes.Application/ProcessLaunchApplicationService.cs",
       "category": "case-policy",
       "source_fingerprint": "a504d0bb48e3430fe1e91e176dd5c9f566451a0257da296c291f37bbe1f8a2ca",
-      "count": 1
+      "count": 2
     },
     {
       "path": "src/Processes/CanDoItAll.Processes.Application/ProcessLaunchApplicationService.cs",
