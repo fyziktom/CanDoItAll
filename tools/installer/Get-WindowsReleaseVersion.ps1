@@ -31,7 +31,8 @@ function Get-PublishedPackageFloor {
         $url = "$($service.'@id')?q=CanDoItAll&prerelease=true&semVerLevel=2.0.0&take=100&skip=$skip"
         $page = Invoke-RestMethod -Uri $url -TimeoutSec 30
         foreach ($package in $page.data) {
-            if ($package.id -notmatch '^CanDoItAll(?:\.|$)' -or $package.owners -notcontains 'fyziktom') { continue }
+            if ($package.owners -notcontains 'fyziktom' -or $package.id -notmatch '^CanDoItAll(?:\.|$)' -or
+                    $package.id -match '^CanDoItAll\.IPFS(?:\.|$)') { continue }
             foreach ($published in $package.versions) {
                 $number = [semver]::Parse($published.version)
                 if (!$highest -or $number -gt $highest) { $highest = $number }

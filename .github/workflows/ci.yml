@@ -36,7 +36,7 @@ env:
   DOTNET_NOLOGO: true
   NUGET_XMLDOC_MODE: skip
   CANDOITALL_COMPONENTS_COMMIT: 1c24e9d3f54d3961f2fdd31db185fcfbe4329839
-  CANDOITALL_IPFS_COMMIT: 44b0515564aaa7bff482765be0bd25b4f64e6533
+  CANDOITALL_IPFS_COMMIT: da77d68610f1c5d43d7dbf9aa560a21923e48170
   CANDOITALL_FILETOOLS_COMMIT: 4786d12c4557ce73d02699315ad0b419c604e535
 
 jobs:
@@ -753,6 +753,7 @@ jobs:
           compression-level: 0
           retention-days: 1
           if-no-files-found: error
+          overwrite: true
       - uses: actions/upload-artifact@v6
         with:
           name: CanDoItAll-windows-x64-${{ github.sha }}
@@ -763,6 +764,7 @@ jobs:
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
+          overwrite: true
 
   installer-transfer-import:
     name: installer-transfer-on-second-pc
@@ -800,7 +802,7 @@ jobs:
           ./tools/installer/Test-WindowsPortableTransfer.ps1 -Stage Import -Exchange (Join-Path $env:RUNNER_TEMP 'transfer-fixture') -TestId $env:GITHUB_RUN_ID -PackageRoot $apps[0].DirectoryName -RequireDifferentMachine -NativePostgresArchive $postgres
 
   publish-windows:
-    name: publish-windows-release
+    name: publish-windows-and-container-release
     needs: [dependencies, stable, tests-linux, tests-host, portability-static, containers, installer-transfer-import]
     if: >-
       !cancelled() && needs.dependencies.result == 'success' && needs.dependencies.outputs.release-version != '' &&
@@ -814,6 +816,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -825,36 +828,22 @@ jobs:
         with:
           name: CanDoItAll-windows-x64-${{ github.sha }}
           path: distribution
-      - name: Publish verified Windows downloads
-        working-directory: distribution
+      - uses: actions/download-artifact@v7
+        with:
+          name: CanDoItAll-linux-amd64-${{ github.sha }}
+          path: distribution
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish verified release downloads and image
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          setup=CanDoItAll.InstanceManager-win-Setup.exe
-          portable=CanDoItAll.InstanceManager-win-Portable.zip
-          assets=("$setup" "$portable" SHA256SUMS.txt)
-          sha256sum --check --strict SHA256SUMS.txt
-          tag="$GITHUB_REF_NAME"
-          flags=(--latest)
-          if [[ "$tag" == *-* ]]; then flags=(--prerelease --latest=false); fi
-          if existing=$(gh release view "$tag" --json isDraft,targetCommitish); then
-            test "$(jq -r .targetCommitish <<< "$existing")" = "$GITHUB_SHA"
-            if [[ $(jq -r .isDraft <<< "$existing") == false ]]; then
-              # A published release keeps the originally verified binaries on a rerun.
-              gh release download "$tag" --dir published --pattern "$setup" --pattern "$portable" --pattern SHA256SUMS.txt
-              (cd published && sha256sum --check --strict SHA256SUMS.txt)
-              exit 0
-            fi
-          else
-            gh release create "$tag" --verify-tag --draft "${flags[@]}" --target "$GITHUB_SHA" \
-              --title "CanDoItAll $tag for Windows x64" \
-              --notes "Windows x64 installer for $tag (commit $GITHUB_SHA). The executable is unsigned. Download the per-user setup or the portable ZIP and verify it against SHA256SUMS.txt."
-          fi
-          gh release upload "$tag" "${assets[@]}" --clobber
-          gh release edit "$tag" --draft=false "${flags[@]}"
+        run: bash tools/installer/publish-release.sh distribution
 
   containers:
     needs: dependencies
@@ -914,8 +903,42 @@ jobs:
         shell: pwsh
         run: ./tools/Validation/Test-Docker.ps1 -RunNegativeFixtures
 
+      - name: Verify release retries and checksum enforcement
+        shell: bash
+        run: bash tools/installer/test_publish_release.sh
+
       - name: Build and start the local stack
+        env:
+          BUILD_VERSION: ${{ needs.dependencies.outputs.release-version || 'dev' }}
+          BUILD_REVISION: ${{ github.sha }}
         run: docker compose --env-file .env.example -p "candoitall-app-ci-${{ github.run_id }}" up -d --build --wait --wait-timeout 360
+
+      - name: Save the healthy release image for Docker load
+        if: needs.dependencies.outputs.release-version != ''
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.dependencies.outputs.release-version }}
+        run: |
+          set -euo pipefail
+          container=$(docker compose --env-file .env.example -p "candoitall-app-ci-$GITHUB_RUN_ID" ps -q app)
+          image_id=$(docker inspect --format '{{.Image}}' "$container")
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_VERSION"
+          docker tag "$image_id" "$image"
+          mkdir -p distribution
+          cd distribution
+          archive="CanDoItAll-$RELEASE_VERSION-linux-amd64.tar.gz"
+          docker save "$image" | gzip -n > "$archive"
+          sha256sum "$archive" > "$archive.sha256"
+
+      - uses: actions/upload-artifact@v6
+        if: needs.dependencies.outputs.release-version != ''
+        with:
+          name: CanDoItAll-linux-amd64-${{ github.sha }}
+          path: CanDoItAll/distribution/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
 
       - name: Show service state
         if: always()

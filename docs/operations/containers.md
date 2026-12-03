@@ -56,6 +56,44 @@ docker compose --env-file .env.example config --quiet
 & .\tools\Validation\Test-Docker.ps1
 ```
 
+## Start a released image
+
+GitHub Releases publishes the health-checked Linux/amd64 web image as
+`CanDoItAll-<version>-linux-amd64.tar.gz` alongside its SHA-256 checksum.
+Use Docker Engine on x86-64 Linux or Docker Desktop in Linux container mode. Use
+`compose.yaml` and `.env.example` from the same tag and complete the configuration
+above. The prebuilt image requires only those files and your local database secret.
+
+Set the release tag you want to run. The following PowerShell commands download,
+verify and load the image:
+
+```powershell
+$tag = Read-Host 'Release tag (including v)'
+$version = $tag.Substring(1)
+$archive = "CanDoItAll-$version-linux-amd64.tar.gz"
+$env:APP_IMAGE = "ghcr.io/fyziktom/candoitall:$version"
+gh release download $tag --repo fyziktom/CanDoItAll --pattern $archive --pattern "$archive.sha256"
+if ($LASTEXITCODE) { throw 'Release download failed' }
+$expected = (Get-Content -Raw "$archive.sha256").Trim().Split(' ')[0]
+if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne $expected) { throw 'Image checksum mismatch' }
+docker load --input $archive
+if ($LASTEXITCODE) { throw 'Docker image import failed' }
+```
+
+Alternatively, set the same `APP_IMAGE` and run `docker pull $env:APP_IMAGE` to
+obtain the release from GHCR. Start it with the matching PostgreSQL image:
+
+```powershell
+docker compose pull db
+docker compose up -d --no-build --pull never --wait
+docker compose ps
+```
+
+If starting offline, also preload the PostgreSQL image selected in `.env` and skip
+`docker compose pull db`. For subsequent starts from a fresh shell, set `APP_IMAGE`
+in your local `.env` to the same GHCR reference. See the available versions and
+assets in [GitHub Releases](https://github.com/fyziktom/CanDoItAll/releases).
+
 ## Lifecycle
 
 ```powershell

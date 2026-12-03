@@ -55,6 +55,20 @@ $blazor = [regex]::Match($page.Content, '<script[^>]+src="([^"]*_framework/blazo
 if (!$peer -or !$blazor.Success -or (Invoke-WebRequest -Uri ([uri]::new($controlUri, $blazor.Groups[1].Value))).StatusCode -ne 200) {
     throw 'The IPFS engine and the installed NodeControl client must both be available.'
 }
+$icons = [regex]::Match($page.Content, 'href="([^"]*_content/CanDoItAll\.Components\.BaseLib/css/material-symbols(?:\.[\w-]+)?\.css)"')
+if (!$icons.Success) {
+    throw 'The installed NodeControl page does not reference the shared icon stylesheet.'
+}
+$stylesheetUri = [uri]::new($controlUri, $icons.Groups[1].Value)
+$stylesheet = Invoke-WebRequest -Uri $stylesheetUri
+$font = [regex]::Match($stylesheet.Content, 'url\(["'']?([^)"'']+\.woff2)["'']?\)')
+if (!$font.Success) {
+    throw 'The installed shared icon stylesheet does not reference its font.'
+}
+$fontResponse = Invoke-WebRequest -Uri ([uri]::new($stylesheetUri, $font.Groups[1].Value))
+if ($fontResponse.RawContentLength -lt 4 -or [Text.Encoding]::ASCII.GetString($fontResponse.Content, 0, 4) -cne 'wOF2') {
+    throw 'The installed NodeControl icon font is missing or is not a WOFF2 file.'
+}
 [IO.File]::WriteAllText($sample, "Reinstall proof $id")
 $uploaded = Invoke-WebRequest -Method Post -Uri "$node/add?pin=true&progress=false" -Form @{file=(Get-Item -LiteralPath $sample)}
 $cid = ($uploaded.Content | ConvertFrom-Json).Hash

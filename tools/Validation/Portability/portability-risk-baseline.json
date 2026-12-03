@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T19:25:04.147087+00:00",
+  "generated_utc": "2026-12-03T20:31:27.376042+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16191,
+  "allowance_count": 16193,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -143,12 +143,6 @@
       "path": ".github/workflows/ci.yml",
       "category": "windows-executable",
       "source_fingerprint": "96fb97a0cf87560dfa6ccc432162f337d0fa6ec6986c96f234a9cfc81d6947d5",
-      "count": 1
-    },
-    {
-      "path": ".github/workflows/ci.yml",
-      "category": "windows-executable",
-      "source_fingerprint": "a3bc5029ab5d1e28d09d22ee676d78bcd63b2e9226f74af6141434065d4cb23d",
       "count": 1
     },
     {
@@ -87968,9 +87962,27 @@
       "count": 1
     },
     {
+      "path": "tools/installer/publish-release.sh",
+      "category": "windows-executable",
+      "source_fingerprint": "fcc60e158fbe0d302b16a002a789221368cc14fa93db0770a12dd828e612347a",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/test_publish_release.sh",
+      "category": "windows-executable",
+      "source_fingerprint": "7d9c6401f1e46249662efd57f3c5a731f3d4dab7fa69bca45e7545e7ef1a6f29",
+      "count": 1
+    },
+    {
       "path": "tools/installer/test_release_tags.py",
       "category": "shell-elevation",
       "source_fingerprint": "449bdbbaa2aab1f07d0880afdc117bf50438bb1a375988af8089698a23fad8cb",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/test_release_tags.py",
+      "category": "shell-elevation",
+      "source_fingerprint": "e5f5e15292841bc3b9e3ab68739fe858f24f5348cc70431bed065e943b852a9c",
       "count": 1
     },
     {
