@@ -68,7 +68,7 @@ public sealed class ProcessRendererTests {
         var cut = context.Render<ProcessAssignmentDialog>(p => p.Add(c => c.Dialog, View() with { ReviewPhase = ProcessReviewPhase.Accepted }));
         Assert.Contains("Open accepted run", cut.Markup, StringComparison.Ordinal);
         await cut.Find(".project-structure-assignment-profile-button").ClickAsync(new MouseEventArgs());
-        host.WaitForAssertion(() => Assert.Single(host.FindComponents<ProjectStructureProcessAgentDetailsDialog>()));
+        await host.WaitForAssertionAsync(() => Assert.Single(host.FindComponents<ProjectStructureProcessAgentDetailsDialog>()));
     }
 
     [Fact]
@@ -84,23 +84,23 @@ public sealed class ProcessRendererTests {
             .Add(c => c.SelectProcessStartCandidate, EventCallback.Factory.Create<ProjectStructureProcessStartCandidateSelection>(
                 new object(), value => selected = value)));
         await cut.Find($"[data-testid='project-structure-process-assignment-change-agent-{role.LaunchPlanRoleId:D}']").ClickAsync(new MouseEventArgs());
-        host.WaitForAssertion(() => Assert.Single(host.FindComponents<ProjectStructureProcessAgentPickerDialog>()));
+        await host.WaitForAssertionAsync(() => Assert.Single(host.FindComponents<ProjectStructureProcessAgentPickerDialog>()));
         var picker = host.FindComponent<ProjectStructureProcessAgentPickerDialog>();
         var detailsButton = picker.FindComponents<Button>().First(button => button.Instance.Text == "Details");
         await picker.InvokeAsync(() => detailsButton.Instance.Click.InvokeAsync());
-        host.WaitForAssertion(() => Assert.Single(host.FindComponents<ProjectStructureProcessAgentDetailsDialog>()));
+        await host.WaitForAssertionAsync(() => Assert.Single(host.FindComponents<ProjectStructureProcessAgentDetailsDialog>()));
         Assert.Contains("Friendly provider", host.Markup, StringComparison.Ordinal);
         Assert.Contains("Friendly model", host.Markup, StringComparison.Ordinal);
         var details = service.Dialogs.Last();
         await host.InvokeAsync(() => details.CloseAsync());
         var selectButton = picker.FindComponents<Button>().Single(button => button.Instance.Text == "Select agent");
         await picker.InvokeAsync(() => selectButton.Instance.Click.InvokeAsync());
-        host.WaitForAssertion(() => Assert.Single(host.FindComponents<ProjectStructureProcessAgentSwitchConfirmationDialog>()));
+        await host.WaitForAssertionAsync(() => Assert.Single(host.FindComponents<ProjectStructureProcessAgentSwitchConfirmationDialog>()));
         var confirmation = host.FindComponent<ProjectStructureProcessAgentSwitchConfirmationDialog>();
         Assert.Equal(new ProcessCandidateChoice(view.OpeningId, role.LaunchPlanRoleId, next.CandidateId,
             role.Candidates[0].CandidateId), confirmation.Instance.Choice);
         await confirmation.Find("[data-testid='project-structure-process-assignment-agent-switch-confirm']").ClickAsync(new MouseEventArgs());
-        cut.WaitForAssertion(() => Assert.Equal(new(role.LaunchPlanRoleId, next.CandidateId), selected));
+        await cut.WaitForAssertionAsync(() => Assert.Equal(new(role.LaunchPlanRoleId, next.CandidateId), selected));
         Assert.Empty(service.Dialogs);
     }
 
@@ -119,11 +119,11 @@ public sealed class ProcessRendererTests {
         await cut.Find($"[data-testid='project-structure-process-assignment-role-row-{role.LaunchPlanRoleId:D}']").ClickAsync(new MouseEventArgs());
         async Task OpenSwitch() {
             await cut.Find($"[data-testid='project-structure-process-assignment-select-candidate-{role.LaunchPlanRoleId:D}-{next.CandidateId:D}']").ClickAsync(new MouseEventArgs());
-            host.WaitForAssertion(() => Assert.Single(host.FindComponents<ProjectStructureProcessAgentSwitchConfirmationDialog>()));
+            await host.WaitForAssertionAsync(() => Assert.Single(host.FindComponents<ProjectStructureProcessAgentSwitchConfirmationDialog>()));
         }
         await OpenSwitch();
         await host.Find("[data-testid='project-structure-process-assignment-agent-switch-cancel']").ClickAsync(new MouseEventArgs());
-        cut.WaitForAssertion(() => Assert.Empty(service.Dialogs));
+        await host.WaitForAssertionAsync(() => Assert.Empty(service.Dialogs));
         await OpenSwitch();
         var originalChild = Assert.Single(service.Dialogs);
         var choice = originalChild.Parameters[nameof(ProjectStructureProcessAgentSwitchConfirmationDialog.Choice)];
