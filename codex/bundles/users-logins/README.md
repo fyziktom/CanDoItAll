@@ -14,6 +14,8 @@ Architektonická analýza hlavního CanDoItAll k 8. prosinci 2026. Výchozí rev
 
 Základ už existuje. HTTP API má účty, přihlášení a odvolatelné relace. V hlavním Blazoru chybí odpovídající přihlášení pro celý web a u portfolia chybí výběr projektů podle členství člověka. Dnešní projektový balíček zase předpokládá přenos všech projektů do neaktivního profilu bez projektových dat. Tyto rozdíly určují rozsah práce. [Zjištění a zdroje v repozitáři](01-soucasny-stav.md)
 
+**Lokální provoz musí mít vlastní cestu bez čtení účtů a členství.** Nejdřív rozlišit volajícího v nativním uložení a obnově práce. Pro Files oddělit úzký výběr projektu od načtení celého portfolia s CRM. Stav předání zůstává součástí životního cyklu i při práci offline. Výchozí výkon chráněného zápisu je změřený na této větvi. [Lokální režim a výsledky měření](08-lokalni-rezim-a-vykon.md) · [Rizika a pořadí refaktoringu](09-rizika-a-refaktoring.md)
+
 ## Kde najít podrobnosti
 
 - [Současný stav API, Blazoru, účtů, práv agentů a exportu](01-soucasny-stav.md)
@@ -23,6 +25,8 @@ Základ už existuje. HTTP API má účty, přihlášení a odvolatelné relace.
 - [Příjem návrhu, obrazovka správce a kontrola importovaných souborů](05-schvalovani-prenosu.md)
 - [Duplicity CRM, rozdílné revize definic a hranice C# modulů](06-konflikty-a-architektura.md)
 - [Testovací strategie, pokrytí kombinací a podmínky pro vydání](07-testovaci-strategie.md)
+- [Lokální a smíšený provoz, rozpočty režie a měření zápisu](08-lokalni-rezim-a-vykon.md)
+- [Rizika podle částí kódu, způsob ověření a pořadí refaktoringu](09-rizika-a-refaktoring.md)
 
 ## Varianty práce
 
