@@ -4,13 +4,25 @@ Architektonická analýza hlavního CanDoItAll k 8. prosinci 2026. Výchozí rev
 
 ## Doporučení
 
-**Nový týmový projekt zakládat přímo na sdílené instanci.** Člen týmu může mít vlastní CanDoItAll pro osobní práci. Týmový projekt otevírá v prohlížeči na serveru pod svým firemním účtem. V lokální aplikaci stačí odkaz „Otevřít sdílený projekt“. Server zůstává jediným místem, které přijímá změny projektu, spouští jeho automatizace a rozhoduje o přístupu. Tento způsob práce má hodnotu ještě před vývojem přenosu.
+**Nový týmový projekt zakládat přímo na sdílené instanci.** Člen týmu může mít vlastní CanDoItAll pro osobní práci. Týmový projekt otevírá v hlavním Blazoru pod svým účtem. Sdílený host může ověřovat heslo nebo použít OpenID Connect pro firemní Keycloak či Microsoft Entra ID. Členství a oprávnění spravuje CanDoItAll. V lokální aplikaci stačí odkaz „Otevřít sdílený projekt“. Server zůstává jediným místem, které přijímá změny projektu, spouští jeho automatizace a rozhoduje o přístupu. Tento způsob práce má hodnotu ještě před vývojem přenosu.
 
-**Pro rozpracovaný lokální projekt doporučuji jednorázové předání.** Uživatel předem vidí, co se přenese, co musí spárovat a co přenos blokuje. Po potvrzeném převzetí se z původní položky stane odkaz na firemní projekt. Dostupnost sítě je pak podmínkou další práce na něm. U různých lokálních kopií by odebrání práv zastavilo pouze další přenosy. Obsah, který už někdo obdržel, má nadále k dispozici.
+**Rozpracovaný projekt předat jednou, se souhlasem správce cíle.** Autor vybere projekt a před odesláním ověří, co může firmě vydat. Správce sdílené instance posoudí soubory, konflikty i budoucí členství. Po potvrzeném převzetí původní položka otevře firemní projekt. Dostupnost sítě je pak podmínkou další práce na něm. Odebrání přístupu zastaví další výdej dat. Dříve vydanou kopii na cizím počítači už server neodvolá.
+
+**Stejný příjem návrhů využít k publikaci workflow.** Autor předloží konkrétní revizi včetně jejích závislostí. Správce ji může po kontrole přijmout jako soukromý koncept. Zveřejnění pro firemní publikum vyžaduje vlastní oprávnění. Autor může na lokální verzi dál pracovat.
 
 **Čtení projektu má zahrnout jen údaje potřebné k pochopení jeho vazeb.** Externista může na úkolu vidět schválené zobrazované jméno řešitelky. Otevření její CRM karty, výběr další osoby, čtení projektové přílohy a spuštění navázaného procesu jsou samostatná rozhodnutí. Plošné `api.crm-hr.read` by kvůli jedinému jménu zpřístupnilo i samostatné čtecí operace CRM/HR. Pro sdílení je potřeba omezit současně operaci, konkrétní projekt a rozsah vydaných dat.
 
 Základ už existuje. HTTP API má účty, přihlášení a odvolatelné relace. V hlavním Blazoru chybí odpovídající přihlášení pro celý web a u portfolia chybí výběr projektů podle členství člověka. Dnešní projektový balíček zase předpokládá přenos všech projektů do neaktivního profilu bez projektových dat. Tyto rozdíly určují rozsah práce. [Zjištění a zdroje v repozitáři](01-soucasny-stav.md)
+
+## Kde najít podrobnosti
+
+- [Současný stav API, Blazoru, účtů, práv agentů a exportu](01-soucasny-stav.md)
+- [Projektová členství, práva k operacím a zobrazení navázaných dat](02-pristup-k-projektum.md)
+- [Jednorázové předání projektu, řešení výpadku a původní lokální položka](03-transport-projektu.md)
+- [Přihlášení do Blazoru přes Keycloak nebo Microsoft Entra ID](04-firemni-prihlaseni.md)
+- [Příjem návrhu, obrazovka správce a kontrola importovaných souborů](05-schvalovani-prenosu.md)
+- [Duplicity CRM, rozdílné revize definic a hranice C# modulů](06-konflikty-a-architektura.md)
+- [Testovací strategie, pokrytí kombinací a podmínky pro vydání](07-testovaci-strategie.md)
 
 ## Varianty práce
 
@@ -25,18 +37,18 @@ Základ už existuje. HTTP API má účty, přihlášení a odvolatelné relace.
 
 | Krok | Nejmenší smysluplný výsledek | Co musí prokázat akceptace |
 | --- | --- | --- |
-| 1. Volitelný sdílený režim | Přihlášený čtenář otevře povolený projekt. Sdílený host zpřístupňuje pouze prověřené stránky a služby. Lokální instalace může dál fungovat samostatně | Dva účty se stejným právem ke čtení projektů, každý s jiným členstvím, dostanou různá portfolia. Stejné omezení platí v HTML při prvním načtení, po připojení Blazoru, na přímé adrese i v HTTP API |
+| 1. Volitelný sdílený režim | Hlavní Blazor získá lokální relaci nad heslem nebo firemním OpenID Connect. Čtenář otevře projekt podle členství. Vlastní instalace může fungovat samostatně | Dva účty se stejnou rolí a různým členstvím dostanou různá portfolia v prvním HTML, v otevřeném Blazoru, na přímé adrese i v API. Keycloak a Entra ID projdou samostatnou kvalifikací |
 | 2. Týmová editace | Dva členové upraví projekt na jednom serveru. Úkol zobrazí povolený údaj o řešiteli, souborový přístup respektuje členství | Při souběhu se zachová existující ochrana změn. Odebrání členství zasáhne otevřený editor, oznámení i dříve vydaný přístup k souboru. Skryté vazby přežijí uložení jiného pole úkolu |
-| 3. Předání jednoduchého projektu | Lokální projekt s podporovanými uzly a soubory lze přidat do obsazené sdílené instance | Výpadek po převzetí vytvoří přesně jeden cílový projekt. Původní editor, API ani automatizace už do originálu nezapíší. Jiný projekt na obou stranách zůstane použitelný |
-| 4. Složené projekty a automatizace | Přibudou potvrzená mapování CRM a verzí workflow/procesů, následně explicitní oprávnění ke spuštění | Shoda jména nespojí dvě osoby. Import sám nespustí úlohu. Změna cílové definice nebo odebrání práva mezi přípravou a spuštěním vede k novému rozhodnutí |
+| 3. Příjem jednoduchého projektu | Autor nahraje projekt s podporovanými uzly a soubory do karantény. Správce cíle zkontroluje seznam a schválí jeho přijetí do obsazené instance | Před schválením jsou projekt a soubory mimo sdílené portfolio. Po pádu vznikne přesně jeden cílový projekt. Původní editor, API i automatizace respektují stav předání |
+| 4. Samostatné vydání workflow, poté další závislosti | Společná fronta přijme vybranou revizi workflow. CRM doplní párování s afiliací a Processes posouzení rolí, kroků a vnořených definic | Nová lokální úprava nezmění schválené firemní vydání. Stejný e-mail automaticky nesloučí osoby. Přijetí žádosti samo nespustí workflow ani proces |
 
-Kroky 3 a 4 mohou mít odlišné pořadí podle prvních zákazníků. Tým zakládající projekty na serveru může potřebovat spouštění procesů dříve než přenos. Neznámá povinná závislost má v každé etapě skončit srozumitelným odmítnutím a zachováním zdroje. Podrobné podmínky jsou v [návrhu přístupu](02-pristup-k-projektum.md) a v [návrhu předání projektu](03-transport-projektu.md).
+Tým zakládající projekty přímo na serveru může potřebovat řízené spouštění procesů dříve než předání. Pro přenos doporučuji nejdříve ověřit jeden jednoduchý projekt a jedno samostatné workflow. Každý další typ závislosti musí umět své vazby vyjmenovat, navrhnout řešení konfliktu a doložit výsledek při výpadku. Neznámá povinná vazba předání zastaví a zdroj zůstane uživateli k dispozici.
 
 Při pozdější implementaci sestavit dotčené produkční projekty v běžné konfiguraci Release. Stávající chování relací lze ověřit přes `dotnet test tests/Solutions/CanDoItAll.Tests.Integration.slnx -c Release --list-tests --filter "FullyQualifiedName~ApiUserSessionIntegrationTests" /m:1` a po ověření počtu stejným filtrem s `--no-build --no-restore` místo `--list-tests`. Nové scénáře výše vyžadují také dva nezávislé prohlížečové kontexty a pro přenos dvě izolované instance. Změny zdrojů podléhají repozitářové kontrole `portability-static`. [Postup validace](../../../docs/testing.md#portability-static-gate)
 
 ## Rozhodnutí pro první nasazení
 
 - **Komu se smějí ukázat jména řešitelů?** Doporučuji firemně určit, které osoby či projektové role lze zobrazit členům projektu a které také externistům. U ostatních postačí „Obsazená role“. Tuto volbu má vlastnit správce příslušných dat.
-- **Potřebuje první zákazník firemní SSO?** Vnitrofiremní pilot může využít stávající účty. Pokud zákazník vyžaduje centrální vyřazení zaměstnance a vícefaktorové ověření spravované firmou, přesunul by se OpenID Connect do prvního kroku. Model projektových oprávnění funguje pro oba způsoby přihlášení.
+- **S jakým IDM a za jak dlouho musí firma odebrat přístup?** Rozhraní pro přihlášení navrhnout pro OpenID Connect od první etapy. Pro konkrétního zákazníka ověřit jeho Keycloak realm nebo Entra tenant a požadovanou prodlevu při deaktivaci účtu. Tu samotné úspěšné přihlášení nezaručí. Projektová oprávnění zůstávají v CanDoItAll.
 - **Kolik původních lokálních dat má zůstat po předání?** Doporučuji zobrazovat jen přesun a odkaz. Retenci již existujících souborů a záloh musí firma rozhodnout samostatně. Předání samo nesmí smazat soubor, který využívá další lokální projekt.
 - **Kdo má vlastnit dlouhé běhy?** Výchozí volbou je delegace konkrétního člověka. Pro nepřetržité firemní procesy má smysl výslovně schválená provozní identita s vlastním rozsahem, odpovědným správcem a možností zastavení.
