@@ -1,6 +1,15 @@
 # Uživatelé, sdílené projekty a přenos mezi instancemi
 
-Architektonická analýza hlavního CanDoItAll k 8. prosinci 2026. Výchozí revize větve `users-logins` je `42e826806b9423e720ab8e1513854ae185dc150f`. Popsané změny jsou návrhy k rozhodnutí.
+Architektonický návrh pro větev `users-logins`, 8. prosince 2026. Výchozí revize produktu je `42e826806b9423e720ab8e1513854ae185dc150f`. Plán navazuje na analýzu a měření z revize `36f36347f`. Produktové změny, nové testy a provozní zkoušky popsané v plánu teprve čekají na realizaci.
+
+## Podklady pro implementaci
+
+- [Pořadí prací, předpoklady a výstup každé etapy](plan/architecture-checkpoints.md)
+- [Cílová architektura, datový model a transakce](architecture/01-csharp-boundary-map.md)
+- [Dnešní vlastníci kódu a místa prvních změn](architecture/00-csharp-current-state-inventory.md) a [směr závislostí](architecture/02-csharp-dependency-direction.md)
+- [Rozhodnutí o lokálním režimu, revokaci a předání](architecture/03-csharp-pattern-selection-records.md)
+- [Plán testů, společná sestava dvou instancí a kritéria vydání](architecture/04-csharp-testability-plan.md)
+- [Kontrola návrhu, pokrytí požadavků a podmínky pilotu](reviews/csharp-architecture-gate.md)
 
 ## Doporučení
 
