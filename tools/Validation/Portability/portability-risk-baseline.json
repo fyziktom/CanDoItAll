@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-03T22:22:40.648897+00:00",
+  "generated_utc": "2026-12-09T03:03:01.342022+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16198,
+  "allowance_count": 16232,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -5648,6 +5648,24 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Composition/DatasetActivationCoordinator.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "a45df0e461356edc87eed433f2cc4087f4deef14fe98532bcff94783c97cc00e",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Composition/DatasetActivationCoordinator.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "aaa9f231efb918e5477b8fc3ff7481802a61f5a87f8f58b98049d568e5e9b1a3",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Composition/DatasetActivationCoordinator.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "d0b20ac4d94444a1ee16ce03e9511af96837276fd57006491b24dbc5eee9643e",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Composition/ExistingDatabaseProfileSession.cs",
       "category": "dataprotection",
       "source_fingerprint": "0bc760a5a538dfc474312bf5e8d1cf50b75604259b0032daab178b3a49d19b04",
@@ -6335,6 +6353,18 @@
       "path": "src/App/CanDoItAll.Composition/RuntimeHostServiceCollectionExtensions.cs",
       "category": "secret-provider",
       "source_fingerprint": "ae3812a7edb50a5688bd5321dbf371d0a0dac03686d3a90a8432089c352b832c",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Composition/SharedTransferTargetCatalog.cs",
+      "category": "case-policy",
+      "source_fingerprint": "b3bdb0036259f0998f11c6dad4df978167e188d91db0f90c4a2ecfeaedf059c0",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Composition/SharedTransferTargetCatalog.cs",
+      "category": "case-policy",
+      "source_fingerprint": "ff472df0ab759d99cd4ae3bad24bcca71144f20c6cb0de1247ddaba2e1f4e273",
       "count": 1
     },
     {
@@ -7691,6 +7721,18 @@
       "path": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "category": "mcp",
       "source_fingerprint": "984c63ab30d56844c5c2a0bd3c0a357c2d5aec17efadd09eaef15c6022abb904",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedWebAuthentication.cs",
+      "category": "dataprotection",
+      "source_fingerprint": "5ce1ccf9518f17b7375d48223ddbf84c61dcfa69812296278f0bec6ee5aee1c9",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedWebAuthentication.cs",
+      "category": "dataprotection",
+      "source_fingerprint": "e7e747e44bdb428a3a8c0c63058cba0feec8fb80f621579303868c2172b40712",
       "count": 1
     },
     {
@@ -11186,6 +11228,24 @@
       "count": 1
     },
     {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/WorkspaceHosting.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "33f4d6939196f8e71e59a23ceda9bf5a87f30b25faf3d3c4b11447f35de36237",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/WorkspaceHosting.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "4f764bddb4498e177b3db4b4c762b835dcef41ee344c500f202c5b37872cfbe9",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/WorkspaceHosting.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "8b8fb9d557e562f0b244e5a6b70b31ad628dee7acc2a5330c46be303f947accb",
+      "count": 1
+    },
+    {
       "path": "src/Foundation/CanDoItAll.Infrastructure/DependencyInjection/InfrastructureServiceCollectionExtensions.cs",
       "category": "dataprotection",
       "source_fingerprint": "fbfc2218531da5fac0dc49324eca5a8a589c34df166003928c9d9016f65db204",
@@ -13628,9 +13688,129 @@
       "count": 1
     },
     {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209021206_SharedProjectCollaboration.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "18dd3eb39c270b921e7444a47f06835878d782bfb07ae21ca5e0b1f069d72489",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209021206_SharedProjectCollaboration.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "b7b33ce31efab2d502236b614da84cc80ffa600fc6646b98ae0f0c4e0a657490",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209021206_SharedProjectCollaboration.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "d9d388b45c31c21f2cb50619bde634be221bd8bae3e30b768f44c7a1c2dd7167",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209021206_SharedProjectCollaboration.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "f7758ddc02e6c625fab735a62120e3d2be24deaee4049936e5bfcafdb09d4e8f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209021206_SharedProjectCollaboration.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "683563e4eb76ff99688f69bdd129d34ff6df08287a4c730f3da3842f8f19998b",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209021206_SharedProjectCollaboration.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "8a1cd27614ae49dd1e3679271b49927ec1d5aa96bf3126801b29923e31366168",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209021206_SharedProjectCollaboration.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "ba51a8d418ab8068c599f75b90d23971e930ab11705ba5629a94f51cecf1ed2f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209021206_SharedProjectCollaboration.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "ec83ca8eafc33cd04155246ab10cb8d99eb84bce8beeede52699f7ceaf8be5f2",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209021206_SharedProjectCollaboration.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "8d4f2facecbf4f130aebc132bc9232964e59602024b53de355a3cd56919b0786",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209021206_SharedProjectCollaboration.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "ceee5058b9809b6c92705ac0732ef84e3ee71caa200c20d177816e411c615a8a",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209022242_ProjectMemberFileGrants.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "1d70c64ec7a04977e5f0b53f597b0bae4e6c5dc1ba08808012b2a7010356ebeb",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209022242_ProjectMemberFileGrants.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "25ffa854396d881212fdf9b3634351fab7c625fde424b6362fc642c846c0b9f2",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209022242_ProjectMemberFileGrants.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "52b1a87869422c1a2e5c5361ce9a71260935225548e662ebaa8648028f9254d0",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209022242_ProjectMemberFileGrants.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "690d531de876576c5e0b0623471aff8e3750779c19d4e22691ee64325fbf61c6",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209022242_ProjectMemberFileGrants.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "157b7fc3d7f34eae06dbe6cd20845a6dc2ae520d87bf10d17ed32b86d347e4ab",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209022242_ProjectMemberFileGrants.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "874c8edbad163dee3cc8f303f9f1496536d30e63a7a27cff2dd05542aa7a1207",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209022242_ProjectMemberFileGrants.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "e1e5e740322ca1ccf93910d15c2df318008bdd00ae707c2efd984d4aa5cb2c5d",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209022242_ProjectMemberFileGrants.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "ed059b0ee140c143c8197ff3030145a415f2aa132152d263076d350f95255d98",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/AppDbContextModelSnapshot.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "1d5feafa2928571bff08a24af049991a2b7bf3d2728ce05c200e4543eeae8bae",
+      "count": 1
+    },
+    {
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/AppDbContextModelSnapshot.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "a33075cb8612f67d57d247ef09617e46910b005bc5020353f51528c26c3aca30",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/AppDbContextModelSnapshot.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "b1f5fed1a91b827e9cbdd2255f54ffbab88743b439c627f0a2d9aa7158d99975",
       "count": 1
     },
     {
@@ -63008,6 +63188,24 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/DatabaseTransfer/SharedSubmissionArchive.cs",
+      "category": "case-policy",
+      "source_fingerprint": "1e03f536f8f304534e634441c74dbc929bd51be092833f46c47d0bebbe70fa9d",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/DatabaseTransfer/SharedSubmissionArchive.cs",
+      "category": "case-policy",
+      "source_fingerprint": "c143d934c1d1b784041d1458df08b74a5ee738ba08e0503b478b7ad232ca3794",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/DatabaseTransfer/SharedSubmissionArchive.cs",
+      "category": "shell-elevation",
+      "source_fingerprint": "0630884f3b52bdbb8f8bec007bad17028c259564ccbc93cfc3cb050c77b337a2",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Operators/ProjectRuntimeLaunchSession.cs",
       "category": "permissions",
       "source_fingerprint": "b4b24f1ba18c53f972a108f1e3f9f4599fb599321367fff98c30e6abe6d083c9",
@@ -69281,6 +69479,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Services/WorkbenchModuleServiceCollectionExtensions.cs",
       "category": "permissions",
       "source_fingerprint": "dd147d4d717372a2bda5fc36e90654ec52cf9dead9d0ec4b7f0771c1f534c0a5",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/SharedProjectAttachments.cs",
+      "category": "windows-path",
+      "source_fingerprint": "5211be73496acacc7311f868e51fb9a0952227f952fd9496ccccb6d5ccafd09a",
       "count": 1
     },
     {

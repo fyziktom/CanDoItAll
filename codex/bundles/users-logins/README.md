@@ -1,6 +1,6 @@
 # Uživatelé, sdílené projekty a přenos mezi instancemi
 
-Architektonický návrh pro větev `users-logins`, 8. prosince 2026. Výchozí revize produktu je `42e826806b9423e720ab8e1513854ae185dc150f`. Plán navazuje na analýzu a měření z revize `36f36347f`. Produktové změny, nové testy a provozní zkoušky popsané v plánu teprve čekají na realizaci.
+Větev `users-logins`, 8. prosince 2026. Výchozí revize návrhu je `42e826806b9423e720ab8e1513854ae185dc150f`. Původní měření pochází z revize `36f36347f`. Aktuální rozsah produktu, konfiguraci, výsledky testů a otevřené části zachycuje [implementace a ověření](10-implementace-a-overeni.md).
 
 ## Podklady pro implementaci
 

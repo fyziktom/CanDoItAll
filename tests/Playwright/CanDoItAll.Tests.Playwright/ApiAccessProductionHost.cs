@@ -53,7 +53,7 @@ internal sealed class ApiAccessProductionHost : IAsyncDisposable {
     }
 
     public async Task StartAsync(string adminPassword, bool management = true, bool otherDatabase = false, bool loopbackHttp = true,
-        IReadOnlyDictionary<string, string?>? overrides = null) {
+        IReadOnlyDictionary<string, string?>? overrides = null, string readinessPath = "/api/access/status") {
         await StopAsync();
         var profile = otherDatabase ? environment.CreatePostgreSqlProfile("secondary") : primary;
         var hash = previousPassword == adminPassword ? previousHash! : await HashWithHelperAsync(adminPassword);
@@ -110,7 +110,7 @@ internal sealed class ApiAccessProductionHost : IAsyncDisposable {
                 throw new InvalidOperationException("Production host exited: " + RedactedLogs());
             }
             try {
-                using var response = await Client.GetAsync("/api/access/status", timeout.Token);
+                using var response = await Client.GetAsync(readinessPath, timeout.Token);
                 if (response.IsSuccessStatusCode) {
                     return;
                 }

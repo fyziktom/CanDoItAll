@@ -96,7 +96,7 @@ internal sealed class LocalOperatorAuthenticationStateProvider(
             : authenticationState.User;
     }
 
-    private bool IsTrustedRequest(HttpContext? httpContext) {
+    internal bool IsTrustedRequest(HttpContext? httpContext) {
         if (httpContext is null) {
             return false;
         }

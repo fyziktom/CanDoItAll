@@ -1,0 +1,37 @@
+@using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Modules.Workbench
+@inject Microsoft.Extensions.Options.IOptions<SharedTransferOptions> Transfers
+@inject IHttpContextAccessor RequestContext
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base href="/" />
+    <title>Shared projects · CanDoItAll</title>
+    <link rel="stylesheet" href="@Assets["_content/CanDoItAll.Components.BaseLib/css/output.css"]" />
+    <link rel="stylesheet" href="@Assets["css/output.css"]" />
+    <link rel="stylesheet" href="@Assets["css/shared-workspace.css"]" />
+    <ImportMap />
+</head>
+<body>
+    <header class="shared-header">
+        <strong>CanDoItAll</strong>
+        <span>@RequestContext.HttpContext?.User.Identity?.Name</span>
+        <form method="post" action="@SharedWebAuthentication.LogoutPath">
+            <AntiforgeryToken />
+            <Button Text="Sign out" Type="submit" />
+        </form>
+    </header>
+    <main class="shared-workspace">
+        <div class="shared-project-column">
+        <SharedProjectWorkspace @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+        </div>
+        @if (Transfers.Value.Enabled) {
+            <SharedTransferPanel @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+        }
+    </main>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+</html>

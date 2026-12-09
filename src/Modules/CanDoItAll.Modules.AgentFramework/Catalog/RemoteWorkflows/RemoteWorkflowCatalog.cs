@@ -42,6 +42,18 @@ public sealed class RemoteWorkflowCatalog(PersistentWorkflowCatalogService workf
         return result;
     }
 
+    public async Task<RemoteWorkflowDocument?> PrepareForReviewAsync(Guid id, CancellationToken token) {
+        var opening = await workspace.ReadAgentDecisionDataPolicyContextAsync(token);
+        var definition = (await workflows.ReadRemoteDefinitionsAsync([id], token)).SingleOrDefault();
+        if (definition is null || !CanShare(definition.Status)) {
+            return null;
+        }
+        var result = await CreateAsync(definition, token);
+        var heads = await workflows.ReadShareableWorkflowHeadsAsync([id], token);
+        await RequireWorkspaceAsync(opening, token);
+        return heads.GetValueOrDefault(id) == definition.VersionId.Value ? result : null;
+    }
+
     public async Task<DefinitionSharingSettings> GetSharingAsync(WorkflowId id, WorkflowVersionId version, CancellationToken token) {
         var definition = await ReadSelectedAsync(id, version, token);
         return await publications.GetSharingAsync(RemoteTemplateKind.Workflow, id.Value, token, definition.CreatedAtUtc);

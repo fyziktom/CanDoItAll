@@ -1,0 +1,40 @@
+@using CanDoItAll.Modules.Workbench
+@using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Web.Infrastructure
+@using CanDoItAll.Composition
+@using CanDoItAll.AgentFramework.Models
+@inject PersonalProjectSubmission Source
+@inject PersonalWorkflowSubmission WorkflowSource
+@inject IInteractiveAccessPrincipalProvider Operator
+
+<SectionCard Title="Prepare a project for review">
+    @if (available) {
+        <p>Download a basic project proposal to submit to the shared workspace. You can continue editing the local project during review.</p>
+        <label><input type="checkbox" @bind="includeAssignees" /> Include assigned people’s names, primary public email and primary company</label>
+        @foreach (var item in projects) {
+            <Button Text="@($"Download {item.Name}")" Href="@($"{PersonalSubmissionEndpoints.Route}/{item.Id:D}?includeAssignees={includeAssignees}")" download="" data-enhance-nav="false" />
+        }
+    }
+</SectionCard>
+@if (available && workflows.Count > 0) {
+    <SectionCard Title="Prepare a workflow for review">
+        @foreach (var row in workflows) {
+            <Button Text="@($"Download workflow {row.Name}")" Href="@($"{PersonalSubmissionEndpoints.WorkflowRoute}/{row.Id.Value:D}")" download="" data-enhance-nav="false" />
+        }
+    </SectionCard>
+}
+
+@code {
+    private bool available;
+    private bool includeAssignees;
+    private IReadOnlyList<PersonalSubmissionProject> projects = [];
+    private IReadOnlyList<WorkflowCatalogItem> workflows = [];
+
+    protected override async Task OnInitializedAsync() {
+        available = await Operator.TryGetTrustedLocalOperatorAsync() is not null;
+        if (available) {
+            projects = await Source.ListAsync(CancellationToken.None);
+            workflows = await WorkflowSource.ListAsync(CancellationToken.None);
+        }
+    }
+}

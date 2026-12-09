@@ -1,0 +1,11 @@
+@page "/team"
+@using CanDoItAll.Modules.Workbench
+@inject IConfiguration Configuration
+
+@if (Configuration.GetSection(SharedTransferOptions.SectionName).GetValue<bool>(nameof(SharedTransferOptions.Enabled))) {
+    <PersonalProjectProposals />
+} else {
+    <SectionCard Title="Shared projects">
+        <p>Open the shared instance to work with your team.</p>
+    </SectionCard>
+}

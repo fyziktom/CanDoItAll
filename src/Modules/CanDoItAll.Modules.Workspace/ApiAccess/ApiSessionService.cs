@@ -49,6 +49,14 @@ public sealed class ApiSessionService(
         if (!options.Value.UserAuthentication.Enabled) {
             throw new InvalidOperationException("API user authentication is disabled.");
         }
+        var record = await OpenPasswordSessionAsync(request, cancellationToken);
+        return record is null ? null : new(ApiJwtTokenWriter.Write(options.Value.Authorization, record),
+            "Bearer", record.ExpiresAtUtc, record.UserId, record.DisplayName, record.Scopes,
+            record.Kind == ApiCredentialKind.AdministratorSession);
+    }
+
+    public async Task<ApiTokenRecord?> OpenPasswordSessionAsync(ApiLoginRequest request, CancellationToken cancellationToken) {
+        ArgumentNullException.ThrowIfNull(request);
         var normalizedName = ApiIdentityRules.NormalizeUserName(request.UserName);
         ApiIdentityRules.ValidatePassword(request.Password);
         if (!await hashAdmission.WaitAsync(0, cancellationToken)) {
@@ -68,30 +76,42 @@ public sealed class ApiSessionService(
                 await users.SaveAsync(updated, user.Version, cancellationToken);
                 user = updated;
             }
-            var issuedAt = DateTimeOffset.FromUnixTimeSeconds(clock.GetUtcNow().ToUnixTimeSeconds());
-            var scopes = isAdministrator
-                ? new[] { ApiAccessScopeNames.Session, ApiAccessScopeNames.ManageAccess }
-                : ApiScopeCatalog.ValidateGrants(user!.AllowedScopes, forUser: true).Append(ApiAccessScopeNames.Session).Order(StringComparer.Ordinal).ToArray();
-            var record = new ApiTokenRecord(Guid.NewGuid(), isAdministrator ? ApiBootstrapAdminOptions.Subject : UserSubject(user!.Id),
-                isAdministrator ? admin.UserName : user!.DisplayName, issuedAt,
-                issuedAt.AddMinutes(options.Value.UserAuthentication.TokenLifetimeMinutes), scopes,
-                Kind: isAdministrator ? ApiCredentialKind.AdministratorSession : ApiCredentialKind.UserSession,
-                UserId: user?.Id, AuthenticationRevision: user?.AuthenticationRevision,
-                AdministratorCredentialBinding: isAdministrator ? AdministratorBinding() : null);
-            registry.Register(record);
-            if (await ResolveIdentityAsync(record, cancellationToken) is null) {
-                await registry.RevokeAsync(record.Id, clock.GetUtcNow(), cancellationToken);
-                return null;
-            }
-            return new(ApiJwtTokenWriter.Write(options.Value.Authorization, record), "Bearer", record.ExpiresAtUtc,
-                record.UserId, record.DisplayName, record.Scopes, isAdministrator);
+            return await RegisterSessionAsync(user, cancellationToken);
         } finally {
             hashAdmission.Release();
         }
     }
 
+    public async Task<ApiTokenRecord?> OpenFederatedSessionAsync(Guid mappedAccountId, CancellationToken cancellationToken) {
+        var user = (await users.ReadAsync(cancellationToken)).SingleOrDefault(candidate => candidate.Id == mappedAccountId);
+        return user?.Enabled == true ? await RegisterSessionAsync(user, cancellationToken) : null;
+    }
+
+    private async Task<ApiTokenRecord?> RegisterSessionAsync(ApiUserRecord? user, CancellationToken cancellationToken) {
+        var issuedAt = DateTimeOffset.FromUnixTimeSeconds(clock.GetUtcNow().ToUnixTimeSeconds());
+        var scopes = user is null
+            ? new[] { ApiAccessScopeNames.Session, ApiAccessScopeNames.ManageAccess }
+            : ApiScopeCatalog.ValidateGrants(user.AllowedScopes, forUser: true).Append(ApiAccessScopeNames.Session).Order(StringComparer.Ordinal).ToArray();
+        var record = new ApiTokenRecord(Guid.NewGuid(), user is null ? ApiBootstrapAdminOptions.Subject : UserSubject(user.Id),
+            user?.DisplayName ?? options.Value.BootstrapAdmin.UserName, issuedAt,
+            issuedAt.AddMinutes(options.Value.UserAuthentication.TokenLifetimeMinutes), scopes,
+            Kind: user is null ? ApiCredentialKind.AdministratorSession : ApiCredentialKind.UserSession,
+            UserId: user?.Id, AuthenticationRevision: user?.AuthenticationRevision,
+            AdministratorCredentialBinding: user is null ? AdministratorBinding() : null);
+        registry.Register(record);
+        if (await ResolveWebIdentityAsync(record, cancellationToken) is not null) {
+            return record;
+        }
+        await registry.RevokeAsync(record.Id, clock.GetUtcNow(), cancellationToken);
+        return null;
+    }
+
     public async Task<ApiSessionIdentity?> ResolveIdentityAsync(ApiTokenRecord record, CancellationToken cancellationToken = default) {
-        if (!CanResolve(record)) {
+        return options.Value.UserAuthentication.Enabled ? await ResolveWebIdentityAsync(record, cancellationToken) : null;
+    }
+
+    public async Task<ApiSessionIdentity?> ResolveWebIdentityAsync(ApiTokenRecord record, CancellationToken cancellationToken) {
+        if (!IsActiveSession(record)) {
             return null;
         }
         var user = record.Kind == ApiCredentialKind.UserSession
@@ -101,7 +121,7 @@ public sealed class ApiSessionService(
 
     public async Task<ApiSessionAuthoritySnapshot?> ResolveAuthoritySnapshotAsync(ApiTokenRecord record,
         CancellationToken cancellationToken = default) {
-        if (!CanResolve(record)) {
+        if (!options.Value.UserAuthentication.Enabled || !IsActiveSession(record)) {
             return null;
         }
         var snapshot = record.Kind == ApiCredentialKind.UserSession ? await users.ReadSnapshotAsync(cancellationToken) : null;
@@ -114,7 +134,7 @@ public sealed class ApiSessionService(
     public bool IsAuthoritySnapshotCurrent(ApiSessionAuthoritySnapshot snapshot, ApiTokenRecord record) {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(record);
-        if (!CanResolve(record)) {
+        if (!options.Value.UserAuthentication.Enabled || !IsActiveSession(record)) {
             return false;
         }
         return record.Kind == ApiCredentialKind.AdministratorSession
@@ -123,13 +143,13 @@ public sealed class ApiSessionService(
                 snapshot.NormalizedUserName != ApiIdentityRules.NormalizeUserName(options.Value.BootstrapAdmin.UserName);
     }
 
-    private bool CanResolve(ApiTokenRecord record)
-        => options.Value.UserAuthentication.Enabled && record.GetStatus(clock.GetUtcNow()) == ApiTokenStatus.Active &&
+    private bool IsActiveSession(ApiTokenRecord record)
+        => record.GetStatus(clock.GetUtcNow()) == ApiTokenStatus.Active &&
             (record.Kind == ApiCredentialKind.AdministratorSession ||
                 record.Kind == ApiCredentialKind.UserSession && record.UserId is { } id && record.Subject == UserSubject(id));
 
     private ApiSessionIdentity? ResolveIdentity(ApiTokenRecord record, ApiUserRecord? user) {
-        if (!CanResolve(record)) {
+        if (!IsActiveSession(record)) {
             return null;
         }
         if (record.Kind == ApiCredentialKind.AdministratorSession) {

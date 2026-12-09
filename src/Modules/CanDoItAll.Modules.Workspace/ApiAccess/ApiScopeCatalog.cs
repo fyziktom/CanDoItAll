@@ -27,6 +27,7 @@ public static class ApiScopeCatalog {
         new(ApiAccessScopeNames.IssueTokens, "Legacy issuance scope", "Compatibility label only. HTTP administration requires a configured administrator session.", UserSelectable: false, Sensitive: true),
         new(ApiAccessScopeNames.ReadProjects, "Read Projects", "Read this API section.", Sensitive: false),
         new(ApiAccessScopeNames.WriteProjects, "Write Projects", "Change this section's shared configuration or records.", Sensitive: true),
+        new(ApiAccessScopeNames.SubmitTransfer, "Submit transfers", "Submit an archive to the shared workspace for administrator review.", Sensitive: true),
         new(ApiAccessScopeNames.ReadAgents, "Read Agents", "Read this API section.", Sensitive: false),
         new(ApiAccessScopeNames.WriteAgents, "Write Agents", "Change this section's shared configuration or records.", Sensitive: true),
         new(ApiAccessScopeNames.ExecuteAgents, "Execute Agents", "Execute configured operations; existing tool and approval policies still apply.", Sensitive: true),

@@ -21,6 +21,10 @@ public sealed class RemoteWorkflowImportFeature(RemoteTemplateConnectionReader r
         if (document.Row != row || row.VersionId.GetValueOrDefault() == Guid.Empty) {
             throw new RemoteInstanceReadException("The shared workflow or its components changed. Refresh the catalog.");
         }
+        return new Preview(ValidateForImport(document, executors));
+    }
+
+    public static RemoteWorkflowDocument ValidateForImport(RemoteWorkflowDocument document, IWorkflowExecutorCatalog executors) {
         RemoteWorkflowProjection.Validate(document);
         foreach (var node in document.Graph.Nodes) {
             if (node.Settings.ExecutorId is { } id && (!executors.TryGetExecutor(id, out var descriptor) || !descriptor.CanExecute)) {
@@ -28,8 +32,8 @@ public sealed class RemoteWorkflowImportFeature(RemoteTemplateConnectionReader r
             }
         }
         var componentModels = document.Components.Select(component => component.ModelIndex).ToHashSet();
-        return new Preview(document with { Models = document.Models.Select((model, index) =>
-            componentModels.Contains(index) ? model with { RequiresModelPrice = true } : model).ToArray() });
+        return document with { Models = document.Models.Select((model, index) =>
+            componentModels.Contains(index) ? model with { RequiresModelPrice = true } : model).ToArray() };
     }
 
     public async Task<Guid> ImportAsync(RemoteInstanceSelection source, RemoteTemplatePreview preview, IReadOnlyList<RemoteTemplateModelChoice> models,
