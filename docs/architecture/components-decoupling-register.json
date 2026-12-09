@@ -6526,7 +6526,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
-      "sha256_lf": "68ccc8cfc10fe0bbb0a6c1e47624abd4f84d1c2381b96d97f2db97165fd29a52",
+      "sha256_lf": "ffdf8622f56413219695cb640a0185190df1663c8c909eb1008054e97f75a7c4",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PersonalProjectProposals",
@@ -6539,12 +6539,13 @@
       "visual_owner": "PersonalProjectProposals",
       "descendants": [
         "SectionCard",
-        "Button"
+        "Button",
+        "InputFile"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The trusted personal operator downloads one project or portable workflow revision for review and can explicitly include the assigned people's public contact fields."
+      "rationale": "The trusted personal operator exports a project or workflow, chooses public assignment fields and can fingerprint the exact local ZIP for the ticket issuer."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor",
@@ -6626,7 +6627,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
-      "sha256_lf": "6e7c621edf41b1505da9158bf73a11184b5ff8bc3e12d09f69ce8dd7a3f56d7c",
+      "sha256_lf": "52f010de96e9dc28dcebff8f091b73a17a56cead7237251a765cd9fe2d0087f2",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedTransferPanel",
@@ -6640,12 +6641,15 @@
       "descendants": [
         "SectionCard",
         "Button",
+        "FormField",
+        "TextInput",
+        "SelectInput",
         "InputFile"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The submission owner uploads an archive and the destination administrator reviews the inventory, the project graph, CRM matches, source and destination workflow hashes and scan decisions. The inbox owns the admission decision and the workflow writer creates the approved private draft."
+      "rationale": "A destination manager issues a named ticket. The recipient supplies the agreed ZIP through the ticket service. The issuer reviews its inventory, conflict projections and scan before deciding or creating a private workflow draft."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceAccounts.razor",
@@ -7107,7 +7111,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Program.cs",
       "path": "src/App/CanDoItAll.Web/Program.cs",
-      "sha256_lf": "e9a51603daed2d8b8db21aabfd52eeac1f22cf35bb9380eb4dd59e5a68ba128a",
+      "sha256_lf": "20e27c29a9cd5991cdc2dee5f5df48a2867a74449a8409686a9d73c050b68cbf",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.PostgreSqlDevDatabaseProfileRequest, CanDoItAll.Web.Program",

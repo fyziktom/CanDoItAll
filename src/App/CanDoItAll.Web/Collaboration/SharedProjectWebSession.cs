@@ -34,7 +34,25 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
 
     public async Task<SharedTransferActor> CurrentAsync(CancellationToken token) {
         var account = await RequireAccountAsync(token);
-        return new(account.UserId, account.Scopes.Contains(ApiAccessScopeNames.SubmitTransfer, StringComparer.Ordinal), account.IsAdministrator);
+        return new(account.UserId, account.Scopes.Contains(ApiAccessScopeNames.SubmitTransfer, StringComparer.Ordinal),
+            account.Scopes.Contains(ApiAccessScopeNames.ManageTransfers, StringComparer.Ordinal), account.IsAdministrator, account.UserName);
+    }
+
+    public async Task<Guid> ResolveRecipientAsync(string userName, CancellationToken token) {
+        var normalized = ApiIdentityRules.NormalizeUserName(userName);
+        var users = await accounts.ReadAsync(token);
+        return users.SingleOrDefault(user => user.Enabled && user.NormalizedUserName == normalized &&
+            user.AllowedScopes.Contains(ApiAccessScopeNames.SubmitTransfer, StringComparer.Ordinal))?.Id
+            ?? throw new TransferTicketException("The recipient needs an active account with the Submit transfers permission.");
+    }
+
+    public async Task<TransferTicketAuthority> ReadTicketAuthorityAsync(Guid recipientId, Guid? issuerId, CancellationToken token) {
+        var users = await accounts.ReadAsync(token);
+        ApiUserRecord Active(Guid id, string scope) => users.SingleOrDefault(user => user.Id == id && user.Enabled &&
+            user.AllowedScopes.Contains(scope, StringComparer.Ordinal)) ?? throw new UnauthorizedAccessException();
+        var recipient = Active(recipientId, ApiAccessScopeNames.SubmitTransfer);
+        return new(recipient.Id, recipient.AuthenticationRevision,
+            issuerId is { } manager ? Active(manager, ApiAccessScopeNames.ManageTransfers).AuthenticationRevision : null, recipient.UserName);
     }
 
     private async Task<ApiSessionIdentity> RequireAccountAsync(CancellationToken cancellationToken) {
@@ -52,7 +70,7 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
     }
 
     private static SharedProjectActor Actor(ApiSessionIdentity account) => account.IsAdministrator ? new SharedProjectActor.Administrator()
-        : new SharedProjectActor.Member(account.UserId ?? throw new UnauthorizedAccessException());
+        : new SharedProjectActor.Member(account.UserId ?? throw new UnauthorizedAccessException(), account.Scopes.Contains(ApiAccessScopeNames.ManageTransfers, StringComparer.Ordinal));
 
     public async Task<bool> IsActiveAccountAsync(Guid accountId, CancellationToken cancellationToken) =>
         (await accounts.ReadAsync(cancellationToken)).Any(user => user.Id == accountId && user.Enabled);

@@ -1,4 +1,3 @@
-using System.Data;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CanDoItAll.Infrastructure.Persistence;
@@ -14,11 +13,17 @@ public sealed class SharedTransferOptions {
     public bool EnableWorkflowDrafts { get; init; }
 }
 
-public enum SharedTransferState { InReview = 1, Approved, Rejected, CreatingDraft, DraftCreated }
+public enum SharedTransferState { InReview = 1, Approved, Rejected, CreatingDraft, DraftCreated, Invited, Receiving, Withdrawn, UploadFailed, LegacyClosed }
 public enum TransferScanVerdict { Unavailable, Clean, Threat }
-public sealed record SharedTransferActor(Guid? AccountId, bool MaySubmit, bool Administrator);
+public sealed record SharedTransferActor(Guid? AccountId, bool MaySubmit, bool MayManage, bool Administrator, string UserName) {
+    public bool CanIssue => Administrator || MayManage && AccountId.HasValue;
+    public bool CanReview(Guid? issuer, Guid recipient) => CanIssue && AccountId == issuer && AccountId != recipient;
+}
+public sealed record TransferTicketAuthority(Guid RecipientId, long RecipientRevision, long? IssuerRevision, string RecipientName);
 public interface ISharedTransferSession {
     Task<SharedTransferActor> CurrentAsync(CancellationToken token);
+    Task<Guid> ResolveRecipientAsync(string userName, CancellationToken token);
+    Task<TransferTicketAuthority> ReadTicketAuthorityAsync(Guid recipientId, Guid? issuerId, CancellationToken token);
 }
 public interface ISharedTransferScanner {
     Task<TransferScanVerdict> ScanAsync(ReadOnlyMemory<byte> archive, CancellationToken token);
@@ -28,7 +33,14 @@ public sealed class SharedTransferRequest {
     public Guid Id { get; init; }
     public Guid Revision { get; set; }
     public Guid SubmitterId { get; init; }
-    public DateTimeOffset ReceivedUtc { get; init; }
+    public SharedSubmissionKind? TicketKind { get; init; }
+    public Guid? IssuerId { get; init; }
+    public string? IssuerName { get; init; }
+    public string? RecipientName { get; init; }
+    public long? IssuerRevision { get; init; }
+    public long? RecipientRevision { get; init; }
+    public DateTimeOffset? IssuedUtc { get; init; }
+    public DateTimeOffset? ReceivedUtc { get; set; }
     public DateTimeOffset ExpiresUtc { get; set; }
     public string Name { get; init; } = string.Empty;
     public string Digest { get; init; } = string.Empty;
@@ -46,13 +58,22 @@ internal sealed class SharedTransferRequestConfiguration : IEntityTypeConfigurat
         builder.Property(row => row.Revision).IsConcurrencyToken();
         builder.Property(row => row.Digest).HasMaxLength(64);
         builder.Property(row => row.Name).HasMaxLength(200);
-        builder.HasIndex(row => new { row.SubmitterId, row.Digest }).IsUnique();
+        builder.Property(row => row.IssuerName).HasMaxLength(200);
+        builder.Property(row => row.RecipientName).HasMaxLength(200);
+        builder.HasIndex(row => new { row.SubmitterId, row.Digest });
         builder.HasIndex(row => row.ExpiresUtc);
     }
 }
 
 public sealed record SharedTransferSummary(Guid Id, Guid Revision, string Name, string Digest, SharedTransferState State,
-    TransferScanVerdict Scan, DateTimeOffset ExpiresUtc);
+    TransferScanVerdict Scan, DateTimeOffset ExpiresUtc, SharedSubmissionKind? TicketKind, Guid? IssuerId, Guid RecipientId, string? IssuerName, string? RecipientName) {
+    public bool CanUpload(SharedTransferActor actor) =>
+        State == SharedTransferState.Invited && actor.MaySubmit && actor.AccountId == RecipientId;
+    public bool CanReview(SharedTransferActor actor) => TicketKind.HasValue && actor.CanReview(IssuerId, RecipientId) &&
+        State is SharedTransferState.InReview or SharedTransferState.Approved or SharedTransferState.Rejected or SharedTransferState.CreatingDraft or SharedTransferState.DraftCreated;
+    public bool CanWithdraw(SharedTransferActor actor) => TicketKind.HasValue && (actor.Administrator || actor.CanReview(IssuerId, RecipientId)) &&
+        State is SharedTransferState.Invited or SharedTransferState.Receiving or SharedTransferState.InReview;
+}
 public sealed record SharedTransferPersonMatch(CanDoItAll.Modules.Projects.ProjectTransferPerson Proposed,
     CanDoItAll.Modules.Projects.ProjectTransferPerson Destination, bool DifferentOrganization);
 public sealed record SharedTransferCandidate(string Key, string Name, string Revision, string? StoredDefinitionDigest, SharedTransferPersonMatch? Person = null);
@@ -69,61 +90,24 @@ public sealed record SharedTransferReview(SharedTransferSummary Submission, Shar
 
 public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> contexts, ISharedTransferSession session, ISharedTransferScanner scanner,
     ISharedTransferTargetCatalog catalog, TimeProvider clock) {
-    private const string QueueLock = "workbench:shared-transfer-inbox";
-    private const int MaximumRequests = 32;
 
     public async Task<IReadOnlyList<SharedTransferSummary>> ListAsync(CancellationToken token) {
         var actor = await session.CurrentAsync(token);
-        if (!actor.Administrator && (!actor.MaySubmit || actor.AccountId is null)) {
+        if (!actor.CanIssue && (!actor.MaySubmit || actor.AccountId is null)) {
             throw new UnauthorizedAccessException();
         }
         var now = clock.GetUtcNow();
         await using var db = await contexts.CreateDbContextAsync(token);
         return await db.Set<SharedTransferRequest>().AsNoTracking()
-            .Where(row => (row.ExpiresUtc > now || row.State == SharedTransferState.CreatingDraft) && (actor.Administrator || row.SubmitterId == actor.AccountId))
-            .OrderByDescending(row => row.ReceivedUtc)
-            .Select(row => new SharedTransferSummary(row.Id, row.Revision, row.Name, row.Digest, row.State, row.Scan, row.ExpiresUtc))
+            .Where(row => row.ExpiresUtc > now && (actor.Administrator || actor.MaySubmit && row.SubmitterId == actor.AccountId || actor.MayManage && row.IssuerId == actor.AccountId))
+            .OrderByDescending(row => row.IssuedUtc ?? row.ReceivedUtc)
+            .Select(row => new SharedTransferSummary(row.Id, row.Revision, row.Name, row.Digest, row.State, row.Scan, row.ExpiresUtc, row.TicketKind, row.IssuerId, row.SubmitterId, row.IssuerName, row.RecipientName))
             .ToListAsync(token);
     }
 
-    public async Task<SharedTransferSummary> SubmitAsync(byte[] archive, CancellationToken token) {
-        var actor = await session.CurrentAsync(token);
-        if (!actor.MaySubmit || actor.AccountId is not { } submitter || actor.Administrator) {
-            throw new UnauthorizedAccessException();
-        }
-        var inventory = await SharedSubmissionArchive.InspectAsync(archive, token);
-        var now = clock.GetUtcNow();
-        await using var db = await contexts.CreateDbContextAsync(token);
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        await SerializableMutationScope.AcquireRelationalScopeLocksAsync(db, [QueueLock], token);
-        if (actor != await session.CurrentAsync(token)) {
-            throw new UnauthorizedAccessException();
-        }
-        var requests = db.Set<SharedTransferRequest>();
-        await requests.Where(row => row.ExpiresUtc <= now && row.State != SharedTransferState.CreatingDraft).ExecuteDeleteAsync(token);
-        var previous = await requests.AsNoTracking().Where(row => row.SubmitterId == submitter && row.Digest == inventory.Digest)
-            .Select(row => new SharedTransferSummary(row.Id, row.Revision, row.Name, row.Digest, row.State, row.Scan, row.ExpiresUtc))
-            .SingleOrDefaultAsync(token);
-        if (previous is not null) {
-            await transaction.CommitAsync(token);
-            return previous;
-        }
-        if (await requests.CountAsync(token) >= MaximumRequests || await requests.CountAsync(row => row.SubmitterId == submitter, token) >= 8) {
-            throw new InvalidOperationException("The transfer inbox quota has been reached.");
-        }
-        var row = new SharedTransferRequest { Id = Guid.NewGuid(), Revision = Guid.NewGuid(), Name = inventory.Manifest.Name,
-            Digest = inventory.Digest, Archive = archive, SubmitterId = submitter, State = SharedTransferState.InReview,
-            ReceivedUtc = now, ExpiresUtc = now.AddDays(7) };
-        requests.Add(row);
-        await db.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
-        return Summary(row);
-    }
-
     public async Task<SharedTransferReview> OpenAsync(Guid id, CancellationToken token) {
-        await RequireReviewerAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
-        var row = await FindAsync(db, id, token);
+        var row = await FindReviewedAsync(db, id, token);
         var inventory = await SharedSubmissionArchive.InspectAsync(row.Archive, token);
         if (row.Digest != inventory.Digest) {
             throw new InvalidDataException("The quarantined content no longer matches the submission.");
@@ -138,15 +122,14 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
             }
         }
         var candidates = await catalog.FindAsync(inventory.Manifest, token);
-        await RequireReviewerAsync(token);
+        await RequireReviewerAsync(row, token);
         return new(Summary(row), inventory, candidates, CandidateDigest(candidates), graph, graphError);
     }
 
     public async Task<SharedTransferSummary> DecideAsync(Guid id, Guid revision, string digest, string candidateDigest,
         bool approve, bool keepSeparate, CancellationToken token) {
-        await RequireReviewerAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
-        var row = await FindAsync(db, id, token);
+        var row = await FindReviewedAsync(db, id, token);
         if (row.Revision != revision || row.Digest != digest || row.State != SharedTransferState.InReview) {
             throw new InvalidOperationException("Refresh the submission before recording a decision.");
         }
@@ -167,7 +150,7 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
                 throw new InvalidOperationException("Destination candidates changed during scanning.");
             }
         }
-        var reviewer = await RequireReviewerAsync(token);
+        var reviewer = await RequireReviewerAsync(row, token);
         if (reviewer.AccountId == row.SubmitterId || row.ExpiresUtc <= clock.GetUtcNow()) {
             throw new UnauthorizedAccessException();
         }
@@ -176,16 +159,15 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
             row.State = approve && row.Scan == TransferScanVerdict.Clean ? SharedTransferState.Approved : SharedTransferState.Rejected;
             row.ReviewedUtc = clock.GetUtcNow();
             row.ReviewEvidence = JsonSerializer.Serialize(new SharedTransferApproval(revision, digest, candidateDigest, keepSeparate,
-                "workspace-administrator", row.Scan));
+                reviewer.AccountId?.ToString("D") ?? "workspace-administrator", row.Scan));
         }
         await db.SaveChangesAsync(token);
         return Summary(row);
     }
 
     public async Task<SharedApprovedDefinition> ReadApprovedWorkflowAsync(Guid id, string path, CancellationToken token) {
-        await RequireReviewerAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
-        var row = await FindAsync(db, id, token);
+        var row = await FindReviewedAsync(db, id, token);
         if (row.State is not (SharedTransferState.Approved or SharedTransferState.CreatingDraft or SharedTransferState.DraftCreated)) {
             throw new InvalidOperationException("Approval is required to create a draft.");
         }
@@ -196,14 +178,13 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
             throw new InvalidDataException("This approved archive does not contain one portable workflow definition.");
         }
         var content = await SharedSubmissionArchive.ReadReviewedEntryAsync(row.Archive, path, token);
-        await RequireReviewerAsync(token);
+        await RequireReviewerAsync(row, token);
         return new(id, row.Revision, row.State, inventory.Manifest, content, approval);
     }
 
     public async Task<Guid> ReserveWorkflowDraftAsync(SharedApprovedDefinition candidate, SharedWorkflowModelBinding[] choices, CancellationToken token) {
-        await RequireReviewerAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
-        var row = await FindAsync(db, candidate.RequestId, token);
+        var row = await FindReviewedAsync(db, candidate.RequestId, token);
         var approval = ReadApproval(row);
         if (row.Revision != candidate.Revision || row.Digest != approval.ReviewedDigest || row.Scan != TransferScanVerdict.Clean) {
             throw new InvalidOperationException("The reviewed proposal changed.");
@@ -215,7 +196,9 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
                 CandidateDigest(await catalog.FindAsync(candidate.Manifest, token)) != approval.CandidateDigest) {
             throw new InvalidOperationException("The destination catalog or approval changed. Review the current candidates.");
         }
+        await RequireReviewerAsync(row, token);
         row.State = SharedTransferState.CreatingDraft;
+        row.ExpiresUtc = clock.GetUtcNow().AddDays(7);
         row.Revision = Guid.NewGuid();
         row.ReviewEvidence = JsonSerializer.Serialize(approval with { DraftBindings = choices });
         await db.SaveChangesAsync(token);
@@ -223,17 +206,16 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
     }
 
     public async Task RequireReservedWorkflowAsync(Guid id, Guid revision, CancellationToken token) {
-        await RequireReviewerAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
-        if (!await db.Set<SharedTransferRequest>().AnyAsync(row => row.Id == id && row.State == SharedTransferState.CreatingDraft && row.Revision == revision, token)) {
+        var row = await FindReviewedAsync(db, id, token);
+        if (row.State != SharedTransferState.CreatingDraft || row.Revision != revision) {
             throw new InvalidOperationException("The workflow draft reservation is no longer current.");
         }
     }
 
     public async Task CompleteWorkflowDraftAsync(Guid id, Guid reservedRevision, Guid draftId, CancellationToken token) {
-        await RequireReviewerAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
-        var row = await FindAsync(db, id, token);
+        var row = await FindReviewedAsync(db, id, token);
         var approval = ReadApproval(row);
         if (row.State == SharedTransferState.DraftCreated && approval.DraftId == draftId) {
             return;
@@ -255,15 +237,30 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
     private static string CandidateDigest(IReadOnlyList<SharedTransferCandidate> candidates) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(candidates)));
 
-    private async Task<SharedTransferRequest> FindAsync(WorkbenchDbContext db, Guid id, CancellationToken token) =>
-        await db.Set<SharedTransferRequest>().SingleOrDefaultAsync(row => row.Id == id && (row.ExpiresUtc > clock.GetUtcNow() || row.State == SharedTransferState.CreatingDraft), token)
-        ?? throw new KeyNotFoundException("The transfer request is unavailable.");
-
-    private async Task<SharedTransferActor> RequireReviewerAsync(CancellationToken token) {
+    private async Task<SharedTransferRequest> FindReviewedAsync(WorkbenchDbContext db, Guid id, CancellationToken token) {
         var actor = await session.CurrentAsync(token);
-        return actor.Administrator ? actor : throw new UnauthorizedAccessException();
+        if (!actor.CanIssue) {
+            throw new UnauthorizedAccessException();
+        }
+        var row = await db.Set<SharedTransferRequest>().SingleOrDefaultAsync(row => row.Id == id && row.TicketKind != null &&
+            row.IssuerId == actor.AccountId && row.SubmitterId != actor.AccountId &&
+            row.ExpiresUtc > clock.GetUtcNow(), token);
+        if (row is null || !Summary(row).CanReview(actor)) {
+            throw new UnauthorizedAccessException();
+        }
+        await RequireReviewerAsync(row, token);
+        return row;
     }
 
-    private static SharedTransferSummary Summary(SharedTransferRequest row) =>
-        new(row.Id, row.Revision, row.Name, row.Digest, row.State, row.Scan, row.ExpiresUtc);
+    private async Task<SharedTransferActor> RequireReviewerAsync(SharedTransferRequest row, CancellationToken token) {
+        var actor = await session.CurrentAsync(token);
+        if (!actor.CanReview(row.IssuerId, row.SubmitterId)) {
+            throw new UnauthorizedAccessException();
+        }
+        await SharedTransferTickets.RequireCurrentAuthorityAsync(session, row, token);
+        return actor;
+    }
+
+    internal static SharedTransferSummary Summary(SharedTransferRequest row) =>
+        new(row.Id, row.Revision, row.Name, row.Digest, row.State, row.Scan, row.ExpiresUtc, row.TicketKind, row.IssuerId, row.SubmitterId, row.IssuerName, row.RecipientName);
 }

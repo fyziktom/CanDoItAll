@@ -471,9 +471,9 @@ public sealed class ProjectTransferOwnerInspectionTests {
         Dictionary<Type, int> expected = new() {
             [typeof(SearchDbContext)] = 1, [typeof(StorageDbContext)] = 3,
             [typeof(WorkflowDbContext)] = CurrentDatabaseModelAssertions.WorkflowEntityCount, [typeof(AgentProjectAccessDbContext)] = 1, [typeof(AgentHistoryDbContext)] = 1,
-            [typeof(CollaborationDbContext)] = 4, [typeof(CrmHrDbContext)] = 30, [typeof(ProcessPersistenceDbContext)] = 38,
-            [typeof(ProjectsDbContext)] = 9, [typeof(PromptsDbContext)] = 10, [typeof(ResourcesDbContext)] = 1,
-            [typeof(SchedulerPlannerDbContext)] = 3, [typeof(TestLabDbContext)] = 4, [typeof(WorkbenchDbContext)] = 16,
+            [typeof(CollaborationDbContext)] = 4, [typeof(CrmHrDbContext)] = CurrentDatabaseModelAssertions.CrmHrEntityCount, [typeof(ProcessPersistenceDbContext)] = 38,
+            [typeof(ProjectsDbContext)] = CurrentDatabaseModelAssertions.ProjectsEntityCount, [typeof(PromptsDbContext)] = 10, [typeof(ResourcesDbContext)] = 1,
+            [typeof(SchedulerPlannerDbContext)] = 3, [typeof(TestLabDbContext)] = 4, [typeof(WorkbenchDbContext)] = CurrentDatabaseModelAssertions.WorkbenchEntityCount,
             [typeof(WorkspaceConnectorCommandDbContext)] = 2
         };
         var observed = probe.Commands.Select(command => (command.ContextType, command.EntityCount)).Distinct()

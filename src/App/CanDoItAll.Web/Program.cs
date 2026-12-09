@@ -121,19 +121,20 @@ if (sharedHosting) {
     builder.Services.AddSharedWebAuthentication(builder.Configuration, hosting);
     builder.Services.AddScoped<SharedProjectWebSession>();
     builder.Services.AddScoped<ISharedProjectSession>(services => services.GetRequiredService<SharedProjectWebSession>());
-    builder.Services.AddScoped<ISharedTransferSession>(services => services.GetRequiredService<SharedProjectWebSession>());
     builder.Services.AddScoped<SharedProjectPortfolio>();
     builder.Services.AddScoped<ISharedProjectAttachments, SharedProjectAttachments>();
     builder.Services.AddScoped<SharedProjectFileAccess>();
     builder.Services.AddOptions<SharedTransferOptions>()
         .BindConfiguration(SharedTransferOptions.SectionName)
         .Validate(options => options.LocalClamAvPort is null or (>= 1 and <= 65535), "Invalid local transfer scanner port.").ValidateOnStart();
-    builder.Services.AddSingleton<ISharedTransferScanner, SharedTransferScanner>();
-    builder.Services.AddScoped<SharedTransferInbox>();
-    builder.Services.AddScoped<ISharedTransferTargetCatalog, SharedTransferTargetCatalog>();
-    builder.Services.AddScoped<ReviewedWorkflowDrafts>();
-    builder.Services.AddSingleton<SharedTransferUploadCapacity>();
     if (transferSettings.Enabled) {
+        builder.Services.AddScoped<ISharedTransferSession>(services => services.GetRequiredService<SharedProjectWebSession>());
+        builder.Services.AddSingleton<ISharedTransferScanner, SharedTransferScanner>();
+        builder.Services.AddScoped<SharedTransferInbox>();
+        builder.Services.AddScoped<SharedTransferTickets>();
+        builder.Services.AddScoped<ISharedTransferTargetCatalog, SharedTransferTargetCatalog>();
+        builder.Services.AddScoped<ReviewedWorkflowDrafts>();
+        builder.Services.AddSingleton<SharedTransferUploadCapacity>();
         builder.Services.AddHostedService<TransferQuarantineMaintenance>();
     }
 } else {

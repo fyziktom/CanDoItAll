@@ -200,12 +200,22 @@ public sealed class SharedWorkspaceBrowserTests {
         using var created = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("author", "Workflow author", authorPassword,
             true, [ApiAccessScopeNames.SubmitTransfer]));
         created.EnsureSuccessStatusCode();
+        var authorAccount = (await created.Content.ReadFromJsonAsync<ApiUserDetails>())!;
+        var managerPassword = ApiAccessProductionHost.Secret();
+        shared.ProtectSecrets(managerPassword);
+        using var addedManager = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("reviewer", "Transfer manager", managerPassword,
+            true, [ApiAccessScopeNames.ManageTransfers, ApiAccessScopeNames.SubmitTransfer]));
+        addedManager.EnsureSuccessStatusCode();
+        var managerAccount = (await addedManager.Content.ReadFromJsonAsync<ApiUserDetails>())!;
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync();
-        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
-        await using var manager = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        var desktop = new BrowserNewContextOptions { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } };
+        await using var context = await browser.NewContextAsync(desktop);
+        await using var manager = await browser.NewContextAsync(desktop);
         var author = await SignInAsync(context, shared, "author", authorPassword);
-        var admin = await SignInAsync(manager, shared, "admin", adminPassword);
+        var admin = await SignInAsync(manager, shared, "reviewer", managerPassword);
+        await Assertions.Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Manage user accounts" })).ToHaveCountAsync(0);
+        await Assertions.Expect(author.Locator("input[type=file]")).ToHaveCountAsync(0);
         const string name = "Budget signoff";
         var origin = WorkflowId.New();
         var original = await SeedAsync(shared, "Company template");
@@ -223,10 +233,34 @@ public sealed class SharedWorkspaceBrowserTests {
         await using var stream = await download.CreateReadStreamAsync();
         using var output = new MemoryStream();
         await stream.CopyToAsync(output);
-        await page.CloseAsync();
         var bytes = output.ToArray();
-        await author.Locator("input[type=file]").SetInputFilesAsync(new FilePayload { Name = "workflow.zip", MimeType = "application/zip", Buffer = bytes });
+        var payload = new FilePayload { Name = "workflow.zip", MimeType = "application/zip", Buffer = bytes };
+        var expectedHash = Convert.ToHexString(SHA256.HashData(bytes));
+        await page.GetByLabel("Calculate SHA-256 of the downloaded ZIP").SetInputFilesAsync(payload);
+        await Assertions.Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = expectedHash })).ToBeVisibleAsync();
+        await page.CloseAsync();
+        await IssueTicketAsync(admin, "author", name, SharedSubmissionKind.Workflow, expectedHash);
+        await author.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
+        var upload = author.GetByLabel("Upload ZIP for " + name);
+        await Assertions.Expect(upload).ToBeVisibleAsync();
+        await CaptureAsync(author, "workflow-ticket.png");
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Withdraw " + name }).ClickAsync();
+        await Assertions.Expect(admin.GetByText("Ticket withdrawn.")).ToBeVisibleAsync();
+        await author.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
+        await Assertions.Expect(upload).ToHaveCountAsync(0);
+        await IssueTicketAsync(admin, "author", name, SharedSubmissionKind.Workflow, expectedHash);
+        await author.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
+        await upload.SetInputFilesAsync(new FilePayload { Name = "other.zip", MimeType = "application/zip", Buffer = "another proposal"u8.ToArray() });
+        await Assertions.Expect(author.GetByText(name + " · UploadFailed")).ToBeVisibleAsync();
+        await Assertions.Expect(upload).ToHaveCountAsync(0);
+        await IssueTicketAsync(admin, "author", name, SharedSubmissionKind.Workflow, expectedHash);
+        await Assertions.Expect(admin.Locator("input[type=file]")).ToHaveCountAsync(0);
+        await author.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
+        await Assertions.Expect(author.GetByText("Workflow · From reviewer to author", new() { Exact = false }).First).ToBeVisibleAsync();
+        await author.GetByLabel("Upload ZIP for " + name).SetInputFilesAsync(payload);
         await Assertions.Expect(author.GetByText(name + " · InReview")).ToBeVisibleAsync();
+        await Assertions.Expect(author.Locator("input[type=file]")).ToHaveCountAsync(0);
+        await Assertions.Expect(author.GetByRole(AriaRole.Button, new() { Name = "Review " + name })).ToHaveCountAsync(0);
         await admin.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
         var review = admin.GetByRole(AriaRole.Button, new() { Name = "Review " + name });
         await review.ClickAsync();
@@ -249,9 +283,14 @@ public sealed class SharedWorkspaceBrowserTests {
         Assert.Equal(WorkflowLifecycleStatus.Draft, draft.Status);
         Assert.Equal("Locally revised template", draft.Description);
         await using var inbox = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
-        var receipt = await inbox.Set<SharedTransferRequest>().SingleAsync(row => row.Name == name);
+        var receipt = await inbox.Set<SharedTransferRequest>().SingleAsync(row => row.Name == name && row.State == SharedTransferState.DraftCreated);
         var evidence = System.Text.Json.JsonSerializer.Deserialize<SharedTransferApproval>(receipt.ReviewEvidence!)!;
         Assert.Equal(draft.WorkflowId, evidence.DraftId);
+        Assert.Equal(managerAccount.Id, receipt.IssuerId);
+        Assert.Equal(authorAccount.Id, receipt.SubmitterId);
+        Assert.Equal(managerAccount.Id.ToString("D"), evidence.Reviewer);
+        Assert.Equal(expectedHash, evidence.ReviewedDigest);
+        Assert.True(receipt.IssuedUtc <= receipt.ReceivedUtc && receipt.ReceivedUtc <= receipt.ReviewedUtc);
         // Restore the durable state that precedes acknowledgement of the committed draft.
         receipt.State = SharedTransferState.CreatingDraft;
         receipt.Revision = Guid.NewGuid();
@@ -423,13 +462,26 @@ public sealed class SharedWorkspaceBrowserTests {
         return (node.Id, path);
     }
 
+    private static async Task IssueTicketAsync(IPage issuer, string userName, string name, SharedSubmissionKind kind, string digest) {
+        await issuer.GetByRole(AriaRole.Button, new() { Name = "New transfer ticket" }).ClickAsync();
+        await issuer.GetByLabel("Recipient username").FillAsync(userName);
+        await issuer.GetByLabel("Proposal type").SelectOptionAsync(kind.ToString());
+        await issuer.GetByLabel("Proposal name").FillAsync(name);
+        await issuer.GetByLabel("Agreed ZIP SHA-256").FillAsync(digest);
+        await issuer.GetByRole(AriaRole.Button, new() { Name = "Send ticket" }).ClickAsync();
+        await Assertions.Expect(issuer.GetByText("Ticket delivered to the recipient’s transfer requests.")).ToBeVisibleAsync();
+    }
+
     private static async Task ReviewSubmissionAsync(IPage author, IPage admin, TransferScannerFixture scanner, byte[] clean) {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var bytes = await SharedSubmissionArchive.CreateAsync(SharedSubmissionKind.Project, Guid.NewGuid(), Guid.NewGuid(),
             Guid.NewGuid(), "Field inspection", [new("attachments/notes.txt", "CanDoItAllFixtureMarkerForScanner"u8.ToArray()),
                 new("attachments/example.ps1", "# fixture only"u8.ToArray())], deadline.Token);
-        await author.Locator("input[type=file]").SetInputFilesAsync(new FilePayload { Name = "proposal.zip", MimeType = "application/zip", Buffer = bytes });
-        await Assertions.Expect(author.GetByText("Received for administrator review.")).ToBeVisibleAsync();
+        await Assertions.Expect(author.Locator("input[type=file]")).ToHaveCountAsync(0);
+        await IssueTicketAsync(admin, "member", "Field inspection", SharedSubmissionKind.Project, Convert.ToHexString(SHA256.HashData(bytes)));
+        await author.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
+        await author.GetByLabel("Upload ZIP for Field inspection").SetInputFilesAsync(new FilePayload { Name = "proposal.zip", MimeType = "application/zip", Buffer = bytes });
+        await Assertions.Expect(author.GetByText("Received for review by the ticket issuer.")).ToBeVisibleAsync();
         await Assertions.Expect(author.GetByRole(AriaRole.Button, new() { Name = "Review Field inspection" })).ToHaveCountAsync(0);
         await admin.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
         var review = admin.GetByRole(AriaRole.Button, new() { Name = "Review Field inspection" });
@@ -444,7 +496,9 @@ public sealed class SharedWorkspaceBrowserTests {
         await Assertions.Expect(admin.GetByText("Decision recorded: Rejected.")).ToBeVisibleAsync();
         await review.ClickAsync();
         await Assertions.Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Scan and approve for staging" })).ToHaveCountAsync(0);
-        await author.Locator("input[type=file]").SetInputFilesAsync(new FilePayload { Name = "revised.zip", MimeType = "application/zip", Buffer = clean });
+        await IssueTicketAsync(admin, "member", "Shared engineering", SharedSubmissionKind.Project, Convert.ToHexString(SHA256.HashData(clean)));
+        await author.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
+        await author.GetByLabel("Upload ZIP for Shared engineering").SetInputFilesAsync(new FilePayload { Name = "revised.zip", MimeType = "application/zip", Buffer = clean });
         await Assertions.Expect(author.GetByText("Shared engineering · InReview")).ToBeVisibleAsync();
         await admin.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
         await admin.GetByRole(AriaRole.Button, new() { Name = "Review Shared engineering" }).ClickAsync();

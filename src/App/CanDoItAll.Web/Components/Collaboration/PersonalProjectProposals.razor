@@ -3,6 +3,8 @@
 @using CanDoItAll.Web.Infrastructure
 @using CanDoItAll.Composition
 @using CanDoItAll.AgentFramework.Models
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Security.Cryptography
 @inject PersonalProjectSubmission Source
 @inject PersonalWorkflowSubmission WorkflowSource
 @inject IInteractiveAccessPrincipalProvider Operator
@@ -24,7 +26,34 @@
     </SectionCard>
 }
 
+@if (available) {
+    <SectionCard Title="Transfer ticket fingerprint">
+        <label>Calculate SHA-256 of the downloaded ZIP
+            <InputFile OnChange="FingerprintAsync" accept=".zip" />
+        </label>
+        @if (fingerprint is not null) {
+            <p role="status">@fingerprint</p>
+        }
+        <p>Give the presenter-approved fingerprint, proposal name and type to the manager issuing the ticket.</p>
+    </SectionCard>
+}
+
 @code {
+    private string? fingerprint;
+    private async Task FingerprintAsync(InputFileChangeEventArgs change) {
+        fingerprint = null;
+        if (await Operator.TryGetTrustedLocalOperatorAsync() is null || change.File.Size is <= 0 or > SharedSubmissionArchive.MaximumBytes) {
+            fingerprint = "Select a proposal ZIP up to 8 MiB.";
+            return;
+        }
+        try {
+            await using var stream = change.File.OpenReadStream(SharedSubmissionArchive.MaximumBytes);
+            fingerprint = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+        } catch (IOException) {
+            fingerprint = "The selected ZIP could not be read. Select the file again.";
+        }
+    }
+
     private bool available;
     private bool includeAssignees;
     private IReadOnlyList<PersonalSubmissionProject> projects = [];

@@ -57,6 +57,10 @@ public sealed class ApiCredentialRulesTests {
             Assert.Throws<InvalidOperationException>(() => ApiScopeCatalog.ValidateGrants([value], forUser: true));
         }
         Assert.Throws<InvalidOperationException>(() => ApiScopeCatalog.ValidateGrants([ApiAccessScopeNames.ManageAccess], forUser: false));
+        foreach (var transfer in new[] { ApiAccessScopeNames.SubmitTransfer, ApiAccessScopeNames.ManageTransfers }) {
+            Assert.Equal([transfer], ApiScopeCatalog.ValidateGrants([transfer], forUser: true));
+            Assert.Throws<InvalidOperationException>(() => ApiScopeCatalog.ValidateGrants([transfer], forUser: false));
+        }
     }
 
     [Fact]

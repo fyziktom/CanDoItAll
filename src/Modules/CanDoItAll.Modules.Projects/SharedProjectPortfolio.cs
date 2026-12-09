@@ -8,7 +8,7 @@ namespace CanDoItAll.Modules.Projects;
 public abstract record SharedProjectActor {
     private SharedProjectActor() { }
     public sealed record Administrator : SharedProjectActor;
-    public sealed record Member(Guid AccountId) : SharedProjectActor;
+    public sealed record Member(Guid AccountId, bool CanReviewTransferCandidates = false) : SharedProjectActor;
 }
 
 public interface ISharedProjectSession {
@@ -33,14 +33,16 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         return await Visible(context, actor).OrderBy(row => row.Name).ThenBy(row => row.Id).ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<SharedProjectSummary>> FindTransferCandidatesAsync(Guid sourceId, string name, CancellationToken token) {
-        if (await session.RequireCurrentAsync(token) is not SharedProjectActor.Administrator admin) {
+    public sealed record TransferCandidate(Guid Id, string Name, Guid Revision);
+
+    public async Task<IReadOnlyList<TransferCandidate>> FindTransferCandidatesAsync(Guid sourceId, string name, CancellationToken token) {
+        if (await session.RequireCurrentAsync(token) is not (SharedProjectActor.Administrator or SharedProjectActor.Member { CanReviewTransferCandidates: true })) {
             throw new UnauthorizedAccessException();
         }
         await using var context = await contexts.CreateDbContextAsync(token);
         var normalized = name.ToUpperInvariant();
-        return await Visible(context, admin).Where(row => row.Id == sourceId || row.Name.ToUpper() == normalized)
-            .OrderBy(row => row.Id).Take(101).ToListAsync(token);
+        return await context.Set<Project>().AsNoTracking().Where(row => row.Id == sourceId || row.Name.ToUpper() == normalized)
+            .OrderBy(row => row.Id).Take(101).Select(row => new TransferCandidate(row.Id, row.Name, row.ConcurrencyToken)).ToListAsync(token);
     }
 
     public async Task<ProjectDefinitionSnapshot> OpenAsync(Guid id, Guid lifetime, CancellationToken cancellationToken = default) {

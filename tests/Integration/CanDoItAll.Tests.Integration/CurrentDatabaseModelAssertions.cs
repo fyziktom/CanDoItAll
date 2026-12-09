@@ -1,4 +1,8 @@
+using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.AgentFramework;
+using CanDoItAll.Modules.CrmHr;
+using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -6,9 +10,17 @@ namespace CanDoItAll.Tests.Integration;
 
 internal static class CurrentDatabaseModelAssertions {
     internal const int WorkflowEntityCount = 18;
+    internal const int ProjectsEntityCount = 11;
+    internal const int WorkbenchEntityCount = 17;
+    internal const int CrmHrEntityCount = 31;
 
     internal static void Canonical(IModel model) {
-        Assert.Equal(188, model.GetEntityTypes().Count());
+        Assert.Equal(193, model.GetEntityTypes().Count());
+        Assert.Equal("Infrastructure_WorkspaceHosting", model.FindEntityType(typeof(WorkspaceHostingRegistration))?.GetTableName());
+        Assert.Equal("Projects_Memberships", model.FindEntityType(typeof(ProjectMembership))?.GetTableName());
+        Assert.Equal("CrmHr_ProjectAssigneeNameGrants", model.FindEntityType(typeof(ProjectAssigneeNameGrant))?.GetTableName());
+        Assert.Equal("Projects_MemberFileGrants", model.FindEntityType(typeof(ProjectMemberFileGrant))?.GetTableName());
+        Assert.Equal("Workbench_SharedTransferInbox", model.FindEntityType(typeof(SharedTransferRequest))?.GetTableName());
         var review = Assert.Single(model.GetEntityTypes(), entity => entity.GetTableName() == "process_staffing_reviews");
         Assert.Equal("IntentId", Assert.Single(review.FindPrimaryKey()!.Properties).Name);
         Assert.Equal("Workspace_RemoteTemplatePublications", model.FindEntityType(typeof(RemoteTemplatePublication))?.GetTableName());

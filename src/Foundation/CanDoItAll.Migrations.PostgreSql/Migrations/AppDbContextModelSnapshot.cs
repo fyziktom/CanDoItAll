@@ -8451,13 +8451,33 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<DateTimeOffset>("ExpiresUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("IssuedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("IssuerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IssuerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long?>("IssuerRevision")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<DateTimeOffset>("ReceivedUtc")
+                    b.Property<DateTimeOffset?>("ReceivedUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RecipientName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long?>("RecipientRevision")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("ReviewEvidence")
                         .HasColumnType("text");
@@ -8478,12 +8498,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<Guid>("SubmitterId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("TicketKind")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ExpiresUtc");
 
-                    b.HasIndex("SubmitterId", "Digest")
-                        .IsUnique();
+                    b.HasIndex("SubmitterId", "Digest");
 
                     b.ToTable("Workbench_SharedTransferInbox", (string)null);
                 });

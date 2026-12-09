@@ -5,27 +5,53 @@
 @using CanDoItAll.Composition
 @implements IDisposable
 @inject SharedTransferInbox Inbox
+@inject SharedTransferTickets Tickets
 @inject ISharedTransferSession Session
 @inject SharedTransferUploadCapacity Uploads
 @inject ILogger<SharedTransferPanel> Logger
 @inject Microsoft.Extensions.Options.IOptions<SharedTransferOptions> Options
 @inject ReviewedWorkflowDrafts Drafts
 
-@if (actor is { Administrator: true } or { MaySubmit: true }) {
+@if (actor is { CanIssue: true } or { MaySubmit: true }) {
     <SectionCard Title="Transfer requests">
-        @if (actor.MaySubmit && !actor.Administrator) {
-            <label>Submission archive (ZIP, up to 8 MiB)
-                <InputFile OnChange="SubmitAsync" accept=".zip" disabled="@busy" />
-            </label>
+        @if (actor.CanIssue) {
+            <Button Text="New transfer ticket" Click="@(() => issuing = !issuing)" Disabled="@busy" />
+            @if (issuing) {
+                <FormField Text="Recipient username"><TextInput @bind-Value="recipient" maxlength="200" /></FormField>
+                <FormField Text="Proposal type"><SelectInput TValue="SharedSubmissionKind" @bind-Value="kind">
+                    @foreach (var root in Enum.GetValues<SharedSubmissionKind>()) {
+                        <option value="@root">@root</option>
+                    }
+                </SelectInput></FormField>
+                <FormField Text="Proposal name"><TextInput @bind-Value="proposal" maxlength="200" /></FormField>
+                <FormField Text="Agreed ZIP SHA-256"><TextInput @bind-Value="digest" maxlength="64" /></FormField>
+                <p>Confirm the fingerprint with the presenter. The recipient has 24 hours and one upload attempt.</p>
+                <Button Text="Send ticket" Click="IssueAsync" Disabled="@busy" />
+            }
         }
         <Button Text="Refresh requests" Click="RefreshAsync" Disabled="@busy" />
         @if (message is not null) {
             <p role="status">@message</p>
         }
+        @if (requests.Count == 0 && actor.MaySubmit) {
+            <p>Ask a transfer manager for a ticket using the proposal name, type and ZIP fingerprint.</p>
+        }
         @foreach (var request in requests) {
             <div @key="request.Id">
                 <span>@request.Name · @request.State</span>
-                @if (actor.Administrator) {
+                @if (request.TicketKind is { } root) {
+                    <p>@root · From @request.IssuerName to @request.RecipientName · Expires @request.ExpiresUtc.ToString("u")</p>
+                }
+                @if (request.CanUpload(actor)) {
+                    <p>Expected ZIP SHA-256 · @request.Digest</p>
+                    <label>Upload ZIP for @request.Name
+                        <InputFile OnChange="@(change => SubmitAsync(request.Id, change.File))" accept=".zip" disabled="@busy" />
+                    </label>
+                }
+                @if (request.CanWithdraw(actor)) {
+                    <Button Text="@($"Withdraw {request.Name}")" Click="@(() => WithdrawAsync(request))" Disabled="@busy" />
+                }
+                @if (request.CanReview(actor)) {
                     <Button Text="@($"Review {request.Name}")" Click="@(() => OpenAsync(request.Id))" Disabled="@busy" />
                 }
             </div>
@@ -108,6 +134,11 @@
     private string? message;
     private bool busy;
     private bool keepSeparate;
+    private bool issuing;
+    private string recipient = string.Empty;
+    private string proposal = string.Empty;
+    private string digest = string.Empty;
+    private SharedSubmissionKind kind = SharedSubmissionKind.Workflow;
     private ReviewedWorkflowDraftPlan? workflow;
     private int[] selectedModels = [];
 
@@ -145,20 +176,35 @@
 
     private async Task ReloadAsync() {
         actor = await Session.CurrentAsync(lifetime.Token);
-        requests = actor.MaySubmit || actor.Administrator ? await Inbox.ListAsync(lifetime.Token) : [];
+        requests = actor.MaySubmit || actor.CanIssue ? await Inbox.ListAsync(lifetime.Token) : [];
         review = null;
         workflow = null;
         keepSeparate = false;
     }
 
-    private Task SubmitAsync(InputFileChangeEventArgs change) => RunAsync(async () => {
-        await using var input = change.File.OpenReadStream(SharedSubmissionArchive.MaximumBytes, lifetime.Token);
-        if (change.File.Size is <= 0 or > SharedSubmissionArchive.MaximumBytes) {
-            throw new InvalidDataException("The archive exceeds the intake limit.");
-        }
-        await Uploads.SubmitAsync(input, (int)change.File.Size, Session, Inbox, lifetime.Token);
+    private Task IssueAsync() => RunAsync(async () => {
+        await Tickets.IssueAsync(recipient, kind, proposal, digest.Trim(), lifetime.Token);
+        issuing = false;
+        recipient = string.Empty;
+        proposal = string.Empty;
+        digest = string.Empty;
         await ReloadAsync();
-        message = "Received for administrator review.";
+        message = "Ticket delivered to the recipient’s transfer requests.";
+    });
+
+    private Task WithdrawAsync(SharedTransferSummary request) => RunAsync(async () => {
+        await Tickets.WithdrawAsync(request.Id, request.Revision, lifetime.Token);
+        await ReloadAsync();
+        message = "Ticket withdrawn.";
+    });
+
+    private Task SubmitAsync(Guid ticketId, IBrowserFile file) => RunAsync(async () => {
+        try {
+            await Uploads.SubmitAsync(ticketId, file.Size, () => file.OpenReadStream(SharedSubmissionArchive.MaximumBytes, lifetime.Token), Tickets, lifetime.Token);
+        } finally {
+            await ReloadAsync();
+        }
+        message = "Received for review by the ticket issuer.";
     });
 
     private Task DecideAsync(bool approve) => RunAsync(async () => {
@@ -181,13 +227,21 @@
         try {
             await action();
         } catch (UnauthorizedAccessException) {
-            actor = null;
             review = null;
-            requests = [];
+            workflow = null;
+            try {
+                await ReloadAsync();
+                message = "The ticket or account permissions have changed. Ask the issuer to check the ticket.";
+            } catch (UnauthorizedAccessException) {
+                actor = null;
+                requests = [];
+            }
+        } catch (Exception error) when (error is TransferTicketException or ArgumentException) {
+            message = error.Message;
         } catch (Exception error) when (error is InvalidDataException or IOException or InvalidOperationException or DbUpdateConcurrencyException or KeyNotFoundException or System.Text.Json.JsonException) {
             Logger.LogWarning("Transfer operation refused ({Reason}).", error.GetType().Name);
             review = null;
-            message = "The transfer could not be completed. Check the archive and refresh the request.";
+            message = "The transfer could not be completed. Refresh the requests to check the ticket status.";
         } finally {
             busy = false;
         }

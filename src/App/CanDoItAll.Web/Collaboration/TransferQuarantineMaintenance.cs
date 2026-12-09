@@ -13,7 +13,7 @@ internal sealed class TransferQuarantineMaintenance(IServiceScopeFactory scopes,
                 var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<WorkbenchDbContext>>();
                 await using var db = await factory.CreateDbContextAsync(stoppingToken);
                 var now = clock.GetUtcNow();
-                await db.Set<SharedTransferRequest>().Where(row => row.ExpiresUtc <= now && row.State != SharedTransferState.CreatingDraft).ExecuteDeleteAsync(stoppingToken);
+                await db.Set<SharedTransferRequest>().Where(row => row.ExpiresUtc <= now).ExecuteDeleteAsync(stoppingToken);
             } catch (System.Data.Common.DbException error) {
                 logger.LogWarning(error, "Expired transfer submissions could not be removed.");
             }

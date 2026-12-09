@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-09T03:03:01.342022+00:00",
+  "generated_utc": "2026-12-09T10:41:57.688775+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16232,
+  "allowance_count": 16240,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -13793,6 +13793,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209022242_ProjectMemberFileGrants.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "ed059b0ee140c143c8197ff3030145a415f2aa132152d263076d350f95255d98",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209102519_SharedTransferInvitations.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "0385f8fc235e1647c3892bc70ed4e667a6bcb24bca107c49b2a0dbc506713aad",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209102519_SharedTransferInvitations.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "b8860eca1dc9a0a65bf492d470179242f33609eb88702dea1466c166c4fa1482",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209102519_SharedTransferInvitations.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "bd4b781c4889a02b5e9c94bbf2071b130162a70809b0c8d774ace9adacabbdb2",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209102519_SharedTransferInvitations.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "cbfdd4c7cf224999778f95570b98a5e1a003f7943527ff7339e6db8ed08a96e0",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209102519_SharedTransferInvitations.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "0a2cf9f5da47a94fae1e163945dd2cfa22cbffe399d3e890ec694ffc663456d5",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209102519_SharedTransferInvitations.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "8d2133c648b17a6be1af41452860636a4f9fd40233bd87ccc2aa6f1ea9fbf701",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209102519_SharedTransferInvitations.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "cbea708a5e0121702214dffe0db89a697e153263498b44d1955b271cfa46dd42",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261209102519_SharedTransferInvitations.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "fd7c3e18a31095a95f3c366dea06e30af05d4dab7186858d2a90a657b0d9d810",
       "count": 1
     },
     {
