@@ -1,0 +1,153 @@
+@using CanDoItAll.Application.UI.Shell
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Workbench
+@using CanDoItAll.SharedKernel
+@using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Web.Infrastructure
+@implements IAsyncDisposable
+@inject SharedProjectWebSession Session
+@inject Microsoft.Extensions.Options.IOptions<SharedTransferOptions> Transfers
+@inject UserUiPreferencesState Preferences
+@inject NavigationManager Navigation
+@inject ILogger<SharedWorkspaceLayout> Logger
+
+@if (accessUnavailable) {
+    <EmptyState Title="Workspace unavailable" Description="Your access could not be verified. Reconnecting to the workspace." />
+} else if (displayName is not null) {
+    <PageTitle>@title · CanDoItAll</PageTitle>
+    <AppShell NavigationItems="items" CurrentRoute="@currentRoute" Navigate="Navigate"
+              NavigationMode="@(Preferences.Current.MainMenuCollapsed ? AppShellNavigationMode.Collapsed : AppShellNavigationMode.Expanded)"
+              NavigationModeChanged="SetNavigationModeAsync" NavigationModeBusy="@(!Preferences.CanEdit)"
+              ShowRightRail="false" ShowTabSummary="false">
+        <TopBar>
+            <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Wrap="FlexWrap.NoWrap">
+                <ShellStatusBar ActiveWorkspaceTitle="Shared workspace" ActiveNavigationTitle="@title" CurrentRouteDisplay="@currentRoute" />
+                <TextBlock TextStyle="TextStyle.Caption" Value="@displayName" />
+                <Button Text="Sign out" Icon="logout" Variant="Variant.Outlined" Size="ButtonSize.Small"
+                        Type="submit" form="@SharedWebAuthentication.LogoutFormId" />
+            </Cluster>
+        </TopBar>
+        <Body>
+            <AppToolbar PageText="@title" />
+            <div class="app-page-content" data-testid="shared-workspace">
+                <div class="app-page-body">
+                    @if (Preferences.Failure != UserUiPreferencesFailure.None) {
+                        <Alert AlertStyle="AlertStyle.Warning">
+                            <TextBlock Value="Account display preferences are unavailable." />
+                            <Button Text="Reload preferences" Click="Preferences.RetryAsync" Disabled="@Preferences.IsBusy" />
+                        </Alert>
+                    }
+                    <PageScaffold MaxWidthClass="max-w-full">
+                        @switch (page) {
+                            case SharedWorkspacePage.Dashboard:
+                                <Grid ColumnsLg="2" Gap="LayoutGap.Large">
+                                    <SectionCard Title="Quick actions">
+                                        <Grid Columns="2" ColumnsLg="3" Gap="LayoutGap.Small" Class="!max-w-xl">
+                                            @foreach (var action in items.Where(item => item.Route != SharedWorkspaceNavigation.HomePath)) {
+                                                <QuickActionCard Href="@action.Route" Icon="@action.Icon" Label="@action.Title" />
+                                            }
+                                        </Grid>
+                                    </SectionCard>
+                                    <SharedProjectWorkspace Overview="true" />
+                                </Grid>
+                                break;
+                            case SharedWorkspacePage.Projects:
+                                <SharedProjectWorkspace />
+                                break;
+                            case SharedWorkspacePage.Transfers:
+                                <SharedTransferPanel />
+                                break;
+                            case SharedWorkspacePage.Accounts:
+                                <SharedWorkspaceAccounts />
+                                break;
+                            default:
+                                <SharedWorkspaceUnavailable />
+                                break;
+                        }
+                    </PageScaffold>
+                </div>
+            </div>
+        </Body>
+    </AppShell>
+    <Tooltip />
+}
+
+@code {
+    [Parameter, EditorRequired] public string Path { get; set; } = string.Empty;
+    private readonly CancellationTokenSource lifetime = new();
+    private IReadOnlyList<ShellNavigationItem> items = [];
+    private string? displayName;
+    private bool accessUnavailable;
+    private SharedWorkspacePage? page;
+    private Task? revalidation;
+    private string title => page is { } active ? SharedWorkspaceNavigation.Item(active).Title : "Page unavailable";
+    private string currentRoute => page is { } active ? SharedWorkspaceNavigation.Item(active).Route : Path;
+
+    protected override async Task OnInitializedAsync() {
+        if (string.Equals(Path.TrimEnd('/'), SharedWorkspaceNavigation.LegacyPath, StringComparison.OrdinalIgnoreCase)) {
+            Navigation.NavigateTo(SharedWorkspaceNavigation.HomePath, replace: true);
+            return;
+        }
+        Preferences.Changed += PreferencesChanged;
+        await ReadAccessAsync();
+        if (!lifetime.IsCancellationRequested) {
+            revalidation = RevalidateAsync(lifetime.Token);
+        }
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Preferences.ConnectBrowserAsync() : Task.CompletedTask;
+
+    private async Task ReadAccessAsync() {
+        try {
+            var account = await Session.RequireAccountAsync(lifetime.Token);
+            if (lifetime.IsCancellationRequested) {
+                return;
+            }
+            var navigation = SharedWorkspaceNavigation.Items(account, Transfers.Value.Enabled);
+            var requested = SharedWorkspaceNavigation.Match(Path);
+            var allowed = requested is { } target && SharedWorkspaceNavigation.CanOpen(target, account, Transfers.Value.Enabled) ? requested : null;
+            if (accessUnavailable || displayName != account.DisplayName || page != allowed || !items.SequenceEqual(navigation)) {
+                accessUnavailable = false;
+                displayName = account.DisplayName;
+                items = navigation;
+                page = allowed;
+                StateHasChanged();
+            }
+        } catch (UnauthorizedAccessException) {
+            displayName = null;
+            Navigation.NavigateTo(SharedWebAuthentication.LoginPath, forceLoad: true);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) {
+            Logger.LogWarning(error, "Unable to verify the shared workspace session. The protected page was closed.");
+            accessUnavailable = true;
+            displayName = null;
+            items = [];
+            page = null;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RevalidateAsync(CancellationToken token) {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try {
+            while (await timer.WaitForNextTickAsync(token)) {
+                await InvokeAsync(ReadAccessAsync);
+            }
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+        }
+    }
+
+    private void PreferencesChanged() => _ = InvokeAsync(StateHasChanged);
+    private void Navigate(string route) => Navigation.NavigateTo(route);
+    private Task SetNavigationModeAsync(AppShellNavigationMode mode) =>
+        Preferences.UpdateAsync(new(MainMenuCollapsed: mode == AppShellNavigationMode.Collapsed));
+
+    public async ValueTask DisposeAsync() {
+        Preferences.Changed -= PreferencesChanged;
+        await lifetime.CancelAsync();
+        if (revalidation is not null) {
+            await revalidation;
+        }
+        lifetime.Dispose();
+    }
+}

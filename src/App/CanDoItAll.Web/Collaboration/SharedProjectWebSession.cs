@@ -33,10 +33,12 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
     }
 
     public async Task<SharedTransferActor> CurrentAsync(CancellationToken token) {
-        var account = await RequireAccountAsync(token);
-        return new(account.UserId, account.Scopes.Contains(ApiAccessScopeNames.SubmitTransfer, StringComparer.Ordinal),
-            account.Scopes.Contains(ApiAccessScopeNames.ManageTransfers, StringComparer.Ordinal), account.IsAdministrator, account.UserName);
+        return TransferAccess(await RequireAccountAsync(token));
     }
+
+    internal static SharedTransferActor TransferAccess(ApiSessionIdentity account) => new(account.UserId,
+        account.Scopes.Contains(ApiAccessScopeNames.SubmitTransfer, StringComparer.Ordinal),
+        account.Scopes.Contains(ApiAccessScopeNames.ManageTransfers, StringComparer.Ordinal), account.IsAdministrator, account.UserName);
 
     public async Task<Guid> ResolveRecipientAsync(string userName, CancellationToken token) {
         var normalized = ApiIdentityRules.NormalizeUserName(userName);
@@ -55,7 +57,7 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
             issuerId is { } manager ? Active(manager, ApiAccessScopeNames.ManageTransfers).AuthenticationRevision : null, recipient.UserName);
     }
 
-    private async Task<ApiSessionIdentity> RequireAccountAsync(CancellationToken cancellationToken) {
+    internal async Task<ApiSessionIdentity> RequireAccountAsync(CancellationToken cancellationToken) {
         if (http.HttpContext?.Features.Get<SharedWebEndpoints.FileDownloadSession>() is { } file) {
             return (await resolver.ResolveAsync(file.Principal, cancellationToken))?.Account ?? throw new UnauthorizedAccessException();
         }

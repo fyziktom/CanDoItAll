@@ -332,6 +332,7 @@ jobs:
           $wizard = 'CanDoItAll.Tests.Playwright.Smoke.AppSmokeTests.Project_structure_toolbox_specific_entries_preselect_single_required_kind_inputs'
           $shared = 'CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests'
           $collaboration = @(
+            "$shared.Administrator_provisions_a_member_in_Blazor_and_the_member_cannot_open_account_management",
             "$shared.Two_members_resolve_a_stale_edit_and_a_downgrade_removes_the_open_editor",
             "$shared.Accounts_see_only_their_projects_and_revocation_reaches_an_open_editor",
             "$shared.Reviewed_workflow_creates_a_separate_private_draft_and_preserves_the_company_template"

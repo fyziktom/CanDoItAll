@@ -1,8 +1,10 @@
+@attribute [Route(SharedWorkspaceNavigation.TransfersPath)]
 @using CanDoItAll.Modules.Workbench
 @using CanDoItAll.Web.Collaboration
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.EntityFrameworkCore
 @using CanDoItAll.Composition
+@using CanDoItAll.Components.Common
 @implements IDisposable
 @inject SharedTransferInbox Inbox
 @inject SharedTransferTickets Tickets
@@ -13,10 +15,18 @@
 @inject ReviewedWorkflowDrafts Drafts
 
 @if (actor is { CanIssue: true } or { MaySubmit: true }) {
-    <SectionCard Title="Transfer requests">
-        @if (actor.CanIssue) {
-            <Button Text="New transfer ticket" Click="@(() => issuing = !issuing)" Disabled="@busy" />
-            @if (issuing) {
+    <Grid Gap="LayoutGap.Large" Class="items-start" ColumnTemplateLg="@(review is null ? null : "minmax(0, 1fr) minmax(0, 1fr)")">
+    <SectionCard Title="Tickets and submissions" Description="@(actor.CanIssue ? "Invite a colleague to submit a project or workflow, then review the uploaded files." : "Upload the agreed project or workflow using a ticket issued to you.")">
+        <HeaderActions>
+            <Button Text="Refresh requests" Icon="refresh" Variant="Variant.Outlined" Size="ButtonSize.Small" Click="RefreshAsync" Disabled="@busy" />
+            @if (actor.CanIssue) {
+                <Button Text="@(issuing ? "Cancel new ticket" : "New transfer ticket")" Icon="add" Size="ButtonSize.Small" Click="@(() => issuing = !issuing)" Disabled="@busy" />
+            }
+        </HeaderActions>
+        <ChildContent>
+            @if (actor.CanIssue && issuing) {
+                <PanelCard Soft="true">
+                <Grid ColumnsMd="2" Gap="LayoutGap.Medium">
                 <FormField Text="Recipient username"><TextInput @bind-Value="recipient" maxlength="200" /></FormField>
                 <FormField Text="Proposal type"><SelectInput TValue="SharedSubmissionKind" @bind-Value="kind">
                     @foreach (var root in Enum.GetValues<SharedSubmissionKind>()) {
@@ -25,39 +35,56 @@
                 </SelectInput></FormField>
                 <FormField Text="Proposal name"><TextInput @bind-Value="proposal" maxlength="200" /></FormField>
                 <FormField Text="Agreed ZIP SHA-256"><TextInput @bind-Value="digest" maxlength="64" /></FormField>
-                <p>Confirm the fingerprint with the presenter. The recipient has 24 hours and one upload attempt.</p>
-                <Button Text="Send ticket" Click="IssueAsync" Disabled="@busy" />
+                </Grid>
+                <Cluster Gap="LayoutGap.Medium" Class="mt-3" AlignItems="AlignItems.Center">
+                    <Button Text="Send ticket" Icon="send" Size="ButtonSize.Small" Click="IssueAsync" Disabled="@busy" />
+                    <TextBlock TextStyle="TextStyle.Caption" Value="Confirm the fingerprint with the presenter. The recipient has 24 hours and one upload attempt." />
+                </Cluster>
+                </PanelCard>
             }
-        }
-        <Button Text="Refresh requests" Click="RefreshAsync" Disabled="@busy" />
         @if (message is not null) {
-            <p role="status">@message</p>
+            <div role="status"><Alert AlertStyle="AlertStyle.Info" Variant="Variant.Outlined">@message</Alert></div>
         }
-        @if (requests.Count == 0 && actor.MaySubmit) {
-            <p>Ask a transfer manager for a ticket using the proposal name, type and ZIP fingerprint.</p>
+        @if (requests.Count == 0) {
+            <EmptyState Title="No transfer requests" Description="@(actor.CanIssue ? "Issue a ticket when a project or workflow is ready to transfer." : "Give your transfer manager the proposal name, type and ZIP fingerprint to request a ticket.")" />
         }
         @foreach (var request in requests) {
-            <div @key="request.Id">
-                <span>@request.Name · @request.State</span>
+            <PanelCard @key="request.Id" Soft="true" data-testid="transfer-request">
+                <Split Breakpoint="LayoutBreakpoint.Md" AlignItems="AlignItems.Center" Gap="LayoutGap.Medium">
+                <Stack GapScale="LayoutGap.Tiny" Class="min-w-0">
+                    <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                        <TextBlock TextStyle="TextStyle.Subtitle2" Value="@request.Name" />
+                        <StatusBadge Text="@StateLabel(request.State)" TypedTone="@StateTone(request.State)" />
+                    </Cluster>
                 @if (request.TicketKind is { } root) {
-                    <p>@root · From @request.IssuerName to @request.RecipientName · Expires @request.ExpiresUtc.ToString("u")</p>
+                    <TextBlock TextStyle="TextStyle.Caption" Value="@($"{root} · From {request.IssuerName} to {request.RecipientName} · Expires {request.ExpiresUtc:u}")" />
                 }
-                @if (request.CanUpload(actor)) {
-                    <p>Expected ZIP SHA-256 · @request.Digest</p>
-                    <label>Upload ZIP for @request.Name
-                        <InputFile OnChange="@(change => SubmitAsync(request.Id, change.File))" accept=".zip" disabled="@busy" />
-                    </label>
-                }
+                </Stack>
+                <Cluster Gap="LayoutGap.Small">
                 @if (request.CanWithdraw(actor)) {
-                    <Button Text="@($"Withdraw {request.Name}")" Click="@(() => WithdrawAsync(request))" Disabled="@busy" />
+                    <Button Text="Withdraw" aria-label="@($"Withdraw {request.Name}")" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => WithdrawAsync(request))" Disabled="@busy" />
                 }
                 @if (request.CanReview(actor)) {
-                    <Button Text="@($"Review {request.Name}")" Click="@(() => OpenAsync(request.Id))" Disabled="@busy" />
+                    <Button Text="Review" aria-label="@($"Review {request.Name}")" Icon="fact_check" Variant="Variant.Outlined" Size="ButtonSize.Small" Click="@(() => OpenAsync(request.Id))" Disabled="@busy" />
                 }
-            </div>
+                </Cluster>
+                </Split>
+                @if (request.CanUpload(actor)) {
+                    <Stack GapScale="LayoutGap.Small" Class="mt-3">
+                        <TextBlock TextStyle="TextStyle.Caption" Class="break-all" Value="@($"Expected ZIP SHA-256 · {request.Digest}")" />
+                        <FormField Text="Upload ZIP"><InputFile class="form-input ui-input ui-input--outlined" aria-label="@($"Upload ZIP for {request.Name}")"
+                                OnChange="@(change => SubmitAsync(request.Id, change.File))" accept=".zip" disabled="@busy" /></FormField>
+                    </Stack>
+                }
+            </PanelCard>
         }
+        </ChildContent>
+    </SectionCard>
         @if (review is not null) {
             <SectionCard Title="@review.Submission.Name">
+                <HeaderActions><Button Text="Close review" Icon="close" Size="ButtonSize.Small" Variant="Variant.Text" Click="@(() => review = null)" /></HeaderActions>
+                <ChildContent>
+                <Stack GapScale="LayoutGap.Medium" Class="min-w-0 break-words">
                 <p>@review.Inventory.Manifest.Kind · SHA-256 @review.Inventory.Digest</p>
                 @if (review.Inventory.Manifest.NativeWorkflowDigest is { } sourceHash) {
                     <p>Source-reported native workflow SHA-256 · @sourceHash</p>
@@ -67,11 +94,18 @@
                 } else if (review.ProjectGraphError is { } graphError) {
                     <p role="alert">@graphError</p>
                 }
-                <ul>
+                <SectionCard Title="Files in this submission">
                     @foreach (var file in review.Inventory.Files) {
-                        <li>@file.Path · @file.Length bytes · @file.Review · @file.Sha256</li>
+                        <Stack GapScale="LayoutGap.Tiny" Class="min-w-0">
+                            <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                                <TextBlock Value="@file.Path" /><TextBlock TextStyle="TextStyle.Caption" Value="@($"{file.Length} bytes")" />
+                                <StatusBadge Text="@(file.Review == SharedFileReview.ExecutableOrScript ? "Executable or script" : file.Review.ToString())"
+                                        TypedTone="@(file.Review == SharedFileReview.Data ? BadgeTone.Default : BadgeTone.Warn)" />
+                            </Cluster>
+                            <TextBlock TextStyle="TextStyle.Caption" Class="break-all" Value="@file.Sha256" />
+                        </Stack>
                     }
-                </ul>
+                </SectionCard>
                 @if (review.Inventory.Manifest.People is { Length: > 0 } people) {
                     <p>Proposed project assignees</p>
                     <ul>
@@ -100,8 +134,10 @@
                     <label><input type="checkbox" @bind="keepSeparate" /> Keep the submission as a separate candidate</label>
                 }
                 @if (review.Submission.State == SharedTransferState.InReview) {
-                    <Button Text="Scan and approve for staging" Click="@(() => DecideAsync(true))" Disabled="@busy" />
-                    <Button Text="Reject submission" Click="@(() => DecideAsync(false))" Disabled="@busy" />
+                    <Cluster>
+                        <Button Text="Scan and approve for staging" Icon="verified_user" Size="ButtonSize.Small" Click="@(() => DecideAsync(true))" Disabled="@busy" />
+                        <Button Text="Reject submission" Tone="ButtonTone.Danger" Variant="Variant.Outlined" Size="ButtonSize.Small" Click="@(() => DecideAsync(false))" Disabled="@busy" />
+                    </Cluster>
                 }
                 @if (workflow is not null) {
                     @if (workflow.ExistingDraft is { } draft) {
@@ -121,12 +157,30 @@
                         <Button Text="Create private workflow draft" Click="ApplyWorkflowAsync" Disabled="@busy" />
                     }
                 }
+                </Stack>
+                </ChildContent>
             </SectionCard>
         }
-    </SectionCard>
+    </Grid>
 }
 
 @code {
+    private static string StateLabel(SharedTransferState state) => state switch {
+        SharedTransferState.InReview => "Awaiting review",
+        SharedTransferState.CreatingDraft => "Creating draft",
+        SharedTransferState.DraftCreated => "Draft created",
+        SharedTransferState.UploadFailed => "Upload failed",
+        SharedTransferState.LegacyClosed => "Closed",
+        _ => state.ToString()
+    };
+
+    private static BadgeTone StateTone(SharedTransferState state) => state switch {
+        SharedTransferState.Approved or SharedTransferState.DraftCreated => BadgeTone.Success,
+        SharedTransferState.InReview or SharedTransferState.UploadFailed => BadgeTone.Warn,
+        SharedTransferState.Invited or SharedTransferState.Receiving => BadgeTone.Info,
+        _ => BadgeTone.Default
+    };
+
     private readonly CancellationTokenSource lifetime = new();
     private SharedTransferActor? actor;
     private IReadOnlyList<SharedTransferSummary> requests = [];

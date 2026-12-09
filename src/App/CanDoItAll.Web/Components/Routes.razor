@@ -1,14 +1,28 @@
 @using CanDoItAll.Web.Composition
+@using CanDoItAll.Infrastructure.ControlPlane
+@using CanDoItAll.Web.Components.Collaboration
+@inject Microsoft.Extensions.Options.IOptions<WorkspaceHostingOptions> Hosting
+@inject NavigationManager Navigation
 @inject INavigationInterception NavigationInterception
 
-<Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="ModuleAssemblies.All" NotFoundPage="typeof(Pages.NotFound)">
+<Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="ModuleAssemblies.All"
+        NotFoundPage="@(Shared ? typeof(SharedWorkspaceUnavailable) : typeof(Pages.NotFound))">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        @if (Shared) {
+            var path = Navigation.ToAbsoluteUri(Navigation.Uri).AbsolutePath;
+            <SharedWorkspaceLayout @key="path" Path="@path" />
+        } else if (routeData.PageType == typeof(SharedTransferPanel) || routeData.PageType == typeof(SharedWorkspaceAccounts)) {
+            <LayoutView Layout="typeof(Layout.MainLayout)"><SharedWorkspaceUnavailable /></LayoutView>
+        } else {
+            <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        }
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>
 
 @code {
+    private bool Shared => Hosting.Value.Mode == WorkspaceHostingMode.Shared;
+
     // The Router turns on client-side navigation only after its first render. A page that writes its URL state while it
     // becomes interactive (a canonical form, a default selection) would otherwise make blazor.web.js fetch and render the
     // whole page again, so the circuit turns it on before any page renders. The Router's own call later changes nothing.

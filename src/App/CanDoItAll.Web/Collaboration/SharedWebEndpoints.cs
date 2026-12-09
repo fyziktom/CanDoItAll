@@ -1,7 +1,10 @@
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Projects.Pages;
+using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Web.Api;
+using CanDoItAll.Web.Components;
 using CanDoItAll.Web.Components.Collaboration;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -11,11 +14,12 @@ namespace CanDoItAll.Web.Collaboration;
 
 internal static class SharedWebEndpoints {
     internal const string AttachmentsPath = "/team/attachments";
+    internal sealed class PublishedAsset { }
     internal sealed record FileDownloadSession(System.Security.Claims.ClaimsPrincipal Principal);
     internal static async Task AdmitAsync(HttpContext context, RequestDelegate next) {
         var path = context.Request.Path;
-        if (path == "/health" || path.StartsWithSegments("/_content") || path.StartsWithSegments("/_framework") ||
-                path.StartsWithSegments("/css") || path == "/favicon.svg") {
+        if (path == "/health" || context.GetEndpoint()?.Metadata.GetMetadata<PublishedAsset>() is not null ||
+                path.StartsWithSegments("/_framework")) {
             await next(context);
             return;
         }
@@ -28,22 +32,20 @@ internal static class SharedWebEndpoints {
             await next(context);
             return;
         }
-        if (path == "/") {
-            context.Response.Redirect(SharedWebAuthentication.HomePath);
-            return;
-        }
         if (path == SharedWebAuthentication.LoginPath || path == SharedWebAuthentication.ExternalLoginPath || path == "/team/oidc-callback") {
             await next(context);
             return;
         }
         var fileDownload = path.StartsWithSegments(AttachmentsPath);
-        if (path != SharedWebAuthentication.HomePath && path != SharedWebAuthentication.LogoutPath && !path.StartsWithSegments("/_blazor") && !fileDownload) {
+        var page = SharedWorkspaceNavigation.Match(path);
+        var legacy = path == SharedWorkspaceNavigation.LegacyPath || path == SharedWorkspaceNavigation.LegacyPath + "/";
+        if (page is null && !legacy && path != SharedWebAuthentication.LogoutPath && !path.StartsWithSegments("/_blazor") && !fileDownload) {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
         var authentication = await context.AuthenticateAsync(SharedWebAuthentication.Cookie);
         if (!authentication.Succeeded) {
-            if (path == SharedWebAuthentication.HomePath) {
+            if (page.HasValue || legacy) {
                 context.Response.Redirect(SharedWebAuthentication.LoginPath);
             } else {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -51,6 +53,16 @@ internal static class SharedWebEndpoints {
             return;
         }
         context.User = authentication.Principal!;
+        if (legacy) {
+            context.Response.Redirect(SharedWorkspaceNavigation.HomePath);
+            return;
+        }
+        if (page is { } requested && (context.Features.Get<ApiSessionIdentity>() is not { } account ||
+                !SharedWorkspaceNavigation.CanOpen(requested, account, context.RequestServices
+                    .GetRequiredService<Microsoft.Extensions.Options.IOptions<SharedTransferOptions>>().Value.Enabled))) {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
         if (fileDownload) {
             context.Features.Set(new FileDownloadSession(context.User));
         }
@@ -100,9 +112,9 @@ internal static class SharedWebEndpoints {
         app.MapPost(SharedWebAuthentication.LogoutPath, SignOutAsync);
         if (app.Configuration.GetSection(WorkspaceHostingOptions.SectionName + ":OpenIdConnect").Exists()) {
             app.MapGet(SharedWebAuthentication.ExternalLoginPath, () => Results.Challenge(
-                new AuthenticationProperties { RedirectUri = SharedWebAuthentication.HomePath }, [SharedWebAuthentication.Federation]));
+                new AuthenticationProperties { RedirectUri = SharedWorkspaceNavigation.HomePath }, [SharedWebAuthentication.Federation]));
         }
-        app.MapRazorComponents<SharedHostApp>().AddInteractiveServerRenderMode();
+        app.MapRazorComponents<App>().AddAdditionalAssemblies(typeof(ProjectsPage).Assembly).AddInteractiveServerRenderMode();
     }
 
     internal sealed record SharedProjectEdit(Guid OperationId, ProjectDefinitionExpectation Expected, ProjectDefinitionScalars Scalars);
@@ -135,7 +147,7 @@ internal static class SharedWebEndpoints {
             }
             await context.SignInAsync(SharedWebAuthentication.Cookie, SharedWebAuthentication.SessionTicket(session.Id),
                 new AuthenticationProperties { ExpiresUtc = session.ExpiresAtUtc, AllowRefresh = false });
-            return Results.LocalRedirect(SharedWebAuthentication.HomePath);
+            return Results.LocalRedirect(SharedWorkspaceNavigation.HomePath);
         } catch (ArgumentException) {
             return Denied();
         } catch (ApiLoginBusyException) {

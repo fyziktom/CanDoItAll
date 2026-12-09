@@ -126,9 +126,11 @@ if (sharedHosting || transferSettings.Enabled) {
 }
 if (sharedHosting) {
     builder.Services.AddSharedWebAuthentication(builder.Configuration, hosting);
+    builder.Services.AddScoped<IAccountUiPreferences, SharedAccountUiPreferences>();
     builder.Services.AddScoped<SharedProjectWebSession>();
     builder.Services.AddScoped<ISharedProjectSession>(services => services.GetRequiredService<SharedProjectWebSession>());
     builder.Services.AddScoped<SharedProjectPortfolio>();
+    builder.Services.AddScoped<SharedProjectRoster>();
     builder.Services.AddScoped<ISharedProjectAttachments, SharedProjectAttachments>();
     builder.Services.AddScoped<SharedProjectFileAccess>();
     if (transferSettings.Enabled) {
@@ -143,8 +145,10 @@ if (sharedHosting) {
     }
 } else {
     builder.Services.AddCanDoItAllLocalOperatorUiAuthentication();
+    builder.Services.AddScoped<IAccountUiPreferences>(services => services.GetRequiredService<UserUiPreferencesService>());
     if (transferSettings.Enabled) {
         builder.Services.AddScoped<ISharedProjectAttachments, SharedProjectAttachments>();
+        builder.Services.AddSingleton<IShellNavigationContributor, PersonalTransferNavigation>();
         builder.Services.AddScoped<PersonalProjectSubmission>();
         builder.Services.AddScoped<PersonalWorkflowSubmission>();
     }
@@ -240,7 +244,7 @@ if (!sharedHosting) {
 }
 app.UseAntiforgery();
 if (sharedHosting) {
-    app.MapStaticAssets();
+    app.MapStaticAssets().WithMetadata(new SharedWebEndpoints.PublishedAsset());
     app.MapSharedWeb();
 } else {
     app.MapStaticAssets().ShortCircuit();

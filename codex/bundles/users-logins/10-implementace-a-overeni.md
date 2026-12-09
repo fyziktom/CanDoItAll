@@ -2,7 +2,9 @@
 
 ## Co může uživatel vyzkoušet
 
-Na osobní instalaci může vlastník dál otevřít běžné portfolio a upravovat projekt bez přihlášení. Na samostatné sdílené instalaci vede kořenová adresa na `/team`. Správce zde založí projekt a přidá uživatele. Čtenář uvidí přidělené projekty a jejich úkoly. Editor navíc může upravit popis projektu. Dva editoři mohou otevřít stejnou revizi. Pozdější pokus uložit zastaralou změnu vyžaduje znovu otevřít aktuální verzi.
+Na osobní instalaci může vlastník otevřít běžné portfolio a upravovat projekt bez přihlášení. Na sdílené instalaci se po přihlášení heslem nebo přes firemní identitu otevře **Dashboard** na `/`. Oba režimy používají stejný Blazor shell, navigaci, toolbar a nastavení vzhledu. Starý odkaz `/team` vede ve sdílené instanci na Dashboard.
+
+V **Projects** (`/projects`) čtenář otevře projekt, jehož je členem, a vidí jeho úkoly. Editor může upravit popis. Dva editoři mohou otevřít stejnou revizi. Pozdější pokus uložit zastaralou změnu vyžaduje znovu otevřít aktuální verzi. Správce může založit projekt a v **User accounts** (`/team/accounts`) spravovat účty. **Transfer requests** (`/team/requests`) mají vlastní stránku pro příjemce ticketů, jejich vystavitele a správce. Přístup vyžaduje zapnuté přenosy a odpovídající oprávnění při otevření odkazu i při každé operaci.
 
 Členství patří účtu, konkrétnímu projektu a jeho životnímu cyklu. Manažer může spravovat členy tohoto projektu. Projekce úkolu zveřejní jméno řešitele konkrétnímu členovi až se souhlasem správce CRM pro tuto osobu a projekt. Tuto pravomoc má v první verzi správce instance. Bez souhlasu se zobrazí „Assigned“. Po odebrání členství se současně odstraní jeho souhlasy. Kontrola příštího čtení i zápisu probíhá na serveru. Otevřená obrazovka obnovuje oprávnění a projekci úkolů v desetisekundovém intervalu.
 

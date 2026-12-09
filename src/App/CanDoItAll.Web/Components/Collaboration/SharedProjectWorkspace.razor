@@ -1,32 +1,45 @@
 @using CanDoItAll.Modules.Projects
 @using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Components.Common
 @implements IAsyncDisposable
 @inject SharedProjectPortfolio Portfolio
+@inject SharedProjectRoster Roster
 @inject SharedProjectFileAccess Files
 @inject ISharedProjectSession Session
 @inject NavigationManager Navigation
 @inject ILogger<SharedProjectWorkspace> Log
 
-<section aria-label="Project portfolio" data-testid="shared-projects" data-interactive="@RendererInfo.IsInteractive.ToString()">
-<SectionCard Title="Shared projects">
+<Grid ColumnTemplateLg="@(Overview ? null : "minmax(16rem, 1fr) minmax(0, 2fr)")" Gap="LayoutGap.Large" Class="items-start"
+      data-testid="shared-projects" data-interactive="@RendererInfo.IsInteractive.ToString()">
+<SectionCard Title="@(Overview ? "Your projects" : "Project portfolio")">
     @if (message is not null) {
         <p role="status">@message</p>
     }
-    @if (actor is SharedProjectActor.Administrator) {
+    @if (!Overview && actor is SharedProjectActor.Administrator) {
         <FormField Text="New project"><TextInput @bind-Value="newName" maxlength="200" /></FormField>
-        <Button Text="Create project" Click="CreateAsync" Disabled="@busy" />
-        <Button Text="@(showAccounts ? "Close user accounts" : "Manage user accounts")" Click="@(() => showAccounts = !showAccounts)" />
+        <Cluster><Button Text="Create project" Icon="add" Size="ButtonSize.Small" Click="CreateAsync" Disabled="@busy" /></Cluster>
     }
     @if (projects.Count == 0) {
-        <p>No projects are available to this account.</p>
+        <EmptyState Title="No projects are available to this account." Description="Projects appear here when you are added as a member." />
     }
     @foreach (var project in projects) {
-        <Button @key="project.Id" Text="@project.Name" Click="@(() => OpenAsync(project))" />
+        <Split @key="project.Id" Breakpoint="LayoutBreakpoint.None" AlignItems="AlignItems.Center" Gap="LayoutGap.Small">
+            @if (Overview) {
+                <Button Text="@project.Name" Icon="folder_open" Variant="Variant.Text"
+                        Href="@(SharedWorkspaceNavigation.ProjectsPath + $"?project={project.Id:D}&lifetime={project.LifetimeId:D}")" />
+            } else {
+                <Button Text="@project.Name" Icon="folder_open" Variant="@(selected?.Id == project.Id ? Variant.Filled : Variant.Text)"
+                        Click="@(() => OpenAsync(project))" />
+            }
+            <StatusBadge Text="@project.Role.ToString()" />
+        </Split>
+    }
+    @if (Overview && projects.Count > 0) {
+        <Cluster><Button Text="View all projects" Icon="arrow_forward" Size="ButtonSize.Small" Variant="Variant.Outlined" Href="@SharedWorkspaceNavigation.ProjectsPath" /></Cluster>
     }
 </SectionCard>
-</section>
-@if (actor is SharedProjectActor.Administrator && showAccounts) {
-    <SharedWorkspaceAccounts />
+@if (!Overview && selected is null && projects.Count > 0) {
+    <EmptyState Title="Open a project" Description="Select a project to see its description, tasks and linked work." />
 }
 @if (selected is not null && snapshot is not null) {
     <SectionCard Title="@selected.Name">
@@ -46,7 +59,8 @@
             </SectionCard>
         }
         @if (automations is null) {
-            <Button Text="Show linked workflows and processes" Click="@(() => LoadAutomationsAsync(0))" Disabled="@busy" />
+            <Cluster><Button Text="Show linked workflows and processes" Icon="account_tree" Variant="Variant.Outlined" Size="ButtonSize.Small"
+                             Click="@(() => LoadAutomationsAsync(0))" Disabled="@busy" /></Cluster>
         } else {
             <SectionCard Title="Linked workflows and processes">
                 @if (automations.Items.Count == 0) {
@@ -67,7 +81,7 @@
         }
         @if (selected.Role >= ProjectMemberRole.Editor) {
             <FormField Text="Project description"><TextAreaInput @bind-Value="description" Immediate="true" /></FormField>
-            <Button Text="Save description" Click="SaveAsync" Disabled="@busy" />
+            <Cluster><Button Text="Save description" Icon="save" Size="ButtonSize.Small" Click="SaveAsync" Disabled="@busy" /></Cluster>
         } else {
             <p>@snapshot.Scalars.Description</p>
         }
@@ -85,7 +99,7 @@
                 @if (actor is SharedProjectActor.Administrator && members.Count > 0) {
                     <FormField Text="Attachment recipient"><SelectInput TValue="Guid" @bind-Value="fileAccount" Disabled="@busy">
                         <option value="@Guid.Empty">Select a member</option>
-                        @foreach (var member in members) { <option value="@member.AccountId">@member.AccountId</option> }
+                        @foreach (var member in members) { <option value="@member.AccountId">@member.Name</option> }
                     </SelectInput></FormField>
                     <FormField Text="Project attachment"><SelectInput TValue="Guid" @bind-Value="fileNode" Disabled="@busy">
                         <option value="@Guid.Empty">Select a file</option>
@@ -99,17 +113,20 @@
         @if (selected.Role == ProjectMemberRole.Manager) {
             <SectionCard Title="Project members">
                 @foreach (var member in members) {
-                    <div @key="member.AccountId">@member.AccountId · @member.Role
-                        <Button Text="Remove member" Click="@(() => ChangeRoleAsync(member.AccountId, member.Role, null))" Disabled="@busy" />
-                    </div>
+                    <Split @key="member.AccountId" Breakpoint="LayoutBreakpoint.None" AlignItems="AlignItems.Center" Gap="LayoutGap.Small"
+                           data-testid="@($"project-member-{member.AccountId:D}")">
+                        <Cluster><TextBlock Value="@member.Name" /><StatusBadge Text="@member.Role.ToString()" /></Cluster>
+                        <Button Text="Remove member" Variant="Variant.Text" Tone="ButtonTone.Danger" Size="ButtonSize.Small"
+                                Click="@(() => ChangeRoleAsync(member.AccountId, member.Role, null))" Disabled="@busy" />
+                    </Split>
                 }
-                <FormField Text="Account ID"><TextInput @bind-Value="accountText" /></FormField>
+                <FormField Text="Username or account ID"><TextInput @bind-Value="accountText" maxlength="64" /></FormField>
                 <FormField Text="Project role"><SelectInput TValue="ProjectMemberRole" @bind-Value="role">
                     @foreach (var option in Enum.GetValues<ProjectMemberRole>()) {
                         <option value="@option">@option</option>
                     }
                 </SelectInput></FormField>
-                <Button Text="Assign role" Click="AssignAsync" Disabled="@busy" />
+                <Cluster><Button Text="Assign role" Icon="person_add" Size="ButtonSize.Small" Click="AssignAsync" Disabled="@busy" /></Cluster>
             </SectionCard>
         }
         @if (actor is SharedProjectActor.Administrator && members.Count > 0) {
@@ -122,19 +139,20 @@
         }
     </SectionCard>
 }
+</Grid>
 
 @code {
+    [Parameter] public bool Overview { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim operations = new(1);
     private IReadOnlyList<SharedProjectSummary> projects = [];
-    private IReadOnlyList<ProjectMembership> members = [];
+    private IReadOnlyList<SharedRosterMember> members = [];
     private SharedProjectActor? actor;
     private SharedProjectSummary? selected;
     private ProjectDefinitionSnapshot? snapshot;
     private SharedProjectTaskPage? taskPage;
     private ProjectAutomationPage? automations;
     private int automationOffset;
-    private bool showAccounts;
     private int taskOffset;
     private Task? refresh;
     private string newName = "";
@@ -152,12 +170,27 @@
 
     protected override async Task OnInitializedAsync() {
         await RefreshAsync();
+        if (!Overview) {
+            var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
+            if (query.TryGetValue("project", out var projectId) && Guid.TryParse(projectId, out var id) &&
+                    query.TryGetValue("lifetime", out var lifetimeId) && Guid.TryParse(lifetimeId, out var incarnation)) {
+                if (projects.FirstOrDefault(item => item.Id == id && item.LifetimeId == incarnation) is { } project) {
+                    await OpenAsync(project);
+                } else {
+                    message = "This project is unavailable.";
+                }
+            }
+        }
         if (RendererInfo.IsInteractive) {
             refresh = WatchAsync();
         }
     }
 
     private async Task RefreshAsync() {
+        if (Overview) {
+            projects = await Portfolio.DashboardProjectsAsync(lifetime.Token);
+            return;
+        }
         actor = await Session.RequireCurrentAsync(lifetime.Token);
         projects = await Portfolio.ListAsync(lifetime.Token);
         if (selected is not null) {
@@ -234,7 +267,7 @@
     private async Task LoadAsync(SharedProjectSummary project) {
         var availableFiles = await Files.ListAsync(project.Id, project.LifetimeId, 0, lifetime.Token);
         var opened = await Portfolio.OpenAsync(project.Id, project.LifetimeId, lifetime.Token);
-        var roster = project.Role == ProjectMemberRole.Manager ? await Portfolio.MembersAsync(project.Id, project.LifetimeId, lifetime.Token) : [];
+        var roster = project.Role == ProjectMemberRole.Manager ? await Roster.ListAsync(project, lifetime.Token) : [];
         var tasks = await Portfolio.ReadTasksAsync(project.Id, project.LifetimeId, 0, lifetime.Token);
         var sameProject = selected?.Id == project.Id && selected.LifetimeId == project.LifetimeId;
         if (!sameProject) {
@@ -307,13 +340,13 @@
         }
     });
 
-    private Task AssignAsync() {
-        if (!Guid.TryParse(accountText, out var account)) {
-            message = "Enter a valid account ID.";
-            return Task.CompletedTask;
+    private Task AssignAsync() => ExecuteAsync(async () => {
+        if (selected is null || await Roster.ResolveAsync(selected, accountText, lifetime.Token) is not { } account) {
+            message = "Enter the username or account ID of an active workspace member.";
+            return;
         }
-        return ChangeRoleAsync(account, members.SingleOrDefault(member => member.AccountId == account)?.Role, role);
-    }
+        await SetRoleAsync(account, members.SingleOrDefault(member => member.AccountId == account)?.Role, role);
+    });
 
     private Task SetFileAsync(bool allow) => ExecuteAsync(async () => {
         if (selected is null || fileNode == Guid.Empty || fileAccount == Guid.Empty) {
@@ -333,17 +366,20 @@
         message = allow ? "Assignee name disclosure granted." : "Assignee name disclosure withdrawn.";
     });
 
-    private Task ChangeRoleAsync(Guid accountId, ProjectMemberRole? previous, ProjectMemberRole? next) => ExecuteAsync(async () => {
+    private Task ChangeRoleAsync(Guid accountId, ProjectMemberRole? previous, ProjectMemberRole? next) =>
+        ExecuteAsync(() => SetRoleAsync(accountId, previous, next));
+
+    private async Task SetRoleAsync(Guid accountId, ProjectMemberRole? previous, ProjectMemberRole? next) {
         if (selected is null) {
             return;
         }
         await Portfolio.SetMembershipAsync(selected.Id, selected.LifetimeId, accountId, previous, next, lifetime.Token);
         await RefreshAsync();
         if (selected is not null) {
-            members = await Portfolio.MembersAsync(selected.Id, selected.LifetimeId, lifetime.Token);
+            members = await Roster.ListAsync(selected, lifetime.Token);
         }
         message = next.HasValue ? "Project role assigned." : "Project membership removed.";
-    });
+    }
 
     private async Task ExecuteAsync(Func<Task> action) {
         if (busy) {

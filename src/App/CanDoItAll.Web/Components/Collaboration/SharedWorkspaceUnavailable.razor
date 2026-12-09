@@ -1,0 +1,12 @@
+@page "/team/unavailable"
+<EmptyState Title="Page unavailable" Description="This page is unavailable in your workspace." />
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    protected override void OnInitialized() {
+        if (HttpContext is { Response.HasStarted: false } context) {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+        }
+    }
+}

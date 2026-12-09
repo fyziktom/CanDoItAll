@@ -80,6 +80,7 @@ internal sealed class ComponentTestHarness : IAsyncDisposable
             context.Services.AddHttpContextAccessor();
             context.Services.AddSingleton<IUserUiPreferencesStore, FileUserUiPreferencesStore>();
             context.Services.AddScoped<UserUiPreferencesService>();
+            context.Services.AddScoped<IAccountUiPreferences>(services => services.GetRequiredService<UserUiPreferencesService>());
             context.Services.AddScoped<UserUiPreferencesState>();
             context.Services.AddScoped<IUserUiPreferencesState>(services => services.GetRequiredService<UserUiPreferencesState>());
             context.Services.AddHttpClient<DevelopmentManagerClient>();

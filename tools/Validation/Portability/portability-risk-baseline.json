@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-09T10:41:57.688775+00:00",
+  "generated_utc": "2026-12-09T17:55:15.201113+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16240,
+  "allowance_count": 16243,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7733,6 +7733,24 @@
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedWebAuthentication.cs",
       "category": "dataprotection",
       "source_fingerprint": "e7e747e44bdb428a3a8c0c63058cba0feec8fb80f621579303868c2172b40712",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedWorkspaceNavigation.cs",
+      "category": "case-policy",
+      "source_fingerprint": "09dc2e6d782b676c551fdac967d4ea73fd3d40ee4e2a256ba1b69be5807dcdbd",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedWorkspaceNavigation.cs",
+      "category": "case-policy",
+      "source_fingerprint": "8dac6c33a32954a61cc0d498248f0af8b8262a24b5f1c684e8e4162adabc5927",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
+      "category": "case-policy",
+      "source_fingerprint": "0cf0be4e88652645ae2c6c4c9e6a45c3303fdaaf219b393bf0ceb8e3fccf2181",
       "count": 1
     },
     {

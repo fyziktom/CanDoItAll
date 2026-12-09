@@ -27,10 +27,17 @@ public sealed record SharedProjectSummary {
 public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> contexts, ISharedProjectSession session,
     ICanonicalRuntimeDatabase database, ProjectDefinitionReader reader, ProjectDefinitionOperationProtocol protocol, ProjectDefinitionWriter writer,
     ISharedProjectContextReader work, IProjectAssigneeDisclosure disclosure, CoordinatedDatabaseTransaction transactions) {
-    public async Task<IReadOnlyList<SharedProjectSummary>> ListAsync(CancellationToken cancellationToken = default) {
+    public Task<IReadOnlyList<SharedProjectSummary>> ListAsync(CancellationToken cancellationToken = default) =>
+        ReadListAsync(null, cancellationToken);
+
+    public Task<IReadOnlyList<SharedProjectSummary>> DashboardProjectsAsync(CancellationToken cancellationToken) =>
+        ReadListAsync(6, cancellationToken);
+
+    private async Task<IReadOnlyList<SharedProjectSummary>> ReadListAsync(int? limit, CancellationToken cancellationToken) {
         var actor = await session.RequireCurrentAsync(cancellationToken);
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
-        return await Visible(context, actor).OrderBy(row => row.Name).ThenBy(row => row.Id).ToListAsync(cancellationToken);
+        var projects = Visible(context, actor).OrderBy(row => row.Name).ThenBy(row => row.Id);
+        return await (limit is { } count ? projects.Take(count) : projects).ToListAsync(cancellationToken);
     }
 
     public sealed record TransferCandidate(Guid Id, string Name, Guid Revision);

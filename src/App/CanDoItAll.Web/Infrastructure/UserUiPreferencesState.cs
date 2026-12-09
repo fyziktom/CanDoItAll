@@ -10,7 +10,7 @@ namespace CanDoItAll.Web.Infrastructure;
 
 public sealed class UserUiPreferencesState(
     AuthenticationStateProvider authentication,
-    UserUiPreferencesService accounts,
+    IAccountUiPreferences accounts,
     IJSRuntime js,
     ILogger<UserUiPreferencesState> logger) : IUserUiPreferencesState, IDisposable {
     private const string ApplyTheme = "CanDoItAll.appTheme.apply";

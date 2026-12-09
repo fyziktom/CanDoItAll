@@ -37,7 +37,7 @@
         }
         <p>Give the presenter-approved fingerprint, proposal name and type to the manager issuing the ticket.</p>
         @if (Transfers.Value.DestinationOrigin is { } destination) {
-            <Button Text="Open shared workspace" Href="@(new Uri(destination, SharedWebAuthentication.HomePath).AbsoluteUri)" Target="_blank" />
+            <Button Text="Open shared workspace" Href="@(new Uri(destination, SharedWorkspaceNavigation.HomePath).AbsoluteUri)" Target="_blank" />
         }
     </SectionCard>
 }

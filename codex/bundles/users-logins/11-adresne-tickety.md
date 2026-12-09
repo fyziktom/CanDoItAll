@@ -17,7 +17,7 @@
 | Správce cílové instance | Může vystavovat vlastní tickety, vidí souhrn fronty a může zastavit i cizí otevřenou žádost. K dokončení cizího případu po změně odpovědnosti vystaví nový ticket. |
 | Vedoucí projektu | Samotná projektová role spravuje členství daného projektu. Pro firemní transport potřebuje výslovné pověření na cíli. |
 
-Osobní instalace může mít v `WebHost:Collaboration:Transfers:DestinationOrigin` nastavenou HTTPS adresu sdíleného serveru, například `https://team.example`. Tlačítko **Open shared workspace** otevře `/team` na tomto serveru v nové kartě. Přihlášení a upload proběhnou na cíli pod samostatnou relací. Do odkazu se nepřidávají údaje uživatele ani obsah souboru.
+Osobní instalace může mít v `WebHost:Collaboration:Transfers:DestinationOrigin` nastavenou HTTPS adresu sdíleného serveru, například `https://team.example`. V nabídce **Prepare transfer** otevře tlačítko **Open shared workspace** kořenovou adresu serveru v nové kartě. Po přihlášení přejde uživatel z Dashboardu do **Transfer requests** (`/team/requests`) a vybere svůj ticket. Přihlášení a upload proběhnou na cíli pod samostatnou relací.
 
 Odkaz nebo identifikátor žádosti slouží k vyhledání. Server vyžaduje ověřenou identitu konkrétního příjemce a zvlášť kontroluje vystavitele. Obě transportní práva jsou určena lidským účtům. Změna revize oprávnění kterékoli z těchto osob zneplatní původní souhlas, i po pozdějším opětovném přidělení práv. Výchozí správce je identita spravovaná konfigurací nasazení. Jeho vlastní rozhodnutí vyžaduje platnou správcovskou relaci.
 

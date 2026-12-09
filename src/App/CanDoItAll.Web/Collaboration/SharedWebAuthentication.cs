@@ -29,7 +29,7 @@ internal static class SharedWebAuthentication {
     internal const string SubjectClaim = "candoitall.web.subject";
     internal const string AdminRole = "WorkspaceAdministrator";
     internal const string LoginPath = "/team/sign-in";
-    internal const string HomePath = "/team";
+    internal const string LogoutFormId = "shared-session-sign-out";
     internal const string LogoutPath = "/team/sign-out";
     internal const string ExternalLoginPath = "/team/federation";
 
@@ -57,6 +57,7 @@ internal static class SharedWebAuthentication {
                     context.RejectPrincipal();
                     return;
                 }
+                context.HttpContext.Features.Set(identity.Value.Account);
                 context.ReplacePrincipal(CreatePrincipal(context.Principal!, identity.Value.Account));
             };
         });

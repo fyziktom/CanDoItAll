@@ -8,8 +8,13 @@ namespace CanDoItAll.Web.Api;
 
 public sealed record UserUiPreferencesSnapshot(UserUiPreferencesAccount Account, UserUiPreferences Preferences);
 
+public interface IAccountUiPreferences {
+    Task<UserUiPreferencesSnapshot?> ReadAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default);
+    Task<UserUiPreferencesSnapshot?> UpdateAsync(ClaimsPrincipal principal, UserUiPreferencesPatch patch, CancellationToken cancellationToken = default);
+}
+
 public sealed class UserUiPreferencesService(IHttpContextAccessor http, IApiTokenRegistry tokens,
-    ApiSessionService sessions, IOptions<ApiAccessOptions> options, IClock clock, IUserUiPreferencesStore store) {
+    ApiSessionService sessions, IOptions<ApiAccessOptions> options, IClock clock, IUserUiPreferencesStore store) : IAccountUiPreferences {
     private ApiAuthenticationObservation? authentication = http.HttpContext?.Features.Get<ApiAuthenticationObservation>();
 
     public async Task<UserUiPreferencesSnapshot?> ReadAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default) {

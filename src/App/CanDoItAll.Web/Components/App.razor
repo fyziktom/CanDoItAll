@@ -1,4 +1,7 @@
 @using CanDoItAll.Web.Infrastructure
+@using CanDoItAll.Infrastructure.ControlPlane
+@using CanDoItAll.Web.Collaboration
+@inject Microsoft.Extensions.Options.IOptions<WorkspaceHostingOptions> Hosting
 @inject UserUiPreferencesState Preferences
 
 <!DOCTYPE html>
@@ -25,7 +28,14 @@
 </head>
 
 <body>
-    <Routes @rendermode="InteractiveServer" />
+    @if (Hosting.Value.Mode == WorkspaceHostingMode.Shared) {
+        <form id="@SharedWebAuthentication.LogoutFormId" method="post" action="@SharedWebAuthentication.LogoutPath" hidden>
+            <AntiforgeryToken />
+        </form>
+        <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+    } else {
+        <Routes @rendermode="InteractiveServer" />
+    }
 <ReconnectModal />
 <script src="@Assets["js/browserState.js"]"></script>
 <script src="@Assets["js/appTheme.js"]"></script>

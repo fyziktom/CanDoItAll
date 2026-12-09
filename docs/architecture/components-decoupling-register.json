@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1339 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1349 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -6440,27 +6440,52 @@
       "rationale": "Evaluated build/import input; no rendering body. Dependency evaluation is recorded separately."
     },
     {
+      "identity": "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs",
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs",
+      "sha256_lf": "cda12c5fb9bc72454801a4bacb4bfff6bb3bbdefa339374c339da8f379f1d79e",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Collaboration.SharedWebEndpoints",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "FRAMEWORK_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Program.cs"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedWebEndpoints",
+      "descendants": [
+        "App",
+        "SharedSignIn"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Admits authenticated pages and registers the common production document and the project route assembly. The same access policy protects interactive navigation."
+    },
+    {
       "identity": "src/App/CanDoItAll.Web/Components/App.razor",
       "path": "src/App/CanDoItAll.Web/Components/App.razor",
-      "sha256_lf": "b5639bcaad6988ee60eb9c7d620ff17243148b7ac7d2a1e261b296d221f7fb47",
+      "sha256_lf": "2eae8f209aa88ac1836bb6cf6238ac6fc215d503c4eb0152cce3e79da423b542",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.App",
       "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "classification": "FRAMEWORK_HOST",
       "caller": [
-        "src/App/CanDoItAll.Web/Program.cs"
+        "src/App/CanDoItAll.Web/Program.cs",
+        "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs"
       ],
       "native_owner": "CanDoItAll.Web: document bootstrap and interactive-server endpoint registration in Program.cs.",
       "visual_owner": "ReconnectModal, Routes",
       "descendants": [
         "ReconnectModal",
-        "Routes"
+        "Routes",
+        "AntiforgeryToken"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Native document, routing, reconnect and error recovery boundary. The native preference owner resolves the initial document theme before rendering; account storage and authority remain outside the renderer.",
+      "rationale": "Both modes use the product document and asset manifest. The shared document owns the session logout form and starts routing after the authenticated circuit attaches.",
       "excluded_lexical_candidates": [
         "src/Sandboxes/CanDoItAll.AgentFramework.CapabilityAuthoring.UiSandbox/Components/Routes.razor",
         "src/Sandboxes/CanDoItAll.AgentFramework.CapabilityAuthoring.UiSandbox/Program.cs",
@@ -6526,7 +6551,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
-      "sha256_lf": "05878e1488bf205c93f4e2013ddd948929ff273666ce16fc8432a190c1ffd4f7",
+      "sha256_lf": "27f6872c06aca93822d76a91cd033e5f4f3d73140e421b2d5642c5ba051211d9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PersonalProjectProposals",
@@ -6548,62 +6573,41 @@
       "rationale": "The trusted local operator exports a project or workflow, fingerprints the exact ZIP, and opens its configured shared destination in a separate browser tab for a personal sign-in and ticket."
     },
     {
-      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor",
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor",
-      "sha256_lf": "bdc9ba46ef39b43d2d2d6e2836b96b97600a8ce80ca58a4c4fe92787e6e4f0a9",
-      "kind": "RAZOR",
-      "role": "PRODUCT",
-      "type": "CanDoItAll.Web.Components.Collaboration.SharedHostApp",
-      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
-      "classification": "FRAMEWORK_HOST",
-      "caller": [
-        "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs"
-      ],
-      "native_owner": "CanDoItAll.Web",
-      "visual_owner": "SharedHostApp",
-      "descendants": [
-        "SharedProjectWorkspace",
-        "SharedTransferPanel",
-        "AntiforgeryToken",
-        "Button"
-      ],
-      "assets": "CanDoItAll.Web",
-      "scenario": "CanDoItAll.Web",
-      "evidence": "CanDoItAll.Web",
-      "rationale": "Shared HTTPS document, antiforgery form and authenticated interactive server boundary."
-    },
-    {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
-      "sha256_lf": "04c6d23cd81497da76149036d4113e1e5a45afa605ce00329f29e72f98026abb",
+      "sha256_lf": "d7c2f6fecb7a1489b17bd037e80b82edc4c739d9a09fd5b825572bf026db6979",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedProjectWorkspace",
       "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "classification": "NATIVE_HOST",
       "caller": [
-        "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor"
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
       ],
       "native_owner": "CanDoItAll.Web",
       "visual_owner": "SharedProjectWorkspace",
       "descendants": [
         "SectionCard",
+        "EmptyState",
+        "Grid",
+        "Split",
+        "Cluster",
+        "StatusBadge",
         "Button",
         "FormField",
         "TextInput",
         "TextAreaInput",
-        "SelectInput",
-        "SharedWorkspaceAccounts"
+        "SelectInput"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Owns the active project selection and rendered draft. The portfolio, file access service and CRM owner check membership, content grants, name disclosure, project-owned automation labels and writes at the server."
+      "rationale": "Dashboard links and the project page read the member-scoped portfolio. The page retains the optimistic editor and shows account names only for the visible project roster."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
-      "sha256_lf": "fbd7be95fa5a2e4dbe530d1ecb0d182deb062906717dbd1a52c2b8114c97b909",
+      "sha256_lf": "9de82877e02d999f6561638ce783cbb3b9d86b19631a81c398d4a4427327b054",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedSignIn",
@@ -6627,24 +6631,29 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
-      "sha256_lf": "52f010de96e9dc28dcebff8f091b73a17a56cead7237251a765cd9fe2d0087f2",
+      "sha256_lf": "44f178ad9bae1749cb92b0f337587b64cbeae1bbbf3a86677d254e84d1ffb09b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedTransferPanel",
       "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "classification": "NATIVE_HOST",
       "caller": [
-        "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor"
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
       ],
       "native_owner": "CanDoItAll.Web",
       "visual_owner": "SharedTransferPanel",
       "descendants": [
         "SectionCard",
+        "Grid",
+        "PanelCard",
+        "StatusBadge",
         "Button",
         "FormField",
         "TextInput",
         "SelectInput",
-        "InputFile"
+        "InputFile",
+        "EmptyState",
+        "Alert"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -6654,14 +6663,14 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceAccounts.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceAccounts.razor",
-      "sha256_lf": "91cea5621b452a168cdac3146aa708a06676fab6d796d81948ad3b1d4e02297c",
+      "sha256_lf": "103c6c34c07044d479c12e8eea2a5ae74da9c2b98408efaf86a6e3011a858c07",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkspaceAccounts",
       "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "classification": "NATIVE_HOST",
       "caller": [
-        "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor"
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
       ],
       "native_owner": "CanDoItAll.Web",
       "visual_owner": "SharedWorkspaceAccounts",
@@ -6677,14 +6686,14 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceEntry.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceEntry.razor",
-      "sha256_lf": "3bd641e598f81390a90b35840cbb60c0cc84deb29b53ce44dd015548fa50bbcd",
+      "sha256_lf": "16199d06e145e957a8adaf692e75228ec5d47eb30c481721aa0bd7e0c4092128",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkspaceEntry",
       "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "classification": "FRAMEWORK_HOST",
       "caller": [
-        "src/App/CanDoItAll.Web/Program.cs"
+        "src/App/CanDoItAll.Web/Components/Routes.razor"
       ],
       "native_owner": "CanDoItAll.Web",
       "visual_owner": "SharedWorkspaceEntry",
@@ -6695,7 +6704,61 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Declares the shared workspace route for endpoint discovery. Personal installations render the route's local explanation."
+      "rationale": "Personal installations own proposal preparation on the legacy team URL. Shared HTTP requests for this URL return to the dashboard."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
+      "sha256_lf": "fe01ef2687b4a54da1049f0a7e4c2f2af94aa983e694c8a4aacadbc85c8a384d",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkspaceLayout",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Routes.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedWorkspaceLayout",
+      "descendants": [
+        "AppShell",
+        "ShellStatusBar",
+        "AppToolbar",
+        "PageScaffold",
+        "QuickActionCard",
+        "SharedProjectWorkspace",
+        "SharedTransferPanel",
+        "SharedWorkspaceAccounts",
+        "SharedWorkspaceUnavailable",
+        "Tooltip"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "The normal application shell hosts the membership-scoped dashboard and projects. Current account access controls navigation and mounted content, including on circuit navigation and revalidation."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceUnavailable.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceUnavailable.razor",
+      "sha256_lf": "1db37e24b9c847d838b4c616ff1dd8c8cf485cebe61dd7fa4082106455f59e14",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkspaceUnavailable",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
+        "src/App/CanDoItAll.Web/Components/Routes.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedWorkspaceUnavailable",
+      "descendants": [
+        "EmptyState"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Renders the unavailable-page state for protected routes without mounting their owners."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.DatabaseProfiles.cs",
@@ -6995,7 +7058,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Routes.razor",
       "path": "src/App/CanDoItAll.Web/Components/Routes.razor",
-      "sha256_lf": "7043d5ff21c0302f6f7b2196dccaa51e4162f800054b008c44965407ffa4d9a5",
+      "sha256_lf": "c0ea079d4fb114c0617a69c348d7a8f863abdafd787420493f615db309c683b5",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Routes",
@@ -7007,12 +7070,16 @@
       "native_owner": "CanDoItAll.Web",
       "visual_owner": "Router",
       "descendants": [
-        "Router"
+        "Router",
+        "SharedWorkspaceLayout",
+        "SharedWorkspaceUnavailable",
+        "RouteView",
+        "FocusOnNavigate"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Native document, routing, reconnect or error recovery boundary; framework lifecycle and application route discovery stay here.",
+      "rationale": "Native Blazor routing selects the allowed shared layout or the local MainLayout. Shared-only bodies are excluded from personal route activation.",
       "excluded_lexical_candidates": [
         "src/Sandboxes/CanDoItAll.AgentFramework.CapabilityAuthoring.UiSandbox/Components/App.razor",
         "src/Sandboxes/CanDoItAll.AgentFramework.Editor.UiSandbox/Components/App.razor",
@@ -7111,7 +7178,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Program.cs",
       "path": "src/App/CanDoItAll.Web/Program.cs",
-      "sha256_lf": "bcce4ed9297793d152397ee6224f0273dfaa25e962649b8826293bb8dffbabd2",
+      "sha256_lf": "4bbd273b1e4e2bfcaad4f1d35003d75a52462b9b8f4689abd67adfd79dc82dc5",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.PostgreSqlDevDatabaseProfileRequest, CanDoItAll.Web.Program",
@@ -7126,7 +7193,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Native host composes module renderers and registers scoped Projects definition/lifecycle and Agent policy browser stores with explicit limits. Offline activation and deletion recovery dispatch exit before Web startup. Operational decisions remain in their owning modules; Program owns no reusable rendering body. Public manifest assets short-circuit authentication after routing and HTTPS redirection. API and managed-file endpoints retain authorization. This is composition-owned middleware ordering, with no renderer or module dependency change."
+      "rationale": "Composes local or shared route admission, account preference ownership and the published static asset endpoints. The local module composition and shared session checks remain separate."
     },
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/app.css",
@@ -7171,14 +7238,13 @@
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/css/shared-workspace.css",
       "path": "src/App/CanDoItAll.Web/wwwroot/css/shared-workspace.css",
-      "sha256_lf": "484dd3f27b50dc5d05ba7ca811f487ca2dd0aab4514225aff4d022cdc7021549",
+      "sha256_lf": "86acd49adbe23c7127055af86d929a2254dde3b0f37549cd642bd8e81b9b0e61",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "css",
       "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "classification": "NATIVE_HOST",
       "caller": [
-        "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor",
         "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor"
       ],
       "native_owner": "CanDoItAll.Web",
@@ -7187,7 +7253,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Bounds the shared document width and gives the password, project and review controls visible keyboard and field boundaries."
+      "rationale": "Sizes the sign-in card and its form. The authenticated shell uses the common application assets."
     },
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/js/agentDecisionPolicyPending.js",
