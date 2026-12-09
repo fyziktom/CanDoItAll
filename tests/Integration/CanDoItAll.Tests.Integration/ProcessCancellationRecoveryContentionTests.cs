@@ -75,13 +75,17 @@ public sealed class ProcessCancellationRecoveryContentionTests(ITestOutputHelper
         var worker = services.GetServices<IHostedService>().OfType<ProcessCancellationRecoveryWorker>().Single();
         var writes = new ConcurrentBag<double>();
         var conflicts = new ConcurrentBag<double>();
+        var publishers = selected.Select(_ => new FileSandboxWorkspaceStore(layout.RootPath, layout.Scope)).ToArray();
         var accepted = new int[writers];
-        var next = -1;
+        const int attemptCount = 100;
+        var next = 0;
         var finished = 0;
         var batch = Task.CompletedTask;
         var elapsed = new Stopwatch();
         var allocated = 0L;
         var siblingObservedDuringLoad = false;
+        var finishedAtSiblingAdmission = 0;
+        double? siblingAdmissionMilliseconds = null;
         var finishedAtSiblingStop = 0;
         double? siblingStopMilliseconds = null;
         ProcessCancellationRecoveryEntity[] rows = [];
@@ -103,41 +107,31 @@ public sealed class ProcessCancellationRecoveryContentionTests(ITestOutputHelper
                 }
                 await Task.Delay(10, token);
             }
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var writerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            batch = Task.WhenAll(Enumerable.Range(0, writers).Select(async owner => {
-                var publisher = new FileSandboxWorkspaceStore(layout.RootPath, layout.Scope);
-                await start.Task.WaitAsync(token);
-                while (Interlocked.Increment(ref next) < 100) {
-                    var watch = Stopwatch.StartNew();
-                    try {
-                        var publication = publisher.UpdateExecutionRunDetailAsync(selected[owner].Id, current => current with {
-                            Run = current.Run with { Revision = checked(current.Run.Revision + 1), UpdatedAtUtc = current.Run.UpdatedAtUtc.AddTicks(1) }
-                        }, token);
-                        writerStarted.TrySetResult();
-                        await publication;
-                        accepted[owner]++;
-                        writes.Add(watch.Elapsed.TotalMilliseconds);
-                    } catch (SandboxWorkspacePublicationConflictException) {
-                        conflicts.Add(watch.Elapsed.TotalMilliseconds);
-                    } finally {
-                        Interlocked.Increment(ref finished);
-                    }
-                }
-            }));
             allocated = GC.GetTotalAllocatedBytes(precise: true);
             token.ThrowIfCancellationRequested();
             deadline.CancelAfter(TimeSpan.FromMinutes(3));
             elapsed.Start();
-            start.SetResult();
-            await writerStarted.Task.WaitAsync(token);
-            Assert.True((await engine.BeginRootCancellationAsync(siblingState, secondContext, token)).CommittedNow);
+            // Submit the sibling alongside the first real write before queuing the remaining writers.
+            var firstWrite = PublishOnceAsync(0);
+            batch = firstWrite;
+            var admission = engine.BeginRootCancellationAsync(siblingState, secondContext, token);
+            batch = Task.WhenAll(Enumerable.Range(0, writers).Select(async owner => {
+                if (owner == 0) {
+                    await firstWrite;
+                }
+                while (Interlocked.Increment(ref next) < attemptCount) {
+                    await PublishOnceAsync(owner);
+                }
+            }));
+            Assert.True((await admission).CommittedNow);
+            siblingAdmissionMilliseconds = elapsed.Elapsed.TotalMilliseconds;
+            finishedAtSiblingAdmission = Volatile.Read(ref finished);
             while (!batch.IsCompleted) {
                 var observed = await store.GetExecutionRunAsync(siblingRun.Id, token);
                 if (observed?.Outcome == RunOutcome.Cancelled) {
                     siblingStopMilliseconds = elapsed.Elapsed.TotalMilliseconds;
                     finishedAtSiblingStop = Volatile.Read(ref finished);
-                    siblingObservedDuringLoad = finishedAtSiblingStop < 100;
+                    siblingObservedDuringLoad = finishedAtSiblingStop < attemptCount;
                     break;
                 }
                 await Task.Delay(10, token);
@@ -151,7 +145,7 @@ public sealed class ProcessCancellationRecoveryContentionTests(ITestOutputHelper
             await batch;
             elapsed.Stop();
             allocated = GC.GetTotalAllocatedBytes(precise: true) - allocated;
-            Assert.Equal(100, writes.Count + conflicts.Count);
+            Assert.Equal(attemptCount, writes.Count + conflicts.Count);
             for (var owner = 0; owner < writers; owner++) {
                 Assert.Equal(selected[owner].Revision + accepted[owner], (await store.GetExecutionRunAsync(selected[owner].Id, token))!.Revision);
             }
@@ -212,13 +206,29 @@ public sealed class ProcessCancellationRecoveryContentionTests(ITestOutputHelper
             } finally {
                 output.WriteLine(JsonSerializer.Serialize(new {
                     mode, writers, historyCount = 2000, attemptedWrites = Volatile.Read(ref finished), acceptedWrites = writes.Count,
-                    conflictingWrites = conflicts.Count, siblingObservedDuringLoad, finishedAtSiblingStop, siblingStopMilliseconds,
+                    conflictingWrites = conflicts.Count, finishedAtSiblingAdmission, siblingAdmissionMilliseconds,
+                    siblingObservedDuringLoad, finishedAtSiblingStop, siblingStopMilliseconds,
                     elapsedMilliseconds = elapsed.Elapsed.TotalMilliseconds, allocatedBytes = elapsed.IsRunning ? (long?)null : allocated,
                     writeMilliseconds = Distribution(writes), conflictMilliseconds = Distribution(conflicts),
                     beforeRelease = beforeRelease.Select(row => new { row.RootRunId, row.Completed, row.Pending, row.LeaseGeneration, row.ProgressRevision, row.PositionJson }),
                     recovery = rows.Select(row => new { row.Completed, row.Pending, row.LeaseGeneration, row.ProgressRevision, row.PositionJson }),
                     scope = "Real children and registered worker; default two-second slice; five-second test lease; finite single-attempt load; cache uncontrolled."
                 }));
+            }
+        }
+
+        async Task PublishOnceAsync(int owner) {
+            var watch = Stopwatch.StartNew();
+            try {
+                await publishers[owner].UpdateExecutionRunDetailAsync(selected[owner].Id, current => current with {
+                    Run = current.Run with { Revision = checked(current.Run.Revision + 1), UpdatedAtUtc = current.Run.UpdatedAtUtc.AddTicks(1) }
+                }, token);
+                accepted[owner]++;
+                writes.Add(watch.Elapsed.TotalMilliseconds);
+            } catch (SandboxWorkspacePublicationConflictException) {
+                conflicts.Add(watch.Elapsed.TotalMilliseconds);
+            } finally {
+                Interlocked.Increment(ref finished);
             }
         }
     }
