@@ -1,6 +1,6 @@
 # Uživatelé, sdílené projekty a přenos mezi instancemi
 
-Větev `users-logins`, 8. prosince 2026. Výchozí revize návrhu je `42e826806b9423e720ab8e1513854ae185dc150f`. Původní měření pochází z revize `36f36347f`. Aktuální rozsah produktu, konfiguraci, výsledky testů a otevřené části zachycuje [implementace a ověření](10-implementace-a-overeni.md).
+Větev `users-logins`, 8. prosince 2026. Výchozí revize návrhu je `42e826806b9423e720ab8e1513854ae185dc150f`. Původní měření pochází z revize `36f36347f`. Rozsah sdílené instance popisuje [implementace a ověření](10-implementace-a-overeni.md). Pro přijímání balíčků platí [postup s adresným ticketem](11-adresne-tickety.md).
 
 ## Podklady pro implementaci
 
