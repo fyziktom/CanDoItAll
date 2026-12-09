@@ -1,0 +1,254 @@
+@using CanDoItAll.Modules.Workbench
+@using CanDoItAll.Web.Collaboration
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.EntityFrameworkCore
+@using CanDoItAll.Composition
+@implements IDisposable
+@inject SharedTransferInbox Inbox
+@inject SharedTransferTickets Tickets
+@inject ISharedTransferSession Session
+@inject SharedTransferUploadCapacity Uploads
+@inject ILogger<SharedTransferPanel> Logger
+@inject Microsoft.Extensions.Options.IOptions<SharedTransferOptions> Options
+@inject ReviewedWorkflowDrafts Drafts
+
+@if (actor is { CanIssue: true } or { MaySubmit: true }) {
+    <SectionCard Title="Transfer requests">
+        @if (actor.CanIssue) {
+            <Button Text="New transfer ticket" Click="@(() => issuing = !issuing)" Disabled="@busy" />
+            @if (issuing) {
+                <FormField Text="Recipient username"><TextInput @bind-Value="recipient" maxlength="200" /></FormField>
+                <FormField Text="Proposal type"><SelectInput TValue="SharedSubmissionKind" @bind-Value="kind">
+                    @foreach (var root in Enum.GetValues<SharedSubmissionKind>()) {
+                        <option value="@root">@root</option>
+                    }
+                </SelectInput></FormField>
+                <FormField Text="Proposal name"><TextInput @bind-Value="proposal" maxlength="200" /></FormField>
+                <FormField Text="Agreed ZIP SHA-256"><TextInput @bind-Value="digest" maxlength="64" /></FormField>
+                <p>Confirm the fingerprint with the presenter. The recipient has 24 hours and one upload attempt.</p>
+                <Button Text="Send ticket" Click="IssueAsync" Disabled="@busy" />
+            }
+        }
+        <Button Text="Refresh requests" Click="RefreshAsync" Disabled="@busy" />
+        @if (message is not null) {
+            <p role="status">@message</p>
+        }
+        @if (requests.Count == 0 && actor.MaySubmit) {
+            <p>Ask a transfer manager for a ticket using the proposal name, type and ZIP fingerprint.</p>
+        }
+        @foreach (var request in requests) {
+            <div @key="request.Id">
+                <span>@request.Name · @request.State</span>
+                @if (request.TicketKind is { } root) {
+                    <p>@root · From @request.IssuerName to @request.RecipientName · Expires @request.ExpiresUtc.ToString("u")</p>
+                }
+                @if (request.CanUpload(actor)) {
+                    <p>Expected ZIP SHA-256 · @request.Digest</p>
+                    <label>Upload ZIP for @request.Name
+                        <InputFile OnChange="@(change => SubmitAsync(request.Id, change.File))" accept=".zip" disabled="@busy" />
+                    </label>
+                }
+                @if (request.CanWithdraw(actor)) {
+                    <Button Text="@($"Withdraw {request.Name}")" Click="@(() => WithdrawAsync(request))" Disabled="@busy" />
+                }
+                @if (request.CanReview(actor)) {
+                    <Button Text="@($"Review {request.Name}")" Click="@(() => OpenAsync(request.Id))" Disabled="@busy" />
+                }
+            </div>
+        }
+        @if (review is not null) {
+            <SectionCard Title="@review.Submission.Name">
+                <p>@review.Inventory.Manifest.Kind · SHA-256 @review.Inventory.Digest</p>
+                @if (review.Inventory.Manifest.NativeWorkflowDigest is { } sourceHash) {
+                    <p>Source-reported native workflow SHA-256 · @sourceHash</p>
+                }
+                @if (review.ProjectGraph is { } graph) {
+                    <p>Nodes @graph.Nodes · Links @graph.Links · Attachments @graph.Attachments · Assignments @graph.Assignments</p>
+                } else if (review.ProjectGraphError is { } graphError) {
+                    <p role="alert">@graphError</p>
+                }
+                <ul>
+                    @foreach (var file in review.Inventory.Files) {
+                        <li>@file.Path · @file.Length bytes · @file.Review · @file.Sha256</li>
+                    }
+                </ul>
+                @if (review.Inventory.Manifest.People is { Length: > 0 } people) {
+                    <p>Proposed project assignees</p>
+                    <ul>
+                        @foreach (var person in people) {
+                            <li>@person.Name · @person.PublicEmail · @person.PrimaryOrganization</li>
+                        }
+                    </ul>
+                }
+                @if (review.Candidates.Count > 0) {
+                    <p>Existing destination records</p>
+                    <ul>
+                        @foreach (var candidate in review.Candidates) {
+                            @if (candidate.Person is { } person) {
+                                <li>@person.Destination.Name · @person.Destination.PublicEmail · @person.Destination.PrimaryOrganization
+                                    @if (person.DifferentOrganization) { <strong>Different company from the proposal</strong> }
+                                </li>
+                            } else {
+                                <li>@candidate.Name · @candidate.Key · @candidate.Revision @candidate.StoredDefinitionDigest
+                                    @if (candidate.StoredDefinitionDigest is { } stored && review.Inventory.Manifest.NativeWorkflowDigest is { } proposed) {
+                                        <strong>@(stored == proposed ? "Matches the source-reported native digest" : "Different native definition content")</strong>
+                                    }
+                                </li>
+                            }
+                        }
+                    </ul>
+                    <label><input type="checkbox" @bind="keepSeparate" /> Keep the submission as a separate candidate</label>
+                }
+                @if (review.Submission.State == SharedTransferState.InReview) {
+                    <Button Text="Scan and approve for staging" Click="@(() => DecideAsync(true))" Disabled="@busy" />
+                    <Button Text="Reject submission" Click="@(() => DecideAsync(false))" Disabled="@busy" />
+                }
+                @if (workflow is not null) {
+                    @if (workflow.ExistingDraft is { } draft) {
+                        <p>Private workflow draft @draft</p>
+                    } else {
+                        @foreach (var requirement in workflow.Requirements) {
+                            var index = requirement.Index;
+                            <label>Destination model for requirement @(index + 1)
+                                <select @bind="selectedModels[index]">
+                                    <option value="-1">Select a model</option>
+                                    @for (var i = 0; i < requirement.Choices.Count; i++) {
+                                        <option value="@i">@requirement.Choices[i].ProviderName · @requirement.Choices[i].DisplayName</option>
+                                    }
+                                </select>
+                            </label>
+                        }
+                        <Button Text="Create private workflow draft" Click="ApplyWorkflowAsync" Disabled="@busy" />
+                    }
+                }
+            </SectionCard>
+        }
+    </SectionCard>
+}
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private SharedTransferActor? actor;
+    private IReadOnlyList<SharedTransferSummary> requests = [];
+    private SharedTransferReview? review;
+    private string? message;
+    private bool busy;
+    private bool keepSeparate;
+    private bool issuing;
+    private string recipient = string.Empty;
+    private string proposal = string.Empty;
+    private string digest = string.Empty;
+    private SharedSubmissionKind kind = SharedSubmissionKind.Workflow;
+    private ReviewedWorkflowDraftPlan? workflow;
+    private int[] selectedModels = [];
+
+    protected override Task OnInitializedAsync() => RefreshAsync();
+    private Task RefreshAsync() => RunAsync(ReloadAsync);
+
+    private Task OpenAsync(Guid id) => RunAsync(async () => {
+        keepSeparate = false;
+        workflow = null;
+        review = await Inbox.OpenAsync(id, lifetime.Token);
+        if (Options.Value.EnableWorkflowDrafts && review.Inventory.Manifest.Kind == SharedSubmissionKind.Workflow &&
+                review.Submission.State is SharedTransferState.Approved or SharedTransferState.CreatingDraft or SharedTransferState.DraftCreated) {
+            workflow = await Drafts.PreviewAsync(id, lifetime.Token);
+            selectedModels = Enumerable.Repeat(-1, workflow.Requirements.Count).ToArray();
+        }
+    });
+
+    private Task ApplyWorkflowAsync() => RunAsync(async () => {
+        if (!Options.Value.EnableWorkflowDrafts || workflow is null || review is null) {
+            return;
+        }
+        SharedWorkflowModelBinding[] choices = [];
+        if (review.Submission.State == SharedTransferState.Approved) {
+            if (workflow.Requirements.Any(item => selectedModels[item.Index] < 0 || selectedModels[item.Index] >= item.Choices.Count)) {
+                message = "Choose a compatible model for each requirement.";
+                return;
+            }
+            choices = workflow.Requirements.Select(item => item.Choices[selectedModels[item.Index]].Choice)
+                .Select(choice => new SharedWorkflowModelBinding(choice.ProviderId, choice.Model)).ToArray();
+        }
+        var draft = await Drafts.CreateAsync(review.Submission.Id, review.Submission.Revision, choices, lifetime.Token);
+        await ReloadAsync();
+        message = $"Private workflow draft created: {draft}.";
+    });
+
+    private async Task ReloadAsync() {
+        actor = await Session.CurrentAsync(lifetime.Token);
+        requests = actor.MaySubmit || actor.CanIssue ? await Inbox.ListAsync(lifetime.Token) : [];
+        review = null;
+        workflow = null;
+        keepSeparate = false;
+    }
+
+    private Task IssueAsync() => RunAsync(async () => {
+        await Tickets.IssueAsync(recipient, kind, proposal, digest.Trim(), lifetime.Token);
+        issuing = false;
+        recipient = string.Empty;
+        proposal = string.Empty;
+        digest = string.Empty;
+        await ReloadAsync();
+        message = "Ticket delivered to the recipient’s transfer requests.";
+    });
+
+    private Task WithdrawAsync(SharedTransferSummary request) => RunAsync(async () => {
+        await Tickets.WithdrawAsync(request.Id, request.Revision, lifetime.Token);
+        await ReloadAsync();
+        message = "Ticket withdrawn.";
+    });
+
+    private Task SubmitAsync(Guid ticketId, IBrowserFile file) => RunAsync(async () => {
+        try {
+            await Uploads.SubmitAsync(ticketId, file.Size, () => file.OpenReadStream(SharedSubmissionArchive.MaximumBytes, lifetime.Token), Tickets, lifetime.Token);
+        } finally {
+            await ReloadAsync();
+        }
+        message = "Received for review by the ticket issuer.";
+    });
+
+    private Task DecideAsync(bool approve) => RunAsync(async () => {
+        if (review is null) {
+            return;
+        }
+        var candidate = review.Submission;
+        var saved = await Inbox.DecideAsync(candidate.Id, candidate.Revision, candidate.Digest, review.CandidateDigest, approve, keepSeparate, lifetime.Token);
+        await ReloadAsync();
+        message = saved.State == SharedTransferState.InReview
+            ? $"Approval withheld. Scanner result: {saved.Scan}." : $"Decision recorded: {saved.State}.";
+    });
+
+    private async Task RunAsync(Func<Task> action) {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        message = null;
+        try {
+            await action();
+        } catch (UnauthorizedAccessException) {
+            review = null;
+            workflow = null;
+            try {
+                await ReloadAsync();
+                message = "The ticket or account permissions have changed. Ask the issuer to check the ticket.";
+            } catch (UnauthorizedAccessException) {
+                actor = null;
+                requests = [];
+            }
+        } catch (Exception error) when (error is TransferTicketException or ArgumentException) {
+            message = error.Message;
+        } catch (Exception error) when (error is InvalidDataException or IOException or InvalidOperationException or DbUpdateConcurrencyException or KeyNotFoundException or System.Text.Json.JsonException) {
+            Logger.LogWarning("Transfer operation refused ({Reason}).", error.GetType().Name);
+            review = null;
+            message = "The transfer could not be completed. Refresh the requests to check the ticket status.";
+        } finally {
+            busy = false;
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

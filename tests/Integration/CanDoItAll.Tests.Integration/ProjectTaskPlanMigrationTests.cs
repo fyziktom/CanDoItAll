@@ -22,7 +22,7 @@ public sealed class ProjectTaskPlanMigrationTests {
         CurrentDatabaseModelAssertions.Canonical(context.Model);
         await using var owner = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>()
             .UseNpgsql(database.ConnectionString).Options);
-        Assert.Equal(16, owner.Model.GetEntityTypes().Count());
+        Assert.Equal(CurrentDatabaseModelAssertions.WorkbenchEntityCount, owner.Model.GetEntityTypes().Count());
         var canonical = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ProjectTaskPlanReceiptRecord))!;
         var scoped = owner.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ProjectTaskPlanReceiptRecord))!;
         Assert.Equal(canonical.ToDebugString(MetadataDebugStringOptions.LongDefault), scoped.ToDebugString(MetadataDebugStringOptions.LongDefault));

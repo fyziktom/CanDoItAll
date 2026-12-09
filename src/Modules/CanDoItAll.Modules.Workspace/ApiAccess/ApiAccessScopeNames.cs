@@ -11,6 +11,8 @@ public static class ApiAccessScopeNames
     public const string ReadRuntime = "api.runtime.read";
     public const string ReadProjects = "api.projects.read";
     public const string WriteProjects = "api.projects.write";
+    public const string ManageTransfers = "api.transfers.manage";
+    public const string SubmitTransfer = "api.transfers.submit";
     public const string ReadAgents = "api.agents.read";
     public const string WriteAgents = "api.agents.write";
     public const string ExecuteAgents = "api.agents.execute";

@@ -1,0 +1,86 @@
+{
+  "source_commit": "2a4a681906db9c96dbf9c3e96e383f1bbd1c3b2a",
+  "branch": "users-logins",
+  "configuration": "Release, Windows x64, .NET SDK 10.0.405, Microsoft.Playwright 1.64.1 and Chromium",
+  "postgresql_server_version_num": 180006,
+  "identity": {
+    "keycloak": "quay.io/keycloak/keycloak@sha256:653852bfdea2be6e958b9e90a976eff1c6de34edd55f2f679bdc48ef16bc528e",
+    "entra": "HTTPS simulator of the single-tenant v2 authorization code flow"
+  },
+  "scanner": {
+    "engine": "ClamAV 1.4.7",
+    "image": "clamav/clamav@sha256:03622a4d335acc823d7775bb823267e5a9f2373f6f22a2e5c5d467b01a542a0a",
+    "qualification": "Actual TCP INSTREAM scan of paired ZIPs. The clean proposal passed. The harmless fixture signature in the other ZIP returned FOUND. The custom TCP configuration answered PONG. The stock container health probe used a different endpoint."
+  },
+  "browser": {
+    "filter": "FullyQualifiedName~SharedWorkspaceBrowserTests|FullyQualifiedName~ProjectsPendingRecoveryBrowserTests",
+    "total": 7,
+    "passed": 7,
+    "failed": 0,
+    "not_executed": 0,
+    "finished": "2026-12-09T06:42:15.7885005-04:00",
+    "scenarios": [
+      "Accounts_see_only_their_projects_and_revocation_reaches_an_open_editor",
+      "Administrator_provisions_a_member_in_Blazor_and_the_member_cannot_open_account_management",
+      "Entra_v2_code_flow_maps_the_registered_subject_and_denies_a_different_subject_with_the_same_login_name",
+      "Keycloak_realm_authenticates_a_project_member_through_the_production_callback",
+      "Native_editor_reopens_the_same_durable_operation_after_browser_acceptance_persistence_fails",
+      "Registered_workspace_cannot_reopen_as_personal_or_as_a_different_shared_identity",
+      "Reviewed_workflow_creates_a_separate_private_draft_and_preserves_the_company_template"
+    ]
+  },
+  "integration": {
+    "filter": "FullyQualifiedName~SharedTransferTicket|FullyQualifiedName~OwnerLifetimeHistoryMigrationTests.Fresh_complete_schema|FullyQualifiedName~ApiAccessAuthorizationIntegrationTests|FullyQualifiedName~ApiSessionBoundaryTests|FullyQualifiedName~ApiAccessContractTests|FullyQualifiedName~ProjectDefinitionConcurrencyTests|FullyQualifiedName~ProjectTaskPlanMigrationTests|FullyQualifiedName~ProjectTransferHistoryPersistenceTests.Row_transfer_preserves_all_retained_states|FullyQualifiedName~ProjectTransferOwnerInspectionTests.All_twelve_areas_read",
+    "total": 61,
+    "passed": 61,
+    "failed": 0,
+    "not_executed": 0,
+    "finished": "2026-12-09T06:44:57.9554969-04:00"
+  },
+  "unit": {
+    "filter": "FullyQualifiedName~SharedSubmissionArchiveTests|FullyQualifiedName~ProjectPackageHardeningTests|FullyQualifiedName~ProjectPackageStorageCatalogSnapshotTests|FullyQualifiedName~ApiCredentialRulesTests",
+    "total": 78,
+    "passed": 78,
+    "failed": 0,
+    "not_executed": 0,
+    "finished": "2026-12-09T06:40:41.2416334-04:00"
+  },
+  "ticket_checks": [
+    "Named account, different issuer, human-only scopes, visibility and separation of duties",
+    "No file stream opened on missing, foreign, expired, withdrawn, stale, already claimed or oversized admission",
+    "One concurrent reader, expiry, withdrawal, disconnect or authority change before durable commit",
+    "Raw digest and manifest must match. Failed bytes are discarded and a freshly issued ticket permits the next attempt",
+    "Missing scanner verdict blocks approval, positive signature rejects, exact clean bytes enter staging",
+    "An authenticated delegated manager issues the ticket, the recipient receives it in Blazor, only the issuer reviews and creates the private workflow draft",
+    "Ticket withdrawal and substitution exercised through the browser before successful export and receipt recovery of the same workflow",
+    "Company workflow version retained, private draft id reused after simulated lost acknowledgement",
+    "Fresh and retained PostgreSQL deployments. Pending, approved and reserved legacy submissions are closed. Existing terminal receipts survive"
+  ],
+  "database": {
+    "migration": "20261209102519_SharedTransferInvitations",
+    "pending_model_changes": false
+  },
+  "static_checks": {
+    "reviewed_executable_findings": 16240,
+    "allowance_delta": "8 generated PostgreSQL snapshot fields or index names with the exact metadata text of the predecessor",
+    "rendering_register_inputs": 1347,
+    "tool_self_tests_passed": 17
+  },
+  "screenshots": {
+    "workflow-ticket.png": "c95bc660d1026d693e3ae7cf57df243bd3a8df885e05698e27ded48176ba24f7",
+    "ticket-file-review.png": "2ca2a0404f228db066f8480ef8908faa218c6b8734b36e38de57452c670d059b"
+  },
+  "scope": {
+    "project": "Reviewed quarantine only. A trusted handover of the source project and live import is separate.",
+    "workflow": "Only a supported portable workflow can become a private draft through the explicit additional action."
+  },
+  "cleanup": {
+    "temporary_screenshots_removed": true,
+    "keycloak_test_containers_remaining": 0,
+    "temporary_postgres_container_removed": true,
+    "postgres_databases_leased_before_stop": 0,
+    "persistent_volumes_created": 0,
+    "temporary_clamav_image_removed": true,
+    "temporary_clamd_container_removed": true
+  }
+}

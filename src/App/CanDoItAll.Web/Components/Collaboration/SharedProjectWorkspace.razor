@@ -1,0 +1,377 @@
+@using CanDoItAll.Modules.Projects
+@using CanDoItAll.Web.Collaboration
+@implements IAsyncDisposable
+@inject SharedProjectPortfolio Portfolio
+@inject SharedProjectFileAccess Files
+@inject ISharedProjectSession Session
+@inject NavigationManager Navigation
+@inject ILogger<SharedProjectWorkspace> Log
+
+<section aria-label="Project portfolio" data-testid="shared-projects" data-interactive="@RendererInfo.IsInteractive.ToString()">
+<SectionCard Title="Shared projects">
+    @if (message is not null) {
+        <p role="status">@message</p>
+    }
+    @if (actor is SharedProjectActor.Administrator) {
+        <FormField Text="New project"><TextInput @bind-Value="newName" maxlength="200" /></FormField>
+        <Button Text="Create project" Click="CreateAsync" Disabled="@busy" />
+        <Button Text="@(showAccounts ? "Close user accounts" : "Manage user accounts")" Click="@(() => showAccounts = !showAccounts)" />
+    }
+    @if (projects.Count == 0) {
+        <p>No projects are available to this account.</p>
+    }
+    @foreach (var project in projects) {
+        <Button @key="project.Id" Text="@project.Name" Click="@(() => OpenAsync(project))" />
+    }
+</SectionCard>
+</section>
+@if (actor is SharedProjectActor.Administrator && showAccounts) {
+    <SharedWorkspaceAccounts />
+}
+@if (selected is not null && snapshot is not null) {
+    <SectionCard Title="@selected.Name">
+        @if (taskPage is { Assignments.Count: > 0 }) {
+            <SectionCard Title="Tasks and assignees">
+                <ul>
+                    @foreach (var assignment in taskPage.Assignments) {
+                        <li>@assignment.Task · @(assignment.Assignee ?? (assignment.Assigned ? "Assigned" : "Unassigned"))</li>
+                    }
+                </ul>
+                @if (taskPage.NextOffset is { } next) {
+                    <Button Text="Next tasks" Click="@(() => LoadTasksAsync(next))" Disabled="@busy" />
+                }
+                @if (taskOffset > 0) {
+                    <Button Text="First tasks" Click="@(() => LoadTasksAsync(0))" Disabled="@busy" />
+                }
+            </SectionCard>
+        }
+        @if (automations is null) {
+            <Button Text="Show linked workflows and processes" Click="@(() => LoadAutomationsAsync(0))" Disabled="@busy" />
+        } else {
+            <SectionCard Title="Linked workflows and processes">
+                @if (automations.Items.Count == 0) {
+                    <p>No workflow or process nodes on this page.</p>
+                }
+                <ul>
+                    @foreach (var item in automations.Items) {
+                        <li>@item.Kind · @item.ProjectLabel</li>
+                    }
+                </ul>
+                @if (automations.NextOffset is { } nextReference) {
+                    <Button Text="Next references" Click="@(() => LoadAutomationsAsync(nextReference))" Disabled="@busy" />
+                }
+                @if (automationOffset > 0) {
+                    <Button Text="First references" Click="@(() => LoadAutomationsAsync(0))" Disabled="@busy" />
+                }
+            </SectionCard>
+        }
+        @if (selected.Role >= ProjectMemberRole.Editor) {
+            <FormField Text="Project description"><TextAreaInput @bind-Value="description" Immediate="true" /></FormField>
+            <Button Text="Save description" Click="SaveAsync" Disabled="@busy" />
+        } else {
+            <p>@snapshot.Scalars.Description</p>
+        }
+        @if (attachments.Items.Count > 0 || attachments.NextOffset.HasValue || fileOffset > 0) {
+            <SectionCard Title="Project attachments">
+                @foreach (var item in attachments.Items) {
+                    <Button Text="@($"Download {item.Name}")" Href="@($"{SharedWebEndpoints.AttachmentsPath}/{selected.Id:D}/{selected.LifetimeId:D}/{item.NodeId:D}")" download="" data-enhance-nav="false" />
+                }
+                @if (attachments.NextOffset is { } more) {
+                    <Button Text="Next attachments" Click="@(() => LoadFilesAsync(more))" Disabled="@busy" />
+                }
+                @if (fileOffset > 0) {
+                    <Button Text="First attachments" Click="@(() => LoadFilesAsync(0))" Disabled="@busy" />
+                }
+                @if (actor is SharedProjectActor.Administrator && members.Count > 0) {
+                    <FormField Text="Attachment recipient"><SelectInput TValue="Guid" @bind-Value="fileAccount" Disabled="@busy">
+                        <option value="@Guid.Empty">Select a member</option>
+                        @foreach (var member in members) { <option value="@member.AccountId">@member.AccountId</option> }
+                    </SelectInput></FormField>
+                    <FormField Text="Project attachment"><SelectInput TValue="Guid" @bind-Value="fileNode" Disabled="@busy">
+                        <option value="@Guid.Empty">Select a file</option>
+                        @foreach (var item in attachments.Items) { <option value="@item.NodeId">@item.Name</option> }
+                    </SelectInput></FormField>
+                    <Button Text="Allow attachment download" Click="@(() => SetFileAsync(true))" Disabled="@(busy || fileAccount == Guid.Empty || fileNode == Guid.Empty)" />
+                    <Button Text="Withdraw attachment download" Click="@(() => SetFileAsync(false))" Disabled="@(busy || fileAccount == Guid.Empty || fileNode == Guid.Empty)" />
+                }
+            </SectionCard>
+        }
+        @if (selected.Role == ProjectMemberRole.Manager) {
+            <SectionCard Title="Project members">
+                @foreach (var member in members) {
+                    <div @key="member.AccountId">@member.AccountId · @member.Role
+                        <Button Text="Remove member" Click="@(() => ChangeRoleAsync(member.AccountId, member.Role, null))" Disabled="@busy" />
+                    </div>
+                }
+                <FormField Text="Account ID"><TextInput @bind-Value="accountText" /></FormField>
+                <FormField Text="Project role"><SelectInput TValue="ProjectMemberRole" @bind-Value="role">
+                    @foreach (var option in Enum.GetValues<ProjectMemberRole>()) {
+                        <option value="@option">@option</option>
+                    }
+                </SelectInput></FormField>
+                <Button Text="Assign role" Click="AssignAsync" Disabled="@busy" />
+            </SectionCard>
+        }
+        @if (actor is SharedProjectActor.Administrator && members.Count > 0) {
+            <SectionCard Title="CRM assignee names">
+                <FormField Text="Member account ID"><TextInput @bind-Value="disclosureAccount" /></FormField>
+                <FormField Text="Assigned CRM party ID"><TextInput @bind-Value="disclosureParty" /></FormField>
+                <Button Text="Allow display name" Click="@(() => SetDisclosureAsync(true))" Disabled="@busy" />
+                <Button Text="Withdraw display name" Click="@(() => SetDisclosureAsync(false))" Disabled="@busy" />
+            </SectionCard>
+        }
+    </SectionCard>
+}
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly SemaphoreSlim operations = new(1);
+    private IReadOnlyList<SharedProjectSummary> projects = [];
+    private IReadOnlyList<ProjectMembership> members = [];
+    private SharedProjectActor? actor;
+    private SharedProjectSummary? selected;
+    private ProjectDefinitionSnapshot? snapshot;
+    private SharedProjectTaskPage? taskPage;
+    private ProjectAutomationPage? automations;
+    private int automationOffset;
+    private bool showAccounts;
+    private int taskOffset;
+    private Task? refresh;
+    private string newName = "";
+    private string description = "";
+    private string accountText = "";
+    private string disclosureParty = "";
+    private string disclosureAccount = "";
+    private SharedAttachmentPage attachments = new([], null);
+    private int fileOffset;
+    private Guid fileNode;
+    private Guid fileAccount;
+    private string? message;
+    private ProjectMemberRole role = ProjectMemberRole.Reader;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync() {
+        await RefreshAsync();
+        if (RendererInfo.IsInteractive) {
+            refresh = WatchAsync();
+        }
+    }
+
+    private async Task RefreshAsync() {
+        actor = await Session.RequireCurrentAsync(lifetime.Token);
+        projects = await Portfolio.ListAsync(lifetime.Token);
+        if (selected is not null) {
+            var current = projects.FirstOrDefault(row => row.Id == selected.Id && row.LifetimeId == selected.LifetimeId);
+            if (current?.Role != selected.Role) {
+                ClearSelection();
+            } else if (snapshot is not null && current.Revision != snapshot.Expectation.Revision) {
+                if (description == snapshot.Scalars.Description) {
+                    await LoadAsync(current);
+                } else {
+                    message = "Another editor saved changes. Reopen the project to review them before saving your draft.";
+                }
+            }
+            if (selected is not null) {
+                taskPage = await Portfolio.ReadTasksAsync(selected.Id, selected.LifetimeId, taskOffset, lifetime.Token);
+                if (automations is not null) {
+                    automations = await Portfolio.ReadAutomationsAsync(selected.Id, selected.LifetimeId, automationOffset, lifetime.Token);
+                }
+                attachments = await Files.ListAsync(selected.Id, selected.LifetimeId, fileOffset, lifetime.Token);
+            }
+        }
+    }
+
+    private async Task WatchAsync() {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try {
+            while (await timer.WaitForNextTickAsync(lifetime.Token)) {
+                await InvokeAsync(async () => {
+                    await operations.WaitAsync(lifetime.Token);
+                    try {
+                        await RefreshAsync();
+                    } catch (UnauthorizedAccessException) {
+                        ClearSelection();
+                        projects = [];
+                        actor = null;
+                        Navigation.NavigateTo(SharedWebAuthentication.LoginPath, forceLoad: true);
+                    } finally {
+                        operations.Release();
+                    }
+                    StateHasChanged();
+                });
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) {
+            Log.LogWarning(error, "Shared project access could not be refreshed.");
+            await InvokeAsync(() => {
+                ClearSelection();
+                projects = [];
+                actor = null;
+                message = "Workspace access is unavailable. Reload to reconnect.";
+                StateHasChanged();
+            });
+        }
+    }
+
+    private void ClearSelection() {
+        selected = null;
+        snapshot = null;
+        taskPage = null;
+        automations = null;
+        automationOffset = 0;
+        taskOffset = 0;
+        members = [];
+        description = "";
+        accountText = "";
+        disclosureAccount = "";
+        disclosureParty = "";
+        attachments = new([], null);
+        fileOffset = 0;
+        fileAccount = Guid.Empty;
+        fileNode = Guid.Empty;
+    }
+
+    private async Task LoadAsync(SharedProjectSummary project) {
+        var availableFiles = await Files.ListAsync(project.Id, project.LifetimeId, 0, lifetime.Token);
+        var opened = await Portfolio.OpenAsync(project.Id, project.LifetimeId, lifetime.Token);
+        var roster = project.Role == ProjectMemberRole.Manager ? await Portfolio.MembersAsync(project.Id, project.LifetimeId, lifetime.Token) : [];
+        var tasks = await Portfolio.ReadTasksAsync(project.Id, project.LifetimeId, 0, lifetime.Token);
+        var sameProject = selected?.Id == project.Id && selected.LifetimeId == project.LifetimeId;
+        if (!sameProject) {
+            automations = null;
+            automationOffset = 0;
+        }
+        if (!sameProject || roster.All(member => member.AccountId != fileAccount)) {
+            fileAccount = Guid.Empty;
+        }
+        if (!sameProject || availableFiles.Items.All(file => file.NodeId != fileNode)) {
+            fileNode = Guid.Empty;
+        }
+        selected = project;
+        attachments = availableFiles;
+        fileOffset = 0;
+        snapshot = opened;
+        description = opened.Scalars.Description;
+        members = roster;
+        taskOffset = 0;
+        taskPage = tasks;
+    }
+
+    private Task LoadAutomationsAsync(int offset) => ExecuteAsync(async () => {
+        if (selected is { } project) {
+            automations = await Portfolio.ReadAutomationsAsync(project.Id, project.LifetimeId, offset, lifetime.Token);
+            automationOffset = offset;
+        }
+    });
+
+    private Task LoadTasksAsync(int offset) => ExecuteAsync(async () => {
+        if (selected is { } current) {
+            var page = await Portfolio.ReadTasksAsync(current.Id, current.LifetimeId, offset, lifetime.Token);
+            if (current == selected) {
+                taskPage = page;
+                taskOffset = offset;
+            }
+        }
+    });
+
+    private Task OpenAsync(SharedProjectSummary project) => ExecuteAsync(() => LoadAsync(project));
+
+    private Task LoadFilesAsync(int offset) => ExecuteAsync(async () => {
+        if (selected is not null) {
+            attachments = await Files.ListAsync(selected.Id, selected.LifetimeId, offset, lifetime.Token);
+            fileOffset = offset;
+            fileNode = Guid.Empty;
+        }
+    });
+
+    private Task CreateAsync() => ExecuteAsync(async () => {
+        var result = await Portfolio.CreateAsync(newName, Guid.NewGuid(), lifetime.Token);
+        if (result is ProjectDefinitionOutcome<ProjectEditorAcknowledgement>.Accepted) {
+            newName = "";
+            await RefreshAsync();
+        } else {
+            message = "The project creation was not confirmed. Refresh the list before trying again.";
+        }
+    });
+
+    private Task SaveAsync() => ExecuteAsync(async () => {
+        if (snapshot is null || selected is null) {
+            return;
+        }
+        var result = await Portfolio.UpdateAsync(snapshot.Expectation, snapshot.Scalars with { Description = description }, Guid.NewGuid(), lifetime.Token);
+        if (result is ProjectDefinitionOutcome<ProjectDefinitionScalarsAcknowledgement>.Accepted) {
+            await LoadAsync(selected);
+            message = "Changes saved.";
+        } else {
+            message = "Changes were not confirmed. Reopen the project to review its current version.";
+        }
+    });
+
+    private Task AssignAsync() {
+        if (!Guid.TryParse(accountText, out var account)) {
+            message = "Enter a valid account ID.";
+            return Task.CompletedTask;
+        }
+        return ChangeRoleAsync(account, members.SingleOrDefault(member => member.AccountId == account)?.Role, role);
+    }
+
+    private Task SetFileAsync(bool allow) => ExecuteAsync(async () => {
+        if (selected is null || fileNode == Guid.Empty || fileAccount == Guid.Empty) {
+            message = "Select a member and an attachment.";
+            return;
+        }
+        await Files.SetAsync(selected.Id, selected.LifetimeId, fileAccount, fileNode, allow, lifetime.Token);
+        message = allow ? "Attachment access granted." : "Attachment access withdrawn.";
+    });
+
+    private Task SetDisclosureAsync(bool allow) => ExecuteAsync(async () => {
+        if (selected is null || !Guid.TryParse(disclosureAccount, out var account) || !Guid.TryParse(disclosureParty, out var party)) {
+            message = "Enter the member account ID and the CRM party ID.";
+            return;
+        }
+        await Portfolio.SetNameDisclosureAsync(selected.Id, selected.LifetimeId, account, party, allow, lifetime.Token);
+        message = allow ? "Assignee name disclosure granted." : "Assignee name disclosure withdrawn.";
+    });
+
+    private Task ChangeRoleAsync(Guid accountId, ProjectMemberRole? previous, ProjectMemberRole? next) => ExecuteAsync(async () => {
+        if (selected is null) {
+            return;
+        }
+        await Portfolio.SetMembershipAsync(selected.Id, selected.LifetimeId, accountId, previous, next, lifetime.Token);
+        await RefreshAsync();
+        if (selected is not null) {
+            members = await Portfolio.MembersAsync(selected.Id, selected.LifetimeId, lifetime.Token);
+        }
+        message = next.HasValue ? "Project role assigned." : "Project membership removed.";
+    });
+
+    private async Task ExecuteAsync(Func<Task> action) {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        message = null;
+        await operations.WaitAsync(lifetime.Token);
+        try {
+            await action();
+        } catch (UnauthorizedAccessException) {
+            ClearSelection();
+            projects = [];
+            message = "Access is no longer available.";
+        } catch (InvalidOperationException error) {
+            Log.LogWarning(error, "Shared project command was not completed.");
+            message = "The command could not be completed. Refresh the project and account information.";
+        } finally {
+            operations.Release();
+            busy = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync() {
+        await lifetime.CancelAsync();
+        if (refresh is not null) {
+            await refresh;
+        }
+        lifetime.Dispose();
+    }
+}

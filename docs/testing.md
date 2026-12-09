@@ -1055,6 +1055,8 @@ between two tasks, reloads the canvas, adds a scheduling dependency between the 
 tasks and removes the visual link. It also creates nodes through the wizard and checks
 that their selected priority, progress and markers were saved.
 
+The same job runs three shared workspace browser scenarios. Two ordinary accounts resolve a conflicting edit and a project-role downgrade. A shared project submission checks attachment and CRM disclosure. The workflow scenario follows the configured HTTPS destination from a personal workspace, exercises a withdrawn and a spent ticket, and verifies that accepting the reviewed archive creates a separate draft. Each browser scenario has its own accounts and PostgreSQL leases.
+
 A Components or Integration test class is host-platform when its own source reaches the operating
 system: processes, real files and directories, temporary roots, links and file modes, data
 protection or secret stores, environment variables and special folders, native path literals, or

@@ -125,6 +125,7 @@ public static class WorkbenchModuleServiceCollectionExtensions
         services.AddScoped<ProjectWorkAssignmentStructureChanges>();
         services.AddScoped<IProjectWorkAssignmentCommands, ProjectWorkAssignmentService>();
         services.AddScoped<IProjectWorkAssignmentQueries, ProjectWorkAssignmentQueryService>();
+        services.AddScoped<ISharedProjectContextReader, SharedProjectContextReader>();
         services.AddScoped<ProjectWorkbenchCommandService>();
         services.AddScoped<ProjectWorkbenchCrossModuleMutationService>();
         services.AddScoped<ProjectWorkbenchLifecycleService>();

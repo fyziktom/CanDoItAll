@@ -1,0 +1,374 @@
+{
+  "candidate_source_commit": "d6cefda053b481e777c225aa1b3482761cb9fa53",
+  "thresholds": {
+    "max_p95_change_percent": 15,
+    "min_disjoint_throughput_change_percent": -10
+  },
+  "workload": "protected-projects-v1",
+  "reference": "bacbeee0b1dd8746a8f78759fafb5d00fc306283",
+  "runtime": ".NET 10.0.16",
+  "database": "PostgreSQL 18.6, 2 vCPUs, 2 GiB, tmpfs",
+  "method": "Sequential reference then candidate on the same Windows host and PostgreSQL fixture. Three 100-attempt measured samples per cell; changes compare sample medians.",
+  "results": [
+    {
+      "scenario": "Uncontended",
+      "writers": 1,
+      "children": 0,
+      "reference": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          80.62,
+          90.84,
+          73.44
+        ],
+        "per_second": [
+          13.3,
+          15.34,
+          16.02
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "candidate": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          71.66,
+          63.93,
+          113.45
+        ],
+        "per_second": [
+          13.52,
+          15.03,
+          14.48
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "p95_change_percent": -11.1,
+      "throughput_change_percent": -5.6
+    },
+    {
+      "scenario": "Uncontended",
+      "writers": 1,
+      "children": 5,
+      "reference": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          80.68,
+          87.07,
+          65.93
+        ],
+        "per_second": [
+          14.55,
+          14.2,
+          15.76
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "candidate": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          96.49,
+          89.2,
+          67.4
+        ],
+        "per_second": [
+          13.95,
+          14.12,
+          15.12
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "p95_change_percent": 10.6,
+      "throughput_change_percent": -3.0
+    },
+    {
+      "scenario": "Uncontended",
+      "writers": 1,
+      "children": 100,
+      "reference": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          74.16,
+          74.56,
+          90.19
+        ],
+        "per_second": [
+          15.07,
+          13.99,
+          14.42
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "candidate": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          78.94,
+          100.44,
+          81.35
+        ],
+        "per_second": [
+          14.65,
+          13.97,
+          14.25
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "p95_change_percent": 9.1,
+      "throughput_change_percent": -1.2
+    },
+    {
+      "scenario": "Uncontended",
+      "writers": 1,
+      "children": 1000,
+      "reference": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          92.99,
+          99.77,
+          115.77
+        ],
+        "per_second": [
+          11.47,
+          11.17,
+          10.61
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "candidate": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          99.34,
+          96.41,
+          100.45
+        ],
+        "per_second": [
+          11.41,
+          11.19,
+          10.99
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "p95_change_percent": -0.4,
+      "throughput_change_percent": 0.2
+    },
+    {
+      "scenario": "DisjointProjects",
+      "writers": 8,
+      "children": 5,
+      "reference": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          186.23,
+          190.09,
+          178.23
+        ],
+        "per_second": [
+          40.16,
+          37.15,
+          42.94
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "candidate": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          189.01,
+          188.74,
+          174.33
+        ],
+        "per_second": [
+          38.33,
+          40.28,
+          40.79
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "p95_change_percent": 1.3,
+      "throughput_change_percent": 0.3
+    },
+    {
+      "scenario": "SameProject",
+      "writers": 8,
+      "children": 5,
+      "reference": {
+        "attempts": 300,
+        "accepted": 39,
+        "p95_ms": [
+          182.45,
+          224.14,
+          192.18
+        ],
+        "per_second": [
+          37.28,
+          35.69,
+          37.78
+        ],
+        "ef_commands": [
+          17.91,
+          17.91,
+          17.91
+        ]
+      },
+      "candidate": {
+        "attempts": 300,
+        "accepted": 39,
+        "p95_ms": [
+          211.42,
+          207.53,
+          178.28
+        ],
+        "per_second": [
+          36.79,
+          35.79,
+          38.26
+        ],
+        "ef_commands": [
+          17.91,
+          17.91,
+          17.91
+        ]
+      },
+      "p95_change_percent": 8.0,
+      "throughput_change_percent": -1.3
+    },
+    {
+      "scenario": "DisjointProjects",
+      "writers": 32,
+      "children": 5,
+      "reference": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          871.23,
+          801.06,
+          791.71
+        ],
+        "per_second": [
+          25.65,
+          26.51,
+          27.52
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "candidate": {
+        "attempts": 300,
+        "accepted": 300,
+        "p95_ms": [
+          872.48,
+          871.96,
+          800.16
+        ],
+        "per_second": [
+          26.85,
+          26.18,
+          26.36
+        ],
+        "ef_commands": [
+          24,
+          24,
+          24
+        ]
+      },
+      "p95_change_percent": 8.9,
+      "throughput_change_percent": -0.6
+    },
+    {
+      "scenario": "SameProject",
+      "writers": 32,
+      "children": 5,
+      "reference": {
+        "attempts": 300,
+        "accepted": 12,
+        "p95_ms": [
+          865.35,
+          792.14,
+          823.12
+        ],
+        "per_second": [
+          26.48,
+          26.85,
+          26.57
+        ],
+        "ef_commands": [
+          17.28,
+          17.28,
+          17.28
+        ]
+      },
+      "candidate": {
+        "attempts": 300,
+        "accepted": 12,
+        "p95_ms": [
+          878.03,
+          826.2,
+          810.06
+        ],
+        "per_second": [
+          26.27,
+          26.59,
+          26.7
+        ],
+        "ef_commands": [
+          17.28,
+          17.28,
+          17.28
+        ]
+      },
+      "p95_change_percent": 0.4,
+      "throughput_change_percent": 0.1
+    }
+  ]
+}

@@ -1296,6 +1296,31 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CanDoItAll.Infrastructure.ControlPlane.WorkspaceHostingRegistration", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("InstanceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("WorkspaceRoot")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Infrastructure_WorkspaceHosting", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkspaceHosting_Identity", "\"Id\" = 1 AND ((\"Mode\" = 0 AND \"InstanceId\" IS NULL AND \"ProfileId\" IS NULL AND \"WorkspaceRoot\" IS NULL)\nOR (\"Mode\" = 1 AND \"InstanceId\" IS NOT NULL AND \"ProfileId\" IS NOT NULL AND \"WorkspaceRoot\" IS NOT NULL))");
+                        });
+                });
+
             modelBuilder.Entity("CanDoItAll.Infrastructure.Persistence.FiniteOperationEpochRecord", b =>
                 {
                     b.Property<Guid>("NamespaceId")
@@ -5124,6 +5149,27 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.ToTable("CrmHr_PartySkills", (string)null);
                 });
 
+            modelBuilder.Entity("CanDoItAll.Modules.CrmHr.ProjectAssigneeNameGrant", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("LifetimeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ProjectId", "LifetimeId", "AccountId", "PartyId");
+
+                    b.HasIndex("PartyId");
+
+                    b.ToTable("CrmHr_ProjectAssigneeNameGrants", (string)null);
+                });
+
             modelBuilder.Entity("CanDoItAll.Modules.CrmHr.ProjectPartyAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6342,6 +6388,59 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                             t.HasCheckConstraint("CK_Projects_LifecycleReceipt_Target", "\"ProjectId\" <> '00000000-0000-0000-0000-000000000000'::uuid AND \"LifetimeId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
                             t.HasCheckConstraint("CK_Projects_LifecycleReceipt_Time", "isfinite(\"AcceptedAtUtc\")");
+                        });
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Projects.ProjectMemberFileGrant", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("LifetimeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("NodeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BindingHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("ProjectId", "LifetimeId", "AccountId", "NodeId");
+
+                    b.ToTable("Projects_MemberFileGrants", (string)null);
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Projects.ProjectMembership", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("LifetimeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ProjectId", "LifetimeId", "AccountId");
+
+                    b.HasIndex("AccountId", "ProjectId", "LifetimeId");
+
+                    b.ToTable("Projects_Memberships", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProjectMembership_Role", "\"Role\" BETWEEN 1 AND 3");
                         });
                 });
 
@@ -8332,6 +8431,83 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.HasIndex("ProjectId", "NativeObjectId");
 
                     b.ToTable("Workbench_WorkflowContributionReceipts", (string)null);
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Workbench.SharedTransferRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Archive")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("IssuedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("IssuerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IssuerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long?>("IssuerRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("ReceivedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RecipientName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long?>("RecipientRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ReviewEvidence")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("ReviewedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Scan")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SubmitterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("TicketKind")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresUtc");
+
+                    b.HasIndex("SubmitterId", "Digest");
+
+                    b.ToTable("Workbench_SharedTransferInbox", (string)null);
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Workspace.ConnectorCommandAuditRecord", b =>
@@ -11004,12 +11180,39 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CanDoItAll.Modules.CrmHr.ProjectAssigneeNameGrant", b =>
+                {
+                    b.HasOne("CanDoItAll.Modules.CrmHr.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CanDoItAll.Modules.CrmHr.ProjectPartyAssignment", b =>
                 {
                     b.HasOne("CanDoItAll.Modules.CrmHr.PartyOrganizationAffiliation", null)
                         .WithMany()
                         .HasForeignKey("PartyOrganizationAffiliationId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Projects.ProjectMemberFileGrant", b =>
+                {
+                    b.HasOne("CanDoItAll.Modules.Projects.ProjectMembership", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "LifetimeId", "AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Projects.ProjectMembership", b =>
+                {
+                    b.HasOne("CanDoItAll.Modules.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptArtifactTag", b =>

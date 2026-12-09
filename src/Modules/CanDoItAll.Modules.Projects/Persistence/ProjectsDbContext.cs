@@ -6,6 +6,8 @@ namespace CanDoItAll.Modules.Projects;
 public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> options) : DbContext(options) {
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
         modelBuilder.ApplyConfiguration(new ProjectConfiguration());
+        modelBuilder.ApplyConfiguration(new ProjectMembershipConfiguration());
+        modelBuilder.ApplyConfiguration(new ProjectMemberFileGrantConfiguration());
         modelBuilder.ApplyConfiguration(new ProjectPhaseConfiguration());
         modelBuilder.ApplyConfiguration(new ProjectOptionSelectionConfiguration());
         modelBuilder.ApplyConfiguration(new ProjectHierarchyLinkConfiguration());

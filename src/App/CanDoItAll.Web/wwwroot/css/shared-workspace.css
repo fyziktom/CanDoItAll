@@ -1,0 +1,60 @@
+.shared-signin, .shared-workspace, .shared-header {
+    font-family: system-ui, sans-serif;
+    color: #182c3c;
+}
+
+.shared-signin {
+    max-width: 28rem;
+    margin: clamp(3rem, 14vh, 10rem) auto;
+    padding: 1rem;
+}
+
+.shared-signin form, .shared-signin label, .shared-project-column {
+    display: grid;
+    gap: .8rem;
+}
+
+.shared-signin label {
+    gap: .35rem;
+}
+
+.shared-signin input, .shared-workspace input:not([type=checkbox]), .shared-workspace textarea, .shared-workspace select {
+    width: 100%;
+    padding: .55rem .75rem;
+    border: 1px solid #8294a2;
+    border-radius: .35rem;
+    background: white;
+    color: #182c3c;
+}
+
+.shared-workspace textarea {
+    min-height: 5rem;
+}
+
+.shared-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: .7rem max(1rem, calc((100% - 76rem) / 2));
+    border-bottom: 1px solid #d4dde4;
+}
+
+.shared-header strong {
+    flex: 1;
+    font-size: 1.25rem;
+}
+
+.shared-workspace {
+    max-width: 78rem;
+    margin: 1.5rem auto;
+    padding: 0 1rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr));
+    gap: 1rem;
+    align-items: start;
+    overflow-wrap: anywhere;
+}
+
+.shared-workspace button {
+    justify-self: start;
+}

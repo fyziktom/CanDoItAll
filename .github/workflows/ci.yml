@@ -317,7 +317,7 @@ jobs:
         shell: pwsh
         run: ./tests/Playwright/CanDoItAll.Tests.Playwright/bin/Release/net10.0/playwright.ps1 install chromium
 
-      - name: Verify floating chat and Project Structure interactions in Chromium
+      - name: Verify floating chat, Project Structure and shared collaboration in Chromium
         if: runner.os == 'Linux'
         timeout-minutes: 25
         shell: pwsh
@@ -330,19 +330,25 @@ jobs:
           $planning = 'CanDoItAll.Tests.Playwright.AgentPlanningNativeBrowserTests.Stopping_a_floating_chat_cancels_the_reviewed_plan_without_publishing_tasks'
           $links = 'CanDoItAll.Tests.Playwright.ProjectStructureVisualLinkBrowserTests.Dragging_task_handles_persists_one_visual_link_alongside_an_independently_removable_prerequisite'
           $wizard = 'CanDoItAll.Tests.Playwright.Smoke.AppSmokeTests.Project_structure_toolbox_specific_entries_preselect_single_required_kind_inputs'
-          $filter = (@($refresh,$decisions,$planning,$links,$wizard) | ForEach-Object { "FullyQualifiedName=$_" }) -join '|'
+          $shared = 'CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests'
+          $collaboration = @(
+            "$shared.Two_members_resolve_a_stale_edit_and_a_downgrade_removes_the_open_editor",
+            "$shared.Accounts_see_only_their_projects_and_revocation_reaches_an_open_editor",
+            "$shared.Reviewed_workflow_creates_a_separate_private_draft_and_preserves_the_company_template"
+          )
+          $filter = ((@($refresh,$decisions,$planning,$links,$wizard) + $collaboration) | ForEach-Object { "FullyQualifiedName=$_" }) -join '|'
           $discovery = @(dotnet test $project --configuration Release --no-build --no-restore --list-tests --filter $filter -p:UseLocalCanDoItAllLibraries=true /m:1)
           if ($LASTEXITCODE -ne 0) {
             throw 'Browser test discovery failed.'
           }
           $discovery | Write-Host
           $names = @($discovery | ForEach-Object { $_.Trim() })
-          foreach ($case in @($refresh, $planning, $links, $wizard, "${decisions}(action: Approve)", "${decisions}(action: Reject)", "${decisions}(action: Cancel)", "${decisions}(action: StopChat)")) {
+          foreach ($case in (@($refresh, $planning, $links, $wizard, "${decisions}(action: Approve)", "${decisions}(action: Reject)", "${decisions}(action: Cancel)", "${decisions}(action: StopChat)") + $collaboration)) {
             if ($case -notin $names) { throw "Missing browser case $case." }
           }
           dotnet test $project --configuration Release --no-build --no-restore --filter $filter --logger "trx;LogFilePrefix=chat-and-structure" --results-directory "${{ runner.temp }}/test-results" -p:UseLocalCanDoItAllLibraries=true /m:1
           if ($LASTEXITCODE -ne 0) {
-            throw 'Chat or Project Structure browser regression failed.'
+            throw 'Chat, Project Structure or shared collaboration browser regression failed.'
           }
 
       - name: Run focused actual-host runtime portability gate

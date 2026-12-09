@@ -6422,7 +6422,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "path": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
-      "sha256_lf": "03d86221ecba230d0c06e88c3f8d7fa20f6d270525293ceb60bd0716d10d6193",
+      "sha256_lf": "5f602db42bcc9c3d2c5dceb19b2ef551bddde6291b8db60139f7527bdf76b9dd",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -6522,6 +6522,180 @@
         "src/Sandboxes/CanDoItAll.Workspace.UiSandbox/Program.cs"
       ],
       "caller_review": "src/App/CanDoItAll.Web/Program.cs:148 explicitly maps this project-local App type; its exact Components namespace import and evaluated project ownership resolve the generic argument. Other projects' App tokens are unrelated."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
+      "sha256_lf": "05878e1488bf205c93f4e2013ddd948929ff273666ce16fc8432a190c1ffd4f7",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.PersonalProjectProposals",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceEntry.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "PersonalProjectProposals",
+      "descendants": [
+        "SectionCard",
+        "Button",
+        "InputFile"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "The trusted local operator exports a project or workflow, fingerprints the exact ZIP, and opens its configured shared destination in a separate browser tab for a personal sign-in and ticket."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor",
+      "sha256_lf": "bdc9ba46ef39b43d2d2d6e2836b96b97600a8ce80ca58a4c4fe92787e6e4f0a9",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedHostApp",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "FRAMEWORK_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedHostApp",
+      "descendants": [
+        "SharedProjectWorkspace",
+        "SharedTransferPanel",
+        "AntiforgeryToken",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Shared HTTPS document, antiforgery form and authenticated interactive server boundary."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
+      "sha256_lf": "04c6d23cd81497da76149036d4113e1e5a45afa605ce00329f29e72f98026abb",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedProjectWorkspace",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedProjectWorkspace",
+      "descendants": [
+        "SectionCard",
+        "Button",
+        "FormField",
+        "TextInput",
+        "TextAreaInput",
+        "SelectInput",
+        "SharedWorkspaceAccounts"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Owns the active project selection and rendered draft. The portfolio, file access service and CRM owner check membership, content grants, name disclosure, project-owned automation labels and writes at the server."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
+      "sha256_lf": "fbd7be95fa5a2e4dbe530d1ecb0d182deb062906717dbd1a52c2b8114c97b909",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedSignIn",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedSignIn",
+      "descendants": [
+        "SectionCard",
+        "AntiforgeryToken",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Static sign-in form. Credential verification and issuer challenges are handled by the web host."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
+      "sha256_lf": "52f010de96e9dc28dcebff8f091b73a17a56cead7237251a765cd9fe2d0087f2",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedTransferPanel",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedTransferPanel",
+      "descendants": [
+        "SectionCard",
+        "Button",
+        "FormField",
+        "TextInput",
+        "SelectInput",
+        "InputFile"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "A destination manager issues a named ticket. The recipient supplies the agreed ZIP through the ticket service. The issuer reviews its inventory, conflict projections and scan before deciding or creating a private workflow draft."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceAccounts.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceAccounts.razor",
+      "sha256_lf": "91cea5621b452a168cdac3146aa708a06676fab6d796d81948ad3b1d4e02297c",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkspaceAccounts",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedWorkspaceAccounts",
+      "descendants": [
+        "SectionCard",
+        "ApiUserAdministrationPanel"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Uses the existing account editor and account owner with a current administrative web session. The account owner validates each operation."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceEntry.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceEntry.razor",
+      "sha256_lf": "3bd641e598f81390a90b35840cbb60c0cc84deb29b53ce44dd015548fa50bbcd",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkspaceEntry",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "FRAMEWORK_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Program.cs"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedWorkspaceEntry",
+      "descendants": [
+        "SectionCard",
+        "PersonalProjectProposals"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Declares the shared workspace route for endpoint discovery. Personal installations render the route's local explanation."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.DatabaseProfiles.cs",
@@ -6937,7 +7111,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Program.cs",
       "path": "src/App/CanDoItAll.Web/Program.cs",
-      "sha256_lf": "b9d540a5d0560e8837ca6f5e0091eca248c1a114014027e56ab917b1d12b0a41",
+      "sha256_lf": "bcce4ed9297793d152397ee6224f0273dfaa25e962649b8826293bb8dffbabd2",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.PostgreSqlDevDatabaseProfileRequest, CanDoItAll.Web.Program",
@@ -6993,6 +7167,27 @@
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
       "rationale": "Application Tailwind output includes utilities from the current desktop catalog and workbench markup."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/wwwroot/css/shared-workspace.css",
+      "path": "src/App/CanDoItAll.Web/wwwroot/css/shared-workspace.css",
+      "sha256_lf": "484dd3f27b50dc5d05ba7ca811f487ca2dd0aab4514225aff4d022cdc7021549",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "css",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor",
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "Shared collaboration workspace",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Bounds the shared document width and gives the password, project and review controls visible keyboard and field boundaries."
     },
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/js/agentDecisionPolicyPending.js",

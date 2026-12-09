@@ -35,6 +35,7 @@ using CanDoItAll.Web.Dashboard;
 using CanDoItAll.Web;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Web.Api;
+using CanDoItAll.Web.Collaboration;
 using Microsoft.AspNetCore.Hosting.StaticWebAssets;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
@@ -110,7 +111,44 @@ builder.Services.AddAgentFrameworkUi();
 builder.Services.AddCanDoItAllDashboard();
 builder.Services.AddCanDoItAllFileToolsStoragePlacementRevision();
 builder.Services.AddCanDoItAllApi(builder.Configuration);
-builder.Services.AddCanDoItAllLocalOperatorUiAuthentication();
+var hosting = builder.Configuration.GetSection(WorkspaceHostingOptions.SectionName).Get<WorkspaceHostingOptions>() ?? new();
+if (!hosting.IsValid()) {
+    throw new InvalidOperationException("Invalid workspace hosting configuration.");
+}
+var sharedHosting = hosting.Mode == WorkspaceHostingMode.Shared;
+var transferSettings = builder.Configuration.GetSection(SharedTransferOptions.SectionName).Get<SharedTransferOptions>() ?? new();
+if (sharedHosting || transferSettings.Enabled) {
+    builder.Services.AddOptions<SharedTransferOptions>()
+        .BindConfiguration(SharedTransferOptions.SectionName)
+        .Validate(options => options.LocalClamAvPort is null or (>= 1 and <= 65535), "Invalid local transfer scanner port.")
+        .Validate(options => options.HasValidDestination(), "The transfer destination must be an HTTPS origin without credentials, query or fragment.")
+        .ValidateOnStart();
+}
+if (sharedHosting) {
+    builder.Services.AddSharedWebAuthentication(builder.Configuration, hosting);
+    builder.Services.AddScoped<SharedProjectWebSession>();
+    builder.Services.AddScoped<ISharedProjectSession>(services => services.GetRequiredService<SharedProjectWebSession>());
+    builder.Services.AddScoped<SharedProjectPortfolio>();
+    builder.Services.AddScoped<ISharedProjectAttachments, SharedProjectAttachments>();
+    builder.Services.AddScoped<SharedProjectFileAccess>();
+    if (transferSettings.Enabled) {
+        builder.Services.AddScoped<ISharedTransferSession>(services => services.GetRequiredService<SharedProjectWebSession>());
+        builder.Services.AddSingleton<ISharedTransferScanner, SharedTransferScanner>();
+        builder.Services.AddScoped<SharedTransferInbox>();
+        builder.Services.AddScoped<SharedTransferTickets>();
+        builder.Services.AddScoped<ISharedTransferTargetCatalog, SharedTransferTargetCatalog>();
+        builder.Services.AddScoped<ReviewedWorkflowDrafts>();
+        builder.Services.AddSingleton<SharedTransferUploadCapacity>();
+        builder.Services.AddHostedService<TransferQuarantineMaintenance>();
+    }
+} else {
+    builder.Services.AddCanDoItAllLocalOperatorUiAuthentication();
+    if (transferSettings.Enabled) {
+        builder.Services.AddScoped<ISharedProjectAttachments, SharedProjectAttachments>();
+        builder.Services.AddScoped<PersonalProjectSubmission>();
+        builder.Services.AddScoped<PersonalWorkflowSubmission>();
+    }
+}
 builder.Services.AddCanDoItAllLlmChatsUi();
 builder.Services.AddCanDoItAllMermaid();
 builder.Services.AddHttpClient<DevelopmentManagerClient>();
@@ -163,13 +201,19 @@ app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseWhen(InstalledApiListener.IsOperatorRequest, branch =>
-        branch.UseExceptionHandler("/Error", createScopeForErrors: true));
+    if (sharedHosting) {
+        app.UseExceptionHandler(branch => branch.Run(context => Results.Problem().ExecuteAsync(context)));
+    } else {
+        app.UseWhen(InstalledApiListener.IsOperatorRequest, branch =>
+            branch.UseExceptionHandler("/Error", createScopeForErrors: true));
+    }
     app.UseHsts();
 }
 
-app.UseWhen(InstalledApiListener.IsOperatorRequest, branch =>
-    branch.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
+if (!sharedHosting) {
+    app.UseWhen(InstalledApiListener.IsOperatorRequest, branch =>
+        branch.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
+}
 app.UseMiddleware<ApiTransportMiddleware>();
 if (webHostOptions.HttpsRedirectionEnabled) {
     app.UseHttpsRedirection();
@@ -182,30 +226,39 @@ if (webHostOptions.AllowedOrigins.Length > 0) {
     app.UseCors();
 }
 var apiOptions = app.Services.GetRequiredService<IOptions<ApiAccessOptions>>().Value;
-if (apiOptions.Authorization.Enabled)
+if (sharedHosting) {
+    app.Use(SharedWebEndpoints.AdmitAsync);
+}
+if (apiOptions.Authorization.Enabled || sharedHosting)
 {
     app.UseAuthentication();
     app.UseAuthorization();
 }
 
-app.UseMiddleware<AccessContextReferenceMiddleware>();
-app.UseAntiforgery();
-app.MapStaticAssets().ShortCircuit();
-app.MapCanDoItAllManagedFiles();
-
-app.MapCanDoItAllApiDocumentation();
-
-if (app.Environment.IsDevelopment())
-{
-    app.MapDevelopmentDiagnosticsEndpoints();
+if (!sharedHosting) {
+    app.UseMiddleware<AccessContextReferenceMiddleware>();
 }
-
-app.MapProjectStructureAgentApi();
-app.MapCanDoItAllApi();
-app.MapRuntimeEndpoints();
-app.MapRazorComponents<App>()
-    .AddAdditionalAssemblies(CanDoItAll.Web.Composition.ModuleAssemblies.All)
-    .AddInteractiveServerRenderMode();
+app.UseAntiforgery();
+if (sharedHosting) {
+    app.MapStaticAssets();
+    app.MapSharedWeb();
+} else {
+    app.MapStaticAssets().ShortCircuit();
+    if (transferSettings.Enabled) {
+        app.MapPersonalSubmissions();
+    }
+    app.MapCanDoItAllManagedFiles();
+    app.MapCanDoItAllApiDocumentation();
+    if (app.Environment.IsDevelopment()) {
+        app.MapDevelopmentDiagnosticsEndpoints();
+    }
+    app.MapProjectStructureAgentApi();
+    app.MapCanDoItAllApi();
+    app.MapRuntimeEndpoints();
+    app.MapRazorComponents<App>()
+        .AddAdditionalAssemblies(CanDoItAll.Web.Composition.ModuleAssemblies.All)
+        .AddInteractiveServerRenderMode();
+}
 app.MapHealthChecks("/health");
 
 await using (var scope = app.Services.CreateAsyncScope())

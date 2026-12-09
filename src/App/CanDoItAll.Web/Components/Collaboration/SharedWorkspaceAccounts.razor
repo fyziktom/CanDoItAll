@@ -1,0 +1,42 @@
+@using CanDoItAll.Modules.Workspace.ApiAccess.Contracts
+@using CanDoItAll.Workspace.ApiAccess.UI
+@implements IDisposable
+@inject IApiAccessConfigurationOwner Configuration
+@inject IApiAccountOwner AccountOwner
+@inject ApiOperationLedger Ledger
+
+<SectionCard Title="User accounts">
+    @if (accounts is not null && authority.IsActive) {
+        <ApiUserAdministrationPanel Controller="accounts" />
+    } else if (unavailable) {
+        <p>Account management is unavailable for this session.</p>
+    }
+</SectionCard>
+
+@code {
+    private readonly ApiViewLifetime authority = new();
+    private ApiAccountController? accounts;
+    private bool unavailable;
+
+    protected override async Task OnInitializedAsync() {
+        var token = authority.Token;
+        try {
+            if (!await Configuration.CanManageAsync(token)) {
+                unavailable = true;
+                return;
+            }
+            var settings = await Configuration.ReadAsync(token);
+            if (!authority.IsActive) {
+                return;
+            }
+            accounts = new(AccountOwner, settings, authority, Ledger);
+            await accounts.Page.OpenAsync(new());
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+        }
+    }
+
+    public void Dispose() {
+        authority.Dispose();
+        accounts?.Dispose();
+    }
+}

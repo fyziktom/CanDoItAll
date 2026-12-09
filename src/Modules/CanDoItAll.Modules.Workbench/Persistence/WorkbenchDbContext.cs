@@ -5,6 +5,7 @@ namespace CanDoItAll.Modules.Workbench;
 
 public sealed class WorkbenchDbContext(DbContextOptions<WorkbenchDbContext> options) : DbContext(options) {
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
+        modelBuilder.ApplyConfiguration(new SharedTransferRequestConfiguration());
         modelBuilder.ApplyConfiguration(new ProjectObjectRecordConfiguration());
         modelBuilder.ApplyConfiguration(new ProjectObjectLinkRecordConfiguration());
         modelBuilder.ApplyConfiguration(new ProjectWorkbenchViewStateRecordConfiguration());

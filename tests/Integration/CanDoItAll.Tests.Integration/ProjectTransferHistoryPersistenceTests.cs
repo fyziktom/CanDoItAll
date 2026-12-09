@@ -61,8 +61,8 @@ public sealed partial class ProjectTransferHistoryPersistenceTests {
 
         await using var projects = await fixture.TargetServices.GetRequiredService<IDbContextFactory<ProjectsDbContext>>().CreateDbContextAsync();
         await using var workbench = await fixture.TargetServices.GetRequiredService<IDbContextFactory<WorkbenchDbContext>>().CreateDbContextAsync();
-        Assert.Equal(9, projects.Model.GetEntityTypes().Count());
-        Assert.Equal(16, workbench.Model.GetEntityTypes().Count());
+        Assert.Equal(CurrentDatabaseModelAssertions.ProjectsEntityCount, projects.Model.GetEntityTypes().Count());
+        Assert.Equal(CurrentDatabaseModelAssertions.WorkbenchEntityCount, workbench.Model.GetEntityTypes().Count());
         foreach (var type in new[] { typeof(ProjectRetirementRecord), typeof(ProjectCreationReservationRecord), typeof(ProjectWorkflowContributionRecord), typeof(ProjectWorkflowAdmissionRecord) }) {
             var model = type == typeof(ProjectRetirementRecord) || type == typeof(ProjectCreationReservationRecord) ? projects.Model : workbench.Model;
             Assert.Equal("TEXT", model.FindEntityType(type)!.FindProperty(nameof(ProjectRetirementRecord.ImportedHistory))!.GetColumnType());

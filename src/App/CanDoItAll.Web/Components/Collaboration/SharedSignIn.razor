@@ -1,0 +1,36 @@
+@using CanDoItAll.Infrastructure.ControlPlane
+@using CanDoItAll.Web.Collaboration
+@inject IConfiguration Configuration
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in · CanDoItAll</title>
+    <link rel="stylesheet" href="/_content/CanDoItAll.Components.BaseLib/css/output.css" />
+    <link rel="stylesheet" href="/css/shared-workspace.css" />
+</head>
+<body>
+    <main class="shared-signin">
+        <SectionCard Title="Sign in to CanDoItAll">
+            <form method="post" action="@SharedWebAuthentication.LoginPath" class="grid gap-4">
+                <AntiforgeryToken />
+                <label>Account <input name="username" autocomplete="username" maxlength="64" required /></label>
+                <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="256" required /></label>
+                @if (Failed) {
+                    <p role="alert">The account or password was not accepted.</p>
+                }
+                <Button Text="Sign in" Type="submit" />
+            </form>
+            @if (Configuration.GetSection(WorkspaceHostingOptions.SectionName + ":OpenIdConnect").Exists()) {
+                <Button Href="@SharedWebAuthentication.ExternalLoginPath" Text="Sign in with your organization" />
+            }
+        </SectionCard>
+    </main>
+</body>
+</html>
+
+@code {
+    [Parameter] public bool Failed { get; set; }
+}

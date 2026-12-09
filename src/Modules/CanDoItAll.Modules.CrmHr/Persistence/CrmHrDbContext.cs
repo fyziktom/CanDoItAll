@@ -28,6 +28,7 @@ public sealed class CrmHrDbContext(DbContextOptions<CrmHrDbContext> options) : D
         modelBuilder.ApplyConfiguration(new ProjectPartyAssignmentConfiguration());
         modelBuilder.ApplyConfiguration(new ProjectPartyAssignmentMoveReceiptConfiguration());
         modelBuilder.ApplyConfiguration(new PartyConfiguration());
+        modelBuilder.ApplyConfiguration(new ProjectAssigneeNameGrantConfiguration());
         modelBuilder.ApplyConfiguration(new PartyRoleAssignmentConfiguration());
         modelBuilder.ApplyConfiguration(new PartyContactPointConfiguration());
         modelBuilder.ApplyConfiguration(new PartyAddressConfiguration());

@@ -1,0 +1,73 @@
+@using CanDoItAll.Modules.Workbench
+@using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Web.Infrastructure
+@using CanDoItAll.Composition
+@using CanDoItAll.AgentFramework.Models
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Security.Cryptography
+@inject Microsoft.Extensions.Options.IOptions<SharedTransferOptions> Transfers
+@inject PersonalProjectSubmission Source
+@inject PersonalWorkflowSubmission WorkflowSource
+@inject IInteractiveAccessPrincipalProvider Operator
+
+<SectionCard Title="Prepare a project for review">
+    @if (available) {
+        <p>Download a basic project proposal to submit to the shared workspace. You can continue editing the local project during review.</p>
+        <label><input type="checkbox" @bind="includeAssignees" /> Include assigned people’s names, primary public email and primary company</label>
+        @foreach (var item in projects) {
+            <Button Text="@($"Download {item.Name}")" Href="@($"{PersonalSubmissionEndpoints.Route}/{item.Id:D}?includeAssignees={includeAssignees}")" download="" data-enhance-nav="false" />
+        }
+    }
+</SectionCard>
+@if (available && workflows.Count > 0) {
+    <SectionCard Title="Prepare a workflow for review">
+        @foreach (var row in workflows) {
+            <Button Text="@($"Download workflow {row.Name}")" Href="@($"{PersonalSubmissionEndpoints.WorkflowRoute}/{row.Id.Value:D}")" download="" data-enhance-nav="false" />
+        }
+    </SectionCard>
+}
+
+@if (available) {
+    <SectionCard Title="Transfer ticket fingerprint">
+        <label>Calculate SHA-256 of the downloaded ZIP
+            <InputFile OnChange="FingerprintAsync" accept=".zip" />
+        </label>
+        @if (fingerprint is not null) {
+            <p role="status">@fingerprint</p>
+        }
+        <p>Give the presenter-approved fingerprint, proposal name and type to the manager issuing the ticket.</p>
+        @if (Transfers.Value.DestinationOrigin is { } destination) {
+            <Button Text="Open shared workspace" Href="@(new Uri(destination, SharedWebAuthentication.HomePath).AbsoluteUri)" Target="_blank" />
+        }
+    </SectionCard>
+}
+
+@code {
+    private string? fingerprint;
+    private async Task FingerprintAsync(InputFileChangeEventArgs change) {
+        fingerprint = null;
+        if (await Operator.TryGetTrustedLocalOperatorAsync() is null || change.File.Size is <= 0 or > SharedSubmissionArchive.MaximumBytes) {
+            fingerprint = "Select a proposal ZIP up to 8 MiB.";
+            return;
+        }
+        try {
+            await using var stream = change.File.OpenReadStream(SharedSubmissionArchive.MaximumBytes);
+            fingerprint = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+        } catch (IOException) {
+            fingerprint = "The selected ZIP could not be read. Select the file again.";
+        }
+    }
+
+    private bool available;
+    private bool includeAssignees;
+    private IReadOnlyList<PersonalSubmissionProject> projects = [];
+    private IReadOnlyList<WorkflowCatalogItem> workflows = [];
+
+    protected override async Task OnInitializedAsync() {
+        available = await Operator.TryGetTrustedLocalOperatorAsync() is not null;
+        if (available) {
+            projects = await Source.ListAsync(CancellationToken.None);
+            workflows = await WorkflowSource.ListAsync(CancellationToken.None);
+        }
+    }
+}

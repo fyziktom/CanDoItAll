@@ -73,6 +73,8 @@ public static class RuntimeHostServiceCollectionExtensions
         services.AddFiniteOperationPools();
         services.AddHostedService<FiniteOperationMaintenance>();
         services.Configure<ProjectDefinitionOperationOptions>(configuration.GetSection(ProjectDefinitionOperationOptions.SectionName));
+        services.AddOptions<WorkspaceHostingOptions>().Bind(configuration.GetSection(WorkspaceHostingOptions.SectionName))
+            .Validate(options => options.IsValid(), "Shared hosting requires explicit instance and profile identities.").ValidateOnStart();
         services.AddCanDoItAllMemory(configuration);
         services.AddWorkbenchModule(configuration);
         services.AddResourcesModule();

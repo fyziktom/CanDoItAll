@@ -79,6 +79,8 @@ public static class CrmHrModuleServiceCollectionExtensions
         services.AddScoped<ProjectPartyAssignmentNodePolicy>();
         services.AddScoped<ProjectPartyAffiliationContextService>();
         services.AddScoped<IProjectWorkAssignmentPartyFacts, ProjectWorkAssignmentPartyFacts>();
+        services.AddScoped<IProjectAssigneeDisclosure, ProjectAssigneeDisclosure>();
+        services.AddScoped<IProjectTransferPeople, ProjectTransferPeople>();
         services.AddScoped<ProjectPartyIntegrationService>();
         services.AddScoped<IProjectPartyDeletionStateQuery>(provider => provider.GetRequiredService<ProjectPartyIntegrationService>());
         services.AddScoped<ICrmHrSourceSnapshotProvider, CrmHrSourceSnapshotProvider>();
