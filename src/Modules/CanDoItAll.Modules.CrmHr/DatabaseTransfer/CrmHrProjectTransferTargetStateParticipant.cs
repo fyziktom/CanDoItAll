@@ -15,6 +15,7 @@ internal sealed class CrmHrProjectTransferTargetStateParticipant(ProjectTransfer
         typeof(InteractionRecord),
         typeof(OnboardingTask),
         typeof(Opportunity),
+        typeof(ProjectAssigneeNameGrant),
         typeof(ProjectPartyAssignment),
         typeof(ProjectPartyAssignmentMoveReceipt),
         typeof(StaffingRequest)
@@ -28,6 +29,9 @@ internal sealed class CrmHrProjectTransferTargetStateParticipant(ProjectTransfer
     private static async Task<IReadOnlyList<ProjectTransferTargetStateResidue>> ReadResiduesAsync(
         CrmHrDbContext dbContext, CancellationToken cancellationToken) {
         var residues = new List<ProjectTransferTargetStateResidue>();
+        if (await dbContext.Set<ProjectAssigneeNameGrant>().AsNoTracking().AnyAsync(cancellationToken)) {
+            residues.Add(new("CRM project assignee disclosure grants") { BlocksSourceTransfer = true });
+        }
         if (await dbContext.Set<CrmAccountConnectionProjectLink>()
                 .AsNoTracking()
                 .AnyAsync(cancellationToken)) {

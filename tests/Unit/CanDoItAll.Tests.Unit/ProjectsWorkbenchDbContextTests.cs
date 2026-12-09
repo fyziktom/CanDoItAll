@@ -8,12 +8,12 @@ namespace CanDoItAll.Tests.Unit;
 
 public sealed class ProjectsWorkbenchDbContextTests {
     [Fact]
-    public void Projects_model_contains_only_its_definition_lifetime_and_operation_records() {
+    public void Projects_model_contains_only_its_definition_lifetime_access_and_operation_records() {
         using var context = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>()
             .UseInMemoryDatabase($"projects-model-{Guid.NewGuid():N}").Options);
         Assert.Equal(new[] {
             typeof(Project), typeof(ProjectPhase), typeof(ProjectOptionSelection), typeof(ProjectHierarchyLink),
-            typeof(ProjectRetirementRecord), typeof(ProjectCreationReservationRecord),
+            typeof(ProjectRetirementRecord), typeof(ProjectCreationReservationRecord), typeof(ProjectMembership), typeof(ProjectMemberFileGrant),
             typeof(ProjectDefinitionReceiptRecord), typeof(ProjectLifecycleReceiptRecord), typeof(ProjectDeletionCompletionRecord)
         }
             .OrderBy(type => type.Name), context.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name));
@@ -34,7 +34,7 @@ public sealed class ProjectsWorkbenchDbContextTests {
             "Workbench_ProjectStructureLeases", "Workbench_ProjectNodeBindings", "Workbench_ProjectNodeReferences",
             "Workbench_ProjectNodeLifecycleEvents", "Workbench_ProjectCrossModuleMutations",
             "Workbench_WorkAssignments", "Workbench_WorkflowAdmissions", "Workbench_WorkflowContributionReceipts",
-            "Workbench_ProcessAssetContributions", "Workbench_WorkAssignmentHistory", "Workbench_TaskPlanReceipts"
+            "Workbench_ProcessAssetContributions", "Workbench_WorkAssignmentHistory", "Workbench_TaskPlanReceipts", "Workbench_SharedTransferInbox"
         }.Order(), context.Model.GetEntityTypes().Select(entity => entity.GetTableName()).Order());
         Assert.Equal(new[] {
             typeof(ProjectObjectRecord), typeof(ProjectObjectLinkRecord), typeof(ProjectWorkbenchViewStateRecord),
@@ -42,7 +42,8 @@ public sealed class ProjectsWorkbenchDbContextTests {
             typeof(ProjectStructureLeaseRecord), typeof(ProjectNodeBindingRecord), typeof(ProjectNodeReferenceRecord),
             typeof(ProjectNodeLifecycleEventRecord), typeof(ProjectCrossModuleMutationRecord),
             typeof(ProjectWorkflowContributionRecord), typeof(ProjectWorkflowAdmissionRecord), typeof(ProjectWorkAssignmentRecord),
-            typeof(ProjectProcessAssetContributionRecord), typeof(ProjectWorkAssignmentHistoryRecord), typeof(ProjectTaskPlanReceiptRecord)
+            typeof(ProjectProcessAssetContributionRecord), typeof(ProjectWorkAssignmentHistoryRecord), typeof(ProjectTaskPlanReceiptRecord),
+            typeof(SharedTransferRequest)
         }.OrderBy(type => type.Name), context.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name));
         foreach (var retainedType in new[] { typeof(ProjectProcessAssetContributionRecord), typeof(ProjectWorkAssignmentHistoryRecord) }) {
             var retained = context.Model.FindEntityType(retainedType)!;

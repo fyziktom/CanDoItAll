@@ -32,6 +32,10 @@ Odkaz nebo identifikátor žádosti slouží k vyhledání. Server vyžaduje ov�
 
 ## Ověření
 
+Při starším přenosu celého projektového modulu se kontrolují také členství, návazná souborová oprávnění a oprávnění ke jménům přiřazených osob z CRM. Tento formát neumí zachovat vazbu na identitu účtu cílové instance. Záznamy proto blokují hromadný přenos při kontrole zdroje i při kontrole cíle pod zámkem. Adresný návrh projektu má vlastní exportér a předává jen výslovně zahrnuté podklady. O členství v cílovém projektu rozhoduje vedoucí ve sdílené instanci.
+
+První CI na `development` odhalila chybějící registraci těchto tabulek v zámcích přenosu a dva zastaralé výčty tabulek v testech. Po opravě prošlo na Windows všech 12 971 stabilních jednotkových testů. Dalších 52 integračních testů ověřilo shodu modelů a kontrolu přenosu na PostgreSQL, včetně samostatně uloženého oprávnění CRM bez projektového záznamu v cíli.
+
 Na revizi `2a4a68190` prošlo 7 browserových E2E scénářů, 61 integračních a 78 jednotkových testů. Přihlášení proběhlo proti skutečnému Keycloaku a simulátoru Microsoft Entra ID. Kontrola použila skutečný ClamAV s neškodnou testovací signaturou a PostgreSQL 18.6. EF potvrdil shodu modelu s migracemi.
 
 Před sloučením s `development` prošlo rozšířené ověření na Windows v konfiguraci Release. Na PostgreSQL 18.6 prošlo 222 integračních testů, dále 86 jednotkových a osm scénářů v Chromiu. Nový scénář používá dva běžné účty, souběžné úpravy popisu, ruční sloučení změn a snížení role v otevřeném editoru. Osobní export workflow otevřel přihlášení na nastaveném sdíleném hostiteli. Statická brána potvrdila všech 16 240 existujících nálezů beze změny a registr renderování ověřil 1 347 vstupů.

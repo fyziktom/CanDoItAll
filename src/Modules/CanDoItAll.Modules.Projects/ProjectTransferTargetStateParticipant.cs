@@ -16,6 +16,8 @@ internal sealed class ProjectsProjectTransferTargetStateParticipant(ProjectTrans
         typeof(ProjectPhase),
         typeof(ProjectRetirementRecord),
         typeof(ProjectCreationReservationRecord),
+        typeof(ProjectMembership),
+        typeof(ProjectMemberFileGrant),
         typeof(ProjectDefinitionReceiptRecord),
         typeof(ProjectLifecycleReceiptRecord),
         typeof(ProjectDeletionCompletionRecord)
@@ -38,6 +40,9 @@ internal sealed class ProjectsProjectTransferTargetStateParticipant(ProjectTrans
         var residues = new List<ProjectTransferTargetStateResidue>();
         if (hasResidue) {
             residues.Add(new("project core records"));
+        }
+        if (await dbContext.Set<ProjectMembership>().AsNoTracking().AnyAsync(cancellationToken)) {
+            residues.Add(new("project memberships and their file grants") { BlocksSourceTransfer = true });
         }
         if (await dbContext.Set<ProjectDefinitionReceiptRecord>().AsNoTracking().AnyAsync(cancellationToken)) {
             residues.Add(new("retained project definition receipts"));

@@ -18,7 +18,7 @@ public sealed class CrmHrOwnerPersistenceTests {
         await using var complete = await application.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         await using var owner = await application.Services.GetRequiredService<IDbContextFactory<CrmHrDbContext>>().CreateDbContextAsync();
         var entities = owner.GetService<IDesignTimeModel>().Model.GetEntityTypes().ToArray();
-        Assert.Equal(30, entities.Length);
+        Assert.Equal(CurrentDatabaseModelAssertions.CrmHrEntityCount, entities.Length);
         Assert.All(entities, entity => Assert.Equal(typeof(Party).Assembly, entity.ClrType.Assembly));
         foreach (var entity in entities) {
             var original = Assert.IsAssignableFrom<IEntityType>(complete.GetService<IDesignTimeModel>().Model.FindEntityType(entity.ClrType));

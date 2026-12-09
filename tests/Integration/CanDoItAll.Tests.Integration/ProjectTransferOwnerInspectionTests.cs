@@ -362,6 +362,39 @@ public sealed class ProjectTransferOwnerInspectionTests {
         }
     }
 
+    [Theory]
+    [InlineData(ProjectTransferTargetStateArea.Projects)]
+    [InlineData(ProjectTransferTargetStateArea.CrmHr)]
+    public async Task Instance_access_grants_block_legacy_transfer_at_preflight_and_under_lock(ProjectTransferTargetStateArea area) {
+        await using var database = await HistoryPersistenceTestDatabase.CreateAsync();
+        await using var owner = database.Factory.CreateDbContext();
+        var runner = new ProjectTransferTargetInspectionRunner();
+        var operations = DatabaseTransferTestSupport.ForProfile(database.Profile, owner, runner, await database.ActivateDatasetAsync());
+        var guard = new ProjectTransferTargetStateGuard(CreateParticipants(runner), operations);
+        var account = Guid.NewGuid();
+        if (area == ProjectTransferTargetStateArea.Projects) {
+            var project = new Project { Name = "Shared project", Slug = "shared-project" };
+            owner.Add(project);
+            owner.Add(new ProjectMembership { ProjectId = project.Id, LifetimeId = project.LifetimeId, AccountId = account, Role = ProjectMemberRole.Editor });
+            owner.Add(new ProjectMemberFileGrant { ProjectId = project.Id, LifetimeId = project.LifetimeId, AccountId = account,
+                NodeId = Guid.NewGuid(), ContentHash = new string('A', 64), BindingHash = new string('B', 64) });
+        } else {
+            var person = new Party { DisplayName = "Project assignee", PartyType = PartyType.Person };
+            owner.Add(person);
+            owner.Add(new ProjectAssigneeNameGrant { ProjectId = Guid.NewGuid(), LifetimeId = Guid.NewGuid(), AccountId = account, PartyId = person.Id });
+        }
+        await owner.SaveChangesAsync();
+
+        var preflight = await operations.RunIndependentAsync(database.Profile, guard.FindPreflightResiduesAsync);
+        var entitlement = Assert.Single(preflight, residue => residue.Area == area && residue.BlocksSourceTransfer);
+        await guard.RunLockedImportAsync(database.Profile, async (session, token) => {
+            Assert.Contains(entitlement, await guard.FindLockedResiduesAsync(session, token));
+            var refused = await Assert.ThrowsAsync<InvalidDataException>(() => guard.RequireSupportedSourceAsync(session, token));
+            Assert.Contains(entitlement.Description, refused.Message, StringComparison.Ordinal);
+            return true;
+        });
+    }
+
     [Fact]
     public async Task An_unrelated_catalog_cursor_is_preserved_and_does_not_change_project_inspection_scope() {
         await using var database = await HistoryPersistenceTestDatabase.CreateAsync();
