@@ -10,11 +10,7 @@ public interface IProjectTransferReferenceQuery {
 }
 
 public sealed class ProjectTransferReferenceQuery(DatabaseTransferOwnerSessionRunner sessions) : IProjectTransferReferenceQuery {
-    public IReadOnlyCollection<Type> TargetEntityTypes { get; } = [
-        typeof(Project), typeof(ProjectPhase), typeof(ProjectOptionSelection), typeof(ProjectHierarchyLink),
-        typeof(ProjectRetirementRecord), typeof(ProjectCreationReservationRecord), typeof(ProjectDefinitionReceiptRecord),
-        typeof(ProjectLifecycleReceiptRecord), typeof(ProjectDeletionCompletionRecord)
-    ];
+    public IReadOnlyCollection<Type> TargetEntityTypes => ProjectsDbContext.TransferEntityTypes;
 
     public async Task<bool> TargetContainsAllAsync(DatabaseTransferOwnerRequest transfer, IReadOnlyCollection<Guid> projectIds,
         CancellationToken cancellationToken = default) {

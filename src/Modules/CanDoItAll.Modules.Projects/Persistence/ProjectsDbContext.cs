@@ -4,6 +4,13 @@ using Microsoft.EntityFrameworkCore;
 namespace CanDoItAll.Modules.Projects;
 
 public sealed class ProjectsDbContext(DbContextOptions<ProjectsDbContext> options) : DbContext(options) {
+    internal static IReadOnlyCollection<Type> TransferEntityTypes { get; } = [
+        typeof(Project), typeof(ProjectMembership), typeof(ProjectMemberFileGrant), typeof(ProjectPhase),
+        typeof(ProjectOptionSelection), typeof(ProjectHierarchyLink), typeof(ProjectRetirementRecord),
+        typeof(ProjectCreationReservationRecord), typeof(ProjectDefinitionReceiptRecord),
+        typeof(ProjectLifecycleReceiptRecord), typeof(ProjectDeletionCompletionRecord)
+    ];
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
         modelBuilder.ApplyConfiguration(new ProjectConfiguration());
         modelBuilder.ApplyConfiguration(new ProjectMembershipConfiguration());

@@ -1,3 +1,4 @@
+using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.CrmHr;
 using CanDoItAll.Modules.Projects;
@@ -11,12 +12,15 @@ public sealed class ProjectsWorkbenchDbContextTests {
     public void Projects_model_contains_only_its_definition_lifetime_access_and_operation_records() {
         using var context = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>()
             .UseInMemoryDatabase($"projects-model-{Guid.NewGuid():N}").Options);
+        var ownerTypes = context.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name).ToArray();
         Assert.Equal(new[] {
             typeof(Project), typeof(ProjectPhase), typeof(ProjectOptionSelection), typeof(ProjectHierarchyLink),
             typeof(ProjectRetirementRecord), typeof(ProjectCreationReservationRecord), typeof(ProjectMembership), typeof(ProjectMemberFileGrant),
             typeof(ProjectDefinitionReceiptRecord), typeof(ProjectLifecycleReceiptRecord), typeof(ProjectDeletionCompletionRecord)
         }
-            .OrderBy(type => type.Name), context.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name));
+            .OrderBy(type => type.Name), ownerTypes);
+        var references = new ProjectTransferReferenceQuery(new DatabaseTransferOwnerSessionRunner());
+        Assert.Equal(ownerTypes, references.TargetEntityTypes.OrderBy(type => type.Name));
         var revision = Assert.Single(context.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties()), property => property.IsConcurrencyToken);
         Assert.Equal(nameof(Project.ConcurrencyToken), revision.Name);
         Assert.Equal(typeof(Project), revision.DeclaringType.ClrType);

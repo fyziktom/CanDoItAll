@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using CanDoItAll.Modules.AgentFramework.ProviderManagement;
+using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Security;
 using CanDoItAll.SharedProviders.Abstractions;
 using CanDoItAll.Infrastructure.ControlPlane;
@@ -366,6 +367,38 @@ public sealed class ProviderHistoryPersistenceIntegrationTests {
         Assert.Equal("retained input", (await sourceProtectionOnTarget.ReadAsync(source.Partition, new(entry.Id), default)).Input!.Text);
         Assert.Equal(HistoryDetailState.ProtectionUnavailable,
             (await target.Details.ReadAsync(source.Partition, new(entry.Id), default)).State);
+    }
+
+    [Fact]
+    public async Task File_history_transfer_preserves_destination_membership_and_does_not_import_source_file_grants() {
+        await using var source = await HistoryPersistenceTestDatabase.CreateAsync();
+        await using var target = await HistoryPersistenceTestDatabase.CreateAsync();
+        await using var sourceDb = source.Factory.CreateDbContext();
+        await using var targetDb = target.Factory.CreateDbContext();
+        var origin = new Project { Name = "Origin", Slug = "origin" };
+        var destination = new Project { Id = origin.Id, Name = "Destination", Slug = "destination" };
+        var account = Guid.NewGuid();
+        var evidence = new AgentHistoryLocator {
+            PartitionId = source.Partition.StorageLineageId, EvidenceId = Guid.NewGuid(), OwnerId = Guid.NewGuid(),
+            ScopeKind = WorkspaceScopeKind.Project, ScopeKey = origin.Id.ToString("D"), ProjectId = origin.Id, SourceVersion = 1
+        };
+        sourceDb.AddRange(origin, evidence,
+            new ProjectMembership { ProjectId = origin.Id, LifetimeId = origin.LifetimeId, AccountId = account, Role = ProjectMemberRole.Manager },
+            new ProjectMemberFileGrant { ProjectId = origin.Id, LifetimeId = origin.LifetimeId, AccountId = account,
+                NodeId = Guid.NewGuid(), ContentHash = new string('A', 64), BindingHash = new string('B', 64) });
+        targetDb.AddRange(destination,
+            new ProjectMembership { ProjectId = destination.Id, LifetimeId = destination.LifetimeId, AccountId = account, Role = ProjectMemberRole.Reader });
+        await sourceDb.SaveChangesAsync();
+        await targetDb.SaveChangesAsync();
+
+        var handler = CreateTransferHandler(await target.ActivateDatasetAsync());
+        await handler.TransferAsync(new DatabaseTransferOperation(source.Profile, target.Profile, true));
+        await using var verification = target.Factory.CreateDbContext();
+        var locator = await verification.Set<AgentHistoryLocator>().SingleAsync();
+        Assert.Equal((evidence.EvidenceId, (Guid?)destination.Id), (locator.EvidenceId, locator.ProjectId));
+        var member = await verification.Set<ProjectMembership>().SingleAsync();
+        Assert.Equal((destination.LifetimeId, account, ProjectMemberRole.Reader), (member.LifetimeId, member.AccountId, member.Role));
+        Assert.Empty(await verification.Set<ProjectMemberFileGrant>().ToListAsync());
     }
 
     [Fact]

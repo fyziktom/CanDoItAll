@@ -8,20 +8,7 @@ internal sealed class ProjectsProjectTransferTargetStateParticipant(ProjectTrans
     public ProjectTransferTargetStateArea Area =>
         ProjectTransferTargetStateArea.Projects;
 
-    public IReadOnlyCollection<Type> EntityTypesToLock { get; } =
-    [
-        typeof(Project),
-        typeof(ProjectHierarchyLink),
-        typeof(ProjectOptionSelection),
-        typeof(ProjectPhase),
-        typeof(ProjectRetirementRecord),
-        typeof(ProjectCreationReservationRecord),
-        typeof(ProjectMembership),
-        typeof(ProjectMemberFileGrant),
-        typeof(ProjectDefinitionReceiptRecord),
-        typeof(ProjectLifecycleReceiptRecord),
-        typeof(ProjectDeletionCompletionRecord)
-    ];
+    public IReadOnlyCollection<Type> EntityTypesToLock => ProjectsDbContext.TransferEntityTypes;
 
     public Task<IReadOnlyList<ProjectTransferTargetStateResidue>> FindResiduesAsync(
         ProjectTransferTargetInspection request, CancellationToken cancellationToken)
