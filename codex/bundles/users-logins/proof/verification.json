@@ -1,0 +1,83 @@
+{
+  "source_commit": "d6cefda053b481e777c225aa1b3482761cb9fa53",
+  "configuration": "Release, Windows x64, Chromium, SDK 10.0.405, PostgreSQL 18.6",
+  "browser": {
+    "total": 7,
+    "passed": 7,
+    "failed": 0,
+    "notExecuted": 0,
+    "scenarios": [
+      "Entra_v2_code_flow_maps_the_registered_subject_and_denies_a_different_subject_with_the_same_login_name",
+      "Administrator_provisions_a_member_in_Blazor_and_the_member_cannot_open_account_management",
+      "Native_editor_reopens_the_same_durable_operation_after_browser_acceptance_persistence_fails",
+      "Keycloak_realm_authenticates_a_project_member_through_the_production_callback",
+      "Registered_workspace_cannot_reopen_as_personal_or_as_a_different_shared_identity",
+      "Reviewed_workflow_creates_a_separate_private_draft_and_preserves_the_company_template",
+      "Accounts_see_only_their_projects_and_revocation_reaches_an_open_editor"
+    ]
+  },
+  "integration": {
+    "total": 48,
+    "passed": 48,
+    "failed": 0,
+    "notExecuted": 0
+  },
+  "unit": {
+    "total": 72,
+    "passed": 72,
+    "failed": 0,
+    "notExecuted": 0
+  },
+  "cleanup": {
+    "historic_publish_saved_bytes": 312573080,
+    "targeted_old_build_cache_bytes_released": 0,
+    "postgres_leases_before_stop": 0,
+    "owned_containers_remaining": 0,
+    "owned_scanner_image_tags_remaining": 0,
+    "detached_reference_worktree_removed": true,
+    "windows_free_bytes_delta_on_worktree_removal": 6457221120,
+    "docker_build_cache_gb": 41.55,
+    "docker_build_cache_reclaimable_gb_all_projects": 10.14
+  },
+  "identity": {
+    "keycloak": "quay.io/keycloak/keycloak@sha256:653852bfdea2be6e958b9e90a976eff1c6de34edd55f2f679bdc48ef16bc528e",
+    "entra": "HTTPS tenant-shaped OIDC v2 test issuer, signed tokens, code redemption, approved and unapproved subjects"
+  },
+  "intake_scan": {
+    "engine": "ClamAV 1.4.7",
+    "image": "clamav/clamav@sha256:03622a4d335acc823d7775bb823267e5a9f2373f6f22a2e5c5d467b01a542a0a",
+    "transport": "TCP INSTREAM",
+    "test_signatures": 1,
+    "case": "Clean project accepted for staging, ZIP containing the inert test marker rejected. Native workflow accepted as one private draft."
+  },
+  "access_cases": {
+    "assignee_matrix_cases": 16,
+    "visible_projects": 3,
+    "portfolio_size": 1000,
+    "revocation_barrier": "two PostgreSQL sessions"
+  },
+  "gates": {
+    "portability_files": 10944,
+    "portability_enforcement": "RESULT: PASS (16232 reviewed executable-source findings unchanged)",
+    "rendering_inputs": 1347,
+    "ef_model": "No pending model changes",
+    "validation_tool_tests": {
+      "portability_baseline": 6,
+      "artifact_secret_scan": 4,
+      "rendering": 7
+    }
+  },
+  "excluded_from_qualification": [
+    "live Entra tenant",
+    "source freeze and target ownership commit",
+    "delegated workflow or process execution",
+    "nested process import",
+    "production antivirus signature coverage"
+  ],
+  "personal_performance": {
+    "attempts_per_variant": 2400,
+    "accepted_per_variant": 1851,
+    "p95_worst_increase_percent": 10.6,
+    "worst_disjoint_throughput_change_percent": -0.6
+  }
+}

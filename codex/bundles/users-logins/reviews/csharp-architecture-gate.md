@@ -2,6 +2,8 @@
 
 **Výsledek pro plánování.** Je možné zahájit P0 a přípravu osobní a sdílené testovací konfigurace. Zprovoznění každé schopnosti má vlastní podmínky vydání. Dosavadní měření na této větvi charakterizuje stávající implementaci.
 
+Následná implementace na `d6cefda05` ověřila osobní a sdílený host, projektové role, oddělené projekce a správní příjem návrhů. Podmínka P5 o jediném živém vlastníkovi projektu zůstává otevřená. Rozsah všech dílčích dodávek včetně výsledků, podporovaných vazeb a omezení je v [záznamu implementace](../10-implementace-a-overeni.md).
+
 | Požadavek | Odpovědný vlastník a rozhodnutí | Rozhodující zkouška |
 | --- | --- | --- |
 | Osobní instalace bez uživatelů a s volitelným API | Composition vybere důvěryhodnou osobní cestu, Projects zachová dotaz bez členství. | P0/P1, nulové dodatečné čtení registru, profily neotevřou cizí data. |

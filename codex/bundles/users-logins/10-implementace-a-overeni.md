@@ -48,3 +48,36 @@ Pro dokončení P5 potřebuje cíl spolehlivě určit, která zdrojová instance
 Testy `SharedWorkspaceBrowserTests` spouštějí běžící produkční web v konfiguraci Release, Chromium a oddělené databázové lease PostgreSQL. Osobní a sdílená instance používají různá jména hostitelů a samostatné klíče. Skutečný Keycloak se zapíná proměnnou `CANDOITALL_TESTS_KEYCLOAK=1`. Entra má vlastní HTTPS simulátor discovery, autorizace a výměny kódu. Test ověřuje také zamítnutí druhého subjektu se stejným přihlašovacím jménem. Sestavení, migrace a PostgreSQL používají [repozitářový postup](../../../docs/testing.md).
 
 Skener lze při lokálním vývoji zastoupit TCP testovacím serverem. Při nastavení `CANDOITALL_TESTS_CLAMD_PORT` stejný test ověří formát INSTREAM, otisk přeneseného archivu a předá původní bajty skutečnému loopback démonu ClamAV. Kvalifikační běh používá ClamAV 1.4.7, rozbalování archivu a vlastní neškodnou signaturu pro řetězec `CanDoItAllFixtureMarkerForScanner`. V souboru `fixture.ndb` má záznam tvar `CanDoItAllFixture:0:*:<hexadecimální ASCII bajty řetězce>`. Tím lze opakovat přijetí čistého projektu a odmítnutí jiného archivu s nálezem uvnitř ZIP. [Kontejner ClamAV](https://docs.clamav.net/manual/Installing/Docker.html) · [Formát NDB](https://docs.clamav.net/manual/Signatures/ExtendedSignatures.html)
+
+## Výsledky na větvi users-logins
+
+Ověřený zdroj je commit `d6cefda05`. Všechny níže uvedené testy doběhly v Release. Kvalifikace pokrývá týmový pracovní prostor a přezkoumání návrhů. Převzetí vlastnictví projektu vyžaduje samostatný test dvou hostitelů po dokončení P5.
+
+| Sada | Výsledek | Ověřené chování |
+| --- | --- | --- |
+| Chromium, produkční hostitelé a PostgreSQL | 7 ze 7 | Osobní obnova rozpracovaného zápisu, účet založený v Blazoru, oddělení účtů, projektový zápis a odvolání, skutečný Keycloak, simulovaný Entra ID, předložení projektu a workflow mezi dvěma instancemi. |
+| Integrační testy | 48 ze 48 | Životnost relací, scopes, oddělení administrace, aktivace datového profilu a start se stávajícími i novými migračními historiemi. |
+| Testy projektových balíčků | 72 ze 72 | Původní export a import, integrita nového archivu, validace grafu, vlastnictví příloh a vazba zveřejněných osob ke konkrétním úkolům. |
+| Produkční model a statické kontroly | Prošly | EF nezjistil změnu mimo migrace. Úplný sken všech 10 944 souborů spadajících do kontroly prošel vůči 16 232 přezkoumaným výskytům. Registr vykreslování ověřil 1 347 vstupů. |
+
+Čtyři nezávislé podmínky u úkolu vytvořily 16 případů ověřených HTTP požadavkem. Další scénář přidělil konkrétnímu účtu tři projekty v portfoliu o 1 000 projektech. Dvě spojení s PostgreSQL vynutila kolizi zápisu s odebráním členství. Test přenosu workflow obnovil požadavek po uložení workflow a ztrátě potvrzení a našel tentýž soukromý koncept.
+
+Pro opakování použít oddělený PostgreSQL podle repozitářového postupu, nastavit `CANDOITALL_TESTS_POSTGRES_CONNECTION`, `CANDOITALL_TESTS_KEYCLOAK=1` a `CANDOITALL_TESTS_CLAMD_PORT`. Po sestavení webu a Playwright projektu v Release lze spustit následující příkaz. Obsažený filtr zahrnuje také nativní osobní obnovu.
+
+```powershell
+dotnet test tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj -c Release --no-build --no-restore --filter 'FullyQualifiedName~SharedWorkspaceBrowserTests|FullyQualifiedName~ProjectsPendingRecoveryBrowserTests'
+```
+
+[Výsledky a verze služeb](proof/verification.json) · [Srovnání výkonu osobního režimu](proof/personal-performance.json) · [Pohled člena projektu](proof/project-reader.png) · [Správní kontrola obsahu archivu](proof/transfer-review.png)
+
+### Výkon osobní instance
+
+Na témže hostiteli s PostgreSQL 18.6 proběhlo nejprve měření výchozí revize `bacbeee0b`, potom této implementace. Každá varianta provedla 2 400 pokusů o uložení, z toho 1 851 uspělo a 549 skončilo očekávaným konfliktem. Měření rozlišuje postupné zápisy do různě velkých projektů, nezávislé projekty a souběh nad týmž projektem při osmi či 32 zapisujících.
+
+Medián hodnot p95 ze tří vzorků se podle scénáře změnil od −11,1 % do +10,6 %. Propustnost zápisů do nezávislých projektů se změnila o +0,3 % při osmi zapisujících a −0,6 % při 32. Plán připouštěl nárůst p95 do 15 % a pokles propustnosti nezávislých projektů do 10 %. Počet příkazů EF na zápis bez kolize zůstal v obou variantách 24. Jde o měření chráněné operace uložení projektu na Windows.
+
+### Prostor po ověření
+
+Před zastavením testovacího PostgreSQL v něm zbývalo nula pronajatých databází. Testovací kontejnery PostgreSQL, Keycloaku a ClamAV byly odebrány. Dočasný obraz ClamAV a samostatný referenční pracovní strom byly uvolněny. Při odebrání stromu přibylo na svazku C přibližně 6,01 GiB.
+
+Komprese 522 nepoužívaných binárek v listopadovém výstupu `dotnet publish` ušetřila dalších 298 MiB. Dva třítýdenní záznamy Docker cache z hlavního Dockerfilu mají každý navazující vrstvu. Dvě cílená čištění podle ID uvolnila 0 B. Docker vykázal 41,55 GB cache všech projektů, z toho celkově 10,14 GB označených k možnému uvolnění. Předchozí úklid je evidován v [záznamu o kapacitě vývojového stroje](reviews/csharp-architecture-gate.md).
