@@ -9,6 +9,20 @@ namespace CanDoItAll.Tests.Unit;
 
 public sealed class SharedSubmissionArchiveTests {
     [Theory]
+    [InlineData(null, true)]
+    [InlineData("https://team.example:8443/", true)]
+    [InlineData("http://team.example/", false)]
+    [InlineData("/team", false)]
+    [InlineData("https://team.example/elsewhere", false)]
+    [InlineData("https://viewer@team.example/", false)]
+    [InlineData("https://team.example/?ticket=sample", false)]
+    [InlineData("https://team.example/#section", false)]
+    public void Personal_destination_accepts_only_an_optional_https_origin(string? address, bool valid) {
+        var options = new SharedTransferOptions { DestinationOrigin = address is null ? null : new Uri(address, UriKind.RelativeOrAbsolute) };
+        Assert.Equal(valid, options.HasValidDestination());
+    }
+
+    [Theory]
     [InlineData("complete")]
     [InlineData("parent-cycle")]
     [InlineData("dangling-link")]

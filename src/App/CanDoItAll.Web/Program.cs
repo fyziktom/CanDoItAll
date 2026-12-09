@@ -117,6 +117,13 @@ if (!hosting.IsValid()) {
 }
 var sharedHosting = hosting.Mode == WorkspaceHostingMode.Shared;
 var transferSettings = builder.Configuration.GetSection(SharedTransferOptions.SectionName).Get<SharedTransferOptions>() ?? new();
+if (sharedHosting || transferSettings.Enabled) {
+    builder.Services.AddOptions<SharedTransferOptions>()
+        .BindConfiguration(SharedTransferOptions.SectionName)
+        .Validate(options => options.LocalClamAvPort is null or (>= 1 and <= 65535), "Invalid local transfer scanner port.")
+        .Validate(options => options.HasValidDestination(), "The transfer destination must be an HTTPS origin without credentials, query or fragment.")
+        .ValidateOnStart();
+}
 if (sharedHosting) {
     builder.Services.AddSharedWebAuthentication(builder.Configuration, hosting);
     builder.Services.AddScoped<SharedProjectWebSession>();
@@ -124,9 +131,6 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedProjectPortfolio>();
     builder.Services.AddScoped<ISharedProjectAttachments, SharedProjectAttachments>();
     builder.Services.AddScoped<SharedProjectFileAccess>();
-    builder.Services.AddOptions<SharedTransferOptions>()
-        .BindConfiguration(SharedTransferOptions.SectionName)
-        .Validate(options => options.LocalClamAvPort is null or (>= 1 and <= 65535), "Invalid local transfer scanner port.").ValidateOnStart();
     if (transferSettings.Enabled) {
         builder.Services.AddScoped<ISharedTransferSession>(services => services.GetRequiredService<SharedProjectWebSession>());
         builder.Services.AddSingleton<ISharedTransferScanner, SharedTransferScanner>();

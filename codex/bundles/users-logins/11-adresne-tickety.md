@@ -17,6 +17,8 @@
 | Správce cílové instance | Může vystavovat vlastní tickety, vidí souhrn fronty a může zastavit i cizí otevřenou žádost. K dokončení cizího případu po změně odpovědnosti vystaví nový ticket. |
 | Vedoucí projektu | Samotná projektová role spravuje členství daného projektu. Pro firemní transport potřebuje výslovné pověření na cíli. |
 
+Osobní instalace může mít v `WebHost:Collaboration:Transfers:DestinationOrigin` nastavenou HTTPS adresu sdíleného serveru, například `https://team.example`. Tlačítko **Open shared workspace** otevře `/team` na tomto serveru v nové kartě. Přihlášení a upload proběhnou na cíli pod samostatnou relací. Do odkazu se nepřidávají údaje uživatele ani obsah souboru.
+
 Odkaz nebo identifikátor žádosti slouží k vyhledání. Server vyžaduje ověřenou identitu konkrétního příjemce a zvlášť kontroluje vystavitele. Obě transportní práva jsou určena lidským účtům. Změna revize oprávnění kterékoli z těchto osob zneplatní původní souhlas, i po pozdějším opětovném přidělení práv. Výchozí správce je identita spravovaná konfigurací nasazení. Jeho vlastní rozhodnutí vyžaduje platnou správcovskou relaci.
 
 ## Výpadky, odvolání a upgrade
@@ -31,6 +33,8 @@ Odkaz nebo identifikátor žádosti slouží k vyhledání. Server vyžaduje ov�
 ## Ověření
 
 Na revizi `2a4a68190` prošlo 7 browserových E2E scénářů, 61 integračních a 78 jednotkových testů. Přihlášení proběhlo proti skutečnému Keycloaku a simulátoru Microsoft Entra ID. Kontrola použila skutečný ClamAV s neškodnou testovací signaturou a PostgreSQL 18.6. EF potvrdil shodu modelu s migracemi.
+
+Před sloučením s `development` prošlo rozšířené ověření na Windows v konfiguraci Release. Na PostgreSQL 18.6 prošlo 222 integračních testů, dále 86 jednotkových a osm scénářů v Chromiu. Nový scénář používá dva běžné účty, souběžné úpravy popisu, ruční sloučení změn a snížení role v otevřeném editoru. Osobní export workflow otevřel přihlášení na nastaveném sdíleném hostiteli. Statická brána potvrdila všech 16 240 existujících nálezů beze změny a registr renderování ověřil 1 347 vstupů.
 
 PostgreSQL testy kontrolují oprávnění před otevřením proudu, konkrétního adresáta a vystavitele, končící platnost, obě revize účtů, souběh, odvolání během čtení, záměnu obsahu, odmítnutí při nefunkčním skeneru a migraci ze skutečného předchozího schématu. Browserový scénář používá dvě samostatné instance, skutečný export z osobního hostitele, samostatné účty a kontrolu stavu výsledného konceptu v databázi. Výsledek běhu a přesné filtry obsahuje [záznam ověření](proof/transfer-tickets.json).
 

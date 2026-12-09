@@ -389,7 +389,7 @@ public sealed class ProjectTransferOwnerInspectionTests {
             var crmCommands = probe.Commands.Where(command => command.ContextType == typeof(CrmHrDbContext)).ToArray();
             Assert.NotEmpty(crmCommands);
             Assert.All(crmCommands, command => {
-                Assert.Equal(30, command.EntityCount);
+                Assert.Equal(CurrentDatabaseModelAssertions.CrmHrEntityCount, command.EntityCount);
                 Assert.Same(owner.Database.GetDbConnection(), command.Connection);
                 Assert.Same(transaction.GetDbTransaction(), command.Transaction);
             });

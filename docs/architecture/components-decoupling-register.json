@@ -6526,7 +6526,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
-      "sha256_lf": "ffdf8622f56413219695cb640a0185190df1663c8c909eb1008054e97f75a7c4",
+      "sha256_lf": "05878e1488bf205c93f4e2013ddd948929ff273666ce16fc8432a190c1ffd4f7",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PersonalProjectProposals",
@@ -6545,7 +6545,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The trusted personal operator exports a project or workflow, chooses public assignment fields and can fingerprint the exact local ZIP for the ticket issuer."
+      "rationale": "The trusted local operator exports a project or workflow, fingerprints the exact ZIP, and opens its configured shared destination in a separate browser tab for a personal sign-in and ticket."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedHostApp.razor",
@@ -7111,7 +7111,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Program.cs",
       "path": "src/App/CanDoItAll.Web/Program.cs",
-      "sha256_lf": "20e27c29a9cd5991cdc2dee5f5df48a2867a74449a8409686a9d73c050b68cbf",
+      "sha256_lf": "bcce4ed9297793d152397ee6224f0273dfaa25e962649b8826293bb8dffbabd2",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.PostgreSqlDevDatabaseProfileRequest, CanDoItAll.Web.Program",

@@ -5,6 +5,7 @@
 @using CanDoItAll.AgentFramework.Models
 @using Microsoft.AspNetCore.Components.Forms
 @using System.Security.Cryptography
+@inject Microsoft.Extensions.Options.IOptions<SharedTransferOptions> Transfers
 @inject PersonalProjectSubmission Source
 @inject PersonalWorkflowSubmission WorkflowSource
 @inject IInteractiveAccessPrincipalProvider Operator
@@ -35,6 +36,9 @@
             <p role="status">@fingerprint</p>
         }
         <p>Give the presenter-approved fingerprint, proposal name and type to the manager issuing the ticket.</p>
+        @if (Transfers.Value.DestinationOrigin is { } destination) {
+            <Button Text="Open shared workspace" Href="@(new Uri(destination, SharedWebAuthentication.HomePath).AbsoluteUri)" Target="_blank" />
+        }
     </SectionCard>
 }
 

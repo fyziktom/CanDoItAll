@@ -76,7 +76,7 @@ public sealed class SharedWorkspaceBrowserTests {
         shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", memberToken);
         using var beforeGrant = await shared.Client.GetAsync(projectPath + "/tasks");
         Assert.Equal(HttpStatusCode.NotFound, beforeGrant.StatusCode);
-        await AssignAsync(admin, member.Id, "Reader");
+        await AssignAsync(admin, member.Id, ProjectMemberRole.Reader);
         await reader.ReloadAsync();
         await reader.GetByRole(AriaRole.Button, new() { Name = "Shared engineering" }).ClickAsync();
         await Assertions.Expect(reader.GetByLabel("Project description")).ToHaveCountAsync(0);
@@ -124,7 +124,7 @@ public sealed class SharedWorkspaceBrowserTests {
         var edit = new { OperationId = Guid.NewGuid(), Expected = definition.Expectation, Scalars = definition.Scalars with { Description = "Reader write" } };
         using var readerWrite = await shared.Client.PutAsJsonAsync(projectPath + "/definition", edit);
         Assert.Equal(HttpStatusCode.NotFound, readerWrite.StatusCode);
-        await AssignAsync(admin, member.Id, "Editor");
+        await AssignAsync(admin, member.Id, ProjectMemberRole.Editor);
         await reader.ReloadAsync();
         await reader.GetByRole(AriaRole.Button, new() { Name = "Shared engineering" }).ClickAsync();
         await admin.GetByLabel("Project description").FillAsync("Stale manager change");
@@ -151,6 +151,84 @@ public sealed class SharedWorkspaceBrowserTests {
         await reader.GotoAsync(shared.HttpsUrl + "/team");
         await Assertions.Expect(reader.GetByLabel("Password")).ToBeVisibleAsync();
         await SharedAssigneeDisclosureScenarios.VerifyAsync(shared, member.Id, memberToken);
+    }
+
+    [Fact]
+    public async Task Two_members_resolve_a_stale_edit_and_a_downgrade_removes_the_open_editor() {
+        await using var shared = new ApiAccessProductionHost();
+        var adminPassword = ApiAccessProductionHost.Secret();
+        var settings = SharedSettings(shared);
+        settings[SharedTransferOptions.SectionName + ":Enabled"] = "true";
+        await shared.StartAsync(adminPassword, overrides: settings, readinessPath: "/health");
+        using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", adminPassword));
+        login.EnsureSuccessStatusCode();
+        var token = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
+        shared.ProtectSecrets(token);
+        shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var lead = await CreateMemberAsync("lead");
+        var peer = await CreateMemberAsync("peer");
+        shared.Client.DefaultRequestHeaders.Authorization = null;
+
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync();
+        var desktop = new BrowserNewContextOptions { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } };
+        await using var administration = await browser.NewContextAsync(desktop);
+        await using var first = await browser.NewContextAsync(desktop);
+        await using var second = await browser.NewContextAsync(desktop);
+        var admin = await SignInAsync(administration, shared, "admin", adminPassword);
+        const string project = "Joint review";
+        foreach (var name in new[] { "Management only", project }) {
+            await admin.GetByLabel("New project").FillAsync(name);
+            await admin.GetByRole(AriaRole.Button, new() { Name = "Create project" }).ClickAsync();
+            await Assertions.Expect(admin.GetByRole(AriaRole.Button, new() { Name = name, Exact = true })).ToBeVisibleAsync();
+        }
+        await admin.GetByRole(AriaRole.Button, new() { Name = project, Exact = true }).ClickAsync();
+        await AssignAsync(admin, lead.Id, ProjectMemberRole.Manager);
+
+        var manager = await SignInAsync(first, shared, "lead", lead.Password);
+        await manager.GetByRole(AriaRole.Button, new() { Name = project, Exact = true }).ClickAsync();
+        await AssignAsync(manager, peer.Id, ProjectMemberRole.Editor);
+        var editor = await SignInAsync(second, shared, "peer", peer.Password);
+        var open = editor.GetByRole(AriaRole.Button, new() { Name = project, Exact = true });
+        await open.ClickAsync();
+        foreach (var member in new[] { manager, editor }) {
+            await Assertions.Expect(member.GetByRole(AriaRole.Button, new() { Name = "Manage user accounts" })).ToHaveCountAsync(0);
+            await Assertions.Expect(member.GetByRole(AriaRole.Button, new() { Name = "Management only" })).ToHaveCountAsync(0);
+            await Assertions.Expect(member.GetByRole(AriaRole.Button, new() { Name = "New transfer ticket" })).ToHaveCountAsync(0);
+        }
+        await Assertions.Expect(editor.GetByRole(AriaRole.Button, new() { Name = "Assign role" })).ToHaveCountAsync(0);
+
+        var peerText = editor.GetByLabel("Project description");
+        var leadText = manager.GetByLabel("Project description");
+        await peerText.FillAsync("Uncommitted peer notes");
+        await leadText.FillAsync("First revision");
+        await manager.GetByRole(AriaRole.Button, new() { Name = "Save description" }).ClickAsync();
+        await Assertions.Expect(manager.GetByText("Changes saved.")).ToBeVisibleAsync();
+        await Assertions.Expect(editor.GetByText("Another editor saved changes.", new() { Exact = false })).ToBeVisibleAsync(new() { Timeout = 35000 });
+        await Assertions.Expect(peerText).ToHaveValueAsync("Uncommitted peer notes");
+        await editor.GetByRole(AriaRole.Button, new() { Name = "Save description" }).ClickAsync();
+        await Assertions.Expect(editor.GetByText("Changes were not confirmed.", new() { Exact = false })).ToBeVisibleAsync();
+        await open.ClickAsync();
+        await Assertions.Expect(peerText).ToHaveValueAsync("First revision");
+        await peerText.FillAsync("Agreed second revision");
+        await editor.GetByRole(AriaRole.Button, new() { Name = "Save description" }).ClickAsync();
+        await Assertions.Expect(editor.GetByText("Changes saved.")).ToBeVisibleAsync();
+        await Assertions.Expect(leadText).ToHaveValueAsync("Agreed second revision", new() { Timeout = 35000 });
+
+        await peerText.FillAsync("Unsaved after downgrade");
+        await AssignAsync(manager, peer.Id, ProjectMemberRole.Reader);
+        await Assertions.Expect(peerText).ToHaveCountAsync(0, new() { Timeout = 35000 });
+        await open.ClickAsync();
+        await Assertions.Expect(editor.GetByText("Agreed second revision", new() { Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(editor.GetByRole(AriaRole.Button, new() { Name = "Save description" })).ToHaveCountAsync(0);
+
+        async Task<(Guid Id, string Password)> CreateMemberAsync(string name) {
+            var password = ApiAccessProductionHost.Secret();
+            shared.ProtectSecrets(password);
+            using var response = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest(name, name, password, true, []));
+            response.EnsureSuccessStatusCode();
+            return ((await response.Content.ReadFromJsonAsync<ApiUserDetails>())!.Id, password);
+        }
     }
 
     [Fact]
@@ -189,7 +267,10 @@ public sealed class SharedWorkspaceBrowserTests {
         settings[SharedTransferOptions.SectionName + ":Enabled"] = "true";
         settings[SharedTransferOptions.SectionName + ":EnableWorkflowDrafts"] = "true";
         settings[SharedTransferOptions.SectionName + ":LocalClamAvPort"] = scanner.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        await local.StartAsync(adminPassword, overrides: new Dictionary<string, string?> { [SharedTransferOptions.SectionName + ":Enabled"] = "true" });
+        await local.StartAsync(adminPassword, overrides: new Dictionary<string, string?> {
+            [SharedTransferOptions.SectionName + ":Enabled"] = "true",
+            [$"{SharedTransferOptions.SectionName}:{nameof(SharedTransferOptions.DestinationOrigin)}"] = shared.HttpsUrl
+        });
         await shared.StartAsync(adminPassword, overrides: settings, readinessPath: "/health");
         shared.ProtectSecrets(authorPassword);
         using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", adminPassword));
@@ -212,10 +293,8 @@ public sealed class SharedWorkspaceBrowserTests {
         var desktop = new BrowserNewContextOptions { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } };
         await using var context = await browser.NewContextAsync(desktop);
         await using var manager = await browser.NewContextAsync(desktop);
-        var author = await SignInAsync(context, shared, "author", authorPassword);
         var admin = await SignInAsync(manager, shared, "reviewer", managerPassword);
         await Assertions.Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Manage user accounts" })).ToHaveCountAsync(0);
-        await Assertions.Expect(author.Locator("input[type=file]")).ToHaveCountAsync(0);
         const string name = "Budget signoff";
         var origin = WorkflowId.New();
         var original = await SeedAsync(shared, "Company template");
@@ -238,6 +317,11 @@ public sealed class SharedWorkspaceBrowserTests {
         var expectedHash = Convert.ToHexString(SHA256.HashData(bytes));
         await page.GetByLabel("Calculate SHA-256 of the downloaded ZIP").SetInputFilesAsync(payload);
         await Assertions.Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = expectedHash })).ToBeVisibleAsync();
+        var paired = await page.RunAndWaitForPopupAsync(() => page.GetByRole(AriaRole.Link, new() { Name = "Open shared workspace" }).ClickAsync());
+        await Assertions.Expect(paired.GetByLabel("Password")).ToBeVisibleAsync();
+        Assert.Equal(new Uri(shared.HttpsUrl).Authority, new Uri(paired.Url).Authority);
+        var author = await SignInAsync(context, shared, "author", authorPassword, paired);
+        await Assertions.Expect(author.Locator("input[type=file]")).ToHaveCountAsync(0);
         await page.CloseAsync();
         await IssueTicketAsync(admin, "author", name, SharedSubmissionKind.Workflow, expectedHash);
         await author.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
@@ -468,7 +552,9 @@ public sealed class SharedWorkspaceBrowserTests {
         await issuer.GetByLabel("Proposal type").SelectOptionAsync(kind.ToString());
         await issuer.GetByLabel("Proposal name").FillAsync(name);
         await issuer.GetByLabel("Agreed ZIP SHA-256").FillAsync(digest);
-        await issuer.GetByRole(AriaRole.Button, new() { Name = "Send ticket" }).ClickAsync();
+        var send = issuer.GetByRole(AriaRole.Button, new() { Name = "Send ticket" });
+        await send.ClickAsync();
+        await Assertions.Expect(send).ToHaveCountAsync(0);
         await Assertions.Expect(issuer.GetByText("Ticket delivered to the recipient’s transfer requests.")).ToBeVisibleAsync();
     }
 
@@ -632,8 +718,8 @@ public sealed class SharedWorkspaceBrowserTests {
         };
     }
 
-    private static async Task<IPage> SignInAsync(IBrowserContext context, ApiAccessProductionHost host, string user, string password) {
-        var page = await context.NewPageAsync();
+    private static async Task<IPage> SignInAsync(IBrowserContext context, ApiAccessProductionHost host, string user, string password, IPage? opened = null) {
+        var page = opened ?? await context.NewPageAsync();
         var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
         page.Response += (_, response) => {
             if (response.Status >= 400) {
@@ -641,7 +727,9 @@ public sealed class SharedWorkspaceBrowserTests {
             }
         };
         page.PageError += (_, error) => failures.Enqueue(error);
-        await page.GotoAsync(host.HttpsUrl + "/team");
+        if (opened is null) {
+            await page.GotoAsync(host.HttpsUrl + "/team");
+        }
         if (user == "admin") {
             await CaptureAsync(page, "sign-in.png");
         }
@@ -663,9 +751,9 @@ public sealed class SharedWorkspaceBrowserTests {
         await page.ScreenshotAsync(new() { Path = Path.Combine(directory.FullName, name) });
     }
 
-    private static async Task AssignAsync(IPage admin, Guid account, string role) {
+    private static async Task AssignAsync(IPage admin, Guid account, ProjectMemberRole role) {
         await admin.GetByLabel("Account ID", new() { Exact = true }).FillAsync(account.ToString("D"));
-        await admin.GetByLabel("Project role").SelectOptionAsync(role);
+        await admin.GetByLabel("Project role").SelectOptionAsync(role.ToString());
         await admin.GetByRole(AriaRole.Button, new() { Name = "Assign role" }).ClickAsync();
         await Assertions.Expect(admin.GetByText($"{account} · {role}", new() { Exact = false }).First).ToBeVisibleAsync();
     }

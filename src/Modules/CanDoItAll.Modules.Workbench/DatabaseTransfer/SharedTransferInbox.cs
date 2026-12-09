@@ -11,6 +11,11 @@ public sealed class SharedTransferOptions {
     public bool Enabled { get; init; }
     public int? LocalClamAvPort { get; init; }
     public bool EnableWorkflowDrafts { get; init; }
+    public Uri? DestinationOrigin { get; init; }
+
+    public bool HasValidDestination() => DestinationOrigin is null || DestinationOrigin is { IsAbsoluteUri: true } origin &&
+        origin.Scheme == Uri.UriSchemeHttps && origin.Host.Length > 0 && origin.AbsolutePath == "/" &&
+        origin.UserInfo.Length == 0 && origin.Query.Length == 0 && origin.Fragment.Length == 0;
 }
 
 public enum SharedTransferState { InReview = 1, Approved, Rejected, CreatingDraft, DraftCreated, Invited, Receiving, Withdrawn, UploadFailed, LegacyClosed }
