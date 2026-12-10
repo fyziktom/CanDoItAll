@@ -452,8 +452,8 @@ public sealed class AgentExecutionPreparationCache :
             }
         }
 
-        CancelEntry(supersededEntry);
-        CancelEntry(evictedEntry);
+        supersededEntry?.Cancel();
+        evictedEntry?.Cancel();
 
         if (rejection is not null)
         {
@@ -495,7 +495,7 @@ public sealed class AgentExecutionPreparationCache :
             }
         }
 
-        CancelEntry(removed);
+        removed?.Cancel();
     }
 
     public void InvalidateAll()
@@ -515,7 +515,7 @@ public sealed class AgentExecutionPreparationCache :
 
         foreach (var entry in removed)
         {
-            CancelEntry(entry);
+            entry.Cancel();
         }
     }
 
@@ -550,13 +550,14 @@ public sealed class AgentExecutionPreparationCache :
             entries.Clear();
         }
 
-        lifetimeCancellation.Cancel();
-        foreach (var entry in removed)
-        {
-            CancelEntry(entry);
+        try {
+            lifetimeCancellation.Cancel();
+        } finally {
+            foreach (var entry in removed) {
+                entry.ReleaseCancellation();
+            }
+            lifetimeCancellation.Dispose();
         }
-
-        lifetimeCancellation.Dispose();
     }
 
     private async Task CompleteEntryAsync(
@@ -566,45 +567,44 @@ public sealed class AgentExecutionPreparationCache :
         AgentExecutionPreparationBlueprint? blueprint = null;
         Exception? failure = null;
 
-        try
-        {
-            blueprint = await factory(entry.Cancellation.Token).ConfigureAwait(false);
+        try {
+            blueprint = await factory(entry.Token).ConfigureAwait(false);
             if (blueprint.Request != entry.Request)
             {
                 throw new InvalidOperationException(
                     "The preparation factory returned a blueprint for a different request.");
             }
-        }
-        catch (Exception exception)
-        {
+        } catch (Exception exception) {
             failure = exception;
+        } finally {
+            entry.ReleaseCancellation();
         }
 
-        var wasCurrent = false;
-        var isCurrent = false;
-        var isDisposed = false;
+        bool wasCurrent;
+        bool isDisposed;
+        var removedAfterFailure = false;
         var committed = false;
         lock (syncRoot)
         {
             isDisposed = disposed;
-            isCurrent = entries.TryGetValue(entry.Request.Key, out var current) &&
+            wasCurrent = entries.TryGetValue(entry.Request.Key, out var current) &&
                         ReferenceEquals(current, entry);
-            wasCurrent = isCurrent;
 
-            if (blueprint is not null && isCurrent)
+            if (blueprint is not null && wasCurrent)
             {
                 committed = entry.Completion.TrySetResult(blueprint);
             }
-            else if (failure is not null && isCurrent)
-            {
-                entries.Remove(entry.Request.Key);
-                isCurrent = false;
+            else if (failure is not null && wasCurrent) {
+                removedAfterFailure = entries.Remove(entry.Request.Key);
             }
         }
 
         if (committed)
         {
             return;
+        }
+        if (removedAfterFailure) {
+            entry.ReleaseCancellation();
         }
 
         if (!wasCurrent && !isDisposed)
@@ -615,7 +615,7 @@ public sealed class AgentExecutionPreparationCache :
         }
         else if (failure is OperationCanceledException)
         {
-            entry.Completion.TrySetCanceled(entry.Cancellation.Token);
+            entry.Completion.TrySetCanceled(entry.Token);
         }
         else if (failure is not null)
         {
@@ -623,23 +623,7 @@ public sealed class AgentExecutionPreparationCache :
         }
         else
         {
-            entry.Completion.TrySetCanceled(entry.Cancellation.Token);
-        }
-
-        entry.Cancellation.Dispose();
-    }
-
-    private static void CancelEntry(Entry? entry)
-    {
-        if (entry is null)
-        {
-            return;
-        }
-
-        entry.Cancellation.Cancel();
-        if (entry.Completion.Task.IsCompleted)
-        {
-            entry.Cancellation.Dispose();
+            entry.Completion.TrySetCanceled(entry.Token);
         }
     }
 
@@ -660,7 +644,23 @@ public sealed class AgentExecutionPreparationCache :
 
         public long LastAccessSequence { get; set; } = lastAccessSequence;
 
-        public CancellationTokenSource Cancellation { get; } = cancellation;
+        // The cache slot and the factory each retain the source until their last use.
+        private int cancellationOwners = 2;
+        public CancellationToken Token { get; } = cancellation.Token;
+
+        public void Cancel() {
+            try {
+                cancellation.Cancel();
+            } finally {
+                ReleaseCancellation();
+            }
+        }
+
+        public void ReleaseCancellation() {
+            if (Interlocked.Decrement(ref cancellationOwners) == 0) {
+                cancellation.Dispose();
+            }
+        }
 
         public TaskCompletionSource<AgentExecutionPreparationBlueprint> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);

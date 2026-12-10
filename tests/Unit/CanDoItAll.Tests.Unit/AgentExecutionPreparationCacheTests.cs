@@ -289,6 +289,20 @@ public sealed class AgentExecutionPreparationCacheTests
     }
 
     [Fact]
+    public async Task Disposal_allows_the_preparation_to_finish_inside_the_cancellation_callback() {
+        using var cache = new AgentExecutionPreparationCache(new AgentExecutionPreparationCachePolicy(2));
+        var load = new TaskCompletionSource<AgentExecutionPreparationBlueprint>(TaskCreationOptions.None);
+        var registered = new TaskCompletionSource<CancellationTokenRegistration>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = cache.AcquireAsync(CreateRequest(), token => {
+            registered.SetResult(token.Register(() => load.SetCanceled(token)));
+            return load.Task;
+        });
+        using var registration = await registered.Task;
+        await Task.Run(cache.Dispose);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+    }
+
+    [Fact]
     public async Task Dispose_cancels_shared_work_is_idempotent_and_rejects_new_work()
     {
         var cache = new AgentExecutionPreparationCache(
