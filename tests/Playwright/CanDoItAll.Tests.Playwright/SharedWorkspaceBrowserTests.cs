@@ -23,12 +23,10 @@ namespace CanDoItAll.Tests.Playwright;
 [Trait("Category", "Playwright")]
 [Trait("Category", "HostPlatform")]
 public sealed partial class SharedWorkspaceBrowserTests {
-    [Fact]
+    [SharedWorkspaceFixtureFact(SharedWorkspaceFixtureFactAttribute.PlaywrightMcp)]
     public async Task Playwright_MCP_measures_the_native_header_and_compact_account_cards() {
-        var cli = Environment.GetEnvironmentVariable("CANDOITALL_TESTS_PLAYWRIGHT_MCP_CLI");
-        if (string.IsNullOrWhiteSpace(cli)) {
-            throw Xunit.Sdk.SkipException.ForSkip("Set CANDOITALL_TESTS_PLAYWRIGHT_MCP_CLI to the installed Playwright MCP CLI.");
-        }
+        var cli = Environment.GetEnvironmentVariable(SharedWorkspaceFixtureFactAttribute.PlaywrightMcp)
+            ?? throw new InvalidOperationException("The configured Playwright MCP CLI path is missing.");
         await using var shared = new ApiAccessProductionHost();
         var password = ApiAccessProductionHost.Secret();
         await shared.StartAsync(password, overrides: SharedSettings(shared), readinessPath: "/health");
@@ -1030,9 +1028,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal(2, issuer.RedeemedCodes);
     }
 
-    [Fact]
+    [SharedWorkspaceFixtureFact(SharedWorkspaceFixtureFactAttribute.Keycloak, "1")]
     public async Task Keycloak_realm_authenticates_a_project_member_through_the_production_callback() {
-        KeycloakOidcFixture.RequireEnabled();
         await using var shared = new ApiAccessProductionHost();
         await using var issuer = new KeycloakOidcFixture(shared.RootPath);
         await issuer.StartAsync(shared.HttpsUrl + "/team/oidc-callback");
@@ -1051,9 +1048,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await ExpectFederatedWorkspaceAsync(page, shared);
     }
 
-    [Fact]
+    [SharedWorkspaceFixtureFact(SharedWorkspaceFixtureFactAttribute.Keycloak, "1")]
     public async Task Keycloak_recovers_a_company_password_through_the_real_mailbox_and_returns_to_the_shared_workspace() {
-        KeycloakOidcFixture.RequireEnabled();
         await using var shared = new ApiAccessProductionHost();
         await using var issuer = new KeycloakOidcFixture(shared.RootPath);
         await issuer.StartAsync(shared.HttpsUrl + "/team/oidc-callback");

@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
-using Xunit.Sdk;
 
 namespace CanDoItAll.Tests.Playwright;
 
@@ -20,12 +19,6 @@ internal sealed class KeycloakOidcFixture(string root) : IAsyncDisposable {
     internal string Password { get; } = ApiAccessProductionHost.Secret();
     internal string RootCertificatePath => Path.Combine(root, "keycloak-root.pem");
     internal string Authority { get; private set; } = string.Empty;
-
-    internal static void RequireEnabled() {
-        if (Environment.GetEnvironmentVariable("CANDOITALL_TESTS_KEYCLOAK") != "1") {
-            throw SkipException.ForSkip("Set CANDOITALL_TESTS_KEYCLOAK=1 with the qualification image present to run the real provider.");
-        }
-    }
 
     internal async Task StartAsync(string redirectUri) {
         var directory = Directory.CreateDirectory(Path.Combine(root, "keycloak-import")).FullName;

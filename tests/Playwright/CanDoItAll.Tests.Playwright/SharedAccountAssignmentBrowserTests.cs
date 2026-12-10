@@ -264,13 +264,16 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal(saved.Snapshot!.PublishedId, retained.Single(row => row.Address.DefinitionKey == key).PublishedId);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Assigned_agent_observes_only_the_callers_selected_project(bool live) {
+    [Fact]
+    public Task Assigned_agent_observes_only_the_callers_selected_project() => VerifyAssignedAgentAsync(false);
+
+    [SharedWorkspaceFixtureFact(SharedWorkspaceFixtureFactAttribute.LiveModel, "1")]
+    public Task Assigned_agent_observes_only_the_callers_selected_project_with_live_OpenAI() => VerifyAssignedAgentAsync(true);
+
+    private static async Task VerifyAssignedAgentAsync(bool live) {
         var key = live ? Environment.GetEnvironmentVariable("OPENAI_API_KEY") : "synthetic-provider-credential";
-        if (live && (Environment.GetEnvironmentVariable("CANDOITALL_TESTS_SHARED_LIVE_MODEL") != "1" || string.IsNullOrWhiteSpace(key))) {
-            throw Xunit.Sdk.SkipException.ForSkip("The bounded live provider check requires opt-in and a configured OpenAI key.");
+        if (string.IsNullOrWhiteSpace(key)) {
+            throw new InvalidOperationException("The requested live provider check requires a configured OpenAI key.");
         }
         var permitted = "Cedar-" + Guid.NewGuid().ToString("N")[..8];
         var withheld = "Birch-" + Guid.NewGuid().ToString("N")[..8];
