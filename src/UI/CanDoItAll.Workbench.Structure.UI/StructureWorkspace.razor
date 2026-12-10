@@ -45,6 +45,9 @@
                                  StateChanged="@(value => Dispatch.InvokeAsync(new StructureStateIntent(view.ContextId, value)))"
                                  ClipboardRequested="@(value => Dispatch.InvokeAsync(new StructureClipboardIntent(view.ContextId, value)))">
                     <ToolbarLeftContent>
+                        @if (ToolbarOverride is not null) {
+                            @ToolbarOverride
+                        } else {
                         <ProjectStructureToolbarActions SelectionWindowVisible="@view.Toolbar.SelectionVisible"
                                                        HealthWindowVisible="@view.Toolbar.HealthVisible"
                                                        ToolboxWindowVisible="@view.Toolbox.State.IsVisible"
@@ -69,6 +72,7 @@
                                                        ToggleAgentWindow="@(() => Dispatch.InvokeAsync(new StructureToolbarIntent(view.ContextId, StructureToolbarCommand.Agents)))"
                                                        OpenGanttView="@(() => Dispatch.InvokeAsync(new StructureToolbarIntent(view.ContextId, StructureToolbarCommand.Gantt)))"
                                                        RecomposeBranch="@(() => Dispatch.InvokeAsync(new StructureToolbarIntent(view.ContextId, StructureToolbarCommand.Recompose)))" />
+                        }
                         <div class="project-structure-toolbar-stats"
                              data-testid="project-structure-canvas-loaded"
                              data-link-count="@canvasSurface.Links.Count">
@@ -135,8 +139,12 @@
             </Canvas>
         </CanvasWorkbenchStage>
                 </TabsItem>
+                @if (Planning is not null) {
                 <TabsItem Text="Gantt" Icon="view_timeline">@if (planningVisited) { @Planning }</TabsItem>
+                }
+                @if (Insights is not null) {
                 <TabsItem Text="Manager Summary" Icon="monitoring">@if (insightsVisited) { @Insights }</TabsItem>
+                }
             </Tabs>
         </Stack>
     }
@@ -150,6 +158,7 @@
     [Parameter] public RenderFragment? Insights { get; set; }
     [Parameter] public RenderFragment? SupportWindows { get; set; }
     [Parameter] public RenderFragment? ToolbarSupplement { get; set; }
+    [Parameter] public RenderFragment? ToolbarOverride { get; set; }
     [Parameter] public string? EditorMessage { get; set; }
     [Parameter] public RenderFragment? EditorActions { get; set; }
     [Parameter] public StructureDialogsPresentation Dialogs { get; set; } = new();

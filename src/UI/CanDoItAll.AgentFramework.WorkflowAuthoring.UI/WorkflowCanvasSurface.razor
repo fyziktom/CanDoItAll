@@ -32,11 +32,13 @@
                         Click="ValidateAsync"
                         Disabled="@(isBusy || editingAccessRetired)"
                         data-testid="workflow-canvas-validate" />
+                @if (PreviewOperations is not null) {
                 <Button Text="Run preview"
                         Click="RunPreviewAsync"
                         Disabled="@(isBusy || editingAccessRetired || previewUnknown)"
                         IsBusy="@isTesting"
                         data-testid="workflow-canvas-run-preview" />
+                }
                 <Button Text="Save"
                         Click="SaveAsync"
                         Disabled="@(isBusy || editingAccessRetired || saveUnknown || currentReview.IsReading || currentReview.Review is not null || currentReview.IsDeleted)"
@@ -78,11 +80,13 @@
                                 Size="ButtonSize.Small"
                                 Click="ToggleSelectionWindowAsync"
                                 data-testid="workflow-canvas-toggle-selection" />
+                        @if (BindPrompt is not null) {
                         <Button Icon="smart_toy" aria-label="Show or hide component library" title="Component library"
                                 Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
                                 Click="ToggleComponentsWindowAsync"
                                 data-testid="workflow-canvas-toggle-components" />
+                        }
                     </Cluster>
                 </ToolbarLeftContent>
                 <OverlayContent>
@@ -154,7 +158,7 @@
                         </CanvasFloatingWindow>
                     }
 
-                    @if (componentsWindowState.IsVisible)
+                    @if (BindPrompt is not null && componentsWindowState.IsVisible)
                     {
                         <CanvasFloatingWindow WindowId="@ComponentsWindowId"
                                               TestId="workflow-canvas-components-window"
@@ -399,6 +403,7 @@
                 </div>
                 </TabsItem>
 
+                @if (PreviewOperations is not null) {
                 <TabsItem Text="Preview"
                           Icon="play_circle"
                           data-testid="workflow-canvas-tab-preview">
@@ -455,6 +460,7 @@
                     }
                 </div>
                 </TabsItem>
+                }
                 @if (SharingRenderer is not null) {
                     <TabsItem Text="Sharing" Icon="share" data-testid="workflow-canvas-tab-sharing">
                         @SharingRenderer(document.Baseline)

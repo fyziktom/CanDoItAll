@@ -15,6 +15,7 @@ public sealed class ApiAccountDraft {
         Action = action;
         Id = account?.Id;
         Version = account?.Version;
+        HasWorkforce = account?.WorkforcePartyId.HasValue == true;
         userName = account?.UserName ?? string.Empty;
         displayName = account?.DisplayName ?? string.Empty;
         scopeText = account is null ? string.Empty : string.Join(' ', account.Scopes);
@@ -38,11 +39,22 @@ public sealed class ApiAccountDraft {
     public bool NeedsPassword => Action is ApiWriteAction.CreateAccount or ApiWriteAction.ResetPassword;
     public bool EditsProfile => Action is ApiWriteAction.CreateAccount or ApiWriteAction.UpdateAccount;
 
-    public ApiAccountIntent Capture() => new(Action, Id, Version, UserName, DisplayName, Enabled, ScopeText, Password);
+    public bool HasWorkforce { get; private set; }
+    private bool linkWorkforce;
+    public bool LinkWorkforce { get => linkWorkforce; set => Set(ref linkWorkforce, value); }
+    private bool externalWorkforce = true;
+    private Guid? existingPerson;
+    public bool ExternalWorkforce { get => externalWorkforce; set => Set(ref externalWorkforce, value); }
+    public Guid? ExistingWorkforcePartyId { get => existingPerson; set => Set(ref existingPerson, value); }
+    public ApiAccountIntent Capture() => new(Action, Id, Version, UserName, DisplayName, Enabled, ScopeText, Password) {
+        LinkWorkforce = LinkWorkforce, ExternalWorkforce = ExternalWorkforce, ExistingWorkforcePartyId = ExistingWorkforcePartyId
+    };
     public void ClearPassword() => password = string.Empty;
     public void Accept(ApiAccountMetadata account) {
         Id = account.Id;
         Version = account.Version;
+        HasWorkforce = account.WorkforcePartyId.HasValue;
+        linkWorkforce = false;
         if (Action == ApiWriteAction.CreateAccount) {
             Action = ApiWriteAction.UpdateAccount;
         }

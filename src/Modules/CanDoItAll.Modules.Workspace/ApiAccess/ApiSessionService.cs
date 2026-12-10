@@ -40,7 +40,7 @@ public sealed class ApiSessionService(
     IApiUserStore users,
     IApiTokenRegistry registry,
     ApiPasswordService passwords,
-    IClock clock) : IDisposable {
+    IClock clock, IFederatedAccountPolicy? federation = null) : IDisposable {
     private readonly SemaphoreSlim hashAdmission = new(4, 4);
     private readonly string dummyHash = passwords.Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
 
@@ -68,7 +68,7 @@ public sealed class ApiSessionService(
             var user = isAdministrator ? null : (await users.ReadAsync(cancellationToken)).FirstOrDefault(candidate => candidate.NormalizedUserName == normalizedName);
             var hash = isAdministrator ? admin.PasswordHash : user?.PasswordHash ?? dummyHash;
             var verified = passwords.Verify(hash, request.Password);
-            if (verified == PasswordVerificationResult.Failed || !isAdministrator && user?.Enabled != true) {
+            if (verified == PasswordVerificationResult.Failed || !isAdministrator && (user?.CanSignIn != true || federation?.UsesIdentityProvider(user.Id) == true)) {
                 return null;
             }
             if (user is not null && verified == PasswordVerificationResult.SuccessRehashNeeded) {
@@ -84,7 +84,7 @@ public sealed class ApiSessionService(
 
     public async Task<ApiTokenRecord?> OpenFederatedSessionAsync(Guid mappedAccountId, CancellationToken cancellationToken) {
         var user = (await users.ReadAsync(cancellationToken)).SingleOrDefault(candidate => candidate.Id == mappedAccountId);
-        return user?.Enabled == true ? await RegisterSessionAsync(user, cancellationToken) : null;
+        return user?.CanSignIn == true ? await RegisterSessionAsync(user, cancellationToken) : null;
     }
 
     private async Task<ApiTokenRecord?> RegisterSessionAsync(ApiUserRecord? user, CancellationToken cancellationToken) {
@@ -160,7 +160,7 @@ public sealed class ApiSessionService(
             }
             return new(null, options.Value.BootstrapAdmin.UserName, record.DisplayName, true, record.Scopes);
         }
-        if (user?.Enabled != true || user.AuthenticationRevision != record.AuthenticationRevision ||
+        if (user?.CanSignIn != true || user.AuthenticationRevision != record.AuthenticationRevision ||
             user.NormalizedUserName == ApiIdentityRules.NormalizeUserName(options.Value.BootstrapAdmin.UserName) ||
             !ApiPasswordService.IsSupportedHash(user.PasswordHash)) {
             return null;

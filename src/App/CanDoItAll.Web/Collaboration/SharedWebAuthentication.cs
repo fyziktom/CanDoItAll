@@ -31,6 +31,8 @@ internal static class SharedWebAuthentication {
     internal const string SubjectClaim = "candoitall.web.subject";
     internal const string AdminRole = "WorkspaceAdministrator";
     internal const string LoginPath = "/team/sign-in";
+    internal const string RecoveryPath = "/team/password-recovery";
+    internal const string ExternalRecoveryPath = "/team/federation/recovery";
     internal const string LogoutFormId = "shared-session-sign-out";
     internal const string LogoutPath = "/team/sign-out";
     internal const string ExternalLoginPath = "/team/federation";

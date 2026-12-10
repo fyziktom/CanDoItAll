@@ -7,6 +7,13 @@ public sealed class ProcessCanvasAuthoringAdapter(ProcessAuthoringWorkspace work
     public async Task<ProcessDefinitionCanvasEditorProjection> ReadAsync(ProcessWorkspaceShellScope scope, ProcessDefinitionCatalogItemKey key, CancellationToken cancellationToken)
         => await ProjectAsync(await workspace.ReadAsync(scope, key, cancellationToken), cancellationToken);
 
+    public async Task<(string Name, string Summary)?> ReadPublicationSummaryAsync(ProcessDefinitionCatalogItemKey key, CancellationToken token) =>
+        await workspace.ReadPublishedAsync(key, token) is { } publication
+            ? (publication.Content.Definition.DisplayName, publication.Content.Definition.Summary) : null;
+
+    public async Task<ProcessDefinitionCanvasEditorProjection?> ReadPublishedAsync(ProcessDefinitionCatalogItemKey key, CancellationToken token) =>
+        await workspace.ReadPublishedAsync(key, token) is { } publication ? await ProjectAsync(publication, token) : null;
+
     public async Task<ProcessDefinitionCanvasCommandResult> ExecuteAsync(ProcessDefinitionCanvasCommand submitted, CancellationToken cancellationToken) {
         var (command, fingerprint) = ProcessAuthoringRequests.Capture(submitted);
         if (await workspace.RecoverAsync(command.Scope, command.DefinitionKey, command.ExpectedVersionToken?.Value,

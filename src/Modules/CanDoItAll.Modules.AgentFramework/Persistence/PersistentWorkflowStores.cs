@@ -78,6 +78,23 @@ public sealed partial class PersistentWorkflowCatalogService(
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var filtered = LatestDefinitionQuery(dbContext);
+        if (query.Audience is { } audience) {
+            var directlyAssigned = audience.DirectIds.ToArray();
+            var linkedVersions = audience.LinkedVersions.ToArray();
+            var policies = await RemoteTemplatePublicationStore.ReadCurrentWorkflowOverridesAsync(dbContext, cancellationToken);
+            var hidden = policies.Where(item => !item.Value.ApiAvailable).Select(item => item.Key).ToArray();
+            var published = audience.IncludePublished;
+            var heads = filtered.Where(item => directlyAssigned.Contains(item.WorkflowId) ||
+                item.Status == WorkflowLifecycleStatus.Active && !hidden.Contains(item.WorkflowId) && (published || linkedVersions.Contains(item.VersionId)));
+            if (linkedVersions.Length == 0) {
+                filtered = heads;
+            } else {
+                var pins = dbContext.Set<WorkflowDefinitionRecord>().AsNoTracking().Where(row => linkedVersions.Contains(row.VersionId) &&
+                    row.Status == WorkflowLifecycleStatus.Active && !hidden.Contains(row.WorkflowId));
+                filtered = heads.Concat(pins.Where(row => !heads.Any(head => head.WorkflowId == row.WorkflowId) &&
+                    !pins.Any(other => other.WorkflowId == row.WorkflowId && other.Revision > row.Revision)));
+            }
+        }
         if (query.ApiVisibleOnly) {
             var sharing = await RemoteTemplatePublicationStore.ReadCurrentWorkflowOverridesAsync(dbContext, cancellationToken);
             var hidden = sharing.Where(entry => !entry.Value.ApiAvailable).Select(entry => entry.Key).ToArray();

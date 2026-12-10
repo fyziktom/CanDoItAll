@@ -3,10 +3,12 @@
 <CatalogCardGrid TItem="ProjectSummary" Items="@Projects" TestId="projects-cards-scroll">
     <EmptyContent>
         <EmptyState Eyebrow="No matching projects"
-                    Title="Adjust the filters or start a new project"
+                    Title="No projects match the current filters"
                     Description="When projects match the current filters, they appear here as compact cards with overview and dashboard actions.">
             <Actions>
-                <Button Text="New project" Click="OpenNewProject" />
+                @if (OpenNewProject.HasDelegate) {
+                    <Button Text="New project" Click="OpenNewProject" />
+                }
             </Actions>
         </EmptyState>
     </EmptyContent>
@@ -50,72 +52,90 @@
             </Info>
             <Metadata>
                 <StatusBadge Tone="neutral" Text="@($"{project.PhaseCount} phases")" />
+                @if (OpenHierarchyModal.HasDelegate) {
                 <StatusBadge Tone="neutral" Text="@($"{project.ParentCount} parents")" />
                 <StatusBadge Tone="info" Text="@($"{project.ChildCount} subprojects")" />
+                }
                 <StatusBadge Tone="neutral" Text="@($"Updated {project.UpdatedAtUtc.LocalDateTime:g}")" />
             </Metadata>
             <Actions>
                 <Cluster>
-                    <Button Class="ui-button--quick"
-                            Icon="visibility"
-                            title="Preview project"
-                            aria-label="Preview project"
-                            data-testid="project-card-details-button"
-                            Click="@(() => OpenProjectPreview.InvokeAsync(project.Id))" />
-                    <Button Tone="ButtonTone.Default"
-                            Class="ui-button--quick"
-                            Icon="subdirectory_arrow_right"
-                            title="Open hierarchy"
-                            aria-label="Open hierarchy"
-                            data-testid="project-card-subprojects-button"
-                            Click="@(() => OpenHierarchyModal.InvokeAsync(project.Id))" />
+                    @if (OpenProjectPreview.HasDelegate) {
+                        <Button Class="ui-button--quick"
+                                Icon="visibility"
+                                title="Preview project"
+                                aria-label="Preview project"
+                                data-testid="project-card-details-button"
+                                Click="@(() => OpenProjectPreview.InvokeAsync(project.Id))" />
+                    }
+                    @if (OpenHierarchyModal.HasDelegate) {
+                        <Button Tone="ButtonTone.Default"
+                                Class="ui-button--quick"
+                                Icon="subdirectory_arrow_right"
+                                title="Open hierarchy"
+                                aria-label="Open hierarchy"
+                                data-testid="project-card-subprojects-button"
+                                Click="@(() => OpenHierarchyModal.InvokeAsync(project.Id))" />
+                    }
                 </Cluster>
                 <Cluster Gap="LayoutGap.XSmall">
-                    <Button Tone="ButtonTone.Default"
-                            Size="ButtonSize.Small"
-                            Class="ui-button--quick"
-                            Icon="folder_open"
-                            title="Open project files"
-                            aria-label="Open project files"
-                            data-testid="project-card-files-button"
-                            Click="@(() => OpenProjectFiles.InvokeAsync(project.Id))" />
-                    <Button Tone="ButtonTone.Default"
-                            Size="ButtonSize.Small"
-                            Class="ui-button--quick"
-                            Icon="dashboard"
-                            title="Open dashboard tab"
-                            aria-label="Open dashboard tab"
-                            Click="@(() => OpenProjectDashboard.InvokeAsync(project.Id))" />
-                    <Button Tone="ButtonTone.Default"
-                            Size="ButtonSize.Small"
-                            Class="ui-button--quick"
-                            Icon="account_tree"
-                            title="Open structure"
-                            aria-label="Open structure"
-                            data-testid="project-card-structure-button"
-                            Click="@(() => OpenStructure.InvokeAsync(project.Id))" />
-                    <Button Tone="ButtonTone.Default"
-                            Size="ButtonSize.Small"
-                            Class="ui-button--quick"
-                            Icon="timeline"
-                            title="Open Gantt tab"
-                            aria-label="Open Gantt tab"
-                            data-testid="project-card-gantt-button"
-                            Click="@(() => OpenGantt.InvokeAsync(project.Id))" />
-                    <Button Tone="ButtonTone.Default"
-                            Size="ButtonSize.Small"
-                            Class="ui-button--quick"
-                            Icon="hub"
-                            title="Open processes"
-                            aria-label="Open processes"
-                            Click="@(() => OpenProcesses.InvokeAsync(project.Id))" />
-                    <Button Tone="ButtonTone.Default"
-                            Size="ButtonSize.Small"
-                            Class="ui-button--quick"
-                            Icon="calendar_month"
-                            title="Open calendar"
-                            aria-label="Open calendar"
-                            Click="@(() => OpenCalendar.InvokeAsync(project.Id))" />
+                    @if (OpenProjectFiles.HasDelegate) {
+                        <Button Tone="ButtonTone.Default"
+                                Size="ButtonSize.Small"
+                                Class="ui-button--quick"
+                                Icon="folder_open"
+                                title="Open project files"
+                                aria-label="Open project files"
+                                data-testid="project-card-files-button"
+                                Click="@(() => OpenProjectFiles.InvokeAsync(project.Id))" />
+                    }
+                    @if (OpenProjectDashboard.HasDelegate) {
+                        <Button Tone="ButtonTone.Default"
+                                Size="ButtonSize.Small"
+                                Class="ui-button--quick"
+                                Icon="dashboard"
+                                title="Open dashboard tab"
+                                aria-label="Open dashboard tab"
+                                Click="@(() => OpenProjectDashboard.InvokeAsync(project.Id))" />
+                    }
+                    @if (OpenStructure.HasDelegate) {
+                        <Button Tone="ButtonTone.Default"
+                                Size="ButtonSize.Small"
+                                Class="ui-button--quick"
+                                Icon="account_tree"
+                                title="Open structure"
+                                aria-label="Open structure"
+                                data-testid="project-card-structure-button"
+                                Click="@(() => OpenStructure.InvokeAsync(project.Id))" />
+                    }
+                    @if (OpenGantt.HasDelegate) {
+                        <Button Tone="ButtonTone.Default"
+                                Size="ButtonSize.Small"
+                                Class="ui-button--quick"
+                                Icon="timeline"
+                                title="Open Gantt tab"
+                                aria-label="Open Gantt tab"
+                                data-testid="project-card-gantt-button"
+                                Click="@(() => OpenGantt.InvokeAsync(project.Id))" />
+                    }
+                    @if (OpenProcesses.HasDelegate) {
+                        <Button Tone="ButtonTone.Default"
+                                Size="ButtonSize.Small"
+                                Class="ui-button--quick"
+                                Icon="hub"
+                                title="Open processes"
+                                aria-label="Open processes"
+                                Click="@(() => OpenProcesses.InvokeAsync(project.Id))" />
+                    }
+                    @if (OpenCalendar.HasDelegate) {
+                        <Button Tone="ButtonTone.Default"
+                                Size="ButtonSize.Small"
+                                Class="ui-button--quick"
+                                Icon="calendar_month"
+                                title="Open calendar"
+                                aria-label="Open calendar"
+                                Click="@(() => OpenCalendar.InvokeAsync(project.Id))" />
+                    }
                 </Cluster>
             </Actions>
         </CatalogCard>

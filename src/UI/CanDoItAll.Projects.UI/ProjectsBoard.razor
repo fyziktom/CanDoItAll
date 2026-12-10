@@ -5,6 +5,7 @@
 
 <PageHeader Title="Portfolio board" Description="@HierarchyFilterHelper" Compact="true">
     <Actions>
+        @if (OpenNewProject.HasDelegate) {
         <TooltipTarget Text="Create project"
                        Position="TooltipPosition.Bottom"
                        TestId="projects-new-tooltip">
@@ -14,6 +15,7 @@
                     data-testid="projects-new-button"
                     Click="OpenNewProject" />
         </TooltipTarget>
+        }
         <TooltipTarget Text="Open dashboard"
                        Position="TooltipPosition.Bottom"
                        TestId="projects-dashboard-tooltip">
@@ -23,6 +25,7 @@
                     aria-label="Open dashboard"
                     Click="NavigateHome" />
         </TooltipTarget>
+        @if (ExportProjectsPackage.HasDelegate || ImportProjectsPackage.HasDelegate) {
         <TooltipTarget Text="Import or export projects package"
                        Position="TooltipPosition.Bottom"
                        TestId="projects-package-dialog-tooltip">
@@ -33,6 +36,7 @@
                     data-testid="projects-package-dialog-button"
                     Click="OpenProjectPackageDialog" />
         </TooltipTarget>
+        }
     </Actions>
     <Stats>
         <CompactStat Label="visible"
@@ -72,6 +76,7 @@
                 }
             </SelectInput>
         </PrefixedField>
+        @if (RelatedPartyCategoryFilterChanged.HasDelegate || HierarchyFilterModeChanged.HasDelegate) {
         <PrefixedField PrefixPaddingRem="3.1"
                        SuffixPaddingRem="2.25"
                        StackOnMobile="true"
@@ -134,6 +139,7 @@
                         Density="FormDensity.Comfortable" ValueChanged="IncludeSubprojectsChanged"
                         Disabled="@(HierarchyFilterProjectId is null || HierarchyFilterMode != ProjectHierarchyFilterMode.Descendants)"
                         aria-label="Include subprojects" data-testid="project-include-subprojects-filter" />
+        }
     </Filters>
     <Actions>
         <TooltipTarget Text="Reset filters" Position="TooltipPosition.Bottom" TestId="projects-reset-filters-tooltip">
@@ -272,11 +278,13 @@
                                                OpenProcesses="OpenProcesses"
                                                OpenCalendar="OpenCalendar" />
                     </TabsItem>
+                    @if (FilesContent is not null) {
                     <TabsItem Text="Files"
                               Icon="folder_open"
                               BadgeText="@ProjectProjection.Projects.Count.ToString()">
                         @FilesContent?.Invoke(ProjectProjection)
                     </TabsItem>
+                    }
                 </TabItems>
             </Tabs>
         </ChildContent>
@@ -286,7 +294,7 @@
     [Parameter]
     public RenderFragment? PortfolioActions { get; set; }
 
-    [Parameter, EditorRequired]
+    [Parameter]
     public RenderFragment<ProjectFileFilterProjection>? FilesContent { get; set; }
 
     [Parameter, EditorRequired]

@@ -5,7 +5,7 @@ namespace CanDoItAll.Modules.Workspace.ApiAccess.Presentation;
 
 public sealed class ApiAccountOwner(ApiUserAdministrationService administration) : IApiAccountOwner {
     public async Task<ApiPage<ApiAccountMetadata>> SearchAsync(ApiPageQuery query, CancellationToken cancellationToken) {
-        var page = await administration.SearchAsync(query.Search, query.Offset, ApiPageQuery.PageSize, cancellationToken);
+        var page = await administration.SearchAsync(query, ApiPageQuery.PageSize, cancellationToken);
         return new(page.Items.Select(ApiOwnerProjection.Account).ToImmutableArray(), page.TotalCount);
     }
 
@@ -30,8 +30,8 @@ public sealed class ApiAccountOwner(ApiUserAdministrationService administration)
                     warning ? ApiFailure.Diagnostic : ApiFailure.None, intent.Id, intent.ExpectedVersion));
             }
             var account = intent.Action switch {
-                ApiWriteAction.CreateAccount => await administration.CreateAsync(new(intent.UserName, intent.DisplayName, password, intent.Enabled, scopes), cancellationToken),
-                ApiWriteAction.UpdateAccount => await administration.UpdateAsync(intent.Id!.Value, new(intent.UserName, intent.DisplayName, intent.Enabled, scopes, intent.ExpectedVersion!.Value), cancellationToken),
+                ApiWriteAction.CreateAccount => await administration.CreateAsync(new(intent.UserName, intent.DisplayName, password, intent.Enabled, scopes) { ExternalWorkforce = intent.ExternalWorkforce, ExistingWorkforcePartyId = intent.ExistingWorkforcePartyId }, cancellationToken),
+                ApiWriteAction.UpdateAccount => await administration.UpdateAsync(intent.Id!.Value, new(intent.UserName, intent.DisplayName, intent.Enabled, scopes, intent.ExpectedVersion!.Value) { ProvisionExternalWorkforce = intent.LinkWorkforce ? intent.ExternalWorkforce : null, ExistingWorkforcePartyId = intent.ExistingWorkforcePartyId }, cancellationToken),
                 ApiWriteAction.ResetPassword => await administration.ResetPasswordAsync(intent.Id!.Value, new(password, intent.ExpectedVersion!.Value), cancellationToken),
                 _ => throw new ArgumentException("Unsupported account operation.")
             };

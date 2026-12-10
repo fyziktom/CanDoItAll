@@ -211,6 +211,7 @@ public sealed record ProcessLaunchExecutorResolutionRequest(
     public IReadOnlyList<ProcessLaunchExecutorOverride> ExecutorOverrides { get; init; } = [];
     public bool IncludeStaffingCandidates { get; init; }
     public ProcessLaunchAgentCeiling? AgentCeiling { get; init; }
+    public ProcessLaunchAccountBinding? Account { get; init; }
     public ProcessRunId ProspectiveRunId { get; init; }
 
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> StepVariablesByKey { get; init; } =

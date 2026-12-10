@@ -2,6 +2,8 @@ using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.AgentFramework.Workflows.Abstractions;
 
+public sealed record WorkflowCatalogAudience(bool IncludePublished, IReadOnlyCollection<Guid> DirectIds, IReadOnlyCollection<Guid> LinkedVersions);
+
 public sealed record WorkflowCatalogSearchQuery
 {
     public const int DefaultPageSize = 25;
@@ -49,6 +51,8 @@ public sealed record WorkflowCatalogSearchQuery
     public string? Text { get; }
 
     public WorkflowLifecycleStatus? Status { get; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public WorkflowCatalogAudience? Audience { get; init; }
     public bool ApiVisibleOnly { get; init; }
     public WorkflowRuntimeBackendKind? PreferredBackend { get; }
 
@@ -58,7 +62,7 @@ public sealed record WorkflowCatalogSearchQuery
 
     public int Offset => PageIndex * PageSize;
 
-    public WorkflowCatalogSearchQuery WithPage(int index) => new(Text, Status, index, PageSize, PreferredBackend) { ApiVisibleOnly = ApiVisibleOnly };
+    public WorkflowCatalogSearchQuery WithPage(int index) => new(Text, Status, index, PageSize, PreferredBackend) { ApiVisibleOnly = ApiVisibleOnly, Audience = Audience };
 }
 
 public sealed record WorkflowCatalogSearchPage(

@@ -328,6 +328,7 @@ public sealed partial class ProcessLaunchApplicationService(
                 ExecutorOverrides = executorOverrides,
                 IncludeStaffingCandidates = request.IncludeStaffingCandidates,
                 ProspectiveRunId = runId,
+                Account = request.Authority?.Account,
                 AgentCeiling = (request.Authority?.Principal as ProcessLaunchPrincipal.AgentExecution)?.Ceiling,
                 StepVariablesByKey = resolvedVariablesByStep.ToDictionary(
                     pair => pair.Key,

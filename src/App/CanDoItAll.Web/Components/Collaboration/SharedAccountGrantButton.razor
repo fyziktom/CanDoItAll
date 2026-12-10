@@ -1,0 +1,169 @@
+@using CanDoItAll.Infrastructure.ControlPlane
+@using CanDoItAll.Modules.Projects
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject SharedAccountGrants Grants
+@inject SharedProjectPortfolio Portfolio
+@inject ILogger<SharedAccountGrantButton> Logger
+
+<Button Text="Assign access" Icon="manage_accounts" Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="OpenAsync" data-testid="open-account-access" />
+@if (open) {
+    <Dialog IsOpen="true" Title="Workspace access" OnClose="Close" TestId="account-access-dialog">
+        <ChildContent>
+            <Stack GapScale="LayoutGap.Medium">
+                @if (error is not null) {
+                    <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
+                }
+                @if (editor is { } loaded) {
+                    <TextBlock Value="@loaded.DisplayName" />
+                    <FormField Text="Resource type">
+                        <SelectInput TValue="AssignmentKind" Value="kind" ValueChanged="ChangeKindAsync" disabled="@busy" aria-label="Resource type">
+                            @foreach (var item in Enum.GetValues<AssignmentKind>()) { <option value="@item">@item</option> }
+                        </SelectInput>
+                    </FormField>
+                    <Cluster Gap="LayoutGap.Small">
+                        <TextInput @bind-Value="search" Immediate="true" maxlength="200" aria-label="Resource name" Placeholder="Resource name" />
+                        <Button Text="Search" Click="ReloadAsync" Disabled="busy" />
+                    </Cluster>
+                    @if (kind == AssignmentKind.Project) {
+                        <SelectInput TValue="Guid" Value="selected" ValueChanged="SelectProjectAsync" disabled="@busy" aria-label="Project">
+                            <option value="@Guid.Empty">Select project</option>
+                            @foreach (var row in loaded.Projects.Where(row => row.Name.Contains(search, StringComparison.OrdinalIgnoreCase))) {
+                                <option value="@row.Id">@row.Name</option>
+                            }
+                        </SelectInput>
+                        @if (selected != Guid.Empty) {
+                            <SelectInput TValue="ProjectMemberRole?" @bind-Value="role" disabled="@busy" aria-label="Project role">
+                                <option value="">No access</option>
+                                @foreach (var option in Enum.GetValues<ProjectMemberRole>().Where(value => value != ProjectMemberRole.Manager || loaded.Administrator || observedRole == value)) {
+                                    <option value="@option">@option</option>
+                                }
+                            </SelectInput>
+                        }
+                    } else {
+                        <SelectInput TValue="Guid" Value="selected" ValueChanged="SelectTarget" disabled="@busy" aria-label="Resource">
+                            <option value="@Guid.Empty">Select resource</option>
+                            @foreach (var group in loaded.Targets.GroupBy(row => row.Name, StringComparer.OrdinalIgnoreCase)) {
+                                var ambiguous = group.Count() > 1;
+                                @foreach (var row in group) { <option value="@row.Id">@(ambiguous ? $"{row.Name} · {row.Id:D}" : row.Name)</option> }
+                            }
+                        </SelectInput>
+                        @if (Target is { } resource) {
+                            @if (!resource.Ceiling.HasFlag(AccountResourceRights.Read)) {
+                                <Alert AlertStyle="AlertStyle.Info">This account needs module read access before a resource can be assigned.</Alert>
+                            }
+                            <Cluster Gap="LayoutGap.Medium">
+                                @foreach (var right in Rights) {
+                                    <FormField Text="@right.ToString()">
+                                        <CheckBox TValue="bool" aria-label="@right.ToString()" Value="rights.HasFlag(right)" ValueChanged="@((bool value) => ChangeRight(right, value))"
+                                                  Disabled="@(busy || !resource.Ceiling.HasFlag(right) || right == AccountResourceRights.Delegate && !loaded.Administrator)" />
+                                    </FormField>
+                                }
+                            </Cluster>
+                        }
+                    }
+                    <Button Text="Save access" Icon="save" Disabled="@(busy || selected == Guid.Empty || !Changed)" Click="SaveAsync" data-testid="save-account-access" />
+                }
+                @if (saved) { <Alert AlertStyle="AlertStyle.Success">Access updated.</Alert> }
+            </Stack>
+        </ChildContent>
+    </Dialog>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid SubjectId { get; set; }
+    [Parameter] public bool ByParty { get; set; }
+    private enum AssignmentKind { Project, Workflow, Process, Agent }
+    private static readonly AccountResourceRights[] Rights = [AccountResourceRights.Read, AccountResourceRights.Edit, AccountResourceRights.Execute, AccountResourceRights.Delegate];
+    private readonly CancellationTokenSource lifetime = new();
+    private AccountGrantEditor? editor;
+    private bool open, busy, saved;
+    private AssignmentKind kind;
+    private string search = string.Empty;
+    private string? error;
+    private Guid selected;
+    private ProjectMemberRole? role, observedRole;
+    private AccountResourceRights rights;
+    private AccountGrantTarget? Target => editor?.Targets.SingleOrDefault(row => row.Id == selected);
+    private bool Changed => kind == AssignmentKind.Project ? role != observedRole : rights != Target?.Assigned;
+    private AccountResourceKind? ResourceKind => kind switch {
+        AssignmentKind.Project => null, AssignmentKind.Workflow => AccountResourceKind.Workflow,
+        AssignmentKind.Process => AccountResourceKind.Process, AssignmentKind.Agent => AccountResourceKind.Agent,
+        _ => throw new ArgumentOutOfRangeException()
+    };
+
+    private Task OpenAsync() {
+        open = true;
+        return ReloadAsync();
+    }
+    private void Close() {
+        open = false;
+        editor = null;
+        selected = Guid.Empty;
+        search = string.Empty;
+        saved = false;
+    }
+    private Task ChangeKindAsync(AssignmentKind value) {
+        kind = value;
+        search = string.Empty;
+        return ReloadAsync();
+    }
+    private Task ReloadAsync() => ActAsync(async () => {
+        editor = null;
+        selected = Guid.Empty;
+        editor = await Grants.OpenAsync(SubjectId, ByParty, ResourceKind, search, lifetime.Token);
+    });
+    private void SelectTarget(Guid id) {
+        selected = id;
+        rights = Target?.Assigned ?? 0;
+        saved = false;
+    }
+    private Task SelectProjectAsync(Guid id) => ActAsync(async () => {
+        selected = Guid.Empty;
+        if (editor?.Projects.SingleOrDefault(row => row.Id == id) is not { } project) { return; }
+        var roster = await Portfolio.MembersAsync(id, project.LifetimeId, lifetime.Token);
+        role = observedRole = roster.SingleOrDefault(row => row.AccountId == editor.AccountId)?.Role;
+        selected = id;
+    });
+    private void ChangeRight(AccountResourceRights right, bool add) {
+        rights = add ? rights | right | AccountResourceRights.Read : right == AccountResourceRights.Read ? 0 : rights & ~right;
+        saved = false;
+    }
+    private Task SaveAsync() => ActAsync(async () => {
+        if (editor is not { } loaded || selected == Guid.Empty) { return; }
+        if (ResourceKind is { } resource) {
+            await Grants.SetAsync(loaded, resource, selected, rights, lifetime.Token);
+        } else {
+            var project = loaded.Projects.Single(row => row.Id == selected);
+            await Portfolio.SetMembershipAsync(selected, project.LifetimeId, loaded.AccountId, observedRole, role, lifetime.Token);
+            observedRole = role;
+        }
+        editor = await Grants.OpenAsync(SubjectId, ByParty, ResourceKind, search, lifetime.Token);
+        saved = true;
+    });
+    private async Task ActAsync(Func<Task> action) {
+        if (busy) { return; }
+        busy = true;
+        error = null;
+        saved = false;
+        try {
+            await action();
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (KeyNotFoundException) {
+            error = "This workforce record has no active linked workspace account.";
+        } catch (UnauthorizedAccessException) {
+            error = "Your permissions do not allow this assignment.";
+        } catch (ApiUserConflictException) {
+            error = "Access changed. Search again to load current permissions.";
+        } catch (Exception ex) {
+            Logger.LogWarning(ex, "Workspace access operation failed for {SubjectId}.", SubjectId);
+            error = "Unable to update workspace access. Refresh the assignments and try again.";
+        } finally {
+            busy = false;
+        }
+    }
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

@@ -7,32 +7,65 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sign in · CanDoItAll</title>
+    <title>@(Recovery ? "Password recovery" : "Sign in") · CanDoItAll</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/_content/CanDoItAll.Components.BaseLib/css/output.css" />
     <link rel="stylesheet" href="/css/output.css" />
     <link rel="stylesheet" href="/css/shared-workspace.css" />
+    <link rel="stylesheet" href="/_content/CanDoItAll.Components.BaseLib/css/material-symbols.css" />
+    <script defer src="/js/sharedSignIn.js"></script>
 </head>
 <body>
     <main class="shared-signin">
+        @if (Recovery) {
+            <SectionCard Title="Password recovery">
+                @if (Requested) {
+                    <Alert AlertStyle="AlertStyle.Info" role="status">If this account uses a local password, your administrator can review the request. Contact them through your usual verified channel.</Alert>
+                } else {
+                    <form method="post" action="@SharedWebAuthentication.RecoveryPath" class="shared-signin-form">
+                        <AntiforgeryToken />
+                        <label>Account <input class="form-input ui-input ui-input--outlined" name="username" autocomplete="username" maxlength="64" required /></label>
+                        <Button Text="Request password reset" Type="submit" />
+                    </form>
+                }
+                @if (FederationEnabled) {
+                    <TextBlock Value="For a company login, choose the password recovery option on your organization's sign-in page." />
+                    <Button Href="@SharedWebAuthentication.ExternalRecoveryPath" Text="Recover company login" Variant="Variant.Outlined" />
+                }
+                <Button Href="@SharedWebAuthentication.LoginPath" Text="Back to sign in" Variant="Variant.Text" />
+            </SectionCard>
+        } else {
         <SectionCard Title="Sign in to CanDoItAll" Description="Use your shared workspace account.">
             <form method="post" action="@SharedWebAuthentication.LoginPath" class="shared-signin-form">
                 <AntiforgeryToken />
                 <label>Account <input class="form-input ui-input ui-input--outlined" name="username" autocomplete="username" maxlength="64" required /></label>
-                <label>Password <input class="form-input ui-input ui-input--outlined" name="password" type="password" autocomplete="current-password" maxlength="256" required /></label>
+                <div>
+                    <label for="shared-password">Password</label>
+                    <div class="shared-password-field">
+                        <input class="form-input ui-input ui-input--outlined" id="shared-password" name="password" type="password" autocomplete="current-password" maxlength="256" required />
+                        <button type="button" id="shared-password-toggle" aria-controls="shared-password" aria-label="Show password" aria-pressed="false" hidden>
+                            <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                        </button>
+                    </div>
+                </div>
                 @if (Failed) {
                     <p role="alert">The account or password was not accepted.</p>
                 }
                 <Button Text="Sign in" Type="submit" />
             </form>
-            @if (Configuration.GetSection(WorkspaceHostingOptions.SectionName + ":OpenIdConnect").Exists()) {
+            <Button Href="@SharedWebAuthentication.RecoveryPath" Text="Forgot password?" Variant="Variant.Text" />
+            @if (FederationEnabled) {
                 <Button Href="@SharedWebAuthentication.ExternalLoginPath" Text="Sign in with your organization" Variant="Variant.Outlined" />
             }
         </SectionCard>
+        }
     </main>
 </body>
 </html>
 
 @code {
     [Parameter] public bool Failed { get; set; }
+    [Parameter] public bool Recovery { get; set; }
+    [Parameter] public bool Requested { get; set; }
+    private bool FederationEnabled => Configuration.GetSection(WorkspaceHostingOptions.SectionName + ":OpenIdConnect").Exists();
 }

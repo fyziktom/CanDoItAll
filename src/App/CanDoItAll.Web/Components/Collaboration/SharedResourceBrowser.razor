@@ -1,0 +1,169 @@
+@using CanDoItAll.FileTools.FileBrowser
+@using CanDoItAll.FileTools.FileBrowser.Components
+@using CanDoItAll.Modules.Projects
+@using CanDoItAll.Web.Collaboration
+@using Microsoft.AspNetCore.WebUtilities
+@using System.Text
+@implements IAsyncDisposable
+@inject SharedProjectPortfolio Portfolio
+@inject SharedProjectFileAccess Files
+@inject NavigationManager Navigation
+@inject ILogger<SharedResourceBrowser> Log
+
+<PageScaffold MaxWidthClass="max-w-full" FillHeight="true">
+    <Header><PageHeader Eyebrow="Resources" Title="Project resources and storage objects" Compact="true">
+        <Actions><PageHeaderActionButton Icon="refresh" Label="Refresh" Click="RefreshAsync" /></Actions>
+    </PageHeader></Header>
+    <ChildContent>
+        @if (message is not null) {
+            <Alert AlertStyle="AlertStyle.Warning">@message</Alert>
+        }
+        @if (browser is not null) {
+            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" FillHeight="true" Class="w-full min-h-0 flex-1" data-testid="resources-project-files">
+                <FileBrowser @key="browser" Session="browser" AriaLabel="Resources files from shared projects"
+                    Class="w-full min-h-0 flex-1" DisplayMode="FileBrowserDisplayMode.Standard" InitialViewMode="FileBrowserViewMode.List" ItemInvoked="PreviewAsync" />
+            </Stack>
+        } else if (ready && message is null) {
+            <EmptyState Title="No accessible projects" Description="Files appear here when shared through a project." />
+        }
+    </ChildContent>
+</PageScaffold>
+@if (selected is { } current) {
+    <Dialog IsOpen="true" Title="@current.Name" Size="ModalSize.Medium" OnClose="ClosePreview">
+        <ChildContent>
+            @if (previewText is not null) {
+                <pre class="whitespace-pre-wrap">@previewText</pre>
+            } else {
+                <TextBlock Value="Download the file to open its full contents." />
+            }
+        </ChildContent>
+        <Footer><Button Text="Download" Icon="download" Href="@download" download="" data-enhance-nav="false" /></Footer>
+    </Dialog>
+}
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private SharedResourceFileProvider[] sources = [];
+    private FileBrowserSession? browser;
+    private SharedAttachment? selected;
+    private string? previewText;
+    private string? message;
+    private string? download;
+    private bool ready;
+    private Task? monitor;
+    private SharedResourceFileProvider? previewSource;
+    private long revision;
+
+    protected override async Task OnInitializedAsync() {
+        await RefreshAsync();
+        if (RendererInfo.IsInteractive) { monitor = MonitorAsync(); }
+    }
+    private async Task MonitorAsync() {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(8));
+        try {
+            while (await timer.WaitForNextTickAsync(lifetime.Token)) {
+                await InvokeAsync(async () => {
+                    var revisionAtRead = revision;
+                    try {
+                        var query = QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
+                        var projects = (await Portfolio.ListAsync(lifetime.Token)).Where(item => !query.ContainsKey("project") ||
+                            Guid.TryParse(query["project"], out var requested) && requested == item.Id);
+                        if (revisionAtRead != revision) { return; }
+                        if (!projects.Select(row => (row.Id, row.LifetimeId, row.Name)).SequenceEqual(sources.Select(row =>
+                                (row.ProjectId, row.LifetimeId, row.Descriptor.DisplayName)))) {
+                            await RefreshAsync();
+                        } else if (browser is not null) {
+                            if (selected is { } item && previewSource is { } source &&
+                                (await Files.FindAsync(source.ProjectId, source.LifetimeId, item.NodeId, lifetime.Token))?.BindingHash != item.BindingHash &&
+                                revisionAtRead == revision && selected == item) {
+                                ClosePreview();
+                            }
+                            await browser.RefreshAsync(lifetime.Token);
+                        }
+                    } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+                    } catch (Exception error) {
+                        Log.LogWarning("Resource revalidation failed with {Failure}.", error.GetType().Name);
+                        if (revisionAtRead == revision) { await RefreshAsync(); }
+                    }
+                    StateHasChanged();
+                });
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        }
+    }
+    private async Task RefreshAsync() {
+        var read = ++revision;
+        ClosePreview();
+        message = null;
+        try {
+            var query = QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
+            var projects = await Portfolio.ListAsync(lifetime.Token);
+            if (read != revision) {
+                return;
+            }
+            var filtered = projects.Where(item => !query.ContainsKey("project") || Guid.TryParse(query["project"], out var requested) && requested == item.Id);
+            sources = filtered.Select(project => new SharedResourceFileProvider(project, Portfolio, Files)).ToArray();
+            var old = browser;
+            browser = sources.Length == 0 ? null : new(new FileBrowserSourceSet(Guid.NewGuid().ToString("N"), sources),
+                options: new(pageSize: SharedAttachmentPage.Size, retentionMode: FileBrowserStateRetentionMode.Disabled));
+            if (old is not null) {
+                await old.DisposeAsync();
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) {
+            if (read == revision) {
+                if (browser is not null) {
+                    await browser.DisposeAsync();
+                    browser = null;
+                }
+                message = "The authorized file sources could not be loaded.";
+                Log.LogWarning(error, "Unable to open shared resource sources.");
+            }
+        }
+        ready = true;
+    }
+    private async Task PreviewAsync(FileBrowserItemInvokedEventArgs args) {
+        var read = ++revision;
+        ClosePreview();
+        var key = args.Item.Key;
+        var source = sources.SingleOrDefault(value => value.Descriptor.Id == key.SourceId);
+        if (source is null || !Guid.TryParseExact(key.Value, "D", out var node)) {
+            return;
+        }
+        try {
+            var content = await Files.DownloadAsync(source.ProjectId, source.LifetimeId, node, lifetime.Token);
+            if (read != revision || content.File.BindingHash != key.Revision) {
+                return;
+            }
+            previewSource = source;
+            selected = content.File;
+            download = $"{SharedWebEndpoints.AttachmentsPath}/{source.ProjectId:D}/{source.LifetimeId:D}/{node:D}";
+            previewText = Path.GetExtension(selected.Name).ToLowerInvariant() is ".txt" or ".md" or ".csv" && content.Content.Length <= 128 * 1024
+                ? Encoding.UTF8.GetString(content.Content) : null;
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) {
+            if (read == revision) {
+                await RefreshAsync();
+                message = "This file is no longer available for preview.";
+                if (error is not UnauthorizedAccessException) {
+                    Log.LogWarning(error, "Unable to open an approved project file.");
+                }
+            }
+        }
+    }
+    private void ClosePreview() {
+        previewSource = null;
+        selected = null;
+        download = null;
+        previewText = null;
+    }
+    public async ValueTask DisposeAsync() {
+        ++revision;
+        await lifetime.CancelAsync();
+        if (monitor is not null) { await monitor; }
+        if (browser is not null) {
+            await browser.DisposeAsync();
+        }
+        lifetime.Dispose();
+    }
+}

@@ -15,7 +15,7 @@ internal static class ApiOwnerProjection {
 
     internal static ApiAccountMetadata Account(ApiUserDetails account) => new(account.Id, account.UserName,
         account.DisplayName, account.Enabled, account.Scopes.ToImmutableArray(), account.Version,
-        account.CreatedAtUtc, account.UpdatedAtUtc);
+        account.CreatedAtUtc, account.UpdatedAtUtc) { PasswordResetRequestedAtUtc = account.RecoveryRequestedAtUtc, WorkforcePartyId = account.WorkforcePartyId, WorkforcePending = account.WorkforcePending, FederationManaged = account.FederationManaged };
 
     internal static ApiWriteResult Failure(Exception exception) => exception switch {
         ApiDurableAcknowledgementException unknown => new(ApiWriteState.Unknown, ApiFailure.UnknownAcknowledgement, unknown.CandidateId),

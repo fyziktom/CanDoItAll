@@ -1,0 +1,121 @@
+@using CanDoItAll.Modules.Projects
+@using CanDoItAll.Web.Collaboration
+@implements IAsyncDisposable
+@inject SharedProjectAssistant Assistant
+@inject ILogger<SharedAssignedAgents> Log
+
+<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
+    @if (error is not null) { <Alert AlertStyle="AlertStyle.Warning">@error</Alert> }
+    <CatalogCardGrid TItem="SharedAssistantAgent" Items="agents" TestId="assigned-agents">
+        <CardTemplate Context="agent">
+            <CatalogCard Title="@agent.Name" Description="@agent.Role" Icon="smart_toy">
+                <Actions>
+                    @if (agent.CanRun) {
+                        <Button Text="Ask about a project" Icon="chat" Click="@(() => OpenAsync(agent))" Disabled="busy" />
+                    }
+                </Actions>
+            </CatalogCard>
+        </CardTemplate>
+        <EmptyContent><EmptyState Title="No assigned agents" Description="Agents assigned to your account appear here." /></EmptyContent>
+    </CatalogCardGrid>
+    @if (selected is not null) {
+        <SectionCard Title="@selected.Name">
+            <Stack GapScale="LayoutGap.Medium">
+                <FormField Text="Project">
+                    <SelectInput TValue="Guid" Value="projectId" ValueChanged="SelectProject" disabled="@busy" aria-label="Agent project">
+                        <option value="@Guid.Empty">Select project</option>
+                        @foreach (var project in projects) { <option value="@project.Id">@project.Name</option> }
+                    </SelectInput>
+                </FormField>
+                <FormField Text="Question"><TextAreaInput @bind-Value="question" Immediate="true" maxlength="4000" aria-label="Project question" /></FormField>
+                <Button Text="Ask agent" Icon="send" Click="AskAsync" Disabled="@(busy || projectId == Guid.Empty || string.IsNullOrWhiteSpace(question))" />
+                @if (busy) { <TextBlock Value="Loading…" /> }
+                @if (answer is not null) { <TextBlock Value="@answer" data-testid="shared-agent-answer" /> }
+            </Stack>
+        </SectionCard>
+    }
+</Stack>
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private IReadOnlyList<SharedAssistantAgent> agents = [];
+    private IReadOnlyList<SharedProjectSummary> projects = [];
+    private SharedAssistantAgent? selected;
+    private Guid projectId;
+    private string question = string.Empty;
+    private string? answer, error;
+    private bool busy;
+    private Task? revalidation;
+    protected override async Task OnInitializedAsync() {
+        await ActAsync(async () => agents = await Assistant.ListAsync(lifetime.Token));
+        if (RendererInfo.IsInteractive) { revalidation = ObserveAsync(); }
+    }
+    private async Task ObserveAsync() {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(8));
+        try {
+            while (await timer.WaitForNextTickAsync(lifetime.Token)) {
+                await InvokeAsync(async () => {
+                    if (busy || selected is not { } agent) { return; }
+                    var current = await Assistant.ProjectsAsync(agent.Id, lifetime.Token);
+                    if (selected?.Id != agent.Id) { return; }
+                    if (projectId != Guid.Empty && !current.Any(row => row.Id == projectId && projects.Any(old => old.Id == row.Id && old.LifetimeId == row.LifetimeId))) {
+                        SelectProject(Guid.Empty);
+                    }
+                    projects = current;
+                    StateHasChanged();
+                });
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception failure) {
+            Log.LogWarning("Agent access could not be revalidated ({Failure}).", failure.GetType().Name);
+            await InvokeAsync(() => {
+                agents = [];
+                projects = [];
+                selected = null;
+                SelectProject(Guid.Empty);
+                error = "Agent access changed. Reopen the workspace to load your current assignments.";
+                StateHasChanged();
+            });
+        }
+    }
+    private Task OpenAsync(SharedAssistantAgent agent) => ActAsync(async () => {
+        selected = null;
+        SelectProject(Guid.Empty);
+        projects = await Assistant.ProjectsAsync(agent.Id, lifetime.Token);
+        selected = agent;
+    });
+    private void SelectProject(Guid value) {
+        projectId = value;
+        answer = null;
+        question = string.Empty;
+    }
+    private Task AskAsync() => ActAsync(async () => {
+        answer = null;
+        if (selected is null || projects.SingleOrDefault(row => row.Id == projectId) is not { } project) { return; }
+        answer = await Assistant.AskAsync(selected.Id, project.Id, project.LifetimeId, question, lifetime.Token);
+    });
+    private async Task ActAsync(Func<Task> action) {
+        if (busy) { return; }
+        busy = true;
+        error = null;
+        try {
+            await action();
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (UnauthorizedAccessException) {
+            selected = null;
+            projects = [];
+            answer = null;
+            error = "This project or agent is no longer available.";
+        } catch (Exception ex) {
+            Log.LogWarning("Shared project assistance failed with {Failure}.", ex.GetType().Name);
+            error = "The agent could not complete this request. Check its provider and project assignment.";
+        } finally {
+            busy = false;
+        }
+    }
+    public async ValueTask DisposeAsync() {
+        await lifetime.CancelAsync();
+        if (revalidation is not null) { await revalidation; }
+        lifetime.Dispose();
+    }
+}

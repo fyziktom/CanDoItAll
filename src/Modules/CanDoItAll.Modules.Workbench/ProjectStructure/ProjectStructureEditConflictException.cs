@@ -2,7 +2,7 @@ using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.Modules.Workbench;
 
-internal sealed class ProjectStructureEditConflictException(string message =
+public sealed class ProjectStructureEditConflictException(string message =
     "The original node changed or its expected state is missing. Read the current node and reconcile your changes before saving.")
     : ProjectStructureAgentException(409, "ProjectStructureConcurrentMutation",
         message,

@@ -1,0 +1,68 @@
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject SharedAccountGrants Grants
+@inject ILogger<SharedWorkforceAssignments> Log
+
+<PageScaffold MaxWidthClass="max-w-full">
+    <Header><PageHeader Eyebrow="CRM / HR" Title="Workforce workspace" Compact="true" /></Header>
+    <ChildContent>
+        <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
+            <CatalogFilterBar Search="@search" SearchChanged="value => search = value" OnSearchSubmit="SearchAsync"
+                              SearchLabel="Search workforce" SearchPlaceholder="Name or username" MaximumSearchLength="128" />
+            @if (failed) {
+                <Alert AlertStyle="AlertStyle.Warning">The workforce directory could not be loaded.</Alert>
+                <Button Text="Retry" Click="SearchAsync" />
+            } else {
+                <CatalogCardGrid TItem="WorkforceAccountChoice" Items="rows" TestId="workforce-account-directory">
+                    <CardTemplate Context="person">
+                        <CatalogCard Title="@person.Name" Description="@person.UserName" Icon="person"
+                                     StatusText="@(person.External ? "External" : "Internal")">
+                            <Actions><SharedAccountGrantButton SubjectId="person.Person" ByParty="true" /></Actions>
+                        </CatalogCard>
+                    </CardTemplate>
+                    <EmptyContent><EmptyState Title="No workforce accounts match your search" Description="Search by name or username." /></EmptyContent>
+                </CatalogCardGrid>
+                @if (offset > 0 || more) {
+                    <Cluster Gap="LayoutGap.Small">
+                        <Button Text="Previous" Disabled="@(offset == 0)" Click="() => LoadAsync(offset - PageSize)" />
+                        <Button Text="Next" Disabled="@(!more)" Click="() => LoadAsync(offset + PageSize)" />
+                    </Cluster>
+                }
+            }
+        </Stack>
+    </ChildContent>
+</PageScaffold>
+
+@code {
+    private const int PageSize = 24;
+    private readonly CancellationTokenSource lifetime = new();
+    private IReadOnlyList<WorkforceAccountChoice> rows = [];
+    private string search = string.Empty;
+    private long revision;
+    private int offset;
+    private bool more, failed;
+    protected override Task OnInitializedAsync() => SearchAsync();
+    private Task SearchAsync() => LoadAsync(0);
+    private async Task LoadAsync(int start) {
+        var read = ++revision;
+        try {
+            var result = await Grants.FindWorkforceAsync(search.Trim(), start, lifetime.Token);
+            if (read != revision) { return; }
+            rows = result.Take(PageSize).ToArray();
+            offset = start;
+            more = result.Count > PageSize;
+            failed = false;
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) {
+            if (read != revision) { return; }
+            rows = [];
+            failed = true;
+            Log.LogWarning("Workforce account lookup failed with {Failure}.", error.GetType().Name);
+        }
+    }
+    public void Dispose() {
+        ++revision;
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

@@ -9,6 +9,8 @@ namespace CanDoItAll.Tests.Playwright;
 internal sealed class KeycloakOidcFixture(string root) : IAsyncDisposable {
     private const string Image = "quay.io/keycloak/keycloak@sha256:653852bfdea2be6e958b9e90a976eff1c6de34edd55f2f679bdc48ef16bc528e";
     private readonly string container = $"candoitall-users-logins-keycloak-{Guid.NewGuid():N}";
+    private const string MailboxImage = "node@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1";
+    private string? mailboxId;
     private string? containerId;
     private const string Realm = "collaboration";
     internal const string ClientId = "projects";
@@ -28,12 +30,13 @@ internal sealed class KeycloakOidcFixture(string root) : IAsyncDisposable {
     internal async Task StartAsync(string redirectUri) {
         var directory = Directory.CreateDirectory(Path.Combine(root, "keycloak-import")).FullName;
         var lease = Path.Combine(root, "keycloak-ownership.json");
-        await File.WriteAllTextAsync(lease, JsonSerializer.Serialize(new { container, image = Image, directory }));
+        await File.WriteAllTextAsync(lease, JsonSerializer.Serialize(new { container, image = Image, directory, mailbox = container + "-mail", mailboxImage = MailboxImage }));
         using var certificate = OidcFixtureCertificate.Create(RootCertificatePath);
         var keyPassword = ApiAccessProductionHost.Secret();
         await File.WriteAllBytesAsync(Path.Combine(directory, "fixture.p12"), certificate.Export(X509ContentType.Pkcs12, keyPassword));
         var realm = new {
-            realm = Realm, enabled = true, sslRequired = "all",
+            realm = Realm, enabled = true, sslRequired = "all", resetPasswordAllowed = true,
+            smtpServer = new { host = "127.0.0.1", port = "2525", from = "security@example.invalid", auth = "false", starttls = "false" },
             clients = new[] { new { clientId = ClientId, enabled = true, publicClient = false, secret = ClientSecret,
                 standardFlowEnabled = true, directAccessGrantsEnabled = false, redirectUris = new[] { redirectUri },
                 attributes = new Dictionary<string, string> { ["pkce.code.challenge.method"] = "S256" } } },
@@ -47,6 +50,15 @@ internal sealed class KeycloakOidcFixture(string root) : IAsyncDisposable {
             "--env", "KC_HTTPS_KEY_STORE_PASSWORD", "--env", "KC_HTTPS_KEY_STORE_FILE=/opt/keycloak/data/import/fixture.p12",
             Image, "start-dev", "--http-enabled=false", "--import-realm"], keyPassword);
         containerId = started.Trim();
+        var script = Path.Combine(directory, "mailbox.cjs");
+        await using (var source = typeof(KeycloakOidcFixture).Assembly.GetManifestResourceStream("CanDoItAll.Tests.Playwright.Fixtures.oidc-mailbox.cjs")
+                ?? throw new InvalidOperationException("The synthetic mailbox fixture is missing.")) {
+            await using var file = File.Create(script);
+            await source.CopyToAsync(file);
+        }
+        mailboxId = (await DockerAsync(["run", "--detach", "--rm", "--pull=never", "--name", container + "-mail", "--label",
+            "candoitall.bundle=users-logins", "--network", "container:" + containerId, "--mount", $"type=bind,src={script},dst=/mailbox.cjs,readonly",
+            MailboxImage, "node", "/mailbox.cjs"])).Trim();
         var binding = await DockerAsync(["port", containerId, "8443/tcp"]);
         var endpoint = new Uri("https://" + binding.Trim());
         if (endpoint.Host != IPAddress.Loopback.ToString()) {
@@ -71,6 +83,22 @@ internal sealed class KeycloakOidcFixture(string root) : IAsyncDisposable {
         throw new TimeoutException("The owned Keycloak realm did not publish its discovery document.");
     }
 
+    internal async Task<Uri> ReadResetLinkAsync() {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (!timeout.IsCancellationRequested) {
+            var mail = await DockerAsync(["exec", mailboxId!, "node", "-e",
+                "const f=require('fs');if(f.existsSync('/tmp/recovery-message'))process.stdout.write(f.readFileSync('/tmp/recovery-message'))"]);
+            var decoded = mail.Replace("=\n", string.Empty, StringComparison.Ordinal).Replace("=3D", "=", StringComparison.OrdinalIgnoreCase);
+            var match = System.Text.RegularExpressions.Regex.Match(decoded, @"https://[^\s<>""']+/login-actions/action-token\?[^\s<>""']+");
+            if (match.Success && Uri.TryCreate(WebUtility.HtmlDecode(match.Value), UriKind.Absolute, out var url) &&
+                    url.GetLeftPart(UriPartial.Authority) == new Uri(Authority).GetLeftPart(UriPartial.Authority)) {
+                return url;
+            }
+            await Task.Delay(250, timeout.Token);
+        }
+        throw new TimeoutException("The realm did not deliver a reset link for the test mailbox.");
+    }
+
     private static async Task<string> DockerAsync(string[] arguments, string? password = null) {
         var start = new ProcessStartInfo("docker") { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true };
@@ -91,8 +119,14 @@ internal sealed class KeycloakOidcFixture(string root) : IAsyncDisposable {
     }
 
     public async ValueTask DisposeAsync() {
-        if (containerId is not null) {
-            await DockerAsync(["rm", "--force", containerId]);
+        try {
+            if (mailboxId is not null) {
+                await DockerAsync(["rm", "--force", mailboxId]);
+            }
+        } finally {
+            if (containerId is not null) {
+                await DockerAsync(["rm", "--force", containerId]);
+            }
         }
     }
 }

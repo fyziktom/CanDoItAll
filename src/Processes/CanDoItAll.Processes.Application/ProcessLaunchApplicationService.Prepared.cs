@@ -174,7 +174,8 @@ public sealed partial class ProcessLaunchApplicationService {
         var resolution = await executorResolver.ResolveAsync(new(definition,
             plan with { Steps = plan.Steps.Where(step => members.ContainsKey(step.StepKey)).ToArray() }, profile, preparation.Request.Variables) {
             ExecutorOverrides = expected, ProspectiveRunId = commit.OriginalState.RunId,
-            AgentCeiling = (preparation.Authority?.Principal as ProcessLaunchPrincipal.AgentExecution)?.Ceiling,
+            Account = preparation.Authority?.Account,
+                AgentCeiling = (preparation.Authority?.Principal as ProcessLaunchPrincipal.AgentExecution)?.Ceiling,
             StepVariablesByKey = members.ToDictionary(pair => pair.Key, pair => pair.Value.LaunchVariables, StringComparer.OrdinalIgnoreCase)
         }, token).ConfigureAwait(false);
         return [.. resolution.Findings.Where(finding => finding.Severity == ProcessLaunchReadinessSeverity.Error),

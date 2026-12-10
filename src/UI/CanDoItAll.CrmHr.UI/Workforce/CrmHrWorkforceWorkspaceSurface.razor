@@ -94,6 +94,9 @@
                                     <StatusBadge Tone="@CrmHrWorkforceWorkspacePresentation.ResolveLifecycleTone(workspaceModel.LifecycleStatus)"
                                                  Text="@workspaceModel.LifecycleStatus.ToString()"
                                                  data-testid="crmhr-workforce-lifecycle" />
+                                    @if (WorkforceGrantAction is not null) {
+                                        @WorkforceGrantAction(workspaceModel.PartyId)
+                                    }
                                     @if (workspaceModel.Profile.Id.HasValue)
                                     {
                                         <StatusBadge Tone="@CrmHrWorkforceWorkspacePresentation.ResolveStatusTone(View.ProfileEditor.Status)"
@@ -372,6 +375,8 @@
 </PageScaffold>
 
 @code {
+    [CascadingParameter(Name = "WorkforceGrantAction")] public RenderFragment<Guid>? WorkforceGrantAction { get; set; }
+
     [Parameter] public long CatalogRefreshVersion { get; set; }
     [Parameter] public RenderFragment? SkillEditing { get; set; }
     [Parameter] public RenderFragment? DeliveryEditing { get; set; }

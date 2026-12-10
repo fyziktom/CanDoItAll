@@ -6442,7 +6442,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs",
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs",
-      "sha256_lf": "4e3a4edfbdcdfe931e4541bc3469a7dda07cde425b93523cd670fa233ca3fbc3",
+      "sha256_lf": "c87d9bd1ba7dae8e744da58b163ca2fb962f04bd76957be3a3dadff566b88929",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Collaboration.SharedWebEndpoints",
@@ -6573,6 +6573,33 @@
       "rationale": "The trusted local operator exports a project or workflow, fingerprints the exact ZIP, and opens its configured shared destination in a separate browser tab for a personal sign-in and ticket."
     },
     {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
+      "sha256_lf": "d9fb0d572d56a36dc964992d9624e553c61ac2b39ef7fad86158f32ed95cb4ad",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedAccountGrantButton",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Layout/MainLayout.razor",
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkforceAssignments.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedAccountGrantButton",
+      "descendants": [
+        "Dialog",
+        "FormField",
+        "SelectInput",
+        "CheckBox",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Settings and workforce render the same object assignment dialog. The service checks the current caller, recipient and target on every write."
+    },
+    {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountMenu.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountMenu.razor",
       "sha256_lf": "a2f33fc2246f086cfcf1e5e2c24110985a6a5ba88f2c44c50649c8eaf7bfcf77",
@@ -6598,9 +6625,38 @@
       "rationale": "Displays the current account and submits the host-owned antiforgery logout form."
     },
     {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
+      "sha256_lf": "ea39280cca82c6ac0853cd06a58cdbe61f180789020a1ec2aa993594be8ebdde",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedAssignedAgents",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedAssignedAgents",
+      "descendants": [
+        "CatalogCardGrid",
+        "CatalogCard",
+        "SectionCard",
+        "FormField",
+        "SelectInput",
+        "TextAreaInput",
+        "Button",
+        "Alert"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Maintains a project-bound conversation and clears its displayed response after revocation. The server supplies only the selected authorized project context."
+    },
+    {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
-      "sha256_lf": "3e4148fab05bd41cc0c5854834f30bea54553af4337bc20ef542ecd2445c7b88",
+      "sha256_lf": "ef9b40e2fa2b9a4634da44be7fee30b8e5133861c806e7e3ce00ec27aee28951",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAutomationCatalog",
@@ -6612,18 +6668,18 @@
       "native_owner": "CanDoItAll.Web",
       "visual_owner": "SharedAutomationCatalog",
       "descendants": [
-        "SectionCard",
-        "Stack",
-        "Cluster",
-        "StatusBadge",
-        "Button",
-        "EmptyState",
-        "Alert"
+        "WorkflowCatalogSurface",
+        "WorkflowCanvasSurface",
+        "CanvasWorkbenchStage",
+        "CanvasWorkbench",
+        "ProcessDefinitionCanvasPanel",
+        "Dialog",
+        "CatalogCardGrid"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Pages through scope-checked published summaries and opens the selected workflow. The reader exposes no mutation."
+      "rationale": "Hosts the native workflow catalog, workflow canvas and process definition canvas with resource-specific access, save and run operations."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectAccess.razor",
@@ -6650,7 +6706,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
-      "sha256_lf": "d7c2f6fecb7a1489b17bd037e80b82edc4c739d9a09fd5b825572bf026db6979",
+      "sha256_lf": "73dc7a85734c8fab7e763265210c3d789f65d2c755c29f555404858c0cfea6ee",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedProjectWorkspace",
@@ -6664,27 +6720,50 @@
       "native_owner": "CanDoItAll.Web",
       "visual_owner": "SharedProjectWorkspace",
       "descendants": [
+        "ProjectsBoard",
         "SectionCard",
-        "EmptyState",
-        "Grid",
-        "Split",
-        "Cluster",
-        "StatusBadge",
-        "Button",
         "FormField",
-        "TextInput",
-        "TextAreaInput",
-        "SelectInput"
+        "SelectInput",
+        "Dialog",
+        "Button",
+        "Alert"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Dashboard links and the project page read the member-scoped portfolio. The page retains the optimistic editor and shows account names only for the visible project roster."
+      "rationale": "Renders the standard project portfolio with project-specific actions, current memberships and conditional creation. The portfolio owns optimistic writes and object lifetime checks."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
+      "sha256_lf": "ab973ae0ac6d8604d9f3151943cfbbb6efb99bd0616a9951342bdd2d09418987",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedResourceBrowser",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedResourceBrowser",
+      "descendants": [
+        "PageScaffold",
+        "FileBrowser",
+        "Dialog",
+        "EmptyState",
+        "Alert",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Owns a FileBrowser session for available project roots and revalidates file selection and preview against current access."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
-      "sha256_lf": "9de82877e02d999f6561638ce783cbb3b9d86b19631a81c398d4a4427327b054",
+      "sha256_lf": "5505b73ad23d940ea14beda13869e431b049dac943db490e782789bbd56f27ea",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedSignIn",
@@ -6703,7 +6782,33 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Static sign-in form. Credential verification and issuer challenges are handled by the web host."
+      "rationale": "Static credential, recovery and federation forms have antiforgery protection. The native password visibility control stays inside the login field."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
+      "sha256_lf": "8a3226ddbcaeda1f8cc196b74d24733cbe8468951bd726f3fbff75d40718dfd8",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedStructureEditor",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedStructureEditor",
+      "descendants": [
+        "StructureWorkspace",
+        "Dialog",
+        "Button",
+        "FormField",
+        "SelectInput"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Hosts the StructureWorkspace renderer. Project reads and edit callbacks carry the selected project lifetime and current account."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
@@ -6736,6 +6841,31 @@
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
       "rationale": "A destination manager issues a named ticket. The recipient supplies the agreed ZIP through the ticket service. The issuer reviews its inventory, conflict projections and scan before deciding or creating a private workflow draft."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkforceAssignments.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkforceAssignments.razor",
+      "sha256_lf": "fef564e9c3c82e5f95ba0dede0fde6d95ba08511ae9db2e0a5cd93dde7c69f1f",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkforceAssignments",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "SharedWorkforceAssignments",
+      "descendants": [
+        "CatalogCardGrid",
+        "CatalogCard",
+        "CatalogFilterBar",
+        "SharedAccountGrantButton"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Displays the bounded workforce projection for delegated assignment and opens the same editor as the settings page."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceAccounts.razor",
@@ -6786,7 +6916,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
-      "sha256_lf": "be492b0ae736db23b6bcf11e1ca255f9de98583e11695a68e38b9e5cf1653674",
+      "sha256_lf": "54728c721ef485a63632293ff5efdafe8c742ff031834f6eaa3add8a37de4d0d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkspaceLayout",
@@ -6862,6 +6992,26 @@
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
       "rationale": "The file chooser becomes available once Blazor can deliver the selected ZIP. The personal fingerprint and the recipient upload keep their existing owners and checks."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/_Imports.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/_Imports.razor",
+      "sha256_lf": "7c5463bd9be0a6470a43debba90f41254781d9497b84ac046fc5a857c8499314",
+      "kind": "IMPORT",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration._Imports",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "Partial/compile dependency of CanDoItAll.Web"
+      ],
+      "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Razor compile imports only; no component body."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.DatabaseProfiles.cs",
@@ -6966,7 +7116,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.razor",
       "path": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.razor",
-      "sha256_lf": "881631efd598945d96ff4bf8cf0314146bd25b9c453313e8cd98b544a18bbd25",
+      "sha256_lf": "e3e9a36e118455dd57f8c9e158c667b0a0ce45dd2e579ef43132eb954de93638",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Layout.MainLayout",
@@ -7284,7 +7434,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Program.cs",
       "path": "src/App/CanDoItAll.Web/Program.cs",
-      "sha256_lf": "794ae35b9d26a56d396799b8ce7a1f5a848391a162af3d28828535d7e5b71eb7",
+      "sha256_lf": "a8abd5906cd30ada104679077921039096322cf75e60c05ed2080dad50ace8c5",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.PostgreSqlDevDatabaseProfileRequest, CanDoItAll.Web.Program",
@@ -7344,7 +7494,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/css/shared-workspace.css",
       "path": "src/App/CanDoItAll.Web/wwwroot/css/shared-workspace.css",
-      "sha256_lf": "86acd49adbe23c7127055af86d929a2254dde3b0f37549cd642bd8e81b9b0e61",
+      "sha256_lf": "8c67427adbe4d68cb74fb1786cae4e222f39dffc56fb301063d0cfa11e98dbe4",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "css",
@@ -7461,6 +7611,26 @@
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
       "rationale": "Bounded browser storage uses strict-durability transaction completion and revision CAS for frozen submissions and exact receipts. Separate global metadata listing and exact-revision evidence disposal return no command/result bodies, preserve usage accounting and never authorize a server effect. Browser race/abort/capacity proof is recorded separately."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/wwwroot/js/sharedSignIn.js",
+      "path": "src/App/CanDoItAll.Web/wwwroot/js/sharedSignIn.js",
+      "sha256_lf": "d382f224460aa277ba0dd555bcd34c983d7b7a426a361929d81819e4ddc10a24",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "src/App/CanDoItAll.Web/wwwroot/js/sharedSignIn.js",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor"
+      ],
+      "native_owner": "Web browser adapter; module editor session",
+      "visual_owner": "SharedSignIn",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Accessible visibility toggle for the password field on static sign-in forms."
     },
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/js/tuningInterop.js",
@@ -10384,7 +10554,7 @@
     {
       "identity": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowCatalogSurface.razor",
       "path": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowCatalogSurface.razor",
-      "sha256_lf": "5c62e31e6b8420652d1f1ff263ebc1d0e04c1e87241f1bb3da7ccaca2e27cf24",
+      "sha256_lf": "cc7b93fa99be09edd88c70f8f91fe36a0f7d1dacc397e652ef384532fdebc0fa",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Workflows.UI.WorkflowCatalogSurface",
@@ -16699,7 +16869,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workspace/Pages/SettingsPage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workspace/Pages/SettingsPage.razor.cs",
-      "sha256_lf": "4af23cd9abd0d33b2f0547bff77bf47a409e5f110b2054bde2c639e71011056d",
+      "sha256_lf": "931be5ed93e66b64e5749b8565040c9121ab43c8f9897a41f409d08c05a81352",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workspace.Pages.SettingsPage",
@@ -28625,7 +28795,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
-      "sha256_lf": "78acb6b588629183a22dfa1b77ec02a3bd9515b8c45429adf1015d409e2dc6eb",
+      "sha256_lf": "bbb046d40b8bfc601862302cff63ec3cc5726bdcd8d12f8b5c12b9dfe5922619",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface",
@@ -28653,7 +28823,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
-      "sha256_lf": "c0a44dbe03f638904f833ee3f70e8c5eccf76d47921b844e47bdb9e221695b0c",
+      "sha256_lf": "e5497077bebb8db0190b2e1818365ec5739aa57d5718baece0dca50e477fc1d2",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.RemovalBridge, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.DecisionBranchSpec, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.PromptBindingExecutionPair",
@@ -33034,7 +33204,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Workforce/CrmHrWorkforceWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Workforce/CrmHrWorkforceWorkspaceSurface.razor",
-      "sha256_lf": "1cd15ce1865ccdf7dd8c30ab2d51ede66ec8424d0edbe1e9e7964b0784f2afa4",
+      "sha256_lf": "9cf7b409c87bf23ef00ff528de6ef21e55554995b3995b4666b63fe224e4fb22",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Workforce.CrmHrWorkforceWorkspaceSurface",
@@ -34492,7 +34662,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor",
-      "sha256_lf": "d4b028a27c24c7b195d35672bdf03ac57742aa51c5e57a64b6eda472760de28b",
+      "sha256_lf": "772cfcc952aeecad711519fe80f95dcbfb776f7e0ba9cf0038182a2acb7923dc",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessDefinitionCanvasPanel",
@@ -35480,7 +35650,7 @@
     {
       "identity": "src/UI/CanDoItAll.Projects.UI/ProjectPortfolioCards.razor",
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectPortfolioCards.razor",
-      "sha256_lf": "acf54ec8b67ab9c910dd29582a3dee88734f4df3cf34b137cb98febc782a5fa4",
+      "sha256_lf": "0fb2d2689a46c071da65bb5a38c62ba85e4a42e5b36b4a91c3097877392082bb",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Projects.UI.ProjectPortfolioCards",
@@ -35503,7 +35673,7 @@
     {
       "identity": "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor",
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor",
-      "sha256_lf": "534c6dbe713bc5b55244b7d8118d6abae5c7671534f5d0c8da26344b6cd4a1ff",
+      "sha256_lf": "354c0de9ad8dd8fac1bceda6bc1ab39dc8350eed3436b6efaf3eda2d269d19aa",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Projects.UI.ProjectsBoard",
@@ -38322,7 +38492,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Structure.UI/StructureWorkspace.razor",
       "path": "src/UI/CanDoItAll.Workbench.Structure.UI/StructureWorkspace.razor",
-      "sha256_lf": "18e20bec55a5957bd4e4cb962cec05105fbe30a94281f76d423ceaa4e6268bf4",
+      "sha256_lf": "0b6dcfe2918b3c68452673642b9e25a64cbc8569c7bd33a049dab7253fabd7c0",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Structure.UI.StructureWorkspace",
@@ -38388,7 +38558,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workspace.ApiAccess.UI/ApiAccessSurface.razor",
       "path": "src/UI/CanDoItAll.Workspace.ApiAccess.UI/ApiAccessSurface.razor",
-      "sha256_lf": "a7e727efa048f2266af718c99502acf79ff8a20aaaf7ff07455390ed006f329a",
+      "sha256_lf": "293957e7c3a1db05a8d86707c9b8b029771a75740c14ef0e93839a46f25aad04",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workspace.ApiAccess.UI.ApiAccessSurface",
@@ -38480,7 +38650,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workspace.ApiAccess.UI/ApiUserAdministrationPanel.razor",
       "path": "src/UI/CanDoItAll.Workspace.ApiAccess.UI/ApiUserAdministrationPanel.razor",
-      "sha256_lf": "4024f64858f68e4a2f9b9052891b57f3fc52316324cbcaa40ac93c6eedebb4c0",
+      "sha256_lf": "61f78ee9716037b3c1558dc61ec24a029707accc6200f5d44a3f9702929a5344",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workspace.ApiAccess.UI.ApiUserAdministrationPanel",

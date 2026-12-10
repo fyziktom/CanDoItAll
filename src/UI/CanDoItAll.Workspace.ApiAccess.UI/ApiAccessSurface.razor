@@ -1,6 +1,9 @@
 @implements IDisposable
 
 <Stack GapScale="LayoutGap.Large" data-testid="api-access-surface">
+    <Cluster JustifyContent="JustifyContent.End">
+        <Button Text="Refresh status and access" Icon="refresh" Tone="ButtonTone.Default" Click="Session.LoadAsync" data-testid="api-access-retry" />
+    </Cluster>
     @if (Session.StatusLoading) {
         <EmptyState Title="Loading API status" Description="Authorization has not been determined." />
     } else if (Session.Configuration is null) {
@@ -43,7 +46,6 @@
             }
         </FormSection>
     }
-    <Button Text="Retry status and access" Icon="refresh" Tone="ButtonTone.Default" Click="Session.LoadAsync" data-testid="api-access-retry" />
     @if (Session.Issuance is not null && Session.Receipts.Count > 0) {
         <FormSection Title="Recent API operations" Description="Safe session receipts. Unknown acknowledgements remain locked; observations never replay writes.">
             <Stack GapScale="LayoutGap.Small">

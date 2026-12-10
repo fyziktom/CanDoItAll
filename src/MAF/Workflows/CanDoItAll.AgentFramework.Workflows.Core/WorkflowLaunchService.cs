@@ -13,7 +13,7 @@ public sealed class WorkflowLaunchService(
     IWorkflowRunStore runStore,
     IWorkflowLaunchAuthorizationScopeResolver authorizationScopeResolver,
     TimeProvider timeProvider,
-    IWorkflowStructureLaunchPreparation? structurePreparation = null) : IWorkflowLaunchService
+    IWorkflowStructureLaunchPreparation? structurePreparation = null, IWorkflowAccountExecutionPolicy? accounts = null) : IWorkflowLaunchService
 {
     private static readonly TimeSpan ClaimLeaseDuration = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ClaimRenewalInterval = TimeSpan.FromMinutes(1);
@@ -404,6 +404,18 @@ public sealed class WorkflowLaunchService(
         var backend = ResolveBackend(detail.Definition, intent);
         ValidateRuntimePolicy(detail.Definition, backend, intent.Mode);
         var origin = persisted?.Origin ?? intent.Origin;
+        if (origin.AccountAuthority is { } account) {
+            var validOrigin = origin switch {
+                WorkflowLaunchOrigin.Api api => account.ProcessDefinitionId is null && api.Actor.SubjectId == account.AccountId.ToString("D"),
+                WorkflowLaunchOrigin.ProcessDispatchAssignment processAssignment => account.ProcessDefinitionId.HasValue && processAssignment.Dispatch.ProfileId == account.ProfileId &&
+                    processAssignment.Dispatch.WorkflowId == detail.Definition.Id,
+                _ => false
+            };
+            if (intent.Origin.AccountAuthority != account || !validOrigin) {
+                throw new UnauthorizedAccessException();
+            }
+            await (accounts ?? throw new UnauthorizedAccessException()).RequireAsync(account, detail.Definition, cancellationToken);
+        }
         if (persisted is null && origin.StructureAuthority is { ProjectScope: not null } authority) {
             var prepared = await (structurePreparation ?? throw new InvalidOperationException(
                 "A scoped Workflow launch requires its owner project-target preparation service."))

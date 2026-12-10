@@ -10,6 +10,9 @@ using CanDoItAll.Processes.Runtime;
 namespace CanDoItAll.Modules.Workbench;
 
 public sealed partial class ProjectStructureWorkflowAuthorityService {
+    private static WorkflowAccountAuthority? AccountOf(ProcessLaunchAuthority? authority) => authority?.Account is { } account
+        ? new(account.InstanceId, account.ProfileId, account.UserId, account.SessionId) { ProcessDefinitionId = account.DefinitionId } : null;
+
     public async Task<WorkflowLaunchOrigin.ProcessDispatchAssignment> CaptureAsync(WorkflowProcessRunId runId,
         WorkflowProcessAssignmentId assignmentId, Guid claimToken, string contractHash, CancellationToken cancellationToken = default) {
         var dispatch = await RequireMappedReader().ReadAsync(new(new(runId.Value), new(assignmentId.Value), new(claimToken), contractHash), cancellationToken);
@@ -21,6 +24,7 @@ public sealed partial class ProjectStructureWorkflowAuthorityService {
         return new(new(canonicalDatabase.Profile.Profile.Id, new(dispatch.RootRunId.Value), runId, assignmentId, claimToken,
             dispatch.OwnerFingerprint, contractHash, new(workflow.WorkflowId.Value),
             workflow.WorkflowVersionId is { } version ? new WorkflowVersionId(version.Value) : null, MappedInputFingerprint(dispatch)), new(runId.Value)) {
+            AccountAuthority = AccountOf(dispatch.SourceAuthority),
             AuthorizationScope = WorkspaceScopeDescriptor.Process(runId.Value.ToString("D")),
             AuthorizationPolicyFingerprint = WorkflowExternalResponseAuthorizationPolicy.CurrentFingerprint
         };
@@ -38,7 +42,7 @@ public sealed partial class ProjectStructureWorkflowAuthorityService {
         }
         var current = await RequireMappedReader().ReadAsync(new(new(saved.ProcessRun.Value), new(saved.Assignment.Value),
             new(saved.ClaimToken), saved.ContractHash), cancellationToken);
-        if (!current.IsCurrent || current.RootRunId.Value != saved.RootRun.Value || current.OwnerFingerprint != saved.OwnerFingerprint ||
+        if (!current.IsCurrent || origin.AccountAuthority != AccountOf(current.SourceAuthority) || current.RootRunId.Value != saved.RootRun.Value || current.OwnerFingerprint != saved.OwnerFingerprint ||
                 current.Assignment.WorkflowBinding is not { } workflow || workflow.WorkflowId.Value != saved.WorkflowId.Value ||
                 workflow.WorkflowVersionId?.Value != saved.RequestedVersionId?.Value || MappedInputFingerprint(current) != saved.InputFingerprint) {
             throw Denied("The mapped Workflow's original Process claim, executor or sealed contract changed before admission.");

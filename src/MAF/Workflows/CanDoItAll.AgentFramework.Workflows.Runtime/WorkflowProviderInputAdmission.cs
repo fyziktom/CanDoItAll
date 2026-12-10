@@ -7,7 +7,7 @@ namespace CanDoItAll.AgentFramework.Workflows.Runtime;
 public sealed class WorkflowProviderInputAdmission(
     IWorkflowRunStore runs,
     IWorkflowExecutorCatalog executors,
-    IEnumerable<IWorkflowProviderDisclosurePolicy> policies) : IWorkflowProviderInputAdmission {
+    IEnumerable<IWorkflowProviderDisclosurePolicy> policies, IWorkflowAccountExecutionPolicy? accounts = null) : IWorkflowProviderInputAdmission {
     private readonly IReadOnlyDictionary<WorkflowDisclosureOwnerId, IWorkflowProviderDisclosurePolicy> owners =
         policies.ToDictionary(policy => policy.Owner);
 
@@ -30,6 +30,9 @@ public sealed class WorkflowProviderInputAdmission(
                 run.State is not (WorkflowRunState.Running or WorkflowRunState.Idle or WorkflowRunState.WaitingForInput) ||
                 actual.SourceHash != WorkflowProviderDisclosureContent.Source(run.Origin)) {
             throw Denied("Provider input no longer matches its live original Workflow run and source.");
+        }
+        if (run.Origin?.AccountAuthority is { } account) {
+            await (accounts ?? throw Denied("The workspace account authority is unavailable.")).RequireAsync(account, definition, cancellationToken);
         }
         var required = ResolveRequiredOwners(definition);
         var history = await runs.ReadProviderDisclosureAsync(runId, cancellationToken);

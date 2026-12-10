@@ -71,9 +71,19 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
         return current.Account;
     }
 
+    internal async Task<(Guid AccountId, Guid SessionId)> RequireBrowserBindingAsync(CancellationToken token) {
+        var state = await authentication.GetAuthenticationStateAsync();
+        var current = await resolver.ResolveAsync(state.User, token) ?? throw new UnauthorizedAccessException();
+        return (current.Account.UserId ?? throw new UnauthorizedAccessException(), current.Credential.Id);
+    }
+
     private static SharedProjectActor Actor(ApiSessionIdentity account) => account.IsAdministrator ? new SharedProjectActor.Administrator()
-        : new SharedProjectActor.Member(account.UserId ?? throw new UnauthorizedAccessException(), account.Scopes.Contains(ApiAccessScopeNames.ManageTransfers, StringComparer.Ordinal));
+        : new SharedProjectActor.Member(account.UserId ?? throw new UnauthorizedAccessException(), account.Scopes.Contains(ApiAccessScopeNames.ManageTransfers),
+            account.Scopes.Contains(ApiAccessScopeNames.ReadProjects),
+            account.Scopes.Contains(ApiAccessScopeNames.WriteProjects) || account.Scopes.Contains(ApiAccessScopeNames.WriteProjectStructure),
+            account.Scopes.Contains(ApiAccessScopeNames.WriteProjects), account.Scopes.Contains(ApiAccessScopeNames.DelegateWorkspaceAccess),
+            account.Scopes.Contains(ApiAccessScopeNames.OperateAcrossProjects), account.Scopes.Contains(ApiAccessScopeNames.CreateProjects));
 
     public async Task<bool> IsActiveAccountAsync(Guid accountId, CancellationToken cancellationToken) =>
-        (await accounts.ReadAsync(cancellationToken)).Any(user => user.Id == accountId && user.Enabled);
+        (await accounts.ReadAsync(cancellationToken)).Any(user => user.Id == accountId && user.CanSignIn);
 }

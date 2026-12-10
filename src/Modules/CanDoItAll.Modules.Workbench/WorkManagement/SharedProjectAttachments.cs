@@ -17,14 +17,40 @@ public sealed class SharedProjectAttachments(IDbContextFactory<WorkbenchDbContex
             rows = rows.Where(row => visible.Contains(row.NodeId));
         }
         var candidates = await rows.OrderBy(row => row.NodeId).Skip(offset).Take(SharedAttachmentPage.Size + 1).ToListAsync(token);
-        return new(candidates.Take(SharedAttachmentPage.Size).Select(row => row.Describe()).OfType<SharedAttachment>().ToArray(),
+        return new(candidates.Take(SharedAttachmentPage.Size).Select(row => row.Describe(projectId)).OfType<SharedAttachment>().ToArray(),
             candidates.Count > SharedAttachmentPage.Size ? checked(offset + SharedAttachmentPage.Size) : null);
+    }
+
+    public async Task<SharedAttachmentPage> ListForMemberAsync(Guid projectId, IReadOnlyDictionary<Guid, ProjectMemberFileGrant> decisions,
+        int offset, int size, CancellationToken token) {
+        await using var db = await contexts.CreateDbContextAsync(token);
+        var approved = decisions.Values.Where(row => row.Decision == ProjectFileDecision.PinnedContent).Select(row => row.NodeId).ToArray();
+        var folder = "/" + projectId.ToString("N") + "/";
+        var rows = from row in Files(db, projectId)
+                   let canonicalPath = row.RelativePath.Replace("\\", "/")
+                   where approved.Contains(row.NodeId) || canonicalPath.StartsWith("managed-files/project-media/") && canonicalPath.Contains(folder)
+                   orderby row.NodeId
+                   select row;
+        var items = new List<SharedAttachment>(size);
+        while (true) {
+            var candidates = await rows.Skip(offset).Take(SharedAttachmentPage.Size).ToArrayAsync(token);
+            foreach (var candidate in candidates) {
+                var file = candidate.Describe(projectId);
+                if (file is not null && (decisions.TryGetValue(file.NodeId, out var grant)
+                        ? grant.Decision == ProjectFileDecision.PinnedContent && grant.BindingHash == file.BindingHash : file.ProjectOwned)) {
+                    if (items.Count == size) { return new(items, offset); }
+                    items.Add(file);
+                }
+                offset++;
+            }
+            if (candidates.Length < SharedAttachmentPage.Size) { return new(items, null); }
+        }
     }
 
     public async Task<SharedAttachmentContent> ReadAsync(Guid projectId, Guid nodeId, CancellationToken token) {
         await using var db = await contexts.CreateDbContextAsync(token);
         var row = await Files(db, projectId).SingleOrDefaultAsync(row => row.NodeId == nodeId, token);
-        var file = row?.Describe() ?? throw new UnauthorizedAccessException();
+        var file = row?.Describe(projectId) ?? throw new UnauthorizedAccessException();
         var reference = row!.Reference()!;
         var storage = reference.StorageId is { } id ? await catalog.GetDriverAsync(id, token) : await catalog.EnsureBootstrapFileSystemStorageAsync(token);
         if (storage is not { IsEnabled: true, IsSystemDefault: true, ProviderKind: StorageProviderKind.FileSystem } ||
@@ -62,7 +88,7 @@ public sealed class SharedProjectAttachments(IDbContextFactory<WorkbenchDbContex
         public StorageObjectReference? Reference() => StorageJson.TryParseReference(ReferenceJson, out var reference) &&
             reference is { ProviderKind: StorageProviderKind.FileSystem, LocatorKind: StorageLocatorKind.RelativePath } ? reference : null;
 
-        public SharedAttachment? Describe() {
+        public SharedAttachment? Describe(Guid projectId) {
             if (Reference() is not { } reference) {
                 return null;
             }
@@ -71,7 +97,14 @@ public sealed class SharedProjectAttachments(IDbContextFactory<WorkbenchDbContex
             if (name.Length is 0 or > 255 || name.Any(character => char.IsControl(character) || character is '/' or '\\')) {
                 return null;
             }
-            return new(NodeId, name, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this))));
+            var owned = RelativePath.Replace('\\', '/').Split('/') switch {
+                ["managed-files", "project-media", _, var owner, _] => owner == projectId.ToString("N"),
+                ["managed-files", "project-media", "imports", var package, var owner, _] => Guid.TryParseExact(package, "N", out _) && owner == projectId.ToString("N"),
+                _ => false
+            };
+            return new(NodeId, name, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this)))) {
+                ProjectOwned = owned && ProjectManagedStorageProvenancePolicy.TryValidate(reference, RelativePath, out _)
+            };
         }
     }
 }

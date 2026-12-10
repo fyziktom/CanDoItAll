@@ -42,4 +42,5 @@ public sealed record ProjectDefinitionInvocation {
     public ProjectMutationAuthorization? Authorization { get; }
     public ProjectDefinitionEffectBinding EffectBinding { get; }
     public IProjectDefinitionCurrentWriteAccess? CurrentWrite { get; }
+    internal Guid? CreatorAccountId { get; init; }
 }

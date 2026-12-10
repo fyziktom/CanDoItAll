@@ -1,0 +1,242 @@
+@using CanDoItAll.Modules.Projects
+@using CanDoItAll.Modules.AgentFramework.Pages.Navigation
+@using CanDoItAll.Modules.Workbench
+@using CanDoItAll.Workbench.Structure.UI
+@using CanDoItAll.SharedKernel
+@using CanDoItAll.Components.Common
+@implements IAsyncDisposable
+@inject SharedProjectStructure Structure
+@inject ILogger<SharedStructureEditor> Log
+@inject NavigationManager Navigation
+
+<PageTitle>@(graph?.Name ?? "Project") · Structure</PageTitle>
+<StructureWorkspace Presentation="presentation" Dispatch="DispatchAsync">
+    <ToolbarOverride>
+        <Button Icon="arrow_back" Text="Projects" Href="/projects" Variant="Variant.Text" Size="ButtonSize.Small" />
+        <Button Icon="refresh" Text="Refresh" Click="RefreshAsync" Variant="Variant.Text" Size="ButtonSize.Small" />
+        @if (graph?.Editable == true) {
+            <Button Text="Add node" Icon="note_add" Size="ButtonSize.Small" Click="NewNote" Disabled="busy" data-testid="structure-add-note" />
+        }
+        @if (selected is not null) {
+            <Button Text="Node details" Icon="info" Size="ButtonSize.Small" Click="OpenSelected" data-testid="structure-node-details" />
+        }
+    </ToolbarOverride>
+</StructureWorkspace>
+@if (dialogOpen && graph is not null) {
+    <Dialog IsOpen="true" Title="@(draftNode is null ? "Add project node" : draftNode.Title)" Size="ModalSize.Medium" OnClose="CloseEditor">
+        <ChildContent>
+            @if (draftNode is null && graph.Editable) {
+                <FormField Text="Node type">
+                    <SelectInput TValue="ProjectObjectType" @bind-Value="draftKind" aria-label="Node type">
+                        @foreach (var kind in Enum.GetValues<ProjectObjectType>().Where(SharedProjectStructure.HasProjectText)) {
+                            <option value="@kind">@(kind == ProjectObjectType.WorkItem ? "Task" : kind.ToString())</option>
+                        }
+                    </SelectInput>
+                </FormField>
+            }
+            @if (draftNode?.Definition is { } dependency) {
+                <Button Text="Open definition" Icon="open_in_new" Href="@DefinitionUrl(dependency)" />
+            } else if (draftNode?.Kind == ProjectObjectType.File) {
+                <Button Text="Open project files" Icon="folder_open" Href="@($"/resources?project={ProjectId:D}")" />
+            }
+            @if (graph.Editable && (draftNode is null || SharedProjectStructure.HasProjectText(draftNode.Kind))) {
+                <FormField Text="Title"><TextInput @bind-Value="draftTitle" Immediate="true" maxlength="200" data-testid="structure-shared-title" /></FormField>
+                <FormField Text="Notes"><TextAreaInput @bind-Value="draftNotes" Immediate="true" maxlength="16000" data-testid="structure-shared-notes" /></FormField>
+            } else {
+                <TextBlock Value="@draftNotes" />
+            }
+            @if (message is not null) {
+                <Alert AlertStyle="AlertStyle.Warning">@message</Alert>
+            }
+        </ChildContent>
+        <Footer><Cluster JustifyContent="JustifyContent.End">
+            <Button Text="Close" Click="CloseEditor" Tone="ButtonTone.Default" />
+            @if (graph.Editable && (draftNode is null || SharedProjectStructure.HasProjectText(draftNode.Kind))) {
+                <Button Text="Save" Icon="save" Disabled="@(busy || string.IsNullOrWhiteSpace(draftTitle))" Click="SaveAsync" data-testid="structure-shared-save" />
+            }
+        </Cluster></Footer>
+    </Dialog>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly Guid contextId = Guid.NewGuid();
+    private StructurePresentation presentation = default!;
+    private SharedStructureGraph? graph;
+    private SharedStructureItem? selected;
+    private SharedStructureItem? draftNode;
+    private Task? revalidation;
+    private bool dialogOpen;
+    private bool busy;
+    private static string DefinitionUrl(SharedAutomationDependency dependency) => dependency.Kind == ProjectAutomationKind.Workflow
+        ? $"{WorkflowsUrlCodec.DefinitionPath(dependency.Definition)}?version={dependency.Version:D}"
+        : $"/processes/workspace?definitionId={dependency.Definition:D}";
+    private ProjectObjectType draftKind = ProjectObjectType.Note;
+    private string draftTitle = string.Empty;
+    private string draftNotes = string.Empty;
+    private string? message;
+    private long readVersion;
+
+    protected override async Task OnInitializedAsync() {
+        presentation = new(contextId, new());
+        await RefreshAsync();
+        if (RendererInfo.IsInteractive) {
+            revalidation = ObserveAsync();
+        }
+    }
+
+    private async Task ObserveAsync() {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try {
+            while (await timer.WaitForNextTickAsync(lifetime.Token)) {
+                await InvokeAsync(async () => {
+                    if (!busy) {
+                        await RefreshAsync();
+                        StateHasChanged();
+                    }
+                });
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        }
+    }
+
+    private async Task RefreshAsync() {
+        var version = ++readVersion;
+        try {
+            var current = await Structure.ReadAsync(ProjectId, lifetime.Token);
+            if (version != readVersion || lifetime.IsCancellationRequested) {
+                return;
+            }
+            if (current.Project != graph?.Project || graph is { Editable: true } && !current.Editable) {
+                CloseEditor();
+            }
+            if (graph is { } previous && previous.Project == current.Project && previous.Editable == current.Editable &&
+                previous.Name == current.Name && previous.Nodes.SequenceEqual(current.Nodes) && previous.Links.SequenceEqual(current.Links) &&
+                presentation.Feedback == message) {
+                return;
+            }
+            graph = current;
+            selected = current.Nodes.SingleOrDefault(node => node.Id == selected?.Id);
+            presentation = new(contextId, new()) { Canvas = ToCanvas(current), SelectionCount = selected is null ? 0 : 1,
+                ShowFeedback = message is not null, Feedback = message };
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) {
+            if (version != readVersion || lifetime.IsCancellationRequested) {
+                return;
+            }
+            graph = null;
+            selected = null;
+            CloseEditor();
+            presentation = new(contextId, new()) { UnavailableTitle = "Project unavailable",
+                UnavailableDescription = "Return to the portfolio to see the projects available to you." };
+            if (error is not UnauthorizedAccessException) {
+                Log.LogWarning(error, "Unable to read shared structure for project {ProjectId}.", ProjectId);
+            }
+        }
+    }
+
+    private CanvasWorkbenchSurface ToCanvas(SharedStructureGraph current) {
+        var canvas = new CanvasWorkbenchSurface { SurfaceId = $"project-structure:{ProjectId:N}", RootNodeId = current.RootId };
+        canvas.Chrome.ShowQuickCreateRail = false;
+        canvas.Nodes.Add(new() { Id = current.RootId, Title = current.Name, Kind = "Project", Icon = "folder", IsReadOnly = true });
+        var visible = current.Nodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var node in current.Nodes) {
+            var visual = node.Visual;
+            var parent = node.ParentId is { } id && visible.Contains(id) ? id : current.RootId;
+            canvas.Nodes.Add(new() { Id = node.Id, ParentId = parent, Kind = node.Kind.ToString(), Title = node.Title.Length == 0 ? node.Kind.ToString() : node.Title,
+                X = node.X, Y = node.Y, Icon = visual.Icon, AccentColor = visual.AccentColor,
+                IsReadOnly = !current.Editable || !SharedProjectStructure.HasProjectText(node.Kind) });
+        }
+        canvas.Links = current.Links.Select(link => new CanvasWorkbenchLink { SourceId = link.SourceId, TargetId = link.TargetId, Kind = link.Kind.ToString() }).ToList();
+        if (selected is not null) {
+            canvas.UiState.SelectedNodeIds = [selected.Id];
+        }
+        return canvas;
+    }
+
+    private async Task DispatchAsync(StructureIntent intent) {
+        if (intent.ContextId != contextId || busy) {
+            return;
+        }
+        if (intent is StructureToolbarIntent { Command: StructureToolbarCommand.Projects }) {
+            Navigation.NavigateTo("/projects");
+            return;
+        }
+        if (graph is not { } current) {
+            return;
+        }
+        switch (intent) {
+            case StructureSelectionIntent selection:
+                selected = current.Nodes.SingleOrDefault(row => row.Id == selection.Selection.PrimaryNodeId);
+                break;
+            case StructureOpenIntent open:
+                selected = current.Nodes.SingleOrDefault(row => row.Id == open.NodeId);
+                OpenSelected();
+                break;
+            case StructureNodesMovedIntent moved when current.Editable:
+                await MutateAsync(() => Structure.MoveAsync(current, moved.Move.Positions.Select(p => new ProjectNodeMoveRequest(p.NodeId, p.X, p.Y)).ToArray(), lifetime.Token));
+                break;
+        }
+    }
+
+    private void OpenSelected() {
+        if (selected is { } node) {
+            draftNode = node;
+            draftTitle = node.Title;
+            draftNotes = node.Notes;
+            dialogOpen = true;
+            message = null;
+        }
+    }
+    private void NewNote() {
+        CloseEditor();
+        dialogOpen = graph?.Editable == true;
+    }
+    private void CloseEditor() {
+        dialogOpen = false;
+        draftNode = null;
+        draftKind = ProjectObjectType.Note;
+        draftTitle = string.Empty;
+        draftNotes = string.Empty;
+        message = null;
+    }
+    private Task SaveAsync() => graph is { Editable: true } current && dialogOpen ? MutateAsync(async () => {
+        if (draftNode is { } node) {
+            await Structure.UpdateTextAsync(current.Project, node, draftTitle, draftNotes, lifetime.Token);
+        } else {
+            await Structure.CreateAsync(current.Project, draftKind, draftTitle, draftNotes, lifetime.Token);
+        }
+        CloseEditor();
+    }) : Task.CompletedTask;
+
+    private async Task MutateAsync(Func<Task> action) {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        ++readVersion;
+        try {
+            await action();
+        } catch (ProjectStructureEditConflictException) {
+            message = "The node changed. Close this draft and reopen its current version.";
+        } catch (UnauthorizedAccessException) {
+            CloseEditor();
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+            return;
+        } catch (Exception error) {
+            Log.LogWarning(error, "Unable to confirm a structure change for project {ProjectId}.", ProjectId);
+            message = "The change could not be confirmed. Check the current structure before retrying.";
+        } finally {
+            busy = false;
+        }
+        await RefreshAsync();
+    }
+    public async ValueTask DisposeAsync() {
+        await lifetime.CancelAsync();
+        if (revalidation is not null) {
+            await revalidation;
+        }
+        lifetime.Dispose();
+    }
+}

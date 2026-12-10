@@ -34,7 +34,8 @@ internal static class SharedWebEndpoints {
             await next(context);
             return;
         }
-        if (path == SharedWebAuthentication.LoginPath || path == SharedWebAuthentication.ExternalLoginPath || path == "/team/oidc-callback") {
+        if (path == SharedWebAuthentication.LoginPath || path == SharedWebAuthentication.RecoveryPath ||
+                path == SharedWebAuthentication.ExternalLoginPath || path == SharedWebAuthentication.ExternalRecoveryPath || path == "/team/oidc-callback") {
             await next(context);
             return;
         }
@@ -110,6 +111,11 @@ internal static class SharedWebEndpoints {
             projects.MapGet("/{id:guid}/{lifetime:guid}/automations", async Task<IResult> (Guid id, Guid lifetime, int? offset, SharedProjectPortfolio portfolio, CancellationToken token) =>
                 offset is < 0 ? Results.BadRequest() : Results.Ok(await portfolio.ReadAutomationsAsync(id, lifetime, offset ?? 0, token)))
                 .RequireAuthorization(ApiAccessScopeNames.ReadProjects);
+            projects.MapPost("/{id:guid}/{lifetime:guid}/assistants/{agent:guid}", async Task<IResult> (Guid id, Guid lifetime, Guid agent,
+                SharedAssistantQuestion request, SharedProjectAssistant assistant, CancellationToken token) =>
+                string.IsNullOrWhiteSpace(request.Question) || request.Question.Length > 4000
+                    ? Results.BadRequest() : Results.Ok(new SharedAssistantAnswer(await assistant.AskAsync(agent, id, lifetime, request.Question, token))))
+                .RequireAuthorization(ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.ExecuteAgents);
             projects.MapPut("/{id:guid}/{lifetime:guid}/definition", (Guid id, Guid lifetime, SharedProjectEdit edit,
                 SharedProjectPortfolio portfolio, CancellationToken token) => id != edit.Expected.Project.ProjectId ||
                 lifetime != edit.Expected.Project.LifetimeId || edit.OperationId == Guid.Empty
@@ -118,8 +124,14 @@ internal static class SharedWebEndpoints {
         }
         app.MapGet(SharedWebAuthentication.LoginPath, () => new RazorComponentResult<SharedSignIn>());
         app.MapPost(SharedWebAuthentication.LoginPath, SignInAsync);
+        app.MapGet(SharedWebAuthentication.RecoveryPath, () => new RazorComponentResult<SharedSignIn>(new { Recovery = true }));
+        app.MapPost(SharedWebAuthentication.RecoveryPath, RequestRecoveryAsync);
         app.MapPost(SharedWebAuthentication.LogoutPath, SignOutAsync);
         if (app.Configuration.GetSection(WorkspaceHostingOptions.SectionName + ":OpenIdConnect").Exists()) {
+            app.MapGet(SharedWebAuthentication.ExternalRecoveryPath, () => Results.Challenge(
+                new Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectChallengeProperties {
+                    Prompt = "login", RedirectUri = SharedWorkspaceNavigation.HomePath
+                }, [SharedWebAuthentication.Federation]));
             app.MapGet(SharedWebAuthentication.ExternalLoginPath, () => Results.Challenge(
                 new AuthenticationProperties { RedirectUri = SharedWorkspaceNavigation.HomePath }, [SharedWebAuthentication.Federation]));
         }
@@ -127,6 +139,24 @@ internal static class SharedWebEndpoints {
     }
 
     internal sealed record SharedProjectEdit(Guid OperationId, ProjectDefinitionExpectation Expected, ProjectDefinitionScalars Scalars);
+
+    private static async Task<IResult> RequestRecoveryAsync(HttpContext context, IAntiforgery antiforgery,
+        [FromKeyedServices(SharedWebAuthentication.RecoveryPath)] ApiLoginThrottle throttle, SharedPasswordRecovery recovery) {
+        if (!await antiforgery.IsRequestValidAsync(context)) {
+            return Results.BadRequest();
+        }
+        var form = await context.Request.ReadFormAsync(context.RequestAborted);
+        var username = form["username"].ToString();
+        try {
+            if (!throttle.TryAcquire(context, username)) {
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+            await recovery.RequestAsync(username, context.RequestAborted);
+        } catch (ArgumentException) {
+            // Malformed account names receive the same public receipt as absent accounts.
+        }
+        return new RazorComponentResult<SharedSignIn>(new { Recovery = true, Requested = true });
+    }
 
     private static async Task<IResult> ReadTasksAsync(Guid id, Guid lifetime, int offset, SharedProjectPortfolio portfolio, CancellationToken token) =>
         Results.Ok(await portfolio.ReadTasksAsync(id, lifetime, offset, token));

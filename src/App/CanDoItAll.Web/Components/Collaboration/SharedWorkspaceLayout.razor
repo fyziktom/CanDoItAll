@@ -1,3 +1,6 @@
+@using CanDoItAll.Workspace.ApiAccess.UI
+@using CanDoItAll.CrmHr.UI.Pickers
+@using CanDoItAll.Modules.CrmHr
 @using CanDoItAll.Application.UI.Shell
 @using CanDoItAll.Components.Common
 @using CanDoItAll.Modules.Workbench
@@ -18,7 +21,11 @@
     <EmptyState Title="Workspace unavailable" Description="Your access could not be verified. Reconnecting to the workspace." />
 } else if (shell is not null) {
     var page = SharedWorkspaceNavigation.Resolve(Path, shell.Account, Transfers.Value.Enabled);
-    if (shell.Account.IsAdministrator && page == SharedWorkspacePage.Native) {
+    <CascadingValue Name="SharedWorkspaceMode" TValue="bool" Value="true" IsFixed="true">
+    <CascadingValue Name="AccountPersonPicker" TValue="RenderFragment<ApiAccountDraft>" Value="@PersonPicker">
+    <CascadingValue Name="AccountGrantAction" TValue="RenderFragment<Guid>" Value="@AccountAction">
+    <CascadingValue Name="WorkforceGrantAction" TValue="RenderFragment<Guid>" Value="@WorkforceAction">
+    @if (shell.Account.IsAdministrator && page == SharedWorkspacePage.Native) {
         <CascadingValue Value="shell">
             <RouteView RouteData="RouteData" DefaultLayout="typeof(MainLayout)" />
         </CascadingValue>
@@ -66,11 +73,23 @@
                                     </Grid>
                                     break;
                                 case SharedWorkspacePage.Projects:
-                                    <SharedProjectWorkspace @key="Path" />
+                                    <SharedProjectWorkspace @key="Path" PortfolioBoard="true" />
+                                    break;
+                                case SharedWorkspacePage.ProjectStructure:
+                                    <SharedStructureEditor @key="Path" ProjectId="@((Guid)RouteData.RouteValues["ProjectId"]!)" />
+                                    break;
+                                case SharedWorkspacePage.WorkforceAssignments:
+                                    <SharedWorkforceAssignments />
+                                    break;
+                                case SharedWorkspacePage.AssignedAgents:
+                                    <SharedAssignedAgents />
+                                    break;
+                                case SharedWorkspacePage.Resources:
+                                    <SharedResourceBrowser @key="Navigation.Uri" />
                                     break;
                                 case SharedWorkspacePage.WorkflowCatalog:
                                 case SharedWorkspacePage.ProcessCatalog:
-                                    <SharedAutomationCatalog @key="Path" Workflows="@(page == SharedWorkspacePage.WorkflowCatalog)" DefinitionId="@SelectedWorkflow" />
+                                    <SharedAutomationCatalog @key="Navigation.Uri" Workflows="@(page == SharedWorkspacePage.WorkflowCatalog)" DefinitionId="@SelectedWorkflow" />
                                     break;
                                 default:
                                     <SharedWorkspaceUnavailable />
@@ -84,6 +103,10 @@
         <DialogHost />
         <Tooltip />
     }
+    </CascadingValue>
+    </CascadingValue>
+    </CascadingValue>
+    </CascadingValue>
 }
 
 @code {
@@ -92,6 +115,13 @@
     private readonly CancellationTokenSource lifetime = new();
     private SharedShellSession? shell;
     private bool accessUnavailable;
+    private bool CanAssign => shell?.Account is { } account && (account.IsAdministrator ||
+        account.Scopes.Contains(CanDoItAll.Modules.Workspace.ApiAccess.ApiAccessScopeNames.DelegateWorkspaceAccess));
+    private RenderFragment<ApiAccountDraft>? PersonPicker => shell?.Account.IsAdministrator == true
+        ? editor => @<PartyPicker Label="Existing CRM person (optional)" TestIdPrefix="account-person" AllowedScope="PartyRecordScope.People"
+                                   InitialScope="PartyRecordScope.People" @bind-SelectedPartyId="editor.ExistingWorkforcePartyId" /> : null;
+    private RenderFragment<Guid>? AccountAction => CanAssign ? id => @<SharedAccountGrantButton SubjectId="id" /> : null;
+    private RenderFragment<Guid>? WorkforceAction => CanAssign ? id => @<SharedAccountGrantButton SubjectId="id" ByParty="true" /> : null;
     private Task? revalidation;
     private Guid? SelectedWorkflow => RouteData.RouteValues.TryGetValue("DefinitionRouteId", out var value) && value is Guid id ? id : null;
 

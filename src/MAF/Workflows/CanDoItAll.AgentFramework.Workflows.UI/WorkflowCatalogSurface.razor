@@ -5,6 +5,7 @@
                       SearchSubmitTestId="workflows-catalog-search-submit"
                       Disabled="@Presentation.IsBusy">
         <Filters>
+            @if (Presentation.Status.Options.Length > 0) {
             <PrefixedField Class="min-w-0">
                 <SelectInput TValue="int?" Value="@Presentation.Status.Selected" ValueExpression="@(() => Presentation.Status.Selected)"
                              ValueChanged="StatusAsync" Density="FormDensity.Comfortable" Disabled="@Presentation.IsBusy" aria-label="Workflow lifecycle" data-testid="workflows-catalog-filter-status">
@@ -14,6 +15,8 @@
                     }
                 </SelectInput>
             </PrefixedField>
+            }
+            @if (Presentation.Backend.Options.Length > 0) {
             <PrefixedField Class="min-w-0">
                 <SelectInput TValue="int?" Value="@Presentation.Backend.Selected" ValueExpression="@(() => Presentation.Backend.Selected)"
                              ValueChanged="BackendAsync" Density="FormDensity.Comfortable" Disabled="@Presentation.IsBusy" aria-label="Runtime backend" data-testid="workflows-catalog-filter-backend">
@@ -23,10 +26,13 @@
                     }
                 </SelectInput>
             </PrefixedField>
+            }
         </Filters>
         <Actions>
             <Button Text="Reset" Icon="restart_alt" Tone="ButtonTone.Default" Density="ButtonDensity.Comfortable" Click="ResetAsync" Disabled="@(Presentation.IsBusy || !HasDraftFilters)" data-testid="workflows-catalog-filters-reset" />
+            @if (ShowTemplates) {
             <Button Text="Templates" Icon="content_copy" Density="ButtonDensity.Comfortable" Click="OpenTemplatesAsync" Disabled="@Presentation.IsBusy" data-testid="workflows-open-template-catalogue" />
+            }
         </Actions>
     </CatalogFilterBar>
     @if (Presentation.ReadError.Length > 0) {
@@ -155,6 +161,7 @@
 }
 
 @code {
+    [Parameter] public bool ShowTemplates { get; set; } = true;
     [Parameter, EditorRequired] public WorkflowCatalogPresentation Presentation { get; set; } = new();
     [Parameter] public EventCallback<WorkflowIntent> Intent { get; set; }
     private CatalogFilterBar? filterBar;

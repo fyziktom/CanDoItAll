@@ -4,7 +4,7 @@ using CanDoItAll.Infrastructure.FileSystem;
 namespace CanDoItAll.Infrastructure.ControlPlane;
 
 public sealed class FileApiUserStore(IControlPlanePathResolver paths, DurableFileWriter writer,
-    IPhysicalFileSystemPathPolicyFactory pathPolicies) : IApiUserStore {
+    IPhysicalFileSystemPathPolicyFactory pathPolicies) : IApiUserStore, IAccountGrantStore {
     private const int SchemaVersion = 2;
     private const int LegacySchemaVersion = 1;
     private const int MaximumAccounts = 10000;
@@ -62,7 +62,13 @@ public sealed class FileApiUserStore(IControlPlanePathResolver paths, DurableFil
         }
     }
 
-    public async Task SaveAsync(ApiUserRecord user, long? expectedVersion, CancellationToken cancellationToken = default) {
+    public Task SaveAsync(ApiUserRecord user, long? expectedVersion, CancellationToken cancellationToken = default) =>
+        SaveCoreAsync(user, expectedVersion, null, cancellationToken);
+
+    public Task SaveGrantsAsync(ApiUserRecord account, long expectedVersion, ApiUserAuthorityGeneration generation, CancellationToken token) =>
+        SaveCoreAsync(account, expectedVersion, generation, token);
+
+    private async Task SaveCoreAsync(ApiUserRecord user, long? expectedVersion, ApiUserAuthorityGeneration? expectedGeneration, CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(user);
         if (user.AllowedScopes is null) {
             throw new InvalidDataException("The API account store is invalid.");
@@ -71,6 +77,9 @@ public sealed class FileApiUserStore(IControlPlanePathResolver paths, DurableFil
         var root = ResolveRoot();
         await using var coordination = await AcquireAsync(root, cancellationToken).ConfigureAwait(false);
         var document = await ReadDocumentAsync(root, cancellationToken).ConfigureAwait(false);
+        if (expectedGeneration is not null && expectedGeneration != document.Generation) {
+            throw new ApiUserConflictException("Account access changed. Reopen the assignment before saving.");
+        }
         var users = document.Users.ToList();
         var index = users.FindIndex(candidate => candidate.Id == user.Id);
         if (expectedVersion is null) {
@@ -89,6 +98,9 @@ public sealed class FileApiUserStore(IControlPlanePathResolver paths, DurableFil
         }
         if (users.Any(candidate => candidate.Id != user.Id && candidate.NormalizedUserName == user.NormalizedUserName)) {
             throw new ApiUserConflictException("The username is already in use.");
+        }
+        if (user.WorkforcePartyId is { } party && users.Any(other => other.Id != user.Id && other.WorkforcePartyId == party)) {
+            throw new ApiUserConflictException("The workforce person already belongs to another account.");
         }
         var generation = document.Generation is null || index < 0 || !SameAuthority(users[index], user)
             ? NewGeneration() : document.Generation;
@@ -114,7 +126,7 @@ public sealed class FileApiUserStore(IControlPlanePathResolver paths, DurableFil
 
     private static bool SameAuthority(ApiUserRecord first, ApiUserRecord second) =>
         first.Id == second.Id && first.UserName == second.UserName && first.NormalizedUserName == second.NormalizedUserName &&
-        first.Enabled == second.Enabled && first.AuthenticationRevision == second.AuthenticationRevision && first.PasswordHash == second.PasswordHash &&
+        first.ResourceGrants.SequenceEqual(second.ResourceGrants) && first.Enabled == second.Enabled && first.WorkforcePending == second.WorkforcePending && first.AuthenticationRevision == second.AuthenticationRevision && first.PasswordHash == second.PasswordHash &&
         first.AllowedScopes.Order(StringComparer.Ordinal).SequenceEqual(second.AllowedScopes.Order(StringComparer.Ordinal), StringComparer.Ordinal);
 
     private static ApiUserAuthorityGeneration NewGeneration() => new(Guid.NewGuid());
@@ -257,7 +269,9 @@ public sealed class FileApiUserStore(IControlPlanePathResolver paths, DurableFil
         if (users.Count > MaximumAccounts || users.Any(user => user is null || user.Id == Guid.Empty ||
             string.IsNullOrWhiteSpace(user.UserName) || user.NormalizedUserName != user.UserName.ToUpperInvariant() ||
             string.IsNullOrWhiteSpace(user.DisplayName) || string.IsNullOrWhiteSpace(user.PasswordHash) ||
-            user.AllowedScopes is null || user.AllowedScopes.Any(string.IsNullOrWhiteSpace) ||
+            user.ResourceGrants is null || user.ResourceGrants.Count > 4096 || user.ResourceGrants.Any(grant => grant is null || !grant.IsValid) ||
+                user.ResourceGrants.DistinctBy(grant => (grant.ProfileId, grant.Kind, grant.ResourceId)).Count() != user.ResourceGrants.Count ||
+                user.WorkforcePending && user.WorkforcePartyId is null || user.AllowedScopes is null || user.AllowedScopes.Any(string.IsNullOrWhiteSpace) ||
             user.Version < 1 || user.AuthenticationRevision < 1 || user.UpdatedAtUtc < user.CreatedAtUtc) ||
             users.Select(user => user.Id).Distinct().Count() != users.Count ||
             users.Select(user => user.NormalizedUserName).Distinct(StringComparer.Ordinal).Count() != users.Count) {

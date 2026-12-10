@@ -17,7 +17,7 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
     ProjectWriteAdmissionService projectAdmissions,
     ProjectProcessLaunchTargetQuery targets,
     IOptionsMonitor<ApiAccessOptions> apiOptions,
-    TimeProvider clock, IWorkflowScheduledAuthorityPolicy? schedules = null) : IProcessLaunchAuthorityPolicy, IProcessLaunchOperatorAuthoritySource, IProcessSourceAuthorityObservationPolicy {
+    TimeProvider clock, IWorkflowScheduledAuthorityPolicy? schedules = null, IProcessAccountExecutionPolicy? accountPolicy = null) : IProcessLaunchAuthorityPolicy, IProcessLaunchOperatorAuthoritySource, IProcessSourceAuthorityObservationPolicy {
     public async Task<ProcessLaunchAuthority> CaptureLocalAsync(Guid? projectId, ProcessLaunchOperatorSurface surface,
         CancellationToken cancellationToken = default) {
         var authority = new ProcessLaunchAuthority(new ProcessLaunchPrincipal.LocalOperator(surface), database.Profile.Profile.Id,
@@ -102,6 +102,7 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
             if (saved.Principal is ProcessLaunchPrincipal.AgentExecution source) {
                 held = await catalog.AcquireAgentReadLeaseAsync(source.Ceiling.AgentId, cancellationToken);
             }
+            await RequireAccountAsync(saved, cancellationToken);
             RequireSource(saved, currentCaller, held);
             await RequireSourceProjectCurrentAsync(saved, cancellationToken);
             return new AuthorityLease(this, saved, currentCaller, held);
@@ -136,7 +137,7 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
         saved.Validate();
         caller.Validate();
         if (saved.DatabaseProfileId != database.Profile.Profile.Id || caller.DatabaseProfileId != saved.DatabaseProfileId ||
-                caller.ProjectAdmission != saved.ProjectAdmission || caller.Schedule != saved.Schedule ||
+                caller.ProjectAdmission != saved.ProjectAdmission || caller.Schedule != saved.Schedule || caller.Account != saved.Account ||
                 saved.Principal is ProcessLaunchPrincipal.AgentExecution original &&
                     (caller.Principal is not ProcessLaunchPrincipal.AgentExecution current ||
                         original.Ceiling.EffectiveSchemaVersion != current.Ceiling.EffectiveSchemaVersion ||
@@ -228,6 +229,7 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
 
     private async Task RequireForMutationAsync(ProcessLaunchAuthority saved, ProcessLaunchAuthority caller,
         IAgentCatalogReadLease? held, ProcessLaunchLinkTarget? linkTarget, CancellationToken cancellationToken) {
+        await RequireAccountAsync(saved, cancellationToken);
         RequireSource(saved, caller, held);
         var required = new[] { saved.ProjectAdmission, ResolveSourceProject(saved) }.OfType<ProcessProjectAdmission>()
             .Distinct().Select(ToProject).ToArray();
@@ -244,6 +246,9 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
             await targets.RequireForMutationAsync(linkTarget, cancellationToken);
         }
     }
+
+    private Task RequireAccountAsync(ProcessLaunchAuthority authority, CancellationToken token) => authority.Account is { } binding
+        ? (accountPolicy ?? throw Denied("The account execution policy is unavailable.")).RequireCurrentAsync(binding, token) : Task.CompletedTask;
 
     private async Task RequireScheduleAsync(ProcessLaunchScheduleBinding occurrence, bool forMutation, CancellationToken token) {
         var policy = schedules ?? throw new InvalidOperationException("Scheduled process admission requires an occurrence authority policy.");

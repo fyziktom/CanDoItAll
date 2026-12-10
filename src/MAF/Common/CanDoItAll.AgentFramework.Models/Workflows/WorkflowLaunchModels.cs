@@ -3,6 +3,11 @@ using CanDoItAll.AgentFramework.ProviderHistory;
 
 namespace CanDoItAll.AgentFramework.Models;
 
+public sealed record WorkflowAccountAuthority(Guid InstanceId, Guid ProfileId, Guid AccountId, Guid SessionId) {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ProcessDefinitionId { get; init; }
+}
+
 /// <summary>
 /// How a launch chose the definition version to run, as a JSON integer: 0 ExactSavedVersion (a <c>versionId</c> was
 /// given), 1 LatestActive (the latest Active version), 2 DraftPreview (an unsaved draft in a preview run).
@@ -294,6 +299,9 @@ public abstract record WorkflowLaunchOrigin
 
     /// <summary>Caller identity recorded for provider request history; null when none was captured.</summary>
     public HistoryCaller? HistoryCaller { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WorkflowAccountAuthority? AccountAuthority { get; init; }
 
     /// <summary>
     /// Project Structure output authority captured at launch; an opaque internal object, null when none was captured.

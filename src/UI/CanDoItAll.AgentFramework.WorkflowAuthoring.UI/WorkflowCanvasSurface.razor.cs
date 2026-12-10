@@ -35,8 +35,8 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     [Parameter] public Action<WorkflowCanvasDraft>? RetainDraft { get; set; }
     [Parameter] public WorkflowHeadObservation? HeadObservation { get; set; }
     [Parameter] public EventCallback<WorkflowDefinition> DefinitionPulled { get; set; }
-    [Parameter, EditorRequired] public WorkflowPreviewOperations PreviewOperations { get; set; } = default!;
-    [Parameter, EditorRequired] public Func<WorkflowPromptBindingRequest, CancellationToken, Task<WorkflowPromptBindingOutcome>> BindPrompt { get; set; } = default!;
+    [Parameter] public WorkflowPreviewOperations? PreviewOperations { get; set; }
+    [Parameter] public Func<WorkflowPromptBindingRequest, CancellationToken, Task<WorkflowPromptBindingOutcome>>? BindPrompt { get; set; }
     [Parameter] public IReadOnlyList<WorkflowExecutorDescriptor> Executors { get; set; } = [];
     [Parameter] public IReadOnlyList<WorkflowRuntimeBackendDescriptor> Backends { get; set; } = [];
     [Parameter] public IReadOnlyList<WorkflowSecretOption> Secrets { get; set; } = [];
@@ -462,6 +462,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             return null;
         }
         var occurrence = document;
+        if (BindPrompt is null) { return null; }
         var pair = ResolvePromptBindingExecutionPair(selection, node);
         if (pair is null) {
             NotificationService.Warning("Provider and model required", "Select an enabled compatible provider and an available model before binding this prompt.");
@@ -1019,7 +1020,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private async Task RunPreviewAsync()
     {
-        if (!IsCurrent || editingAccessRetired || isBusy || isTesting || previewUnknown || HasInvalidDraftFields())
+        if (PreviewOperations is null || !IsCurrent || editingAccessRetired || isBusy || isTesting || previewUnknown || HasInvalidDraftFields())
         {
             return;
         }
@@ -1072,7 +1073,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         var state = previewInputState;
         try
         {
-            var projects = await PreviewOperations.Projects(OwnerToken);
+            var projects = await (PreviewOperations ?? throw new InvalidOperationException("Preview is unavailable in this workspace.")).Projects(OwnerToken);
             if (!Owns(occurrence) || !isPreviewInputDialogOpen || !ReferenceEquals(state, previewInputState)) {
                 return;
             }
@@ -1145,7 +1146,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         isTesting = true;
         errorMessage = string.Empty;
         try {
-            var outcome = await PreviewOperations.Run(new(definition, inputJson, simulationPlan), nodeId =>
+            var outcome = await (PreviewOperations ?? throw new InvalidOperationException("Preview is unavailable in this workspace.")).Run(new(definition, inputJson, simulationPlan), nodeId =>
                 Owns(occurrence) && ReferenceEquals(activePreviewAttempt, attempt) && revision == submittedRevision
                     ? InvokeAsync(() => SelectPreviewNodeAsync(nodeId)) : Task.CompletedTask, OwnerToken);
             if (outcome is WorkflowPreviewOutcome.Completed completed) {

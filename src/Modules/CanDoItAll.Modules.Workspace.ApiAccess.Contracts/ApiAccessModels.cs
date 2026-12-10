@@ -5,11 +5,15 @@ namespace CanDoItAll.Modules.Workspace.ApiAccess.Contracts;
 public sealed record ApiScopeChoice(string Name, string Label, string Description, string Section,
     bool UserSelectable, bool MachineSelectable, bool Sensitive);
 
+public sealed record ApiPermissionPreset(string Label, ImmutableArray<string> Scopes);
+
 public sealed record ApiAccessConfiguration(bool ApiEnabled, bool OpenApiEnabled, bool SwaggerUiEnabled,
     bool AuthorizationEnabled, bool SigningKeyConfigured, string Issuer, string Audience,
     int DefaultTokenLifetimeMinutes, int MaxTokenLifetimeMinutes, bool UserAuthenticationEnabled,
     bool AccessManagementEnabled, int UserTokenLifetimeMinutes, string AdministratorName,
-    ImmutableArray<ApiScopeChoice> Scopes, string DefaultMachineScopes);
+    ImmutableArray<ApiScopeChoice> Scopes, string DefaultMachineScopes) {
+    public ImmutableArray<ApiPermissionPreset> UserPresets { get; init; } = [];
+}
 
 public enum ApiTokenCategory { Machine = 0, UserSession = 1, AdministratorSession = 2 }
 public enum ApiCredentialStatus { Active = 0, Revoked = 1, Expired = 2 }
@@ -24,9 +28,16 @@ public sealed record ApiTokenMetadata(Guid Id, string Subject, string DisplayNam
 }
 
 public sealed record ApiAccountMetadata(Guid Id, string UserName, string DisplayName, bool Enabled,
-    ImmutableArray<string> Scopes, long Version, DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc);
+    ImmutableArray<string> Scopes, long Version, DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc) {
+    public Guid? WorkforcePartyId { get; init; }
+    public bool WorkforcePending { get; init; }
+    public bool FederationManaged { get; init; }
+    public DateTimeOffset? PasswordResetRequestedAtUtc { get; init; }
+}
 
-public sealed record ApiPageQuery(string Search = "", int Offset = 0) {
+public enum ApiAccountFilter { All, WorkflowEditors, ProcessEditors, ProjectEditors, AgentEditors, PasswordRequests }
+
+public sealed record ApiPageQuery(string Search = "", int Offset = 0, ApiAccountFilter Filter = ApiAccountFilter.All, string Project = "") {
     public const int PageSize = 25;
 }
 
@@ -64,6 +75,9 @@ public sealed class ApiAccountIntent : IDisposable {
     public string DisplayName { get; }
     public bool Enabled { get; }
     public string ScopeText { get; }
+    public bool ExternalWorkforce { get; init; } = true;
+    public bool LinkWorkforce { get; init; }
+    public Guid? ExistingWorkforcePartyId { get; init; }
     public string TakePassword() => Interlocked.Exchange(ref password, null) ?? string.Empty;
     public void Dispose() => password = null;
 }

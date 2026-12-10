@@ -378,7 +378,8 @@
             Chrome = new CanvasWorkbenchChrome {
                 HintText = "Select a node to inspect it. Drag to move it or right-click for actions.",
                 FocusActionLabel = "Focus process definition",
-                QuickCreateActions = Canvas.ToolboxActions
+                ShowQuickCreateRail = !Disabled,
+                QuickCreateActions = Disabled ? [] : Canvas.ToolboxActions
                     .Where(action => action.IsEnabled)
                     .Select(BuildQuickCreateAction)
                     .ToList()
@@ -434,7 +435,8 @@
                 .Where(port => !IsInputPort(node.Kind, port.Kind))
                 .Select(port => BuildWorkbenchPort(node.Kind, port))
                 .ToList(),
-            ContextActions = BuildNodeContextActions(node)
+            IsReadOnly = Disabled,
+            ContextActions = Disabled ? [] : BuildNodeContextActions(node)
         };
     }
 

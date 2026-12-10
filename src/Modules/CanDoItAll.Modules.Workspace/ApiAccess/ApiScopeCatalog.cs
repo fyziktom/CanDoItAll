@@ -21,11 +21,14 @@ public sealed record ApiScopeDefinition(
 public static class ApiScopeCatalog {
     public static IReadOnlyList<ApiScopeDefinition> All { get; } = [
         new(ApiAccessScopeNames.ReadRuntime, "Read runtime status", "Read host capabilities and probe runtime readiness."),
+        new(ApiAccessScopeNames.DelegateWorkspaceAccess, "Delegate object access", "Assign an existing account within the manager’s own delegable project, agent or definition rights.", Sensitive: true, MachineSelectable: false),
+        new(ApiAccessScopeNames.OperateAcrossProjects, "Operate on all projects", "With Projects read and write this grants editing across the entire active workspace. With organization operations and module rights it enables cross-project execution and operational history.", Sensitive: true, MachineSelectable: false),
         new(ApiAccessScopeNames.OperateSharedWorkspace, "Operate the organization-wide workspace", "Use cross-project operational data, resources and collaboration. Native editors, test plans and scheduling also require the corresponding module grants. Grant only to trusted workspace operators.", Sensitive: true, MachineSelectable: false),
         new(ApiAccessScopeNames.Session, "Current session", "Self-session operations only.", UserSelectable: false, MachineSelectable: false),
         new(ApiAccessScopeNames.ManageAccess, "Access administration", "Reserved for the validated configured administrator.", UserSelectable: false, Sensitive: true, MachineSelectable: false),
         new(ApiAccessScopeNames.Api, "Broad ordinary API compatibility", "Ordinary API access where supported; never administrative authority.", UserSelectable: false),
         new(ApiAccessScopeNames.IssueTokens, "Legacy issuance scope", "Compatibility label only. HTTP administration requires a configured administrator session.", UserSelectable: false, Sensitive: true),
+        new(ApiAccessScopeNames.CreateProjects, "Create projects", "Create a project and manage its membership within the current profile.", Sensitive: true, MachineSelectable: false),
         new(ApiAccessScopeNames.ReadProjects, "Read Projects", "Read this API section.", Sensitive: false),
         new(ApiAccessScopeNames.WriteProjects, "Write Projects", "Change this section's shared configuration or records.", Sensitive: true),
         new(ApiAccessScopeNames.SubmitTransfer, "Submit transfers", "Upload the exact archive named in a personal transfer ticket.", Sensitive: true, MachineSelectable: false),
@@ -34,6 +37,7 @@ public static class ApiScopeCatalog {
         new(ApiAccessScopeNames.WriteAgents, "Write Agents", "Change this section's shared configuration or records.", Sensitive: true),
         new(ApiAccessScopeNames.ExecuteAgents, "Execute Agents", "Execute configured operations; existing tool and approval policies still apply.", Sensitive: true),
         new(ApiAccessScopeNames.ReviewAgentRecruiting, "Review agent recruiting", "Append an authenticated human recruiting decision. Does not activate an agent; the exact reviewer grant remains required.", Sensitive: true),
+        new(ApiAccessScopeNames.BrowsePublishedDefinitions, "Browse organization publications", "Browse published definitions in modules this account can read.", Sensitive: false),
         new(ApiAccessScopeNames.ReadWorkflows, "Read Workflows", "Read this API section.", Sensitive: false),
         new(ApiAccessScopeNames.WriteWorkflows, "Write Workflows", "Change this section's shared configuration or records.", Sensitive: true),
         new(ApiAccessScopeNames.ExecuteWorkflows, "Execute Workflows", "Execute configured operations; existing tool and approval policies still apply.", Sensitive: true),

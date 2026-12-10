@@ -12,6 +12,8 @@ using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
+using CanDoItAll.Tests.Support;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 using Npgsql;
@@ -20,7 +22,50 @@ namespace CanDoItAll.Tests.Playwright;
 
 [Trait("Category", "Playwright")]
 [Trait("Category", "HostPlatform")]
-public sealed class SharedWorkspaceBrowserTests {
+public sealed partial class SharedWorkspaceBrowserTests {
+    [Fact]
+    public async Task Playwright_MCP_measures_the_native_header_and_compact_account_cards() {
+        var cli = Environment.GetEnvironmentVariable("CANDOITALL_TESTS_PLAYWRIGHT_MCP_CLI");
+        if (string.IsNullOrWhiteSpace(cli)) {
+            throw Xunit.Sdk.SkipException.ForSkip("Set CANDOITALL_TESTS_PLAYWRIGHT_MCP_CLI to the installed Playwright MCP CLI.");
+        }
+        await using var shared = new ApiAccessProductionHost();
+        var password = ApiAccessProductionHost.Secret();
+        await shared.StartAsync(password, overrides: SharedSettings(shared), readinessPath: "/health");
+        using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
+        login.EnsureSuccessStatusCode();
+        var credential = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
+        shared.ProtectSecrets(credential);
+        shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        foreach (var name in new[] { "reviewer", "author" }) {
+            using var add = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest(name, $"MCP {name}", password, true, []));
+            add.EnsureSuccessStatusCode();
+        }
+        var directory = Directory.CreateDirectory(Path.Combine(shared.RootPath, "mcp-ui"));
+        var script = Path.Combine(directory.FullName, "acceptance.cjs");
+        var assembly = typeof(SharedWorkspaceBrowserTests).Assembly;
+        var resource = assembly.GetManifestResourceNames().Single(name => name.EndsWith("workspace-mcp.cjs", StringComparison.Ordinal));
+        await using (var input = assembly.GetManifestResourceStream(resource)!)
+        await using (var output = File.Create(script)) {
+            await input.CopyToAsync(output);
+        }
+        var start = new System.Diagnostics.ProcessStartInfo("node") { UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, ArgumentList = { script } };
+        using var driver = System.Diagnostics.Process.Start(start)!;
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        try {
+            var stdout = driver.StandardOutput.ReadToEndAsync(limit.Token);
+            var stderr = driver.StandardError.ReadToEndAsync(limit.Token);
+            await driver.StandardInput.WriteAsync(System.Text.Json.JsonSerializer.Serialize(new { cli, output = directory.FullName, url = shared.HttpsUrl, password }));
+            driver.StandardInput.Close();
+            await driver.WaitForExitAsync(limit.Token);
+            Assert.True(driver.ExitCode == 0, await stderr);
+            Assert.Contains("PASS", await stdout, StringComparison.Ordinal);
+        } finally {
+            if (!driver.HasExited) { driver.Kill(entireProcessTree: true); }
+        }
+    }
+
     [Fact]
     public async Task Accounts_see_only_their_projects_and_revocation_reaches_an_open_editor() {
         await using var local = new ApiAccessProductionHost();
@@ -30,7 +75,7 @@ public sealed class SharedWorkspaceBrowserTests {
         shared.ProtectSecrets(memberPassword);
         await local.StartAsync(adminPassword, overrides: new Dictionary<string, string?> { [SharedTransferOptions.SectionName + ":Enabled"] = "true" });
         using var scanner = new TransferScannerFixture();
-        var settings = SharedSettings(shared);
+        var settings = SharedServiceSettings(shared);
         settings[SharedTransferOptions.SectionName + ":Enabled"] = "true";
         settings[SharedTransferOptions.SectionName + ":LocalClamAvPort"] = scanner.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         await shared.StartAsync(adminPassword, overrides: settings, readinessPath: "/health");
@@ -69,9 +114,21 @@ public sealed class SharedWorkspaceBrowserTests {
         }
         var reader = await SignInAsync(memberContext, shared, "member", memberPassword);
         await OpenPageAsync(reader, "Projects");
-        await Assertions.Expect(reader.GetByText("No projects are available to this account.")).ToBeVisibleAsync();
+        await Assertions.Expect(reader.GetByRole(AriaRole.Heading, new() { Name = "No projects match the current filters", Exact = true })).ToBeVisibleAsync();
         var (project, assignee) = await SeedTaskAsync(shared);
         var attachment = await SeedAttachmentAsync(shared, project.Id);
+        await using var assetHost = await TestApplicationBootstrap.BuildServiceProviderAsync(shared.OwnedDatabaseProfile,
+            "CanDoItAll.Tests.SharedOwnedFiles", TestSchemaBootstrapModules.Full, settings);
+        await using var assetScope = assetHost.CreateAsyncScope();
+        var workspace = assetScope.ServiceProvider.GetRequiredService<ProjectWorkbenchService>();
+        var savedAsset = await workspace.CreateObjectAsync(project.Id, new(ProjectObjectType.File, "Project brief", "", "", null,
+            Media: new("project-brief.txt", "text/plain", Convert.ToBase64String("Shared project brief"u8.ToArray()))));
+        await using var assets = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
+        var ownedFile = await assets.Set<ProjectObjectRecord>().AsNoTracking().Where(row => row.ProjectId == project.Id && row.NodeKey == savedAsset.Id)
+            .Select(row => row.Id).SingleAsync();
+        var legacyBinding = await assets.Set<ProjectNodeBindingRecord>().SingleAsync(row => row.ProjectObjectId == ownedFile);
+        legacyBinding.MediaRelativePath = legacyBinding.MediaRelativePath.Replace('/', '\\');
+        await assets.SaveChangesAsync();
         var projectPath = $"/api/team/projects/{project.Id:D}/{project.LifetimeId:D}";
         using var memberLogin = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("member", memberPassword));
         memberLogin.EnsureSuccessStatusCode();
@@ -82,7 +139,7 @@ public sealed class SharedWorkspaceBrowserTests {
         Assert.Equal(HttpStatusCode.NotFound, beforeGrant.StatusCode);
         await AssignAsync(admin, member.Id, ProjectMemberRole.Reader);
         await reader.ReloadAsync();
-        await reader.GetByRole(AriaRole.Button, new() { Name = "Shared engineering" }).ClickAsync();
+        await reader.GetByTestId("project-card").Filter(new() { HasText = "Shared engineering" }).GetByTestId("project-card-details-button").ClickAsync();
         await Assertions.Expect(reader.GetByLabel("Project description")).ToHaveCountAsync(0);
         await reader.GetByRole(AriaRole.Button, new() { Name = "Show linked workflows and processes" }).ClickAsync();
         await Assertions.Expect(reader.GetByText("Workflow · Review approvals")).ToBeVisibleAsync();
@@ -104,6 +161,27 @@ public sealed class SharedWorkspaceBrowserTests {
         var content = await memberContext.APIRequest.GetAsync(fileUrl);
         Assert.Equal(200, content.Status);
         Assert.Equal("Project budget", await content.TextAsync());
+        var resources = await memberContext.NewPageAsync();
+        await resources.GotoAsync(shared.HttpsUrl + "/resources");
+        var fileBrowser = resources.GetByTestId("resources-project-files");
+        var searchFiles = fileBrowser.GetByRole(AriaRole.Searchbox, new() { Name = "Search files and folders" });
+        await searchFiles.FillAsync("project-brief");
+        var brief = fileBrowser.GetByText("project-brief.txt", new() { Exact = true });
+        await Assertions.Expect(brief).ToBeVisibleAsync();
+        await brief.DblClickAsync();
+        await Assertions.Expect(resources.GetByRole(AriaRole.Dialog)).ToContainTextAsync("Shared project brief");
+        await resources.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+        var ownedUrl = $"{shared.HttpsUrl}/team/attachments/{project.Id:D}/{project.LifetimeId:D}/{ownedFile:D}";
+        Assert.Equal(200, (await memberContext.APIRequest.GetAsync(ownedUrl)).Status);
+        await searchFiles.FillAsync("budget");
+        var budgetFile = fileBrowser.GetByText("budget.txt", new() { Exact = true });
+        await Assertions.Expect(budgetFile).ToBeVisibleAsync();
+        await searchFiles.FillAsync("PRIVATE");
+        await Assertions.Expect(budgetFile).ToHaveCountAsync(0);
+        await Assertions.Expect(fileBrowser.Locator("tr[data-item-key]")).ToHaveCountAsync(0);
+        await searchFiles.FillAsync("budget");
+        await budgetFile.DblClickAsync();
+        await Assertions.Expect(resources.GetByRole(AriaRole.Dialog)).ToContainTextAsync("Project budget");
         await File.WriteAllTextAsync(attachment.Path, "Changed after approval");
         Assert.Equal(404, (await memberContext.APIRequest.GetAsync(fileUrl)).Status);
         await File.WriteAllTextAsync(attachment.Path, "Project budget");
@@ -130,7 +208,7 @@ public sealed class SharedWorkspaceBrowserTests {
         Assert.Equal(HttpStatusCode.NotFound, readerWrite.StatusCode);
         await AssignAsync(admin, member.Id, ProjectMemberRole.Editor);
         await reader.ReloadAsync();
-        await reader.GetByRole(AriaRole.Button, new() { Name = "Shared engineering" }).ClickAsync();
+        await reader.GetByTestId("project-card").Filter(new() { HasText = "Shared engineering" }).GetByTestId("project-card-details-button").ClickAsync();
         await admin.GetByLabel("Project description").FillAsync("Stale manager change");
         await reader.GetByLabel("Project description").FillAsync("Checked from the member account");
         await reader.GetByRole(AriaRole.Button, new() { Name = "Save description" }).ClickAsync();
@@ -140,13 +218,14 @@ public sealed class SharedWorkspaceBrowserTests {
         await admin.GetByRole(AriaRole.Button, new() { Name = "Shared engineering" }).ClickAsync();
         await Assertions.Expect(admin.GetByLabel("Project description")).ToHaveValueAsync("Checked from the member account");
         await RaceRevocationAsync(admin, shared, project, member.Id, projectPath);
+        await Assertions.Expect(resources.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0, new() { Timeout = 20000 });
         await Assertions.Expect(admin.GetByText("Project membership removed.")).ToBeVisibleAsync();
         using var afterRevoke = await shared.Client.GetAsync(projectPath + "/tasks");
         Assert.Equal(HttpStatusCode.NotFound, afterRevoke.StatusCode);
         using var revokedDefinitions = await shared.Client.GetAsync(projectPath + "/automations");
         Assert.Equal(HttpStatusCode.NotFound, revokedDefinitions.StatusCode);
         Assert.Equal(404, (await memberContext.APIRequest.GetAsync(fileUrl)).Status);
-        await Assertions.Expect(reader.GetByText("No projects are available to this account.")).ToBeVisibleAsync(new() { Timeout = 20000 });
+        await Assertions.Expect(reader.GetByRole(AriaRole.Heading, new() { Name = "No projects match the current filters", Exact = true })).ToBeVisibleAsync(new() { Timeout = 20000 });
         await Assertions.Expect(reader.GetByLabel("Project description")).ToHaveCountAsync(0);
         await SeedProposedPersonAsync(shared, "Destination company");
         var proposal = await DownloadPersonalProposalAsync(local, memberContext);
@@ -155,7 +234,7 @@ public sealed class SharedWorkspaceBrowserTests {
         await ReviewSubmissionAsync(reader, admin, scanner, proposal);
         await reader.GetByRole(AriaRole.Button, new() { Name = "Sign out" }).ClickAsync();
         await reader.GotoAsync(shared.HttpsUrl + "/team");
-        await Assertions.Expect(reader.GetByLabel("Password")).ToBeVisibleAsync();
+        await Assertions.Expect(reader.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync();
         await SharedAssigneeDisclosureScenarios.VerifyAsync(shared, member.Id, memberToken);
     }
 
@@ -199,7 +278,7 @@ public sealed class SharedWorkspaceBrowserTests {
         await AssignAsync(manager, peer.Id, ProjectMemberRole.Editor, "Peer");
         var editor = await SignInAsync(second, shared, "peer", peer.Password);
         await OpenPageAsync(editor, "Projects");
-        var open = editor.GetByRole(AriaRole.Button, new() { Name = project, Exact = true });
+        var open = editor.GetByTestId("project-card").Filter(new() { HasText = project }).GetByTestId("project-card-details-button");
         await open.ClickAsync();
         foreach (var member in new[] { manager, editor }) {
             await Assertions.Expect(member.GetByRole(AriaRole.Navigation, new() { Name = "Primary navigation" })
@@ -212,6 +291,24 @@ public sealed class SharedWorkspaceBrowserTests {
             await Assertions.Expect(member.GetByRole(AriaRole.Button, new() { Name = "New transfer ticket" })).ToHaveCountAsync(0);
         }
         await Assertions.Expect(editor.GetByRole(AriaRole.Button, new() { Name = "Assign role" })).ToHaveCountAsync(0);
+
+        var graphPage = await second.NewPageAsync();
+        await graphPage.GotoAsync(shared.HttpsUrl + "/projects");
+        await graphPage.GetByTestId("project-card").Filter(new() { HasText = project }).GetByTestId("project-card-structure-button").ClickAsync();
+        await Assertions.Expect(graphPage.GetByTestId("project-structure-canvas-loaded")).ToBeVisibleAsync();
+        await graphPage.GetByTestId("structure-add-note").ClickAsync();
+        await graphPage.GetByTestId("structure-shared-title").FillAsync("Joint review decision");
+        await graphPage.GetByTestId("structure-shared-notes").FillAsync("Approved in the shared canvas");
+        await graphPage.GetByTestId("structure-shared-save").ClickAsync();
+        await Assertions.Expect(graphPage.GetByTestId("structure-shared-save")).ToHaveCountAsync(0);
+        var graphUri = graphPage.Url;
+        var otherGraph = await first.NewPageAsync();
+        await otherGraph.GotoAsync(graphUri);
+        await Assertions.Expect(otherGraph.GetByTestId("project-structure-canvas-loaded")).ToContainTextAsync("Nodes 2");
+        await using (var workbench = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>()
+                .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options)) {
+            Assert.True(await workbench.Set<ProjectObjectRecord>().AnyAsync(row => row.Title == "Joint review decision" && row.Notes == "Approved in the shared canvas"));
+        }
 
         var peerText = editor.GetByLabel("Project description");
         var leadText = manager.GetByLabel("Project description");
@@ -232,6 +329,10 @@ public sealed class SharedWorkspaceBrowserTests {
 
         await peerText.FillAsync("Unsaved after downgrade");
         await AssignAsync(manager, peer.Id, ProjectMemberRole.Reader);
+        await Assertions.Expect(graphPage.GetByTestId("structure-add-note")).ToHaveCountAsync(0, new() { Timeout = 15000 });
+        await graphPage.ReloadAsync();
+        await Assertions.Expect(graphPage.GetByTestId("project-structure-canvas-loaded")).ToContainTextAsync("Nodes 2");
+        await Assertions.Expect(graphPage.GetByTestId("structure-add-note")).ToHaveCountAsync(0);
         await Assertions.Expect(peerText).ToHaveCountAsync(0, new() { Timeout = 35000 });
         await open.ClickAsync();
         await Assertions.Expect(editor.GetByText("Agreed second revision", new() { Exact = true })).ToBeVisibleAsync();
@@ -240,7 +341,9 @@ public sealed class SharedWorkspaceBrowserTests {
         async Task<(Guid Id, string Password)> CreateMemberAsync(string name) {
             var password = ApiAccessProductionHost.Secret();
             shared.ProtectSecrets(password);
-            using var response = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest(name, name, password, true, []));
+            using var response = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest(name, name, password, true,
+                name == "lead" ? [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects, ApiAccessScopeNames.DelegateWorkspaceAccess] :
+                    [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects]));
             response.EnsureSuccessStatusCode();
             return ((await response.Content.ReadFromJsonAsync<ApiUserDetails>())!.Id, password);
         }
@@ -292,6 +395,63 @@ public sealed class SharedWorkspaceBrowserTests {
     }
 
     [Fact]
+    public async Task Local_password_request_is_private_repeatable_and_reset_expires_the_old_browser_session() {
+        await using var shared = new ApiAccessProductionHost();
+        var adminPassword = ApiAccessProductionHost.Secret();
+        var original = ApiAccessProductionHost.Secret();
+        var replacement = ApiAccessProductionHost.Secret();
+        shared.ProtectSecrets(original);
+        shared.ProtectSecrets(replacement);
+        await shared.StartAsync(adminPassword, overrides: SharedSettings(shared), readinessPath: "/health");
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync();
+        var desktop = new BrowserNewContextOptions { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } };
+        await using var administration = await browser.NewContextAsync(desktop);
+        await using var employee = await browser.NewContextAsync(desktop);
+        await using var visitor = await browser.NewContextAsync(desktop);
+        var admin = await SignInAsync(administration, shared, "admin", adminPassword);
+        await OpenPageAsync(admin, "User accounts");
+        await admin.GetByTestId("api-user-create").ClickAsync();
+        await admin.GetByTestId("api-user-name").FillAsync("recovery-user");
+        await admin.GetByTestId("api-user-display-name").FillAsync("Recovery employee");
+        await admin.GetByTestId("api-user-password").FillAsync(original);
+        await admin.GetByTestId("api-user-save").ClickAsync();
+        await Assertions.Expect(admin.GetByTestId("api-user-card")).ToContainTextAsync("Recovery employee");
+        var oldSession = await SignInAsync(employee, shared, "recovery-user", original);
+        var page = await visitor.NewPageAsync();
+        await page.GotoAsync(shared.HttpsUrl + "/");
+        var password = page.GetByLabel("Password", new() { Exact = true });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Show password" }).ClickAsync();
+        await Assertions.Expect(password).ToHaveAttributeAsync("type", "text");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Hide password" }).ClickAsync();
+        await Assertions.Expect(password).ToHaveAttributeAsync("type", "password");
+
+        string? publicReceipt = null;
+        foreach (var account in new[] { "missing-user", "recovery-user", "recovery-user" }) {
+            await page.GetByRole(AriaRole.Link, new() { Name = "Forgot password?" }).ClickAsync();
+            await page.GetByLabel("Account", new() { Exact = true }).FillAsync(account);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Request password reset" }).ClickAsync();
+            var receipt = page.GetByText("If this account uses a local password", new() { Exact = false });
+            await Assertions.Expect(receipt).ToBeVisibleAsync();
+            publicReceipt ??= await receipt.InnerTextAsync();
+            Assert.Equal(publicReceipt, await receipt.InnerTextAsync());
+            await page.GetByRole(AriaRole.Link, new() { Name = "Back to sign in" }).ClickAsync();
+        }
+        await admin.GetByTestId("api-users-filter").SelectOptionAsync("PasswordRequests");
+        await admin.GetByTestId("api-users-search-submit").ClickAsync();
+        var card = admin.GetByTestId("api-user-card");
+        await Assertions.Expect(card).ToHaveCountAsync(1);
+        await Assertions.Expect(card).ToContainTextAsync("Password reset requested");
+        await card.GetByRole(AriaRole.Button, new() { Name = "Reset password" }).ClickAsync();
+        await admin.GetByTestId("api-user-password").FillAsync(replacement);
+        await admin.GetByTestId("api-user-save").ClickAsync();
+        await Assertions.Expect(card).ToHaveCountAsync(0);
+        await oldSession.ReloadAsync();
+        await Assertions.Expect(oldSession.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync();
+        await SignInAsync(visitor, shared, "recovery-user", replacement, page);
+    }
+
+    [Fact]
     public async Task Standard_modules_follow_the_signed_in_account_across_navigation_direct_links_and_revocation() {
         await using var personal = new ApiAccessProductionHost();
         await using var shared = new ApiAccessProductionHost();
@@ -303,8 +463,9 @@ public sealed class SharedWorkspaceBrowserTests {
         var token = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
         shared.ProtectSecrets(token);
         shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var author = await CreateAsync("author", [ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ReadProcesses]);
-        await CreateAsync("manager", [ApiAccessScopeNames.OperateSharedWorkspace, ApiAccessScopeNames.ReadWorkflows,
+        var author = await CreateAsync("author", [ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.BrowsePublishedDefinitions]);
+        await CreateAsync("manager", [ApiAccessScopeNames.OperateSharedWorkspace, ApiAccessScopeNames.OperateAcrossProjects, ApiAccessScopeNames.ReadProjects,
+            ApiAccessScopeNames.WriteProjects, ApiAccessScopeNames.ReadWorkflows,
             ApiAccessScopeNames.WriteWorkflows, ApiAccessScopeNames.ExecuteWorkflows, ApiAccessScopeNames.ReadProcesses,
             ApiAccessScopeNames.WriteProcesses, ApiAccessScopeNames.ExecuteProcesses, ApiAccessScopeNames.ReadAgents,
             ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents]);
@@ -353,12 +514,21 @@ public sealed class SharedWorkspaceBrowserTests {
         await Assertions.Expect(member.GetByTestId("workflows-new")).ToHaveCountAsync(0);
         await member.GotoAsync(shared.HttpsUrl + $"/agents/workflows/{visible.WorkflowId:D}");
         await Assertions.Expect(catalog).ToContainTextAsync("Ready for the team");
+        await Assertions.Expect(catalog.Locator(".cw-workbench").First).ToBeVisibleAsync();
+        await catalog.GetByTestId("shared-workflow-node-details").ClickAsync();
+        var inspector = member.GetByTestId("shared-workflow-node-inspector");
+        await Assertions.Expect(inspector).ToContainTextAsync("Connections");
+        await Assertions.Expect(inspector).ToContainTextAsync("→");
+        await Assertions.Expect(inspector.GetByRole(AriaRole.Button, new() { Name = "Save" })).ToHaveCountAsync(0);
+        await inspector.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
         await member.GotoAsync(shared.HttpsUrl + $"/agents/workflows/{draft.WorkflowId:D}");
         await Assertions.Expect(catalog.GetByText("No available definitions")).ToBeVisibleAsync();
         await OpenPageAsync(member, "Processes");
         await Assertions.Expect(catalog.GetByRole(AriaRole.Heading).Nth(1)).ToBeVisibleAsync();
-        await Assertions.Expect(member.GetByTestId("processes-catalog-tabs")).ToHaveCountAsync(0);
-        foreach (var path in new[] { "/settings", "/crm-hr", "/agents/workflows/new", "/processes/workspace", "/processes/live" }) {
+        var processCard = catalog.GetByTestId("processes-definition-cards").GetByRole(AriaRole.Link, new() { Name = "Open workspace" }).First;
+        await processCard.ClickAsync();
+        await Assertions.Expect(member.GetByTestId("processes-definition-canvas")).ToBeVisibleAsync();
+        foreach (var path in new[] { "/settings", "/crm-hr", "/agents/workflows/new", "/processes/live" }) {
             Assert.Equal(404, (await authorContext.APIRequest.GetAsync(shared.HttpsUrl + path)).Status);
             await member.EvaluateAsync("route => Blazor.navigateTo(route)", path);
             await Assertions.Expect(member.GetByText("This page is unavailable in your workspace.")).ToBeVisibleAsync();
@@ -367,7 +537,7 @@ public sealed class SharedWorkspaceBrowserTests {
         using var revoke = await shared.Client.PutAsJsonAsync($"/api/access/users/{author.Id:D}",
             new ApiUserUpdateRequest(author.UserName, author.DisplayName, true, [], author.Version));
         revoke.EnsureSuccessStatusCode();
-        await Assertions.Expect(member.GetByLabel("Password")).ToBeVisibleAsync(new() { Timeout = 25000 });
+        await Assertions.Expect(member.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 25000 });
         await Assertions.Expect(catalog).ToHaveCountAsync(0);
 
         async Task<ApiUserDetails> CreateAsync(string name, string[] scopes) {
@@ -464,7 +634,7 @@ public sealed class SharedWorkspaceBrowserTests {
         await ChooseArchiveAsync(page.GetByLabel("Calculate SHA-256 of the downloaded ZIP"), payload);
         await Assertions.Expect(page.GetByRole(AriaRole.Status).Filter(new() { HasText = expectedHash })).ToBeVisibleAsync();
         var paired = await page.RunAndWaitForPopupAsync(() => page.GetByRole(AriaRole.Link, new() { Name = "Open shared workspace" }).ClickAsync());
-        await Assertions.Expect(paired.GetByLabel("Password")).ToBeVisibleAsync();
+        await Assertions.Expect(paired.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync();
         Assert.Equal(new Uri(shared.HttpsUrl).Authority, new Uri(paired.Url).Authority);
         var author = await SignInAsync(context, shared, "author", authorPassword, paired);
         await OpenPageAsync(author, "Transfer requests");
@@ -536,8 +706,8 @@ public sealed class SharedWorkspaceBrowserTests {
         var signOutTab = await manager.NewPageAsync();
         await signOutTab.GotoAsync(shared.HttpsUrl + "/team/requests");
         await signOutTab.GetByRole(AriaRole.Button, new() { Name = "Sign out" }).ClickAsync();
-        await Assertions.Expect(signOutTab.GetByLabel("Password")).ToBeVisibleAsync();
-        await Assertions.Expect(admin.GetByLabel("Password")).ToBeVisibleAsync(new() { Timeout = 20000 });
+        await Assertions.Expect(signOutTab.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(admin.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 20000 });
         await Assertions.Expect(admin.GetByTestId("transfer-request")).ToHaveCountAsync(0);
 
     }
@@ -825,7 +995,7 @@ public sealed class SharedWorkspaceBrowserTests {
         Assert.Equal((int)HttpStatusCode.Forbidden, response.Status);
         var newTab = await unmapped.NewPageAsync();
         await newTab.GotoAsync(shared.HttpsUrl + "/team");
-        await Assertions.Expect(newTab.GetByLabel("Password")).ToBeVisibleAsync();
+        await Assertions.Expect(newTab.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync();
         Assert.Equal(2, issuer.RedeemedCodes);
     }
 
@@ -847,6 +1017,43 @@ public sealed class SharedWorkspaceBrowserTests {
         await page.Locator("input[name=username]").FillAsync(KeycloakOidcFixture.UserName);
         await page.Locator("input[name=password]").FillAsync(issuer.Password);
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign In", Exact = true }).ClickAsync();
+        await ExpectFederatedWorkspaceAsync(page, shared);
+    }
+
+    [Fact]
+    public async Task Keycloak_recovers_a_company_password_through_the_real_mailbox_and_returns_to_the_shared_workspace() {
+        KeycloakOidcFixture.RequireEnabled();
+        await using var shared = new ApiAccessProductionHost();
+        await using var issuer = new KeycloakOidcFixture(shared.RootPath);
+        await issuer.StartAsync(shared.HttpsUrl + "/team/oidc-callback");
+        await ConfigureFederationAsync(shared, issuer.Authority, KeycloakOidcFixture.ClientId, issuer.ClientSecret,
+            issuer.RootCertificatePath, issuer.Subject);
+        var replacement = ApiAccessProductionHost.Secret();
+        shared.ProtectSecrets(replacement);
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync();
+        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(shared.HttpsUrl + "/team/password-recovery");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Recover company login" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Forgot Password?" }).ClickAsync();
+        await page.Locator("input[name=username]").FillAsync(KeycloakOidcFixture.UserName);
+        await page.Locator("input[type=submit],button[type=submit]").First.ClickAsync();
+        var link = await issuer.ReadResetLinkAsync();
+        shared.ProtectSecrets(link.AbsoluteUri);
+        await page.GotoAsync(link.AbsoluteUri);
+        await page.Locator("input[name=password-new]").FillAsync(replacement);
+        await page.Locator("input[name=password-confirm]").FillAsync(replacement);
+        await page.Locator("input[type=submit],button[type=submit]").First.ClickAsync();
+        if (new Uri(page.Url).GetLeftPart(UriPartial.Authority) == new Uri(issuer.Authority).GetLeftPart(UriPartial.Authority)) {
+            await page.GotoAsync(shared.HttpsUrl + "/");
+            await page.GetByRole(AriaRole.Link, new() { Name = "Sign in with your organization" }).ClickAsync();
+            if (await page.Locator("input[name=username]").IsVisibleAsync()) {
+                await page.Locator("input[name=username]").FillAsync(KeycloakOidcFixture.UserName);
+                await page.Locator("input[name=password]").FillAsync(replacement);
+                await page.Locator("input[type=submit],button[type=submit]").First.ClickAsync();
+            }
+        }
         await ExpectFederatedWorkspaceAsync(page, shared);
     }
 
@@ -911,7 +1118,7 @@ public sealed class SharedWorkspaceBrowserTests {
             await CaptureAsync(page, "sign-in.png");
         }
         await page.GetByLabel("Account", new() { Exact = true }).FillAsync(user);
-        await page.GetByLabel("Password").FillAsync(password);
+        await page.GetByLabel("Password", new() { Exact = true }).FillAsync(password);
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
         try {
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out" })).ToBeVisibleAsync();

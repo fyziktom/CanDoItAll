@@ -10,6 +10,8 @@ public sealed class ApiPageController<T>(Func<ApiPageQuery, CancellationToken, T
     private CancellationTokenSource? reading;
     private bool disposed;
     private string desiredSearch = string.Empty;
+    private ApiAccountFilter desiredFilter;
+    private string desiredProject = string.Empty;
     public event Action? Changed;
     public event Action<ApiPageQueryAcceptance>? QueryAccepted;
     public long Revision { get; private set; }
@@ -28,12 +30,36 @@ public sealed class ApiPageController<T>(Func<ApiPageQuery, CancellationToken, T
     public ApiPage<T>? Page { get; private set; }
     public bool IsLoading { get; private set; }
     public string? Error { get; private set; }
-    public bool IsStale => Page is not null && (Error is not null || IsLoading || AcceptedQuery?.Search != DesiredSearch);
-    public bool CanPrevious => !IsLoading && AcceptedQuery?.Search == DesiredSearch && AcceptedQuery.Offset > 0;
-    public bool CanNext => !IsLoading && AcceptedQuery?.Search == DesiredSearch && AcceptedQuery.Offset + ApiPageQuery.PageSize < Page?.TotalCount;
+    public ApiAccountFilter DesiredFilter {
+        get => desiredFilter;
+        set {
+            if (desiredFilter == value) {
+                return;
+            }
+            desiredFilter = value;
+            Invalidate();
+            Notify();
+        }
+    }
+    public string DesiredProject {
+        get => desiredProject;
+        set {
+            if (desiredProject == value) {
+                return;
+            }
+            desiredProject = value;
+            Invalidate();
+            Notify();
+        }
+    }
+    private ApiPageQuery DesiredQuery => new(DesiredSearch, Filter: DesiredFilter, Project: DesiredProject.Trim());
+    private bool MatchesAccepted => AcceptedQuery is { } accepted && accepted with { Offset = 0 } == DesiredQuery;
+    public bool IsStale => Page is not null && (Error is not null || IsLoading || !MatchesAccepted);
+    public bool CanPrevious => !IsLoading && MatchesAccepted && AcceptedQuery!.Offset > 0;
+    public bool CanNext => !IsLoading && MatchesAccepted && AcceptedQuery!.Offset + ApiPageQuery.PageSize < Page?.TotalCount;
 
-    public Task SearchAsync() => LoadAsync(new(DesiredSearch), ApiPageQueryCause.Operator);
-    public Task RefreshAsync() => LoadAsync(new(DesiredSearch, AcceptedQuery?.Search == DesiredSearch ? AcceptedQuery.Offset : 0), ApiPageQueryCause.Owner);
+    public Task SearchAsync() => LoadAsync(DesiredQuery, ApiPageQueryCause.Operator);
+    public Task RefreshAsync() => LoadAsync(DesiredQuery with { Offset = MatchesAccepted ? AcceptedQuery!.Offset : 0 }, ApiPageQueryCause.Owner);
     public Task PreviousAsync() => CanPrevious ? LoadAsync(AcceptedQuery! with { Offset = AcceptedQuery.Offset - ApiPageQuery.PageSize }, ApiPageQueryCause.Operator) : Task.CompletedTask;
     public Task NextAsync() => CanNext ? LoadAsync(AcceptedQuery! with { Offset = AcceptedQuery.Offset + ApiPageQuery.PageSize }, ApiPageQueryCause.Operator) : Task.CompletedTask;
     public Task RefreshIfCurrentAsync(long revision) => revision == Revision ? RefreshAsync() : Task.CompletedTask;
@@ -41,6 +67,8 @@ public sealed class ApiPageController<T>(Func<ApiPageQuery, CancellationToken, T
     public Task OpenAsync(ApiPageQuery query) {
         ArgumentNullException.ThrowIfNull(query);
         desiredSearch = query.Search;
+        desiredFilter = query.Filter;
+        desiredProject = query.Project;
         return LoadAsync(query, ApiPageQueryCause.Owner);
     }
 

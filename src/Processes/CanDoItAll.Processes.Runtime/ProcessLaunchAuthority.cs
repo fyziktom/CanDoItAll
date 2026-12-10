@@ -108,6 +108,8 @@ public sealed record ProcessProjectMutationCeiling(bool CanCreateProjects, bool 
             (!CanChangeHierarchy || current.CanChangeHierarchy) && (!CanMoveNodesToSubproject || current.CanMoveNodesToSubproject);
 }
 
+public sealed record ProcessLaunchAccountBinding(Guid InstanceId, Guid ProfileId, Guid UserId, Guid SessionId, Guid DefinitionId);
+
 public sealed record ProcessLaunchScheduleBinding(Guid PlanId, Guid FireAdmissionId, string AuthorityFingerprint);
 
 public sealed record ProcessLaunchAuthority(
@@ -121,7 +123,16 @@ public sealed record ProcessLaunchAuthority(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProcessLaunchScheduleBinding? Schedule { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessLaunchAccountBinding? Account { get; init; }
+
     public void Validate() {
+        if (Account is { } account && (Principal is not ProcessLaunchPrincipal.AuthenticatedOperator human ||
+                human.SubjectId != account.UserId.ToString("D") || account.ProfileId != DatabaseProfileId || account.SessionId == Guid.Empty ||
+                account.InstanceId == Guid.Empty || account.UserId == Guid.Empty || account.DefinitionId == Guid.Empty ||
+                CanCreateTasks || CanCreateAssets || ProjectMutations?.AllowsAny == true || Schedule is not null || ProjectAdmission is not null)) {
+            throw new InvalidOperationException("The account-bound process must retain its original identity and mutation ceiling.");
+        }
         ProjectMutations?.Validate();
         if (Schedule is { } schedule && (Principal is not ProcessLaunchPrincipal.LocalOperator { Surface: ProcessLaunchOperatorSurface.UserInterface } ||
                 schedule.PlanId == Guid.Empty || schedule.FireAdmissionId == Guid.Empty || schedule.AuthorityFingerprint is not { Length: 64 })) {

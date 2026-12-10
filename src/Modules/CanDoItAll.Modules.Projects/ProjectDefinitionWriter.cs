@@ -342,6 +342,9 @@ public sealed class ProjectDefinitionWriter(
                     entity.BindReservedLifetime(reservation.LifetimeId);
                 }
                 context.Add(entity);
+                if (write.Attempt?.Invocation.CreatorAccountId is { } accountId) {
+                    context.Add(new ProjectMembership { ProjectId = entity.Id, LifetimeId = entity.LifetimeId, AccountId = accountId, Role = ProjectMemberRole.Manager });
+                }
                 if (parentId.HasValue) {
                     context.Add(new ProjectHierarchyLink { ParentProjectId = parentId.Value, ChildProjectId = targetId, CreatedAtUtc = clock.GetUtcNow() });
                 }

@@ -1,5 +1,6 @@
 using CanDoItAll.Composition;
 using CanDoItAll.Infrastructure.Persistence;
+using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Tests.Support;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,35 @@ using Npgsql;
 namespace CanDoItAll.Tests.Integration;
 
 public sealed class SharedTransferTicketMigrationTests {
+    [Fact]
+    public async Task Upgrade_keeps_existing_file_permissions_bound_to_the_original_bytes_and_node() {
+        await using var lease = PostgresTestDatabaseLease.Create("member-file-upgrade");
+        AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
+        await using var db = new AppDbContext(lease.CreateAppDbContextOptions());
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261209022242_ProjectMemberFileGrants");
+        var project = new Project { Name = "Retained project", Slug = "retained-project" };
+        var accountId = Guid.NewGuid();
+        var nodeId = Guid.NewGuid();
+        var contentHash = new string('A', 64);
+        var bindingHash = new string('B', 64);
+        db.Add(project);
+        db.Add(new ProjectMembership {
+            ProjectId = project.Id, LifetimeId = project.LifetimeId, AccountId = accountId, Role = ProjectMemberRole.Reader
+        });
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Projects_MemberFileGrants" ("ProjectId", "LifetimeId", "AccountId", "NodeId", "ContentHash", "BindingHash")
+            VALUES ({project.Id}, {project.LifetimeId}, {accountId}, {nodeId}, {contentHash}, {bindingHash})
+            """);
+
+        await migrator.MigrateAsync();
+        var grant = await db.Set<ProjectMemberFileGrant>().AsNoTracking().SingleAsync();
+        Assert.Equal((project.Id, project.LifetimeId, accountId, nodeId), (grant.ProjectId, grant.LifetimeId, grant.AccountId, grant.NodeId));
+        Assert.Equal(ProjectFileDecision.PinnedContent, grant.Decision);
+        Assert.Equal((contentHash, bindingHash), (grant.ContentHash, grant.BindingHash));
+    }
+
     [Fact]
     public async Task Upgrade_closes_unsolicited_effects_and_retains_terminal_receipts() {
         await using var lease = PostgresTestDatabaseLease.Create("transfer-ticket-upgrade");

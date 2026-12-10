@@ -1,3 +1,4 @@
+@using CanDoItAll.Modules.Projects.Pages.Components
 @using CanDoItAll.Modules.Projects
 @using CanDoItAll.Web.Collaboration
 @using CanDoItAll.Components.Common
@@ -9,13 +10,29 @@
 @inject NavigationManager Navigation
 @inject ILogger<SharedProjectWorkspace> Log
 
-<Grid ColumnTemplateLg="@(Overview ? null : "minmax(16rem, 1fr) minmax(0, 2fr)")" Gap="LayoutGap.Large" Class="items-start"
+<Grid ColumnTemplateLg="@(Overview || PortfolioBoard ? null : "minmax(16rem, 1fr) minmax(0, 2fr)")" Gap="LayoutGap.Large" Class="items-start"
       data-testid="shared-projects" data-interactive="@RendererInfo.IsInteractive.ToString()">
+@if (PortfolioBoard) {
+    var summaries = projects.Select(p => new ProjectSummary(p.Id, p.Name, p.Status, p.CurrentPhase, p.PhaseCount, 0, 0, p.UpdatedAtUtc)).ToArray();
+    <ProjectsBoard OpenNewProject="@(SharedProjectPortfolio.CanCreateProject(actor) ? EventCallback.Factory.Create(this, OpenCreate) : default)" ProjectSummaries="summaries" ProjectProjection="ProjectFileFilterProjection.Create(summaries, [], new(search, status))"
+                   ProjectSearch="@search" ProjectSearchChanged="value => search = value" StatusFilter="status" StatusFilterChanged="value => status = value"
+                   ResetFilters="ClearFilters" OpenStructure="OpenStructure" OpenProjectFiles="OpenProjectFiles" OpenProjectPreview="OpenPreviewAsync" NavigateHome="GoHome"
+                   LatestUpdatedProjectLabel="@(summaries.MaxBy(p => p.UpdatedAtUtc)?.Name ?? "—")" />
+    @if (creating && SharedProjectPortfolio.CanCreateProject(actor)) {
+        <Dialog IsOpen="true" Title="Create project" OnClose="() => creating = false" TestId="shared-create-project">
+            <ChildContent><FormField Text="Project name"><TextInput @bind-Value="newName" Immediate="true" maxlength="200" aria-label="Project name" /></FormField></ChildContent>
+            <Footer><Button Text="Create project" Icon="add" Click="CreateAsync" Disabled="@(busy || string.IsNullOrWhiteSpace(newName))" /></Footer>
+        </Dialog>
+    }
+    @if (message is not null) {
+        <Alert AlertStyle="AlertStyle.Info" role="status">@message</Alert>
+    }
+} else {
 <SectionCard Title="@(Overview ? "Your projects" : "Project portfolio")">
     @if (message is not null) {
         <p role="status">@message</p>
     }
-    @if (!Overview && actor is SharedProjectActor.Administrator) {
+    @if (!Overview && SharedProjectPortfolio.CanCreateProject(actor)) {
         <FormField Text="New project"><TextInput @bind-Value="newName" maxlength="200" /></FormField>
         <Cluster><Button Text="Create project" Icon="add" Size="ButtonSize.Small" Click="CreateAsync" Disabled="@busy" /></Cluster>
     }
@@ -38,7 +55,9 @@
         <Cluster><Button Text="View all projects" Icon="arrow_forward" Size="ButtonSize.Small" Variant="Variant.Outlined" Href="@SharedWorkspaceNavigation.ProjectsPath" /></Cluster>
     }
 </SectionCard>
-@if (!Overview && selected is null && projects.Count > 0) {
+}
+
+@if (!Overview && !PortfolioBoard && selected is null && projects.Count > 0) {
     <EmptyState Title="Open a project" Description="Select a project to see its description, tasks and linked work." />
 }
 @if (selected is not null && snapshot is not null) {
@@ -79,7 +98,7 @@
                 }
             </SectionCard>
         }
-        @if (selected.Role >= ProjectMemberRole.Editor) {
+        @if (selected.Role >= ProjectMemberRole.Editor && actor is (SharedProjectActor.Administrator or SharedProjectActor.Member { CanEditMetadata: true })) {
             <FormField Text="Project description"><TextAreaInput @bind-Value="description" Immediate="true" /></FormField>
             <Cluster><Button Text="Save description" Icon="save" Size="ButtonSize.Small" Click="SaveAsync" Disabled="@busy" /></Cluster>
         } else {
@@ -110,7 +129,7 @@
                 }
             </SectionCard>
         }
-        @if (selected.Role == ProjectMemberRole.Manager) {
+        @if (selected.Role == ProjectMemberRole.Manager && actor is (SharedProjectActor.Administrator or SharedProjectActor.Member { CanDelegate: true })) {
             <SectionCard Title="Project members">
                 @foreach (var member in members) {
                     <Split @key="member.AccountId" Breakpoint="LayoutBreakpoint.None" AlignItems="AlignItems.Center" Gap="LayoutGap.Small"
@@ -122,7 +141,7 @@
                 }
                 <FormField Text="Username or account ID"><TextInput @bind-Value="accountText" maxlength="64" /></FormField>
                 <FormField Text="Project role"><SelectInput TValue="ProjectMemberRole" @bind-Value="role">
-                    @foreach (var option in Enum.GetValues<ProjectMemberRole>()) {
+                    @foreach (var option in Enum.GetValues<ProjectMemberRole>().Where(value => actor is SharedProjectActor.Administrator || value != ProjectMemberRole.Manager)) {
                         <option value="@option">@option</option>
                     }
                 </SelectInput></FormField>
@@ -143,6 +162,17 @@
 
 @code {
     [Parameter] public bool Overview { get; set; }
+    [Parameter] public bool PortfolioBoard { get; set; }
+    private string search = string.Empty;
+    private ProjectStatus? status;
+    private void GoHome() => Navigation.NavigateTo(SharedWorkspaceNavigation.HomePath);
+    private void OpenProjectFiles(Guid id) => Navigation.NavigateTo($"/resources?project={id:D}");
+    private void OpenStructure(Guid id) => Navigation.NavigateTo($"/projects/{id:D}/structure");
+    private Task OpenPreviewAsync(Guid id) => projects.FirstOrDefault(project => project.Id == id) is { } project ? OpenAsync(project) : Task.CompletedTask;
+    private void ClearFilters() {
+        search = string.Empty;
+        status = null;
+    }
     private readonly CancellationTokenSource lifetime = new();
     private readonly SemaphoreSlim operations = new(1);
     private IReadOnlyList<SharedProjectSummary> projects = [];
@@ -155,7 +185,14 @@
     private int automationOffset;
     private int taskOffset;
     private Task? refresh;
+    private bool creating;
+    private Guid createIntent = Guid.NewGuid();
     private string newName = "";
+    private void OpenCreate() {
+        newName = string.Empty;
+        createIntent = Guid.NewGuid();
+        creating = true;
+    }
     private string description = "";
     private string accountText = "";
     private string disclosureParty = "";
@@ -318,8 +355,10 @@
     });
 
     private Task CreateAsync() => ExecuteAsync(async () => {
-        var result = await Portfolio.CreateAsync(newName, Guid.NewGuid(), lifetime.Token);
+        var result = await Portfolio.CreateAsync(newName, createIntent, lifetime.Token);
         if (result is ProjectDefinitionOutcome<ProjectEditorAcknowledgement>.Accepted) {
+            creating = false;
+            createIntent = Guid.NewGuid();
             newName = "";
             await RefreshAsync();
         } else {

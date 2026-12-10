@@ -1,5 +1,14 @@
 namespace CanDoItAll.Infrastructure.ControlPlane;
 
+public enum AccountResourceKind { Workflow, Process, Agent }
+[Flags]
+public enum AccountResourceRights { None = 0, Read = 1, Edit = 2, Execute = 4, Delegate = 8 }
+public sealed record AccountResourceGrant(Guid ProfileId, AccountResourceKind Kind, Guid ResourceId, AccountResourceRights Rights) {
+    public bool IsValid => ProfileId != Guid.Empty && ResourceId != Guid.Empty && Enum.IsDefined(Kind) &&
+        Rights.HasFlag(AccountResourceRights.Read) && (Rights & ~(AccountResourceRights.Read | AccountResourceRights.Edit |
+            AccountResourceRights.Execute | AccountResourceRights.Delegate)) == 0;
+}
+
 public sealed record ApiUserRecord(
     Guid Id,
     string UserName,
@@ -11,7 +20,15 @@ public sealed record ApiUserRecord(
     long AuthenticationRevision,
     long Version,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc) {
+    public IReadOnlyList<AccountResourceGrant> ResourceGrants { get; init; } = [];
+    public Guid? WorkforcePartyId { get; init; }
+    public bool ExternalWorkforce { get; init; }
+    public bool WorkforcePending { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanSignIn => Enabled && !WorkforcePending;
+    public DateTimeOffset? PasswordResetRequestedAtUtc { get; init; }
+}
 
 public sealed class ApiUserConflictException(string message) : InvalidOperationException(message);
 
@@ -54,7 +71,7 @@ public sealed record ApiUserStoreSnapshot {
     internal static ApiUserRecord Freeze(ApiUserRecord user) {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(user.AllowedScopes);
-        return user with { AllowedScopes = Array.AsReadOnly(user.AllowedScopes.ToArray()) };
+        return user with { AllowedScopes = Array.AsReadOnly(user.AllowedScopes.ToArray()), ResourceGrants = Array.AsReadOnly(user.ResourceGrants.ToArray()) };
     }
 }
 
@@ -64,6 +81,10 @@ public abstract record ApiUserAuthorityObservation {
     public sealed record Current : ApiUserAuthorityObservation;
     public sealed record Changed : ApiUserAuthorityObservation;
     public sealed record Unavailable(ApiAuthorityReadFailure Failure) : ApiUserAuthorityObservation;
+}
+
+public interface IAccountGrantStore {
+    Task SaveGrantsAsync(ApiUserRecord account, long expectedVersion, ApiUserAuthorityGeneration generation, CancellationToken token);
 }
 
 public interface IApiUserStore {

@@ -88,6 +88,7 @@
                 </Stack>
             </Alert>
         }
+        <Cluster Wrap="FlexWrap.NoWrap" AlignItems="AlignItems.Center" Gap="LayoutGap.Small">
         <ShellStatusBar DatabaseSwitchAlert="@databaseSwitchAlert"
                           ActiveWorkspaceTitle="@ActiveWorkspaceTitle"
                           ActiveNavigationTitle="@ActiveNavigation.Title"
@@ -100,6 +101,7 @@
         @if (SharedSession is not null) {
             <SharedAccountMenu DisplayName="@SharedSession.Account.DisplayName" />
         }
+        </Cluster>
     </TopBar>
     <Body>
         <Notification Position="NotificationPosition.BottomCenter" />

@@ -112,6 +112,12 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
             var role = roleByKey.GetValueOrDefault(roleKey);
             var roleQuery = ResolveRoleQuery(roleKey, role);
             var requestedExecutorKind = ResolveExecutorKind(profileAssignment, role, executorOverride);
+            if (request.Account is not null && (!ProcessLaunchExecutorKinds.IsWorkflow(requestedExecutorKind) ||
+                    role?.WorkflowBinding?.WorkflowVersionId is null || profileAssignment is not null || executorOverride is not null)) {
+                findings.Add(new(ProcessLaunchReadinessSeverity.Error, "process.launch.account_executor_unavailable",
+                    "The step requires an explicitly assigned, versioned workflow.", planStep.StepKey, roleKey));
+                continue;
+            }
             if (ProcessLaunchExecutorKinds.IsWorkflow(requestedExecutorKind))
             {
                 await ResolveWorkflowBindingAsync(

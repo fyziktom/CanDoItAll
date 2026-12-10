@@ -6415,6 +6415,11 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int>("Decision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.HasKey("ProjectId", "LifetimeId", "AccountId", "NodeId");
 
                     b.ToTable("Projects_MemberFileGrants", (string)null);

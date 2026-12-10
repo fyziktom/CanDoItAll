@@ -2,6 +2,10 @@ using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.AgentFramework.Workflows.Abstractions;
 
+public interface IWorkflowAccountExecutionPolicy {
+    ValueTask RequireAsync(WorkflowAccountAuthority account, WorkflowDefinition definition, CancellationToken token);
+}
+
 public interface IWorkflowProviderInputAdmission {
     ValueTask RequireAsync(WorkflowDefinition definition, WorkflowNode node, WorkflowNodeInput input,
         CancellationToken cancellationToken = default);

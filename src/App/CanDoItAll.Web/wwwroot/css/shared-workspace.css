@@ -13,3 +13,21 @@
 .shared-signin-form label {
     gap: .35rem;
 }
+
+.shared-password-field {
+    position: relative;
+    margin-top: .35rem;
+}
+
+.shared-password-field input {
+    width: 100%;
+    padding-inline-end: 3rem;
+}
+
+.shared-password-field button {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: .25rem;
+    padding-inline: .55rem;
+    color: inherit;
+}

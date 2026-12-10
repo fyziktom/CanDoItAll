@@ -70,8 +70,16 @@ public sealed class InMemoryWorkflowCatalogService :
         await store.Gate.WaitAsync(cancellationToken);
         try
         {
-            var filtered = store.Definitions.Values
-                .Select(versions => versions[^1])
+            WorkflowDefinition? VisibleVersion(IReadOnlyList<WorkflowDefinition> versions) {
+                var current = versions[^1];
+                var audience = query.Audience;
+                if (audience is null || audience.DirectIds.Contains(current.Id.Value) ||
+                        current.Status == WorkflowLifecycleStatus.Active && audience.IncludePublished) {
+                    return current;
+                }
+                return versions.LastOrDefault(item => item.Status == WorkflowLifecycleStatus.Active && audience.LinkedVersions.Contains(item.VersionId.Value));
+            }
+            var filtered = store.Definitions.Values.Select(versions => VisibleVersion(versions)).OfType<WorkflowDefinition>()
                 .Where(definition => !query.Status.HasValue || definition.Status == query.Status.Value)
                 .Where(definition => !query.PreferredBackend.HasValue || definition.RuntimePolicy.PreferredBackend == query.PreferredBackend.Value)
                 .Where(definition => query.Text is null || string.Equals(query.Text, DefinitionSharingTags.Api, StringComparison.OrdinalIgnoreCase) ||

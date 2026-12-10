@@ -25,6 +25,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Fixtures/workspace-mcp.cjs" />
+    <EmbeddedResource Include="Fixtures/oidc-mailbox.cjs" LogicalName="CanDoItAll.Tests.Playwright.Fixtures.oidc-mailbox.cjs" />
     <EmbeddedResource Include="Fixtures/storage-preview.pdf" LogicalName="CanDoItAll.Tests.Playwright.Fixtures.storage-preview.pdf" />
   </ItemGroup>
 

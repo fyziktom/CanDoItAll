@@ -8,8 +8,10 @@ public static class ApiAccessScopeNames
 
     public const string Session = "api.session";
     public const string ManageAccess = "api.access.manage";
+    public const string OperateAcrossProjects = "api.projects.all.operate";
     public const string OperateSharedWorkspace = "api.workspace.operate";
     public const string ReadRuntime = "api.runtime.read";
+    public const string CreateProjects = "api.projects.create";
     public const string ReadProjects = "api.projects.read";
     public const string WriteProjects = "api.projects.write";
     public const string ManageTransfers = "api.transfers.manage";
@@ -41,6 +43,8 @@ public static class ApiAccessScopeNames
 
     public const string QueryMemoryProviders = "api.memory-providers.query";
 
+    public const string BrowsePublishedDefinitions = "api.workspace.publications.read";
+    public const string DelegateWorkspaceAccess = "api.workspace.access.delegate";
     public const string WriteProjectStructure = "api.project-structure.write";
 
     public const string ReadLlmChats = "api.llm-chats.read";

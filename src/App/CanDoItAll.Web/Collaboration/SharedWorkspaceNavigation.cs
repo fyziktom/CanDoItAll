@@ -6,7 +6,7 @@ using static CanDoItAll.Modules.Workspace.ApiAccess.ApiAccessScopeNames;
 
 namespace CanDoItAll.Web.Collaboration;
 
-internal enum SharedWorkspacePage { Unavailable, Native, Dashboard, Projects, WorkflowCatalog, ProcessCatalog }
+internal enum SharedWorkspacePage { Unavailable, Native, Dashboard, Projects, ProjectStructure, Resources, WorkforceAssignments, AssignedAgents, WorkflowCatalog, ProcessCatalog }
 
 internal sealed record SharedShellSession(ApiSessionIdentity Account, IReadOnlyList<ShellNavigationItem> Items);
 
@@ -42,12 +42,22 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
         if (account.IsAdministrator) {
             return SharedWorkspacePage.Native;
         }
-        if (route == ProjectsPath) {
-            return SharedWorkspacePage.Projects;
-        }
         bool Has(string scope) => account.Scopes.Contains(scope, StringComparer.Ordinal);
+        if (route == ProjectsPath) {
+            return Has(ReadProjects) ? SharedWorkspacePage.Projects : SharedWorkspacePage.Unavailable;
+        }
+        if (route.Split('/') is ["", "projects", var project, "structure"] && Guid.TryParseExact(project, "D", out _)) {
+            return Has(ReadProjects) ? SharedWorkspacePage.ProjectStructure : SharedWorkspacePage.Unavailable;
+        }
+        if (route == "/resources") {
+            return Has(ReadProjects) ? SharedWorkspacePage.Resources : SharedWorkspacePage.Unavailable;
+        }
+        if (route is "/agents" or "/chats") {
+            return Has(ReadAgents) ? SharedWorkspacePage.AssignedAgents : SharedWorkspacePage.Unavailable;
+        }
         var operations = Has(OperateSharedWorkspace);
-        bool CanOperate(string read, string write, string execute) => operations && Has(read) && Has(write) && Has(execute);
+        var crossProject = operations && Has(OperateAcrossProjects) && Has(ReadProjects) && Has(WriteProjects);
+        bool CanOperate(string read, string write, string execute) => crossProject && Has(read) && Has(write) && Has(execute);
         if (route is "" or "/dashboard") {
             return CanOperate(ReadWorkflows, WriteWorkflows, ExecuteWorkflows) && CanOperate(ReadProcesses, WriteProcesses, ExecuteProcesses) &&
                 CanOperate(ReadAgents, WriteAgents, ExecuteAgents) ? SharedWorkspacePage.Native : SharedWorkspacePage.Dashboard;
@@ -56,19 +66,21 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
             if (CanOperate(ReadWorkflows, WriteWorkflows, ExecuteWorkflows)) {
                 return SharedWorkspacePage.Native;
             }
-            return Has(ReadWorkflows) && !workflow.IsNewDraft
+            return (Has(ReadWorkflows) || Has(ReadProjects)) && !workflow.IsNewDraft
                 ? SharedWorkspacePage.WorkflowCatalog : SharedWorkspacePage.Unavailable;
         }
         if (route is ProcessesPath or "/processes/workspace" or "/processes/live") {
             if (CanOperate(ReadProcesses, WriteProcesses, ExecuteProcesses)) {
                 return SharedWorkspacePage.Native;
             }
-            return route == ProcessesPath && Has(ReadProcesses) ? SharedWorkspacePage.ProcessCatalog : SharedWorkspacePage.Unavailable;
+            return route is ProcessesPath or "/processes/workspace" && (Has(ReadProcesses) || Has(ReadProjects)) ? SharedWorkspacePage.ProcessCatalog : SharedWorkspacePage.Unavailable;
+        }
+        if (route is "/crm-hr" or "/crm-hr/workforce" && Has(DelegateWorkspaceAccess) && !(operations && Has(ReadCrmHr) && Has(WriteCrmHr))) {
+            return SharedWorkspacePage.WorkforceAssignments;
         }
         var businessPage = route switch {
-            "/collaboration" or "/resources" => true,
+            "/collaboration" => crossProject,
             "/scheduler" or "/test-lab" => CanOperate(ReadWorkflows, WriteWorkflows, ExecuteWorkflows) && CanOperate(ReadProcesses, WriteProcesses, ExecuteProcesses),
-            "/agents" or "/chats" => Has(ReadAgents) && Has(WriteAgents) && Has(ExecuteAgents),
             "/crm-hr" or "/crm-hr/directory" or "/crm-hr/crm" or "/crm-hr/workforce" or "/crm-hr/recruiting" or
                 "/crm-hr/agents" or "/crm-hr/assignments" => Has(ReadCrmHr) && Has(WriteCrmHr),
             "/prompt-gallery" => Has(ReadPrompts) && Has(WritePrompts),

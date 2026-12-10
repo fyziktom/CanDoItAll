@@ -140,6 +140,10 @@ public sealed record ProcessLaunchObservation(
     public Exception? ObservationException { get; init; }
 }
 
+public interface IProcessAccountExecutionPolicy {
+    Task RequireCurrentAsync(ProcessLaunchAccountBinding account, CancellationToken token);
+}
+
 public interface IProcessLaunchAuthorityPolicy {
     Task<IProcessLaunchAuthorityLease> AcquireAsync(ProcessLaunchAuthority saved, ProcessLaunchAuthority currentCaller,
         CancellationToken cancellationToken = default);

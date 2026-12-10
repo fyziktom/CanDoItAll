@@ -46,6 +46,25 @@ public sealed class ProcessAuthoringWorkspace(IProcessAuthoringStore store, IPro
         return CreateSession(scope, address, head?.Revision ?? 0, head?.Lifecycle ?? ProcessAuthoringLifecycle.Deleted, content, head?.PublishedId, inheritedRevision);
     }
 
+    internal async Task<ProcessAuthoringSession?> ReadPublishedAsync(ProcessDefinitionCatalogItemKey key, CancellationToken token) {
+        var scope = ProcessWorkspaceShellScope.Global;
+        var address = await context.CaptureReadAddressAsync(scope, key, token);
+        var head = await store.ReadAsync(address, token);
+        if (head is { Lifecycle: ProcessAuthoringLifecycle.Archived or ProcessAuthoringLifecycle.Deleted }) {
+            return null;
+        }
+        if (head?.PublishedId is { } id) {
+            var published = await store.ReadPublicationAsync(id, token);
+            return published?.Address == address && published.Id == id
+                ? CreateSession(scope, address, published.Revision, ProcessAuthoringLifecycle.Published, published.Content, id, 0)
+                : null;
+        }
+        if (!templates.Load().Definitions.Any(item => item.Key == key.Value)) {
+            return null;
+        }
+        return CreateSession(scope, address, 0, ProcessAuthoringLifecycle.Deleted, ReadTemplate(key.Value), null, 0);
+    }
+
     public ProcessAuthoringContent ReadTemplate(string key) {
         var definition = templates.LoadDefinition(key);
         if (definition.Key != key) {

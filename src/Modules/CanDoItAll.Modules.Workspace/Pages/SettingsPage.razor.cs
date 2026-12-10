@@ -15,6 +15,8 @@ public partial class SettingsPage {
     [SupplyParameterFromQuery(Name = SettingsUrlCodec.StorageKey)] public string? StorageQuery { get; set; }
     [SupplyParameterFromQuery(Name = SettingsUrlCodec.SearchKey)] public string? SearchQuery { get; set; }
     [SupplyParameterFromQuery(Name = SettingsUrlCodec.PageKey)] public string? PageQuery { get; set; }
+    [SupplyParameterFromQuery(Name = SettingsUrlCodec.AccountFilterKey)] public string? AccountFilterQuery { get; set; }
+    [SupplyParameterFromQuery(Name = SettingsUrlCodec.ProjectKey)] public string? AccountProjectQuery { get; set; }
     [Inject] public IWorkspaceDefaultsOwner DefaultsOwner { get; set; } = default!;
     [Inject] public IWorkspaceSecretsOwner SecretsOwner { get; set; } = default!;
     [Inject] public IWorkspaceFilesOwner FilesOwner { get; set; } = default!;
@@ -32,7 +34,8 @@ public partial class SettingsPage {
     private bool disposed;
     private Task<AuthenticationState>? previousAuthentication;
 
-    private ApiPageQuery AccountQuery => new(url.State.Search ?? string.Empty, (url.State.Page - 1) * ApiPageQuery.PageSize);
+    private ApiPageQuery AccountQuery => new(url.State.Search ?? string.Empty, (url.State.Page - 1) * ApiPageQuery.PageSize,
+        url.State.AccountFilter, url.State.Project ?? string.Empty);
 
     protected override void OnInitialized() {
         url = new(Navigation, SettingsUrlCodec.Instance, null, typeof(SettingsPage));
@@ -106,7 +109,8 @@ public partial class SettingsPage {
         => PublishRoute(WorkspaceSection.Storage, url.State with { StorageId = change.Value }, change.Mode);
 
     private void AccountQueryChanged(SettingsRouteChange<ApiPageQuery> change)
-        => PublishRoute(WorkspaceSection.ApiAccess, url.State with { Search = change.Value.Search, Page = change.Value.Offset / ApiPageQuery.PageSize + 1 }, change.Mode);
+        => PublishRoute(WorkspaceSection.ApiAccess, url.State with { Search = change.Value.Search, Page = change.Value.Offset / ApiPageQuery.PageSize + 1,
+            AccountFilter = change.Value.Filter, Project = change.Value.Project }, change.Mode);
 
     private void PublishRoute(WorkspaceSection owner, SettingsUrlState next, UrlHistoryMode mode) {
         if (disposed || redirected || url.State.Tab != owner) {
