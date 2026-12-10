@@ -6737,7 +6737,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
-      "sha256_lf": "ab973ae0ac6d8604d9f3151943cfbbb6efb99bd0616a9951342bdd2d09418987",
+      "sha256_lf": "af7c63cbde6f19b5e6d47205de451b90eea886b50a3800dd355738f435f4ad08",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedResourceBrowser",

@@ -52,7 +52,8 @@
     private bool ready;
     private Task? monitor;
     private SharedResourceFileProvider? previewSource;
-    private long revision;
+    private long refreshVersion;
+    private long previewVersion;
 
     protected override async Task OnInitializedAsync() {
         await RefreshAsync();
@@ -63,28 +64,7 @@
         try {
             while (await timer.WaitForNextTickAsync(lifetime.Token)) {
                 await InvokeAsync(async () => {
-                    var revisionAtRead = revision;
-                    try {
-                        var query = QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
-                        var projects = (await Portfolio.ListAsync(lifetime.Token)).Where(item => !query.ContainsKey("project") ||
-                            Guid.TryParse(query["project"], out var requested) && requested == item.Id);
-                        if (revisionAtRead != revision) { return; }
-                        if (!projects.Select(row => (row.Id, row.LifetimeId, row.Name)).SequenceEqual(sources.Select(row =>
-                                (row.ProjectId, row.LifetimeId, row.Descriptor.DisplayName)))) {
-                            await RefreshAsync();
-                        } else if (browser is not null) {
-                            if (selected is { } item && previewSource is { } source &&
-                                (await Files.FindAsync(source.ProjectId, source.LifetimeId, item.NodeId, lifetime.Token))?.BindingHash != item.BindingHash &&
-                                revisionAtRead == revision && selected == item) {
-                                ClosePreview();
-                            }
-                            await browser.RefreshAsync(lifetime.Token);
-                        }
-                    } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
-                    } catch (Exception error) {
-                        Log.LogWarning("Resource revalidation failed with {Failure}.", error.GetType().Name);
-                        if (revisionAtRead == revision) { await RefreshAsync(); }
-                    }
+                    await RefreshAsync();
                     StateHasChanged();
                 });
             }
@@ -92,39 +72,63 @@
         }
     }
     private async Task RefreshAsync() {
-        var read = ++revision;
-        ClosePreview();
-        message = null;
+        var read = ++refreshVersion;
         try {
             var query = QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
             var projects = await Portfolio.ListAsync(lifetime.Token);
-            if (read != revision) {
+            if (read != refreshVersion) {
                 return;
             }
-            var filtered = projects.Where(item => !query.ContainsKey("project") || Guid.TryParse(query["project"], out var requested) && requested == item.Id);
-            sources = filtered.Select(project => new SharedResourceFileProvider(project, Portfolio, Files)).ToArray();
-            var old = browser;
-            browser = sources.Length == 0 ? null : new(new FileBrowserSourceSet(Guid.NewGuid().ToString("N"), sources),
-                options: new(pageSize: SharedAttachmentPage.Size, retentionMode: FileBrowserStateRetentionMode.Disabled));
-            if (old is not null) {
-                await old.DisposeAsync();
+            var filtered = projects.Where(item => !query.ContainsKey("project") ||
+                Guid.TryParse(query["project"], out var requested) && requested == item.Id).ToArray();
+            if (browser is { } current && filtered.Select(row => (row.Id, row.LifetimeId, row.Name)).SequenceEqual(
+                    sources.Select(source => (source.ProjectId, source.LifetimeId, source.Descriptor.DisplayName)))) {
+                if (selected is { } item && previewSource is { } source &&
+                    (await Files.FindAsync(source.ProjectId, source.LifetimeId, item.NodeId, lifetime.Token))?.BindingHash != item.BindingHash &&
+                    read == refreshVersion && selected == item) {
+                    ClosePreview();
+                }
+                if (read != refreshVersion) {
+                    return;
+                }
+                if (current.Snapshot.Location is not null) {
+                    await current.RefreshAsync(lifetime.Token);
+                    if (current.Snapshot.Error is { } error) {
+                        throw new FileBrowserProviderException(error);
+                    }
+                }
+            } else {
+                ClosePreview();
+                var previous = browser;
+                sources = filtered.Select(project => new SharedResourceFileProvider(project, Portfolio, Files)).ToArray();
+                browser = sources.Length == 0 ? null : new(new FileBrowserSourceSet(Guid.NewGuid().ToString("N"), sources),
+                    options: new(pageSize: SharedAttachmentPage.Size, retentionMode: FileBrowserStateRetentionMode.Disabled));
+                if (previous is not null) {
+                    await previous.DisposeAsync();
+                }
+            }
+            if (read == refreshVersion) {
+                message = null;
             }
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (Exception error) {
-            if (read == revision) {
-                if (browser is not null) {
-                    await browser.DisposeAsync();
-                    browser = null;
-                }
+            if (read == refreshVersion) {
+                ClosePreview();
+                var previous = browser;
+                browser = null;
+                sources = [];
                 message = "The authorized file sources could not be loaded.";
-                Log.LogWarning(error, "Unable to open shared resource sources.");
+                Log.LogWarning("Unable to refresh shared resource sources ({Failure}).", error.GetType().Name);
+                if (previous is not null) {
+                    await previous.DisposeAsync();
+                }
             }
         }
         ready = true;
     }
     private async Task PreviewAsync(FileBrowserItemInvokedEventArgs args) {
-        var read = ++revision;
         ClosePreview();
+        var read = previewVersion;
         var key = args.Item.Key;
         var source = sources.SingleOrDefault(value => value.Descriptor.Id == key.SourceId);
         if (source is null || !Guid.TryParseExact(key.Value, "D", out var node)) {
@@ -132,7 +136,7 @@
         }
         try {
             var content = await Files.DownloadAsync(source.ProjectId, source.LifetimeId, node, lifetime.Token);
-            if (read != revision || content.File.BindingHash != key.Revision) {
+            if (read != previewVersion || content.File.BindingHash != key.Revision) {
                 return;
             }
             previewSource = source;
@@ -142,7 +146,7 @@
                 ? Encoding.UTF8.GetString(content.Content) : null;
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (Exception error) {
-            if (read == revision) {
+            if (read == previewVersion) {
                 await RefreshAsync();
                 message = "This file is no longer available for preview.";
                 if (error is not UnauthorizedAccessException) {
@@ -152,13 +156,15 @@
         }
     }
     private void ClosePreview() {
+        ++previewVersion;
         previewSource = null;
         selected = null;
         download = null;
         previewText = null;
     }
     public async ValueTask DisposeAsync() {
-        ++revision;
+        ++refreshVersion;
+        ClosePreview();
         await lifetime.CancelAsync();
         if (monitor is not null) { await monitor; }
         if (browser is not null) {

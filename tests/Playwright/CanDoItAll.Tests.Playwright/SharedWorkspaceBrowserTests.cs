@@ -117,6 +117,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(reader.GetByRole(AriaRole.Heading, new() { Name = "No projects match the current filters", Exact = true })).ToBeVisibleAsync();
         var (project, assignee) = await SeedTaskAsync(shared);
         var attachment = await SeedAttachmentAsync(shared, project.Id);
+        var privateAttachment = await SeedAttachmentAsync(shared, project.Id, "PRIVATE-budget.txt");
         await using var assetHost = await TestApplicationBootstrap.BuildServiceProviderAsync(shared.OwnedDatabaseProfile,
             "CanDoItAll.Tests.SharedOwnedFiles", TestSchemaBootstrapModules.Full, settings);
         await using var assetScope = assetHost.CreateAsyncScope();
@@ -165,8 +166,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await resources.GotoAsync(shared.HttpsUrl + "/resources");
         var fileBrowser = resources.GetByTestId("resources-project-files");
         var searchFiles = fileBrowser.GetByRole(AriaRole.Searchbox, new() { Name = "Search files and folders" });
+        var rows = fileBrowser.Locator("tr[data-item-key]");
+        var deniedFileUrl = $"{shared.HttpsUrl}/team/attachments/{project.Id:D}/{project.LifetimeId:D}/{privateAttachment.Id:D}";
+        Assert.Equal(404, (await memberContext.APIRequest.GetAsync(deniedFileUrl)).Status);
         await searchFiles.FillAsync("project-brief");
         var brief = fileBrowser.GetByText("project-brief.txt", new() { Exact = true });
+        await Assertions.Expect(rows).ToHaveCountAsync(1);
         await Assertions.Expect(brief).ToBeVisibleAsync();
         await brief.DblClickAsync();
         await Assertions.Expect(resources.GetByRole(AriaRole.Dialog)).ToContainTextAsync("Shared project brief");
@@ -176,9 +181,25 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await searchFiles.FillAsync("budget");
         var budgetFile = fileBrowser.GetByText("budget.txt", new() { Exact = true });
         await Assertions.Expect(budgetFile).ToBeVisibleAsync();
+        await Assertions.Expect(rows).ToHaveCountAsync(1);
         await searchFiles.FillAsync("PRIVATE");
+        var emptySearch = fileBrowser.GetByText("No matching items", new() { Exact = true });
+        await Assertions.Expect(fileBrowser).ToContainTextAsync("No matching items");
         await Assertions.Expect(budgetFile).ToHaveCountAsync(0);
-        await Assertions.Expect(fileBrowser.Locator("tr[data-item-key]")).ToHaveCountAsync(0);
+        await Assertions.Expect(rows).ToHaveCountAsync(0);
+        await admin.GetByLabel("Project attachment", new() { Exact = true }).SelectOptionAsync(privateAttachment.Id.ToString("D"));
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Allow attachment download" }).ClickAsync();
+        await resources.GetByRole(AriaRole.Button, new() { Name = "Refresh", Exact = true }).First.ClickAsync();
+        await Assertions.Expect(fileBrowser.GetByText("PRIVATE-budget.txt", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 20000 });
+        await Assertions.Expect(searchFiles).ToHaveValueAsync("PRIVATE");
+        await Assertions.Expect(rows).ToHaveCountAsync(1);
+        await admin.GetByRole(AriaRole.Button, new() { Name = "Withdraw attachment download" }).ClickAsync();
+        await Assertions.Expect(emptySearch).ToBeVisibleAsync(new() { Timeout = 20000 });
+        Assert.Equal(404, (await memberContext.APIRequest.GetAsync(deniedFileUrl)).Status);
+        await SeedPagedAttachmentsAsync(assets, project.Id, legacyBinding);
+        await searchFiles.FillAsync("last-page-annex");
+        await Assertions.Expect(fileBrowser.GetByText("last-page-annex.txt", new() { Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(rows).ToHaveCountAsync(1);
         await searchFiles.FillAsync("budget");
         await budgetFile.DblClickAsync();
         await Assertions.Expect(resources.GetByRole(AriaRole.Dialog)).ToContainTextAsync("Project budget");
@@ -876,14 +897,24 @@ public sealed partial class SharedWorkspaceBrowserTests {
         return person.Id;
     }
 
-    private static async Task<(Guid Id, string Path)> SeedAttachmentAsync(ApiAccessProductionHost host, Guid project) {
-        const string name = "budget.txt";
+    private static async Task SeedPagedAttachmentsAsync(WorkbenchDbContext db, Guid project, ProjectNodeBindingRecord binding) {
+        var ids = Enumerable.Range(0, SharedAttachmentPage.Size + 1).Select(_ => Guid.NewGuid()).Order().ToArray();
+        foreach (var id in ids) {
+            var name = id == ids[^1] ? "last-page-annex.txt" : $"annex-{id:N}.txt";
+            db.Add(new ProjectObjectRecord { Id = id, ProjectId = project, NodeKey = id.ToString("N"), Title = name, ObjectType = ProjectObjectType.File });
+            db.Add(new ProjectNodeBindingRecord { ProjectObjectId = id, MediaOriginalFileName = name,
+                MediaRelativePath = binding.MediaRelativePath, StorageObjectReferenceJson = binding.StorageObjectReferenceJson });
+        }
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<(Guid Id, string Path)> SeedAttachmentAsync(ApiAccessProductionHost host, Guid project, string name = "budget.txt") {
         var folder = Directory.CreateDirectory(host.OwnedDatabaseProfile.ManagedFilesRootPath);
         var path = Path.Combine(folder.FullName, name);
         await File.WriteAllTextAsync(path, "Project budget");
         var reference = new StorageObjectReference(null, StorageProviderKind.FileSystem, StorageLocatorKind.RelativePath, "managed-files/" + name, name);
         await using var db = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
-        var node = new ProjectObjectRecord { ProjectId = project, NodeKey = "budget", Title = "Budget", ObjectType = ProjectObjectType.File };
+        var node = new ProjectObjectRecord { ProjectId = project, NodeKey = Path.GetFileNameWithoutExtension(name), Title = "Budget", ObjectType = ProjectObjectType.File };
         db.Add(node);
         db.Add(new ProjectNodeBindingRecord { ProjectObjectId = node.Id, MediaOriginalFileName = name,
             MediaRelativePath = reference.Locator, StorageObjectReferenceJson = StorageJson.SerializeReference(reference) });
