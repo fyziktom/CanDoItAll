@@ -95,6 +95,43 @@ public sealed class ApiAdministrationOutcomeHttpTests {
         Assert.Equal(4, store.Writes);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Administrator_reads_only_the_applicable_workforce_and_recovery_fields(bool federated) {
+        var accountId = Guid.NewGuid();
+        var partyId = Guid.NewGuid();
+        var password = Password();
+        var requestedAt = DateTimeOffset.UnixEpoch.AddDays(1);
+        await using var host = await CreateHostAsync(password, configureServices: services =>
+            services.AddSingleton<IFederatedAccountPolicy>(new FederatedAccount(federated ? accountId : Guid.Empty)));
+        var account = new ApiUserRecord(accountId, "colleague", "COLLEAGUE", "Colleague", true,
+            new ApiPasswordService().Hash(Password()), [], 1, 1, requestedAt, requestedAt) {
+            WorkforcePartyId = partyId, WorkforcePending = federated, PasswordResetRequestedAtUtc = federated ? null : requestedAt
+        };
+        await host.App.Services.GetRequiredService<IApiUserStore>().SaveAsync(account, null);
+        SetToken(host.Client, (await LoginAsync(host.Client, "admin", password)).Token);
+        using var response = await host.Client.GetAsync($"/api/access/users/{accountId:D}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync());
+        var wire = document.RootElement;
+        Assert.Equal(partyId, wire.GetProperty("workforcePartyId").GetGuid());
+        Assert.Equal(federated, wire.TryGetProperty("federationManaged", out var identityProvider));
+        Assert.Equal(federated, wire.TryGetProperty("workforcePending", out var workforce));
+        Assert.Equal(!federated, wire.TryGetProperty("recoveryRequestedAtUtc", out var recovery));
+        if (federated) {
+            Assert.True(identityProvider.GetBoolean());
+            Assert.True(workforce.GetBoolean());
+        } else {
+            Assert.Equal(requestedAt, recovery.GetDateTimeOffset());
+        }
+    }
+
+    private sealed class FederatedAccount(Guid id) : IFederatedAccountPolicy {
+        public bool UsesIdentityProvider(Guid accountId) => accountId == id;
+    }
+
     private static async Task<ApiUserDetails> ReadKnownAsync(HttpResponseMessage response, string password) {
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);

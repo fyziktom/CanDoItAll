@@ -55,13 +55,17 @@ public sealed record ApiUserDetails(
     [property: Description("Account creation instant in UTC.")] DateTimeOffset CreatedAtUtc,
     [property: Description("Most recent account mutation instant in UTC.")] DateTimeOffset UpdatedAtUtc) {
     [Description("Immutable identity of the linked CRM person, when provisioned.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? WorkforcePartyId { get; init; }
     [Description("Whether linking this account to its CRM workforce record is still pending.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool WorkforcePending { get; init; }
     [Description("Whether the configured identity provider manages authentication and recovery for this account.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool FederationManaged { get; init; }
     internal bool DiagnosticWarning { get; init; }
     [Description("UTC instant of the outstanding local account recovery request, if present.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? RecoveryRequestedAtUtc { get; init; }
 }
 

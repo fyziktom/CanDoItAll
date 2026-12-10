@@ -70,6 +70,7 @@ Návrh a akceptační podmínky vznikly před úpravou produkčního kódu. Výs
 
 ### Provedené ověření
 
+- Správcovské HTTP rozhraní zachovává původní tvar odpovědi u osobního účtu bez vazby na CRM, federace a žádosti o heslo. U sdíleného účtu vrací identitu propojené osoby, čekající propojení, správu identity poskytovatelem nebo čas žádosti podle skutečného stavu účtu. Test čte odpověď autorizovaným správcem a ověřuje také zákaz jejího ukládání do HTTP cache.
 - Skutečné přihlášení dvou uživatelů, souběžná editace, odvolání přístupu v otevřené stránce, tvorba projektu, editace konceptu workflow, spuštění procesu po přidělení oprávnění k jeho kroku a přenos připravený ticketem jsou v produkčním hostu ověřeny sadou SharedWorkspaceBrowserTests. Sada spouští samostatné kontexty Chromium nad vyhrazeným PostgreSQL.
 - Test s oficiálním Playwright MCP měří polohu stavového tlačítka a odhlášení, rozměry sousedních karet účtů a otevře dialog oprávnění. U přepínače hesla ověřuje typ vstupu, načtení písma a skutečné rozměry obou ikon. Původní snímek odhalil, že prohlížeč vypisoval slovo `visibility`. Federovaný reset prochází přes oddělený Keycloak a zachycený testovací e-mail. Entra se ověřuje simulovaným autorizačním serverem.
 - Pro přiřazeného agenta proběhl syntetický dotaz přes skutečný gpt-4.1-mini a oddělený kontrolovaný běh se záznamem vstupu poskytovatele. Zamítnutý projekt nevyvolal modelové volání. Povolený dotaz obsahoval pouze vybraný projekt. Výsledek se před vydáním znovu autorizuje.

@@ -1,9 +1,16 @@
+using System.ComponentModel;
 using System.Text.Json.Serialization;
 using CanDoItAll.AgentFramework.ProviderHistory;
 
 namespace CanDoItAll.AgentFramework.Models;
 
-public sealed record WorkflowAccountAuthority(Guid InstanceId, Guid ProfileId, Guid AccountId, Guid SessionId) {
+[Description("Server-recorded account and session used to recheck permission to execute a shared workflow.")]
+public sealed record WorkflowAccountAuthority(
+    [property: Description("Shared instance in which the account authorized the launch.")] Guid InstanceId,
+    [property: Description("Database profile containing the authorized definition and its grants.")] Guid ProfileId,
+    [property: Description("Immutable local account identifier of the person who authorized the run.")] Guid AccountId,
+    [property: Description("Registry identifier of the session whose current validity the executor checks.")] Guid SessionId) {
+    [Description("Process definition whose execution grant must also remain effective when a process step launched the workflow.")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? ProcessDefinitionId { get; init; }
 }
@@ -300,6 +307,7 @@ public abstract record WorkflowLaunchOrigin
     /// <summary>Caller identity recorded for provider request history; null when none was captured.</summary>
     public HistoryCaller? HistoryCaller { get; init; }
 
+    [Description("Authority recorded by the shared host for a run initiated by a signed-in account. The executor revalidates it before using a provider.")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WorkflowAccountAuthority? AccountAuthority { get; init; }
 
