@@ -1270,7 +1270,7 @@ public sealed class WorkflowsPageTests
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        await cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync());
         cut.WaitForElement("[data-testid='workflow-canvas-provider-options']");
         await SelectWorkflowPromptFromGalleryAsync(cut, dialogHost, promptTitle);
         cut.WaitForAssertion(() =>
@@ -1684,7 +1684,7 @@ public sealed class WorkflowsPageTests
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        await cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync());
         await SelectWorkflowPromptFromGalleryAsync(cut, dialogHost, promptTitle);
         cut.WaitForAssertion(() =>
         {
@@ -1780,7 +1780,7 @@ public sealed class WorkflowsPageTests
         var cut = harness.Context.Render<WorkflowsPage>();
 
         cut.WaitForElement("[data-testid='workflow-canvas-editor']");
-        await cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-toggle-components']").ClickAsync());
         await SelectWorkflowPromptFromGalleryAsync(cut, dialogHost, promptTitle);
         cut.WaitForAssertion(() =>
         {
@@ -2522,24 +2522,22 @@ public sealed class WorkflowsPageTests
     }
 
     private static async Task OpenWorkflowSettingsAsync(IRenderedComponent<IComponent> cut) {
-        var toggle = cut.WaitForElement("[data-testid='workflow-canvas-toggle-inspector']");
-        if (toggle.GetAttribute("aria-pressed") == "false") {
-            await toggle.ClickAsync();
-        }
+        const string selector = "[data-testid='workflow-canvas-toggle-inspector']";
+        cut.WaitForElement(selector);
+        await cut.InvokeAsync(() => {
+            var toggle = cut.Find(selector);
+            return toggle.GetAttribute("aria-pressed") == "false" ? toggle.ClickAsync() : Task.CompletedTask;
+        });
     }
 
     private static async Task ClickWorkflowCanvasTabAsync(IRenderedComponent<IComponent> cut, string testId) {
         await OpenWorkflowSettingsAsync(cut);
-        var tab = cut.Find($"[data-testid='{testId}']");
-        if (string.Equals(tab.TagName, "button", StringComparison.OrdinalIgnoreCase)) {
-            await tab.ClickAsync();
-            return;
-        }
-
-        var button = tab.QuerySelector("button") ??
-                     tab.QuerySelector("[role='tab']") ??
-                     throw new InvalidOperationException($"Workflow canvas tab '{testId}' did not render a clickable tab element.");
-        await button.ClickAsync();
+        await cut.InvokeAsync(() => {
+            var tab = cut.Find($"[data-testid='{testId}']");
+            var button = tab.LocalName == "button" ? tab : tab.QuerySelector("button") ?? tab.QuerySelector("[role='tab']")
+                ?? throw new InvalidOperationException($"Workflow canvas tab '{testId}' did not render a clickable tab element.");
+            return button.ClickAsync();
+        });
     }
 
     private static async Task SelectWorkflowCanvasNodeAsync(IRenderedComponent<IComponent> cut, string nodeName)
