@@ -18,12 +18,17 @@ public sealed class ApiAuthorityFileSnapshotTests {
         await using var environment = CanDoItAllTestEnvironment.Create("authority-snapshot");
         var stores = CreateStores(environment);
         var scopes = new List<string> { "read", "write" };
-        var user = User() with { AllowedScopes = scopes };
+        var read = new AccountResourceGrant(Guid.NewGuid(), AccountResourceKind.Workflow, Guid.NewGuid(), AccountResourceRights.Read);
+        var grants = new List<AccountResourceGrant> { read };
+        var user = User() with { AllowedScopes = scopes, ResourceGrants = grants };
         await stores.Users.SaveAsync(user, null);
         await stores.Users.EnsureAuthorityFormatAsync();
         var snapshot = await stores.Users.ReadSnapshotAsync();
         scopes.Clear();
+        grants.Clear();
         Assert.Equal(new[] { "read", "write" }, Assert.Single(snapshot.Users).AllowedScopes);
+        Assert.Equal(read, Assert.Single(snapshot.Users[0].ResourceGrants));
+        Assert.Throws<NotSupportedException>(() => ((IList<AccountResourceGrant>)snapshot.Users[0].ResourceGrants).Clear());
         Assert.Throws<NotSupportedException>(() => ((IList<ApiUserRecord>)snapshot.Users).Clear());
         Assert.Throws<NotSupportedException>(() => ((IList<string>)snapshot.Users[0].AllowedScopes).Clear());
         Assert.Throws<ArgumentException>(() => new ApiUserAuthorityGeneration(Guid.Empty));
@@ -157,9 +162,13 @@ public sealed class ApiAuthorityFileSnapshotTests {
     [Fact]
     public async Task Legacy_upgrade_preserves_users_and_restart_keeps_the_same_published_generation() {
         var user = User();
+        var historicalUser = new {
+            user.Id, user.UserName, user.NormalizedUserName, user.DisplayName, user.Enabled, user.PasswordHash,
+            user.AllowedScopes, user.AuthenticationRevision, user.Version, user.CreatedAtUtc, user.UpdatedAtUtc
+        };
         byte[][] legacyForms = [
             Legacy([user]),
-            JsonSerializer.SerializeToUtf8Bytes(new { UsErS = new[] { user }, ScHeMaVeRsIoN = "1" }, JsonOptions)
+            JsonSerializer.SerializeToUtf8Bytes(new { UsErS = new[] { historicalUser }, ScHeMaVeRsIoN = "1" }, JsonOptions)
         ];
         foreach (var legacy in legacyForms) {
             await using var environment = CanDoItAllTestEnvironment.Create("authority-upgrade");
@@ -175,7 +184,11 @@ public sealed class ApiAuthorityFileSnapshotTests {
             var after = await reopened.Users.ReadSnapshotAsync();
             Assert.Equal(before.Generation, after.Generation);
             Assert.Equal(bytes, await File.ReadAllBytesAsync(stores.AccountPath));
-            Assert.Equal(user with { AllowedScopes = Assert.Single(after.Users).AllowedScopes }, Assert.Single(after.Users));
+            var restored = Assert.Single(after.Users);
+            Assert.Equal(user.AllowedScopes, restored.AllowedScopes);
+            Assert.Empty(restored.ResourceGrants);
+            Assert.Null(restored.WorkforcePartyId);
+            Assert.Equal(user with { AllowedScopes = restored.AllowedScopes, ResourceGrants = restored.ResourceGrants }, restored);
         }
     }
 

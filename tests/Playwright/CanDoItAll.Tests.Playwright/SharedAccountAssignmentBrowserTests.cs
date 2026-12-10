@@ -74,6 +74,20 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var project = await db.Set<Project>().SingleAsync(row => row.Name == "Member-owned initiative");
         var membership = await db.Set<ProjectMembership>().SingleAsync(row => row.ProjectId == project.Id);
         Assert.Equal((founder.Id, project.LifetimeId, ProjectMemberRole.Manager), (membership.AccountId, membership.LifetimeId, membership.Role));
+        await using var administration = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        var admin = await SignInAsync(administration, shared, "admin", password);
+        await admin.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
+        var cards = admin.GetByTestId("api-user-card");
+        await Assertions.Expect(cards).ToHaveCountAsync(2);
+        var filter = admin.GetByTestId("api-users-project");
+        await filter.FillAsync(project.Name);
+        await admin.GetByTestId("api-users-search-submit").ClickAsync();
+        await Assertions.Expect(cards).ToHaveCountAsync(1);
+        await Assertions.Expect(cards).ToContainTextAsync(founder.UserName);
+        await filter.FillAsync(project.Id.ToString("D"));
+        await admin.GetByTestId("api-users-filter").SelectOptionAsync("ProjectEditors");
+        await admin.GetByTestId("api-users-search-submit").ClickAsync();
+        await Assertions.Expect(cards).ToHaveCountAsync(0);
     }
 
     [Fact]
