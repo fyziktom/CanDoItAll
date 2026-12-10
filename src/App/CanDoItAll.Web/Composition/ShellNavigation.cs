@@ -25,9 +25,9 @@ public static class ShellNavigation
 
     public static IReadOnlyList<ShellNavigationItem> GetItems(
         int collaborationUnreadCount,
-        IEnumerable<IShellNavigationContributor> contributors)
-    {
-        var items = BuildItems(contributors);
+        IEnumerable<IShellNavigationContributor> contributors) => WithUnreadCount(BuildItems(contributors), collaborationUnreadCount);
+
+    internal static IReadOnlyList<ShellNavigationItem> WithUnreadCount(IReadOnlyList<ShellNavigationItem> items, int collaborationUnreadCount) {
         if (collaborationUnreadCount <= 0)
         {
             return items;

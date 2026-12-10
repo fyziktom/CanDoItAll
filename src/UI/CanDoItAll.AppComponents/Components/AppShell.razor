@@ -91,6 +91,9 @@
                                     class="@ResolveNavigationButtonClass(isOverflowActive)"
                                     aria-haspopup="menu"
                                     aria-label="More pages"
+                                    @onpointerenter="AllowOverflow"
+                                    @onfocus="AllowOverflow"
+                                    @onclick="AllowOverflow"
                                     data-testid="shell-nav-more">
                                 <span class="app-shell-nav-icon" aria-hidden="true"><Icon Name="more_up" /></span>
                                 @if (IsNavigationExpanded)
@@ -102,6 +105,7 @@
                             </button>
 
                             <section class="app-shell-nav-overflow-panel"
+                                     hidden="@overflowDismissed"
                                      aria-label="More pages"
                                      data-testid="shell-nav-overflow-panel">
                                 <span class="app-shell-nav-overflow-panel__arrow" aria-hidden="true"></span>
@@ -123,8 +127,9 @@
                                                 <button type="button"
                                                         class="@ResolveNavigationOverflowCardClass(isActive)"
                                                         role="menuitem"
+                                                        aria-label="@item.Title"
                                                         data-testid="@BuildNavigationOverflowCardTestId(item.Route)"
-                                                        @onclick="() => Navigate.InvokeAsync(item.Route)">
+                                                        @onclick="() => NavigateFromOverflowAsync(item.Route)">
                                                     <span class="app-shell-nav-overflow-card__icon" aria-hidden="true"><Icon Name="@item.Icon" /></span>
                                                     <span class="app-shell-nav-overflow-card__label">@ResolveNavigationOverflowLabel(item.Title)</span>
                                                     @if (!string.IsNullOrWhiteSpace(item.BadgeText))
@@ -717,6 +722,15 @@
     private static string BuildNavigationTooltipTestId(string route)
     {
         return $"shell-nav-tooltip-{NormalizeRouteForTestId(route)}";
+    }
+
+    private bool overflowDismissed;
+
+    private void AllowOverflow() => overflowDismissed = false;
+
+    private Task NavigateFromOverflowAsync(string route) {
+        overflowDismissed = true;
+        return Navigate.InvokeAsync(route);
     }
 
     private static string BuildNavigationOverflowCardTestId(string route)

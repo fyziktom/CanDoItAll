@@ -232,6 +232,13 @@ public sealed class WorkflowCatalogSearchPersistenceIntegrationTests(ITestOutput
         Assert.Equal(4, api.TotalCount);
         Assert.DoesNotContain(api.Items, item => item.Id == seeded.MatchingIds[0] || item.Id == seeded.MatchingIds[3]);
         Assert.Equal([DefinitionSharingTags.Api], Assert.Single(api.Items, item => item.Id == seeded.MatchingIds[2]).Tags);
+        var visible = new WorkflowCatalogSearchQuery(status: WorkflowLifecycleStatus.Active, pageSize: 1) { ApiVisibleOnly = true };
+        var first = await catalog.SearchDefinitionsAsync(visible);
+        var second = await catalog.SearchDefinitionsAsync(visible.WithPage(1));
+        Assert.Equal(api.TotalCount, first.TotalCount);
+        Assert.Equal(first.TotalCount, second.TotalCount);
+        Assert.NotEqual(Assert.Single(first.Items).Id, Assert.Single(second.Items).Id);
+        Assert.All(first.Items.Concat(second.Items), row => Assert.Contains(DefinitionSharingTags.Api, row.Tags));
         var lookup = await catalog.LookupDefinitionsAsync(new([seeded.MatchingIds[0], seeded.MatchingIds[3]]));
         Assert.Equal([DefinitionSharingTags.Shared], Assert.Single(lookup, row => row.Id == seeded.MatchingIds[0]).Tags);
         Assert.Empty(Assert.Single(lookup, row => row.Id == seeded.MatchingIds[3]).Tags);

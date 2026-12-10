@@ -78,6 +78,11 @@ public sealed partial class PersistentWorkflowCatalogService(
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var filtered = LatestDefinitionQuery(dbContext);
+        if (query.ApiVisibleOnly) {
+            var sharing = await RemoteTemplatePublicationStore.ReadCurrentWorkflowOverridesAsync(dbContext, cancellationToken);
+            var hidden = sharing.Where(entry => !entry.Value.ApiAvailable).Select(entry => entry.Key).ToArray();
+            filtered = filtered.Where(item => !hidden.Contains(item.WorkflowId));
+        }
         if (query.Status.HasValue)
         {
             filtered = filtered.Where(item => item.Status == query.Status.Value);

@@ -115,8 +115,12 @@ internal sealed class ApiAccessProductionHost : IAsyncDisposable {
                     return;
                 }
             } catch (HttpRequestException) {
+            } catch (OperationCanceledException) when (timeout.IsCancellationRequested) {
+                break;
+            } catch (TaskCanceledException error) when (error.InnerException is TimeoutException) {
+                // A single cold-start request can time out before the host readiness deadline.
             }
-            await Task.Delay(300, timeout.Token);
+            await Task.Delay(300);
         }
         throw new TimeoutException("Production host was not ready: " + RedactedLogs());
     }

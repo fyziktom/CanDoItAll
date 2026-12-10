@@ -16,6 +16,7 @@
 
   .app-shell-sidebar {
     @apply hidden shrink-0 overflow-visible bg-chrome-50 text-chrome-950;
+    z-index: 20;
     @apply transition-[width] duration-200 xl:block;
     @apply border-r border-chrome-300;
   }

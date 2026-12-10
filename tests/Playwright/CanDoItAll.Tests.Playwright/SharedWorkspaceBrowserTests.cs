@@ -39,7 +39,7 @@ public sealed class SharedWorkspaceBrowserTests {
         using var personal = await local.Client.GetAsync("/projects");
         Assert.Equal(HttpStatusCode.OK, personal.StatusCode);
         using var hidden = await shared.Client.GetAsync("/settings");
-        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, hidden.StatusCode);
         using var protectedProjects = await shared.Client.GetAsync("/projects");
         Assert.Equal(HttpStatusCode.Redirect, protectedProjects.StatusCode);
         using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", adminPassword));
@@ -59,7 +59,7 @@ public sealed class SharedWorkspaceBrowserTests {
         await using var adminContext = await browser.NewContextAsync(options);
         await using var memberContext = await browser.NewContextAsync(options);
         var admin = await SignInAsync(adminContext, shared, "admin", adminPassword);
-        await OpenPageAsync(admin, "Projects");
+        await OpenPageAsync(admin, "Project access");
         await admin.GetByLabel("New project").FillAsync("Shared engineering");
         await admin.GetByRole(AriaRole.Button, new() { Name = "Create project" }).ClickAsync();
         try {
@@ -182,7 +182,7 @@ public sealed class SharedWorkspaceBrowserTests {
         await using var first = await browser.NewContextAsync(desktop);
         await using var second = await browser.NewContextAsync(desktop);
         var admin = await SignInAsync(administration, shared, "admin", adminPassword);
-        await OpenPageAsync(admin, "Projects");
+        await OpenPageAsync(admin, "Project access");
         const string project = "Joint review";
         foreach (var name in new[] { "Management only", project }) {
             await admin.GetByLabel("New project").FillAsync(name);
@@ -292,6 +292,113 @@ public sealed class SharedWorkspaceBrowserTests {
     }
 
     [Fact]
+    public async Task Standard_modules_follow_the_signed_in_account_across_navigation_direct_links_and_revocation() {
+        await using var personal = new ApiAccessProductionHost();
+        await using var shared = new ApiAccessProductionHost();
+        var password = ApiAccessProductionHost.Secret();
+        await personal.StartAsync(password);
+        await shared.StartAsync(password, overrides: SharedSettings(shared), readinessPath: "/health");
+        using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
+        login.EnsureSuccessStatusCode();
+        var token = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
+        shared.ProtectSecrets(token);
+        shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var author = await CreateAsync("author", [ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ReadProcesses]);
+        await CreateAsync("manager", [ApiAccessScopeNames.OperateSharedWorkspace, ApiAccessScopeNames.ReadWorkflows,
+            ApiAccessScopeNames.WriteWorkflows, ApiAccessScopeNames.ExecuteWorkflows, ApiAccessScopeNames.ReadProcesses,
+            ApiAccessScopeNames.WriteProcesses, ApiAccessScopeNames.ExecuteProcesses, ApiAccessScopeNames.ReadAgents,
+            ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents]);
+        var visible = await SeedWorkflowAsync(shared, WorkflowId.New(), "Published review", "Ready for the team", WorkflowLifecycleStatus.Active);
+        var draft = await SeedWorkflowAsync(shared, WorkflowId.New(), "Unpublished review", "Private draft");
+
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync();
+        var desktop = new BrowserNewContextOptions { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } };
+        await using var localContext = await browser.NewContextAsync(desktop);
+        await using var adminContext = await browser.NewContextAsync(desktop);
+        await using var managerContext = await browser.NewContextAsync(desktop);
+        await using var authorContext = await browser.NewContextAsync(desktop);
+        var local = await localContext.NewPageAsync();
+        await local.GotoAsync(personal.HttpsUrl);
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(local);
+        await Assertions.Expect(local.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync();
+        var admin = await SignInAsync(adminContext, shared, "admin", password);
+        var localMenu = await MenuAsync(local);
+        var adminMenu = await MenuAsync(admin);
+        Assert.Contains("Workflows", localMenu);
+        Assert.Contains("Processes", localMenu);
+        Assert.Contains("Settings", localMenu);
+        Assert.Empty(localMenu.Except(adminMenu));
+        await OpenPageAsync(admin, "Projects");
+        await Assertions.Expect(admin.GetByTestId("projects-workspace")).ToHaveAttributeAsync("data-interactive", "true");
+        await Assertions.Expect(admin.GetByTestId("projects-access-unavailable")).ToHaveCountAsync(0);
+        await NativeAutomationPagesAsync(admin, "Administrator workflow draft");
+        await admin.GotoAsync(shared.HttpsUrl + "/settings");
+        await Assertions.Expect(admin.GetByTestId("shell-settings-action")).ToBeVisibleAsync();
+        Assert.Equal(401, (await adminContext.APIRequest.GetAsync(shared.HttpsUrl + "/authorized-files/download")).Status);
+
+        var manager = await SignInAsync(managerContext, shared, "manager", password);
+        await Assertions.Expect(manager.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync();
+        Assert.Contains("Scheduler", await MenuAsync(manager));
+        Assert.DoesNotContain("Settings", await MenuAsync(manager));
+        await NativeAutomationPagesAsync(manager, "Manager workflow draft");
+        Assert.Equal(404, (await managerContext.APIRequest.GetAsync(shared.HttpsUrl + "/team/accounts")).Status);
+        Assert.Equal(404, (await managerContext.APIRequest.GetAsync(shared.HttpsUrl + "/authorized-files/download")).Status);
+
+        var member = await SignInAsync(authorContext, shared, "author", password);
+        await OpenPageAsync(member, "Workflows");
+        var catalog = member.GetByTestId("shared-automation-catalog");
+        await Assertions.Expect(catalog).ToContainTextAsync(visible.Name);
+        await Assertions.Expect(catalog).Not.ToContainTextAsync(draft.Name);
+        await Assertions.Expect(member.GetByTestId("workflows-new")).ToHaveCountAsync(0);
+        await member.GotoAsync(shared.HttpsUrl + $"/agents/workflows/{visible.WorkflowId:D}");
+        await Assertions.Expect(catalog).ToContainTextAsync("Ready for the team");
+        await member.GotoAsync(shared.HttpsUrl + $"/agents/workflows/{draft.WorkflowId:D}");
+        await Assertions.Expect(catalog.GetByText("No available definitions")).ToBeVisibleAsync();
+        await OpenPageAsync(member, "Processes");
+        await Assertions.Expect(catalog.GetByRole(AriaRole.Heading).Nth(1)).ToBeVisibleAsync();
+        await Assertions.Expect(member.GetByTestId("processes-catalog-tabs")).ToHaveCountAsync(0);
+        foreach (var path in new[] { "/settings", "/crm-hr", "/agents/workflows/new", "/processes/workspace", "/processes/live" }) {
+            Assert.Equal(404, (await authorContext.APIRequest.GetAsync(shared.HttpsUrl + path)).Status);
+            await member.EvaluateAsync("route => Blazor.navigateTo(route)", path);
+            await Assertions.Expect(member.GetByText("This page is unavailable in your workspace.")).ToBeVisibleAsync();
+        }
+        await OpenPageAsync(member, "Workflows");
+        using var revoke = await shared.Client.PutAsJsonAsync($"/api/access/users/{author.Id:D}",
+            new ApiUserUpdateRequest(author.UserName, author.DisplayName, true, [], author.Version));
+        revoke.EnsureSuccessStatusCode();
+        await Assertions.Expect(member.GetByLabel("Password")).ToBeVisibleAsync(new() { Timeout = 25000 });
+        await Assertions.Expect(catalog).ToHaveCountAsync(0);
+
+        async Task<ApiUserDetails> CreateAsync(string name, string[] scopes) {
+            using var response = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest(name, name, password, true, scopes));
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<ApiUserDetails>())!;
+        }
+
+        static Task<string[]> MenuAsync(IPage page) => page.GetByRole(AriaRole.Navigation, new() { Name = "Primary navigation" })
+            .Locator("button[aria-label]:not([aria-haspopup])").EvaluateAllAsync<string[]>("buttons => buttons.map(button => button.getAttribute('aria-label'))");
+
+        async Task NativeAutomationPagesAsync(IPage page, string draftName) {
+            await OpenPageAsync(page, "Workflows");
+            await Assertions.Expect(page.GetByTestId("workflows-new")).ToBeEnabledAsync();
+            await page.GotoAsync(shared.HttpsUrl + "/agents/workflows/new");
+            await Assertions.Expect(page.GetByTestId("workflows-tab-editor")).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByTestId("workflows-editor-unavailable")).ToHaveCountAsync(0);
+            await WorkflowCanvasUi.OpenDefinitionAsync(page);
+            await page.GetByTestId("workflow-canvas-name").FillAsync(draftName);
+            await WorkflowCanvasUi.SetGraphSettingsAsync(page, false);
+            await page.GetByTestId("workflow-canvas-save").ClickAsync();
+            await Assertions.Expect(page.GetByText("Workflow saved", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 15000 });
+            await using var db = new WorkflowDbContext(new DbContextOptionsBuilder<WorkflowDbContext>()
+                .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
+            Assert.True(await db.Set<WorkflowDefinitionRecord>().AnyAsync(row => row.Name == draftName));
+            await page.GotoAsync(shared.HttpsUrl + "/processes");
+            await Assertions.Expect(page.GetByTestId("processes-catalog-tabs")).ToBeVisibleAsync();
+        }
+    }
+
+    [Fact]
     public async Task Reviewed_workflow_creates_a_separate_private_draft_and_preserves_the_company_template() {
         await using var local = new ApiAccessProductionHost();
         await using var shared = new ApiAccessProductionHost();
@@ -333,8 +440,8 @@ public sealed class SharedWorkspaceBrowserTests {
         await OpenPageAsync(admin, "Transfer requests");
         const string name = "Budget signoff";
         var origin = WorkflowId.New();
-        var original = await SeedAsync(shared, "Company template");
-        await SeedAsync(local, "Locally revised template");
+        var original = await SeedWorkflowAsync(shared, origin, name, "Company template");
+        await SeedWorkflowAsync(local, origin, name, "Locally revised template");
         var page = await context.NewPageAsync();
         await page.GotoAsync(new Uri(new UriBuilder(local.HttpsUrl) { Host = "localhost" }.Uri, "/team").ToString());
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
@@ -433,22 +540,24 @@ public sealed class SharedWorkspaceBrowserTests {
         await Assertions.Expect(admin.GetByLabel("Password")).ToBeVisibleAsync(new() { Timeout = 20000 });
         await Assertions.Expect(admin.GetByTestId("transfer-request")).ToHaveCountAsync(0);
 
-        async Task<WorkflowDefinitionRecord> SeedAsync(ApiAccessProductionHost host, string description) {
-            var now = DateTimeOffset.UtcNow;
-            var component = new LlmCallComponent(WorkflowComponentId.New(), "Fixture", Guid.NewGuid(), "fixture-model", WorkflowModality.Text,
-                new(0.2, 120, false, string.Empty), "Review a budget", WorkflowValueShape.Text, WorkflowValueShape.Text, AgentPermissionsPolicy.Default, now, now);
-            var seed = WorkflowDefinitionValidator.CreateComponentValidationDefinition(component);
-            var graph = seed.Graph with { Nodes = [seed.Graph.Nodes[0], seed.Graph.Nodes[^1]],
-                Edges = [seed.Graph.Edges[0] with { TargetNodeId = seed.Graph.Nodes[^1].Id }] };
-            var definition = seed with { Id = origin, VersionId = WorkflowVersionId.New(), Name = name, Description = description,
-                Status = WorkflowLifecycleStatus.Draft, Graph = graph, CreatedAtUtc = now, UpdatedAtUtc = now };
-            await using var db = new WorkflowDbContext(new DbContextOptionsBuilder<WorkflowDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
-            var row = WorkflowDefinitionRecord.FromDefinition(definition, 1);
-            db.Add(row);
-            db.Add(new WorkflowDefinitionHeadRecord { WorkflowId = row.WorkflowId, VersionId = row.VersionId });
-            await db.SaveChangesAsync();
-            return row;
-        }
+    }
+
+    private static async Task<WorkflowDefinitionRecord> SeedWorkflowAsync(ApiAccessProductionHost host, WorkflowId origin, string name,
+        string description, WorkflowLifecycleStatus status = WorkflowLifecycleStatus.Draft) {
+        var now = DateTimeOffset.UtcNow;
+        var component = new LlmCallComponent(WorkflowComponentId.New(), "Fixture", Guid.NewGuid(), "fixture-model", WorkflowModality.Text,
+            new(0.2, 120, false, string.Empty), "Review a budget", WorkflowValueShape.Text, WorkflowValueShape.Text, AgentPermissionsPolicy.Default, now, now);
+        var seed = WorkflowDefinitionValidator.CreateComponentValidationDefinition(component);
+        var graph = seed.Graph with { Nodes = [seed.Graph.Nodes[0], seed.Graph.Nodes[^1]],
+            Edges = [seed.Graph.Edges[0] with { TargetNodeId = seed.Graph.Nodes[^1].Id }] };
+        var definition = seed with { Id = origin, VersionId = WorkflowVersionId.New(), Name = name, Description = description,
+            Status = status, Graph = graph, CreatedAtUtc = now, UpdatedAtUtc = now };
+        await using var db = new WorkflowDbContext(new DbContextOptionsBuilder<WorkflowDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
+        var row = WorkflowDefinitionRecord.FromDefinition(definition, 1);
+        db.Add(row);
+        db.Add(new WorkflowDefinitionHeadRecord { WorkflowId = row.WorkflowId, VersionId = row.VersionId });
+        await db.SaveChangesAsync();
+        return row;
     }
 
     private static async Task RaceRevocationAsync(IPage admin, ApiAccessProductionHost host, Project project, Guid memberId, string path) {
@@ -801,7 +910,11 @@ public sealed class SharedWorkspaceBrowserTests {
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
         try {
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out" })).ToBeVisibleAsync();
-            await Assertions.Expect(page.GetByTestId("shared-projects")).ToHaveAttributeAsync("data-interactive", "True", new() { Timeout = 12000 });
+            if (user == "admin") {
+                await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync();
+            } else {
+                await Assertions.Expect(page.GetByTestId("shared-projects")).ToHaveAttributeAsync("data-interactive", "True", new() { Timeout = 12000 });
+            }
             await ExpectDashboardAsync(page);
         } catch (PlaywrightException error) {
             throw new InvalidOperationException(new Uri(page.Url).AbsolutePath + Environment.NewLine + await page.Locator("body").InnerTextAsync()
@@ -821,8 +934,14 @@ public sealed class SharedWorkspaceBrowserTests {
     }
 
     private static async Task OpenPageAsync(IPage page, string name) {
-        await page.GetByRole(AriaRole.Navigation, new() { Name = "Primary navigation" })
-            .GetByRole(AriaRole.Button, new() { Name = name, Exact = true }).ClickAsync();
+        var nav = page.GetByRole(AriaRole.Navigation, new() { Name = "Primary navigation" });
+        var button = nav.GetByRole(AriaRole.Button, new() { Name = name, Exact = true });
+        if (await button.IsVisibleAsync()) {
+            await button.ClickAsync();
+        } else {
+            await nav.GetByRole(AriaRole.Button, new() { Name = "More pages" }).ClickAsync();
+            await nav.GetByRole(AriaRole.Menuitem, new() { Name = name, Exact = true }).ClickAsync();
+        }
         await Assertions.Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Breadcrumb" })
             .GetByRole(AriaRole.Heading, new() { Name = name, Exact = true })).ToBeVisibleAsync();
     }

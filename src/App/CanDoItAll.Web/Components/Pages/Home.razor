@@ -3,11 +3,16 @@
 @implements IAsyncDisposable
 @using CanDoItAll.Web.Dashboard
 @using CanDoItAll.Application.UI.Dashboard
+@using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Web.Components.Collaboration
 
 <PageTitle>Dashboard</PageTitle>
-<DashboardSurface View="@Presentation" Refresh="RefreshAsync" ActivityChanged="SelectActivity" />
+<DashboardSurface View="@Presentation" Refresh="RefreshAsync" ActivityChanged="SelectActivity" ProjectSection="@ProjectSection" />
 
 @code {
+    [CascadingParameter] private SharedShellSession? SharedSession { get; set; }
+    private RenderFragment? ProjectSection => SharedSession is { Account.IsAdministrator: false } ? @<SharedProjectWorkspace Overview="true" /> : null;
+
     private static readonly TimeSpan MaximumCountdownUpdateInterval = TimeSpan.FromMinutes(1);
 
     private readonly CancellationTokenSource lifetimeCancellation = new();

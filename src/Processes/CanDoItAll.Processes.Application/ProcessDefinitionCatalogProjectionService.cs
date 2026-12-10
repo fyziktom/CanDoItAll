@@ -59,6 +59,7 @@ public sealed class ProcessDefinitionCatalogProjectionService
         var allItems = await CurrentItemsAsync(scope, cancellationToken);
         var normalizedSearchText = query.SearchText?.Trim() ?? string.Empty;
         var matches = FilterItems(FilterByScope(allItems, query.ScopeFilter), normalizedSearchText)
+            .Where(item => !query.PublishedOnly || (item.CanLaunch && !item.HasDraft))
             .Where(item => query.StatusFilter is null || item.Status == query.StatusFilter)
             .ToArray();
         var pageCount = matches.Length == 0 ? 1 : (matches.Length - 1) / pageSize + 1;

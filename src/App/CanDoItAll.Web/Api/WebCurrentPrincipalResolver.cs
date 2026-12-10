@@ -7,6 +7,7 @@ using System.Text.Json;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Web.Infrastructure;
+using CanDoItAll.Web.Collaboration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 
@@ -19,7 +20,8 @@ internal sealed class WebCurrentPrincipalResolver(
     IApiTokenRegistry tokens,
     ApiSessionService sessions,
     IOptions<ApiAccessOptions> options,
-    TimeProvider clock) {
+    TimeProvider clock,
+    SharedWebSessionResolver? sharedSessions = null) {
     private const string AuthorizationRevisionClaim = "auth_rev";
 
     internal Task<ApiAuthenticationObservation> CaptureDefinitionWriteAuthorityAsync(CancellationToken cancellationToken) {
@@ -40,6 +42,13 @@ internal sealed class WebCurrentPrincipalResolver(
         var principal = interactive.IsAvailable ? await interactive.GetCurrentAsync(cancellationToken) : http.HttpContext?.User;
         if (principal?.Identity?.IsAuthenticated != true && interactive.IsAvailable) {
             principal = await interactive.TryGetTrustedLocalOperatorAsync(cancellationToken);
+        }
+        if (principal?.Identity?.AuthenticationType == SharedWebAuthentication.Cookie && interactive.IsAvailable && sharedSessions is not null) {
+            var verified = await sharedSessions.ResolveAsync(principal, cancellationToken) ?? throw Denied();
+            var credential = verified.Credential;
+            var current = SharedWebAuthentication.CreatePrincipal(principal, credential, verified.Account);
+            return new(current, credential.Subject, options.Value.Authorization.Issuer, credential.Id.ToString("N"),
+                credential.AuthenticationRevision ?? 0, false, credential);
         }
         return await ResolveCoreAsync(principal, interactive.IsAvailable, cancellationToken);
     }
@@ -104,6 +113,9 @@ internal sealed class WebCurrentPrincipalResolver(
 
     internal async Task<bool> HasScopeAsync(WebCurrentPrincipal principal, string policy, string scope, CancellationToken cancellationToken) {
         cancellationToken.ThrowIfCancellationRequested();
+        if (principal.Principal.Identity?.AuthenticationType == SharedWebAuthentication.Cookie && sharedSessions is not null) {
+            return ApiAuthorizationPolicies.HasScope(principal.Principal, scope);
+        }
         return (await authorization.AuthorizeAsync(principal.Principal, policy)).Succeeded &&
             (principal.Credential is null || principal.Credential.Scopes.Contains(scope, StringComparer.Ordinal));
     }

@@ -1,13 +1,14 @@
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Modules.Projects;
-using CanDoItAll.Modules.Projects.Pages;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Web.Api;
 using CanDoItAll.Web.Components;
 using CanDoItAll.Web.Components.Collaboration;
+using CanDoItAll.Web.Infrastructure;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Components.Endpoints;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace CanDoItAll.Web.Collaboration;
@@ -15,6 +16,7 @@ namespace CanDoItAll.Web.Collaboration;
 internal static class SharedWebEndpoints {
     internal const string AttachmentsPath = "/team/attachments";
     internal sealed class PublishedAsset { }
+    private sealed class AdministratorFileResource { }
     internal sealed record FileDownloadSession(System.Security.Claims.ClaimsPrincipal Principal);
     internal static async Task AdmitAsync(HttpContext context, RequestDelegate next) {
         var path = context.Request.Path;
@@ -37,15 +39,16 @@ internal static class SharedWebEndpoints {
             return;
         }
         var fileDownload = path.StartsWithSegments(AttachmentsPath);
-        var page = SharedWorkspaceNavigation.Match(path);
+        var adminFile = context.GetEndpoint()?.Metadata.GetMetadata<AdministratorFileResource>() is not null;
+        var page = context.GetEndpoint()?.Metadata.GetMetadata<ComponentTypeMetadata>() is not null;
         var legacy = path == SharedWorkspaceNavigation.LegacyPath || path == SharedWorkspaceNavigation.LegacyPath + "/";
-        if (page is null && !legacy && path != SharedWebAuthentication.LogoutPath && !path.StartsWithSegments("/_blazor") && !fileDownload) {
+        if (!page && !legacy && path != SharedWebAuthentication.LogoutPath && !path.StartsWithSegments("/_blazor") && !fileDownload && !adminFile) {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
         var authentication = await context.AuthenticateAsync(SharedWebAuthentication.Cookie);
         if (!authentication.Succeeded) {
-            if (page.HasValue || legacy) {
+            if (page || legacy) {
                 context.Response.Redirect(SharedWebAuthentication.LoginPath);
             } else {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -53,13 +56,17 @@ internal static class SharedWebEndpoints {
             return;
         }
         context.User = authentication.Principal!;
+        if (adminFile && context.Features.Get<ApiSessionIdentity>() is not { IsAdministrator: true }) {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
         if (legacy) {
             context.Response.Redirect(SharedWorkspaceNavigation.HomePath);
             return;
         }
-        if (page is { } requested && (context.Features.Get<ApiSessionIdentity>() is not { } account ||
-                !SharedWorkspaceNavigation.CanOpen(requested, account, context.RequestServices
-                    .GetRequiredService<Microsoft.Extensions.Options.IOptions<SharedTransferOptions>>().Value.Enabled))) {
+        if (page && (context.Features.Get<ApiSessionIdentity>() is not { } account ||
+                SharedWorkspaceNavigation.Resolve(path.Value!, account, context.RequestServices
+                    .GetRequiredService<Microsoft.Extensions.Options.IOptions<SharedTransferOptions>>().Value.Enabled) == SharedWorkspacePage.Unavailable)) {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
@@ -70,6 +77,8 @@ internal static class SharedWebEndpoints {
     }
 
     internal static void MapSharedWeb(this WebApplication app) {
+        app.MapGroup("").WithMetadata(new AdministratorFileResource()).RequireAuthorization(policy => policy
+            .AddAuthenticationSchemes(SharedWebAuthentication.Cookie).RequireRole(SharedWebAuthentication.AdminRole)).MapCanDoItAllManagedFiles();
         app.MapGet(AttachmentsPath + "/{project:guid}/{lifetime:guid}/{node:guid}", async (Guid project, Guid lifetime, Guid node,
             HttpContext context, SharedProjectFileAccess files, CancellationToken token) => {
             context.Response.Headers.XContentTypeOptions = "nosniff";
@@ -114,7 +123,7 @@ internal static class SharedWebEndpoints {
             app.MapGet(SharedWebAuthentication.ExternalLoginPath, () => Results.Challenge(
                 new AuthenticationProperties { RedirectUri = SharedWorkspaceNavigation.HomePath }, [SharedWebAuthentication.Federation]));
         }
-        app.MapRazorComponents<App>().AddAdditionalAssemblies(typeof(ProjectsPage).Assembly).AddInteractiveServerRenderMode();
+        app.MapRazorComponents<App>().AddAdditionalAssemblies(Composition.ModuleAssemblies.All).AddInteractiveServerRenderMode();
     }
 
     internal sealed record SharedProjectEdit(Guid OperationId, ProjectDefinitionExpectation Expected, ProjectDefinitionScalars Scalars);

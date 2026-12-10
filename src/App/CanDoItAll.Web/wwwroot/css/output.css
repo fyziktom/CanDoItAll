@@ -2477,6 +2477,7 @@
     overflow: visible;
     background-color: var(--color-chrome-50);
     color: var(--color-chrome-950);
+    z-index: 20;
     transition-property: width;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     transition-duration: var(--tw-duration, var(--default-transition-duration));

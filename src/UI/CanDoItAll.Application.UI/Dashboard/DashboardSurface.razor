@@ -67,7 +67,9 @@
                 </Grid>
             </SectionCard>
 
-            @if (SnapshotData is { } projectData) {
+            @if (ProjectSection is not null) {
+                @ProjectSection
+            } else if (SnapshotData is { } projectData) {
                 <SectionCard Title="Recently updated projects"
                              Description="The six projects with the latest recorded changes.">
                     @if (projectData.Projects.IsEmpty) {
@@ -235,6 +237,7 @@
 </PageScaffold>
 
 @code {
+    [Parameter] public RenderFragment? ProjectSection { get; set; }
     [Parameter, EditorRequired]
     public DashboardPresentation View { get; set; } = null!;
 

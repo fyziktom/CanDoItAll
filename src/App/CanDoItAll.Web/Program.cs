@@ -126,8 +126,14 @@ if (sharedHosting || transferSettings.Enabled) {
 }
 if (sharedHosting) {
     builder.Services.AddSharedWebAuthentication(builder.Configuration, hosting);
+    builder.Services.AddSingleton<IShellNavigationContributor, SharedWorkspaceNavigation>();
+    builder.Services.AddScoped<IInteractiveAccessPrincipalProvider, SharedInteractivePrincipal>();
+    builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, SharedCircuitAccess>();
+    builder.Services.AddScoped<CanDoItAll.Editing.IEditingUiAccess, WebEditingUiAccess>();
+    builder.Services.AddScoped<CanDoItAll.Modules.Prompts.IPromptGalleryUiAccess, WebPromptGalleryUiAccess>();
     builder.Services.AddScoped<IAccountUiPreferences, SharedAccountUiPreferences>();
     builder.Services.AddScoped<SharedProjectWebSession>();
+    builder.Services.AddScoped<SharedAutomationReader>();
     builder.Services.AddScoped<ISharedProjectSession>(services => services.GetRequiredService<SharedProjectWebSession>());
     builder.Services.AddScoped<SharedProjectPortfolio>();
     builder.Services.AddScoped<SharedProjectRoster>();

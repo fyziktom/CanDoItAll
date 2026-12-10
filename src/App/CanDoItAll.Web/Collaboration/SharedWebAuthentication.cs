@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Globalization;
+using System.IdentityModel.Tokens.Jwt;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 using CanDoItAll.Infrastructure.ControlPlane;
@@ -58,7 +60,7 @@ internal static class SharedWebAuthentication {
                     return;
                 }
                 context.HttpContext.Features.Set(identity.Value.Account);
-                context.ReplacePrincipal(CreatePrincipal(context.Principal!, identity.Value.Account));
+                context.ReplacePrincipal(CreatePrincipal(context.Principal!, identity.Value.Credential, identity.Value.Account));
             };
         });
         var external = configuration.GetSection(WorkspaceHostingOptions.SectionName + ":OpenIdConnect").Get<SharedOpenIdOptions>();
@@ -129,9 +131,15 @@ internal static class SharedWebAuthentication {
 
     internal static ClaimsPrincipal SessionTicket(Guid id) => new(new ClaimsIdentity([new Claim(SessionClaim, id.ToString("D"))], Cookie));
 
-    internal static ClaimsPrincipal CreatePrincipal(ClaimsPrincipal ticket, ApiSessionIdentity account) {
+    internal static ClaimsPrincipal CreatePrincipal(ClaimsPrincipal ticket, ApiTokenRecord credential, ApiSessionIdentity account) {
         var claims = new ClaimsIdentity(ticket.Claims.Where(claim => claim.Type is SessionClaim or IssuerClaim or SubjectClaim), Cookie);
         claims.AddClaim(new(ClaimTypes.Name, account.DisplayName));
+        claims.AddClaim(new(JwtRegisteredClaimNames.Sub, credential.Subject));
+        claims.AddClaim(new(JwtRegisteredClaimNames.Jti, credential.Id.ToString("N")));
+        claims.AddClaim(new(JwtRegisteredClaimNames.Exp, credential.ExpiresAtUtc.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)));
+        claims.AddClaim(new("auth_rev", (credential.AuthenticationRevision ?? 0).ToString(CultureInfo.InvariantCulture)));
+        var scopes = account.IsAdministrator ? ApiScopeCatalog.All.Where(scope => scope.UserSelectable).Select(scope => scope.Name) : account.Scopes;
+        claims.AddClaim(new("scope", string.Join(' ', scopes)));
         if (account.UserId is { } id) {
             claims.AddClaim(new(ClaimTypes.NameIdentifier, id.ToString("D")));
         }

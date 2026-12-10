@@ -1,0 +1,70 @@
+@using CanDoItAll.Modules.AgentFramework.Pages.Navigation
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject SharedAutomationReader Reader
+@inject ILogger<SharedAutomationCatalog> Logger
+
+<SectionCard Title="@(Workflows ? "Workflow definitions" : "Process definitions")"
+             Description="@(Workflows ? "Published workflows available to this account." : "Published process definitions in the shared workspace.")">
+    <Stack GapScale="LayoutGap.Medium" data-testid="shared-automation-catalog">
+        @if (failed) {
+            <Alert AlertStyle="AlertStyle.Warning">The catalog could not be loaded.</Alert>
+            <Button Text="Retry" Icon="refresh" Click="@(() => LoadAsync(number))" />
+        } else if (catalog is null) {
+            <TextBlock Value="Loading definitions…" />
+        } else {
+            @foreach (var row in catalog.Rows) {
+                <SectionCard Title="@row.Name" Description="@row.Description">
+                    <Cluster Gap="LayoutGap.Small">
+                        <StatusBadge Text="@row.Status" />
+                        @if (row.WorkflowId is { } id && DefinitionId is null) {
+                            <Button Text="View workflow" Href="@WorkflowsUrlCodec.DefinitionPath(id)" Icon="visibility" Variant="Variant.Text" />
+                        }
+                    </Cluster>
+                </SectionCard>
+            }
+            @if (catalog.Rows.Count == 0) {
+                <EmptyState Title="No available definitions" Description="No published definitions are available on this page." />
+            }
+            @if (DefinitionId.HasValue) {
+                <Button Text="Back to workflows" Href="@WorkflowsUrlCodec.Path" Icon="arrow_back" Variant="Variant.Text" />
+            } else if (catalog.PageCount > 1) {
+                <Cluster Gap="LayoutGap.Small">
+                    <Button Text="Previous" Disabled="@(number <= 1)" Click="@(() => LoadAsync(number - 1))" />
+                    <TextBlock Value="@($"Page {number} of {catalog.PageCount}")" />
+                    <Button Text="Next" Disabled="@(number >= catalog.PageCount)" Click="@(() => LoadAsync(number + 1))" />
+                </Cluster>
+            }
+        }
+    </Stack>
+</SectionCard>
+
+@code {
+    [Parameter] public bool Workflows { get; set; }
+    [Parameter] public Guid? DefinitionId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private SharedAutomationPage? catalog;
+    private bool failed;
+    private int number = 1;
+
+    protected override Task OnInitializedAsync() => LoadAsync(1);
+
+    private async Task LoadAsync(int requested) {
+        catalog = null;
+        failed = false;
+        number = requested;
+        try {
+            catalog = Workflows ? await Reader.WorkflowsAsync(number, DefinitionId, lifetime.Token) : await Reader.ProcessesAsync(number, lifetime.Token);
+            number = catalog.Number;
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) {
+            failed = true;
+            Logger.LogWarning(error, "Unable to read the shared {Catalog} catalog.", Workflows ? "workflow" : "process");
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

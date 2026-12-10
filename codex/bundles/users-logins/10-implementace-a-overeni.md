@@ -4,6 +4,14 @@
 
 Na osobní instalaci může vlastník otevřít běžné portfolio a upravovat projekt bez přihlášení. Na sdílené instalaci se po přihlášení heslem nebo přes firemní identitu otevře **Dashboard** na `/`. Oba režimy používají stejný Blazor shell, navigaci, toolbar a nastavení vzhledu. Starý odkaz `/team` vede ve sdílené instanci na Dashboard.
 
+| Kdo se přihlásí | Co může otevřít |
+| --- | --- |
+| Správce instance | Stejný dashboard, projekty, editory a nastavení jako v osobním běhu. Navíc má **Project access** pro členství a přílohy, **User accounts** pro účty a při zapnutých přenosech **Transfer requests**. |
+| Vedoucí s oprávněním **Operate the organization-wide workspace** | Firemní prostředky a spolupráci. Pro plné editory Workflows, Processes a Agents potřebuje také čtení, zápis a spuštění daného modulu. S těmito třemi sadami se otevře běžný provozní dashboard s vlastními týmovými projekty. CRM a Prompt Gallery vyžadují vlastní čtení i zápis. Plánovač a Test Lab vyžadují úplná práva k workflow i procesům. |
+| Autor s **Read Workflows** nebo **Read Processes** | Pod příslušnou běžnou položkou nabídky otevře přehled aktivních workflow povolených pro API nebo katalog publikovaných globálních procesů a spustitelných výchozích šablon. Rozpracované verze zůstávají mimo přehled. Zápis a spuštění vyžadují další oprávnění. |
+
+Správce přiděluje provozní oprávnění výslovně v **User accounts**. Opravňuje k práci s firemními daty napříč projekty. Členství **Manager** opravňuje spravovat jeden projekt. **Manage transfer tickets** samostatně opravňuje k vystavení a kontrole ticketu. Změna rozsahů účtu zneplatní jeho otevřené relace a tickety vázané na dřívější oprávnění. Pro nové předložení vystaví vedoucí nový ticket.
+
 V **Projects** (`/projects`) čtenář otevře projekt, jehož je členem, a vidí jeho úkoly. Editor může upravit popis. Dva editoři mohou otevřít stejnou revizi. Pozdější pokus uložit zastaralou změnu vyžaduje znovu otevřít aktuální verzi. Správce může založit projekt a v **User accounts** (`/team/accounts`) spravovat účty. **Transfer requests** (`/team/requests`) mají vlastní stránku pro příjemce ticketů, jejich vystavitele a správce. Přístup vyžaduje zapnuté přenosy a odpovídající oprávnění při otevření odkazu i při každé operaci.
 
 Členství patří účtu, konkrétnímu projektu a jeho životnímu cyklu. Manažer může spravovat členy tohoto projektu. Projekce úkolu zveřejní jméno řešitele konkrétnímu členovi až se souhlasem správce CRM pro tuto osobu a projekt. Tuto pravomoc má v první verzi správce instance. Bez souhlasu se zobrazí „Assigned“. Po odebrání členství se současně odstraní jeho souhlasy. Kontrola příštího čtení i zápisu probíhá na serveru. Otevřená obrazovka obnovuje oprávnění a projekci úkolů v desetisekundovém intervalu.

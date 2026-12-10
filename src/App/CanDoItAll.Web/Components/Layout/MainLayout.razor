@@ -17,6 +17,8 @@
 @using CanDoItAll.Modules.Workspace
 @using CanDoItAll.SharedKernel
 @using CanDoItAll.Web.Composition
+@using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Web.Components.Collaboration
 @inject NavigationManager Navigation
 @inject WorkbenchStateService Workbench
 @inject IDatabaseSwitchNotificationService DatabaseSwitchNotificationService
@@ -95,6 +97,9 @@
                           ActivePhaseTitle="@ActivePhaseTitle"
                           OpenedItemCount="@(OpenedProjectTabs.Count + OpenedPromptTabs.Count)"
                           TabCount="@Workbench.Tabs.Count" />
+        @if (SharedSession is not null) {
+            <SharedAccountMenu DisplayName="@SharedSession.Account.DisplayName" />
+        }
     </TopBar>
     <Body>
         <Notification Position="NotificationPosition.BottomCenter" />
@@ -143,6 +148,8 @@
 </div>
 
 @code {
+    [CascadingParameter] private SharedShellSession? SharedSession { get; set; }
+
     private void OpenFloatingConversations()
         => ConversationShellLauncher.ShowCatalog();
 }

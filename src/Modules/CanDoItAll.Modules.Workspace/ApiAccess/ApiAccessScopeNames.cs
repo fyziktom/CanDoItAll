@@ -8,6 +8,7 @@ public static class ApiAccessScopeNames
 
     public const string Session = "api.session";
     public const string ManageAccess = "api.access.manage";
+    public const string OperateSharedWorkspace = "api.workspace.operate";
     public const string ReadRuntime = "api.runtime.read";
     public const string ReadProjects = "api.projects.read";
     public const string WriteProjects = "api.projects.write";

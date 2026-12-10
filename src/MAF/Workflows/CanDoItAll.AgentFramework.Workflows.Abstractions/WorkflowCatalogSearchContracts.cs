@@ -49,6 +49,7 @@ public sealed record WorkflowCatalogSearchQuery
     public string? Text { get; }
 
     public WorkflowLifecycleStatus? Status { get; }
+    public bool ApiVisibleOnly { get; init; }
     public WorkflowRuntimeBackendKind? PreferredBackend { get; }
 
     public int PageIndex { get; }
@@ -57,7 +58,7 @@ public sealed record WorkflowCatalogSearchQuery
 
     public int Offset => PageIndex * PageSize;
 
-    public WorkflowCatalogSearchQuery WithPage(int index) => new(Text, Status, index, PageSize, PreferredBackend);
+    public WorkflowCatalogSearchQuery WithPage(int index) => new(Text, Status, index, PageSize, PreferredBackend) { ApiVisibleOnly = ApiVisibleOnly };
 }
 
 public sealed record WorkflowCatalogSearchPage(

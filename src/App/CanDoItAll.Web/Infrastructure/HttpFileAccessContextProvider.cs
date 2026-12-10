@@ -10,13 +10,14 @@ internal sealed class HttpFileAccessContextProvider(
     IHttpContextAccessor httpContextAccessor,
     IOptions<ApiAccessOptions> apiOptions,
     ICanonicalRuntimeDatabase runtimeDatabase,
-    IInteractiveAccessPrincipalProvider interactiveAccessPrincipalProvider) : IFileAccessContextProvider
+    IInteractiveAccessPrincipalProvider interactiveAccessPrincipalProvider,
+    IOptions<WorkspaceHostingOptions>? hosting = null) : IFileAccessContextProvider
 {
     public async ValueTask<FileAccessContext> GetCurrentAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         HttpContext? httpContext = httpContextAccessor.HttpContext;
-        if (!apiOptions.Value.Authorization.Enabled)
+        if (!apiOptions.Value.Authorization.Enabled && hosting?.Value.Mode != WorkspaceHostingMode.Shared)
         {
             return new FileAccessContext(
                 new FileAccessActorId(LocalWorkspaceFileAccessPolicy.ActorId),
@@ -79,14 +80,15 @@ internal sealed class HttpFileAccessContextProvider(
 
 internal sealed class WebFileAccessPolicy(
     IOptions<ApiAccessOptions> apiOptions,
-    ICanonicalRuntimeDatabase runtimeDatabase) : IFileAccessPolicy
+    ICanonicalRuntimeDatabase runtimeDatabase,
+    IOptions<WorkspaceHostingOptions>? hosting = null) : IFileAccessPolicy
 {
     public ValueTask AuthorizeAsync(
         FileAccessGrantRequest request,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        bool validActor = apiOptions.Value.Authorization.Enabled
+        bool validActor = apiOptions.Value.Authorization.Enabled || hosting?.Value.Mode == WorkspaceHostingMode.Shared
             ? !string.Equals(request.Context.ActorId.Value, LocalWorkspaceFileAccessPolicy.ActorId, StringComparison.Ordinal)
             : string.Equals(request.Context.ActorId.Value, LocalWorkspaceFileAccessPolicy.ActorId, StringComparison.Ordinal);
         if (!validActor ||

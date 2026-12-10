@@ -155,7 +155,8 @@ public partial class MainLayout
            !SelectedDialogProfileIsActive &&
            !SelectedDialogProfileIsPendingRestart;
 
-    private IReadOnlyList<ShellNavigationItem> NavigationItems => ShellNavigation.GetItems(collaborationUnreadCount, ShellNavigationContributors);
+    private IReadOnlyList<ShellNavigationItem> NavigationItems => SharedSession is { } shared
+        ? ShellNavigation.WithUnreadCount(shared.Items, collaborationUnreadCount) : ShellNavigation.GetItems(collaborationUnreadCount, ShellNavigationContributors);
 
     protected override void OnInitialized()
     {
@@ -223,7 +224,7 @@ public partial class MainLayout
             EnsureLayoutCurrent();
             await RestoreDatabaseSwitchAlertAsync();
             EnsureLayoutCurrent();
-            await LoadDatabaseProfileUiAsync(showStartupPrompt: true);
+            await LoadDatabaseProfileUiAsync(showStartupPrompt: SharedSession is null);
             EnsureLayoutCurrent();
             StateHasChanged();
         } finally {

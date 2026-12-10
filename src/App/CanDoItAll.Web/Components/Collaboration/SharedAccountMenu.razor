@@ -1,0 +1,11 @@
+@using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Components.Common
+<Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Wrap="FlexWrap.NoWrap">
+    <TextBlock TextStyle="TextStyle.Caption" Value="@DisplayName" />
+    <Button Text="Sign out" Icon="logout" Variant="Variant.Outlined" Size="ButtonSize.Small"
+            Type="submit" form="@SharedWebAuthentication.LogoutFormId" />
+</Cluster>
+
+@code {
+    [Parameter, EditorRequired] public string DisplayName { get; set; } = string.Empty;
+}

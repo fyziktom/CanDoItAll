@@ -10,8 +10,9 @@
     <Found Context="routeData">
         @if (Shared) {
             var path = Navigation.ToAbsoluteUri(Navigation.Uri).AbsolutePath;
-            <SharedWorkspaceLayout @key="path" Path="@path" />
-        } else if (routeData.PageType == typeof(SharedTransferPanel) || routeData.PageType == typeof(SharedWorkspaceAccounts)) {
+            <SharedWorkspaceLayout Path="@path" RouteData="routeData" />
+        } else if (routeData.PageType == typeof(SharedTransferPanel) || routeData.PageType == typeof(SharedWorkspaceAccounts) ||
+                   routeData.PageType == typeof(SharedProjectAccess)) {
             <LayoutView Layout="typeof(Layout.MainLayout)"><SharedWorkspaceUnavailable /></LayoutView>
         } else {
             <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />

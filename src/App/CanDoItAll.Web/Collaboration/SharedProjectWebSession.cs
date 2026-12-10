@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 namespace CanDoItAll.Web.Collaboration;
 
 internal sealed class SharedWebSessionResolver(IApiTokenRegistry registry, ApiSessionService sessions, SharedOpenIdOptions external) {
-    public async Task<(Guid SessionId, ApiSessionIdentity Account)?> ResolveAsync(ClaimsPrincipal? principal, CancellationToken cancellationToken) {
+    public async Task<(ApiTokenRecord Credential, ApiSessionIdentity Account)?> ResolveAsync(ClaimsPrincipal? principal, CancellationToken cancellationToken) {
         if (principal?.Identity?.AuthenticationType != SharedWebAuthentication.Cookie ||
                 !Guid.TryParseExact(principal.FindFirstValue(SharedWebAuthentication.SessionClaim), "D", out var id)) {
             return null;
@@ -22,7 +22,7 @@ internal sealed class SharedWebSessionResolver(IApiTokenRegistry registry, ApiSe
                 !external.Accounts.TryGetValue(subject, out var mappedAccount) || mappedAccount != account?.UserId)) {
             return null;
         }
-        return account is null ? null : (id, account);
+        return account is null ? null : (record!, account);
     }
 }
 

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-09T17:55:15.201113+00:00",
+  "generated_utc": "2026-12-10T11:19:09.021707+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -7737,14 +7737,14 @@
     },
     {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedWorkspaceNavigation.cs",
-      "category": "case-policy",
-      "source_fingerprint": "09dc2e6d782b676c551fdac967d4ea73fd3d40ee4e2a256ba1b69be5807dcdbd",
+      "category": "manager-discovery",
+      "source_fingerprint": "317aa287a1400b0038f9a62cf36c6a371b90a8e33a3ab151a4a9d02534a064bb",
       "count": 1
     },
     {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedWorkspaceNavigation.cs",
-      "category": "case-policy",
-      "source_fingerprint": "8dac6c33a32954a61cc0d498248f0af8b8262a24b5f1c684e8e4162adabc5927",
+      "category": "manager-discovery",
+      "source_fingerprint": "4040d08348b305363d61c210b660ae74f512cbc6003a35c3ab187b2b350399cd",
       "count": 1
     },
     {

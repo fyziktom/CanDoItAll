@@ -21,6 +21,7 @@ public sealed record ApiScopeDefinition(
 public static class ApiScopeCatalog {
     public static IReadOnlyList<ApiScopeDefinition> All { get; } = [
         new(ApiAccessScopeNames.ReadRuntime, "Read runtime status", "Read host capabilities and probe runtime readiness."),
+        new(ApiAccessScopeNames.OperateSharedWorkspace, "Operate the organization-wide workspace", "Use cross-project operational data, resources and collaboration. Native editors, test plans and scheduling also require the corresponding module grants. Grant only to trusted workspace operators.", Sensitive: true, MachineSelectable: false),
         new(ApiAccessScopeNames.Session, "Current session", "Self-session operations only.", UserSelectable: false, MachineSelectable: false),
         new(ApiAccessScopeNames.ManageAccess, "Access administration", "Reserved for the validated configured administrator.", UserSelectable: false, Sensitive: true, MachineSelectable: false),
         new(ApiAccessScopeNames.Api, "Broad ordinary API compatibility", "Ordinary API access where supported; never administrative authority.", UserSelectable: false),

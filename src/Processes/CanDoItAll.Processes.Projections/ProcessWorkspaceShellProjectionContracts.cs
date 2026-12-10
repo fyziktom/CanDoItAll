@@ -893,6 +893,7 @@ public sealed record ProcessDefinitionCatalogQueryProjection(
     ProcessDefinitionCatalogScopeKind ScopeFilter,
     int Take) {
     public const int MaximumSearchLength = 200;
+    public bool PublishedOnly { get; init; }
     public ProcessDefinitionCatalogItemStatus? StatusFilter { get; init; }
     public int PageNumber { get; init; } = 1;
 }
