@@ -717,7 +717,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         receipt.ReviewEvidence = System.Text.Json.JsonSerializer.Serialize(evidence with { DraftId = null });
         await inbox.SaveChangesAsync();
         await admin.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
-        await review.ClickAsync();
+        var recovering = admin.GetByTestId("transfer-request").Filter(new() { Has = admin.GetByText("Creating draft", new() { Exact = true }) });
+        await Assertions.Expect(recovering).ToContainTextAsync(name);
+        await recovering.GetByRole(AriaRole.Button, new() { Name = "Review " + name, Exact = true }).ClickAsync();
         await admin.GetByRole(AriaRole.Button, new() { Name = "Create private workflow draft" }).ClickAsync();
         await Assertions.Expect(admin.GetByText($"Private workflow draft created: {draft.WorkflowId}.")).ToBeVisibleAsync();
         Assert.Equal(2, await target.Set<WorkflowDefinitionRecord>().CountAsync(row => row.Name == name));
