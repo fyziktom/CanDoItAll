@@ -6551,7 +6551,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
-      "sha256_lf": "27f6872c06aca93822d76a91cd033e5f4f3d73140e421b2d5642c5ba051211d9",
+      "sha256_lf": "5715efa5bc06ec706fb0755ba91bd981998a34d293fe606175fe0edb67b12cb4",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PersonalProjectProposals",
@@ -6565,7 +6565,7 @@
       "descendants": [
         "SectionCard",
         "Button",
-        "InputFile"
+        "TransferArchiveInput"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -6708,7 +6708,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
-      "sha256_lf": "44f178ad9bae1749cb92b0f337587b64cbeae1bbbf3a86677d254e84d1ffb09b",
+      "sha256_lf": "9aa10c55b994592a4f12e16a0a30abdae18e3f345f4105d5782f5eb08f1e44ed",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedTransferPanel",
@@ -6728,7 +6728,7 @@
         "FormField",
         "TextInput",
         "SelectInput",
-        "InputFile",
+        "TransferArchiveInput",
         "EmptyState",
         "Alert"
       ],
@@ -6839,6 +6839,29 @@
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
       "rationale": "Renders the unavailable-page state for protected routes without mounting their owners."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/TransferArchiveInput.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/TransferArchiveInput.razor",
+      "sha256_lf": "04f4e5c98b5d6f64ec055dfabb4ff3985d4ad5512d712fce6cf611b5046ffe16",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.TransferArchiveInput",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PersonalProjectProposals.razor",
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "TransferArchiveInput",
+      "descendants": [
+        "InputFile"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "The file chooser becomes available once Blazor can deliver the selected ZIP. The personal fingerprint and the recipient upload keep their existing owners and checks."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.DatabaseProfiles.cs",
@@ -29553,7 +29576,7 @@
     {
       "identity": "src/UI/CanDoItAll.AppComponents/Components/AppShell.razor",
       "path": "src/UI/CanDoItAll.AppComponents/Components/AppShell.razor",
-      "sha256_lf": "1d6c1847a8dba5721e1e1811707d53d47804e79ca95f89ddd0fb20125eb55174",
+      "sha256_lf": "98d08b0187d7387fb8edd41a9e48a886338a1053504120c1f528c85254eea9c9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AppComponents.AppShell",

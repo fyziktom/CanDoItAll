@@ -12,6 +12,8 @@
         <aside class="@ResolveSidebarClass()"
                @ref="sidebarElement"
                data-testid="app-shell-sidebar"
+               inert="@(!navigationInteractive)"
+               data-navigation-rows="@measuredNavigationRowCapacity"
                data-navigation-mode="@EffectiveNavigationMode.ToString().ToLowerInvariant()">
             <div class="app-shell-sidebar__inner">
                 <div class="app-shell-sidebar__top">
@@ -402,6 +404,7 @@
     private DotNetObjectReference<AppShell>? navigationObserverReference;
     private readonly string navigationObserverId = $"app-shell-navigation-{Guid.NewGuid():N}";
     private int? measuredNavigationRowCapacity;
+    private bool navigationInteractive;
 
     [Parameter]
     public AppShellMode Mode { get; set; } = AppShellMode.StandardPage;
@@ -581,6 +584,9 @@
             navigationObserverReference.Dispose();
             navigationObserverReference = null;
         }
+
+        navigationInteractive = true;
+        StateHasChanged();
     }
 
     [JSInvokable]

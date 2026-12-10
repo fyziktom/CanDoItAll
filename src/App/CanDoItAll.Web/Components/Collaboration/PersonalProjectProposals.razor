@@ -30,7 +30,7 @@
 @if (available) {
     <SectionCard Title="Transfer ticket fingerprint">
         <label>Calculate SHA-256 of the downloaded ZIP
-            <InputFile OnChange="FingerprintAsync" accept=".zip" />
+            <TransferArchiveInput OnChange="FingerprintAsync" />
         </label>
         @if (fingerprint is not null) {
             <p role="status">@fingerprint</p>

@@ -10,6 +10,15 @@ namespace CanDoItAll.Tests.Components.Shell;
 
 public sealed class AppShellTests : BunitContext
 {
+    [Fact]
+    public async Task Sidebar_accepts_navigation_after_the_browser_attaches_to_it() {
+        var attach = JSInterop.SetupVoid("CanDoItAll.appShellNavigation.observe", _ => true);
+        var shell = Render<AppShell>();
+        Assert.True(shell.Find("aside").HasAttribute("inert"));
+        attach.SetVoidResult();
+        await shell.WaitForAssertionAsync(() => Assert.False(shell.Find("aside").HasAttribute("inert")));
+    }
+
     public AppShellTests()
     {
         Services.AddSingleton<TooltipService>();

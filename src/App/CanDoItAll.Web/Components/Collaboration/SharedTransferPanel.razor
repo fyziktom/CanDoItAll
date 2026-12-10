@@ -72,8 +72,8 @@
                 @if (request.CanUpload(actor)) {
                     <Stack GapScale="LayoutGap.Small" Class="mt-3">
                         <TextBlock TextStyle="TextStyle.Caption" Class="break-all" Value="@($"Expected ZIP SHA-256 · {request.Digest}")" />
-                        <FormField Text="Upload ZIP"><InputFile class="form-input ui-input ui-input--outlined" aria-label="@($"Upload ZIP for {request.Name}")"
-                                OnChange="@(change => SubmitAsync(request.Id, change.File))" accept=".zip" disabled="@busy" /></FormField>
+                        <FormField Text="Upload ZIP"><TransferArchiveInput class="form-input ui-input ui-input--outlined" aria-label="@($"Upload ZIP for {request.Name}")"
+                                OnChange="@(change => SubmitAsync(request.Id, change.File))" Disabled="@busy" /></FormField>
                     </Stack>
                 }
             </PanelCard>
