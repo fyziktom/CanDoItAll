@@ -106,14 +106,22 @@
         }
         @if (attachments.Items.Count > 0 || attachments.NextOffset.HasValue || fileOffset > 0) {
             <SectionCard Title="Project attachments">
-                @foreach (var item in attachments.Items) {
-                    <Button Text="@($"Download {item.Name}")" Href="@($"{SharedWebEndpoints.AttachmentsPath}/{selected.Id:D}/{selected.LifetimeId:D}/{item.NodeId:D}")" download="" data-enhance-nav="false" />
-                }
-                @if (attachments.NextOffset is { } more) {
-                    <Button Text="Next attachments" Click="@(() => LoadFilesAsync(more))" Disabled="@busy" />
-                }
-                @if (fileOffset > 0) {
-                    <Button Text="First attachments" Click="@(() => LoadFilesAsync(0))" Disabled="@busy" />
+                <Cluster Gap="LayoutGap.Small">
+                    @foreach (var item in attachments.Items) {
+                        <Button @key="item.NodeId" Text="@item.Name" Icon="download" Variant="Variant.Outlined" Size="ButtonSize.Small"
+                                aria-label="@($"Download {item.Name}")" Href="@($"{SharedWebEndpoints.AttachmentsPath}/{selected.Id:D}/{selected.LifetimeId:D}/{item.NodeId:D}")"
+                                download="" data-enhance-nav="false" />
+                    }
+                </Cluster>
+                @if (attachments.NextOffset.HasValue || fileOffset > 0) {
+                    <Cluster Gap="LayoutGap.Small">
+                        @if (fileOffset > 0) {
+                            <Button Text="First attachments" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => LoadFilesAsync(0))" Disabled="@busy" />
+                        }
+                        @if (attachments.NextOffset is { } more) {
+                            <Button Text="Next attachments" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => LoadFilesAsync(more))" Disabled="@busy" />
+                        }
+                    </Cluster>
                 }
                 @if (actor is SharedProjectActor.Administrator && members.Count > 0) {
                     <FormField Text="Attachment recipient"><SelectInput TValue="Guid" @bind-Value="fileAccount" Disabled="@busy">
@@ -124,8 +132,10 @@
                         <option value="@Guid.Empty">Select a file</option>
                         @foreach (var item in attachments.Items) { <option value="@item.NodeId">@item.Name</option> }
                     </SelectInput></FormField>
-                    <Button Text="Allow attachment download" Click="@(() => SetFileAsync(true))" Disabled="@(busy || fileAccount == Guid.Empty || fileNode == Guid.Empty)" />
-                    <Button Text="Withdraw attachment download" Click="@(() => SetFileAsync(false))" Disabled="@(busy || fileAccount == Guid.Empty || fileNode == Guid.Empty)" />
+                    <Cluster Gap="LayoutGap.Small">
+                        <Button Text="Allow attachment download" Icon="download" Size="ButtonSize.Small" Click="@(() => SetFileAsync(true))" Disabled="@(busy || fileAccount == Guid.Empty || fileNode == Guid.Empty)" />
+                        <Button Text="Withdraw attachment download" Variant="Variant.Text" Size="ButtonSize.Small" Click="@(() => SetFileAsync(false))" Disabled="@(busy || fileAccount == Guid.Empty || fileNode == Guid.Empty)" />
+                    </Cluster>
                 }
             </SectionCard>
         }

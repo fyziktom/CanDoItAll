@@ -6706,7 +6706,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
-      "sha256_lf": "73dc7a85734c8fab7e763265210c3d789f65d2c755c29f555404858c0cfea6ee",
+      "sha256_lf": "f9cd9a8706fac97c93abd09a78ea97e74629c236734e277bcf7daffe1a75ab97",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedProjectWorkspace",
@@ -6726,7 +6726,8 @@
         "SelectInput",
         "Dialog",
         "Button",
-        "Alert"
+        "Alert",
+        "Cluster"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -6763,7 +6764,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
-      "sha256_lf": "5505b73ad23d940ea14beda13869e431b049dac943db490e782789bbd56f27ea",
+      "sha256_lf": "590f82a4b7048659b981cd8303fd833ff587dc203ea4563c63f817010abbf822",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedSignIn",
@@ -6776,7 +6777,10 @@
       "visual_owner": "SharedSignIn",
       "descendants": [
         "SectionCard",
+        "Alert",
+        "TextBlock",
         "AntiforgeryToken",
+        "Icon",
         "Button"
       ],
       "assets": "CanDoItAll.Web",
@@ -7494,7 +7498,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/css/shared-workspace.css",
       "path": "src/App/CanDoItAll.Web/wwwroot/css/shared-workspace.css",
-      "sha256_lf": "8c67427adbe4d68cb74fb1786cae4e222f39dffc56fb301063d0cfa11e98dbe4",
+      "sha256_lf": "c64d442db7b557650f1b6ed0f7440d3e441a53f3671af6b75ab8b61f91fab682",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "css",
@@ -7615,7 +7619,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/js/sharedSignIn.js",
       "path": "src/App/CanDoItAll.Web/wwwroot/js/sharedSignIn.js",
-      "sha256_lf": "d382f224460aa277ba0dd555bcd34c983d7b7a426a361929d81819e4ddc10a24",
+      "sha256_lf": "b9abc79b8f6ba3e4990f12d37e18065318dd4adef11abb36b0c367b1d39a1b87",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "src/App/CanDoItAll.Web/wwwroot/js/sharedSignIn.js",

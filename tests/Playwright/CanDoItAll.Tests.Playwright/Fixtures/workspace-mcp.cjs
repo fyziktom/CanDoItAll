@@ -35,13 +35,30 @@ async function run() {
         const value = await tool("browser_evaluate", { function: "() => (" + expression + ") ? 'CHECK_PASSED' : 'CHECK_FAILED'" });
         if (!value.includes('### Result\n"CHECK_PASSED"') && !value.includes('### Result\nCHECK_PASSED')) throw Error(name);
     }
+    async function checkPasswordIcon(token) {
+        await tool("browser_evaluate", { function: "async () => { await document.fonts.ready; }" });
+        await check("rendered password icon " + token, `(() => {
+            const icons = [...document.querySelectorAll('#shared-password-toggle [aria-hidden=true]')]
+                .filter(icon => icon.getClientRects().length > 0);
+            if (icons.length !== 1 || icons[0].textContent.trim() !== ${JSON.stringify(token)}) return false;
+            const style = getComputedStyle(icons[0]);
+            const range = document.createRange();
+            range.selectNodeContents(icons[0]);
+            const widthInEm = range.getBoundingClientRect().width / parseFloat(style.fontSize);
+            return style.fontFamily.includes('Material Symbols Rounded') &&
+                [...document.fonts].some(font => font.family.includes('Material Symbols Rounded') && font.status === 'loaded') &&
+                widthInEm > 0.6 && widthInEm < 1.5;
+        })()`);
+    }
     try {
         await request("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "workspace-acceptance", version: "1" } });
         send({ method: "notifications/initialized" });
         await tool("browser_navigate", { url });
         step = "sign-in form";
+        await checkPasswordIcon("visibility");
         await tool("browser_click", { target: "#shared-password-toggle" });
         await check("password disclosed", "document.querySelector('#shared-password').type === 'text'");
+        await checkPasswordIcon("visibility_off");
         await tool("browser_click", { target: "#shared-password-toggle" });
         await check("password concealed", "document.querySelector('#shared-password').type === 'password'");
         step = "administrator login";

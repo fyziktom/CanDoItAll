@@ -31,3 +31,8 @@
     padding-inline: .55rem;
     color: inherit;
 }
+
+.shared-password-field button[aria-pressed="false"] .shared-password-hide,
+.shared-password-field button[aria-pressed="true"] .shared-password-show {
+    display: none;
+}
