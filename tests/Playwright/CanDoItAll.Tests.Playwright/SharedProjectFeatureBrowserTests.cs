@@ -20,9 +20,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 const point = key && window.CanDoItAll?.canvasWorkbenchModule?.findSceneHotZoneCenter(state, {nodeId: key, zone: 'node-body'});
                 if (!point || !host.getClientRects().length) return null;
                 const bounds = host.getBoundingClientRect();
-                const x = bounds.left + point.x, y = bounds.top + point.y;
-                const visible = document.elementFromPoint(x, y);
-                return visible && host.contains(visible) ? [x, y] : null;
+                for (const fraction of [0, -0.25, 0.25]) {
+                    const sceneX = point.x + fraction * point.width;
+                    const x = bounds.left + sceneX, y = bounds.top + point.y;
+                    const visible = document.elementFromPoint(x, y);
+                    if (visible && host.contains(visible) && state.sceneHitRegistry?.find(sceneX, point.y)?.nodeId === key) return [x, y];
+                }
+                return null;
             }
             """;
         await using var position = await page.WaitForFunctionAsync(findPoint, nodeId);
@@ -195,6 +199,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("structure-shared-title")).ToBeHiddenAsync();
         var child = await work.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(row => row.ProjectId == project.Id && row.Title == "Review attachment list");
         Assert.Equal("review", child.ParentNodeKey);
+        await author.WaitForFunctionAsync("id => document.querySelector('.cw-canvas-host')?.__canvasWorkbenchState?.surface?.nodes?.some(n => n.id === id)", child.NodeKey);
         await RightClickCanvasNodeAsync(author, "review");
         await author.Locator(".cw-context-menu__action[data-action-id='Connect']").ClickAsync();
         var links = author.GetByTestId("shared-project-link-dialog");
