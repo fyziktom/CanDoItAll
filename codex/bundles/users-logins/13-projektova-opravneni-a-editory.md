@@ -48,6 +48,8 @@ Zkoušky začínají oddělenými relacemi správce, vedoucího a autora. Kontro
 
 ## Co ověřují regresní testy
 
+Při ručním ověření se projevila ještě jedna chyba. Pravý klik vybral uzel a otevřel nabídku, ale po potvrzení výběru z Blazoru se na plátno vrátil starší stav s prázdným výběrem. Nabídka zmizela během čtení. Sdílený editor proto přebírá stav plátna pro právě otevřenou relaci. Výběr, zoom a posun jsou údaje uživatelského rozhraní. Uložení obsahu uzlu i nadále samostatně kontroluje projekt a právo zápisu. Regresní scénář nyní počká na potvrzený počet vybraných uzlů, rozbalí podnabídku priority a až potom otevře editor.
+
 | Oblast | Kontrola v aplikaci |
 | --- | --- |
 | Projekt a delegování | Vedoucí předává práva jen v rozsahu svého členství. Druhá relace zachytí souběžnou změnu oprávnění. Autor fyzicky klikne pravým tlačítkem na uzel, přidá potomka a propojí uzly. Po změně práv se znovu ověří otevřený plán, souhrn i dostupnost konkrétní přílohy. [Prohlížečové scénáře projektu](../../../tests/Playwright/CanDoItAll.Tests.Playwright/SharedProjectFeatureBrowserTests.cs) |

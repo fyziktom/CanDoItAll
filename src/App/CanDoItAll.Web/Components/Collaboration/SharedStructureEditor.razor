@@ -178,6 +178,10 @@
                 return;
             }
             var projectChanged = graph?.Project != current.Project;
+            if (projectChanged) {
+                selected = null;
+                selectionIds = [];
+            }
             const ProjectWorkspaceFeatures schedule = ProjectWorkspaceFeatures.Gantt | ProjectWorkspaceFeatures.EditSchedule;
             if (projectChanged || (graph?.Features & schedule) != (current.Features & schedule)) {
                 ++scheduleRead;
@@ -199,7 +203,8 @@
                 CloseEditor();
             }
             selected = current.Nodes.SingleOrDefault(node => node.Id == selected?.Id);
-            presentation = new(contextId, new()) { Canvas = ToCanvas(current), SelectionCount = selected is null ? 0 : 1, Toolbox = toolbox,
+            var canvas = ToCanvas(current);
+            presentation = new(contextId, new()) { Canvas = canvas, SelectionCount = canvas.UiState.SelectedNodeIds.Count, Toolbox = toolbox,
                 ShowFeedback = message is not null, Feedback = message };
             if (selectedView == 1) {
                 await ReloadScheduleAsync();
@@ -246,9 +251,7 @@
         }
         canvas.Links = current.Links.Select(link => new CanvasWorkbenchLink { SourceId = link.SourceId, TargetId = link.TargetId, Kind = link.Kind.ToString(),
             IsVisualLink = link.Kind == ProjectObjectLinkKind.RelatesTo, IsUserAuthored = current.Editable && link.IsUserAuthored && link.Kind == ProjectObjectLinkKind.RelatesTo }).ToList();
-        if (selected is not null) {
-            canvas.UiState.SelectedNodeIds = selectionIds.Where(visible.Contains).ToList();
-        }
+        canvas.UiState.SelectedNodeIds = selectionIds.Where(id => id == current.RootId || visible.Contains(id)).ToList();
         return canvas;
     }
 
@@ -269,6 +272,12 @@
                 break;
             case StructureContextIntent context:
                 await HandleContextAsync(current, context.Request);
+                break;
+            case StructureStateIntent state when presentation.Canvas is { } canvas:
+                canvas.UiState = CanvasWorkbenchUiState.Parse(state.StateJson);
+                if (presentation.SelectionCount != canvas.UiState.SelectedNodeIds.Count) {
+                    presentation = presentation with { SelectionCount = canvas.UiState.SelectedNodeIds.Count };
+                }
                 break;
             case StructureSelectionIntent selection:
                 var hadGroupActions = CanEditSelection(current);

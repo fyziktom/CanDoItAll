@@ -6813,7 +6813,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "sha256_lf": "385a8bd7ca3e04e28538a4db4d4e2b4ea95734221df35d1efd5f69b36e1823f2",
+      "sha256_lf": "94fd974105798f87b5b1ac0cac20e94c2f546137f027495007922757a9a7c733",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedStructureEditor",

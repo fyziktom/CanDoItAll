@@ -180,6 +180,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("manager-summary-metrics")).ToBeVisibleAsync(new() { Timeout = 20000 });
         await canvasTab.ClickAsync();
         await RightClickCanvasNodeAsync(author, "review");
+        await Assertions.Expect(author.GetByText("Selection 1", new() { Exact = true })).ToBeVisibleAsync();
+        await author.Locator(".cw-context-menu__action[data-action-id='priority']").HoverAsync();
+        await Assertions.Expect(author.Locator(".cw-context-menu__action[data-action-id='priority:1']")).ToBeVisibleAsync();
         await author.Locator(".cw-context-menu__action[data-action-id='Edit']").ClickAsync();
         await author.GetByTestId("structure-shared-title").FillAsync("Reviewed task");
         await author.GetByTestId("structure-shared-save").ClickAsync();
