@@ -41,6 +41,10 @@ Výchozí stav pro tento návrh je development na revizi `33ea90eaf`. Požadavky
 
 ## Rizika a ověření
 
+Vedoucí potřebuje po stažení chybné pozvánky vystavit opravenou. V dlouhodobě používané ruční instanci stačily tři stažené pozvánky mezi osmi záznamy, aby nové podání selhalo. Stažení už dnes atomicky zneplatní ticket, smaže jeho bajty a uloží rozhodnutí. Kapacitu pro ZIP proto má dále spotřebovat každý záznam kromě staženého ticketu s prázdným archivem. Limit zůstává osm rezervací nebo uložených balíčků na příjemce a 32 na schránku. Samostatný strop všech živých záznamů včetně historie je 16 na příjemce a 64 na schránku. Po jeho dosažení účtování čeká na expiraci. Jedno rozhodnutí pod stávajícím databázovým zámkem musí pokrýt oba stropy.
+
+Regrese na PostgreSQL naplní schránku, stáhne ticket, ověří zachování rozhodnutí a neplatnost původního pověření a vystaví náhradu. Kontrolní případy naplní také limit historie, zadržených balíčků a celé instance včetně staršího záznamu nesoucího bajty. Při přípravě ruční zkoušky má vedoucí znovu použít platnou pozvánku ke stejnému archivu. Již prověřené schválení lze ověřit podle konkrétního potvrzení a otisku.
+
 | Riziko | Obrana a testovací orákulum |
 | --- | --- |
 | Cizí data v klientu před odfiltrováním | Syntetické dvojice A/B se stejným názvem a nezaměnitelným obsahem. Kontrola výsledků, počtů, výběrů, detailu, generovaného kontextu a zaznamenaných volání nástrojů. |

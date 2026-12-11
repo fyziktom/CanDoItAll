@@ -13,8 +13,10 @@ internal sealed record TransferTicketWithdrawal(Guid? AccountId, string UserName
 
 public sealed class SharedTransferTickets(IDbContextFactory<WorkbenchDbContext> contexts, ISharedTransferSession session, TimeProvider clock, ILogger<SharedTransferTickets> logger) {
     private const string QueueLock = "workbench:shared-transfer-inbox";
-    private const int InboxLimit = 32;
-    private const int RecipientLimit = 8;
+    private const int InboxArchiveLimit = 32;
+    private const int RecipientArchiveLimit = 8;
+    private const int InboxRecordLimit = 64;
+    private const int RecipientRecordLimit = 16;
 
     public async Task<SharedTransferSummary> IssueAsync(string recipientName, SharedSubmissionKind kind, string name, string digest, CancellationToken token) {
         var issuer = await session.CurrentAsync(token);
@@ -36,8 +38,21 @@ public sealed class SharedTransferTickets(IDbContextFactory<WorkbenchDbContext> 
         var now = clock.GetUtcNow();
         var requests = db.Set<SharedTransferRequest>();
         await requests.Where(row => row.ExpiresUtc <= now).ExecuteDeleteAsync(token);
-        if (await requests.CountAsync(token) >= InboxLimit || await requests.CountAsync(row => row.SubmitterId == recipient, token) >= RecipientLimit) {
-            throw new TransferTicketException("The transfer inbox quota has been reached.");
+        var usage = await requests
+            .Select(row => new { row.SubmitterId, ReservesArchive = row.State != SharedTransferState.Withdrawn || row.Archive.Length != 0 })
+            .GroupBy(row => 1)
+            .Select(rows => new {
+                Records = rows.Count(),
+                RecipientRecords = rows.Count(row => row.SubmitterId == recipient),
+                Archives = rows.Count(row => row.ReservesArchive),
+                RecipientArchives = rows.Count(row => row.SubmitterId == recipient && row.ReservesArchive)
+            })
+            .SingleOrDefaultAsync(token);
+        if (usage is { Records: >= InboxRecordLimit } or { RecipientRecords: >= RecipientRecordLimit }) {
+            throw new TransferTicketException("The transfer history is full. Retry after older requests expire.");
+        }
+        if (usage is { Archives: >= InboxArchiveLimit } or { RecipientArchives: >= RecipientArchiveLimit }) {
+            throw new TransferTicketException("The transfer inbox capacity is reserved. Withdraw an unused ticket or wait for a retained submission to expire.");
         }
         if (await requests.AnyAsync(row => row.SubmitterId == recipient && row.Digest == digest &&
                 (row.State == SharedTransferState.Invited || row.State == SharedTransferState.Receiving || row.State == SharedTransferState.InReview), token)) {

@@ -167,6 +167,78 @@ public sealed class SharedTransferTicketTests : IAsyncLifetime {
         Assert.Single(await Inbox(accounts.Author).ListAsync(default));
     }
 
+    [Fact]
+    public async Task A_withdrawal_releases_one_reservation_and_keeps_the_old_ticket_spent() {
+        var issuer = Tickets(accounts.Manager);
+        var original = await IssueAsync();
+        foreach (var number in Enumerable.Range(1, 7)) {
+            var digest = Convert.ToHexString(SHA256.HashData(new[] { (byte)number }));
+            await issuer.IssueAsync("author", SharedSubmissionKind.Workflow, Name, digest, default);
+        }
+        var anotherDigest = Convert.ToHexString(SHA256.HashData("another proposal"u8));
+        Task IssueAnotherAsync() => issuer.IssueAsync("author", SharedSubmissionKind.Workflow, Name, anotherDigest, default);
+        await Assert.ThrowsAsync<TransferTicketException>(IssueAnotherAsync);
+
+        await issuer.WithdrawAsync(original.Id, original.Revision, default);
+        var replacement = await IssueAsync();
+        Assert.NotEqual(original.Id, replacement.Id);
+        var receipt = await StoredAsync(original.Id);
+        Assert.Equal(SharedTransferState.Withdrawn, receipt.State);
+        Assert.NotNull(receipt.ReviewEvidence);
+        Assert.Empty(receipt.Archive);
+        await MustNotOpenAsync(Tickets(accounts.Author), original.Id);
+        await Assert.ThrowsAsync<TransferTicketException>(IssueAnotherAsync);
+
+        await issuer.WithdrawAsync(replacement.Id, replacement.Revision, default);
+        async Task<bool> TryReserveAsync(string digest) {
+            try {
+                await issuer.IssueAsync("author", SharedSubmissionKind.Workflow, Name, digest, default);
+                return true;
+            } catch (TransferTicketException) {
+                return false;
+            }
+        }
+        var reserved = await Task.WhenAll(TryReserveAsync(replacement.Digest), TryReserveAsync(anotherDigest));
+        Assert.Single(reserved, success => success);
+        Assert.Equal(8, (await Inbox(accounts.Author).ListAsync(default)).Count(ticket => ticket.State == SharedTransferState.Invited));
+    }
+
+    [Fact]
+    public async Task Repeated_withdrawals_are_bounded_until_the_recipients_history_expires() {
+        var issuer = Tickets(accounts.Manager);
+        for (var i = 0; i < 16; i++) {
+            var ticket = await IssueAsync();
+            await issuer.WithdrawAsync(ticket.Id, ticket.Revision, default);
+        }
+        await Assert.ThrowsAsync<TransferTicketException>(IssueAsync);
+        Assert.Equal(16, (await Inbox(accounts.Author).ListAsync(default)).Count);
+        clock.Advance(TimeSpan.FromHours(24));
+        Assert.Equal(SharedTransferState.Invited, (await IssueAsync()).State);
+        Assert.Single(await Inbox(accounts.Author).ListAsync(default));
+    }
+
+    [Theory]
+    [InlineData(SharedTransferState.Approved, true, 32)]
+    [InlineData(SharedTransferState.Withdrawn, true, 32)]
+    [InlineData(SharedTransferState.Withdrawn, false, 64)]
+    public async Task Instance_limits_cover_retained_archives_and_empty_withdrawals(SharedTransferState state, bool holdsBytes, int limit) {
+        await using (var db = factory.CreateDbContext()) {
+            var now = clock.GetUtcNow();
+            var digest = Convert.ToHexString(SHA256.HashData(archive));
+            for (var i = 0; i < limit; i++) {
+                db.Set<SharedTransferRequest>().Add(new() {
+                    Id = Guid.NewGuid(), Revision = Guid.NewGuid(), SubmitterId = Guid.NewGuid(), State = state,
+                    Name = Name, Digest = digest, Archive = holdsBytes ? archive : [],
+                    IssuedUtc = now, ExpiresUtc = i == 0 ? now.AddMinutes(1) : now.AddHours(1)
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+        await Assert.ThrowsAsync<TransferTicketException>(IssueAsync);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(SharedTransferState.Invited, (await IssueAsync()).State);
+    }
+
     private Task<SharedTransferSummary> IssueAsync() => IssueAsync(Name);
     private Task<SharedTransferSummary> IssueAsync(string name) => Tickets(accounts.Manager).IssueAsync("author", SharedSubmissionKind.Workflow, name,
         Convert.ToHexString(SHA256.HashData(archive)), default);
