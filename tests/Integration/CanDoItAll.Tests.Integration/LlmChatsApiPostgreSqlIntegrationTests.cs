@@ -776,12 +776,7 @@ public sealed class LlmChatsApiPostgreSqlIntegrationTests
                 services.AddSingleton(new LlmChatExecutionLeaseOptions
                 {
                     PollInterval = TimeSpan.FromMilliseconds(100),
-                    HeartbeatInterval = TimeSpan.FromMilliseconds(100),
-                    LeaseDuration = TimeSpan.FromSeconds(1),
-                    CandidateBatchSize = 16,
-                    WorkerCount = workerCount,
-                    MaximumQueuedAge = TimeSpan.FromMinutes(5),
-                    MaximumOperationDuration = TimeSpan.FromMinutes(30)
+                    WorkerCount = workerCount
                 });
                 ConfigureProviderBoundary(services, provider, invocationPort);
             });
