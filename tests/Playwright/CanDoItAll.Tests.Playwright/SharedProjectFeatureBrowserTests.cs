@@ -55,7 +55,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         foreach (var name in new[] { "Another department", "Shared engineering" }) {
             await admin.GetByLabel("New project").FillAsync(name);
             await admin.GetByRole(AriaRole.Button, new() { Name = "Create project" }).ClickAsync();
-            await admin.GetByRole(AriaRole.Button, new() { Name = name, Exact = true }).ClickAsync();
+            await Assertions.Expect(admin.GetByRole(AriaRole.Button, new() { Name = name, Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(admin.GetByLabel("New project")).ToHaveValueAsync(string.Empty);
         }
         var (project, _) = await SeedTaskAsync(host);
         await SeedAttachmentAsync(host, project.Id, "lead-view.txt");

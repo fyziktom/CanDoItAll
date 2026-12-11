@@ -6728,7 +6728,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
-      "sha256_lf": "7389736a30d946923d043b7f883341d7b88b2a33c1294ebc699dd86023b63bda",
+      "sha256_lf": "12bfdff0940adf7e694c0e1cdc901a15e6a008591248cb1934d1a2c1e7ee9381",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedProjectWorkspace",

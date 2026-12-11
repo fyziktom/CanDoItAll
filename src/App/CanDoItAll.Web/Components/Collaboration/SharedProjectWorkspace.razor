@@ -33,8 +33,8 @@
         <p role="status">@message</p>
     }
     @if (!Overview && SharedProjectPortfolio.CanCreateProject(actor)) {
-        <FormField Text="New project"><TextInput @bind-Value="newName" maxlength="200" /></FormField>
-        <Cluster><Button Text="Create project" Icon="add" Size="ButtonSize.Small" Click="CreateAsync" Disabled="@busy" /></Cluster>
+        <FormField Text="New project"><TextInput @bind-Value="newName" Immediate="true" disabled="@busy" maxlength="200" /></FormField>
+        <Cluster><Button Text="Create project" Icon="add" Size="ButtonSize.Small" Click="CreateAsync" Disabled="@(busy || string.IsNullOrWhiteSpace(newName))" /></Cluster>
     }
     @if (projects.Count == 0) {
         <EmptyState Title="No projects are available to this account." Description="Projects appear here when you are added as a member." />

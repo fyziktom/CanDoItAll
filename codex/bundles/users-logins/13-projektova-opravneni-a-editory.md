@@ -38,3 +38,10 @@ Seznam uzlů lze otevřít standardním tlačítkem Object index. Používá ste
 Dřívější členství zůstává čitelné díky nullable sloupci `Projects_Memberships.Features`. Po prvním výslovném uložení platí vybrané položky. Změny pro jiné zakázky a účetní či personální pravomoci se tímto zápisem nepřenášejí.
 
 Zkoušky začínají oddělenými relacemi správce, vedoucího a autora. Kontrolují přístup v CRM, pravé kliknutí v prohlížeči, obsah detailu, zápis do příslušné zakázky, zavření rozpracovaných dialogů a odebrání přímého přístupu k příloze. Samostatný test mění pořadí zpřístupnění záložek v otevřené relaci. To zachytí chybu, při které se aktivovala jiná záložka, než na kterou uživatel klikl.
+
+## Jak ověřit změnu oprávnění při práci
+
+1. V CRM otevřete osobu, **Assign access** a její projekt. Nechte zapnuté úpravy struktury, vypněte úpravy základních údajů a uložte. V druhém profilu prohlížeče jako autor otevřete stejný projekt, pravým tlačítkem upravte uzel a po obnovení ověřte jeho hodnotu. Základní údaje zůstávají jen ke čtení.
+2. Povolte čtení harmonogramu a souhrnu. Autor má otevřít obě záložky a v souhrnu zvolit jen přidělenou zakázku. Potom povolte úpravy plánu, jako autor otevřete dialog nového úkolu a v relaci správce oprávnění k zápisu odeberte. Otevřený dialog se má zavřít a již vytvořené úkoly zůstat čitelné.
+3. Zkontrolujte přílohu přes **Resources** i přes její přímý odkaz. Po odebrání oprávnění nesmí být dostupný ani obsah dříve otevřené přílohy při novém stažení. U schváleného externího souboru se kontroluje také verze obsahu.
+4. Ve dvou samostatných relacích otevřete stejné členství. První správce změní souhrn a uloží. Při pokusu druhého správce uložit starší výběr Ganttu se musí zobrazit konflikt. Po obnovení se zobrazí účinná práva včetně změny prvního správce.
