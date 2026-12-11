@@ -45,3 +45,11 @@ Zkoušky začínají oddělenými relacemi správce, vedoucího a autora. Kontro
 2. Povolte čtení harmonogramu a souhrnu. Autor má otevřít obě záložky a v souhrnu zvolit jen přidělenou zakázku. Potom povolte úpravy plánu, jako autor otevřete dialog nového úkolu a v relaci správce oprávnění k zápisu odeberte. Otevřený dialog se má zavřít a již vytvořené úkoly zůstat čitelné.
 3. Zkontrolujte přílohu přes **Resources** i přes její přímý odkaz. Po odebrání oprávnění nesmí být dostupný ani obsah dříve otevřené přílohy při novém stažení. U schváleného externího souboru se kontroluje také verze obsahu.
 4. Ve dvou samostatných relacích otevřete stejné členství. První správce změní souhrn a uloží. Při pokusu druhého správce uložit starší výběr Ganttu se musí zobrazit konflikt. Přes **Reload access** se načtou aktuální práva stejného projektu včetně změny prvního správce. Do té doby je opakované uložení zablokované.
+
+## Co ověřují regresní testy
+
+| Oblast | Kontrola v aplikaci |
+| --- | --- |
+| Projekt a delegování | Vedoucí předává práva jen v rozsahu svého členství. Druhá relace zachytí souběžnou změnu oprávnění. Autor fyzicky klikne pravým tlačítkem na uzel, přidá potomka a propojí uzly. Po změně práv se znovu ověří otevřený plán, souhrn i dostupnost konkrétní přílohy. [Prohlížečové scénáře projektu](../../../tests/Playwright/CanDoItAll.Tests.Playwright/SharedProjectFeatureBrowserTests.cs) |
+| Workflow, procesy a agenti | Test otevře vlastnosti přes plátno, uloží změnu přiděleného workflow a ověří řízené spuštění. U procesu ověří potřebné oprávnění k navázanému workflow. U přiřazeného agenta ověří rozsah projektu před předáním dat poskytovateli modelu. [Prohlížečové scénáře přiřazení](../../../tests/Playwright/CanDoItAll.Tests.Playwright/SharedAccountAssignmentBrowserTests.cs) |
+| Přílohy a otevřené relace | Dvě přihlášené osoby pracují se stejným projektem. Po odebrání oprávnění test pošle nový požadavek na přímé stažení souboru. Dříve stažená kopie souboru zůstává na zařízení příjemce. [Prohlížečové scénáře sdílené instance](../../../tests/Playwright/CanDoItAll.Tests.Playwright/SharedWorkspaceBrowserTests.cs) |

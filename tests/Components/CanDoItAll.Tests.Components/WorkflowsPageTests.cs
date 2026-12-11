@@ -1390,7 +1390,9 @@ public sealed class WorkflowsPageTests
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflow-canvas-open-selected-node-details']").ClickAsync());
 
         cut.WaitForElement("[data-testid='workflow-node-settings']");
-        await cut.WaitForElement("[data-testid='workflow-node-settings'] [data-testid='prompt-gallery-picker-button']:not([disabled])").ClickAsync();
+        const string promptPicker = "[data-testid='workflow-node-settings'] [data-testid='prompt-gallery-picker-button']:not([disabled])";
+        cut.WaitForElement(promptPicker);
+        await cut.InvokeAsync(() => cut.Find(promptPicker).ClickAsync());
 
         dialogHost.WaitForElement("[data-testid='prompt-gallery-picker-dialog']");
         await dialogHost.InvokeAsync(() => dialogHost.Find("[data-testid='prompt-gallery-search']")
@@ -2540,17 +2542,19 @@ public sealed class WorkflowsPageTests
         });
     }
 
-    private static async Task SelectWorkflowCanvasNodeAsync(IRenderedComponent<IComponent> cut, string nodeName)
-    {
+    private static async Task SelectWorkflowCanvasNodeAsync(IRenderedComponent<IComponent> cut, string nodeName) {
         if (cut.FindAll("[data-testid='workflow-canvas-selection-window']").Count == 0) {
-            await cut.WaitForElement("[data-testid='workflow-canvas-toggle-selection']").ClickAsync();
+            const string toggle = "[data-testid='workflow-canvas-toggle-selection']";
+            cut.WaitForElement(toggle);
+            await cut.InvokeAsync(() => cut.Find(toggle).ClickAsync());
         }
+        const string nodes = "[data-testid='workflow-canvas-select-node']";
         cut.WaitForAssertion(() => Assert.Contains(
-            cut.FindAll("[data-testid='workflow-canvas-select-node']"),
+            cut.FindAll(nodes),
             item => item.TextContent.Contains(nodeName, StringComparison.Ordinal)));
-        await cut.FindAll("[data-testid='workflow-canvas-select-node']")
+        await cut.InvokeAsync(() => cut.FindAll(nodes)
             .Single(item => item.TextContent.Contains(nodeName, StringComparison.Ordinal))
-            .ClickAsync();
+            .ClickAsync());
     }
 
     private static async Task<IElement> OpenWorkflowToolboxAsync(IRenderedComponent<IComponent> cut) {
