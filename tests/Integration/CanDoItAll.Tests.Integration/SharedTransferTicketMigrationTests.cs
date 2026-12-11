@@ -11,31 +11,38 @@ using Npgsql;
 namespace CanDoItAll.Tests.Integration;
 
 public sealed class SharedTransferTicketMigrationTests {
-    [Fact]
-    public async Task Upgrade_keeps_existing_file_permissions_bound_to_the_original_bytes_and_node() {
+    [Theory]
+    [InlineData(ProjectMemberRole.Reader, ProjectWorkspaceFeatures.Files)]
+    [InlineData(ProjectMemberRole.Editor, ProjectWorkspaceFeatures.Files | ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.EditMetadata)]
+    [InlineData(ProjectMemberRole.Manager, ProjectWorkspaceFeatures.Files | ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.EditMetadata)]
+    public async Task Upgrade_keeps_existing_file_permissions_bound_to_the_original_bytes_and_node(ProjectMemberRole role, ProjectWorkspaceFeatures expectedFeatures) {
         await using var lease = PostgresTestDatabaseLease.Create("member-file-upgrade");
         AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
         await using var db = new AppDbContext(lease.CreateAppDbContextOptions());
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync("20261209022242_ProjectMemberFileGrants");
-        var project = new Project { Name = "Retained project", Slug = "retained-project" };
+        var projectId = Guid.NewGuid();
+        var lifetimeId = Guid.NewGuid();
         var accountId = Guid.NewGuid();
         var nodeId = Guid.NewGuid();
         var contentHash = new string('A', 64);
         var bindingHash = new string('B', 64);
-        db.Add(project);
-        db.Add(new ProjectMembership {
-            ProjectId = project.Id, LifetimeId = project.LifetimeId, AccountId = accountId, Role = ProjectMemberRole.Reader
-        });
-        await db.SaveChangesAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Projects_Projects" ("Id", "LifetimeId", "Name", "Slug", "Description", "Objective", "Status", "CurrentPhase", "CreatedAtUtc", "UpdatedAtUtc")
+            VALUES ({projectId}, {lifetimeId}, 'Retained project', 'retained-project', '', '', {(int)ProjectStatus.Draft}, '', now(), now());
+            INSERT INTO "Projects_Memberships" ("ProjectId", "LifetimeId", "AccountId", "Role")
+            VALUES ({projectId}, {lifetimeId}, {accountId}, {(int)role});
             INSERT INTO "Projects_MemberFileGrants" ("ProjectId", "LifetimeId", "AccountId", "NodeId", "ContentHash", "BindingHash")
-            VALUES ({project.Id}, {project.LifetimeId}, {accountId}, {nodeId}, {contentHash}, {bindingHash})
+            VALUES ({projectId}, {lifetimeId}, {accountId}, {nodeId}, {contentHash}, {bindingHash})
             """);
 
         await migrator.MigrateAsync();
+        var membership = await db.Set<ProjectMembership>().AsNoTracking().SingleAsync();
+        Assert.Equal((projectId, lifetimeId, accountId, role), (membership.ProjectId, membership.LifetimeId, membership.AccountId, membership.Role));
+        Assert.Null(membership.Features);
+        Assert.Equal(expectedFeatures, ProjectWorkspaceAccess.Effective(membership.Role, membership.Features, ProjectWorkspaceAccess.All));
         var grant = await db.Set<ProjectMemberFileGrant>().AsNoTracking().SingleAsync();
-        Assert.Equal((project.Id, project.LifetimeId, accountId, nodeId), (grant.ProjectId, grant.LifetimeId, grant.AccountId, grant.NodeId));
+        Assert.Equal((projectId, lifetimeId, accountId, nodeId), (grant.ProjectId, grant.LifetimeId, grant.AccountId, grant.NodeId));
         Assert.Equal(ProjectFileDecision.PinnedContent, grant.Decision);
         Assert.Equal((contentHash, bindingHash), (grant.ContentHash, grant.BindingHash));
     }
