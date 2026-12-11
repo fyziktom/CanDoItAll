@@ -378,6 +378,11 @@ public sealed class ProjectStructureActionCatalogAdapter
     public IReadOnlyList<CanvasWorkbenchAction> BuildQuickCreateActions(ProjectObjectType? sourceType)
         => ProjectStructureCanvasCatalog.BuildMenuCreateActions(sourceType);
 
+    public static CanvasWorkbenchAction CreateBlockAction(ProjectObjectType type, string? subtype) =>
+        ProjectStructureCanvasCatalog.TryResolveCreateDefinition(type, subtype, out var definition)
+            ? ProjectStructureCanvasCatalog.BuildComposerAction(definition)
+            : throw new ArgumentOutOfRangeException(nameof(type), type, "No standard block is registered for this type and subtype.");
+
     internal IReadOnlyList<ProjectStructureInspectorCreateGroup> BuildInspectorCreateGroups(ProjectObjectType? sourceType)
         => ProjectStructureCanvasCatalog.BuildInspectorCreateGroups(sourceType);
 

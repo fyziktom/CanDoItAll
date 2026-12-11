@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-10T20:16:27.123005+00:00",
+  "generated_utc": "2026-12-11T02:45:14.123584+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16274,
+  "allowance_count": 16275,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7847,6 +7847,12 @@
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
       "category": "external-tool",
       "source_fingerprint": "ed3f6e1d8198a047a01059084ae24ae72521557e12a22e5af0e1a538bc338250",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
+      "category": "case-policy",
+      "source_fingerprint": "c798315c69985b2a4e7b4aa318e5860af7b49099e286e8a970534d49f9b5292b",
       "count": 1
     },
     {

@@ -97,7 +97,7 @@
         =>
         [
             new OverlayToolboxBadge(SourceLabel, "info"),
-            new OverlayToolboxBadge($"{ItemCount} items", "label")
+            new OverlayToolboxBadge(ItemCount == 1 ? "1 item" : $"{ItemCount} items", "label")
         ];
 
     private IReadOnlyList<OverlayToolboxSection> ToolboxSections

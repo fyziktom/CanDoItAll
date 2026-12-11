@@ -6791,7 +6791,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "sha256_lf": "8a3226ddbcaeda1f8cc196b74d24733cbe8468951bd726f3fbff75d40718dfd8",
+      "sha256_lf": "fbb9efe0bd55a1cb966ac8ed491d45513f3d9878e8c99f6e5efd67c592e79fca",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedStructureEditor",
@@ -6812,7 +6812,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Hosts the StructureWorkspace renderer. Project reads and edit callbacks carry the selected project lifetime and current account."
+      "rationale": "Hosts the StructureWorkspace renderer. Project reads and edit callbacks carry the selected project lifetime and current account. The host filters the standard block palette and closes editing surfaces when write access is revoked."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
@@ -38321,7 +38321,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Structure.UI/ProjectStructureToolboxWindow.razor",
       "path": "src/UI/CanDoItAll.Workbench.Structure.UI/ProjectStructureToolboxWindow.razor",
-      "sha256_lf": "497ab6d1405e308b822e7f667d890a015da4ead6038452493479e5e9c97a9c75",
+      "sha256_lf": "ffd30e3d11de6b8bf34d09a275987e53e8d0dc229ee5bba1ef39d849e050d10e",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureToolboxWindow",

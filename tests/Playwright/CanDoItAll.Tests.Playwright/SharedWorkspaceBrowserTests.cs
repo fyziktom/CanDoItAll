@@ -315,7 +315,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await graphPage.GotoAsync(shared.HttpsUrl + "/projects");
         await graphPage.GetByTestId("project-card").Filter(new() { HasText = project }).GetByTestId("project-card-structure-button").ClickAsync();
         await Assertions.Expect(graphPage.GetByTestId("project-structure-canvas-loaded")).ToBeVisibleAsync();
-        await graphPage.GetByTestId("structure-add-note").ClickAsync();
+        var toolbox = graphPage.GetByTestId("project-structure-toolbox-window");
+        var toggle = graphPage.GetByTestId("project-structure-toolbox-toggle");
+        await Assertions.Expect(toolbox).ToHaveCountAsync(0);
+        await toggle.ClickAsync();
+        await Assertions.Expect(toolbox.GetByText("5 items", new() { Exact = true })).ToBeVisibleAsync();
+        await toolbox.GetByTestId("project-structure-toolbox-group-project-blocks").ClickAsync();
+        await Assertions.Expect(toolbox.GetByTestId("project-structure-toolbox-add-note")).ToBeHiddenAsync();
+        await toolbox.GetByPlaceholder("Search blocks, files, runtime, or infrastructure").FillAsync("decision");
+        await Assertions.Expect(toolbox.GetByText("1 item", new() { Exact = true })).ToBeVisibleAsync();
+        await toolbox.GetByTestId("project-structure-toolbox-add-decision").ClickAsync();
+        await Assertions.Expect(graphPage.GetByLabel("Node type")).ToHaveValueAsync(nameof(ProjectObjectType.Decision));
         await graphPage.GetByTestId("structure-shared-title").FillAsync("Joint review decision");
         await graphPage.GetByTestId("structure-shared-notes").FillAsync("Approved in the shared canvas");
         await graphPage.GetByTestId("structure-shared-save").ClickAsync();
@@ -326,7 +336,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(otherGraph.GetByTestId("project-structure-canvas-loaded")).ToContainTextAsync("Nodes 2");
         await using (var workbench = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>()
                 .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options)) {
-            Assert.True(await workbench.Set<ProjectObjectRecord>().AnyAsync(row => row.Title == "Joint review decision" && row.Notes == "Approved in the shared canvas"));
+            Assert.True(await workbench.Set<ProjectObjectRecord>().AnyAsync(row => row.ObjectType == ProjectObjectType.Decision &&
+                row.Title == "Joint review decision" && row.Notes == "Approved in the shared canvas"));
         }
 
         var peerText = editor.GetByLabel("Project description");
@@ -347,8 +358,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(leadText).ToHaveValueAsync("Agreed second revision", new() { Timeout = 35000 });
 
         await peerText.FillAsync("Unsaved after downgrade");
+        await graphPage.GetByTestId("structure-add-note").ClickAsync();
+        await Assertions.Expect(graphPage.GetByTestId("structure-shared-title")).ToBeVisibleAsync();
         await AssignAsync(manager, peer.Id, ProjectMemberRole.Reader);
         await Assertions.Expect(graphPage.GetByTestId("structure-add-note")).ToHaveCountAsync(0, new() { Timeout = 15000 });
+        await Assertions.Expect(toolbox).ToHaveCountAsync(0);
+        await Assertions.Expect(toggle).ToHaveCountAsync(0);
+        await Assertions.Expect(graphPage.GetByTestId("structure-shared-title")).ToHaveCountAsync(0);
         await graphPage.ReloadAsync();
         await Assertions.Expect(graphPage.GetByTestId("project-structure-canvas-loaded")).ToContainTextAsync("Nodes 2");
         await Assertions.Expect(graphPage.GetByTestId("structure-add-note")).ToHaveCountAsync(0);
