@@ -226,8 +226,8 @@ public sealed class PromptGalleryChatComposerButtonTests
     public async Task Context_change_while_the_selection_details_read_is_pending_drops_the_selection()
     {
         var gallery = new ScriptedPromptGalleryService();
-        var pendingDetails = new TaskCompletionSource<Result<PromptGalleryItemDetails>>();
-        gallery.GetItem = _ => pendingDetails.Task;
+        var pendingDetails = new PendingCall<Result<PromptGalleryItemDetails>>();
+        gallery.GetItem = _ => pendingDetails.Invoke();
         using var context = CreateContext(gallery);
         var dialogService = context.Services.GetRequiredService<DialogService>();
         var notifications = context.Services.GetRequiredService<NotificationService>();
@@ -237,11 +237,12 @@ public sealed class PromptGalleryChatComposerButtonTests
 
         cut.Find("[data-testid='prompt-gallery-picker-button']").Click();
         host.WaitForElement("[data-testid='prompt-gallery-select']").Click();
-        cut.WaitForAssertion(() => Assert.Single(gallery.GetItemCalls));
+        await pendingDetails.WaitForStartAsync();
+        Assert.Single(gallery.GetItemCalls);
 
         RenderComposer(cut, inserted, targetKey: "conversation-b");
         cut.WaitForAssertion(() => Assert.Empty(dialogService.Dialogs));
-        await cut.InvokeAsync(() => pendingDetails.SetResult(Result<PromptGalleryItemDetails>.Success(ScriptedPromptGalleryService.Details(gallery.GetItemCalls[0]))));
+        await cut.InvokeAsync(() => pendingDetails.Completion.SetResult(Result<PromptGalleryItemDetails>.Success(ScriptedPromptGalleryService.Details(gallery.GetItemCalls[0]))));
         await cut.InvokeAsync(() => Task.CompletedTask);
 
         Assert.Empty(inserted);
@@ -254,8 +255,8 @@ public sealed class PromptGalleryChatComposerButtonTests
     public async Task Context_change_while_compatibility_is_pending_ignores_its_late_success_or_failure(bool fail)
     {
         var gallery = new ScriptedPromptGalleryService();
-        var pendingCompatibility = new TaskCompletionSource<Result<PromptCompatibilityResult>>();
-        gallery.EvaluateCompatibility = (_, _) => pendingCompatibility.Task;
+        var pendingCompatibility = new PendingCall<Result<PromptCompatibilityResult>>();
+        gallery.EvaluateCompatibility = (_, _) => pendingCompatibility.Invoke();
         using var context = CreateContext(gallery);
         var dialogService = context.Services.GetRequiredService<DialogService>();
         var notifications = context.Services.GetRequiredService<NotificationService>();
@@ -265,18 +266,19 @@ public sealed class PromptGalleryChatComposerButtonTests
 
         cut.Find("[data-testid='prompt-gallery-picker-button']").Click();
         host.WaitForElement("[data-testid='prompt-gallery-select']").Click();
-        cut.WaitForAssertion(() => Assert.Empty(dialogService.Dialogs));
+        await pendingCompatibility.WaitForStartAsync();
+        Assert.Empty(dialogService.Dialogs);
 
         RenderComposer(cut, inserted, provider: "Anthropic", model: "claude-sonnet-5", targetKey: 1L);
         await cut.InvokeAsync(() =>
         {
             if (fail)
             {
-                pendingCompatibility.SetException(new IOException("Late compatibility failure."));
+                pendingCompatibility.Completion.SetException(new IOException("Late compatibility failure."));
             }
             else
             {
-                pendingCompatibility.SetResult(Result<PromptCompatibilityResult>.Success(Warning()));
+                pendingCompatibility.Completion.SetResult(Result<PromptCompatibilityResult>.Success(Warning()));
             }
         });
         await cut.InvokeAsync(() => Task.CompletedTask);
@@ -291,8 +293,8 @@ public sealed class PromptGalleryChatComposerButtonTests
     public async Task Context_A_B_A_keeps_the_original_interaction_obsolete()
     {
         var gallery = new ScriptedPromptGalleryService();
-        var pendingCompatibility = new TaskCompletionSource<Result<PromptCompatibilityResult>>();
-        gallery.EvaluateCompatibility = (_, _) => pendingCompatibility.Task;
+        var pendingCompatibility = new PendingCall<Result<PromptCompatibilityResult>>();
+        gallery.EvaluateCompatibility = (_, _) => pendingCompatibility.Invoke();
         using var context = CreateContext(gallery);
         var host = context.Render<DialogHost>();
         var inserted = new List<string>();
@@ -300,11 +302,12 @@ public sealed class PromptGalleryChatComposerButtonTests
 
         cut.Find("[data-testid='prompt-gallery-picker-button']").Click();
         host.WaitForElement("[data-testid='prompt-gallery-select']").Click();
-        cut.WaitForAssertion(() => Assert.Empty(context.Services.GetRequiredService<DialogService>().Dialogs));
+        await pendingCompatibility.WaitForStartAsync();
+        Assert.Empty(context.Services.GetRequiredService<DialogService>().Dialogs);
 
         RenderComposer(cut, inserted, targetKey: "b");
         RenderComposer(cut, inserted, targetKey: "a");
-        await cut.InvokeAsync(() => pendingCompatibility.SetResult(Result<PromptCompatibilityResult>.Success(new PromptCompatibilityResult([]))));
+        await cut.InvokeAsync(() => pendingCompatibility.Completion.SetResult(Result<PromptCompatibilityResult>.Success(new PromptCompatibilityResult([]))));
         await cut.InvokeAsync(() => Task.CompletedTask);
 
         Assert.Empty(inserted);
@@ -335,8 +338,8 @@ public sealed class PromptGalleryChatComposerButtonTests
     public async Task Context_change_during_the_preference_write_inserts_nothing()
     {
         var gallery = new ScriptedPromptGalleryService { EvaluateCompatibility = (_, _) => Task.FromResult(Result<PromptCompatibilityResult>.Success(Warning())) };
-        var pendingWrite = new TaskCompletionSource<Result>();
-        gallery.SetWarningSuppression = (_, _, _, _) => pendingWrite.Task;
+        var pendingWrite = new PendingCall<Result>();
+        gallery.SetWarningSuppression = (_, _, _, _) => pendingWrite.Invoke();
         using var context = CreateContext(gallery);
         var notifications = context.Services.GetRequiredService<NotificationService>();
         var host = context.Render<DialogHost>();
@@ -346,10 +349,11 @@ public sealed class PromptGalleryChatComposerButtonTests
 
         var selectionTask = cut.InvokeAsync(() => picker.Instance.Selected.InvokeAsync(CreateSelection("Stale after write.")));
         host.WaitForElement("[data-testid='prompt-compatibility-insert-suppress']").Click();
-        cut.WaitForAssertion(() => Assert.Single(gallery.SuppressionWrites));
+        await pendingWrite.WaitForStartAsync();
+        Assert.Single(gallery.SuppressionWrites);
 
         RenderComposer(cut, inserted, targetKey: 2L);
-        await cut.InvokeAsync(() => pendingWrite.SetResult(Result.Success()));
+        await cut.InvokeAsync(() => pendingWrite.Completion.SetResult(Result.Success()));
         await selectionTask.WaitAsync(TimeSpan.FromSeconds(2));
 
         Assert.Empty(inserted);
@@ -417,11 +421,11 @@ public sealed class PromptGalleryChatComposerButtonTests
     public async Task New_target_inserts_while_the_retired_compatibility_request_is_still_pending_and_its_late_outcome_is_inert(bool lateFailure)
     {
         var gallery = new ScriptedPromptGalleryService();
-        var pendingA = new TaskCompletionSource<Result<PromptCompatibilityResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingA = new PendingCall<Result<PromptCompatibilityResult>>();
         var compatibilityCalls = 0;
         // The first (target A) compatibility request ignores cancellation; every later one succeeds at once.
         gallery.EvaluateCompatibility = (_, _) => ++compatibilityCalls == 1
-            ? pendingA.Task
+            ? pendingA.Invoke()
             : Task.FromResult(Result<PromptCompatibilityResult>.Success(new PromptCompatibilityResult([])));
         using var context = CreateContext(gallery);
         var dialogService = context.Services.GetRequiredService<DialogService>();
@@ -433,7 +437,8 @@ public sealed class PromptGalleryChatComposerButtonTests
 
         cut.Find("[data-testid='prompt-gallery-picker-button']").Click();
         host.WaitForElement("[data-testid='prompt-gallery-select']").Click();
-        cut.WaitForAssertion(() => Assert.Equal(1, compatibilityCalls));
+        await pendingA.WaitForStartAsync();
+        Assert.Equal(1, compatibilityCalls);
         Assert.Empty(dialogService.Dialogs);
 
         // Target B must be admitted while A's chain is still unresolved.
@@ -450,11 +455,11 @@ public sealed class PromptGalleryChatComposerButtonTests
         {
             if (lateFailure)
             {
-                pendingA.SetException(new IOException("Late compatibility failure for the retired target."));
+                pendingA.Completion.SetException(new IOException("Late compatibility failure for the retired target."));
             }
             else
             {
-                pendingA.SetResult(Result<PromptCompatibilityResult>.Success(Warning()));
+                pendingA.Completion.SetResult(Result<PromptCompatibilityResult>.Success(Warning()));
             }
         });
         await cut.InvokeAsync(() => Task.CompletedTask);
@@ -477,10 +482,10 @@ public sealed class PromptGalleryChatComposerButtonTests
     public async Task Retired_completion_neither_closes_nor_decides_the_new_target_warning_dialog(bool lateFailure)
     {
         var gallery = new ScriptedPromptGalleryService();
-        var pendingA = new TaskCompletionSource<Result<PromptCompatibilityResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingA = new PendingCall<Result<PromptCompatibilityResult>>();
         var compatibilityCalls = 0;
         gallery.EvaluateCompatibility = (_, _) => ++compatibilityCalls == 1
-            ? pendingA.Task
+            ? pendingA.Invoke()
             : Task.FromResult(Result<PromptCompatibilityResult>.Success(Warning()));
         using var context = CreateContext(gallery);
         var dialogService = context.Services.GetRequiredService<DialogService>();
@@ -491,7 +496,8 @@ public sealed class PromptGalleryChatComposerButtonTests
 
         cut.Find("[data-testid='prompt-gallery-picker-button']").Click();
         host.WaitForElement("[data-testid='prompt-gallery-select']").Click();
-        cut.WaitForAssertion(() => Assert.Equal(1, compatibilityCalls));
+        await pendingA.WaitForStartAsync();
+        Assert.Equal(1, compatibilityCalls);
 
         RenderComposer(cut, inserted, targetKey: 2L);
         cut.Find("[data-testid='prompt-gallery-picker-button']").Click();
@@ -503,11 +509,11 @@ public sealed class PromptGalleryChatComposerButtonTests
         {
             if (lateFailure)
             {
-                pendingA.SetException(new IOException("Late compatibility failure for the retired target."));
+                pendingA.Completion.SetException(new IOException("Late compatibility failure for the retired target."));
             }
             else
             {
-                pendingA.SetResult(Result<PromptCompatibilityResult>.Success(Warning()));
+                pendingA.Completion.SetResult(Result<PromptCompatibilityResult>.Success(Warning()));
             }
         });
         await cut.InvokeAsync(() => Task.CompletedTask);
@@ -532,8 +538,8 @@ public sealed class PromptGalleryChatComposerButtonTests
         gallery.EvaluateCompatibility = (_, _) => ++compatibilityCalls == 1
             ? Task.FromResult(Result<PromptCompatibilityResult>.Success(Warning()))
             : Task.FromResult(Result<PromptCompatibilityResult>.Success(new PromptCompatibilityResult([])));
-        var pendingWrite = new TaskCompletionSource<Result>(TaskCreationOptions.RunContinuationsAsynchronously);
-        gallery.SetWarningSuppression = (_, _, _, _) => pendingWrite.Task;
+        var pendingWrite = new PendingCall<Result>();
+        gallery.SetWarningSuppression = (_, _, _, _) => pendingWrite.Invoke();
         using var context = CreateContext(gallery);
         var dialogService = context.Services.GetRequiredService<DialogService>();
         var notifications = context.Services.GetRequiredService<NotificationService>();
@@ -544,7 +550,8 @@ public sealed class PromptGalleryChatComposerButtonTests
         cut.Find("[data-testid='prompt-gallery-picker-button']").Click();
         host.WaitForElement("[data-testid='prompt-gallery-select']").Click();
         host.WaitForElement("[data-testid='prompt-compatibility-insert-suppress']").Click();
-        cut.WaitForAssertion(() => Assert.Single(gallery.SuppressionWrites));
+        await pendingWrite.WaitForStartAsync();
+        Assert.Single(gallery.SuppressionWrites);
         Assert.Empty(dialogService.Dialogs);
 
         RenderComposer(cut, inserted, targetKey: 2L);
@@ -552,7 +559,7 @@ public sealed class PromptGalleryChatComposerButtonTests
         host.WaitForElement("[data-testid='prompt-gallery-select']").Click();
         cut.WaitForAssertion(() => Assert.Equal(["Loaded content"], inserted));
 
-        await cut.InvokeAsync(() => pendingWrite.SetResult(Result.Success()));
+        await cut.InvokeAsync(() => pendingWrite.Completion.SetResult(Result.Success()));
         await cut.InvokeAsync(() => Task.CompletedTask);
 
         Assert.Equal(["Loaded content"], inserted);
@@ -565,10 +572,10 @@ public sealed class PromptGalleryChatComposerButtonTests
     public async Task Context_A_B_A_admits_a_fresh_interaction_for_A_while_the_retired_A_work_stays_obsolete()
     {
         var gallery = new ScriptedPromptGalleryService();
-        var pendingA = new TaskCompletionSource<Result<PromptCompatibilityResult>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingA = new PendingCall<Result<PromptCompatibilityResult>>();
         var compatibilityCalls = 0;
         gallery.EvaluateCompatibility = (_, _) => ++compatibilityCalls == 1
-            ? pendingA.Task
+            ? pendingA.Invoke()
             : Task.FromResult(Result<PromptCompatibilityResult>.Success(new PromptCompatibilityResult([])));
         using var context = CreateContext(gallery);
         var dialogService = context.Services.GetRequiredService<DialogService>();
@@ -579,7 +586,8 @@ public sealed class PromptGalleryChatComposerButtonTests
 
         cut.Find("[data-testid='prompt-gallery-picker-button']").Click();
         host.WaitForElement("[data-testid='prompt-gallery-select']").Click();
-        cut.WaitForAssertion(() => Assert.Equal(1, compatibilityCalls));
+        await pendingA.WaitForStartAsync();
+        Assert.Equal(1, compatibilityCalls);
 
         RenderComposer(cut, inserted, targetKey: "b");
         RenderComposer(cut, inserted, targetKey: "a");
@@ -587,7 +595,7 @@ public sealed class PromptGalleryChatComposerButtonTests
         host.WaitForElement("[data-testid='prompt-gallery-select']").Click();
         cut.WaitForAssertion(() => Assert.Equal(["Loaded content"], inserted));
 
-        await cut.InvokeAsync(() => pendingA.SetResult(Result<PromptCompatibilityResult>.Success(new PromptCompatibilityResult([]))));
+        await cut.InvokeAsync(() => pendingA.Completion.SetResult(Result<PromptCompatibilityResult>.Success(new PromptCompatibilityResult([]))));
         await cut.InvokeAsync(() => Task.CompletedTask);
 
         Assert.Equal(["Loaded content"], inserted);
@@ -676,6 +684,18 @@ public sealed class PromptGalleryChatComposerButtonTests
             .Add(component => component.Model, model)
             .Add(component => component.TargetKey, targetKey)
             .Add(component => component.ContentSelected, content => inserted.Add(content)));
+
+    private sealed class PendingCall<T> {
+        private readonly TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<T> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<T> Invoke() {
+            started.TrySetResult();
+            return Completion.Task;
+        }
+
+        public Task WaitForStartAsync() => started.Task.WaitAsync(BunitContext.DefaultWaitTimeout);
+    }
 
     private static PromptCompatibilityResult Blocking()
         => new(

@@ -137,42 +137,61 @@ public sealed partial class ResourceMetadataOwnerTests {
 
     [Fact]
     public async Task Waiting_project_gate_reads_the_committed_new_revision_before_replacement() {
-        var probe = new Probe();
-        await using var fixture = await Fixture.CreateAsync(probe);
+        await using var fixture = await Fixture.CreateAsync();
         var original = await fixture.CreateAsync();
+        var revision = Guid.NewGuid();
+        var gate = ProjectMutationScopeKeys.ForProject(fixture.Admission.ProjectId);
         await using var holder = await fixture.OwnerAsync();
-        var transaction = await holder.Database.BeginTransactionAsync();
+        await using var observer = await fixture.OwnerAsync();
+        await holder.Database.OpenConnectionAsync();
+        await observer.Database.OpenConnectionAsync();
+        var holderPid = ((NpgsqlConnection)holder.Database.GetDbConnection()).ProcessID;
+        await holder.Database.ExecuteSqlRawAsync("""
+            CREATE FUNCTION pg_temp.replace_on_project_wait(project_scope text, resource_id uuid, revision uuid)
+            RETURNS void LANGUAGE plpgsql AS $body$
+            BEGIN
+                PERFORM pg_advisory_xact_lock(hashtextextended(project_scope, 0));
+                UPDATE "Resources_ProjectResources" SET "Revision" = revision, "Name" = 'Intervening retained metadata'
+                WHERE "Id" = resource_id;
+                IF NOT FOUND THEN
+                    RAISE EXCEPTION 'Missing resource under test';
+                END IF;
+                LOOP
+                    EXIT WHEN EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+                        AND pg_backend_pid() = ANY(pg_blocking_pids(pid)));
+                    PERFORM pg_sleep(0.01);
+                END LOOP;
+            END
+            $body$;
+            """);
+
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        Task<ResourceMetadataSaveOutcome>? pending = null;
+        // The holder commits on the server as soon as the real writer queues, within its production lock timeout.
+        var commit = holder.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_temp.replace_on_project_wait({gate}, {original.Expected.ResourceId}, {revision})", deadline.Token);
         Exception? primaryFailure = null;
         try {
-            await SerializableMutationScope.AcquireRelationalScopeLocksAsync(holder,
-                [ProjectMutationScopeKeys.ForProject(fixture.Admission.ProjectId)], deadline.Token);
-            probe.Armed = true;
-            pending = fixture.Service.SaveAsync(fixture.Replace(original, "Stale waiter"), deadline.Token);
-            var pid = await probe.WaitingPid.Task.WaitAsync(deadline.Token);
-            var profile = fixture.Services.GetRequiredService<ICanonicalRuntimeDatabase>().Profile;
-            await using var observer = new NpgsqlConnection(profile.ConnectionString);
-            await observer.OpenAsync(deadline.Token);
-            await using var query = new NpgsqlCommand("SELECT @holder = ANY(pg_blocking_pids(@pid))", observer);
-            query.Parameters.AddWithValue("pid", pid);
-            query.Parameters.AddWithValue("holder", ((NpgsqlConnection)holder.Database.GetDbConnection()).ProcessID);
-            while (!(bool)(await query.ExecuteScalarAsync(deadline.Token))!) {
+            while (!await observer.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND pid = {holderPid}) AS "Value"
+                """).SingleAsync(deadline.Token)) {
+                if (commit.IsCompleted) {
+                    await commit;
+                    Assert.Fail("The holder completed before the writer started.");
+                }
                 await Task.Delay(TimeSpan.FromMilliseconds(10), deadline.Token);
             }
-            var row = await holder.Set<ProjectResource>().SingleAsync(resource => resource.Id == original.Expected.ResourceId, deadline.Token);
-            row.Revision = Guid.NewGuid();
-            row.Name = "Intervening retained metadata";
-            await holder.SaveChangesAsync(deadline.Token);
-            await transaction.CommitAsync(deadline.Token);
+            var outcome = await fixture.Service.SaveAsync(fixture.Replace(original, "Stale waiter"), deadline.Token);
             Assert.Equal(ResourceMetadataRejectionReason.ResourceChanged,
-                Assert.IsType<ResourceMetadataSaveOutcome.Rejected>(await pending).Reason);
-            Assert.Equal(row.Revision, (await ResourceMetadataTestCommands.FoundAsync(fixture.Service, row.Id)).Expected.Revision.Value);
+                Assert.IsType<ResourceMetadataSaveOutcome.Rejected>(outcome).Reason);
+            await commit;
+            var retained = await ResourceMetadataTestCommands.FoundAsync(fixture.Service, original.Expected.ResourceId);
+            Assert.Equal(revision, retained.Expected.Revision.Value);
+            Assert.Equal("Intervening retained metadata", retained.Values.Name);
         } catch (Exception failure) {
             primaryFailure = failure;
             throw;
         } finally {
-            await FinishOwnerOperationAsync(pending ?? Task.CompletedTask, deadline, primaryFailure, transaction);
+            await FinishOwnerOperationAsync(commit, deadline, primaryFailure);
         }
     }
 
@@ -290,19 +309,12 @@ public sealed partial class ResourceMetadataOwnerTests {
     }
 
     private static async Task FinishOwnerOperationAsync(Task pending, CancellationTokenSource cancellation,
-        Exception? primaryFailure, IAsyncDisposable? blocker = null) {
+        Exception? primaryFailure) {
         var failures = new List<Exception>();
         try {
             cancellation.Cancel();
         } catch (Exception failure) {
             failures.Add(failure);
-        }
-        if (blocker is not null) {
-            try {
-                await blocker.DisposeAsync();
-            } catch (Exception failure) {
-                failures.Add(failure);
-            }
         }
         try {
             await pending;
@@ -387,7 +399,6 @@ public sealed partial class ResourceMetadataOwnerTests {
         public bool PauseCreation { get; set; }
         public TaskCompletionSource CreationPaused { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource ResumeCreation { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource<int> WaitingPid { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ConcurrentDictionary<Guid, byte> Mutations { get; } = new();
         public ConcurrentQueue<(string Sql, Guid[] Ids)> Updates { get; } = new();
         public ConcurrentQueue<string> Reads { get; } = new();
@@ -439,13 +450,6 @@ public sealed partial class ResourceMetadataOwnerTests {
         }
     }
     private sealed class CommandProbe(Probe probe) : DbCommandInterceptor {
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
-            InterceptionResult<int> result, CancellationToken cancellationToken = default) {
-            if (probe.Armed && command.CommandText.Contains("pg_advisory_xact_lock", StringComparison.Ordinal) && command.Connection is NpgsqlConnection connection) {
-                probe.WaitingPid.TrySetResult(connection.ProcessID);
-            }
-            return ValueTask.FromResult(result);
-        }
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
             InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default) {
             if (probe.Armed) {
