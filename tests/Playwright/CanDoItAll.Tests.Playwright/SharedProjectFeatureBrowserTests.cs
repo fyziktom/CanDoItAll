@@ -101,9 +101,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await GrantAndWaitAsync(concurrent);
         await assignment.GetByLabel("View Gantt schedule").UncheckAsync();
         await assignment.GetByTestId("save-account-access").ClickAsync();
-        await Assertions.Expect(assignment.GetByText("Access changed. Search again to load current permissions.")).ToBeVisibleAsync();
-        await assignment.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true }).ClickAsync();
-        await projects.SelectOptionAsync(project.Id.ToString("D"));
+        await Assertions.Expect(assignment.GetByText("Access changed. Reload the current permissions before saving.")).ToBeVisibleAsync();
+        await Assertions.Expect(assignment.GetByTestId("save-account-access")).ToBeDisabledAsync();
+        await assignment.GetByRole(AriaRole.Button, new() { Name = "Reload access" }).ClickAsync();
+        await Assertions.Expect(projects).ToHaveValueAsync(project.Id.ToString("D"));
         await Assertions.Expect(assignment.GetByLabel("View Gantt schedule")).ToBeCheckedAsync();
         await Assertions.Expect(assignment.GetByLabel("View manager summary")).ToBeCheckedAsync();
     }

@@ -15,6 +15,9 @@
                 @if (error is not null) {
                     <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
                 }
+                @if (requiresReload) {
+                    <Button Text="Reload access" Icon="refresh" Size="ButtonSize.Small" Click="ReloadSelectedAsync" Disabled="@busy" />
+                }
                 @if (editor is { } loaded) {
                     <TextBlock Value="@loaded.DisplayName" />
                     <FormField Text="Resource type">
@@ -102,7 +105,7 @@
                             </Cluster>
                         }
                     }
-                    <Button Text="Save access" Icon="save" Disabled="@(busy || selected == Guid.Empty || !Changed)" Click="SaveAsync" data-testid="save-account-access" />
+                    <Button Text="Save access" Icon="save" Disabled="@(busy || requiresReload || selected == Guid.Empty || !Changed)" Click="SaveAsync" data-testid="save-account-access" />
                 }
                 @if (saved) { <Alert AlertStyle="AlertStyle.Success">Access updated.</Alert> }
             </Stack>
@@ -117,7 +120,7 @@
     private static readonly AccountResourceRights[] Rights = [AccountResourceRights.Read, AccountResourceRights.Edit, AccountResourceRights.Execute, AccountResourceRights.Delegate];
     private readonly CancellationTokenSource lifetime = new();
     private AccountGrantEditor? editor;
-    private bool open, busy, saved;
+    private bool open, busy, saved, requiresReload;
     private AssignmentKind kind;
     private string search = string.Empty;
     private string? error;
@@ -155,24 +158,43 @@
         selected = Guid.Empty;
         search = string.Empty;
         saved = false;
+        requiresReload = false;
     }
     private Task ChangeKindAsync(AssignmentKind value) {
         kind = value;
         search = string.Empty;
         return ReloadAsync();
     }
-    private Task ReloadAsync() => ActAsync(async () => {
+    private Task ReloadAsync() => ActAsync(() => ReadEditorAsync(Guid.Empty));
+    private Task ReloadSelectedAsync() => ActAsync(() => ReadEditorAsync(selected));
+    private async Task ReadEditorAsync(Guid previous) {
+        var refreshFiles = filePage is not null;
         editor = null;
         selected = Guid.Empty;
+        filePage = null;
+        requiresReload = false;
         editor = await Grants.OpenAsync(SubjectId, ByParty, ResourceKind, search, lifetime.Token);
-    });
+        if (previous == Guid.Empty) { return; }
+        if (ResourceKind is null) {
+            await ReadProjectAsync(previous);
+            if (refreshFiles && observedRole is not null && projectRights.HasFlag(ProjectWorkspaceFeatures.Files) &&
+                ManagingProject is { } project && project.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Files)) {
+                await ReadFilesAsync(fileOffset);
+            }
+        } else if (editor.Targets.Any(row => row.Id == previous)) {
+            SelectTarget(previous);
+        }
+    }
     private void SelectTarget(Guid id) {
         selected = id;
         rights = Target?.Assigned ?? 0;
         saved = false;
+        requiresReload = false;
     }
-    private Task SelectProjectAsync(Guid id) => ActAsync(async () => {
+    private Task SelectProjectAsync(Guid id) => ActAsync(() => ReadProjectAsync(id));
+    private async Task ReadProjectAsync(Guid id) {
         selected = Guid.Empty;
+        requiresReload = false;
         if (editor?.Projects.SingleOrDefault(row => row.Id == id) is not { } project) { return; }
         var roster = await Portfolio.MembersAsync(id, project.LifetimeId, lifetime.Token);
         var membership = roster.SingleOrDefault(row => row.AccountId == editor.AccountId);
@@ -181,7 +203,7 @@
         selected = id;
         filePage = null;
         projectRights = role is { } current ? ProjectWorkspaceAccess.Effective(current, observedFeatures, editor.ProjectCeiling) : 0;
-    });
+    }
     private void ChangeRole(ProjectMemberRole? next) {
         role = next;
         projectRights = next is { } current
@@ -244,7 +266,8 @@
         } catch (UnauthorizedAccessException) {
             error = "Your permissions do not allow this assignment.";
         } catch (Exception conflict) when (conflict is ApiUserConflictException or SharedProjectAccessConflictException) {
-            error = "Access changed. Search again to load current permissions.";
+            requiresReload = true;
+            error = "Access changed. Reload the current permissions before saving.";
         } catch (Exception ex) {
             Logger.LogWarning(ex, "Workspace access operation failed for {SubjectId}.", SubjectId);
             error = "Unable to update workspace access. Refresh the assignments and try again.";
