@@ -3,132 +3,161 @@
 
 <Cluster Gap="LayoutGap.Small"
          Class="project-structure-toolbar-windows">
-    <Cluster Gap="LayoutGap.XSmall"
-             Class="project-structure-toolbar-tools">
-        <Button Icon="arrow_selector_tool"
-                aria-label="Select"
-                title="Select and move nodes. Drag a round handle to another node to create a visual link without changing the schedule."
+    @if (Available(SelectToolClicked) || Available(DependencyToolClicked) || Available(DeleteToolClicked)) {
+        <Cluster Gap="LayoutGap.XSmall"
+                 Class="project-structure-toolbar-tools">
+            @if (Available(SelectToolClicked)) {
+                <Button Icon="arrow_selector_tool"
+                        aria-label="Select"
+                        title="Select and move nodes. Drag a round handle to another node to create a visual link without changing the schedule."
+                        Variant="Variant.Text"
+                        Tone="ButtonTone.Default"
+                        Style="@ToolbarToggleStyle"
+                        Class="@ResolveToolbarButtonCssClass(string.Equals(ActiveTool, SelectTool, StringComparison.Ordinal))"
+                        data-testid="project-structure-toolbar-tool-select"
+                        Click="SelectToolClicked" />
+            }
+
+            @if (Available(DependencyToolClicked)) {
+                <Button Icon="call_split"
+                        aria-label="Dependency"
+                        title="Connect the selected node to its prerequisite. Between two tasks this creates a Gantt dependency."
+                        Variant="Variant.Text"
+                        Tone="ButtonTone.Default"
+                        Style="@ToolbarToggleStyle"
+                        Class="@ResolveToolbarButtonCssClass(string.Equals(ActiveTool, DependencyTool, StringComparison.Ordinal))"
+                        data-testid="project-structure-toolbar-tool-dependency"
+                        Disabled="@(!CanUseDependencyTool)"
+                        Click="DependencyToolClicked" />
+            }
+
+            @if (Available(DeleteToolClicked)) {
+                <Button Icon="delete"
+                        aria-label="Delete"
+                        title="Delete: remove a node or dependency link"
+                        Variant="Variant.Text"
+                        Tone="ButtonTone.Default"
+                        Style="@ToolbarToggleStyle"
+                        Class="@ResolveToolbarButtonCssClass(string.Equals(ActiveTool, DeleteTool, StringComparison.Ordinal))"
+                        data-testid="project-structure-toolbar-tool-delete"
+                        Click="DeleteToolClicked" />
+            }
+        </Cluster>
+    }
+
+    @if (Available(ToggleSelectionWindow)) {
+        <Button Icon="visibility"
+                aria-label="Inspector"
+                title="Inspector: show or hide the selection panel"
                 Variant="Variant.Text"
                 Tone="ButtonTone.Default"
                 Style="@ToolbarToggleStyle"
-                Class="@ResolveToolbarButtonCssClass(string.Equals(ActiveTool, SelectTool, StringComparison.Ordinal))"
-                data-testid="project-structure-toolbar-tool-select"
-                Click="SelectToolClicked" />
+                Class="@ResolveToolbarButtonCssClass(SelectionWindowVisible)"
+                data-testid="project-structure-inspector-toggle"
+                Click="ToggleSelectionWindow" />
+    }
 
-        <Button Icon="call_split"
-                aria-label="Dependency"
-                title="Connect the selected node to its prerequisite. Between two tasks this creates a Gantt dependency."
+    @if (Available(ToggleHealthWindow)) {
+        <Button Icon="assessment"
+                aria-label="Health"
+                title="Health: show or hide canvas diagnostics"
                 Variant="Variant.Text"
                 Tone="ButtonTone.Default"
                 Style="@ToolbarToggleStyle"
-                Class="@ResolveToolbarButtonCssClass(string.Equals(ActiveTool, DependencyTool, StringComparison.Ordinal))"
-                data-testid="project-structure-toolbar-tool-dependency"
-                Disabled="@(!CanUseDependencyTool)"
-                Click="DependencyToolClicked" />
+                Class="@ResolveToolbarButtonCssClass(HealthWindowVisible)"
+                data-testid="project-structure-health-toggle"
+                Click="ToggleHealthWindow" />
+    }
 
-        <Button Icon="delete"
-                aria-label="Delete"
-                title="Delete: remove a node or dependency link"
+    @if (Available(ToggleToolboxWindow)) {
+        <Button Icon="dashboard"
+                aria-label="Blocks"
+                title="Blocks: show or hide the standard blocks toolbox"
                 Variant="Variant.Text"
                 Tone="ButtonTone.Default"
                 Style="@ToolbarToggleStyle"
-                Class="@ResolveToolbarButtonCssClass(string.Equals(ActiveTool, DeleteTool, StringComparison.Ordinal))"
-                data-testid="project-structure-toolbar-tool-delete"
-                Click="DeleteToolClicked" />
-    </Cluster>
+                Class="@ResolveToolbarButtonCssClass(ToolboxWindowVisible)"
+                data-testid="project-structure-toolbox-toggle"
+                Click="ToggleToolboxWindow" />
+    }
 
-    <Button Icon="visibility"
-            aria-label="Inspector"
-            title="Inspector: show or hide the selection panel"
-            Variant="Variant.Text"
-            Tone="ButtonTone.Default"
-            Style="@ToolbarToggleStyle"
-            Class="@ResolveToolbarButtonCssClass(SelectionWindowVisible)"
-            data-testid="project-structure-inspector-toggle"
-            Click="ToggleSelectionWindow" />
+    @if (Available(ToggleObjectIndexWindow)) {
+        <Button Icon="list_alt"
+                aria-label="Object index"
+                title="Object index: show or hide the searchable project object index"
+                Variant="Variant.Text"
+                Tone="ButtonTone.Default"
+                Style="@ToolbarToggleStyle"
+                Class="@ResolveToolbarButtonCssClass(ObjectIndexWindowVisible)"
+                data-testid="project-structure-object-index-toggle"
+                Click="ToggleObjectIndexWindow" />
+    }
 
-    <Button Icon="assessment"
-            aria-label="Health"
-            title="Health: show or hide canvas diagnostics"
-            Variant="Variant.Text"
-            Tone="ButtonTone.Default"
-            Style="@ToolbarToggleStyle"
-            Class="@ResolveToolbarButtonCssClass(HealthWindowVisible)"
-            data-testid="project-structure-health-toggle"
-            Click="ToggleHealthWindow" />
+    @if (Available(OpenFileBrowserWindow)) {
+        <Button Icon="folder_open"
+                aria-label="Files"
+                title="Files: browse the authorized project file collection"
+                Variant="Variant.Text"
+                Tone="ButtonTone.Default"
+                Style="@ToolbarToggleStyle"
+                Class="@ResolveToolbarButtonCssClass(FileBrowserWindowVisible)"
+                data-testid="project-structure-files-toggle"
+                Click="OpenFileBrowserWindow" />
+    }
 
-    <Button Icon="dashboard"
-            aria-label="Blocks"
-            title="Blocks: show or hide the standard blocks toolbox"
-            Variant="Variant.Text"
-            Tone="ButtonTone.Default"
-            Style="@ToolbarToggleStyle"
-            Class="@ResolveToolbarButtonCssClass(ToolboxWindowVisible)"
-            data-testid="project-structure-toolbox-toggle"
-            Click="ToggleToolboxWindow" />
+    @if (Available(ToggleSignalsWindow)) {
+        <Button Icon="notifications_active"
+                aria-label="Signals"
+                title="Signals: show or hide the node signals toolbox"
+                Variant="Variant.Text"
+                Tone="ButtonTone.Default"
+                Style="@ToolbarToggleStyle"
+                Class="@ResolveToolbarButtonCssClass(SignalsWindowVisible)"
+                data-testid="project-structure-signals-toggle"
+                Click="ToggleSignalsWindow" />
+    }
 
-    <Button Icon="list_alt"
-            aria-label="Object index"
-            title="Object index: show or hide the searchable project object index"
-            Variant="Variant.Text"
-            Tone="ButtonTone.Default"
-            Style="@ToolbarToggleStyle"
-            Class="@ResolveToolbarButtonCssClass(ObjectIndexWindowVisible)"
-            data-testid="project-structure-object-index-toggle"
-            Click="ToggleObjectIndexWindow" />
+    @if (Available(ToggleAgentWindow)) {
+        <Button Icon="smart_toy"
+                aria-label="Agents"
+                title="Agents: show or hide contextual agents with project access"
+                Variant="Variant.Text"
+                Tone="ButtonTone.Default"
+                Style="@ToolbarToggleStyle"
+                Class="@ResolveToolbarButtonCssClass(AgentWindowVisible)"
+                data-testid="project-structure-agents-toggle"
+                Click="ToggleAgentWindow" />
+    }
 
-    <Button Icon="folder_open"
-            aria-label="Files"
-            title="Files: browse the authorized project file collection"
-            Variant="Variant.Text"
-            Tone="ButtonTone.Default"
-            Style="@ToolbarToggleStyle"
-            Class="@ResolveToolbarButtonCssClass(FileBrowserWindowVisible)"
-            data-testid="project-structure-files-toggle"
-            Click="OpenFileBrowserWindow" />
+    @if (Available(OpenGanttView)) {
+        <Button Icon="view_timeline"
+                aria-label="Gantt"
+                title="Gantt: open the interactive project schedule"
+                Variant="Variant.Text"
+                Tone="ButtonTone.Default"
+                Style="@ToolbarToggleStyle"
+                Class="@ResolveToolbarButtonCssClass(GanttViewVisible)"
+                data-testid="project-structure-gantt-toggle"
+                Click="OpenGanttView" />
+    }
 
-    <Button Icon="notifications_active"
-            aria-label="Signals"
-            title="Signals: show or hide the node signals toolbox"
-            Variant="Variant.Text"
-            Tone="ButtonTone.Default"
-            Style="@ToolbarToggleStyle"
-            Class="@ResolveToolbarButtonCssClass(SignalsWindowVisible)"
-            data-testid="project-structure-signals-toggle"
-            Click="ToggleSignalsWindow" />
-
-    <Button Icon="smart_toy"
-            aria-label="Agents"
-            title="Agents: show or hide contextual agents with project access"
-            Variant="Variant.Text"
-            Tone="ButtonTone.Default"
-            Style="@ToolbarToggleStyle"
-            Class="@ResolveToolbarButtonCssClass(AgentWindowVisible)"
-            data-testid="project-structure-agents-toggle"
-            Click="ToggleAgentWindow" />
-
-    <Button Icon="view_timeline"
-            aria-label="Gantt"
-            title="Gantt: open the interactive project schedule"
-            Variant="Variant.Text"
-            Tone="ButtonTone.Default"
-            Style="@ToolbarToggleStyle"
-            Class="@ResolveToolbarButtonCssClass(GanttViewVisible)"
-            data-testid="project-structure-gantt-toggle"
-            Click="OpenGanttView" />
-
-    <Button Text="Recompose"
-            aria-label="Recompose"
-            title="@(IsSubtreeRecompositionInProgress ? "Recompose: redistributing the selected branch" : "Recompose: redistribute descendants under the selected node")"
-            Variant="Variant.Text"
-            Tone="ButtonTone.Default"
-            Class="cw-toolbar-action project-structure-toolbar-recompose"
-            data-testid="project-structure-recompose-toolbar-button"
-            Disabled="@(!CanRecomposeSelectedBranch)"
-            Click="RecomposeBranch" />
+    @if (Available(RecomposeBranch)) {
+        <Button Text="Recompose"
+                aria-label="Recompose"
+                title="@(IsSubtreeRecompositionInProgress ? "Recompose: redistributing the selected branch" : "Recompose: redistribute descendants under the selected node")"
+                Variant="Variant.Text"
+                Tone="ButtonTone.Default"
+                Class="cw-toolbar-action project-structure-toolbar-recompose"
+                data-testid="project-structure-recompose-toolbar-button"
+                Disabled="@(!CanRecomposeSelectedBranch)"
+                Click="RecomposeBranch" />
+    }
 </Cluster>
 
 @code {
+    [Parameter] public bool ShowBoundActionsOnly { get; set; }
+    private bool Available(EventCallback callback) => !ShowBoundActionsOnly || callback.HasDelegate;
+
     private const string SelectTool = "authoring";
     private const string DependencyTool = "dependency";
     private const string DeleteTool = "delete";

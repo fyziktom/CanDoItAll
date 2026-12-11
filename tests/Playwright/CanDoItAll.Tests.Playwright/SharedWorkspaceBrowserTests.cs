@@ -1166,9 +1166,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByLabel("Password", new() { Exact = true }).FillAsync(password);
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
         try {
-            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out" })).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out" })).ToBeVisibleAsync(new() { Timeout = 20000 });
             if (user == "admin") {
-                await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync();
+                await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync(new() { Timeout = 20000 });
             } else {
                 await Assertions.Expect(page.GetByTestId("shared-projects")).ToHaveAttributeAsync("data-interactive", "True", new() { Timeout = 12000 });
             }

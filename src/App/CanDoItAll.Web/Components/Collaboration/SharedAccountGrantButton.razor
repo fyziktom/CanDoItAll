@@ -4,11 +4,12 @@
 @implements IDisposable
 @inject SharedAccountGrants Grants
 @inject SharedProjectPortfolio Portfolio
+@inject SharedProjectFileAccess FileAccess
 @inject ILogger<SharedAccountGrantButton> Logger
 
 <Button Text="Assign access" Icon="manage_accounts" Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="OpenAsync" data-testid="open-account-access" />
 @if (open) {
-    <Dialog IsOpen="true" Title="Workspace access" OnClose="Close" TestId="account-access-dialog">
+    <Dialog IsOpen="true" Title="Workspace access" Size="ModalSize.Wide" OnClose="Close" TestId="account-access-dialog">
         <ChildContent>
             <Stack GapScale="LayoutGap.Medium">
                 @if (error is not null) {
@@ -33,12 +34,51 @@
                             }
                         </SelectInput>
                         @if (selected != Guid.Empty) {
-                            <SelectInput TValue="ProjectMemberRole?" @bind-Value="role" disabled="@busy" aria-label="Project role">
+                            <SelectInput TValue="ProjectMemberRole?" Value="role" ValueChanged="ChangeRole" disabled="@busy" aria-label="Project role">
                                 <option value="">No access</option>
                                 @foreach (var option in Enum.GetValues<ProjectMemberRole>().Where(value => value != ProjectMemberRole.Manager || loaded.Administrator || observedRole == value)) {
                                     <option value="@option">@option</option>
                                 }
                             </SelectInput>
+                            @if (loaded.ProjectCeiling == ProjectWorkspaceFeatures.None) {
+                                <Alert AlertStyle="AlertStyle.Info">This account needs project read access before it can open an assigned project.</Alert>
+                            }
+                            @if (role is not null) {
+                                <SectionCard Title="Project permissions">
+                                    <Grid Columns="1" ColumnsMd="2" Gap="LayoutGap.Small">
+                                        @foreach (var option in ProjectOptions) {
+                                            <FormField Text="@option.Label">
+                                                <CheckBox TValue="bool" Value="projectRights.HasFlag(option.Feature)" aria-label="@option.Label"
+                                                    Disabled="@(busy || !EditableFeatures.HasFlag(option.Feature))"
+                                                    ValueChanged="@((bool value) => ChangeFeature(option.Feature, value))" />
+                                                @if (!RecipientFeatures.HasFlag(option.Feature)) {
+                                                    <TextBlock TextStyle="TextStyle.Caption" Value="Unavailable for this account or project role" />
+                                                } else if (!EditableFeatures.HasFlag(option.Feature)) {
+                                                    <TextBlock TextStyle="TextStyle.Caption" Value="Outside your delegated permissions" />
+                                                }
+                                            </FormField>
+                                        }
+                                    </Grid>
+                                </SectionCard>
+                                @if (observedRole is not null && projectRights.HasFlag(ProjectWorkspaceFeatures.Files) && ManagingProject!.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Files)) {
+                                    <Button Text="File permissions" Icon="folder_shared" Size="ButtonSize.Small" Click="@(() => LoadFilesAsync(0))" Disabled="@busy" />
+                                    @if (filePage is not null) {
+                                        <SectionCard Title="Project attachments">
+                                            @foreach (var entry in filePage.Items) {
+                                                <FormField Text="@entry.File.Name" @key="entry.File.NodeId">
+                                                    <CheckBox TValue="bool" Value="entry.Allowed" aria-label="@entry.File.Name" Disabled="@(busy || Changed)"
+                                                        ValueChanged="@((bool allow) => SetFileAsync(entry, allow))" />
+                                                </FormField>
+                                            }
+                                            @if (filePage.Items.Count == 0) { <TextBlock Value="No attachments available to assign." /> }
+                                            <Cluster>
+                                                @if (fileOffset > 0) { <Button Text="Previous files" Click="@(() => LoadFilesAsync(Math.Max(0, fileOffset - SharedAttachmentPage.Size)))" /> }
+                                                @if (filePage.NextOffset is { } more) { <Button Text="More files" Click="@(() => LoadFilesAsync(more))" /> }
+                                            </Cluster>
+                                        </SectionCard>
+                                    }
+                                }
+                            }
                         }
                     } else {
                         <SelectInput TValue="Guid" Value="selected" ValueChanged="SelectTarget" disabled="@busy" aria-label="Resource">
@@ -84,8 +124,20 @@
     private Guid selected;
     private ProjectMemberRole? role, observedRole;
     private AccountResourceRights rights;
+    private ProjectWorkspaceFeatures? observedFeatures;
+    private ProjectWorkspaceFeatures projectRights;
+    private int fileOffset;
+    private SharedFileAssignments? filePage;
+    private static readonly (ProjectWorkspaceFeatures Feature, string Label)[] ProjectOptions = [
+        (ProjectWorkspaceFeatures.EditStructure, "Edit project structure"), (ProjectWorkspaceFeatures.EditMetadata, "Edit project details"),
+        (ProjectWorkspaceFeatures.Gantt, "View Gantt schedule"), (ProjectWorkspaceFeatures.EditSchedule, "Edit Gantt schedule"),
+        (ProjectWorkspaceFeatures.ManagerSummary, "View manager summary"), (ProjectWorkspaceFeatures.Files, "Browse and download project files")
+    ];
+    private SharedProjectSummary? ManagingProject => editor?.Projects.SingleOrDefault(row => row.Id == selected);
+    private ProjectWorkspaceFeatures RecipientFeatures => role is { } current && editor is { } loaded ? ProjectWorkspaceAccess.Ceiling(current) & loaded.ProjectCeiling : 0;
+    private ProjectWorkspaceFeatures EditableFeatures => RecipientFeatures & (ManagingProject?.EffectiveFeatures ?? 0);
     private AccountGrantTarget? Target => editor?.Targets.SingleOrDefault(row => row.Id == selected);
-    private bool Changed => kind == AssignmentKind.Project ? role != observedRole : rights != Target?.Assigned;
+    private bool Changed => kind == AssignmentKind.Project ? role != observedRole || role is { } r && projectRights != ProjectWorkspaceAccess.Effective(r, observedFeatures, editor!.ProjectCeiling) : rights != Target?.Assigned;
     private AccountResourceKind? ResourceKind => kind switch {
         AssignmentKind.Project => null, AssignmentKind.Workflow => AccountResourceKind.Workflow,
         AssignmentKind.Process => AccountResourceKind.Process, AssignmentKind.Agent => AccountResourceKind.Agent,
@@ -99,6 +151,7 @@
     private void Close() {
         open = false;
         editor = null;
+        filePage = null;
         selected = Guid.Empty;
         search = string.Empty;
         saved = false;
@@ -122,9 +175,44 @@
         selected = Guid.Empty;
         if (editor?.Projects.SingleOrDefault(row => row.Id == id) is not { } project) { return; }
         var roster = await Portfolio.MembersAsync(id, project.LifetimeId, lifetime.Token);
-        role = observedRole = roster.SingleOrDefault(row => row.AccountId == editor.AccountId)?.Role;
+        var membership = roster.SingleOrDefault(row => row.AccountId == editor.AccountId);
+        role = observedRole = membership?.Role;
+        observedFeatures = membership?.Features;
         selected = id;
+        filePage = null;
+        projectRights = role is { } current ? ProjectWorkspaceAccess.Effective(current, observedFeatures, editor.ProjectCeiling) : 0;
     });
+    private void ChangeRole(ProjectMemberRole? next) {
+        role = next;
+        projectRights = next is { } current
+            ? (observedFeatures ?? ProjectWorkspaceAccess.Defaults(current) & (ManagingProject?.EffectiveFeatures ?? 0)) & RecipientFeatures : ProjectWorkspaceFeatures.None;
+        filePage = null;
+        saved = false;
+    }
+
+    private void ChangeFeature(ProjectWorkspaceFeatures feature, bool allow) {
+        if (!EditableFeatures.HasFlag(feature)) { return; }
+        projectRights = allow ? projectRights | feature : projectRights & ~feature;
+        if (feature == ProjectWorkspaceFeatures.Gantt && !allow) { projectRights &= ~ProjectWorkspaceFeatures.EditSchedule; }
+        if (feature == ProjectWorkspaceFeatures.EditSchedule && allow) { projectRights |= ProjectWorkspaceFeatures.Gantt; }
+        saved = false;
+    }
+
+    private Task LoadFilesAsync(int offset) => ActAsync(() => ReadFilesAsync(offset));
+    private async Task ReadFilesAsync(int offset) {
+        if (ManagingProject is not { } project || editor is null) { return; }
+        filePage = null;
+        filePage = await FileAccess.AssignmentsAsync(project.Id, project.LifetimeId, editor.AccountId, offset, lifetime.Token);
+        fileOffset = offset;
+    }
+
+    private Task SetFileAsync(SharedFileAssignment entry, bool allow) => ActAsync(async () => {
+        if (ManagingProject is not { } project || editor is null) { return; }
+        await FileAccess.SetAsync(project.Id, project.LifetimeId, editor.AccountId, entry.File.NodeId, allow, lifetime.Token, entry);
+        await ReadFilesAsync(fileOffset);
+        saved = true;
+    });
+
     private void ChangeRight(AccountResourceRights right, bool add) {
         rights = add ? rights | right | AccountResourceRights.Read : right == AccountResourceRights.Read ? 0 : rights & ~right;
         saved = false;
@@ -135,8 +223,10 @@
             await Grants.SetAsync(loaded, resource, selected, rights, lifetime.Token);
         } else {
             var project = loaded.Projects.Single(row => row.Id == selected);
-            await Portfolio.SetMembershipAsync(selected, project.LifetimeId, loaded.AccountId, observedRole, role, lifetime.Token);
+            await Portfolio.SetMembershipAsync(selected, project.LifetimeId, loaded.AccountId, observedRole, role, lifetime.Token,
+                new(observedFeatures, projectRights));
             observedRole = role;
+            observedFeatures = role is null ? null : projectRights;
         }
         editor = await Grants.OpenAsync(SubjectId, ByParty, ResourceKind, search, lifetime.Token);
         saved = true;
@@ -153,7 +243,7 @@
             error = "This workforce record has no active linked workspace account.";
         } catch (UnauthorizedAccessException) {
             error = "Your permissions do not allow this assignment.";
-        } catch (ApiUserConflictException) {
+        } catch (Exception conflict) when (conflict is ApiUserConflictException or SharedProjectAccessConflictException) {
             error = "Access changed. Search again to load current permissions.";
         } catch (Exception ex) {
             Logger.LogWarning(ex, "Workspace access operation failed for {SubjectId}.", SubjectId);

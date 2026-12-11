@@ -19,6 +19,8 @@ internal sealed record SharedAutomationRow(string Name, string Description, stri
 internal sealed record SharedAutomationPage(IReadOnlyList<SharedAutomationRow> Rows, int Number, int PageCount);
 
 internal sealed record SharedWorkflowPort(string Name, WorkflowPortDirection Direction, WorkflowValueShapeKind Shape, bool Required);
+internal enum SharedWorkflowCommand { Inspect, Edit }
+
 internal sealed record SharedWorkflowGraph(WorkflowCatalogItem Item, CanvasWorkbenchSurface Canvas,
     IReadOnlyDictionary<string, SharedWorkflowPort[]> Ports, bool Editable, bool Executable, WorkflowDefinition? AuthoringDefinition);
 internal sealed record SharedProcessGraph(ProcessDefinitionCanvasEditorProjection Canvas, bool Editable, bool Executable);
@@ -77,7 +79,7 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
         var canvas = new CanvasWorkbenchSurface {
             SurfaceId = full.SurfaceId, DependencySourceId = full.DependencySourceId, RootNodeId = definition.Graph.StartNodeId.Value,
             Nodes = [..full.Nodes.Select(n => new CanvasWorkbenchNode { Id = n.Id, Title = n.Title, Kind = n.Kind, Icon = n.Icon,
-                Family = n.Family, AccentColor = n.AccentColor, X = n.X, Y = n.Y, IsReadOnly = !editable })],
+                Family = n.Family, AccentColor = n.AccentColor, X = n.X, Y = n.Y, IsReadOnly = !editable, ContextActions = WorkflowActions(editable) })],
             Links = [..full.Links.Select(link => new CanvasWorkbenchLink { SourceId = link.SourceId, TargetId = link.TargetId, Kind = link.Kind })]
         };
         canvas.Chrome.ShowQuickCreateRail = false;
@@ -85,6 +87,16 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
             new SharedWorkflowPort(port.Name, port.Direction, port.Shape.Kind, port.Required)).ToArray(), StringComparer.Ordinal);
         return new(item, canvas, ports, editable,
             current.Has(id, AccountResourceRights.Execute) && SharedWorkflowExecution.IsSupported(definition), editable ? definition : null);
+    }
+
+    private static List<CanvasWorkbenchAction> WorkflowActions(bool editable) {
+        var actions = new List<CanvasWorkbenchAction> {
+            new() { ActionId = nameof(SharedWorkflowCommand.Inspect), Label = "Node details", MenuLabel = "Node details", Icon = "info" }
+        };
+        if (editable) {
+            actions.Add(new() { ActionId = nameof(SharedWorkflowCommand.Edit), Label = "Edit definition", MenuLabel = "Edit definition", Icon = "edit" });
+        }
+        return actions;
     }
 
     internal async Task<WorkflowHeadObservation?> ObserveEditAsync(WorkflowId id, CancellationToken token) {

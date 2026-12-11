@@ -15,7 +15,8 @@ internal sealed class ProjectManagerSummarySource(
     ProjectManagerSummaryViewState retained, ProjectManagerSummaryScopeResolver scopes,
     ProjectManagerSummaryQueryService reports, ProjectWriteAdmissionService admissions,
     IDatabaseProfileRuntimeAccessor runtime, Func<bool> isCurrent,
-    EditingObservation access, Action accessEnded, ILogger<ProjectManagerSummarySource> logger) : IManagerSummarySource {
+    EditingObservation access, Action accessEnded, ILogger<ProjectManagerSummarySource> logger,
+    Func<ProjectWriteAdmission, CancellationToken, ValueTask>? projectAccess = null) : IManagerSummarySource {
     private ProjectWriteAdmission? admission = expectedAdmission;
     private (ManagerScopeId Id, ProjectManagerSummaryOptions Options, ProjectManagerSummaryScopeResolution Scope, IReadOnlyList<ProjectWriteAdmission> Admissions)? candidate;
     private (ManagerReportId Id, ProjectManagerSummarySnapshot Snapshot, IReadOnlyList<ProjectWriteAdmission> Admissions)? accepted;
@@ -43,6 +44,7 @@ internal sealed class ProjectManagerSummarySource(
 
     public async Task<ManagerScopePresentation> ResolveScopeAsync(ProjectManagerSummaryOptions options, CancellationToken cancellationToken) {
         await RequireCurrentAsync(cancellationToken);
+        if (projectAccess is not null && options.Scope != ProjectManagerSummaryScope.CurrentProject) { throw new UnauthorizedAccessException(); }
         var scope = await scopes.ResolveAsync(projectId, options.Scope, options.ContentMode, cancellationToken);
         var scopeAdmissions = await admissions.CaptureManyAsync(scope.ProjectIds, cancellationToken);
         if (scopeAdmissions.Count != scope.ProjectIds.Count) {
@@ -120,7 +122,11 @@ internal sealed class ProjectManagerSummarySource(
         try {
             cancellationToken.ThrowIfCancellationRequested();
             RequireOrigin();
-            await access.AuthorizeAsync(write: false, cancellationToken);
+            if (projectAccess is null) {
+                await access.AuthorizeAsync(write: false, cancellationToken);
+            } else {
+                await projectAccess(admission ?? throw new UnauthorizedAccessException(), cancellationToken);
+            }
             RequireOrigin();
         } catch (UnauthorizedAccessException) {
             accessEnded();
@@ -139,6 +145,7 @@ internal sealed class ProjectManagerSummarySource(
     private async Task RequireScopeAsync(IReadOnlyList<ProjectWriteAdmission> expected, CancellationToken cancellationToken) {
         try {
             await RequireCurrentAsync(cancellationToken);
+            if (projectAccess is not null && (expected.Count != 1 || expected[0] != admission)) { throw new UnauthorizedAccessException(); }
             await admissions.RequireManyCurrentAsync(expected, cancellationToken);
             await RequireReadAsync(cancellationToken);
         } catch (Exception failure) when (failure is UnauthorizedAccessException or ProjectWriteAdmissionRejectedException) {

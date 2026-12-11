@@ -16,7 +16,7 @@
     var summaries = projects.Select(p => new ProjectSummary(p.Id, p.Name, p.Status, p.CurrentPhase, p.PhaseCount, 0, 0, p.UpdatedAtUtc)).ToArray();
     <ProjectsBoard OpenNewProject="@(SharedProjectPortfolio.CanCreateProject(actor) ? EventCallback.Factory.Create(this, OpenCreate) : default)" ProjectSummaries="summaries" ProjectProjection="ProjectFileFilterProjection.Create(summaries, [], new(search, status))"
                    ProjectSearch="@search" ProjectSearchChanged="value => search = value" StatusFilter="status" StatusFilterChanged="value => status = value"
-                   ResetFilters="ClearFilters" OpenStructure="OpenStructure" OpenProjectFiles="OpenProjectFiles" OpenProjectPreview="OpenPreviewAsync" NavigateHome="GoHome"
+                   ResetFilters="ClearFilters" OpenStructure="OpenStructure" OpenProjectFiles="OpenProjectFiles" CanOpenFiles="@(id => projects.Any(p => p.Id == id && p.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Files)))" OpenProjectPreview="OpenPreviewAsync" NavigateHome="GoHome"
                    LatestUpdatedProjectLabel="@(summaries.MaxBy(p => p.UpdatedAtUtc)?.Name ?? "—")" />
     @if (creating && SharedProjectPortfolio.CanCreateProject(actor)) {
         <Dialog IsOpen="true" Title="Create project" OnClose="() => creating = false" TestId="shared-create-project">
@@ -98,7 +98,7 @@
                 }
             </SectionCard>
         }
-        @if (selected.Role >= ProjectMemberRole.Editor && actor is (SharedProjectActor.Administrator or SharedProjectActor.Member { CanEditMetadata: true })) {
+        @if (selected.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.EditMetadata)) {
             <FormField Text="Project description"><TextAreaInput @bind-Value="description" Immediate="true" /></FormField>
             <Cluster><Button Text="Save description" Icon="save" Size="ButtonSize.Small" Click="SaveAsync" Disabled="@busy" /></Cluster>
         } else {
@@ -242,7 +242,7 @@
         projects = await Portfolio.ListAsync(lifetime.Token);
         if (selected is not null) {
             var current = projects.FirstOrDefault(row => row.Id == selected.Id && row.LifetimeId == selected.LifetimeId);
-            if (current?.Role != selected.Role) {
+            if (current is null || current.Role != selected.Role || current.EffectiveFeatures != selected.EffectiveFeatures) {
                 ClearSelection();
             } else if (snapshot is not null && current.Revision != snapshot.Expectation.Revision) {
                 if (description == snapshot.Scalars.Description) {

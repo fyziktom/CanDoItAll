@@ -36,8 +36,7 @@ public sealed class SharedProjectAttachments(IDbContextFactory<WorkbenchDbContex
             var candidates = await rows.Skip(offset).Take(SharedAttachmentPage.Size).ToArrayAsync(token);
             foreach (var candidate in candidates) {
                 var file = candidate.Describe(projectId);
-                if (file is not null && (decisions.TryGetValue(file.NodeId, out var grant)
-                        ? grant.Decision == ProjectFileDecision.PinnedContent && grant.BindingHash == file.BindingHash : file.ProjectOwned)) {
+                if (file is not null && SharedFileDecision.CanList(file, decisions.GetValueOrDefault(file.NodeId))) {
                     if (items.Count == size) { return new(items, offset); }
                     items.Add(file);
                 }
@@ -45,6 +44,19 @@ public sealed class SharedProjectAttachments(IDbContextFactory<WorkbenchDbContex
             }
             if (candidates.Length < SharedAttachmentPage.Size) { return new(items, null); }
         }
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> ReadNodeNamesAsync(Guid projectId, IReadOnlyList<Guid> nodeIds,
+        IReadOnlyDictionary<Guid, ProjectMemberFileGrant>? decisions, CancellationToken token) {
+        await using var db = await contexts.CreateDbContextAsync(token);
+        var result = new Dictionary<Guid, string>();
+        var rows = Files(db, projectId).Where(row => nodeIds.Contains(row.NodeId));
+        await foreach (var row in rows.AsAsyncEnumerable().WithCancellation(token)) {
+            if (row.Describe(projectId) is { } file && (decisions is null || SharedFileDecision.CanList(file, decisions.GetValueOrDefault(row.NodeId)))) {
+                result.Add(row.NodeId, file.Name);
+            }
+        }
+        return result;
     }
 
     public async Task<SharedAttachmentContent> ReadAsync(Guid projectId, Guid nodeId, CancellationToken token) {

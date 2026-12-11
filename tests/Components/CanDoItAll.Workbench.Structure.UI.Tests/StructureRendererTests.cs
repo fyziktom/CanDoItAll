@@ -147,6 +147,24 @@ public sealed class StructureRendererTests {
         Assert.DoesNotContain("Insights opened lazily", rendered.Markup, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Changing_project_sections_preserves_the_canvas_and_selects_the_requested_view() {
+        await using var context = Context();
+        RenderFragment report = builder => builder.AddContent(0, "Project report");
+        RenderFragment schedule = builder => builder.AddContent(0, "Project schedule");
+        var rendered = context.Render<StructureWorkspace>(parameters => parameters
+            .Add(component => component.Presentation, Presentation("Scoped project"))
+            .Add(component => component.Insights, report).Add(component => component.SelectedView, 2));
+        var originalCanvas = rendered.FindComponent<CanvasWorkbench>().Instance;
+        await rendered.WaitForAssertionAsync(() => Assert.Contains("Project report", rendered.Find("[role=tabpanel]:not([hidden])").TextContent));
+
+        rendered.Render(parameters => parameters.Add(component => component.Planning, schedule));
+        await rendered.WaitForAssertionAsync(() => Assert.Contains("Project report", rendered.Find("[role=tabpanel]:not([hidden])").TextContent));
+        rendered.Render(parameters => parameters.Add(component => component.SelectedView, 1));
+        await rendered.WaitForAssertionAsync(() => Assert.Contains("Project schedule", rendered.Find("[role=tabpanel]:not([hidden])").TextContent));
+        Assert.Same(originalCanvas, rendered.FindComponent<CanvasWorkbench>().Instance);
+    }
+
     private static BunitContext Context() {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;

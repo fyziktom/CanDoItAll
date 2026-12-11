@@ -12,7 +12,7 @@ namespace CanDoItAll.Web.Collaboration;
 internal sealed record WorkforceAccountChoice(Guid Person, string Name, string UserName, bool External);
 internal sealed record AccountGrantTarget(Guid Id, string Name, AccountResourceRights Ceiling, AccountResourceRights Assigned);
 internal sealed record AccountGrantEditor(Guid AccountId, string DisplayName, long Version, ApiUserAuthorityGeneration Generation, bool Administrator,
-    IReadOnlyList<SharedProjectSummary> Projects, IReadOnlyList<AccountGrantTarget> Targets);
+    ProjectWorkspaceFeatures ProjectCeiling, IReadOnlyList<SharedProjectSummary> Projects, IReadOnlyList<AccountGrantTarget> Targets);
 
 internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectWebSession session, SharedProjectPortfolio projects,
     ICanonicalRuntimeDatabase database, IWorkflowCatalogSearchService workflows, ProcessDefinitionCatalogProjectionService processes,
@@ -57,8 +57,7 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         var user = snapshot.Users.SingleOrDefault(row => byParty ? row.WorkforcePartyId == id && !row.WorkforcePending : row.Id == id)
             ?? throw new KeyNotFoundException();
         var manager = actor.IsAdministrator ? null : snapshot.Users.Single(row => row.Id == actor.UserId && row.CanSignIn);
-        var portfolio = kind is null ? (await projects.ListAsync(token)).Where(p => p.Role == ProjectMemberRole.Manager &&
-            p.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)).Take(100).ToArray() : [];
+        var portfolio = kind is null ? await projects.FindManageableAsync(search, token) : [];
         var delegable = manager?.ResourceGrants.Where(grant => grant.ProfileId == Profile && grant.Kind == kind &&
             Rights(manager, Profile, grant.Kind, grant.ResourceId).HasFlag(AccountResourceRights.Delegate)).Select(grant => grant.ResourceId).ToHashSet();
         var candidates = kind is { } resource ? await TargetsAsync(resource, search.Trim(), delegable, token) : [];
@@ -67,7 +66,7 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
                 recipientCeiling & (manager is null ? All : Rights(manager, Profile, kind!.Value, row.Id)),
                 user.ResourceGrants.SingleOrDefault(g => g.ProfileId == Profile && g.Kind == kind && g.ResourceId == row.Id)?.Rights ?? 0))
             .OrderBy(row => row.Name).Take(100).ToArray();
-        return new(user.Id, user.DisplayName, user.Version, snapshot.Generation, actor.IsAdministrator, portfolio, targets);
+        return new(user.Id, user.DisplayName, user.Version, snapshot.Generation, actor.IsAdministrator, SharedProjectWebSession.ProjectFeatures(user.AllowedScopes), portfolio, targets);
     }
 
     internal async Task SetAsync(AccountGrantEditor loaded, AccountResourceKind kind, Guid target, AccountResourceRights rights, CancellationToken token) {

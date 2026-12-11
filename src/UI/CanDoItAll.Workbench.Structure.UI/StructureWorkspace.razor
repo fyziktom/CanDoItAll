@@ -18,7 +18,7 @@
         <CanvasWorkbenchStage Eyebrow="" Title="" Description=""><Canvas><SkeletonStateOverlay Snapshot="@shell.Loading" /></Canvas></CanvasWorkbenchStage>
     } else {
         <Stack Gap="1.5rem" Class="project-structure-page__stack">
-            <Tabs @key="shell.ContextId" SelectedIndex="SelectedView" SelectedIndexChanged="@(value => Dispatch.InvokeAsync(new StructureViewIntent(shell.ContextId, value)))"
+            <Tabs @key="shell.ContextId" SelectedIndex="@(SelectedView == 2 && Planning is null ? 1 : SelectedView)" SelectedIndexChanged="@(value => Dispatch.InvokeAsync(new StructureViewIntent(shell.ContextId, value == 1 && Planning is null ? 2 : value)))"
                   FillHeight="@(SelectedView == 1)" PanelOverflowMode="@(SelectedView == 1 ? TabsPanelOverflowMode.Hidden : TabsPanelOverflowMode.Visible)"
                   AriaLabel="Project structure views" Density="TabsDensity.Compact" RenderMode="TabRenderMode.Client">
                 <TabsItem Text="Canvas" Icon="account_tree">
@@ -139,12 +139,8 @@
             </Canvas>
         </CanvasWorkbenchStage>
                 </TabsItem>
-                @if (Planning is not null) {
-                <TabsItem Text="Gantt" Icon="view_timeline">@if (planningVisited) { @Planning }</TabsItem>
-                }
-                @if (Insights is not null) {
-                <TabsItem Text="Manager Summary" Icon="monitoring">@if (insightsVisited) { @Insights }</TabsItem>
-                }
+                <TabsItem Text="Gantt" Icon="view_timeline" Visible="@(Planning is not null)">@if (planningVisited) { @Planning }</TabsItem>
+                <TabsItem Text="Manager Summary" Icon="monitoring" Visible="@(Insights is not null)">@if (insightsVisited) { @Insights }</TabsItem>
             </Tabs>
         </Stack>
     }
@@ -177,8 +173,8 @@
             planningVisited = false;
             insightsVisited = false;
         }
-        planningVisited |= SelectedView == 1;
-        insightsVisited |= SelectedView == 2;
+        planningVisited = Planning is not null && (planningVisited || SelectedView == 1);
+        insightsVisited = Insights is not null && (insightsVisited || SelectedView == 2);
     }
 
     public Task OpenCreateDialogAsync(CanvasWorkbenchAction action, CanvasWorkbenchCreateActionRequest request)

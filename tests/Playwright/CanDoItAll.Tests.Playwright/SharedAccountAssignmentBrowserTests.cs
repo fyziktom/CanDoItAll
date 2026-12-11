@@ -171,7 +171,14 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await person.GetByLabel("Workflow input").FillAsync("Synthetic review");
         await person.GetByRole(AriaRole.Button, new() { Name = "Start run" }).ClickAsync();
         await Assertions.Expect(person.GetByTestId("shared-workflow-result")).ToContainTextAsync("Completed", new() { Timeout = 30000 });
-        await person.GetByTestId("shared-workflow-edit").ClickAsync();
+        await RightClickCanvasNodeAsync(person);
+        await person.Locator(".cw-context-menu__action[data-action-id='Inspect']").ClickAsync();
+        var details = person.GetByTestId("shared-workflow-node-inspector");
+        await Assertions.Expect(details).ToBeVisibleAsync();
+        await details.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+        await Assertions.Expect(details).ToBeHiddenAsync();
+        await RightClickCanvasNodeAsync(person);
+        await person.Locator(".cw-context-menu__action[data-action-id='Edit']").ClickAsync();
         var inspector = person.GetByTestId("workflow-canvas-toggle-inspector");
         if (await inspector.GetAttributeAsync("aria-pressed") != "true") { await inspector.ClickAsync(); }
         var field = person.GetByTestId("workflow-canvas-name");
@@ -241,6 +248,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(dialog.GetByText("Access updated.")).ToBeVisibleAsync();
         var initial = await SignInAsync(members, shared, "process-owner", password);
         await initial.GotoAsync(shared.HttpsUrl + $"/processes/workspace?definitionId={id.Value:D}");
+        await RightClickCanvasNodeAsync(initial);
+        await initial.Locator(".cw-context-menu__action[data-action-id^='process-canvas:select:']").ClickAsync();
+        await Assertions.Expect(initial.GetByTestId("processes-canvas-selection-window")).ToBeVisibleAsync();
         await initial.GetByTestId("shared-process-run").ClickAsync();
         await Assertions.Expect(initial.GetByTestId("shared-automation-catalog")).ToContainTextAsync("This operation requires current access");
         await Assertions.Expect(initial.GetByTestId("shared-process-result")).ToHaveCountAsync(0);

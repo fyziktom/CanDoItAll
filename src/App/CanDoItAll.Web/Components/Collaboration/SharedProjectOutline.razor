@@ -1,0 +1,66 @@
+@using CanDoItAll.Modules.Workbench
+@using CanDoItAll.Modules.Workbench.Pages
+@using CanDoItAll.Workbench.Insights.UI
+
+<ProjectStructureObjectIndexWindow WindowId="shared-project-index" TestId="project-structure-object-index-window"
+    AriaLabel="Project object index" Kicker="Object index" Title="Project object index" Summary="@Graph.Name"
+    State="state" Origin="Origin" StateChanged="ChangeWindow" IsLoaded="true" Nodes="nodes" SelectedNodeIds="Selection"
+    SearchText="@search" SearchTextChanged="Search" OnSelectNode="SelectAsync" OpenMenu="OpenMenuAsync" OnExecuteNodeContextAction="ExecuteAsync" />
+
+@code {
+    [Parameter, EditorRequired] public SharedStructureGraph Graph { get; set; } = default!;
+    [Parameter] public Guid ContextId { get; set; }
+    [Parameter] public IReadOnlyList<string> Selection { get; set; } = [];
+    [Parameter] public EventCallback Closed { get; set; }
+    [Parameter] public EventCallback<string> Focus { get; set; }
+    [Parameter] public EventCallback<CanvasWorkbenchContextActionRequest> Action { get; set; }
+
+    private CanvasWorkbenchWindowState state = new() { IsVisible = true };
+    private SharedStructureGraph? loaded;
+    private SharedStructureItem? menuNode;
+    private IReadOnlyList<InsightsOutlineNode> nodes = [];
+    private string search = string.Empty;
+    private InsightsOrigin Origin => new(Graph.Project.ProjectId, Graph.Project.DatabaseProfileId, Graph.Project.LifetimeId, ContextId, 0);
+
+    protected override void OnParametersSet() {
+        if (ReferenceEquals(loaded, Graph)) { return; }
+        loaded = Graph;
+        nodes = Graph.Nodes.Select(node => new InsightsOutlineNode(node.Id, Title(node), string.Empty, node.Kind.ToString(),
+            node.Visual.Icon, string.Empty, string.Empty, [])).ToArray();
+    }
+
+    private static string Title(SharedStructureItem node) => string.IsNullOrWhiteSpace(node.Title) ? node.Kind.ToString() : node.Title;
+
+    private Task ChangeWindow(InsightsWindowIntent intent) {
+        if (intent.Origin != Origin) { return Task.CompletedTask; }
+        state = intent.State;
+        return state.IsVisible ? Task.CompletedTask : Closed.InvokeAsync();
+    }
+
+    private void Search(InsightsSearchIntent intent) {
+        if (intent.Origin == Origin) { search = intent.Text; }
+    }
+
+    private Task SelectAsync(InsightsFocusIntent intent) => intent.Origin == Origin && Graph.Nodes.Any(node => node.Id == intent.NodeId)
+        ? Focus.InvokeAsync(intent.NodeId) : Task.CompletedTask;
+
+    private Task<InsightsMenu?> OpenMenuAsync(InsightsMenuRequest request) {
+        menuNode = null;
+        if (request.Origin != Origin || Graph.Nodes.FirstOrDefault(node => node.Id == request.NodeId) is not { } node) {
+            return Task.FromResult<InsightsMenu?>(null);
+        }
+        menuNode = node;
+        var actions = new SharedStructureActions(Graph).ForNode(node).Where(action => action.Children.Count == 0)
+            .Select(action => new ProjectStructureSupportPanelContextAction(action.ActionId, action.Label, action.Icon, "neutral")).ToArray();
+        return Task.FromResult<InsightsMenu?>(new(Origin, request.OpeningId, node.Id, Title(node), [node.Id], request.ClientX, request.ClientY, actions));
+    }
+
+    private Task ExecuteAsync(InsightsMenuIntent intent) {
+        var original = menuNode;
+        menuNode = null;
+        if (intent.Menu.Origin != Origin || original is null || original.Id != intent.Menu.NodeId || !Graph.Nodes.Contains(original)) {
+            return Task.CompletedTask;
+        }
+        return Action.InvokeAsync(new(original.Id, intent.ActionId, intent.Menu.ClientX, intent.Menu.ClientY));
+    }
+}

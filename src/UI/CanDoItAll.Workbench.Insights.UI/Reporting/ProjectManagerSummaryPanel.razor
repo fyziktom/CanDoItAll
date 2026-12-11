@@ -74,8 +74,10 @@
                                  disabled="@isLoading"
                                  data-testid="manager-summary-project-scope">
                         <option value="@ProjectManagerSummaryScope.CurrentProject">This project</option>
-                        <option value="@ProjectManagerSummaryScope.ProjectAndDescendants">Project + all subprojects</option>
-                        <option value="@ProjectManagerSummaryScope.UncategorizedAgentActivity">Uncategorized agent activity</option>
+                        @if (!CurrentProjectOnly) {
+                            <option value="@ProjectManagerSummaryScope.ProjectAndDescendants">Project + all subprojects</option>
+                            <option value="@ProjectManagerSummaryScope.UncategorizedAgentActivity">Uncategorized agent activity</option>
+                        }
                     </SelectInput>
                 </Stack>
                 <Stack GapScale="LayoutGap.Tiny">
@@ -314,6 +316,7 @@
 </section>
 
 @code {
+    [Parameter] public bool CurrentProjectOnly { get; set; }
     private static readonly ProjectManagerSummaryTimeRange[] TimeRanges =
     [
         ProjectManagerSummaryTimeRange.Day,

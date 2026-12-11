@@ -15,7 +15,7 @@ internal sealed class SharedResourceFileProvider(SharedProjectSummary project, S
 
     public async ValueTask<FileBrowserItem> GetRootAsync(FileBrowserMetadataRequest metadata, CancellationToken cancellationToken = default) {
         var current = await projects.RequireProjectAsync(project.Id, cancellationToken);
-        return current.LifetimeId == project.LifetimeId ? Root : throw Unavailable();
+        return current.LifetimeId == project.LifetimeId && current.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Files) ? Root : throw Unavailable();
     }
 
     public async ValueTask<IReadOnlyList<FileBrowserItem>> GetPathAsync(FileBrowserItemKey itemKey,

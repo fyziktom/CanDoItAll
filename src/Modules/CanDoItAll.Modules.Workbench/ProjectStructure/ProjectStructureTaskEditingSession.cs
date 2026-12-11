@@ -146,8 +146,9 @@ public sealed class ProjectStructureTaskEditingSessions(ProjectStructureTaskSnap
         return opening;
     }
 
-    internal ProjectStructureTaskEditorAccess CreateAccess(ProjectWriteAdmission project, Func<bool> isCurrent)
-        => new(new(changes, access, new(projects.Scope, EditingOwner.ProjectStructure), logger), admissions, project, isCurrent);
+    internal ProjectStructureTaskEditorAccess CreateAccess(ProjectWriteAdmission project, Func<bool> isCurrent,
+        Func<ProjectWriteAdmission, bool, CancellationToken, ValueTask>? projectAccess = null)
+        => new(new(changes, access, new(projects.Scope, EditingOwner.ProjectStructure), logger), admissions, project, isCurrent, projectAccess);
 
     internal bool HasOpenEditor(ProjectWriteAdmission? project) => openings.Any(opening => opening.Project == project);
 

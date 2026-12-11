@@ -86,6 +86,9 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
     [Parameter]
     public EventCallback OpenAgentCatalog { get; set; }
 
+    [Parameter] public Func<ProjectWriteAdmission, bool, CancellationToken, ValueTask>? ProjectAccess { get; set; }
+    [Parameter] public bool ScheduleReadOnly { get; set; }
+    [Parameter] public EventCallback<string> OpenProjectTask { get; set; }
     [Parameter] public RenderFragment? ToolbarSupplement { get; set; }
     [Parameter] public RenderFragment? OverlayContent { get; set; }
     [Parameter] public IReadOnlyList<GanttTaskId> ChangedTaskIds { get; set; } = [];
@@ -127,6 +130,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         HasProjection = projection is not null,
         IsLoading = isLoading,
         CanMutate = CanMutate,
+        ShowAgentCatalog = ProjectAccess is null,
         LoadError = loadError,
         Tasks = projection?.Tasks ?? [],
         SelectedTaskIds = projection?.Tasks.Where(task => ChangedTaskIds.Contains(task.Id)).Select(task => task.Id).ToHashSet() ?? [],
@@ -170,7 +174,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         return ObservationChanged.InvokeAsync(observation);
     }
 
-    private bool CanMutate => !disposed && !mutationInFlight && !isLoading && !readbackRequired;
+    private bool CanMutate => !ScheduleReadOnly && !disposed && !mutationInFlight && !isLoading && !readbackRequired;
 
     private decimal? TotalExpectedEffortHours
     {
@@ -257,12 +261,12 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         {
             var admission = capturedSurface.ExpectedProjectAdmission
                 ?? throw new InvalidOperationException("A current Project admission is required before reading the Gantt projection.");
-            await using var access = TaskEditingSessions.CreateAccess(admission, () => !disposed &&
+            await using var access = CreateAccess(admission, () => !disposed &&
                 ReferenceEquals(loadedSurface, capturedSurface) && ReferenceEquals(Surface, capturedSurface) && ProjectId == capturedSurface.ProjectId);
             await access.OpenAsync(lifetimeCancellation.Token);
-            var assignmentsTask = ProjectPartyIntegrationBridge.ListAssignmentsDetailedAsync(
-                ProjectId,
-                lifetimeCancellation.Token);
+            var assignmentsTask = ProjectAccess is null
+                ? ProjectPartyIntegrationBridge.ListAssignmentsDetailedAsync(ProjectId, lifetimeCancellation.Token)
+                : Task.FromResult<IReadOnlyList<ProjectPartyAssignmentDetail>>([]);
             var viewStateTask = ProjectWorkbenchService.LoadGanttViewStateAsync(
                 ProjectId,
                 lifetimeCancellation.Token);
@@ -312,6 +316,9 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
 
         await PublishObservationAsync();
     }
+
+    private ProjectStructureTaskEditorAccess CreateAccess(ProjectWriteAdmission project, Func<bool> current) =>
+        TaskEditingSessions.CreateAccess(project, current, ProjectAccess);
 
     private void RetireView() {
         viewOrigin = Guid.NewGuid();
@@ -422,6 +429,13 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
 
     private async Task OpenTaskDetailsDialogAsync(GanttTaskId taskId)
     {
+        if (ProjectAccess is not null) {
+            if (loadedSurface?.ExpectedProjectAdmission is { } scope && projection?.Tasks.Any(task => task.Id == taskId) == true) {
+                await ProjectAccess(scope, false, lifetimeCancellation.Token);
+                await OpenProjectTask.InvokeAsync(taskId.Value);
+            }
+            return;
+        }
         if (!EnsureMutationHostAvailable() || projection is null || loadedSurface is null)
         {
             return;
@@ -488,7 +502,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         var openedOwner = uiMutationOwner with { ExpectedProjectAdmission = openedAdmission };
         bool IsEditorCurrent() => !disposed && ProjectId == openedProjectId &&
             loadedSurface?.ExpectedProjectAdmission == openedAdmission && Surface?.ExpectedProjectAdmission == openedAdmission;
-        await using var access = TaskEditingSessions.CreateAccess(openedAdmission, IsEditorCurrent);
+        await using var access = CreateAccess(openedAdmission, IsEditorCurrent);
         try {
             await access.OpenAsync(lifetimeCancellation.Token);
         } catch (Exception failure) when (failure is InvalidOperationException or UnauthorizedAccessException) {
@@ -499,7 +513,9 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         IReadOnlyList<string> resourceWarnings = [];
         try
         {
-            resourceOptions = await access.ReadPrivateAsync(token => TaskResourceService.ListOptionsAsync(openedProjectId, token), lifetimeCancellation.Token);
+            if (ProjectAccess is null) {
+                resourceOptions = await access.ReadPrivateAsync(token => TaskResourceService.ListOptionsAsync(openedProjectId, token), lifetimeCancellation.Token);
+            }
         }
         catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested)
         {
@@ -569,6 +585,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
 
     private async Task CreateTaskAsync(Guid openedProjectId, ProjectStructureTaskCreateRequest request,
         ProjectStructureAgentContext openedOwner, ProjectStructureTaskEditorAccess access, Guid origin, Guid operation, ProjectTaskDialogSession session) {
+        if (ProjectAccess is not null && request.Resource is not null) { throw new UnauthorizedAccessException(); }
         await access.AuthorizeWriteAsync(CancellationToken.None);
         var result = await TaskCreationService.CreateAsync(openedProjectId, request, openedOwner, CancellationToken.None, access.AuthorizeWriteAsync);
         session.TaskCommitted([result.TaskNodeId], result.Pricing,
@@ -601,7 +618,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         }
         var expected = owner.ExpectedProjectAdmission!;
         var origin = viewOrigin;
-        await using var access = TaskEditingSessions.CreateAccess(expected, () => !disposed && ProjectId == expected.ProjectId &&
+        await using var access = CreateAccess(expected, () => !disposed && ProjectId == expected.ProjectId &&
             Surface.ExpectedProjectAdmission == expected && loadedSurface?.ExpectedProjectAdmission == expected);
         try {
             await access.OpenAsync(lifetimeCancellation.Token);
@@ -663,7 +680,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         mutationOperation = operationId;
         mutationInFlight = true;
         var mutationCommitted = false;
-        await using var access = TaskEditingSessions.CreateAccess(expected, () => !disposed && ProjectId == projectId &&
+        await using var access = CreateAccess(expected, () => !disposed && ProjectId == projectId &&
             Surface.ExpectedProjectAdmission == expected && loadedSurface?.ExpectedProjectAdmission == expected &&
             (mutationCommitted || IsCurrent(origin)));
         try
@@ -768,6 +785,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
 
     private bool EnsureMutationHostAvailable()
     {
+        if (ScheduleReadOnly) { return false; }
         if (disposed || readbackRequired || loadError is not null) {
             return false;
         }

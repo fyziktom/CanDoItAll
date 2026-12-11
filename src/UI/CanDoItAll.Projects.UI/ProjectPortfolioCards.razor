@@ -79,7 +79,7 @@
                     }
                 </Cluster>
                 <Cluster Gap="LayoutGap.XSmall">
-                    @if (OpenProjectFiles.HasDelegate) {
+                    @if (OpenProjectFiles.HasDelegate && (CanOpenFiles?.Invoke(project.Id) ?? true)) {
                         <Button Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
                                 Class="ui-button--quick"
@@ -157,6 +157,7 @@
 
     [Parameter]
     public EventCallback<Guid> OpenProjectFiles { get; set; }
+    [Parameter] public Func<Guid, bool>? CanOpenFiles { get; set; }
 
     [Parameter]
     public EventCallback<Guid> OpenProjectDashboard { get; set; }

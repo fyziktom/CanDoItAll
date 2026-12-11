@@ -14,6 +14,7 @@ public sealed record GanttPresentation(Guid Origin) {
     public string ProjectName { get; init; } = string.Empty;
     public bool HasProjection { get; init; }
     public bool IsLoading { get; init; }
+    public bool ShowAgentCatalog { get; init; } = true;
     public bool CanMutate { get; init; }
     public string? LoadError { get; init; }
     public IReadOnlyList<GanttTask> Tasks { get; init; } = [];

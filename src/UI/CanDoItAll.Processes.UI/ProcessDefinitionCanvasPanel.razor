@@ -436,7 +436,7 @@
                 .Select(port => BuildWorkbenchPort(node.Kind, port))
                 .ToList(),
             IsReadOnly = Disabled,
-            ContextActions = Disabled ? [] : BuildNodeContextActions(node)
+            ContextActions = BuildNodeContextActions(node)
         };
     }
 
@@ -486,6 +486,8 @@
                 Tone = "info"
             }
         };
+
+        if (Disabled) { return actions; }
 
         if (Session?.DefinitionCatalog.SelectedEditor is { } editor && ProcessNodeSettingsTarget.Resolve(node) is { } target && ProcessNodeSettingsState.Exists(target, editor)) {
             actions.Insert(0, new() { ActionId = SettingsActionId, Label = "Settings", MenuLabel = "Open node settings", Icon = "settings" });
@@ -633,6 +635,7 @@
             await SelectNodeByKeyAsync(new ProcessDefinitionCanvasNodeKey(request.NodeId));
         }
 
+        if (Disabled) { return; }
         if (request.ActionId == SettingsActionId) {
             await OpenEditorWindowAsync();
             return;

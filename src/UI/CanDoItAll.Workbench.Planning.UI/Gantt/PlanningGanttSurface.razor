@@ -99,9 +99,11 @@
                             aria-label="Add task" title="Add task" Disabled="@(!CanMutate)"
                             data-testid="project-structure-gantt-add-task"
                             Click="@(() => addCallback.InvokeAsync(new(accepted.Origin)))" />
-                    <Button Icon="smart_toy" Size="ButtonSize.Small" Tone="ButtonTone.Default"
-                            aria-label="Agent chats" title="Agent chats" data-testid="project-structure-gantt-agent-chats"
-                            Click="@(() => agentsCallback.InvokeAsync(new(accepted.Origin)))" />
+                    @if (accepted.ShowAgentCatalog) {
+                        <Button Icon="smart_toy" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                                aria-label="Agent chats" title="Agent chats" data-testid="project-structure-gantt-agent-chats"
+                                Click="@(() => agentsCallback.InvokeAsync(new(accepted.Origin)))" />
+                    }
                     <Button Icon="account_tree" Size="ButtonSize.Small" Tone="ButtonTone.Default"
                             aria-label="Dependencies" title="Schedule dependencies" data-testid="project-structure-gantt-dependencies"
                             Disabled="@(!projection.IsValid || projection.Dependencies.Count == 0)" Click="@(() => openPanel = GanttPanel.Dependencies)" />

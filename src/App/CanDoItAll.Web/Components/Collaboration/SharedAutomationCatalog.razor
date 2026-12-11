@@ -37,7 +37,7 @@
                     }
                 </HeaderActions>
                 <Canvas>
-                    <CanvasWorkbench Surface="detail.Canvas" NodesMoved="MoveNodesAsync" NodeOpened="OpenNode"
+                    <CanvasWorkbench Surface="detail.Canvas" NodesMoved="MoveNodesAsync" NodeOpened="OpenNode" ContextActionRequested="WorkflowContext"
                                      SelectionChanged="selection => selectedNode = selection.PrimaryNodeId">
                         <ToolbarLeftContent>
                             <Button Text="Node details" Icon="tune" Size="ButtonSize.Small" Disabled="@(ViewerNode is null)"
@@ -164,6 +164,19 @@
         editorHead = new(document.Id, document.VersionId);
         editWorkflow = true;
         writeError = null;
+    }
+
+    private void WorkflowContext(CanvasWorkbenchContextActionRequest request) {
+        if (workflow is not { } current || !current.Canvas.Nodes.Any(node => node.Id == request.NodeId)) { return; }
+        selectedNode = request.NodeId;
+        switch (request.ActionId) {
+            case nameof(SharedWorkflowCommand.Inspect):
+                showNode = true;
+                break;
+            case nameof(SharedWorkflowCommand.Edit) when current.Editable:
+                OpenWorkflowEditor();
+                break;
+        }
     }
 
     private void OpenNode(string id) {

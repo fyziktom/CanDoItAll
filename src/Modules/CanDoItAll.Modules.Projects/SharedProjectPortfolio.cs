@@ -14,6 +14,7 @@ public abstract record SharedProjectActor {
 
 public interface ISharedProjectSession {
     Task<SharedProjectActor> RequireCurrentAsync(CancellationToken cancellationToken);
+    Task<ProjectWorkspaceFeatures> GetAccountFeaturesAsync(Guid accountId, CancellationToken cancellationToken);
     Task<bool> IsActiveAccountAsync(Guid accountId, CancellationToken cancellationToken);
 }
 
@@ -23,6 +24,9 @@ public sealed record SharedProjectSummary {
     public Guid Revision { get; init; }
     public required string Name { get; init; }
     public ProjectMemberRole Role { get; init; }
+    public ProjectWorkspaceFeatures? AssignedFeatures { get; init; }
+    public ProjectWorkspaceFeatures AccountCeiling { get; init; } = ProjectWorkspaceAccess.All;
+    public ProjectWorkspaceFeatures EffectiveFeatures => ProjectWorkspaceAccess.Effective(Role, AssignedFeatures, AccountCeiling);
     public ProjectStatus Status { get; init; }
     public string CurrentPhase { get; init; } = string.Empty;
     public DateTimeOffset UpdatedAtUtc { get; init; }
@@ -37,6 +41,15 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
 
     public Task<IReadOnlyList<SharedProjectSummary>> DashboardProjectsAsync(CancellationToken cancellationToken) =>
         ReadListAsync(6, cancellationToken);
+
+    public async Task<IReadOnlyList<SharedProjectSummary>> FindManageableAsync(string name, CancellationToken token) {
+        var actor = await session.RequireCurrentAsync(token);
+        await using var db = await contexts.CreateDbContextAsync(token);
+        var query = Visible(db, actor).Where(project => project.Role == ProjectMemberRole.Manager);
+        var search = name.Trim().ToUpperInvariant();
+        if (search.Length > 0) { query = query.Where(project => project.Name.ToUpper().Contains(search)); }
+        return await query.OrderBy(project => project.Name).ThenBy(project => project.Id).Take(100).ToArrayAsync(token);
+    }
 
     public async Task<Dictionary<Guid, Guid>> ReadVisibleLifetimesAsync(CancellationToken token) {
         var actor = await session.RequireCurrentAsync(token);
@@ -56,7 +69,15 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         if (project.DatabaseProfileId != database.Profile.Profile.Id || write && actor is SharedProjectActor.Member { CanEditStructure: false }) {
             throw new UnauthorizedAccessException();
         }
-        await RequireAsync(actor, project.ProjectId, project.LifetimeId, write ? ProjectMemberRole.Editor : ProjectMemberRole.Reader, token);
+        await RequireAsync(actor, project.ProjectId, project.LifetimeId, write ? ProjectMemberRole.Editor : ProjectMemberRole.Reader, token,
+            write ? ProjectWorkspaceFeatures.EditStructure : ProjectWorkspaceFeatures.None);
+    }
+
+    public async ValueTask RequireFeatureAsync(ProjectWriteAdmission project, ProjectWorkspaceFeatures feature, CancellationToken token) {
+        var current = await RequireProjectAsync(project.ProjectId, token);
+        if (database.Profile.Profile.Id != project.DatabaseProfileId || current.LifetimeId != project.LifetimeId || !current.EffectiveFeatures.HasFlag(feature)) {
+            throw new UnauthorizedAccessException();
+        }
     }
 
     private async Task<IReadOnlyList<SharedProjectSummary>> ReadListAsync(int? limit, CancellationToken cancellationToken) {
@@ -124,8 +145,10 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         await transaction.CommitAsync(token);
     }
 
+    public sealed record FeatureChange(ProjectWorkspaceFeatures? Expected, ProjectWorkspaceFeatures Requested);
+
     public async Task SetMembershipAsync(Guid id, Guid lifetime, Guid accountId, ProjectMemberRole? expected,
-        ProjectMemberRole? replacement, CancellationToken cancellationToken = default) {
+        ProjectMemberRole? replacement, CancellationToken cancellationToken = default, FeatureChange? features = null) {
         if (accountId == Guid.Empty || replacement.HasValue && !Enum.IsDefined(replacement.Value)) {
             throw new ArgumentException("A valid account and project role are required.");
         }
@@ -133,8 +156,8 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
         await using var scope = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         await SerializableMutationScope.AcquireRelationalScopeLocksAsync(context, [ProjectMutationScopeKeys.ForProject(id)], cancellationToken);
-        if (actor != await session.RequireCurrentAsync(cancellationToken) ||
-                !await Visible(context, actor).AnyAsync(row => row.Id == id && row.LifetimeId == lifetime && row.Role == ProjectMemberRole.Manager, cancellationToken)) {
+        var managing = await Visible(context, actor).SingleOrDefaultAsync(row => row.Id == id && row.LifetimeId == lifetime, cancellationToken);
+        if (actor != await session.RequireCurrentAsync(cancellationToken) || managing?.Role != ProjectMemberRole.Manager) {
             throw new UnauthorizedAccessException();
         }
         if (replacement.HasValue && !await session.IsActiveAccountAsync(accountId, cancellationToken)) {
@@ -146,14 +169,31 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
                 current?.Role == ProjectMemberRole.Manager || replacement == ProjectMemberRole.Manager)) {
             throw new UnauthorizedAccessException();
         }
-        if (current?.Role != expected) {
-            throw new InvalidOperationException("Project membership has changed. Refresh the member list.");
+        if (current?.Role != expected || features is not null && current?.Features != features.Expected) {
+            throw new SharedProjectAccessConflictException("Project membership has changed. Refresh the member list.");
+        }
+        var assigned = features?.Requested ?? current?.Features;
+        if (replacement is { } nextRole && assigned is { } flags) {
+            if (features is null) {
+                assigned = flags & ProjectWorkspaceAccess.Ceiling(nextRole);
+            } else if ((flags & ~(ProjectWorkspaceAccess.Ceiling(nextRole) & await session.GetAccountFeaturesAsync(accountId, cancellationToken))) != 0 ||
+                    flags.HasFlag(ProjectWorkspaceFeatures.EditSchedule) && !flags.HasFlag(ProjectWorkspaceFeatures.Gantt)) {
+                throw new UnauthorizedAccessException();
+            }
+        }
+        if (actor is SharedProjectActor.Member) {
+            var before = current is null ? 0 : ProjectWorkspaceAccess.Effective(current.Role, current.Features, ProjectWorkspaceAccess.All);
+            var after = replacement is { } next ? ProjectWorkspaceAccess.Effective(next, assigned, ProjectWorkspaceAccess.All) : 0;
+            if (((before ^ after) & ~managing.EffectiveFeatures) != 0) {
+                throw new UnauthorizedAccessException();
+            }
         }
         if (replacement is { } role) {
             if (current is null) {
-                members.Add(new() { ProjectId = id, LifetimeId = lifetime, AccountId = accountId, Role = role });
+                members.Add(new() { ProjectId = id, LifetimeId = lifetime, AccountId = accountId, Role = role, Features = assigned });
             } else {
                 current.Role = role;
+                current.Features = assigned;
             }
         } else if (current is not null) {
             using (transactions.Enter(context)) {
@@ -182,7 +222,7 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         if (actor is SharedProjectActor.Member { CanEditMetadata: false }) {
             throw new UnauthorizedAccessException();
         }
-        await RequireAsync(actor, admission.ProjectId, admission.LifetimeId, ProjectMemberRole.Editor, cancellationToken);
+        await RequireAsync(actor, admission.ProjectId, admission.LifetimeId, ProjectMemberRole.Editor, cancellationToken, ProjectWorkspaceFeatures.EditMetadata);
         var caller = Caller(actor);
         var context = await protocol.GetWriteContextAsync(caller, cancellationToken);
         var access = new CurrentAccess(this, actor, admission);
@@ -214,33 +254,39 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         var projects = context.Set<Project>().AsNoTracking();
         if (actor is SharedProjectActor.Administrator or SharedProjectActor.Member { AllProjects: true, CanReadProjects: true, CanEditMetadata: true }) {
             var memberId = (actor as SharedProjectActor.Member)?.AccountId;
+            var ceiling = actor is SharedProjectActor.Member global ? ProjectWorkspaceAccess.AccountCeiling(global.CanEditStructure, global.CanEditMetadata) : ProjectWorkspaceAccess.All;
             return projects.Select(project => new SharedProjectSummary { Id = project.Id, LifetimeId = project.LifetimeId,
                 Revision = project.ConcurrencyToken, Name = project.Name,
+                AccountCeiling = ceiling,
+                AssignedFeatures = memberId == null ? ProjectWorkspaceAccess.All : context.Set<ProjectMembership>().Where(m =>
+                    m.ProjectId == project.Id && m.LifetimeId == project.LifetimeId && m.AccountId == memberId).Select(m => m.Features).FirstOrDefault(),
                 Role = memberId == null || context.Set<ProjectMembership>().Any(m => m.ProjectId == project.Id && m.LifetimeId == project.LifetimeId &&
                     m.AccountId == memberId && m.Role == ProjectMemberRole.Manager) ? ProjectMemberRole.Manager : ProjectMemberRole.Editor, Status = project.Status,
                 UpdatedAtUtc = project.UpdatedAtUtc, CurrentPhase = project.CurrentPhase, PhaseCount = context.Set<ProjectPhase>().Count(p => p.ProjectId == project.Id) });
         }
         var account = (SharedProjectActor.Member)actor;
+        var memberCeiling = ProjectWorkspaceAccess.AccountCeiling(account.CanEditStructure, account.CanEditMetadata);
         return from member in context.Set<ProjectMembership>().AsNoTracking()
                join project in projects on new { Id = member.ProjectId, member.LifetimeId } equals new { project.Id, project.LifetimeId }
                where account.CanReadProjects && member.AccountId == account.AccountId
                select new SharedProjectSummary { Id = project.Id, LifetimeId = project.LifetimeId, Revision = project.ConcurrencyToken,
-                   Name = project.Name, Role = member.Role, Status = project.Status, UpdatedAtUtc = project.UpdatedAtUtc,
+                   Name = project.Name, Role = member.Role, AssignedFeatures = member.Features, AccountCeiling = memberCeiling, Status = project.Status, UpdatedAtUtc = project.UpdatedAtUtc,
                    CurrentPhase = project.CurrentPhase, PhaseCount = context.Set<ProjectPhase>().Count(p => p.ProjectId == project.Id) };
     }
 
-    private async Task<bool> CanAsync(SharedProjectActor actor, Guid id, Guid lifetime, ProjectMemberRole role, CancellationToken token) {
+    private async Task<bool> CanAsync(SharedProjectActor actor, Guid id, Guid lifetime, ProjectMemberRole role, CancellationToken token, ProjectWorkspaceFeatures feature = ProjectWorkspaceFeatures.None) {
         if (!await IsCurrentAsync(actor, token)) {
             return false;
         }
         await using var context = await contexts.CreateDbContextAsync(token);
-        return await Visible(context, actor).AnyAsync(row => row.Id == id && row.LifetimeId == lifetime && row.Role >= role, token);
+        var row = await Visible(context, actor).SingleOrDefaultAsync(row => row.Id == id && row.LifetimeId == lifetime && row.Role >= role, token);
+        return row is not null && row.EffectiveFeatures.HasFlag(feature);
     }
 
     private async Task<bool> IsCurrentAsync(SharedProjectActor actor, CancellationToken token) => actor == await session.RequireCurrentAsync(token);
 
-    private async Task RequireAsync(SharedProjectActor actor, Guid id, Guid lifetime, ProjectMemberRole role, CancellationToken token) {
-        if (!await CanAsync(actor, id, lifetime, role, token)) {
+    private async Task RequireAsync(SharedProjectActor actor, Guid id, Guid lifetime, ProjectMemberRole role, CancellationToken token, ProjectWorkspaceFeatures feature = ProjectWorkspaceFeatures.None) {
+        if (!await CanAsync(actor, id, lifetime, role, token, feature)) {
             throw new UnauthorizedAccessException();
         }
     }
@@ -253,7 +299,7 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         public async ValueTask<ProjectDefinitionWriteAccessDecision> ObserveAsync(CancellationToken token) {
             try {
                 var allowed = target is null ? CanCreateProject(actor) && await owner.IsCurrentAsync(actor, token)
-                    : await owner.CanAsync(actor, target.ProjectId, target.LifetimeId, ProjectMemberRole.Editor, token);
+                    : await owner.CanAsync(actor, target.ProjectId, target.LifetimeId, ProjectMemberRole.Editor, token, ProjectWorkspaceFeatures.EditMetadata);
                 return allowed ? ProjectDefinitionWriteAccessDecision.Allowed : ProjectDefinitionWriteAccessDecision.Denied;
             } catch (UnauthorizedAccessException) {
                 return ProjectDefinitionWriteAccessDecision.Denied;

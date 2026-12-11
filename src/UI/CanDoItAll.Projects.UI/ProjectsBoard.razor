@@ -271,7 +271,7 @@
                                                OpenNewProject="OpenNewProject"
                                                OpenProjectPreview="OpenProjectPreview"
                                                OpenHierarchyModal="OpenHierarchyModal"
-                                               OpenProjectFiles="OpenProjectFiles"
+                                               OpenProjectFiles="OpenProjectFiles" CanOpenFiles="CanOpenFiles"
                                                OpenProjectDashboard="OpenProjectDashboard"
                                                OpenStructure="OpenStructure"
                                                OpenGantt="OpenGantt"
@@ -314,6 +314,7 @@
 
     [Parameter]
     public EventCallback<Guid> OpenProjectFiles { get; set; }
+    [Parameter] public Func<Guid, bool>? CanOpenFiles { get; set; }
 
     [Parameter]
     public ProjectStatus? StatusFilter { get; set; }

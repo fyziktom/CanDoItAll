@@ -6575,7 +6575,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
-      "sha256_lf": "d9fb0d572d56a36dc964992d9624e553c61ac2b39ef7fad86158f32ed95cb4ad",
+      "sha256_lf": "2eb5b7bb5a2b5d90daa78f981354511f5cca2ada0543a4875735267bf0bacfe8",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAccountGrantButton",
@@ -6597,7 +6597,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Settings and workforce render the same object assignment dialog. The service checks the current caller, recipient and target on every write."
+      "rationale": "Both Settings and CRM Workforce use this account assignment dialog. It displays role and account ceilings, project sections and per-attachment decisions, and submits the observed previous state."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountMenu.razor",
@@ -6656,7 +6656,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
-      "sha256_lf": "ef9b40e2fa2b9a4634da44be7fee30b8e5133861c806e7e3ce00ec27aee28951",
+      "sha256_lf": "a98ce1818b67cef22be44fb0e458a4b96f3ff84a0b96905f6544f39f74a441d0",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAutomationCatalog",
@@ -6679,7 +6679,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Hosts the native workflow catalog, workflow canvas and process definition canvas with resource-specific access, save and run operations."
+      "rationale": "Scoped workflow and process catalogs use the standard canvases. The selected definition and current grants determine the inspector, editor and run commands."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectAccess.razor",
@@ -6704,9 +6704,31 @@
       "rationale": "Routes the administrator to existing membership, disclosure and attachment ownership."
     },
     {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectOutline.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectOutline.razor",
+      "sha256_lf": "01013557b22ef7e5844b800dedf3b36efd4fdb84ecbd8075343ddc53df682bc4",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedProjectOutline",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor"
+      ],
+      "native_owner": "CanDoItAll.Web",
+      "visual_owner": "ProjectStructureObjectIndexWindow",
+      "descendants": [
+        "ProjectStructureObjectIndexWindow"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Projects the already authorized graph into the shared object index. Search, selection and node context actions use the native object index renderer and revalidate the occurrence before dispatch."
+    },
+    {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
-      "sha256_lf": "f9cd9a8706fac97c93abd09a78ea97e74629c236734e277bcf7daffe1a75ab97",
+      "sha256_lf": "7389736a30d946923d043b7f883341d7b88b2a33c1294ebc699dd86023b63bda",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedProjectWorkspace",
@@ -6732,12 +6754,12 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Renders the standard project portfolio with project-specific actions, current memberships and conditional creation. The portfolio owns optimistic writes and object lifetime checks."
+      "rationale": "The native portfolio renders only the projects and actions admitted by the shared project service, including metadata and files."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
-      "sha256_lf": "af7c63cbde6f19b5e6d47205de451b90eea886b50a3800dd355738f435f4ad08",
+      "sha256_lf": "c90a3ac8f5625a97c08503b9f5f9ebc6c179fc7a8776b6dea19a5c96006e39dc",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedResourceBrowser",
@@ -6759,7 +6781,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Owns a FileBrowser session for available project roots and revalidates file selection and preview against current access."
+      "rationale": "Browses and previews files for projects with current file access and revalidates the selected source and preview."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
@@ -6791,7 +6813,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "sha256_lf": "fbb9efe0bd55a1cb966ac8ed491d45513f3d9878e8c99f6e5efd67c592e79fca",
+      "sha256_lf": "385a8bd7ca3e04e28538a4db4d4e2b4ea95734221df35d1efd5f69b36e1823f2",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedStructureEditor",
@@ -6807,12 +6829,16 @@
         "Dialog",
         "Button",
         "FormField",
-        "SelectInput"
+        "SelectInput",
+        "ProjectStructureGanttPanel",
+        "ProjectManagerSummaryPanel",
+        "ProjectStructureToolbarActions",
+        "SharedProjectOutline"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Hosts the StructureWorkspace renderer. Project reads and edit callbacks carry the selected project lifetime and current account. The host filters the standard block palette and closes editing surfaces when write access is revoked."
+      "rationale": "Renders the native canvas, schedule and reporting surfaces. A live project admission and its permitted views bound user gestures, writes and the lifetime of open panels."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
@@ -15142,7 +15168,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectManagerSummaryPanel.razor",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectManagerSummaryPanel.razor",
-      "sha256_lf": "82c61fc38b9ec9e9e8bfb351fc86597785fcbb538a21cc654aa0434c7079d13a",
+      "sha256_lf": "9f03fc4c6818dca59a2219d0784bf9b27c5fef43d5f830e4364ed32fe637dc63",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.Components.ProjectStructure.ProjectManagerSummaryPanel",
@@ -15159,7 +15185,7 @@
       "assets": "CanDoItAll.Modules.Workbench",
       "scenario": "CanDoItAll.Modules.Workbench",
       "evidence": "ConcurrentEditing.Workbench.Reporting",
-      "rationale": "Existing native host owns one original read observation, checked cached scope restore and explicit report/activity reads. Grant retirement clears private report/activity/cache and disposes native lifetime while local options remain. Pure reporting seam/renderers unchanged;27 cases and five actual two-engine checks. No CSS/BaseLib/layout/reference change.",
+      "rationale": "Displays the report for the authorized project scope. The shared workspace supplies its current project admission and the local workspace retains its ordinary reporting scope choices.",
       "excluded_lexical_candidates": [
         "src/Sandboxes/CanDoItAll.Workbench.Insights.UiSandbox/Components/Insights.razor"
       ],
@@ -15388,7 +15414,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureGanttPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureGanttPanel.razor.cs",
-      "sha256_lf": "831b86a1250df8dad0a9f12da5a4a2a0fde265dc9a1e81150c152d9b3b0173cf",
+      "sha256_lf": "c6ac4af3e94e6e675aa9a3af60eb7f9ec3e3d6dd098fdba48c788bc9feeeed1e",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureGanttPanel",
@@ -15403,7 +15429,7 @@
       "assets": "CanDoItAll.Modules.Workbench",
       "scenario": "ConcurrentEditing.Workbench.Tasks",
       "evidence": "ConcurrentEditing.Workbench.Tasks",
-      "rationale": "Native Structure/private Gantt reads verify original access before acquisition and before publication. Explicit reload uses the guarded native Project reader. A known refused root refresh retains the mounted raw editor; accepted peer pull keeps draft DOM/document and acknowledges updates. Four real Chromium/Firefox checks and native SQL/lifetime regressions; no layout/CSS/reference change."
+      "rationale": "Owns schedule commands, readback and native dialogs for the current project. The scoped host revalidates each read and write and does not request global CRM lookup data."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureGanttTaskDialog.razor",
@@ -34666,7 +34692,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor",
-      "sha256_lf": "772cfcc952aeecad711519fe80f95dcbfb776f7e0ba9cf0038182a2acb7923dc",
+      "sha256_lf": "0ec542b22c557792c311bf62c40c48a244bcee01f7f542797b9f0e1ee4223568",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessDefinitionCanvasPanel",
@@ -34685,7 +34711,7 @@
       "assets": "CanDoItAll.Processes.UI",
       "scenario": "CanDoItAll.Processes.UI",
       "evidence": "CanDoItAll.Processes.UI",
-      "rationale": "Positions the entry node and its full title in view without selecting it, so its first click opens the floating inspector. Toolbox and editor windows retain explicit toggle actions.",
+      "rationale": "The native process canvas provides inspection in read-only and editable sessions. Mutation commands remain limited to editable sessions.",
       "excluded_lexical_candidates": [
         "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor"
       ],
@@ -35654,7 +35680,7 @@
     {
       "identity": "src/UI/CanDoItAll.Projects.UI/ProjectPortfolioCards.razor",
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectPortfolioCards.razor",
-      "sha256_lf": "0fb2d2689a46c071da65bb5a38c62ba85e4a42e5b36b4a91c3097877392082bb",
+      "sha256_lf": "078f2d68178718cdc3b92e06680f4b6e91f2918d61e167afb4cb3ea4dedea224",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Projects.UI.ProjectPortfolioCards",
@@ -35672,12 +35698,12 @@
       "assets": "CanDoItAll.Projects.UI",
       "scenario": "CanDoItAll.Projects.UI",
       "evidence": "CanDoItAll.Projects.UI",
-      "rationale": "Uses the shared catalog cards for project summaries, relationships, status and project actions."
+      "rationale": "Project cards offer the file action when the owning portfolio enables it for this project."
     },
     {
       "identity": "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor",
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor",
-      "sha256_lf": "354c0de9ad8dd8fac1bceda6bc1ab39dc8350eed3436b6efaf3eda2d269d19aa",
+      "sha256_lf": "874bf9dc004fb1b073747f1327580071059a89ac54c0d82fd1abcacbd2059512",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Projects.UI.ProjectsBoard",
@@ -35698,7 +35724,7 @@
       "assets": "CanDoItAll.Projects.UI",
       "scenario": "CanDoItAll.Projects.UI",
       "evidence": "CanDoItAll.Projects.UI",
-      "rationale": "Shares the filter toolbar and catalog layout with workflows and processes. The portfolio owns its query, hierarchy, cards and files tabs."
+      "rationale": "The portfolio host supplies the file action per project together with the standard project card operations."
     },
     {
       "identity": "src/UI/CanDoItAll.Projects.UI/ProjectsBoard.razor.css",
@@ -37292,7 +37318,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Insights.UI/Reporting/ProjectManagerSummaryPanel.razor",
       "path": "src/UI/CanDoItAll.Workbench.Insights.UI/Reporting/ProjectManagerSummaryPanel.razor",
-      "sha256_lf": "8fc63331eecd1359a9013e040fbc2e085fb54c25596574fa8a6d995dc8ed7b2b",
+      "sha256_lf": "e0299ff21991aa558d5350f2841f49d4eb4ad9df962701d48b1d3838e9d93a11",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Insights.UI.ProjectManagerSummaryPanel",
@@ -37311,7 +37337,7 @@
       "assets": "CanDoItAll.Workbench.Insights.UI",
       "scenario": "CanDoItAll.Workbench.Insights.UI",
       "evidence": "CanDoItAll.Workbench.Insights.UI",
-      "rationale": "Reviewed family presentation seam. Actual descendants and evaluated closure accompany the family contract; host owns business effects."
+      "rationale": "Displays the report for the authorized project scope. The shared workspace supplies its current project admission and the local workspace retains its ordinary reporting scope choices."
     },
     {
       "identity": "src/UI/CanDoItAll.Workbench.Insights.UI/Reporting/ProjectManagerSummaryPanel.razor.css",
@@ -37827,7 +37853,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Planning.UI/Gantt/PlanningGanttSurface.razor",
       "path": "src/UI/CanDoItAll.Workbench.Planning.UI/Gantt/PlanningGanttSurface.razor",
-      "sha256_lf": "3e5b627f08d5f8e777c49112b410f88bf546588dc6d679358d3356019b9655f7",
+      "sha256_lf": "bde6172fcceacf8c7fea43c31e1ea8b87d4329ccb2966b41ea16826aa73623bd",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Planning.UI.PlanningGanttSurface",
@@ -37845,7 +37871,7 @@
       "assets": "CanDoItAll.Workbench.Planning.UI",
       "scenario": "CanDoItAll.Workbench.Planning.UI",
       "evidence": "CanDoItAll.Workbench.Planning.UI",
-      "rationale": "Reviewed family presentation seam. Actual descendants and evaluated closure accompany the family contract; host owns business effects."
+      "rationale": "Renders the same schedule and edit affordances for every host. The host determines mutation availability and access to the agent catalog."
     },
     {
       "identity": "src/UI/CanDoItAll.Workbench.Planning.UI/Gantt/PlanningGanttSurface.razor.css",
@@ -38300,7 +38326,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Structure.UI/ProjectStructureToolbarActions.razor",
       "path": "src/UI/CanDoItAll.Workbench.Structure.UI/ProjectStructureToolbarActions.razor",
-      "sha256_lf": "e1ee39eb4b4649f2eeff2f0ca5040087439a8115269f1a4fb504f8b5b1001b5e",
+      "sha256_lf": "009bbc89782e4b03e6c86e6d58eff7a589c547bbeba06adebc28b2c5e2fc4ac2",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureToolbarActions",
@@ -38316,7 +38342,7 @@
       "assets": "CanDoItAll.Workbench.Structure.UI",
       "scenario": "CanDoItAll.Workbench.Structure.UI",
       "evidence": "CanDoItAll.Workbench.Structure.UI",
-      "rationale": "Reviewed family presentation seam. Actual descendants and evaluated closure accompany the family contract; host owns business effects."
+      "rationale": "The native structure toolbar keeps the local commands and lets scoped hosts expose only the project actions they implement and authorize."
     },
     {
       "identity": "src/UI/CanDoItAll.Workbench.Structure.UI/ProjectStructureToolboxWindow.razor",
@@ -38496,7 +38522,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Structure.UI/StructureWorkspace.razor",
       "path": "src/UI/CanDoItAll.Workbench.Structure.UI/StructureWorkspace.razor",
-      "sha256_lf": "0b6dcfe2918b3c68452673642b9e25a64cbc8569c7bd33a049dab7253fabd7c0",
+      "sha256_lf": "34eee5814c8d45a1563108413add54e76d8ea0baf491751e5752183694cbf05b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Structure.UI.StructureWorkspace",
@@ -38517,7 +38543,7 @@
       "assets": "CanDoItAll.Workbench.Structure.UI",
       "scenario": "CanDoItAll.Workbench.Structure.UI",
       "evidence": "CanDoItAll.Workbench.Structure.UI",
-      "rationale": "Pure feature rendering and context-fenced composer bridge. Canvas persists across native view switches; Planning/Insights mount lazily and remain for the same context. EditorMessage uses a bounded status panel outside the toolbar. Native Undo composes through EditorActions inside the bounded status panel; it never competes with toolbar width."
+      "rationale": "Renders independently available planning and manager summary tabs and keeps the selected project view stable when only reporting is available."
     },
     {
       "identity": "src/UI/CanDoItAll.Workbench.Structure.UI/StructureWorkspace.razor.css",

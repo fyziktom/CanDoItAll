@@ -575,6 +575,8 @@ public sealed class ProjectStructureActionCatalogAdapter
             Tone = "accent"
         };
 
+    public static List<CanvasWorkbenchAction> BuildSignalActions() => [BuildProgressAction(), BuildMarkerAction(), BuildPriorityAction()];
+
     internal static CanvasWorkbenchAction BuildProgressAction()
         => new()
         {

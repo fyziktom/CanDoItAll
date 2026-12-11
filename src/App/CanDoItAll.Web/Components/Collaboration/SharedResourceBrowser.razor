@@ -79,7 +79,7 @@
             if (read != refreshVersion) {
                 return;
             }
-            var filtered = projects.Where(item => !query.ContainsKey("project") ||
+            var filtered = projects.Where(item => item.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Files)).Where(item => !query.ContainsKey("project") ||
                 Guid.TryParse(query["project"], out var requested) && requested == item.Id).ToArray();
             if (browser is { } current && filtered.Select(row => (row.Id, row.LifetimeId, row.Name)).SequenceEqual(
                     sources.Select(source => (source.ProjectId, source.LifetimeId, source.Descriptor.DisplayName)))) {

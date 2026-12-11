@@ -36,6 +36,17 @@ public sealed record SharedAttachment(Guid NodeId, string Name, string BindingHa
 public sealed record SharedAttachmentPage(IReadOnlyList<SharedAttachment> Items, int? NextOffset) {
     public const int Size = 50;
 }
+public sealed record SharedFileDecision(ProjectFileDecision Kind, string ContentHash, string BindingHash) {
+    public static bool CanList(SharedAttachment file, ProjectMemberFileGrant? decision) =>
+        decision is null ? file.ProjectOwned : decision.Decision == ProjectFileDecision.PinnedContent && decision.BindingHash == file.BindingHash;
+
+    internal static SharedFileDecision? From(ProjectMemberFileGrant? grant) => grant is null ? null : new(grant.Decision, grant.ContentHash, grant.BindingHash);
+}
+public sealed record SharedFileAssignment(SharedAttachment File, SharedFileDecision? Decision) {
+    public bool Allowed => Decision is null ? File.ProjectOwned : Decision.Kind == ProjectFileDecision.PinnedContent && Decision.BindingHash == File.BindingHash;
+}
+public sealed record SharedFileAssignments(IReadOnlyList<SharedFileAssignment> Items, int? NextOffset);
+
 public sealed record SharedAttachmentContent(SharedAttachment File, byte[] Content) {
     public string ContentHash => Convert.ToHexString(SHA256.HashData(Content));
 }
@@ -43,6 +54,8 @@ public sealed record SharedAttachmentContent(SharedAttachment File, byte[] Conte
 public interface ISharedProjectAttachments {
     Task<SharedAttachmentPage> ListAsync(Guid projectId, IReadOnlyList<Guid>? visible, int offset, CancellationToken token);
     Task<SharedAttachmentPage> ListForMemberAsync(Guid projectId, IReadOnlyDictionary<Guid, ProjectMemberFileGrant> decisions, int offset, int size, CancellationToken token);
+    Task<IReadOnlyDictionary<Guid, string>> ReadNodeNamesAsync(Guid projectId, IReadOnlyList<Guid> nodeIds,
+        IReadOnlyDictionary<Guid, ProjectMemberFileGrant>? decisions, CancellationToken token);
     Task<SharedAttachmentContent> ReadAsync(Guid projectId, Guid nodeId, CancellationToken token);
 }
 
@@ -55,7 +68,7 @@ public sealed class SharedProjectFileAccess(IDbContextFactory<ProjectsDbContext>
         var actor = await session.RequireCurrentAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
         await using var transaction = await LockAsync(db, project, token);
-        await RequireAsync(db, actor, project, lifetime, token);
+        if (!await CanReadFilesAsync(db, actor, project, lifetime, token)) { return new([], null); }
         if (actor is not SharedProjectActor.Member member) {
             return await attachments.ListAsync(project, null, offset, token);
         }
@@ -63,31 +76,64 @@ public sealed class SharedProjectFileAccess(IDbContextFactory<ProjectsDbContext>
         return await attachments.ListForMemberAsync(project, grants, offset, size, token);
     }
 
-    public async Task SetAsync(Guid project, Guid lifetime, Guid account, Guid node, bool allow, CancellationToken token) {
-        if (await session.RequireCurrentAsync(token) is not SharedProjectActor.Administrator admin) {
-            throw new UnauthorizedAccessException();
-        }
-        // Resolve bytes before taking the project gate. The grant is bound to exactly these bytes.
-        var approved = allow ? await attachments.ReadAsync(project, node, token) : null;
+    public async Task<IReadOnlyDictionary<Guid, string>> ReadNodeNamesAsync(Guid project, Guid lifetime, IReadOnlyList<Guid> nodes, CancellationToken token) {
+        var actor = await session.RequireCurrentAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
         await using var transaction = await LockAsync(db, project, token);
-        await RequireAsync(db, admin, project, lifetime, token);
-        if (!await db.Set<ProjectMembership>().AnyAsync(row => row.ProjectId == project && row.LifetimeId == lifetime && row.AccountId == account, token)) {
-            throw new InvalidOperationException("Select a current project member.");
+        if (!await CanReadFilesAsync(db, actor, project, lifetime, token)) { return new Dictionary<Guid, string>(); }
+        var decisions = actor is SharedProjectActor.Member member ? await ForMember(db, project, lifetime, member.AccountId)
+            .Where(row => nodes.Contains(row.NodeId)).AsNoTracking().ToDictionaryAsync(row => row.NodeId, token) : null;
+        return await attachments.ReadNodeNamesAsync(project, nodes, decisions, token);
+    }
+
+    public async Task<SharedFileAssignments> AssignmentsAsync(Guid project, Guid lifetime, Guid account, int offset, CancellationToken token) {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        var actor = await session.RequireCurrentAsync(token);
+        await using var db = await contexts.CreateDbContextAsync(token);
+        await using var transaction = await LockAsync(db, project, token);
+        await RequireFileManagerAsync(db, actor, project, lifetime, account, token);
+        var page = actor is SharedProjectActor.Member manager
+            ? await attachments.ListForMemberAsync(project, await ForMember(db, project, lifetime, manager.AccountId).AsNoTracking()
+                .ToDictionaryAsync(row => row.NodeId, token), offset, SharedAttachmentPage.Size, token)
+            : await attachments.ListAsync(project, null, offset, token);
+        var ids = page.Items.Select(file => file.NodeId).ToArray();
+        var decisions = await ForMember(db, project, lifetime, account).Where(row => ids.Contains(row.NodeId)).AsNoTracking().ToDictionaryAsync(row => row.NodeId, token);
+        return new(page.Items.Select(file => new SharedFileAssignment(file, SharedFileDecision.From(decisions.GetValueOrDefault(file.NodeId)))).ToArray(), page.NextOffset);
+    }
+
+    public async Task SetAsync(Guid project, Guid lifetime, Guid account, Guid node, bool allow, CancellationToken token, SharedFileAssignment? observed = null) {
+        var actor = await session.RequireCurrentAsync(token);
+        await using (var check = await contexts.CreateDbContextAsync(token)) {
+            await RequireFileManagerAsync(check, actor, project, lifetime, account, token);
         }
+        // Resolve bytes before taking the project gate. The grant is bound to exactly these bytes.
+        var approved = allow || actor is SharedProjectActor.Member ? await DownloadAsync(project, lifetime, node, token) : null;
+        await using var db = await contexts.CreateDbContextAsync(token);
+        await using var transaction = await LockAsync(db, project, token);
+        await RequireFileManagerAsync(db, actor, project, lifetime, account, token);
         var grants = db.Set<ProjectMemberFileGrant>();
         var existing = await ForMember(db, project, lifetime, account).SingleOrDefaultAsync(row => row.NodeId == node, token);
         var bound = (await attachments.ListAsync(project, [node], 0, token)).Items.SingleOrDefault() ?? throw new UnauthorizedAccessException();
         if (approved is not null && approved.File.BindingHash != bound.BindingHash) { throw new UnauthorizedAccessException(); }
-        if (approved is null && !bound.ProjectOwned) {
+        if (observed is not null && (observed.File.NodeId != node || observed.File.BindingHash != bound.BindingHash ||
+                observed.Decision != SharedFileDecision.From(existing))) {
+            throw new SharedProjectAccessConflictException("File access changed. Reopen the project assignment.");
+        }
+        if (actor is SharedProjectActor.Member manager) {
+            var own = await ForMember(db, project, lifetime, manager.AccountId).AsNoTracking().SingleOrDefaultAsync(row => row.NodeId == node, token);
+            if (own is null ? !bound.ProjectOwned : own.Decision != ProjectFileDecision.PinnedContent || own.BindingHash != bound.BindingHash || own.ContentHash != approved!.ContentHash) {
+                throw new UnauthorizedAccessException();
+            }
+        }
+        if (!allow && !bound.ProjectOwned) {
             if (existing is not null) { grants.Remove(existing); }
         } else {
             if (existing is null) {
                 existing = new() { ProjectId = project, LifetimeId = lifetime, AccountId = account, NodeId = node, ContentHash = string.Empty, BindingHash = string.Empty };
                 grants.Add(existing);
             }
-            existing.Decision = approved is null ? ProjectFileDecision.Excluded : ProjectFileDecision.PinnedContent;
-            existing.ContentHash = approved?.ContentHash ?? string.Empty;
+            existing.Decision = allow ? ProjectFileDecision.PinnedContent : ProjectFileDecision.Excluded;
+            existing.ContentHash = allow ? approved!.ContentHash : string.Empty;
             existing.BindingHash = bound.BindingHash;
         }
         await db.SaveChangesAsync(token);
@@ -98,7 +144,7 @@ public sealed class SharedProjectFileAccess(IDbContextFactory<ProjectsDbContext>
         var actor = await session.RequireCurrentAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
         async Task<ProjectMemberFileGrant?> AuthorizeAsync() {
-            await RequireAsync(db, actor, project, lifetime, token);
+            if (!await CanReadFilesAsync(db, actor, project, lifetime, token)) { throw new UnauthorizedAccessException(); }
             if (actor is not SharedProjectActor.Member member) { return null; }
             var decision = await ForMember(db, project, lifetime, member.AccountId).AsNoTracking().SingleOrDefaultAsync(row => row.NodeId == node, token);
             if (decision is { Decision: ProjectFileDecision.PinnedContent }) { return decision; }
@@ -124,22 +170,36 @@ public sealed class SharedProjectFileAccess(IDbContextFactory<ProjectsDbContext>
         var actor = await session.RequireCurrentAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
         await using var transaction = await LockAsync(db, project, token);
-        await RequireAsync(db, actor, project, lifetime, token);
+        if (!await CanReadFilesAsync(db, actor, project, lifetime, token)) { return null; }
         var result = await attachments.ListAsync(project, [node], 0, token);
         var file = result.Items.SingleOrDefault();
         if (file is null || actor is not SharedProjectActor.Member member) { return file; }
         var decision = await ForMember(db, project, lifetime, member.AccountId).AsNoTracking().SingleOrDefaultAsync(row => row.NodeId == node, token);
-        if (decision is null ? !file.ProjectOwned : decision.Decision != ProjectFileDecision.PinnedContent || decision.BindingHash != file.BindingHash) { return null; }
+        if (!SharedFileDecision.CanList(file, decision)) { return null; }
         return file;
     }
 
-    private async Task RequireAsync(ProjectsDbContext db, SharedProjectActor actor, Guid project, Guid lifetime, CancellationToken token) {
-        if (actor is SharedProjectActor.Member { CanReadProjects: false } || actor != await session.RequireCurrentAsync(token) || !await db.Set<Project>().AsNoTracking()
-                .AnyAsync(row => row.Id == project && row.LifetimeId == lifetime, token) ||
-                actor is SharedProjectActor.Member member && !(member.AllProjects && member.CanEditMetadata) && !await db.Set<ProjectMembership>().AsNoTracking()
-                .AnyAsync(row => row.ProjectId == project && row.LifetimeId == lifetime && row.AccountId == member.AccountId, token)) {
+    private async Task RequireFileManagerAsync(ProjectsDbContext db, SharedProjectActor actor, Guid project, Guid lifetime, Guid account, CancellationToken token) {
+        if (!await CanReadFilesAsync(db, actor, project, lifetime, token)) { throw new UnauthorizedAccessException(); }
+        var members = db.Set<ProjectMembership>().AsNoTracking().Where(row => row.ProjectId == project && row.LifetimeId == lifetime);
+        var target = await members.SingleOrDefaultAsync(row => row.AccountId == account, token)
+            ?? throw new InvalidOperationException("Select a current project member.");
+        if (actor is SharedProjectActor.Member manager && (!manager.CanDelegate || manager.AccountId == account || target.Role == ProjectMemberRole.Manager ||
+                !await members.AnyAsync(row => row.AccountId == manager.AccountId && row.Role == ProjectMemberRole.Manager, token))) {
             throw new UnauthorizedAccessException();
         }
+    }
+
+    private async Task<bool> CanReadFilesAsync(ProjectsDbContext db, SharedProjectActor actor, Guid project, Guid lifetime, CancellationToken token) {
+        if (actor is SharedProjectActor.Member { CanReadProjects: false } || actor != await session.RequireCurrentAsync(token) ||
+                !await db.Set<Project>().AsNoTracking().AnyAsync(row => row.Id == project && row.LifetimeId == lifetime, token)) {
+            throw new UnauthorizedAccessException();
+        }
+        if (actor is not SharedProjectActor.Member member) { return true; }
+        var membership = await db.Set<ProjectMembership>().AsNoTracking().SingleOrDefaultAsync(row =>
+            row.ProjectId == project && row.LifetimeId == lifetime && row.AccountId == member.AccountId, token);
+        if (membership is null && !(member.AllProjects && member.CanEditMetadata)) { throw new UnauthorizedAccessException(); }
+        return (membership?.Features ?? ProjectWorkspaceFeatures.Files).HasFlag(ProjectWorkspaceFeatures.Files);
     }
 
     private static IQueryable<ProjectMemberFileGrant> ForMember(ProjectsDbContext db, Guid project, Guid lifetime, Guid account) =>

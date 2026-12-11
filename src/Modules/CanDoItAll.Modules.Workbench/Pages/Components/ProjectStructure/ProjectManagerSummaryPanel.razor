@@ -22,12 +22,13 @@
 @if (unavailable is not null) {
     <Alert AlertStyle="AlertStyle.Warning" data-testid="manager-summary-unavailable">@unavailable</Alert>
 } else if (session is not null) {
-    <CanDoItAll.Workbench.Insights.UI.ProjectManagerSummaryPanel @key="session" Session="session" />
+    <CanDoItAll.Workbench.Insights.UI.ProjectManagerSummaryPanel @key="session" Session="session" CurrentProjectOnly="@(ProjectAccess is not null)" />
 }
 
 @code {
     [Parameter, EditorRequired] public Guid ProjectId { get; set; }
     [Parameter] public ProjectWriteAdmission? ExpectedProjectAdmission { get; set; }
+    [Parameter] public Func<ProjectWriteAdmission, CancellationToken, ValueTask>? ProjectAccess { get; set; }
     [CascadingParameter] public Task<AuthenticationState>? AuthenticationState { get; set; }
     private ManagerSummarySession? session;
     private EditingObservation? access;
@@ -56,7 +57,8 @@
             return;
         }
         var stamp = ProjectManagerSummarySource.ActorStamp(actor);
-        var retained = StateStore.GetOrCreate(projectId);
+        var retained = ProjectAccess is null ? StateStore.GetOrCreate(projectId)
+            : new ProjectManagerSummaryViewState(Runtime.ResolveCurrentProfile().Profile.Id, projectId);
         var context = (projectId, retained.ProfileId, admission, stamp);
         if (context == applied && (session is not null || unavailable is not null)) {
             return;
@@ -75,10 +77,12 @@
             new(ProjectChanges.Scope, EditingOwner.ProjectStructure), ObservationLogger);
         access = originalAccess;
         try {
-            await originalAccess.StartAsync(_ => Task.CompletedTask, () => InvokeAsync(() => LoseAccess(captured)));
+            if (ProjectAccess is null) {
+                await originalAccess.StartAsync(_ => Task.CompletedTask, () => InvokeAsync(() => LoseAccess(captured)));
+            }
             var source = new ProjectManagerSummarySource(projectId, admission, stamp, retained,
                 ScopeResolver, SummaryQueryService, Admissions, Runtime, () => !disposed && origin == captured,
-                originalAccess, () => LoseAccess(captured), Logger);
+                originalAccess, () => LoseAccess(captured), Logger, ProjectAccess);
             var restored = await source.RestoreAsync(originalAccess.Lifetime);
             if (!disposed && origin == captured) {
                 session = new(source, retained.Options, restored);

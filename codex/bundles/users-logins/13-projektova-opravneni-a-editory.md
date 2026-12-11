@@ -1,0 +1,40 @@
+# Co skutečně dovoluje přiřazení projektu
+
+Při ručním ověření na `bfa3422a7` bylo možné v CRM vybrat roli Editor a otevřít plátno. To nestačilo k běžné práci. Ověření načítalo titulky, přidávalo blok tlačítkem a kontrolovalo dialog. Nezkusilo pravé tlačítko nad uzlem, otevření harmonogramu ani vygenerování manažerského přehledu.
+
+| Pracovní postup | Příčina a požadované chování |
+| --- | --- |
+| Autor upraví uzel pravým tlačítkem | Sdílená projekce nevytvářela nabídku uzlu a host neobsluhoval její událost. Editor potřebuje otevřít uzel, změnit jeho obsah, uložit a ověřit výsledek po opětovném otevření. Čtenář může prohlížet vlastnosti. |
+| Plánovač pracuje s termíny | Renderer má nativní záložku Gantt. O její existenci rozhoduje předaný obsah. Samostatná práva k prohlížení a změnám harmonogramu musí fungovat i při otevřeném detailu. |
+| Vedoucí čte náklady a postup prací | Manager Summary umí agregovat potomky a nezařazené aktivity celé organizace. Přidělení souhrnu k jedné zakázce dovolí vypočítat report právě této zakázky. Platnost oprávnění je třeba ověřit před čtením i před předáním výsledku. |
+| Správce omezí jednu zakázku externisty | Roli doplňuje nastavení editace struktury, údajů projektu, souborů, plánu a reportingu na daném členství. Stejný dialog v Settings i CRM musí ukázat konkrétní možnosti a jejich strop daný účtem a delegací vedoucího. |
+| Člen hledá podklady | Zákaz souborů odebere zdroj z Resources, náhled i stažení. U jednotlivých příloh nadále rozhoduje vazba, případné vyloučení a u výslovně schválených souborů otisk. |
+| Autor upraví workflow nebo proces | Vstup z kontextové nabídky či detailu musí použít oprávnění přesně k vybrané definici. Čtenář smí otevřít vlastnosti, zápis návrhu a spuštění mají oddělené kontroly. |
+
+## Rozhodnutí a rizika
+
+Členství vlastní Projects v PostgreSQL a je vázáno na životnost projektu. Přidání volitelných práv do tohoto záznamu umožní zachovat existující explicitní souhlas k jednotlivým přílohám, kontrolovat souběžné změny pod stávajícím projektovým zámkem a oddělit dvě zakázky jednoho uživatele. Běžná lokální instance nadále volá vlastní nativní služby. Starší členství má dosavadní přístup k souborům a úpravám podle role. Přístup k reportingu s finančními údaji vyžaduje výslovné přiřazení. Při delegování se uplatní strop příjemce i vedoucího. Monitorovat je potřeba také otevřené záložky, staré odkazy, dropdown po změně projektu a zápis zahájený před odebráním práva.
+
+## Ověření
+
+Vytvořit dvě odlišné zakázky, dva prohlížečové kontexty a měnit jeden atribut členství najednou. Ověřit skutečný pravý klik myší, výběr nabídky, zápis a opětovné načtení. U plánu a souhrnu ověřit data projektu i samostatné zapínání záložek včetně situace, kdy je dostupný pouze souhrn. Po odebrání práv ověřit stažení souboru přímo, zánik otevřeného reportu a odmítnutí dříve rozepsané změny. Zachovat testy osobní instance a původního protokolu spolupráce.
+
+## Vazba oprávnění na běžné pracovní postupy
+
+| Volba v CRM a Settings | Co dovoluje |
+| --- | --- |
+| Členství Reader | Otevřít zakázku, plátno a vlastnosti viditelných uzlů. Bez samostatného souhlasu se neotevře manažerský souhrn. |
+| Edit project structure | Upravit text projektu uvnitř uzlů, přidat uzel nebo potomka, přemístit uzly, propojit pracovní uzly vizuální vazbou, nastavit postup, příznak a prioritu. Přístup k definici workflow či procesu se znovu ověřuje při přechodu do cílového modulu. |
+| Edit project details | Upravit základní údaje zakázky. Vytváření nové zakázky má vlastní oprávnění účtu. |
+| View Gantt schedule | Prohlížet úkoly a jejich časové vazby ve standardním plánu. |
+| Edit Gantt schedule | Vytvořit úkol, upravit jeho název nebo harmonogram nativními nástroji. Tato volba zahrnuje čtení plánu. |
+| View manager summary | Vygenerovat report s údaji a náklady přidělené zakázky. Firemní agregace, potomci a nezařazené aktivity mají jiný rozsah. |
+| Browse and download project files | Zobrazit přílohy ve struktuře i v Resources. Akce File permissions umožňuje zahrnout konkrétní schválený externí podklad nebo vyloučit přílohu vlastněnou projektem. |
+
+Při volbě zakázky se zobrazuje účinný rozsah příjemce. Vedoucí může přidělit jen pravomoci, které sám smí delegovat na dané zakázce. U souborů musí sám disponovat odpovídající dostupnou vazbou a u schválené kopie rovněž otiskem obsahu. Při otevření projektu se názvy souborů čtou v jedné dávce. Načítání plátna neotevírá soubory ani globální adresář CRM. Při vstupu do harmonogramu se načte projekce daného projektu, při výpočtu souhrnu je rozsah opakovaně ověřen.
+
+Seznam uzlů lze otevřít standardním tlačítkem Object index. Používá stejný vyhledávací panel jako lokální instance a pracuje s viditelnými uzly stejného plátna. Pravé tlačítko v indexu otevírá akce k danému uzlu. Stejná nativní nástrojová lišta zpřístupňuje Blocks, Inspector, Files a Gantt podle kontextu a oprávnění.
+
+Dřívější členství zůstává čitelné díky nullable sloupci `Projects_Memberships.Features`. Po prvním výslovném uložení platí vybrané položky. Změny pro jiné zakázky a účetní či personální pravomoci se tímto zápisem nepřenášejí.
+
+Zkoušky začínají oddělenými relacemi správce, vedoucího a autora. Kontrolují přístup v CRM, pravé kliknutí v prohlížeči, obsah detailu, zápis do příslušné zakázky, zavření rozpracovaných dialogů a odebrání přímého přístupu k příloze. Samostatný test mění pořadí zpřístupnění záložek v otevřené relaci. To zachytí chybu, při které se aktivovala jiná záložka, než na kterou uživatel klikl.

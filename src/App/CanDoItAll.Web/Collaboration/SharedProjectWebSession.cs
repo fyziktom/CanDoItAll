@@ -84,6 +84,16 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
             account.Scopes.Contains(ApiAccessScopeNames.WriteProjects), account.Scopes.Contains(ApiAccessScopeNames.DelegateWorkspaceAccess),
             account.Scopes.Contains(ApiAccessScopeNames.OperateAcrossProjects), account.Scopes.Contains(ApiAccessScopeNames.CreateProjects));
 
+    internal static ProjectWorkspaceFeatures ProjectFeatures(IReadOnlyList<string> scopes) => scopes.Contains(ApiAccessScopeNames.ReadProjects)
+        ? ProjectWorkspaceAccess.AccountCeiling(scopes.Contains(ApiAccessScopeNames.WriteProjects) || scopes.Contains(ApiAccessScopeNames.WriteProjectStructure),
+            scopes.Contains(ApiAccessScopeNames.WriteProjects))
+        : ProjectWorkspaceFeatures.None;
+
+    public async Task<ProjectWorkspaceFeatures> GetAccountFeaturesAsync(Guid accountId, CancellationToken cancellationToken) {
+        var user = (await accounts.ReadAsync(cancellationToken)).SingleOrDefault(row => row.Id == accountId && row.CanSignIn);
+        return user is null ? ProjectWorkspaceFeatures.None : ProjectFeatures(user.AllowedScopes);
+    }
+
     public async Task<bool> IsActiveAccountAsync(Guid accountId, CancellationToken cancellationToken) =>
         (await accounts.ReadAsync(cancellationToken)).Any(user => user.Id == accountId && user.CanSignIn);
 }
