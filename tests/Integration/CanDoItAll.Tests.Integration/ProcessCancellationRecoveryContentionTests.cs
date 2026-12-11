@@ -111,11 +111,15 @@ public sealed class ProcessCancellationRecoveryContentionTests(ITestOutputHelper
             token.ThrowIfCancellationRequested();
             deadline.CancelAfter(TimeSpan.FromMinutes(3));
             elapsed.Start();
-            // Submit the sibling alongside the first real write before queuing the remaining writers.
+            // Admit the sibling alongside the first publication. Count the full fan-out against the durable request.
             var firstWrite = PublishOnceAsync(0);
             batch = firstWrite;
-            var admission = engine.BeginRootCancellationAsync(siblingState, secondContext, token);
+            Assert.True((await engine.BeginRootCancellationAsync(siblingState, secondContext, token)).CommittedNow);
+            siblingAdmissionMilliseconds = elapsed.Elapsed.TotalMilliseconds;
+            finishedAtSiblingAdmission = Volatile.Read(ref finished);
+            var startWriters = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             batch = Task.WhenAll(Enumerable.Range(0, writers).Select(async owner => {
+                await startWriters.Task.ConfigureAwait(false);
                 if (owner == 0) {
                     await firstWrite;
                 }
@@ -123,9 +127,7 @@ public sealed class ProcessCancellationRecoveryContentionTests(ITestOutputHelper
                     await PublishOnceAsync(owner);
                 }
             }));
-            Assert.True((await admission).CommittedNow);
-            siblingAdmissionMilliseconds = elapsed.Elapsed.TotalMilliseconds;
-            finishedAtSiblingAdmission = Volatile.Read(ref finished);
+            startWriters.SetResult();
             while (!batch.IsCompleted) {
                 var observed = await store.GetExecutionRunAsync(siblingRun.Id, token);
                 if (observed?.Outcome == RunOutcome.Cancelled) {
@@ -145,6 +147,7 @@ public sealed class ProcessCancellationRecoveryContentionTests(ITestOutputHelper
             await batch;
             elapsed.Stop();
             allocated = GC.GetTotalAllocatedBytes(precise: true) - allocated;
+            Assert.InRange(finishedAtSiblingAdmission, 0, 1);
             Assert.Equal(attemptCount, writes.Count + conflicts.Count);
             for (var owner = 0; owner < writers; owner++) {
                 Assert.Equal(selected[owner].Revision + accepted[owner], (await store.GetExecutionRunAsync(selected[owner].Id, token))!.Revision);
