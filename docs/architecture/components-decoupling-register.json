@@ -30183,7 +30183,7 @@
     {
       "identity": "src/UI/CanDoItAll.Application.UI/Dashboard/DashboardSurface.razor",
       "path": "src/UI/CanDoItAll.Application.UI/Dashboard/DashboardSurface.razor",
-      "sha256_lf": "7819f112dd4122ec611bdb83ebeea49d08f1d020733aee6f2c1ccbcf5f40450f",
+      "sha256_lf": "6ae2660bd8ce498d3d52b446139ba63034f57457af3c6d3558e7ba081c97b97b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Application.UI.Dashboard.DashboardSurface",

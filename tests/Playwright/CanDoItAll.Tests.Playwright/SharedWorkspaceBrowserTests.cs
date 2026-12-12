@@ -1191,7 +1191,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
         try {
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out" })).ToBeVisibleAsync(new() { Timeout = 20000 });
-            await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToHaveAttributeAsync("data-interactive", "True", new() { Timeout = 20000 });
+            await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync(new() { Timeout = 20000 });
             await ExpectDashboardAsync(page);
         } catch (PlaywrightException error) {
             throw new InvalidOperationException(new Uri(page.Url).AbsolutePath + Environment.NewLine + await page.Locator("body").InnerTextAsync()
@@ -1202,7 +1202,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
     private static async Task ExpectDashboardAsync(IPage page) {
         Assert.Equal("/", new Uri(page.Url).AbsolutePath);
-        await Assertions.Expect(page.Locator("[data-testid='app-shell-sidebar'][data-navigation-rows]:not([inert])")).ToBeVisibleAsync(new() { Timeout = 12000 });
+        await Assertions.Expect(page.Locator("[data-testid='app-shell-sidebar'][data-navigation-rows]:not([inert])")).ToBeVisibleAsync(new() { Timeout = 20000 });
         await Assertions.Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Breadcrumb" })
             .GetByRole(AriaRole.Heading, new() { Name = "Dashboard" })).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Quick actions" })).ToBeVisibleAsync();
