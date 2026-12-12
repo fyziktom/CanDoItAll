@@ -9,27 +9,29 @@
             </div>
             <div class="agent-catalog-panel__toolbar-controls">
                 <StatusBadge Tone="info" Text="@(isLoading ? "Loading..." : $"{FilteredAgents.Count} of {agents.Count} agent(s)")" />
-                <Button Text="New team"
-                        Icon="groups"
-                        Size="ButtonSize.Small"
-                        Tone="ButtonTone.Default"
-                        Click="OpenNewTeamDialogAsync"
-                        data-testid="agents-team-new" />
-                <Button Text="New agent"
-                        Icon="add"
-                        Size="ButtonSize.Small"
-                        Tone="ButtonTone.Default"
-                        Click="OpenNewAgentDialogAsync"
-                        data-testid="agents-catalog-new" />
-                <Button Text="Import template" Icon="download" Size="ButtonSize.Small" Tone="ButtonTone.Default"
-                        Click="@(() => Intent.InvokeAsync(new AgentCatalogIntent.ImportTemplate()))"
-                        data-testid="agents-catalog-import" />
-                <Button Text="Data policy" Size="ButtonSize.Small" Tone="ButtonTone.Default"
-                        Disabled="@(selectedAgentId is null || isLoading)" data-testid="agents-catalog-policy"
-                        Click="@(() => selectedAgentId is { } id ? Intent.InvokeAsync(new AgentCatalogIntent.OpenDataPolicy(id)) : Task.CompletedTask)" />
-                @if (CanRecoverPolicy) {
-                    <Button Text="Retained policy saves" Size="ButtonSize.Small" Tone="ButtonTone.Default"
-                            Click="@(() => Intent.InvokeAsync(new AgentCatalogIntent.OpenPolicyRecovery()))" data-testid="agents-policy-recovery" />
+                @if (AssignedActions is null) {
+                    <Button Text="New team"
+                            Icon="groups"
+                            Size="ButtonSize.Small"
+                            Tone="ButtonTone.Default"
+                            Click="OpenNewTeamDialogAsync"
+                            data-testid="agents-team-new" />
+                    <Button Text="New agent"
+                            Icon="add"
+                            Size="ButtonSize.Small"
+                            Tone="ButtonTone.Default"
+                            Click="OpenNewAgentDialogAsync"
+                            data-testid="agents-catalog-new" />
+                    <Button Text="Import template" Icon="download" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                            Click="@(() => Intent.InvokeAsync(new AgentCatalogIntent.ImportTemplate()))"
+                            data-testid="agents-catalog-import" />
+                    <Button Text="Data policy" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                            Disabled="@(selectedAgentId is null || isLoading)" data-testid="agents-catalog-policy"
+                            Click="@(() => selectedAgentId is { } id ? Intent.InvokeAsync(new AgentCatalogIntent.OpenDataPolicy(id)) : Task.CompletedTask)" />
+                    @if (CanRecoverPolicy) {
+                        <Button Text="Retained policy saves" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                                Click="@(() => Intent.InvokeAsync(new AgentCatalogIntent.OpenPolicyRecovery()))" data-testid="agents-policy-recovery" />
+                    }
                 }
                 <div class="agent-catalog-panel__search" role="search">
                     <TextInput @bind-Value="agentSearch"
@@ -67,6 +69,9 @@
             </p>
         </SurfaceCard>
     }
+    else if (agents.Count == 0 && AssignedActions is not null) {
+        <EmptyState Title="No assigned agents" Description="Ask a manager to assign an agent or team under Workspace access in Workforce." />
+    }
     else if (agents.Count == 0)
     {
         <EmptyState Eyebrow="No technical agents"
@@ -93,37 +98,38 @@
                     <StatusBadge Tone="info" Text="@teams.Count.ToString()" />
                 </Split>
 
-                <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap" Class="agent-catalog-panel__team-actions">
-                    <Button Text="New"
-                            Icon="add"
-                            Size="ButtonSize.Small"
-                            Tone="ButtonTone.Default"
-                            Click="OpenNewTeamDialogAsync"
-                            data-testid="agents-team-new-compact" />
-                    <Button Text="Edit"
-                            Icon="edit"
-                            Size="ButtonSize.Small"
-                            Tone="ButtonTone.Default"
-                            Disabled="@(SelectedTeam is null)"
-                            Click="OpenSelectedTeamDialogAsync"
-                            data-testid="agents-team-edit" />
-                    <Button Text="Members"
-                            Icon="group_add"
-                            Size="ButtonSize.Small"
-                            Tone="ButtonTone.Default"
-                            Disabled="@(SelectedTeam is null)"
-                            Click="OpenSelectedTeamMembersDialogAsync"
-                            data-testid="agents-team-members" />
-                    <ConfirmActionButton Target="@(SelectedTeam)" Heading="Delete team" ConfirmText="Delete"
-                            Description="Remove this team and its membership list. Its agents remain available." Text="Delete"
-                            Icon="delete"
-                            Size="ButtonSize.Small"
-                            Tone="ButtonTone.Danger"
-                            Disabled="@(SelectedTeam is null)"
-                            Click="DeleteSelectedTeamAsync"
-                            data-testid="agents-team-delete" />
-                </Cluster>
-
+                @if (AssignedActions is null) {
+                    <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap" Class="agent-catalog-panel__team-actions">
+                        <Button Text="New"
+                                Icon="add"
+                                Size="ButtonSize.Small"
+                                Tone="ButtonTone.Default"
+                                Click="OpenNewTeamDialogAsync"
+                                data-testid="agents-team-new-compact" />
+                        <Button Text="Edit"
+                                Icon="edit"
+                                Size="ButtonSize.Small"
+                                Tone="ButtonTone.Default"
+                                Disabled="@(SelectedTeam is null)"
+                                Click="OpenSelectedTeamDialogAsync"
+                                data-testid="agents-team-edit" />
+                        <Button Text="Members"
+                                Icon="group_add"
+                                Size="ButtonSize.Small"
+                                Tone="ButtonTone.Default"
+                                Disabled="@(SelectedTeam is null)"
+                                Click="OpenSelectedTeamMembersDialogAsync"
+                                data-testid="agents-team-members" />
+                        <ConfirmActionButton Target="@(SelectedTeam)" Heading="Delete team" ConfirmText="Delete"
+                                Description="Remove this team and its membership list. Its agents remain available." Text="Delete"
+                                Icon="delete"
+                                Size="ButtonSize.Small"
+                                Tone="ButtonTone.Danger"
+                                Disabled="@(SelectedTeam is null)"
+                                Click="DeleteSelectedTeamAsync"
+                                data-testid="agents-team-delete" />
+                    </Cluster>
+                }
                 <TreeView Items="@AgentTeamTreeNodes"
                           Style="TreeViewStyle.Workbench"
                           AriaLabel="Agent teams and members"
@@ -154,52 +160,56 @@
                                                     IsPrivateProvider="@UsesPrivateProvider(agent)"
                                                     SelectedLabel="Selected"
                                                     ShowKindBadge="@agent.IsTemplate" KindLabel="Local template"
-                                                    ShowChatHistory="true"
-                                                    ShowDetailsTooltip="true"
+                                                    ShowChatHistory="@(AssignedActions is null)" ShowCapabilityCount="@(AssignedActions is null)"
+                                                    ShowDetailsTooltip="@(AssignedActions is null)"
                                                     ShellTestId="agents-catalog-card-shell"
                                                     SelectTestId="agents-catalog-card"
                                                     OnSelect="@(() => SelectAgentAsync(agent.Id))"
                                                     OnDoubleClick="@(() => QueueAgentDetailsDialogAsync(agent.Id))">
                                     <Actions>
-                                        @if (!agent.IsTemplate && HrAgentIdentity.Matches(agent))
-                                        {
-                                            <Button Text="Open chat"
-                                                    Icon="forum"
-                                                    Size="ButtonSize.Small"
-                                                    Tone="ButtonTone.Default"
-                                                    Disabled="@openingManagedAgentChatId.HasValue"
-                                                    Click="@(() => OpenManagedAgentChatAsync(agent))"
-                                                    data-testid="agents-hr-agent-open" />
-                                        }
-                                        @if (!agent.IsTemplate && PromptsCuratorAgentIdentity.Matches(agent))
-                                        {
-                                            <Button Text="Open chat"
-                                                    Icon="forum"
-                                                    Size="ButtonSize.Small"
-                                                    Tone="ButtonTone.Default"
-                                                    Disabled="@openingManagedAgentChatId.HasValue"
-                                                    Click="@(() => OpenManagedAgentChatAsync(agent))"
-                                                    data-testid="agents-prompts-curator-open" />
-                                        }
-                                        @if (!agent.IsTemplate && WorkflowCuratorAgentIdentity.Matches(agent))
-                                        {
-                                            <Button Text="Open chat"
-                                                    Icon="account_tree"
-                                                    Size="ButtonSize.Small"
-                                                    Tone="ButtonTone.Default"
-                                                    Disabled="@openingManagedAgentChatId.HasValue"
-                                                    Click="@(() => OpenManagedAgentChatAsync(agent))"
-                                                    data-testid="agents-workflow-curator-open" />
-                                        }
-                                        @if (!agent.IsTemplate && SchedulerAgentIdentity.Matches(agent))
-                                        {
-                                            <Button Text="Open chat"
-                                                    Icon="event_repeat"
-                                                    Size="ButtonSize.Small"
-                                                    Tone="ButtonTone.Default"
-                                                    Disabled="@openingManagedAgentChatId.HasValue"
-                                                    Click="@(() => OpenManagedAgentChatAsync(agent))"
-                                                    data-testid="agents-scheduler-agent-open" />
+                                        @if (AssignedActions is not null) {
+                                            @AssignedActions(agent)
+                                        } else {
+                                            @if (!agent.IsTemplate && HrAgentIdentity.Matches(agent))
+                                            {
+                                                <Button Text="Open chat"
+                                                        Icon="forum"
+                                                        Size="ButtonSize.Small"
+                                                        Tone="ButtonTone.Default"
+                                                        Disabled="@openingManagedAgentChatId.HasValue"
+                                                        Click="@(() => OpenManagedAgentChatAsync(agent))"
+                                                        data-testid="agents-hr-agent-open" />
+                                            }
+                                            @if (!agent.IsTemplate && PromptsCuratorAgentIdentity.Matches(agent))
+                                            {
+                                                <Button Text="Open chat"
+                                                        Icon="forum"
+                                                        Size="ButtonSize.Small"
+                                                        Tone="ButtonTone.Default"
+                                                        Disabled="@openingManagedAgentChatId.HasValue"
+                                                        Click="@(() => OpenManagedAgentChatAsync(agent))"
+                                                        data-testid="agents-prompts-curator-open" />
+                                            }
+                                            @if (!agent.IsTemplate && WorkflowCuratorAgentIdentity.Matches(agent))
+                                            {
+                                                <Button Text="Open chat"
+                                                        Icon="account_tree"
+                                                        Size="ButtonSize.Small"
+                                                        Tone="ButtonTone.Default"
+                                                        Disabled="@openingManagedAgentChatId.HasValue"
+                                                        Click="@(() => OpenManagedAgentChatAsync(agent))"
+                                                        data-testid="agents-workflow-curator-open" />
+                                            }
+                                            @if (!agent.IsTemplate && SchedulerAgentIdentity.Matches(agent))
+                                            {
+                                                <Button Text="Open chat"
+                                                        Icon="event_repeat"
+                                                        Size="ButtonSize.Small"
+                                                        Tone="ButtonTone.Default"
+                                                        Disabled="@openingManagedAgentChatId.HasValue"
+                                                        Click="@(() => OpenManagedAgentChatAsync(agent))"
+                                                        data-testid="agents-scheduler-agent-open" />
+                                            }
                                         }
                                     </Actions>
                                 </AgentSelectionCard>

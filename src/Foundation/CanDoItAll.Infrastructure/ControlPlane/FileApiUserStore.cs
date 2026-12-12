@@ -269,7 +269,7 @@ public sealed class FileApiUserStore(IControlPlanePathResolver paths, DurableFil
         if (users.Count > MaximumAccounts || users.Any(user => user is null || user.Id == Guid.Empty ||
             string.IsNullOrWhiteSpace(user.UserName) || user.NormalizedUserName != user.UserName.ToUpperInvariant() ||
             string.IsNullOrWhiteSpace(user.DisplayName) || string.IsNullOrWhiteSpace(user.PasswordHash) ||
-            user.ResourceGrants is null || user.ResourceGrants.Count > 4096 || user.ResourceGrants.Any(grant => grant is null || !grant.IsValid) ||
+            user.ResourceGrants is null || user.ResourceGrants.Count > AccountResourceGrant.MaximumPerAccount || user.ResourceGrants.Any(grant => grant is null || !grant.IsValid) ||
                 user.ResourceGrants.DistinctBy(grant => (grant.ProfileId, grant.Kind, grant.ResourceId)).Count() != user.ResourceGrants.Count ||
                 user.WorkforcePending && user.WorkforcePartyId is null || user.AllowedScopes is null || user.AllowedScopes.Any(string.IsNullOrWhiteSpace) ||
             user.Version < 1 || user.AuthenticationRevision < 1 || user.UpdatedAtUtc < user.CreatedAtUtc) ||

@@ -566,7 +566,11 @@
         if (IsDedicatedWorkspace && DefinitionKeyQuery != WorkspaceKey) {
             return;
         }
-        var reload = !routeApplied || routeProjectId != ProjectId || !processEditing.IsReady;
+        if (processEditing.IsUnavailable) {
+            return;
+        }
+        // Tab metadata can change while the first asynchronous authorization is still opening.
+        var reload = !routeApplied || routeProjectId != ProjectId || !processEditing.IsReady && !isBusy;
         if (!reload && !string.Equals(path, routePath, StringComparison.OrdinalIgnoreCase)) {
             // Another page's location: the router replaces this page and its state stays untouched.
             return;
@@ -818,8 +822,9 @@
                 await EnsureManagerChatLoadedAsync();
             }
         } catch (OperationCanceledException) when (readLifetime.IsCancellationRequested || !OwnsWorkspaceRead() || isDisposed) {
-        } catch (UnauthorizedAccessException) {
+        } catch (UnauthorizedAccessException failure) {
             if (OwnsWorkspaceRead()) {
+                Logger.LogWarning(failure, "Process workspace read denied for project {ProjectId} at generation {Generation}.", originScope.ProjectId, generation);
                 processEditing.Retire();
                 await RetireProcessEditingAsync();
             }

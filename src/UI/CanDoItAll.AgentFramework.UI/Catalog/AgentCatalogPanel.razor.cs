@@ -28,6 +28,8 @@ public partial class AgentCatalogPanel
     [Parameter]
     public EventCallback<AgentCatalogIntent> Intent { get; set; }
 
+    [Parameter] public RenderFragment<AgentDefinition>? AssignedActions { get; set; }
+
     private IReadOnlyList<AgentDefinition> agents => Snapshot.Agents;
     private IReadOnlyList<AgentTeamDefinition> teams => Snapshot.Teams;
     private Guid? selectedAgentId => Selection.AgentId;

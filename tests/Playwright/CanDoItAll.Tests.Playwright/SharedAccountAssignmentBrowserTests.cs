@@ -36,6 +36,20 @@ public sealed partial class SharedWorkspaceBrowserTests {
         return settings;
     }
 
+    private static async Task SelectGrantAsync(ILocator dialog, Guid id, string kind = "Project") {
+        var choice = dialog.GetByTestId($"grant-choice-{id:D}");
+        var next = dialog.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true });
+        await dialog.GetByTestId($"access-choices-{kind}").WaitForAsync();
+        while (await choice.CountAsync() == 0 && await next.CountAsync() > 0 && await next.IsEnabledAsync()) {
+            var first = dialog.Locator("[data-testid^='grant-choice-']").First;
+            var key = await first.GetAttributeAsync("data-testid");
+            await next.ClickAsync();
+            await Assertions.Expect(first).Not.ToHaveAttributeAsync("data-testid", key!);
+        }
+        await choice.ClickAsync(new() { Timeout = 10000 });
+        await Assertions.Expect(choice).ToHaveAttributeAsync("aria-pressed", "true");
+    }
+
     [Fact]
     public async Task Project_creation_requires_a_separate_grant_and_assigns_only_the_creator() {
         await using var shared = new ApiAccessProductionHost();
@@ -133,11 +147,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await cards.Filter(new() { HasText = "lead" }).GetByTestId("open-account-access").ClickAsync();
         async Task AssignWorkflowAsync(IPage page, bool delegateAccess) {
             var dialog = page.GetByTestId("account-access-dialog");
-            await dialog.GetByLabel("Resource type").SelectOptionAsync("Workflow");
-            var target = dialog.GetByLabel("Resource", new() { Exact = true });
-            await target.SelectOptionAsync(own.WorkflowId.ToString("D"));
+            await dialog.GetByRole(AriaRole.Tab, new() { Name = "Workflows" }).ClickAsync();
+            await SelectGrantAsync(dialog, own.WorkflowId, "Workflow");
             if (!delegateAccess) {
-                await Assertions.Expect(target.Locator($"option[value='{other.WorkflowId:D}']")).ToHaveCountAsync(0);
+                await Assertions.Expect(dialog.GetByTestId($"grant-choice-{other.WorkflowId:D}")).ToHaveCountAsync(0);
                 await Assertions.Expect(dialog.GetByLabel("Delegate", new() { Exact = true })).ToBeDisabledAsync();
             } else {
                 await dialog.GetByLabel("Delegate", new() { Exact = true }).CheckAsync();
@@ -236,12 +249,18 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var admins = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
         await using var members = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
         var admin = await SignInAsync(admins, shared, "admin", password);
+        await admin.GotoAsync(shared.HttpsUrl + "/processes/workspace?definitionKey=" + key);
+        try {
+            await admin.GetByTestId("processes-definition-canvas").WaitForAsync(new() { Timeout = 12000 });
+        } catch (TimeoutException error) {
+            throw new InvalidOperationException(await admin.Locator("main").InnerTextAsync() + Environment.NewLine + shared.RedactedLogs(), error);
+        }
         await admin.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
         await admin.GetByTestId("api-user-card").GetByTestId("open-account-access").ClickAsync();
         var dialog = admin.GetByTestId("account-access-dialog");
-        await dialog.GetByLabel("Resource type").SelectOptionAsync("Process");
+        await dialog.GetByRole(AriaRole.Tab, new() { Name = "Processes" }).ClickAsync();
         var id = ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new(key));
-        await dialog.GetByLabel("Resource", new() { Exact = true }).SelectOptionAsync(id.Value.ToString("D"));
+        await SelectGrantAsync(dialog, id.Value, "Process");
         await dialog.GetByLabel("Edit", new() { Exact = true }).CheckAsync();
         await dialog.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
         await dialog.GetByTestId("save-account-access").ClickAsync();
@@ -254,8 +273,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await initial.GetByTestId("shared-process-run").ClickAsync();
         await Assertions.Expect(initial.GetByTestId("shared-automation-catalog")).ToContainTextAsync("This operation requires current access");
         await Assertions.Expect(initial.GetByTestId("shared-process-result")).ToHaveCountAsync(0);
-        await dialog.GetByLabel("Resource type").SelectOptionAsync("Workflow");
-        await dialog.GetByLabel("Resource", new() { Exact = true }).SelectOptionAsync(child.WorkflowId.ToString("D"));
+        await dialog.GetByRole(AriaRole.Tab, new() { Name = "Workflows" }).ClickAsync();
+        await SelectGrantAsync(dialog, child.WorkflowId, "Workflow");
         await dialog.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
         await dialog.GetByTestId("save-account-access").ClickAsync();
         await Assertions.Expect(dialog.GetByText("Access updated.")).ToBeVisibleAsync();
@@ -343,6 +362,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Status = AgentLifecycleStatus.Active, ProviderProfileId = provider, Model = "gpt-4.1-mini",
             ProjectStructureAccess = new() { CanRead = true, AllowAllProjects = true }
         });
+        var reviewer = await catalog.SaveAgentAsync(new AgentEditorModel {
+            Name = "Review assistant", Instructions = "Review the supplied task.", ProviderProfileId = provider, Model = "gpt-4.1-mini",
+            Status = AgentLifecycleStatus.Active, ProjectStructureAccess = new() { CanRead = false }
+        });
+        var team = await catalog.SaveAgentTeamAsync(new AgentTeamEditorModel { Name = "Review desk", AgentIds = [agent, reviewer] });
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync();
         await using var adminContext = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
@@ -350,8 +374,38 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await admin.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
         await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Project analyst" }).GetByTestId("open-account-access").ClickAsync();
         var dialog = admin.GetByTestId("account-access-dialog");
-        await dialog.GetByLabel("Resource type").SelectOptionAsync("Agent");
-        await dialog.GetByLabel("Resource", new() { Exact = true }).SelectOptionAsync(agent.ToString("D"));
+        await dialog.GetByRole(AriaRole.Tab, new() { Name = "Agents" }).ClickAsync();
+        await dialog.GetByTestId($"grant-team-{team:D}").ClickAsync();
+        var all = dialog.GetByTestId("select-all-resources");
+        await Assertions.Expect(all).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"Select all \(2\)"));
+        await all.ClickAsync();
+        await Assertions.Expect(dialog.GetByText("Add access to 2 resources")).ToBeVisibleAsync();
+        await Assertions.Expect(dialog.GetByText("This agent cannot read project structure.", new() { Exact = false })).ToBeVisibleAsync();
+        var read = dialog.GetByLabel("Read", new() { Exact = true });
+        await read.CheckAsync();
+        if (!live) {
+            var changedTeam = await catalog.GetAgentTeamEditorAsync(team);
+            changedTeam.AgentIds = [reviewer];
+            await catalog.SaveAgentTeamAsync(changedTeam);
+            await dialog.GetByTestId("save-account-access").ClickAsync();
+            await Assertions.Expect(dialog.GetByText("Access changed. Reload the current permissions before saving.")).ToBeVisibleAsync();
+            await Assertions.Expect(dialog.GetByTestId("save-account-access")).ToBeDisabledAsync();
+            var restored = await catalog.GetAgentTeamEditorAsync(team);
+            restored.AgentIds = [agent, reviewer];
+            await catalog.SaveAgentTeamAsync(restored);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Reload access" }).ClickAsync();
+            await dialog.GetByTestId($"grant-team-{team:D}").ClickAsync();
+            await Assertions.Expect(all).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"Select all \(2\)"));
+            await dialog.GetByLabel("Include Portfolio assistant").CheckAsync();
+            await Assertions.Expect(read).Not.ToBeCheckedAsync();
+            await dialog.GetByLabel("Include Review assistant").CheckAsync();
+            await Assertions.Expect(dialog.GetByText("Add access to 2 resources")).ToBeVisibleAsync();
+            await read.CheckAsync();
+        }
+        await dialog.GetByTestId("save-account-access").ClickAsync();
+        await Assertions.Expect(dialog.GetByText("Access updated.")).ToBeVisibleAsync();
+        await SelectGrantAsync(dialog, agent, "Agent");
+        await Assertions.Expect(dialog.GetByLabel("Read", new() { Exact = true })).ToBeCheckedAsync();
         await dialog.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
         await dialog.GetByTestId("save-account-access").ClickAsync();
         await Assertions.Expect(dialog.GetByText("Access updated.")).ToBeVisibleAsync();
@@ -367,6 +421,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var memberContext = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
         var page = await SignInAsync(memberContext, shared, user.UserName, password);
         await page.GotoAsync(shared.HttpsUrl + "/agents");
+        await Assertions.Expect(page.GetByTestId("agents-catalog-card")).ToHaveCountAsync(2);
+        await Assertions.Expect(page.GetByTestId("agents-catalog-new")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("agents-team-tree")).ToContainTextAsync("Review desk");
+        var search = page.GetByTestId("agents-catalog-search");
+        await search.FillAsync("Portfolio");
+        await Assertions.Expect(page.GetByTestId("agents-catalog-card")).ToHaveCountAsync(1);
         await page.GetByRole(AriaRole.Button, new() { Name = "Ask about a project" }).ClickAsync();
         var projectSelector = page.GetByLabel("Agent project");
         await Assertions.Expect(projectSelector).Not.ToContainTextAsync(withheld);

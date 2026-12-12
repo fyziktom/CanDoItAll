@@ -20,6 +20,7 @@ public sealed record ProjectStructureCanvasTaskDialogContext(
     Func<string?, Func<CancellationToken, ValueTask>, Task> ReloadAuthoritativeProject,
     ProjectStructureAgentContext MutationOwner) {
     public Func<bool> IsCurrent { get; init; } = static () => true;
+    public bool CanAssignResources { get; init; } = true;
 }
 
 public sealed class ProjectStructureCanvasTaskDialogCoordinator(
@@ -57,7 +58,9 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
         IReadOnlyList<string> assigneeWarnings = [];
         try
         {
-            assigneeOptions = await access.ReadPrivateAsync(token => assigneeService.ListOptionsAsync(context.ProjectId, token), cancellationToken);
+            if (context.CanAssignResources) {
+                assigneeOptions = await access.ReadPrivateAsync(token => assigneeService.ListOptionsAsync(context.ProjectId, token), cancellationToken);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -96,6 +99,7 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
                 [nameof(ProjectStructureTaskCreateDialog.CreateRequest)] = createRequest,
                 [nameof(ProjectStructureTaskCreateDialog.RepositoryOptions)] = context.RepositoryOptions,
                 [nameof(ProjectStructureTaskCreateDialog.ResourceOptions)] = assigneeOptions,
+                [nameof(ProjectStructureTaskCreateDialog.CanChangeDirectAssignee)] = context.CanAssignResources,
                 [nameof(ProjectStructureTaskCreateDialog.ResourceWarnings)] = assigneeWarnings,
                 [nameof(ProjectStructureTaskCreateDialog.QuoteResolver)] =
                     new Func<ProjectStructureTaskResourceCostRequest, CancellationToken, Task<ProjectStructureTaskResourceCostQuote>>(
@@ -141,10 +145,12 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
         var snapshot = editing.Baseline.State;
         var assigneeResolution = editing.Baseline.Assignees;
         await editing.AuthorizeReadAsync(cancellationToken);
-        var resources = await LoadEditResourceOptionsAsync(context.ProjectId, cancellationToken);
+        var resources = context.CanAssignResources
+            ? await LoadEditResourceOptionsAsync(context.ProjectId, cancellationToken)
+            : (Options: Array.Empty<ProjectStructureTaskResourceOption>(), Loaded: false, Warnings: Array.Empty<string>());
         await editing.AuthorizeReadAsync(cancellationToken);
         var canChangeDirectAssignee = resources.Loaded && assigneeResolution.CanChangeDirectAssignee;
-        var resourceOptions = ProjectStructureTaskAssigneeSelectionPolicy.IncludeRepresentativeOption(resources.Options, assigneeResolution);
+        var resourceOptions = context.CanAssignResources ? ProjectStructureTaskAssigneeSelectionPolicy.IncludeRepresentativeOption(resources.Options, assigneeResolution) : [];
         IReadOnlyList<string> resourceWarnings = [.. resources.Warnings,
             .. ResolveAssigneeWarning(assigneeResolution.Status) is { } warning ? new[] { warning } : Array.Empty<string>()];
 
@@ -173,7 +179,7 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
                 [nameof(ProjectStructureTaskCreateDialog.ResourceWarnings)] = resourceWarnings,
                 [nameof(ProjectStructureTaskCreateDialog.ComparisonOwner)] = editing,
                 [nameof(ProjectStructureTaskCreateDialog.IsEditMode)] = true,
-                [nameof(ProjectStructureTaskCreateDialog.InitialAssignee)] = assigneeResolution.Representative,
+                [nameof(ProjectStructureTaskCreateDialog.InitialAssignee)] = context.CanAssignResources ? assigneeResolution.Representative : null,
                 [nameof(ProjectStructureTaskCreateDialog.InitialExecution)] = snapshot.Execution,
                 [nameof(ProjectStructureTaskCreateDialog.CanChangeDirectAssignee)] = canChangeDirectAssignee,
                 [nameof(ProjectStructureTaskCreateDialog.QuoteResolver)] =
@@ -197,6 +203,9 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
     private async Task CreateAsync(ProjectStructureCanvasTaskDialogContext context,
         ProjectStructureTaskDialogResult submission, ProjectStructureTaskEditorAccess access, ProjectTaskDialogSession session) {
         await access.AuthorizeWriteAsync(CancellationToken.None);
+        if (!context.CanAssignResources && submission.Assignee is not null) {
+            throw new UnauthorizedAccessException();
+        }
         if (submission.ResourceToAttach is not null || submission.Assignee?.Kind is
             ProjectStructureTaskResourceKind.Workflow or ProjectStructureTaskResourceKind.Process) {
             session.Reject("General task creation accepts only a direct person or agent assignee.");
@@ -244,7 +253,10 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
         if (submission.ResourceToAttach is { } resource) {
             ProjectStructureTaskResourceSelectionPolicy.ValidateDefinitionAttachment(resource);
         }
-        var changedAssignee = submission.Assignee != openedAssigneeResolution.Representative;
+        if (!context.CanAssignResources && (submission.ResourceToAttach is not null || submission.Assignee is not null)) {
+            throw new UnauthorizedAccessException();
+        }
+        var changedAssignee = context.CanAssignResources && submission.Assignee != openedAssigneeResolution.Representative;
         if (changedAssignee && !openedAssigneeResolution.CanChangeDirectAssignee) {
             session.Reject("The complete direct-assignment set must be preserved.");
             return;

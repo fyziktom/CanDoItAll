@@ -11,17 +11,29 @@ namespace CanDoItAll.Web.Collaboration;
 
 internal sealed record SharedAssistantQuestion(string Question);
 internal sealed record SharedAssistantAnswer(string Text);
-internal sealed record SharedAssistantAgent(Guid Id, string Name, string Role, bool CanRun);
+internal sealed record SharedAssistantCatalog(IReadOnlyList<AgentDefinition> Agents, IReadOnlyList<AgentTeamDefinition> Teams,
+    IReadOnlySet<Guid> Executable);
 
 internal sealed class SharedProjectAssistant(SharedResourceAuthorization resources, SharedProjectPortfolio projects, SharedProjectStructure structure,
     IAgentFrameworkWorkspaceService catalog, IProviderRuntimeProfileSource providers, ILlmInvocationPort model) {
-    public async Task<IReadOnlyList<SharedAssistantAgent>> ListAsync(CancellationToken token) {
+    public async Task<SharedAssistantCatalog> ListAsync(CancellationToken token) {
         var access = await resources.ReadAsync(AccountResourceKind.Agent, token);
-        if (access.Direct.Count == 0) { return []; }
-        var agents = await catalog.ListAgentsAsync(includeTemplates: false, token);
-        return agents.Where(agent => !agent.IsTemplate && agent.Status == AgentLifecycleStatus.Active && access.Has(agent.Id, AccountResourceRights.Read))
-            .OrderBy(agent => agent.Name).Select(agent => new SharedAssistantAgent(agent.Id, agent.Name, agent.RoleTitle,
-                access.Has(agent.Id, AccountResourceRights.Execute))).ToArray();
+        if (access.Direct.Count == 0) {
+            return new([], [], new HashSet<Guid>());
+        }
+        var agents = (await catalog.ListAgentsAsync(includeTemplates: false, token))
+            .Where(agent => !agent.IsTemplate && access.Has(agent.Id, AccountResourceRights.Read))
+            .Select(agent => agent with {
+                Instructions = string.Empty, ProviderProfileId = null, Model = string.Empty, ConfigurationJson = "{}",
+                Permissions = AgentPermissionsPolicy.Default, Capabilities = [], Tags = [], ApiAvailable = false, SharedTemplate = false
+            }).ToArray();
+        var visible = agents.Select(agent => agent.Id).ToHashSet();
+        var teams = (await catalog.ListAgentTeamsAsync(token))
+            .Select(team => team with { Description = string.Empty, AgentIds = team.AgentIds.Where(visible.Contains).ToArray() })
+            .Where(team => team.AgentIds.Count > 0).ToArray();
+        var executable = agents.Where(agent => agent.Status == AgentLifecycleStatus.Active &&
+            access.Has(agent.Id, AccountResourceRights.Execute)).Select(agent => agent.Id).ToHashSet();
+        return new(agents, teams, executable);
     }
 
     public async Task<IReadOnlyList<SharedProjectSummary>> ProjectsAsync(Guid agentId, CancellationToken token) {

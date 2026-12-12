@@ -9,6 +9,7 @@ using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Tests.Support;
 using CanDoItAll.Web.Api;
+using CanDoItAll.Web.Collaboration;
 using CanDoItAll.Web.Composition;
 using CanDoItAll.Web.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -312,7 +313,10 @@ public sealed class EditingUiAccessTests {
             new Claim("scope", structureWrite ? ApiAccessScopeNames.WriteProjectStructure : ApiAccessScopeNames.WriteProjects)
         ], "Bearer")));
         using var access = Create(scope.ServiceProvider, source);
-        using var grant = await access.OpenAsync(Topic(scope.ServiceProvider) with { Owner = EditingOwner.ProjectStructure }, default);
+        var topic = Topic(scope.ServiceProvider) with { Owner = EditingOwner.ProjectStructure };
+        using var shared = Create(scope.ServiceProvider, source, new SharedStructureScope());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => shared.OpenAsync(topic, default));
+        using var grant = await access.OpenAsync(topic, default);
 
         await access.ValidateAsync(grant, write: false, default);
         if (structureWrite) {
@@ -357,9 +361,9 @@ public sealed class EditingUiAccessTests {
         Assert.True(catalog.Lifetime.IsCancellationRequested);
     }
 
-    private static WebEditingUiAccess Create(IServiceProvider services, PrincipalSource source) {
+    private static WebEditingUiAccess Create(IServiceProvider services, PrincipalSource source, SharedStructureScope? structure = null) {
         return new(CreateResolver(services, source), services.GetRequiredService<ICanonicalRuntimeDatabase>(), source, TimeProvider.System,
-            services.GetRequiredService<IDatabaseRuntimeState>(), services.GetRequiredService<IDatabaseSwitchNotificationService>());
+            services.GetRequiredService<IDatabaseRuntimeState>(), services.GetRequiredService<IDatabaseSwitchNotificationService>(), structure);
     }
 
     private static WebCurrentPrincipalResolver CreateResolver(IServiceProvider services, PrincipalSource source)

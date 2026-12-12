@@ -136,6 +136,8 @@ if (sharedHosting) {
     builder.Services.AddScoped<IAccountWorkforceProvisioning, SharedAccountWorkforce>();
     builder.Services.AddSingleton<IFederatedAccountPolicy, FederatedAccountPolicy>();
     builder.Services.AddScoped<SharedProjectStructure>();
+    builder.Services.AddScoped<SharedStructureScope>();
+    builder.Services.AddScoped<SharedStructureReader>();
     builder.Services.AddScoped<SharedPasswordRecovery>();
     builder.Services.AddKeyedSingleton<ApiLoginThrottle>(SharedWebAuthentication.RecoveryPath);
     builder.Services.AddScoped<SharedAutomationReader>();
@@ -291,6 +293,10 @@ await using (var scope = app.Services.CreateAsyncScope())
     if (installedAdmission is null) {
         var bootstrapper = scope.ServiceProvider.GetRequiredService<IAppDatabaseBootstrapper>();
         await bootstrapper.EnsureCurrentProfileReadyAsync();
+        if (sharedHosting) {
+            var active = scope.ServiceProvider.GetRequiredService<IDatabaseProfileRuntimeAccessor>().ResolveCurrentProfile();
+            await InstalledProductOnboarding.InitializeEmptyUsageIndexAsync(active, app.Lifetime.ApplicationStopping);
+        }
     } else {
         var profile = scope.ServiceProvider.GetRequiredService<IDatabaseProfileRuntimeAccessor>().ResolveCurrentProfile();
         await scope.ServiceProvider.GetRequiredService<DatasetActivationCoordinator>().VerifyExistingAsync(profile, CancellationToken.None);

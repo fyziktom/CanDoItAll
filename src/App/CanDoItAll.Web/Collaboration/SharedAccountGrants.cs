@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Infrastructure.ControlPlane;
@@ -10,9 +11,12 @@ using static CanDoItAll.Modules.Workspace.ApiAccess.ApiAccessScopeNames;
 namespace CanDoItAll.Web.Collaboration;
 
 internal sealed record WorkforceAccountChoice(Guid Person, string Name, string UserName, bool External);
-internal sealed record AccountGrantTarget(Guid Id, string Name, AccountResourceRights Ceiling, AccountResourceRights Assigned);
+internal sealed record AccountGrantTarget(Guid Id, string Name, AccountResourceRights Ceiling, AccountResourceRights Assigned,
+    string? Description = null, string? Advisory = null);
+internal sealed record AccountGrantTeam(Guid Id, string Name, IReadOnlySet<Guid> Members, IReadOnlySet<Guid> TeamSnapshot);
 internal sealed record AccountGrantEditor(Guid AccountId, string DisplayName, long Version, ApiUserAuthorityGeneration Generation, bool Administrator,
-    ProjectWorkspaceFeatures ProjectCeiling, IReadOnlyList<SharedProjectSummary> Projects, IReadOnlyList<AccountGrantTarget> Targets);
+    Guid Profile, AccountResourceKind? Kind, ProjectWorkspaceFeatures ProjectCeiling, IReadOnlyList<SharedProjectSummary> Projects,
+    IReadOnlyDictionary<Guid, ProjectMemberRole> Memberships, IReadOnlyList<AccountGrantTarget> Targets, IReadOnlyList<AccountGrantTeam> Teams);
 
 internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectWebSession session, SharedProjectPortfolio projects,
     ICanonicalRuntimeDatabase database, IWorkflowCatalogSearchService workflows, ProcessDefinitionCatalogProjectionService processes,
@@ -57,73 +61,172 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         var user = snapshot.Users.SingleOrDefault(row => byParty ? row.WorkforcePartyId == id && !row.WorkforcePending : row.Id == id)
             ?? throw new KeyNotFoundException();
         var manager = actor.IsAdministrator ? null : snapshot.Users.Single(row => row.Id == actor.UserId && row.CanSignIn);
-        var portfolio = kind is null ? await projects.FindManageableAsync(search, token) : [];
-        var delegable = manager?.ResourceGrants.Where(grant => grant.ProfileId == Profile && grant.Kind == kind &&
-            Rights(manager, Profile, grant.Kind, grant.ResourceId).HasFlag(AccountResourceRights.Delegate)).Select(grant => grant.ResourceId).ToHashSet();
-        var candidates = kind is { } resource ? await TargetsAsync(resource, search.Trim(), delegable, token) : [];
-        var recipientCeiling = kind is { } resourceKind ? ModuleRights(user.AllowedScopes, resourceKind) : AccountResourceRights.None;
-        var targets = candidates.Select(row => new AccountGrantTarget(row.Id, row.Name,
-                recipientCeiling & (manager is null ? All : Rights(manager, Profile, kind!.Value, row.Id)),
-                user.ResourceGrants.SingleOrDefault(g => g.ProfileId == Profile && g.Kind == kind && g.ResourceId == row.Id)?.Rights ?? 0))
-            .OrderBy(row => row.Name).Take(100).ToArray();
-        return new(user.Id, user.DisplayName, user.Version, snapshot.Generation, actor.IsAdministrator, SharedProjectWebSession.ProjectFeatures(user.AllowedScopes), portfolio, targets);
+        if (!user.CanSignIn || manager?.Id == user.Id || search.Length > 200) {
+            throw new UnauthorizedAccessException();
+        }
+        var profile = Profile;
+        var portfolio = kind is null or AccountResourceKind.Agent ? await projects.FindManageableAsync(kind is null ? search : string.Empty, token) : [];
+        var memberships = portfolio.Count > 0 ? await projects.AssignedProjectsAsync(user.Id, token) : new Dictionary<Guid, ProjectMemberRole>();
+        var ceiling = kind is { } resource ? ModuleRights(user.AllowedScopes, resource) : AccountResourceRights.None;
+        var assigned = user.ResourceGrants.Where(g => g.ProfileId == profile && g.Kind == kind).ToDictionary(g => g.ResourceId, g => g.Rights);
+        var delegates = manager?.ResourceGrants.Where(g => g.ProfileId == profile && g.Kind == kind && g.Rights.HasFlag(AccountResourceRights.Delegate))
+            .ToDictionary(g => g.ResourceId, g => g.Rights & ModuleRights(manager.AllowedScopes, g.Kind));
+        List<AccountGrantTeam> teams = [];
+        List<AccountGrantTarget> targets = [];
+        void Add(Guid key, string name, string? description = null, string? advisory = null) {
+            var allowed = delegates?.GetValueOrDefault(key) ?? All;
+            if (!allowed.HasFlag(AccountResourceRights.Delegate)) {
+                return;
+            }
+            var current = assigned.GetValueOrDefault(key);
+            var available = ceiling & allowed;
+            if (manager is not null && (current.HasFlag(AccountResourceRights.Delegate) || (current & ~allowed) != 0)) {
+                return;
+            }
+            targets.Add(new(key, name, available, current, description, advisory));
+        }
+        var filter = search.Trim();
+        switch (kind) {
+            case AccountResourceKind.Agent:
+                var readable = user.AllowedScopes.Contains(ReadProjects);
+                var global = user.AllowedScopes.Contains(OperateAcrossProjects) && user.AllowedScopes.Contains(WriteProjects);
+                var shared = portfolio.Where(project => readable && (global || memberships.ContainsKey(project.Id))).ToArray();
+                foreach (var agent in await agents.ListAgentsAsync(includeTemplates: false, token)) {
+                    if (!agent.IsTemplate && (delegates is null || delegates.ContainsKey(agent.Id)) &&
+                        (agent.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || agent.RoleTitle.Contains(filter, StringComparison.OrdinalIgnoreCase))) {
+                        Add(agent.Id, agent.Name, $"{agent.RoleTitle} · {agent.Status}", ExplainAgent(agent, shared, profile));
+                    }
+                }
+                var visible = targets.Select(row => row.Id).ToHashSet();
+                foreach (var team in await agents.ListAgentTeamsAsync(token)) {
+                    var members = team.AgentIds.Where(visible.Contains).ToHashSet();
+                    if (members.Count > 0) {
+                        teams.Add(new(team.Id, team.Name, members, team.AgentIds.ToHashSet()));
+                    }
+                }
+                break;
+            case AccountResourceKind.Workflow:
+                for (var page = 0; ; page++) {
+                    var query = new WorkflowCatalogSearchQuery(filter, pageIndex: page, pageSize: WorkflowCatalogSearchQuery.MaximumPageSize) {
+                        Audience = delegates is null ? null : new(false, delegates.Keys.ToHashSet(), [])
+                    };
+                    var found = await workflows.SearchDefinitionsAsync(query, token);
+                    foreach (var item in found.Items) {
+                        Add(item.Id.Value, item.Name);
+                    }
+                    if (page + 1 >= found.TotalPages || found.Items.Count == 0) {
+                        break;
+                    }
+                }
+                break;
+            case AccountResourceKind.Process:
+                for (var page = 1; ; page++) {
+                    var found = await processes.GetCatalogAsync(ProcessWorkspaceShellScope.Global,
+                        new(filter, null, ProcessDefinitionCatalogScopeKind.All, 100) { PageNumber = page }, cancellationToken: token);
+                    foreach (var item in found.Items) {
+                        Add(ProcessDefinitionCatalogProjectionService.CreateDefinitionId(item.Key).Value, item.Name);
+                    }
+                    if (page >= found.PageCount || found.Items.Count == 0) {
+                        break;
+                    }
+                }
+                break;
+        }
+        if (profile != Profile || await session.RequireAccountAsync(token) is not { } currentActor || currentActor.UserId != actor.UserId) {
+            throw new UnauthorizedAccessException();
+        }
+        return new(user.Id, user.DisplayName, user.Version, snapshot.Generation, actor.IsAdministrator, profile, kind,
+            SharedProjectWebSession.ProjectFeatures(user.AllowedScopes), portfolio, memberships,
+            targets.OrderBy(row => row.Name).ThenBy(row => row.Id).ToArray(), teams.OrderBy(team => team.Name).ToArray());
     }
 
-    internal async Task SetAsync(AccountGrantEditor loaded, AccountResourceKind kind, Guid target, AccountResourceRights rights, CancellationToken token) {
+    private static string? ExplainAgent(AgentDefinition agent, IReadOnlyList<SharedProjectSummary> shared, Guid profile) {
+        List<string> notes = [];
+        if (agent.Status != AgentLifecycleStatus.Active) {
+            notes.Add("Inactive. Activate this agent before use.");
+        }
+        if (agent.ProviderProfileId is null || string.IsNullOrWhiteSpace(agent.Model)) {
+            notes.Add("Configure a provider and model.");
+        }
+        var policy = AgentProjectStructureAccessMetadata.Read(agent.ConfigurationJson);
+        if (!agent.Permissions.CanUseTools || !policy.CanRead) {
+            notes.Add("This agent cannot read project structure.");
+        } else if (!shared.Any(p => SharedProjectAssistant.Permits(agent, policy, p.Id, p.LifetimeId, profile))) {
+            notes.Add("No common project in your scope. Check the user's projects and the agent's project access.");
+        }
+        var workspace = AgentWorkspaceToolAccessMetadata.Read(agent.ConfigurationJson);
+        if (agent.Permissions.CanUseTools && (workspace.AllowedStorageCatalogIds.Count > 0 || workspace.AllowedExternalTargetAliases.Count > 0 ||
+                workspace.CanReadStorage || workspace.CanWriteStorage || workspace.CanManageWorkspacePaths)) {
+            notes.Add("Workspace or storage access requires separate authorization.");
+        }
+        return notes.Count > 0 ? string.Join(" ", notes) : null;
+    }
+
+    internal async Task SetAsync(AccountGrantEditor loaded, IReadOnlySet<Guid> selection, Guid? teamId, AccountResourceRights rights, CancellationToken token) {
         var actor = await session.RequireAccountAsync(token);
         var snapshot = await accounts.ReadSnapshotAsync(token);
-        if (snapshot.Generation != loaded.Generation) {
+        if (snapshot.Generation != loaded.Generation || Profile != loaded.Profile || loaded.Kind is not { } kind ||
+            selection.Count == 0 || selection.Count > AccountResourceGrant.MaximumPerAccount) {
             throw new ApiUserConflictException("Access changed. Refresh the assignments.");
         }
         var recipient = snapshot.Users.SingleOrDefault(row => row.Id == loaded.AccountId && row.CanSignIn) ?? throw new KeyNotFoundException();
-        var proposed = new AccountResourceGrant(Profile, kind, target, rights);
-        var existing = recipient.ResourceGrants.SingleOrDefault(row => row.ProfileId == Profile && row.Kind == kind && row.ResourceId == target);
-        if (recipient.Version != loaded.Version || rights != 0 && !proposed.IsValid || !loaded.Targets.Any(row => row.Id == target)) {
-            throw new ApiUserConflictException("Refresh the assigned account and resource.");
+        var manager = actor.IsAdministrator ? null : snapshot.Users.SingleOrDefault(row => row.Id == actor.UserId && row.CanSignIn);
+        if (!actor.IsAdministrator && (manager is null || actor.UserId == recipient.Id || !actor.Scopes.Contains(DelegateWorkspaceAccess))) {
+            throw new UnauthorizedAccessException();
         }
-        if ((rights & ~ModuleRights(recipient.AllowedScopes, kind)) != 0) {
-            throw new UnauthorizedAccessException("The requested access exceeds the account's module permissions.");
-        }
-        if (!actor.IsAdministrator) {
-            var manager = snapshot.Users.SingleOrDefault(row => row.Id == actor.UserId && row.CanSignIn) ?? throw new UnauthorizedAccessException();
-            var ceiling = Rights(manager, Profile, kind, target);
-            if (actor.UserId == recipient.Id || !ceiling.HasFlag(AccountResourceRights.Delegate) || !actor.Scopes.Contains(DelegateWorkspaceAccess) ||
-                    rights.HasFlag(AccountResourceRights.Delegate) || existing?.Rights.HasFlag(AccountResourceRights.Delegate) == true ||
-                    ((rights | (existing?.Rights ?? 0)) & ~ceiling) != 0) {
-                throw new UnauthorizedAccessException();
+        if (teamId is { } team) {
+            var expected = loaded.Teams.SingleOrDefault(row => row.Id == team);
+            var current = (await agents.ListAgentTeamsAsync(token)).SingleOrDefault(row => row.Id == team);
+            if (kind != AccountResourceKind.Agent || expected is null || current is null || !selection.IsSubsetOf(expected.Members) ||
+                !expected.TeamSnapshot.SetEquals(current.AgentIds)) {
+                throw new ApiUserConflictException("Team membership changed. Refresh the assignments.");
             }
         }
-        var grants = recipient.ResourceGrants.Where(row => row != existing).ToList();
-        if (rights != 0) {
-            grants.Add(proposed);
+        var targets = loaded.Targets.ToDictionary(row => row.Id);
+        var grants = recipient.ResourceGrants.ToDictionary(row => (row.ProfileId, row.Kind, row.ResourceId));
+        var changed = 0;
+        foreach (var target in selection) {
+            var key = (loaded.Profile, kind, target);
+            var prior = grants.GetValueOrDefault(key)?.Rights ?? AccountResourceRights.None;
+            var next = selection.Count > 1 ? prior | rights : rights;
+            var grant = new AccountResourceGrant(loaded.Profile, kind, target, next);
+            if (recipient.Version != loaded.Version || !targets.TryGetValue(target, out var row) || row.Assigned != prior ||
+                next != 0 && !grant.IsValid || selection.Count > 1 && rights == 0) {
+                throw new ApiUserConflictException("Refresh the assigned account and resource.");
+            }
+            if ((next & ~ModuleRights(recipient.AllowedScopes, kind)) != 0) {
+                throw new UnauthorizedAccessException();
+            }
+            if (manager is not null) {
+                var ceiling = Rights(manager, loaded.Profile, kind, target);
+                if (!ceiling.HasFlag(AccountResourceRights.Delegate) || (next | prior).HasFlag(AccountResourceRights.Delegate) ||
+                    ((next | prior) & ~ceiling) != 0) {
+                    throw new UnauthorizedAccessException();
+                }
+            }
+            if (next != prior) {
+                changed++;
+                if (next == 0) {
+                    grants.Remove(key);
+                } else {
+                    grants[key] = grant;
+                }
+            }
         }
-        var updated = recipient with { ResourceGrants = grants, UpdatedAtUtc = clock.GetUtcNow(), Version = checked(recipient.Version + 1),
+        if (changed == 0) {
+            return;
+        }
+        if (grants.Count > AccountResourceGrant.MaximumPerAccount) {
+            throw new ArgumentException("Reduce the selection. The account assignment limit would be exceeded.");
+        }
+        var updated = recipient with { ResourceGrants = grants.Values.ToArray(), UpdatedAtUtc = clock.GetUtcNow(), Version = checked(recipient.Version + 1),
             AuthenticationRevision = checked(recipient.AuthenticationRevision + 1) };
-        if (await session.RequireAccountAsync(token) is not { } current || current.UserId != actor.UserId || current.IsAdministrator != actor.IsAdministrator) {
+        var verified = await session.RequireAccountAsync(token);
+        if (Profile != loaded.Profile || verified.UserId != actor.UserId || verified.IsAdministrator != actor.IsAdministrator) {
             throw new UnauthorizedAccessException();
         }
         await ((IAccountGrantStore)accounts).SaveGrantsAsync(updated, loaded.Version, snapshot.Generation, token);
-        log.LogInformation("Account {Actor} assigned {Rights} for {Kind} {Object} to account {Account}.", actor.UserId, rights, kind, target, recipient.Id);
-    }
-
-    private async Task<List<(Guid Id, string Name)>> TargetsAsync(AccountResourceKind kind, string search, HashSet<Guid>? allowed, CancellationToken token) {
-        List<(Guid, string)> rows = [];
-        if (allowed is { Count: 0 }) { return rows; }
-        if (kind == AccountResourceKind.Agent) {
-            rows.AddRange((await agents.ListAgentsAsync(includeTemplates: false, token)).Where(agent => !agent.IsTemplate && (allowed == null || allowed.Contains(agent.Id)) &&
-                agent.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).Select(agent => (agent.Id, agent.Name)));
-        } else if (kind == AccountResourceKind.Workflow) {
-            var query = new WorkflowCatalogSearchQuery(search, pageSize: 100) { Audience = allowed is null ? null : new(false, allowed, []) };
-            var found = await workflows.SearchDefinitionsAsync(query, token);
-            rows.AddRange(found.Items.Select(item => (item.Id.Value, item.Name)));
-        } else {
-            for (var page = 1; ; page++) {
-                var found = await processes.GetCatalogAsync(ProcessWorkspaceShellScope.Global, new(search, null, ProcessDefinitionCatalogScopeKind.All, 100) { PageNumber = page }, cancellationToken: token);
-                rows.AddRange(found.Items.Select(item => (Id: ProcessDefinitionCatalogProjectionService.CreateDefinitionId(item.Key).Value, item.Name))
-                    .Where(item => allowed is null || allowed.Contains(item.Id)));
-                if (page >= found.PageCount || rows.Count >= 100) { break; }
-            }
-        }
-        return rows;
+        log.LogInformation("Account {Actor} updated {Count} {Kind} grants for account {Account} on profile {Profile} from team {Team}.",
+            actor.UserId, changed, kind, recipient.Id, loaded.Profile, teamId);
     }
 }

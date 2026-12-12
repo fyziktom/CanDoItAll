@@ -41,8 +41,9 @@ public partial class ProjectStructurePage
             copy,
             node.Notes,
             BuildEditQuickAction(node),
-            ResolvePrimaryQuickAction(node),
-            ResolveSecondaryQuickActions(node)) {
+            MemberAccess is null ? ResolvePrimaryQuickAction(node) : BuildInspectorQuickAction(
+                "Open inspector", "Review this node in the project inspector.", "info", "primary", OpenNodeAction),
+            MemberAccess is null ? ResolveSecondaryQuickActions(node) : []) {
                 Context = CaptureActionContext(), OriginalNode = node, SelectionRevision = insightsSelectionRevision,
                 RuntimeIdentity = CurrentRuntimeIdentity(node)
             };

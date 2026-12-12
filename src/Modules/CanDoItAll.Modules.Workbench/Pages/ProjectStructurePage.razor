@@ -95,8 +95,10 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
     </EditorActions>
     <Planning>
                 <ProjectStructureGanttPanel ProjectId="@ProjectId"
+                                            ProjectAccess="@(MemberAccess is null ? null : MemberAccess.RequireScheduleAsync)"
+                                            ScheduleReadOnly="@(!CanUse(ProjectWorkspaceFeatures.EditSchedule))"
                                             Surface="@surface"
-                                            OpenAgentCatalog="ToggleAgentWindowAsync"
+                                            OpenAgentCatalog="@(MemberAccess is null ? EventCallback.Factory.Create(this, ToggleAgentWindowAsync) : default(EventCallback))"
                                             ReadAuthoritativeProject="@(authorizeRead => ReloadSurfaceAsync(canPublish: () => !deferredCompletionCts.IsCancellationRequested, onPublished: StateHasChanged, authorizeRead: authorizeRead))"
                                             ObservationChanged="HandleGanttObservationChanged"
                                             ChangedTaskIds="@(ganttChangeSelection.ContextId == changeInbox.ContextId ? ganttChangeSelection.Tasks : [])">
@@ -114,7 +116,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                 </ProjectStructureGanttPanel>
     </Planning>
     <Insights>
-                <ProjectManagerSummaryPanel ProjectId="@ProjectId" ExpectedProjectAdmission="@surface?.ExpectedProjectAdmission" />
+                <ProjectManagerSummaryPanel ProjectAccess="@(MemberAccess is null ? null : MemberAccess.RequireSummaryAsync)" ProjectId="@ProjectId" ExpectedProjectAdmission="@surface?.ExpectedProjectAdmission" />
     </Insights>
     <SupportWindows>
                         @if (structureViewIndex == CanvasViewIndex) {
@@ -442,8 +444,8 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
     private int structureViewIndex => url.State.View switch
     {
         ProjectStructureView.Canvas => CanvasViewIndex,
-        ProjectStructureView.Gantt => GanttViewIndex,
-        ProjectStructureView.ManagerSummary => ManagerSummaryViewIndex,
+        ProjectStructureView.Gantt => CanUse(ProjectWorkspaceFeatures.Gantt) ? GanttViewIndex : CanvasViewIndex,
+        ProjectStructureView.ManagerSummary => CanUse(ProjectWorkspaceFeatures.ManagerSummary) ? ManagerSummaryViewIndex : CanvasViewIndex,
         _ => throw new ArgumentOutOfRangeException(nameof(url.State.View), url.State.View, "The project structure view is undefined.")
     };
 
@@ -544,7 +546,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             1 => "Inspect the current node, jump into attachments, and create adjacent work without leaving the canvas.",
             _ => "Batch-update shared fields, review the selection set, and keep grouping actions close to the canvas."
         };
-    private bool CanApplySelectionStatus => selectedNodes.Count > 0 && selectedNodes.All(ProjectStructureNodeHelpers.IsCanvasStatusMutable);
+    private bool CanApplySelectionStatus => MayEditStructure && selectedNodes.Count > 0 && selectedNodes.All(ProjectStructureNodeHelpers.IsCanvasStatusMutable);
     private AgentChatNavigationIdentity AgentChatNavigationFence
         => AgentChatNavigationIdentity.CreateForLocation(
             Navigation.BaseUri,
@@ -648,11 +650,13 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             var originalGeneration = ContentDatabase.Generation;
             var originalScope = await NativeHierarchy.GetScopeAsync(deferredCompletionCts.Token);
             var loadStructureTask = ProjectWorkbenchService.TryGetStructureAsync(request.ProjectId);
-            var loadStorageCatalogTask = WorkspaceService.ListStorageCatalogAsync();
-            var loadDeletionRecoveriesTask =
-                ProjectWorkbenchService.ListPendingDeletionRecoveriesAsync(request.ProjectId);
-            var loadDeletionNoticesTask =
-                ProjectWorkbenchService.ListDeletionCompletionNoticesAsync(request.ProjectId);
+            var loadStorageCatalogTask = LoadStorageForStructureAsync();
+            var loadDeletionRecoveriesTask = MemberAccess is null
+                ? ProjectWorkbenchService.ListPendingDeletionRecoveriesAsync(request.ProjectId)
+                : Task.FromResult<IReadOnlyList<ProjectStructureDeletionRecovery>>([]);
+            var loadDeletionNoticesTask = MemberAccess is null
+                ? ProjectWorkbenchService.ListDeletionCompletionNoticesAsync(request.ProjectId)
+                : Task.FromResult<IReadOnlyList<ProjectStructureDeletionCompletionNotice>>([]);
             await Task.WhenAll(
                 loadStructureTask,
                 loadStorageCatalogTask,
@@ -724,7 +728,8 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                 return;
             }
 
-            var reloadedSurface = loadResult.Surface;
+            var reloadedSurface = MemberAccess is null ? loadResult.Surface
+                : await MemberAccess.ProjectAsync(loadResult.Surface, deferredCompletionCts.Token);
             var uiState = NormalizePersistedCanvasUiState(
                 !string.IsNullOrWhiteSpace(currentViewStateJson)
                     ? CanvasWorkbenchUiState.Parse(currentViewStateJson)
@@ -1058,8 +1063,8 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             {
                 HintText = ResolveCanvasHintText(),
                 FocusActionLabel = "Focus root",
-                ChildNoteActionId = "add-note",
-                SiblingNoteActionId = "add-note",
+                ChildNoteActionId = MayEditStructure ? "add-note" : string.Empty,
+                SiblingNoteActionId = MayEditStructure ? "add-note" : string.Empty,
                 InlineNotePlaceholder = "Write note",
                 CollapseOnDoubleClick = false,
                 TransformHandles = new CanvasWorkbenchTransformHandleOptions
@@ -1067,7 +1072,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                     IsEnabled = false
                 },
                 QuickCreateActions = BuildQuickCreateActions().ToList(),
-                GroupContextActions = actionCatalog.BuildGroupContextActions().ToList()
+                GroupContextActions = MayEditStructure ? actionCatalog.BuildGroupContextActions().ToList() : []
             },
             actionCatalog,
             ResolveRuntimeCapabilitiesForCanvas,
@@ -1082,8 +1087,13 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
     {
         foreach (var node in projectedSurface.Nodes)
         {
+            var current = ResolveNode(node.Id);
+            if (!MayEditStructure || MemberAccess is not null && current is { IsSystemManaged: true, ProjectRole: not ProjectStructureProjectRole.ActiveProject }) {
+                node.IsReadOnly = true;
+            }
             node.ContextActions = node.ContextActions
-                .Select(HydrateCreateAction)
+                .Where(action => AllowsMenuItem(action, current))
+                .Select(action => HydrateCreateAction(action, current))
                 .ToList();
         }
     }
@@ -1231,6 +1241,12 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
         // reset, and an armed guard would reject every later single-node selection.
         pendingClientSelectionId = null;
 
+        if (canvasSurface is not null) {
+            // Client echoes can predate a server-side group move or removal.
+            var acknowledged = CanvasWorkbenchUiState.Parse(stateJson);
+            acknowledged.GroupFrames = ownerUiState.GroupFrames;
+            canvasSurface.UiState = acknowledged;
+        }
         var normalizedStateJson = uiState.ToJson();
         var persistedStateJson = NormalizePersistedCanvasStateJson(currentViewStateJson ?? surface.ViewStateJson);
         if (string.Equals(persistedStateJson, normalizedStateJson, StringComparison.Ordinal))
@@ -1241,10 +1257,6 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
         pendingClientSelectionId = null;
         selectedNodeIds = uiState.SelectedNodeIds.ToList();
         ApplyCanvasViewState(normalizedStateJson);
-        if (canvasSurface is not null)
-        {
-            canvasSurface.UiState = uiState;
-        }
 
         ScheduleCanvasViewStatePersistence();
         await InvokeAsync(StateHasChanged);
@@ -1258,6 +1270,14 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             return;
         }
 
+        if (MemberAccess is not null && (node.IsSystemManaged || !MayEditStructure)) {
+            await OpenMemberNodeAsync(node);
+            return;
+        }
+        if (MemberAccess is not null && node.ObjectType != ProjectObjectType.Link) {
+            OpenQuickActionDialog(node);
+            return;
+        }
         if (CanOpenRelatedProjectStructure(node))
         {
             CloseQuickActionDialog();
@@ -1347,6 +1367,10 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             return;
         }
         var actionContext = CaptureActionContext();
+        if (MemberAccess is not null && (IsSecretReferenceCreateRequest(request) ||
+                !AllowsAction(request.ActionId, ResolveNode(request.SourceNodeId)))) {
+            return;
+        }
         if (IsSecretReferenceCreateRequest(request))
         {
             if (ProjectStructureCanvasCatalog.TryResolveCreateDefinition("add-secret-reference", out var secretDefinition))
@@ -1420,6 +1444,9 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
     private async Task HandleCanvasActionAsync(string actionId, string? nodeId, double x, double y)
     {
         var originalNode = ResolveNode(nodeId);
+        if (!AllowsAction(actionId, originalNode)) {
+            return;
+        }
         var createContext = ProjectStructureCanvasCatalog.TryResolveCreateDefinition(actionId, out var definition)
             ? CaptureActionContext()
             : null;
@@ -1630,7 +1657,10 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             case "test":
                 await ExecuteCommandAsync(ProjectStructureCommandKind.Test, nodeId);
                 break;
-            case "open":
+            case OpenNodeAction when MemberAccess is not null && originalNode is not null:
+                await OpenMemberNodeAsync(originalNode);
+                break;
+            case OpenNodeAction:
                 await ExecuteCommandAsync(ProjectStructureCommandKind.Open, nodeId);
                 break;
             case "wizard":
@@ -2050,6 +2080,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
 
     private IReadOnlyList<CanvasWorkbenchAction> BuildQuickCreateActions()
         => actionCatalog.BuildQuickCreateActions(selectedNode?.ObjectType)
+            .Where(action => AllowsMenuItem(action, selectedNode))
             .Select(HydrateCreateAction)
             .ToList();
 
@@ -2125,7 +2156,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
     private CanvasWorkbenchUiState ResolveEditableUiState()
         => NormalizePersistedCanvasUiState(CanvasWorkbenchUiState.Parse(currentViewStateJson ?? surface?.ViewStateJson));
 
-    private async Task PersistCanvasUiStateAsync(CanvasWorkbenchUiState uiState)
+    private async Task PersistCanvasUiStateAsync(CanvasWorkbenchUiState uiState, bool redraw = true)
     {
         if (surface is null)
         {
@@ -2136,7 +2167,9 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
         uiState.SelectedNodeIds = [.. selectedNodeIds];
         graphAdapter.ExpandSelectionAncestors(surface.Nodes, uiState, selectedNodeIds);
         ApplyCanvasViewState(uiState.ToJson());
-        RefreshCanvasSurface();
+        if (redraw) {
+            RefreshCanvasSurface();
+        }
         await InvokeAsync(StateHasChanged);
         await PersistCurrentViewStateAsync();
     }
@@ -2229,6 +2262,10 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
         => IsCurrentAction(context) ? PersistCapturedViewStateCoreAsync(context, stateJson, cancellationToken) : Task.FromResult(false);
 
     private async Task<bool> PersistCapturedViewStateCoreAsync(ProjectStructureActionContext context, string stateJson, CancellationToken cancellationToken) {
+        if (MemberAccess is not null) {
+            await MemberAccess.RequireAsync(false, cancellationToken);
+            return IsCurrentAction(context);
+        }
         await canvasViewStateCommitGate.WaitAsync(cancellationToken);
         try {
             if (!IsCurrentAction(context)) {
@@ -2342,7 +2379,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
     {
         var uiState = ResolveEditableUiState();
         uiState.WindowStates[key] = CanvasWorkbenchWindowState.Normalize(state);
-        await PersistCanvasUiStateAsync(uiState);
+        await PersistCanvasUiStateAsync(uiState, redraw: false);
     }
 
     private static string ResolveCreatedTitle(ProjectStructureCreateLeafDefinition definition, CanvasWorkbenchCreateActionRequest request)

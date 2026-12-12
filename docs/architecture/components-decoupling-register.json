@@ -6575,7 +6575,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
-      "sha256_lf": "6011811920722eba654a5a5716a51137dc72eac7e17b1c2f4e4c0e0932a54dfa",
+      "sha256_lf": "91bcaa9147ad64db4e5fbefaa9b8a366ea64f08911ffc64051a34ae6f03d4caa",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAccountGrantButton",
@@ -6592,7 +6592,15 @@
         "FormField",
         "SelectInput",
         "CheckBox",
-        "Button"
+        "Button",
+        "Tabs",
+        "TabsItem",
+        "CatalogCardGrid",
+        "CatalogCard",
+        "SectionCard",
+        "TextInput",
+        "Alert",
+        "EmptyState"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -6627,7 +6635,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
-      "sha256_lf": "ea39280cca82c6ac0853cd06a58cdbe61f180789020a1ec2aa993594be8ebdde",
+      "sha256_lf": "cd5d44bbfcb7dbe381371b438c2af7e72139608580f044a4dc18773276ca3b1c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAssignedAgents",
@@ -6639,8 +6647,7 @@
       "native_owner": "CanDoItAll.Web",
       "visual_owner": "SharedAssignedAgents",
       "descendants": [
-        "CatalogCardGrid",
-        "CatalogCard",
+        "AgentCatalogPanel",
         "SectionCard",
         "FormField",
         "SelectInput",
@@ -6702,28 +6709,6 @@
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
       "rationale": "Routes the administrator to existing membership, disclosure and attachment ownership."
-    },
-    {
-      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectOutline.razor",
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectOutline.razor",
-      "sha256_lf": "01013557b22ef7e5844b800dedf3b36efd4fdb84ecbd8075343ddc53df682bc4",
-      "kind": "RAZOR",
-      "role": "PRODUCT",
-      "type": "CanDoItAll.Web.Components.Collaboration.SharedProjectOutline",
-      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
-      "classification": "NATIVE_HOST",
-      "caller": [
-        "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor"
-      ],
-      "native_owner": "CanDoItAll.Web",
-      "visual_owner": "ProjectStructureObjectIndexWindow",
-      "descendants": [
-        "ProjectStructureObjectIndexWindow"
-      ],
-      "assets": "CanDoItAll.Web",
-      "scenario": "CanDoItAll.Web",
-      "evidence": "CanDoItAll.Web",
-      "rationale": "Projects the already authorized graph into the shared object index. Search, selection and node context actions use the native object index renderer and revalidate the occurrence before dispatch."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectWorkspace.razor",
@@ -6811,34 +6796,28 @@
       "rationale": "Static credential, recovery and federation forms have antiforgery protection. The native password visibility control stays inside the login field."
     },
     {
-      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "sha256_lf": "94fd974105798f87b5b1ac0cac20e94c2f546137f027495007922757a9a7c733",
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureBoundary.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureBoundary.razor",
+      "sha256_lf": "16241d5f631c02d9d0eeb96248ad413ab8e051f0eae336b7ac1f5d852be59307",
       "kind": "RAZOR",
       "role": "PRODUCT",
-      "type": "CanDoItAll.Web.Components.Collaboration.SharedStructureEditor",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedStructureBoundary",
       "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "classification": "NATIVE_HOST",
       "caller": [
         "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
       ],
       "native_owner": "CanDoItAll.Web",
-      "visual_owner": "SharedStructureEditor",
+      "visual_owner": "SharedStructureBoundary",
       "descendants": [
-        "StructureWorkspace",
-        "Dialog",
-        "Button",
-        "FormField",
-        "SelectInput",
-        "ProjectStructureGanttPanel",
-        "ProjectManagerSummaryPanel",
-        "ProjectStructureToolbarActions",
-        "SharedProjectOutline"
+        "RouteView",
+        "EmptyState",
+        "TextBlock"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Renders the native canvas, schedule and reporting surfaces. A live project admission and its permitted views bound user gestures, writes and the lifetime of open panels."
+      "rationale": "Revalidates the project admission and scopes the routed Workbench page to its lifetime. The Workbench owns all structure rendering and commands."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
@@ -6946,7 +6925,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
-      "sha256_lf": "54728c721ef485a63632293ff5efdafe8c742ff031834f6eaa3add8a37de4d0d",
+      "sha256_lf": "380ef2203f9c1d173798c86b12787f7099c12410c0d3289f7b9d70adf32cfde2",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkspaceLayout",
@@ -6970,7 +6949,10 @@
         "SharedAutomationCatalog",
         "SharedWorkspaceUnavailable",
         "DialogHost",
-        "Tooltip"
+        "Tooltip",
+        "SharedStructureBoundary",
+        "SharedAssignedAgents",
+        "SharedResourceBrowser"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -7464,7 +7446,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Program.cs",
       "path": "src/App/CanDoItAll.Web/Program.cs",
-      "sha256_lf": "a8abd5906cd30ada104679077921039096322cf75e60c05ed2080dad50ace8c5",
+      "sha256_lf": "162c48ab3b0878777362b4eeda1bd90ffba4fed0aebfbc36395aa0422dfcfb2c",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.PostgreSqlDevDatabaseProfileRequest, CanDoItAll.Web.Program",
@@ -14090,7 +14072,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
-      "sha256_lf": "d93ab56b1b418111eceb47c8274d18e7c2954d1bf8aaa7746dbd7d00c6d5f15c",
+      "sha256_lf": "ff696791f2dbdcbd93eec09524034aa0855df5bcc29be7a4c52b78c0c5dbf09d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Processes.ProcessWorkspaceShell",
@@ -15296,7 +15278,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureCanvasTaskDialogCoordinator.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureCanvasTaskDialogCoordinator.cs",
-      "sha256_lf": "01a4f48f2c45ae1133612ed2b15c30858f8874d2278fe1070c68a731aeed3611",
+      "sha256_lf": "0aed5de21ee024368b72e08391958da4b73ed876ccb286d5807ae0f35b2765d7",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureCanvasTaskDialogContext, CanDoItAll.Modules.Workbench.Pages.ProjectStructureCanvasTaskDialogCoordinator",
@@ -15716,6 +15698,26 @@
       "rationale": "Reviewed native route, read/write admission, context publication or dialog-result adapter. Composes the listed extracted descendants; no reusable form remains in this host."
     },
     {
+      "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Access.cs",
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Access.cs",
+      "sha256_lf": "b9bbe5e7d5804d455545f690630b0868e130584eeda05d9cc6380c5ccfaee15b",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
+      "project": "src/Modules/CanDoItAll.Modules.Workbench/CanDoItAll.Modules.Workbench.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "Partial/compile dependency of CanDoItAll.Modules.Workbench"
+      ],
+      "native_owner": "CanDoItAll.Modules.Workbench",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Modules.Workbench",
+      "scenario": "CanDoItAll.Modules.Workbench",
+      "evidence": "CanDoItAll.Modules.Workbench",
+      "rationale": "Maps the admitted project and its dependent resources to command and navigation availability in the standard Workbench page."
+    },
+    {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ActionContexts.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ActionContexts.cs",
       "sha256_lf": "9f64c580c1c787aac2e775170e00556039fa97aad8877c2813c9cfdbc7d684cb",
@@ -15780,7 +15782,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ComponentAdapters.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ComponentAdapters.cs",
-      "sha256_lf": "58443dcdf638311d8c2062738310232403e47730a00d327c2463787deab6147f",
+      "sha256_lf": "9f51d538a5b861f318f4ead1547117433c70954c8e0eb1334b008db5c8c6e643",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureNodeCreatedWithFollowUpFailureException, CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -15801,7 +15803,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Composer.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Composer.cs",
-      "sha256_lf": "5e63945ad8a80766d8c326b58449ddeabd2644199f0144306826292be07da3b9",
+      "sha256_lf": "310a5d0eead6a0152ce4d9df27c97a00f997e90458c5b1a4d61023027eb73b78",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage, CanDoItAll.Modules.Workbench.Pages.ProjectStructureComposerOpening",
@@ -15843,7 +15845,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.CreateCatalog.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.CreateCatalog.cs",
-      "sha256_lf": "83afb1a5148b249fdc1091d896c2728628bf08256822d39ee8c6425b74db7eda",
+      "sha256_lf": "ba6aaa45d8c8a9fe076785db248eaa4b2618ff507b74e09d1e6bd714416a9451",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -15884,7 +15886,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Insights.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Insights.cs",
-      "sha256_lf": "b1b1d1b3d732f48b5832d218f07e02070746c62fd4c4e8bce21c22a59becf48d",
+      "sha256_lf": "22b791d233be3581dd3ab18df99b3602e4c2fe4f0903cd0476160008d9b6a666",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage, CanDoItAll.Modules.Workbench.Pages.InsightsContext, CanDoItAll.Modules.Workbench.Pages.InsightsEffect",
@@ -15925,7 +15927,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.NodeEditing.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.NodeEditing.cs",
-      "sha256_lf": "2ee2906b35173420560ebd636924741eda2b70ab17b598a37a4cda9c065388f0",
+      "sha256_lf": "43ab36b46d7047c4f9383aba0e48eec86a2c9c43b90facfa4e89f2e4446c8edb",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage, CanDoItAll.Modules.Workbench.Pages.ProjectStructureInspectorAction, CanDoItAll.Modules.Workbench.Pages.ProjectStructureNodeEditModel",
@@ -15966,7 +15968,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.NodeQuickActions.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.NodeQuickActions.cs",
-      "sha256_lf": "78a134dd9a013c3a01ac36cac654dc99ce08c36990aeea285c4c00fa4c2ff840",
+      "sha256_lf": "857d77b2c35df3ea3c0ae67cbf6a12309c77e8c39c9ebfd13fc1d0fc58fc7893",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -15986,7 +15988,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.PartyIntegration.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.PartyIntegration.cs",
-      "sha256_lf": "bbb1e5d01f1a8d4ad65320f39bf0eec0278ba720452c6790641ab28facf92b8d",
+      "sha256_lf": "ca8c6ee0a9a7faab99db7187302d1ff58551db9acdb8005e747438c488ff640b",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -16293,7 +16295,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.WorkflowNodes.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.WorkflowNodes.cs",
-      "sha256_lf": "0387154f8dfc0c7137e33b98bc69d694d2ddf127696b07863493c500386f9df7",
+      "sha256_lf": "b1baa12e4cbb6a74b106c0dcd40c212ae79544270c9df9ba7f144cc4570b8225",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -16336,7 +16338,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.razor",
-      "sha256_lf": "68d55bb0f3634aee4ef4b5281151b803236590d43a26581db5f7ab391a38589a",
+      "sha256_lf": "a517a417835fc2145ca33a798ba20f19a23934bb0ad7ec946320dd148cbea475",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -27551,7 +27553,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor",
-      "sha256_lf": "3dbe4e36a8dec45cc9b4501f0a5daef322a48aa4c5cb8063ba5e26ba77281f82",
+      "sha256_lf": "aeb253ce6df91703ac37da56f4a0868387ef6b0faaadec67554dfe9a84736ebc",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Catalog.AgentCatalogPanel",
@@ -27575,7 +27577,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor.cs",
-      "sha256_lf": "56e56241ae205ffbdc815597d64bb2844ed126c85444ab1ccd42e9b419fd2093",
+      "sha256_lf": "c30c4ff446b22f67573bcba0faca6542ce91de0278f26b9b01dbb7a5cfad30cb",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Catalog.AgentCatalogPanel",
@@ -38326,7 +38328,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Structure.UI/ProjectStructureToolbarActions.razor",
       "path": "src/UI/CanDoItAll.Workbench.Structure.UI/ProjectStructureToolbarActions.razor",
-      "sha256_lf": "009bbc89782e4b03e6c86e6d58eff7a589c547bbeba06adebc28b2c5e2fc4ac2",
+      "sha256_lf": "edfc7349a31977c4f9ababf206085ad7b01d3abf817e6f4356742c4a0e3bb4c9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureToolbarActions",
@@ -38342,7 +38344,7 @@
       "assets": "CanDoItAll.Workbench.Structure.UI",
       "scenario": "CanDoItAll.Workbench.Structure.UI",
       "evidence": "CanDoItAll.Workbench.Structure.UI",
-      "rationale": "The native structure toolbar keeps the local commands and lets scoped hosts expose only the project actions they implement and authorize."
+      "rationale": "One toolbar dispatches the native project commands for all admitted sessions. Feature gates control linked modules and editing."
     },
     {
       "identity": "src/UI/CanDoItAll.Workbench.Structure.UI/ProjectStructureToolboxWindow.razor",
@@ -38522,7 +38524,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Structure.UI/StructureWorkspace.razor",
       "path": "src/UI/CanDoItAll.Workbench.Structure.UI/StructureWorkspace.razor",
-      "sha256_lf": "34eee5814c8d45a1563108413add54e76d8ea0baf491751e5752183694cbf05b",
+      "sha256_lf": "eae888283d4cf23ba2e559ffe26c51a6e1598ef40ca00594b83dd19c7e94ef53",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Structure.UI.StructureWorkspace",

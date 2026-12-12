@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-11T13:23:36.962114+00:00",
+  "generated_utc": "2026-12-12T13:12:59.439045+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16291,
+  "allowance_count": 16281,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7732,7 +7732,7 @@
     {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAccountGrants.cs",
       "category": "case-policy",
-      "source_fingerprint": "919596c7dd1d7e935d10078026b8d9e4cd2f9eb461e150a3b3a69350c0c03bbb",
+      "source_fingerprint": "7f8e28f4fe9113e7558e401a90222df027609c21ba30055029c8b8f326f27f6a",
       "count": 1
     },
     {
@@ -7804,13 +7804,13 @@
     {
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
       "category": "case-policy",
-      "source_fingerprint": "066a99743a7295e9e9035c28cf1f347bff9a4e0f2823ea8657fab9bbc519fdf2",
+      "source_fingerprint": "8fdf3461648d9c9a3cffd856bd66bf99195063cf43844bed402673cebf13814d",
       "count": 1
     },
     {
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
       "category": "case-policy",
-      "source_fingerprint": "db4f6d3edaad936fe892e7577e0e7ae9f81bd224e4be120342e8ddd8b1709eba",
+      "source_fingerprint": "9148788d72c5b2ed5ac41cb0b3f009b8f6fb5da8244031d07ef5f26ccd8acbfc",
       "count": 1
     },
     {
@@ -7841,72 +7841,6 @@
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
       "category": "external-tool",
       "source_fingerprint": "ed3f6e1d8198a047a01059084ae24ae72521557e12a22e5af0e1a538bc338250",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureActions.cs",
-      "category": "link-reparse",
-      "source_fingerprint": "21f39bb5d28b812b984d7bee96a6cecdc76b6a5292e4f77896a5e556c8b0083c",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureActions.cs",
-      "category": "link-reparse",
-      "source_fingerprint": "d68ced7942f0bd553dfaf8f0f68f27fba8e00c1700835fd1705afb0fdfa75f26",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "category": "case-policy",
-      "source_fingerprint": "c798315c69985b2a4e7b4aa318e5860af7b49099e286e8a970534d49f9b5292b",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "category": "link-reparse",
-      "source_fingerprint": "1c9e1327a8432d3746c19e3effa2869c5d6f1175756ce66e58f8a40fcf3cb654",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "category": "link-reparse",
-      "source_fingerprint": "1f21ba7d22be4a23796dc1dfab5af13e9b0fa4a69908dd18b30381cccc688323",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "category": "link-reparse",
-      "source_fingerprint": "2f351e0ef55ceec93f38065154d162973aa755f1200f29fc50a39b4aa9cc0dd1",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "category": "link-reparse",
-      "source_fingerprint": "3061ee350611eb8084b95e143891a65bfd54e0199c03899725138613c57ef827",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "category": "link-reparse",
-      "source_fingerprint": "324c4ec99c56c3b996925f72f02c374458099b63d38cee739ff578de3989e37b",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "category": "link-reparse",
-      "source_fingerprint": "7a2d387212176f783990a5598354c22ce466ce4180b592d5efd5ccb30a1b71b7",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "category": "link-reparse",
-      "source_fingerprint": "cde3e0e3cf17b2e7037464d3cdc17bda3b6ec8094d50c519a89cea6ecc080d3f",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureEditor.razor",
-      "category": "manager-discovery",
-      "source_fingerprint": "94c6e1d82973dcb6a2c8ac9782efe8d61fdff64fe802846795a9d69acb9569a7",
       "count": 1
     },
     {
@@ -63743,6 +63677,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructureNodeHelpers.cs",
       "category": "case-policy",
       "source_fingerprint": "f27c4f7d85928e2359c3e327dee7c2b7c954966df77c25ddb898838bcd585cc3",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Access.cs",
+      "category": "manager-discovery",
+      "source_fingerprint": "1ef4a4fbbd131f24bdf78303f646804804be80d2d916ea5cc69f4e3537ee8273",
       "count": 1
     },
     {

@@ -136,6 +136,9 @@ public partial class ProjectStructurePage {
         }
         var ids = intent.NodeIds.ToArray();
         var admission = context.Native.Admission;
+        if (!MayEditStructure && intent.Command is not (InsightsSelectionCommand.Focus or InsightsSelectionCommand.Clear or InsightsSelectionCommand.Inspector)) {
+            return;
+        }
         switch (intent.Command) {
             case InsightsSelectionCommand.Clear:
                 await SelectInsightsAsync(context, []);
@@ -194,7 +197,7 @@ public partial class ProjectStructurePage {
                         window.IsVisible = true;
                         window.IsMinimized = false;
                         toolbox.WindowStates[ToolboxWindowKey] = window;
-                        await PersistInsightsStateAsync(context, toolbox, "Open toolbox");
+                        await PersistInsightsStateAsync(context, toolbox, "Open toolbox", redraw: false);
                         break;
                     case InsightsNativeView.AttachmentLocal when detail.AttachmentPreview?.CanShowLocalOpen == true:
                         await OpenAttachmentLocallyAsync(node);
@@ -238,14 +241,17 @@ public partial class ProjectStructurePage {
             : ProjectWorkbenchService.AddObjectMarkerDetailedAsync(admission.ProjectId, ids, marker.Badge, marker.Tone, marker.Label, expectedProjectAdmission: admission, expectedStates: ProjectStructureNodeStateGuard.CaptureMany(context.Nodes, admission), authorizeCommit: authorize));
     }
 
-    private Task<bool> PersistInsightsStateAsync(InsightsContext context, CanvasWorkbenchUiState state, string operation)
-        => TrackAuthoringOperationAsync(PersistInsightsStateCoreAsync(context, state, operation));
+    private Task<bool> PersistInsightsStateAsync(InsightsContext context, CanvasWorkbenchUiState state, string operation, bool redraw = true)
+        => TrackAuthoringOperationAsync(PersistInsightsStateCoreAsync(context, state, operation, redraw));
 
-    private async Task<bool> PersistInsightsStateCoreAsync(InsightsContext context, CanvasWorkbenchUiState state, string operation) {
+    private async Task<bool> PersistInsightsStateCoreAsync(InsightsContext context, CanvasWorkbenchUiState state, string operation, bool redraw) {
         CancelPendingCanvasViewStatePersistence();
         var json = NormalizePersistedCanvasUiState(state).ToJson();
         ApplyCanvasViewState(json);
-        RefreshCanvasSurface();
+        // Window measurements can arrive during a pointer gesture. Replacing the scene would dismiss its context menu.
+        if (redraw) {
+            RefreshCanvasSurface();
+        }
         await InvokeAsync(StateHasChanged);
         try {
             if (!await PersistCapturedViewStateAsync(context.Native, json, deferredCompletionCts.Token)) {
@@ -285,7 +291,7 @@ public partial class ProjectStructurePage {
         };
         var state = ResolveEditableUiState();
         state.WindowStates[key] = CanvasWorkbenchWindowState.Normalize(intent.State.Clone());
-        await PersistInsightsStateAsync(context, state, "Window placement");
+        await PersistInsightsStateAsync(context, state, "Window placement", redraw: false);
     }
 
     private Task HandleInsightsSearchAsync(InsightsSearchIntent intent) {
@@ -317,7 +323,7 @@ public partial class ProjectStructurePage {
         var state = ResolveEditableUiState();
         state.SelectedNodeIds = ids.ToList();
         graphAdapter.ExpandSelectionAncestors(context.Native.Surface.Nodes, state, ids);
-        if (!await PersistInsightsStateAsync(context, state, "Selection") || !IsCurrentInsights(context)) {
+        if (!await PersistInsightsStateAsync(context, state, "Selection", redraw: false) || !IsCurrentInsights(context)) {
             return;
         }
         selectedNodeIds = ids.ToList();

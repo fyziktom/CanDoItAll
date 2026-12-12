@@ -3,6 +3,7 @@ using CanDoItAll.Editing;
 using CanDoItAll.Infrastructure.Editing;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench.CanvasAdapters;
 using CanDoItAll.SharedKernel;
 using CanDoItAll.Workbench.Structure.UI;
 using Microsoft.AspNetCore.Components;
@@ -47,7 +48,9 @@ public partial class ProjectStructurePage {
         var nodeId = opening.EditRequest?.NodeId ?? opening.CreateRequest?.SourceNodeId ?? opening.CreateRequest?.ParentNodeId;
         var node = context.Surface.Nodes.FirstOrDefault(item => item.Id == nodeId)
             ?? (nodeId is null ? context.Surface.Nodes.FirstOrDefault(item => item.ProjectRole == ProjectStructureProjectRole.ActiveProject) : null);
-        if (node is null) {
+        if (node is null || MemberAccess is not null && (opening.EditRequest is not null || opening.CreateRequest?.PlacementKind == "edit"
+                ? !AllowsAction(ProjectStructureActionCatalogAdapter.EditActionId, node)
+                : opening.CreateRequest is not { } request || !AllowsAction(request.ActionId, node))) {
             composerOpening = null;
             return;
         }

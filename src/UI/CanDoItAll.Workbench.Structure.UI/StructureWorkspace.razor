@@ -18,7 +18,7 @@
         <CanvasWorkbenchStage Eyebrow="" Title="" Description=""><Canvas><SkeletonStateOverlay Snapshot="@shell.Loading" /></Canvas></CanvasWorkbenchStage>
     } else {
         <Stack Gap="1.5rem" Class="project-structure-page__stack">
-            <Tabs @key="shell.ContextId" SelectedIndex="@(SelectedView == 2 && Planning is null ? 1 : SelectedView)" SelectedIndexChanged="@(value => Dispatch.InvokeAsync(new StructureViewIntent(shell.ContextId, value == 1 && Planning is null ? 2 : value)))"
+            <Tabs @key="shell.ContextId" SelectedIndex="@(SelectedView == 2 && (Planning is null || !shell.Toolbar.CanViewSchedule) ? 1 : SelectedView)" SelectedIndexChanged="@(value => Dispatch.InvokeAsync(new StructureViewIntent(shell.ContextId, value == 1 && (Planning is null || !shell.Toolbar.CanViewSchedule) ? 2 : value)))"
                   FillHeight="@(SelectedView == 1)" PanelOverflowMode="@(SelectedView == 1 ? TabsPanelOverflowMode.Hidden : TabsPanelOverflowMode.Visible)"
                   AriaLabel="Project structure views" Density="TabsDensity.Compact" RenderMode="TabRenderMode.Client">
                 <TabsItem Text="Canvas" Icon="account_tree">
@@ -45,10 +45,9 @@
                                  StateChanged="@(value => Dispatch.InvokeAsync(new StructureStateIntent(view.ContextId, value)))"
                                  ClipboardRequested="@(value => Dispatch.InvokeAsync(new StructureClipboardIntent(view.ContextId, value)))">
                     <ToolbarLeftContent>
-                        @if (ToolbarOverride is not null) {
-                            @ToolbarOverride
-                        } else {
-                        <ProjectStructureToolbarActions SelectionWindowVisible="@view.Toolbar.SelectionVisible"
+                        <ProjectStructureToolbarActions Editable="@view.Toolbar.Editable" CanBrowseFiles="@view.Toolbar.CanBrowseFiles"
+                                                       CanOpenAgents="@view.Toolbar.CanOpenAgents" CanViewSchedule="@view.Toolbar.CanViewSchedule"
+                                                       SelectionWindowVisible="@view.Toolbar.SelectionVisible"
                                                        HealthWindowVisible="@view.Toolbar.HealthVisible"
                                                        ToolboxWindowVisible="@view.Toolbox.State.IsVisible"
                                                        ObjectIndexWindowVisible="@view.Toolbar.ObjectIndexVisible"
@@ -72,7 +71,6 @@
                                                        ToggleAgentWindow="@(() => Dispatch.InvokeAsync(new StructureToolbarIntent(view.ContextId, StructureToolbarCommand.Agents)))"
                                                        OpenGanttView="@(() => Dispatch.InvokeAsync(new StructureToolbarIntent(view.ContextId, StructureToolbarCommand.Gantt)))"
                                                        RecomposeBranch="@(() => Dispatch.InvokeAsync(new StructureToolbarIntent(view.ContextId, StructureToolbarCommand.Recompose)))" />
-                        }
                         <div class="project-structure-toolbar-stats"
                              data-testid="project-structure-canvas-loaded"
                              data-link-count="@canvasSurface.Links.Count">
@@ -112,7 +110,7 @@
                                 </Stack>
                             </PanelCard>
                         }
-                        @if (view.Toolbox.State.IsVisible)
+                        @if (view.Toolbar.Editable && view.Toolbox.State.IsVisible)
                         {
                             <ProjectStructureToolboxWindow WindowId="@view.Toolbox.WindowId"
                                                            TestId="project-structure-toolbox-window"
@@ -139,8 +137,8 @@
             </Canvas>
         </CanvasWorkbenchStage>
                 </TabsItem>
-                <TabsItem Text="Gantt" Icon="view_timeline" Visible="@(Planning is not null)">@if (planningVisited) { @Planning }</TabsItem>
-                <TabsItem Text="Manager Summary" Icon="monitoring" Visible="@(Insights is not null)">@if (insightsVisited) { @Insights }</TabsItem>
+                <TabsItem Text="Gantt" Icon="view_timeline" Visible="@(Planning is not null && shell.Toolbar.CanViewSchedule)">@if (planningVisited && shell.Toolbar.CanViewSchedule) { @Planning }</TabsItem>
+                <TabsItem Text="Manager Summary" Icon="monitoring" Visible="@(Insights is not null && shell.Toolbar.CanViewSummary)">@if (insightsVisited && shell.Toolbar.CanViewSummary) { @Insights }</TabsItem>
             </Tabs>
         </Stack>
     }
@@ -154,7 +152,6 @@
     [Parameter] public RenderFragment? Insights { get; set; }
     [Parameter] public RenderFragment? SupportWindows { get; set; }
     [Parameter] public RenderFragment? ToolbarSupplement { get; set; }
-    [Parameter] public RenderFragment? ToolbarOverride { get; set; }
     [Parameter] public string? EditorMessage { get; set; }
     [Parameter] public RenderFragment? EditorActions { get; set; }
     [Parameter] public StructureDialogsPresentation Dialogs { get; set; } = new();

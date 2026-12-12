@@ -76,7 +76,7 @@
                                     <SharedProjectWorkspace @key="Path" PortfolioBoard="true" />
                                     break;
                                 case SharedWorkspacePage.ProjectStructure:
-                                    <SharedStructureEditor @key="Path" ProjectId="@((Guid)RouteData.RouteValues["ProjectId"]!)" />
+                                    <SharedStructureBoundary @key="Path" RouteData="RouteData" ProjectId="@((Guid)RouteData.RouteValues["ProjectId"]!)" />
                                     break;
                                 case SharedWorkspacePage.WorkforceAssignments:
                                     <SharedWorkforceAssignments />

@@ -7,36 +7,84 @@
 @inject SharedProjectFileAccess FileAccess
 @inject ILogger<SharedAccountGrantButton> Logger
 
-<Button Text="Assign access" Icon="manage_accounts" Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="OpenAsync" data-testid="open-account-access" />
+<Button Text="Assign access" Icon="manage_accounts" Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="OpenAsync" Disabled="@busy" data-testid="open-account-access" />
 @if (open) {
-    <Dialog IsOpen="true" Title="Workspace access" Size="ModalSize.Wide" OnClose="Close" TestId="account-access-dialog">
+    <Dialog IsOpen="true" Title="Workspace access" Subtitle="@editor?.DisplayName" Size="ModalSize.Wide"
+            OnClose="Close" CloseOnBackdrop="false" TestId="account-access-dialog">
         <ChildContent>
             <Stack GapScale="LayoutGap.Medium">
+                <Tabs AriaLabel="Resource type" SelectedIndex="@((int)kind)" SelectedIndexChanged="ChangeKindAsync"
+                      Density="TabsDensity.Compact" RenderMode="TabRenderMode.Server" NoContent="true">
+                    <TabsItem Text="Projects" Icon="folder_open" Disabled="@busy" />
+                    <TabsItem Text="Workflows" Icon="account_tree" Disabled="@busy" />
+                    <TabsItem Text="Processes" Icon="schema" Disabled="@busy" />
+                    <TabsItem Text="Agents" Icon="smart_toy" Disabled="@busy" />
+                </Tabs>
                 @if (error is not null) {
                     <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
                 }
-                @if (requiresReload) {
+                @if (requiresReload || editor is null && !busy) {
                     <Button Text="Reload access" Icon="refresh" Size="ButtonSize.Small" Click="ReloadSelectedAsync" Disabled="@busy" />
                 }
+                @if (busy && editor is null) {
+                    <TextBlock Value="Loading access…" />
+                }
                 @if (editor is { } loaded) {
-                    <TextBlock Value="@loaded.DisplayName" />
-                    <FormField Text="Resource type">
-                        <SelectInput TValue="AssignmentKind" Value="kind" ValueChanged="ChangeKindAsync" disabled="@busy" aria-label="Resource type">
-                            @foreach (var item in Enum.GetValues<AssignmentKind>()) { <option value="@item">@item</option> }
-                        </SelectInput>
-                    </FormField>
                     <Cluster Gap="LayoutGap.Small">
-                        <TextInput @bind-Value="search" Immediate="true" maxlength="200" aria-label="Resource name" Placeholder="Resource name" />
-                        <Button Text="Search" Click="ReloadAsync" Disabled="busy" />
+                        <TextInput @bind-Value="search" Immediate="true" maxlength="200" aria-label="Resource name" Placeholder="Search by name" />
+                        <Button Text="Search" Icon="search" Size="ButtonSize.Small" Click="ReloadAsync" Disabled="@busy" />
+                        <Button Text="Clear" Variant="Variant.Text" Size="ButtonSize.Small" Click="ClearAsync" Disabled="@busy" />
+                        @if (ResourceKind is not null && choices.Count > 0) {
+                            <Button Text="@($"Select all ({choices.Count})")" Icon="select_all" Size="ButtonSize.Small" Click="SelectAll" Disabled="@(busy || PendingSearch)" data-testid="select-all-resources" />
+                        }
                     </Cluster>
-                    @if (kind == AssignmentKind.Project) {
-                        <SelectInput TValue="Guid" Value="selected" ValueChanged="SelectProjectAsync" disabled="@busy" aria-label="Project">
-                            <option value="@Guid.Empty">Select project</option>
-                            @foreach (var row in loaded.Projects.Where(row => row.Name.Contains(search, StringComparison.OrdinalIgnoreCase))) {
-                                <option value="@row.Id">@row.Name</option>
+                    @if (PendingSearch) {
+                        <TextBlock Value="Apply your search to update the selection." />
+                    }
+                    @if (loaded.Teams.Count > 0) {
+                        <Cluster Gap="LayoutGap.Small">
+                            <TextBlock Value="Filter by team" />
+                            <Button Text="All teams" Size="ButtonSize.Small" Variant="@(team is null ? Variant.Filled : Variant.Outlined)" Click="@(() => FilterTeam(null))" Disabled="@busy" />
+                            @foreach (var group in loaded.Teams) {
+                                <Button @key="group.Id" Text="@($"{group.Name} ({group.Members.Count})")" Icon="groups"
+                                        Size="ButtonSize.Small" Variant="@(team == group.Id ? Variant.Filled : Variant.Outlined)"
+                                        Click="@(() => FilterTeam(group.Id))" Disabled="@busy" data-testid="@($"grant-team-{group.Id:D}")" />
                             }
-                        </SelectInput>
-                        @if (selected != Guid.Empty) {
+                        </Cluster>
+                    }
+                    <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Medium">
+                        <Stack GapScale="LayoutGap.Small">
+                            <CatalogCardGrid TItem="GrantChoice" Items="@PageItems" TestId="@($"access-choices-{kind}")">
+                                <CardTemplate Context="row">
+                                    <CatalogCard Title="@row.Name" Description="@row.Description" StatusText="@row.Status" Icon="@ChoiceIcon">
+                                        <Actions>
+                                            @if (ResourceKind is not null) {
+                                                <CheckBox TValue="bool" Value="@selection.Contains(row.Id)" aria-label="@($"Include {row.Name}")"
+                                                          Disabled="@(busy || PendingSearch)" ValueChanged="@((bool include) => Include(row.Id, include))" />
+                                            }
+                                            <Button Text="@(Selected(row.Id) ? "Selected" : "Select")" Size="ButtonSize.Small"
+                                                    Icon="@(Selected(row.Id) ? "check_circle" : "radio_button_unchecked")"
+                                                    Variant="@(Selected(row.Id) ? Variant.Filled : Variant.Outlined)"
+                                                    Click="@(() => ChooseAsync(row.Id))" Disabled="@busy" aria-pressed="@(Selected(row.Id) ? "true" : "false")"
+                                                    data-testid="@($"grant-choice-{row.Id:D}")" />
+                                        </Actions>
+                                    </CatalogCard>
+                                </CardTemplate>
+                                <EmptyContent><EmptyState Title="No matching resources" Description="Check your search and delegation permissions." /></EmptyContent>
+                            </CatalogCardGrid>
+                            @if (choices.Count > PageSize) {
+                                <Cluster Gap="LayoutGap.Small">
+                                    <Button Text="Previous" Size="ButtonSize.Small" Disabled="@(busy || offset == 0)" Click="@(() => offset -= PageSize)" />
+                                    <TextBlock Value="@($"{offset + 1}–{Math.Min(choices.Count, offset + PageSize)} of {choices.Count}")" />
+                                    <Button Text="Next" Size="ButtonSize.Small" Disabled="@(busy || offset + PageSize >= choices.Count)" Click="@(() => offset += PageSize)" />
+                                </Cluster>
+                            }
+                        </Stack>
+                        <Stack GapScale="LayoutGap.Medium">
+                            @if (selected == Guid.Empty) {
+                                <TextBlock Value="Choose a resource to review and change access." />
+                            } else if (kind == AssignmentKind.Project) {
+                                <TextBlock Value="@ManagingProject!.Name" />
                             <SelectInput TValue="ProjectMemberRole?" Value="role" ValueChanged="ChangeRole" disabled="@busy" aria-label="Project role">
                                 <option value="">No access</option>
                                 @foreach (var option in Enum.GetValues<ProjectMemberRole>().Where(value => value != ProjectMemberRole.Manager || loaded.Administrator || observedRole == value)) {
@@ -48,6 +96,8 @@
                             }
                             @if (role is not null) {
                                 <SectionCard Title="Project permissions">
+                                    <Button Text="All available features" Icon="done_all" Size="ButtonSize.Small" Disabled="@busy" Click="SelectAllFeatures" />
+                                    <TextBlock Value="Structure editing uses the standard canvas. File access also requires an individual attachment grant." />
                                     <Grid Columns="1" ColumnsMd="2" Gap="LayoutGap.Small">
                                         @foreach (var option in ProjectOptions) {
                                             <FormField Text="@option.Label">
@@ -82,34 +132,43 @@
                                     }
                                 }
                             }
-                        }
-                    } else {
-                        <SelectInput TValue="Guid" Value="selected" ValueChanged="SelectTarget" disabled="@busy" aria-label="Resource">
-                            <option value="@Guid.Empty">Select resource</option>
-                            @foreach (var group in loaded.Targets.GroupBy(row => row.Name, StringComparer.OrdinalIgnoreCase)) {
-                                var ambiguous = group.Count() > 1;
-                                @foreach (var row in group) { <option value="@row.Id">@(ambiguous ? $"{row.Name} · {row.Id:D}" : row.Name)</option> }
+                            } else {
+                                <SectionCard Title="@(selection.Count == 1 ? Target!.Name : $"Add access to {selection.Count} resources")">
+                                    @if (selection.Count > 1) {
+                                        <TextBlock Value="Existing access is preserved. Only the selected items are affected, including those on other pages. Future items are excluded." />
+                                    }
+                                    @if (!available.HasFlag(AccountResourceRights.Read)) {
+                                        <Alert AlertStyle="AlertStyle.Info">This account needs module read access before a resource can be assigned.</Alert>
+                                    }
+                                    <Grid Columns="2" Gap="LayoutGap.Small">
+                                        @foreach (var right in Rights) {
+                                            <FormField Text="@right.ToString()">
+                                                <CheckBox TValue="bool" aria-label="@right.ToString()" Value="rights.HasFlag(right)"
+                                                          ValueChanged="@((bool value) => ChangeRight(right, value))"
+                                                          Disabled="@(busy || !available.HasFlag(right) || right == AccountResourceRights.Delegate && !loaded.Administrator)" />
+                                            </FormField>
+                                        }
+                                    </Grid>
+                                    <TextBlock Value="The account's API permissions limit the options here. Execute and Delegate require Read." />
+                                    @if (kind == AssignmentKind.Agent) {
+                                        <TextBlock Value="Project questions require Execute and a project both the person and agent can read. Workspace tools are not granted by this assignment." />
+                                    }
+                                    @foreach (var note in advisories) {
+                                        <Alert AlertStyle="AlertStyle.Warning">@note</Alert>
+                                    }
+                                </SectionCard>
                             }
-                        </SelectInput>
-                        @if (Target is { } resource) {
-                            @if (!resource.Ceiling.HasFlag(AccountResourceRights.Read)) {
-                                <Alert AlertStyle="AlertStyle.Info">This account needs module read access before a resource can be assigned.</Alert>
-                            }
-                            <Cluster Gap="LayoutGap.Medium">
-                                @foreach (var right in Rights) {
-                                    <FormField Text="@right.ToString()">
-                                        <CheckBox TValue="bool" aria-label="@right.ToString()" Value="rights.HasFlag(right)" ValueChanged="@((bool value) => ChangeRight(right, value))"
-                                                  Disabled="@(busy || !resource.Ceiling.HasFlag(right) || right == AccountResourceRights.Delegate && !loaded.Administrator)" />
-                                    </FormField>
-                                }
-                            </Cluster>
-                        }
-                    }
-                    <Button Text="Save access" Icon="save" Disabled="@(busy || requiresReload || selected == Guid.Empty || !Changed)" Click="SaveAsync" data-testid="save-account-access" />
+                        </Stack>
+                    </Grid>
                 }
-                @if (saved) { <Alert AlertStyle="AlertStyle.Success">Access updated.</Alert> }
             </Stack>
         </ChildContent>
+        <Footer>
+            <Cluster Gap="LayoutGap.Small">
+                @if (saved) { <Alert AlertStyle="AlertStyle.Success">Access updated.</Alert> }
+                <Button Text="Save access" Icon="save" Disabled="@(busy || PendingSearch || requiresReload || editor is null || selected == Guid.Empty || !Changed)" Click="SaveAsync" data-testid="save-account-access" />
+            </Cluster>
+        </Footer>
     </Dialog>
 }
 
@@ -123,8 +182,24 @@
     private bool open, busy, saved, requiresReload;
     private AssignmentKind kind;
     private string search = string.Empty;
+    private string appliedSearch = string.Empty;
+    private bool PendingSearch => search != appliedSearch;
     private string? error;
     private Guid selected;
+    private const int PageSize = 6;
+    private sealed record GrantChoice(Guid Id, string Name, string Description, string Status);
+    private Guid? team;
+    private int offset;
+    private IReadOnlyList<GrantChoice> choices = [];
+    private IReadOnlyList<GrantChoice> PageItems => choices.Skip(offset).Take(PageSize).ToArray();
+    private string ChoiceIcon => kind switch {
+        AssignmentKind.Project => "folder_open", AssignmentKind.Agent => "smart_toy",
+        AssignmentKind.Process => "schema", _ => "account_tree"
+    };
+    private HashSet<Guid> selection = [];
+    private AccountResourceRights available;
+    private IReadOnlyList<string> advisories = [];
+    private bool Selected(Guid id) => ResourceKind is null ? selected == id : selection.Contains(id);
     private ProjectMemberRole? role, observedRole;
     private AccountResourceRights rights;
     private ProjectWorkspaceFeatures? observedFeatures;
@@ -140,7 +215,7 @@
     private ProjectWorkspaceFeatures RecipientFeatures => role is { } current && editor is { } loaded ? ProjectWorkspaceAccess.Ceiling(current) & loaded.ProjectCeiling : 0;
     private ProjectWorkspaceFeatures EditableFeatures => RecipientFeatures & (ManagingProject?.EffectiveFeatures ?? 0);
     private AccountGrantTarget? Target => editor?.Targets.SingleOrDefault(row => row.Id == selected);
-    private bool Changed => kind == AssignmentKind.Project ? role != observedRole || role is { } r && projectRights != ProjectWorkspaceAccess.Effective(r, observedFeatures, editor!.ProjectCeiling) : rights != Target?.Assigned;
+    private bool Changed => kind == AssignmentKind.Project ? role != observedRole || role is { } r && projectRights != ProjectWorkspaceAccess.Effective(r, observedFeatures, editor!.ProjectCeiling) : selection.Count > 1 ? rights != 0 : rights != Target?.Assigned;
     private AccountResourceKind? ResourceKind => kind switch {
         AssignmentKind.Project => null, AssignmentKind.Workflow => AccountResourceKind.Workflow,
         AssignmentKind.Process => AccountResourceKind.Process, AssignmentKind.Agent => AccountResourceKind.Agent,
@@ -160,12 +235,79 @@
         saved = false;
         requiresReload = false;
     }
-    private Task ChangeKindAsync(AssignmentKind value) {
-        kind = value;
+    private Task ChangeKindAsync(int value) {
+        if (busy || !Enum.IsDefined((AssignmentKind)value)) {
+            return Task.CompletedTask;
+        }
+        kind = (AssignmentKind)value;
+        search = string.Empty;
+        return ReloadAsync();
+    }
+    private Task ClearAsync() {
         search = string.Empty;
         return ReloadAsync();
     }
     private Task ReloadAsync() => ActAsync(() => ReadEditorAsync(Guid.Empty));
+    private void SelectAllFeatures() {
+        projectRights |= EditableFeatures;
+        saved = false;
+    }
+    private void FilterTeam(Guid? id) {
+        team = id;
+        offset = 0;
+        selected = Guid.Empty;
+        selection.Clear();
+        saved = false;
+        if (editor is not { } loaded) {
+            choices = [];
+            return;
+        }
+        var members = id.HasValue ? loaded.Teams.Single(row => row.Id == id).Members : null;
+        var names = loaded.Targets.GroupBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        choices = ResourceKind is null
+            ? loaded.Projects.Select(p => new GrantChoice(p.Id, p.Name, $"{p.Status} · {p.Id:D}",
+                loaded.Memberships.TryGetValue(p.Id, out var level) ? level.ToString() : "Unassigned")).ToArray()
+            : loaded.Targets.Where(row => members is null || members.Contains(row.Id)).Select(row => new GrantChoice(row.Id,
+                row.Name, names.Contains(row.Name) ? row.Id.ToString("D") : row.Description ?? string.Empty,
+                row.Assigned == 0 ? "Unassigned" : row.Assigned.ToString())).ToArray();
+    }
+    private Task ChooseAsync(Guid id) {
+        if (ResourceKind is null) {
+            return SelectProjectAsync(id);
+        }
+        SetSelection([id]);
+        return Task.CompletedTask;
+    }
+    private void Include(Guid id, bool include) {
+        if (busy || PendingSearch || ResourceKind is null) {
+            return;
+        }
+        var ids = new HashSet<Guid>(selection);
+        if (include) {
+            ids.Add(id);
+        } else {
+            ids.Remove(id);
+        }
+        if (ids.Count > 0) {
+            SetSelection(ids);
+        } else {
+            selection.Clear();
+            selected = Guid.Empty;
+            saved = false;
+        }
+    }
+    private void SelectAll() => SetSelection(choices.Select(item => item.Id).ToHashSet());
+    private void SetSelection(HashSet<Guid> ids) {
+        var rows = editor!.Targets.Where(row => ids.Contains(row.Id)).ToList();
+        selection = ids;
+        selected = rows[0].Id;
+        rights = ids.Count == 1 ? rows[0].Assigned : 0;
+        available = rows.Select(row => row.Ceiling).Aggregate((left, right) => left & right);
+        advisories = rows.Where(row => row.Advisory is not null).GroupBy(row => row.Advisory!)
+            .Select(group => ids.Count == 1 ? group.Key : $"{group.Count()} · {group.Key}").ToArray();
+        saved = false;
+    }
     private Task ReloadSelectedAsync() => ActAsync(() => ReadEditorAsync(selected));
     private async Task ReadEditorAsync(Guid previous) {
         var refreshFiles = filePage is not null;
@@ -173,8 +315,10 @@
         selected = Guid.Empty;
         filePage = null;
         requiresReload = false;
-        editor = await Grants.OpenAsync(SubjectId, ByParty, ResourceKind, search, lifetime.Token);
-        if (previous == Guid.Empty) { return; }
+        appliedSearch = search;
+        editor = await Grants.OpenAsync(SubjectId, ByParty, ResourceKind, appliedSearch, lifetime.Token);
+        FilterTeam(null);
+        if (!choices.Any(item => item.Id == previous)) { return; }
         if (ResourceKind is null) {
             await ReadProjectAsync(previous);
             if (refreshFiles && observedRole is not null && projectRights.HasFlag(ProjectWorkspaceFeatures.Files) &&
@@ -182,14 +326,8 @@
                 await ReadFilesAsync(fileOffset);
             }
         } else if (editor.Targets.Any(row => row.Id == previous)) {
-            SelectTarget(previous);
+            SetSelection([previous]);
         }
-    }
-    private void SelectTarget(Guid id) {
-        selected = id;
-        rights = Target?.Assigned ?? 0;
-        saved = false;
-        requiresReload = false;
     }
     private Task SelectProjectAsync(Guid id) => ActAsync(() => ReadProjectAsync(id));
     private async Task ReadProjectAsync(Guid id) {
@@ -240,9 +378,9 @@
         saved = false;
     }
     private Task SaveAsync() => ActAsync(async () => {
-        if (editor is not { } loaded || selected == Guid.Empty) { return; }
-        if (ResourceKind is { } resource) {
-            await Grants.SetAsync(loaded, resource, selected, rights, lifetime.Token);
+        if (editor is not { } loaded || selected == Guid.Empty || PendingSearch || requiresReload) { return; }
+        if (ResourceKind is not null) {
+            await Grants.SetAsync(loaded, selection, team, rights, lifetime.Token);
         } else {
             var project = loaded.Projects.Single(row => row.Id == selected);
             await Portfolio.SetMembershipAsync(selected, project.LifetimeId, loaded.AccountId, observedRole, role, lifetime.Token,
@@ -250,7 +388,19 @@
             observedRole = role;
             observedFeatures = role is null ? null : projectRights;
         }
-        editor = await Grants.OpenAsync(SubjectId, ByParty, ResourceKind, search, lifetime.Token);
+        var previous = selected;
+        var previousTeam = team;
+        appliedSearch = search;
+        editor = await Grants.OpenAsync(SubjectId, ByParty, ResourceKind, appliedSearch, lifetime.Token);
+        FilterTeam(editor.Teams.Any(row => row.Id == previousTeam) ? previousTeam : null);
+        if (choices.Any(row => row.Id == previous)) {
+            if (ResourceKind is null) {
+                selected = previous;
+            } else {
+                SetSelection([previous]);
+            }
+            offset = choices.TakeWhile(row => row.Id != previous).Count() / PageSize * PageSize;
+        }
         saved = true;
     });
     private async Task ActAsync(Func<Task> action) {
@@ -268,6 +418,8 @@
         } catch (Exception conflict) when (conflict is ApiUserConflictException or SharedProjectAccessConflictException) {
             requiresReload = true;
             error = "Access changed. Reload the current permissions before saving.";
+        } catch (ArgumentException) {
+            error = "The current selection is too large or invalid. Review the selected resources.";
         } catch (Exception ex) {
             Logger.LogWarning(ex, "Workspace access operation failed for {SubjectId}.", SubjectId);
             error = "Unable to update workspace access. Refresh the assignments and try again.";

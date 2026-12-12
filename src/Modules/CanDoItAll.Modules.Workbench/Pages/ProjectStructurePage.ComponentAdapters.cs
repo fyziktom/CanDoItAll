@@ -55,6 +55,11 @@ public partial class ProjectStructurePage
         UnavailableDescription = unavailableState?.Description,
         Error = structureLoadError,
         Toolbar = new() {
+            Editable = MayEditStructure,
+            CanBrowseFiles = CanUse(ProjectWorkspaceFeatures.Files),
+            CanViewSchedule = CanUse(ProjectWorkspaceFeatures.Gantt),
+            CanViewSummary = CanUse(ProjectWorkspaceFeatures.ManagerSummary),
+            CanOpenAgents = MemberAccess?.Agents ?? true,
             SelectionVisible = SelectionWindowState.IsVisible,
             HealthVisible = HealthWindowState.IsVisible,
             ObjectIndexVisible = ObjectIndexWindowState.IsVisible,
@@ -97,6 +102,9 @@ public partial class ProjectStructurePage
         if (structureContext is null || !IsCurrentAction(structureContext)) {
             structureLoadError = "The displayed workspace changed. Reload the project before continuing.";
             await InvokeAsync(StateHasChanged);
+            return;
+        }
+        if (MemberAccess is not null && !CanDispatch(intent)) {
             return;
         }
         switch (intent) {
@@ -168,8 +176,10 @@ public partial class ProjectStructurePage
         StructureToolbarCommand.Health => ToggleHealthWindowAsync(),
         StructureToolbarCommand.Toolbox => ToggleToolboxWindowAsync(),
         StructureToolbarCommand.ObjectIndex => ToggleObjectIndexWindowAsync(),
+        StructureToolbarCommand.Files when MemberAccess is not null => NavigateToAssigned($"/resources?project={ProjectId:D}"),
         StructureToolbarCommand.Files => OpenProjectFileBrowserAsync(),
         StructureToolbarCommand.Signals => ToggleSignalsWindowAsync(),
+        StructureToolbarCommand.Agents when MemberAccess is not null => NavigateToAssigned("/agents"),
         StructureToolbarCommand.Agents => ToggleAgentWindowAsync(),
         StructureToolbarCommand.Gantt => OpenGanttViewAsync(),
         StructureToolbarCommand.Recompose => TrackAuthoringOperationAsync(RecomposeSelectedBranchAsync()),
@@ -465,6 +475,7 @@ public partial class ProjectStructurePage
         return new(openedSurface.ProjectId, BuildNodeOptions(ProjectObjectType.Repository),
             (request, configure, authorizeCommit) => CreateCanvasTaskNodeAsync(action, request, configure, authorizeCommit),
             (taskId, authorizeRead) => ReloadSurfaceAsync(taskId, canPublish: () => IsCurrentAction(action), authorizeRead: authorizeRead), owner) {
+            CanAssignResources = MemberAccess is null,
             IsCurrent = () => IsCurrentAction(action)
         };
     }

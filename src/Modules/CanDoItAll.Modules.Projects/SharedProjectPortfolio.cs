@@ -48,7 +48,21 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         var query = Visible(db, actor).Where(project => project.Role == ProjectMemberRole.Manager);
         var search = name.Trim().ToUpperInvariant();
         if (search.Length > 0) { query = query.Where(project => project.Name.ToUpper().Contains(search)); }
-        return await query.OrderBy(project => project.Name).ThenBy(project => project.Id).Take(100).ToArrayAsync(token);
+        return await query.OrderBy(project => project.Name).ThenBy(project => project.Id).ToArrayAsync(token);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, ProjectMemberRole>> AssignedProjectsAsync(Guid accountId, CancellationToken token) {
+        var actor = await session.RequireCurrentAsync(token);
+        if (actor is SharedProjectActor.Member manager && (!manager.CanDelegate || manager.AccountId == accountId)) {
+            throw new UnauthorizedAccessException();
+        }
+        await using var db = await contexts.CreateDbContextAsync(token);
+        var query = from project in Visible(db, actor)
+                    join member in db.Set<ProjectMembership>().AsNoTracking()
+                        on new { project.Id, project.LifetimeId } equals new { Id = member.ProjectId, member.LifetimeId }
+                    where project.Role == ProjectMemberRole.Manager && member.AccountId == accountId
+                    select new { project.Id, member.Role };
+        return await query.ToDictionaryAsync(row => row.Id, row => row.Role, token);
     }
 
     public async Task<Dictionary<Guid, Guid>> ReadVisibleLifetimesAsync(CancellationToken token) {

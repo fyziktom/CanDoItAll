@@ -442,7 +442,7 @@ public partial class ProjectStructurePage
     private async Task RefreshSelectedWorkflowStatusAsync(string? nodeId)
     {
         CancelWorkflowStatusObservation();
-        if (ResolveNode(nodeId) is not { ObjectType: ProjectObjectType.WorkflowDefinition })
+        if (MemberAccess is not null || ResolveNode(nodeId) is not { ObjectType: ProjectObjectType.WorkflowDefinition })
         {
             selectedWorkflowStatus = null;
             return;

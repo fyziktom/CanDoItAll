@@ -4,6 +4,7 @@ public enum AccountResourceKind { Workflow, Process, Agent }
 [Flags]
 public enum AccountResourceRights { None = 0, Read = 1, Edit = 2, Execute = 4, Delegate = 8 }
 public sealed record AccountResourceGrant(Guid ProfileId, AccountResourceKind Kind, Guid ResourceId, AccountResourceRights Rights) {
+    public const int MaximumPerAccount = 4096;
     public bool IsValid => ProfileId != Guid.Empty && ResourceId != Guid.Empty && Enum.IsDefined(Kind) &&
         Rights.HasFlag(AccountResourceRights.Read) && (Rights & ~(AccountResourceRights.Read | AccountResourceRights.Edit |
             AccountResourceRights.Execute | AccountResourceRights.Delegate)) == 0;

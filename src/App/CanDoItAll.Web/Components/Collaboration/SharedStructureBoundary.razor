@@ -1,0 +1,69 @@
+@using CanDoItAll.Modules.Workbench
+@using CanDoItAll.Web.Collaboration
+@implements IAsyncDisposable
+@inject SharedStructureReader Reader
+@inject ILogger<SharedStructureBoundary> Logger
+
+@if (access is not null) {
+    <CascadingValue @key="access" Value="access" IsFixed="true">
+        <RouteView RouteData="RouteData" />
+    </CascadingValue>
+} else if (unavailable) {
+    <EmptyState Title="Project unavailable" Description="Return to your projects or request access." />
+} else {
+    <TextBlock Value="Opening project…" />
+}
+
+@code {
+    [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid ProjectId { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private Task? observer;
+    private ProjectStructureMemberAccess? access;
+    private bool unavailable;
+
+    protected override async Task OnInitializedAsync() {
+        await RefreshAsync();
+        if (RendererInfo.IsInteractive && !lifetime.IsCancellationRequested) {
+            observer = ObserveAsync();
+        }
+    }
+
+    private async Task RefreshAsync() {
+        try {
+            access = await Reader.ObserveAsync(ProjectId, lifetime.Token);
+            unavailable = false;
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception failure) {
+            if (failure is not UnauthorizedAccessException) {
+                Logger.LogWarning(failure, "Cannot verify project access for {ProjectId}.", ProjectId);
+            }
+            access?.Retire();
+            access = null;
+            unavailable = true;
+        }
+    }
+
+    private async Task ObserveAsync() {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(4));
+        try {
+            while (await timer.WaitForNextTickAsync(lifetime.Token)) {
+                var previous = access;
+                await RefreshAsync();
+                if (previous != access && !lifetime.IsCancellationRequested) {
+                    StateHasChanged();
+                }
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        }
+    }
+
+    public async ValueTask DisposeAsync() {
+        lifetime.Cancel();
+        access?.Retire();
+        if (observer is not null) {
+            await observer;
+        }
+        lifetime.Dispose();
+    }
+}

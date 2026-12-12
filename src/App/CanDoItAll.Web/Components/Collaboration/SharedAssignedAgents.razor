@@ -1,3 +1,5 @@
+@using CanDoItAll.AgentFramework.Models
+@using CanDoItAll.AgentFramework.UI.Catalog
 @using CanDoItAll.Modules.Projects
 @using CanDoItAll.Web.Collaboration
 @implements IAsyncDisposable
@@ -6,21 +8,12 @@
 
 <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
     @if (error is not null) { <Alert AlertStyle="AlertStyle.Warning">@error</Alert> }
-    <CatalogCardGrid TItem="SharedAssistantAgent" Items="agents" TestId="assigned-agents">
-        <CardTemplate Context="agent">
-            <CatalogCard Title="@agent.Name" Description="@agent.Role" Icon="smart_toy">
-                <Actions>
-                    @if (agent.CanRun) {
-                        <Button Text="Ask about a project" Icon="chat" Click="@(() => OpenAsync(agent))" Disabled="busy" />
-                    }
-                </Actions>
-            </CatalogCard>
-        </CardTemplate>
-        <EmptyContent><EmptyState Title="No assigned agents" Description="Agents assigned to your account appear here." /></EmptyContent>
-    </CatalogCardGrid>
     @if (selected is not null) {
         <SectionCard Title="@selected.Name">
             <Stack GapScale="LayoutGap.Medium">
+                @if (projects.Count == 0) {
+                    <Alert AlertStyle="AlertStyle.Info">No project is available to both you and this agent. Ask your manager to check the project assignments.</Alert>
+                }
                 <FormField Text="Project">
                     <SelectInput TValue="Guid" Value="projectId" ValueChanged="SelectProject" disabled="@busy" aria-label="Agent project">
                         <option value="@Guid.Empty">Select project</option>
@@ -34,20 +27,35 @@
             </Stack>
         </SectionCard>
     }
+    <AgentCatalogPanel Snapshot="snapshot" Selection="selection" Intent="HandleIntentAsync">
+        <AssignedActions Context="agent">
+            @if (executable.Contains(agent.Id)) {
+                <Button Text="Ask about a project" Icon="chat" Click="@(() => OpenAsync(agent))" Disabled="busy" />
+            } else {
+                <StatusBadge Text="@(agent.Status == AgentLifecycleStatus.Active ? "Read only" : agent.Status.ToString())" Tone="neutral" />
+            }
+        </AssignedActions>
+    </AgentCatalogPanel>
 </Stack>
 
 @code {
     private readonly CancellationTokenSource lifetime = new();
-    private IReadOnlyList<SharedAssistantAgent> agents = [];
+    private AgentCatalogSnapshot snapshot = AgentCatalogSnapshot.Empty;
+    private AgentCatalogSelection selection = new(null, null);
+    private IReadOnlySet<Guid> executable = new HashSet<Guid>();
     private IReadOnlyList<SharedProjectSummary> projects = [];
-    private SharedAssistantAgent? selected;
+    private AgentDefinition? selected;
     private Guid projectId;
     private string question = string.Empty;
     private string? answer, error;
     private bool busy;
     private Task? revalidation;
     protected override async Task OnInitializedAsync() {
-        await ActAsync(async () => agents = await Assistant.ListAsync(lifetime.Token));
+        await ActAsync(async () => {
+            var catalog = await Assistant.ListAsync(lifetime.Token);
+            executable = catalog.Executable;
+            snapshot = new(catalog.Agents, catalog.Teams, new Dictionary<Guid, bool>());
+        });
         if (RendererInfo.IsInteractive) { revalidation = ObserveAsync(); }
     }
     private async Task ObserveAsync() {
@@ -69,7 +77,7 @@
         } catch (Exception failure) {
             Log.LogWarning("Agent access could not be revalidated ({Failure}).", failure.GetType().Name);
             await InvokeAsync(() => {
-                agents = [];
+                snapshot = AgentCatalogSnapshot.Empty;
                 projects = [];
                 selected = null;
                 SelectProject(Guid.Empty);
@@ -78,7 +86,24 @@
             });
         }
     }
-    private Task OpenAsync(SharedAssistantAgent agent) => ActAsync(async () => {
+    private Task HandleIntentAsync(AgentCatalogIntent intent) {
+        switch (intent) {
+            case AgentCatalogIntent.SelectTeam team:
+                selection = new(null, team.TeamId);
+                break;
+            case AgentCatalogIntent.SelectAgent agent:
+                selection = selection with { AgentId = agent.AgentId };
+                break;
+            case AgentCatalogIntent.SelectTeamMember member:
+                selection = selection with { AgentId = member.AgentId };
+                break;
+            case AgentCatalogIntent.OpenAgent { AgentId: { } id } when executable.Contains(id):
+                return OpenAsync(snapshot.Agents.Single(row => row.Id == id));
+        }
+        return Task.CompletedTask;
+    }
+    private Task OpenAsync(AgentDefinition agent) => ActAsync(async () => {
+        selection = selection with { AgentId = agent.Id };
         selected = null;
         SelectProject(Guid.Empty);
         projects = await Assistant.ProjectsAsync(agent.Id, lifetime.Token);

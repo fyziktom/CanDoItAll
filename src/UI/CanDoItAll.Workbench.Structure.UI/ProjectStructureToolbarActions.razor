@@ -18,7 +18,7 @@
                         Click="SelectToolClicked" />
             }
 
-            @if (Available(DependencyToolClicked)) {
+            @if (Editable && Available(DependencyToolClicked)) {
                 <Button Icon="call_split"
                         aria-label="Dependency"
                         title="Connect the selected node to its prerequisite. Between two tasks this creates a Gantt dependency."
@@ -31,7 +31,7 @@
                         Click="DependencyToolClicked" />
             }
 
-            @if (Available(DeleteToolClicked)) {
+            @if (Editable && Available(DeleteToolClicked)) {
                 <Button Icon="delete"
                         aria-label="Delete"
                         title="Delete: remove a node or dependency link"
@@ -69,7 +69,7 @@
                 Click="ToggleHealthWindow" />
     }
 
-    @if (Available(ToggleToolboxWindow)) {
+    @if (Editable && Available(ToggleToolboxWindow)) {
         <Button Icon="dashboard"
                 aria-label="Blocks"
                 title="Blocks: show or hide the standard blocks toolbox"
@@ -93,7 +93,7 @@
                 Click="ToggleObjectIndexWindow" />
     }
 
-    @if (Available(OpenFileBrowserWindow)) {
+    @if (CanBrowseFiles && Available(OpenFileBrowserWindow)) {
         <Button Icon="folder_open"
                 aria-label="Files"
                 title="Files: browse the authorized project file collection"
@@ -105,7 +105,7 @@
                 Click="OpenFileBrowserWindow" />
     }
 
-    @if (Available(ToggleSignalsWindow)) {
+    @if (Editable && Available(ToggleSignalsWindow)) {
         <Button Icon="notifications_active"
                 aria-label="Signals"
                 title="Signals: show or hide the node signals toolbox"
@@ -117,7 +117,7 @@
                 Click="ToggleSignalsWindow" />
     }
 
-    @if (Available(ToggleAgentWindow)) {
+    @if (CanOpenAgents && Available(ToggleAgentWindow)) {
         <Button Icon="smart_toy"
                 aria-label="Agents"
                 title="Agents: show or hide contextual agents with project access"
@@ -129,7 +129,7 @@
                 Click="ToggleAgentWindow" />
     }
 
-    @if (Available(OpenGanttView)) {
+    @if (CanViewSchedule && Available(OpenGanttView)) {
         <Button Icon="view_timeline"
                 aria-label="Gantt"
                 title="Gantt: open the interactive project schedule"
@@ -141,7 +141,7 @@
                 Click="OpenGanttView" />
     }
 
-    @if (Available(RecomposeBranch)) {
+    @if (Editable && Available(RecomposeBranch)) {
         <Button Text="Recompose"
                 aria-label="Recompose"
                 title="@(IsSubtreeRecompositionInProgress ? "Recompose: redistributing the selected branch" : "Recompose: redistribute descendants under the selected node")"
@@ -155,6 +155,10 @@
 </Cluster>
 
 @code {
+    [Parameter] public bool Editable { get; set; } = true;
+    [Parameter] public bool CanBrowseFiles { get; set; } = true;
+    [Parameter] public bool CanOpenAgents { get; set; } = true;
+    [Parameter] public bool CanViewSchedule { get; set; } = true;
     [Parameter] public bool ShowBoundActionsOnly { get; set; }
     private bool Available(EventCallback callback) => !ShowBoundActionsOnly || callback.HasDelegate;
 

@@ -28,6 +28,8 @@ Základ už existuje. HTTP API má účty, přihlášení a odvolatelné relace.
 ## Kde najít podrobnosti
 
 - [Standardní pracovní prostředí sdílených účtů – rozbor, uživatelské příběhy, návrh a akceptace](12-standardni-pracovni-prostredi.md)
+- [Projektová oprávnění a editory](13-projektova-opravneni-a-editory.md)
+- [Jeden editor a rozsah oprávnění](14-jeden-editor-a-rozsah-prav.md)
 
 - [Současný stav API, Blazoru, účtů, práv agentů a exportu](01-soucasny-stav.md)
 - [Projektová členství, práva k operacím a zobrazení navázaných dat](02-pristup-k-projektum.md)

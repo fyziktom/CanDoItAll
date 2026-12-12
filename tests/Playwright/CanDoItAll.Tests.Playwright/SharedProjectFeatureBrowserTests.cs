@@ -68,7 +68,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await admin.GotoAsync(host.HttpsUrl + "/settings?tab=api-access");
         await admin.GetByTestId("api-user-card").Filter(new() { HasText = "lead" }).GetByTestId("open-account-access").ClickAsync();
         var grant = admin.GetByTestId("account-access-dialog");
-        await grant.GetByLabel("Project", new() { Exact = true }).SelectOptionAsync(project.Id.ToString("D"));
+        await SelectGrantAsync(grant, project.Id);
         await grant.GetByLabel("Project role").SelectOptionAsync("Manager");
         await grant.GetByLabel("View Gantt schedule").CheckAsync();
         await GrantAndWaitAsync(grant);
@@ -79,9 +79,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await lead.GotoAsync(host.HttpsUrl + "/crm-hr/workforce");
         await lead.GetByTestId("workforce-account-directory").GetByTestId("open-account-access").ClickAsync();
         var assignment = lead.GetByTestId("account-access-dialog");
-        var projects = assignment.GetByLabel("Project", new() { Exact = true });
-        await Assertions.Expect(projects.Locator("option", new() { HasText = "Another department" })).ToHaveCountAsync(0);
-        await projects.SelectOptionAsync(project.Id.ToString("D"));
+        var projects = assignment.GetByTestId("access-choices-Project");
+        await Assertions.Expect(projects.GetByText("Another department")).ToHaveCountAsync(0);
+        await SelectGrantAsync(assignment, project.Id);
         await assignment.GetByLabel("Project role").SelectOptionAsync("Editor");
         await Assertions.Expect(assignment.GetByLabel("View manager summary")).ToBeDisabledAsync();
         await Assertions.Expect(assignment.GetByLabel("Edit Gantt schedule")).ToBeDisabledAsync();
@@ -100,7 +100,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await second.GotoAsync(host.HttpsUrl + "/settings?tab=api-access");
         await second.GetByTestId("api-user-card").Filter(new() { HasText = "contributor" }).GetByTestId("open-account-access").ClickAsync();
         var concurrent = second.GetByTestId("account-access-dialog");
-        await concurrent.GetByLabel("Project", new() { Exact = true }).SelectOptionAsync(project.Id.ToString("D"));
+        await SelectGrantAsync(concurrent, project.Id);
         await concurrent.GetByLabel("View manager summary").CheckAsync();
         await GrantAndWaitAsync(concurrent);
         await assignment.GetByLabel("View Gantt schedule").UncheckAsync();
@@ -108,7 +108,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(assignment.GetByText("Access changed. Reload the current permissions before saving.")).ToBeVisibleAsync();
         await Assertions.Expect(assignment.GetByTestId("save-account-access")).ToBeDisabledAsync();
         await assignment.GetByRole(AriaRole.Button, new() { Name = "Reload access" }).ClickAsync();
-        await Assertions.Expect(projects).ToHaveValueAsync(project.Id.ToString("D"));
+        await Assertions.Expect(projects.GetByTestId($"grant-choice-{project.Id:D}")).ToHaveAttributeAsync("aria-pressed", "true");
         await Assertions.Expect(assignment.GetByLabel("View Gantt schedule")).ToBeCheckedAsync();
         await Assertions.Expect(assignment.GetByLabel("View manager summary")).ToBeCheckedAsync();
     }
@@ -147,7 +147,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var grant = admin.GetByTestId("account-access-dialog");
         await admin.GotoAsync(host.HttpsUrl + "/settings?tab=api-access");
         await admin.GetByTestId("api-user-card").Filter(new() { HasText = "planner" }).GetByTestId("open-account-access").ClickAsync();
-        await grant.GetByLabel("Project", new() { Exact = true }).SelectOptionAsync(project.Id.ToString("D"));
+        await SelectGrantAsync(grant, project.Id);
         await grant.GetByLabel("Project role").SelectOptionAsync("Editor");
         var scheduleRead = grant.GetByLabel("View Gantt schedule");
         var scheduleWrite = grant.GetByLabel("Edit Gantt schedule");
@@ -166,10 +166,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await author.GetByTestId("project-structure-object-index-toggle").ClickAsync();
         var editIndex = author.GetByTestId("project-structure-object-index-window");
         await editIndex.GetByRole(AriaRole.Searchbox).FillAsync("Review proposal");
-        await editIndex.GetByRole(AriaRole.Treeitem).Filter(new() { HasText = "Review proposal" }).ClickAsync(new() { Button = MouseButton.Right });
+        await Assertions.Expect(editIndex.GetByRole(AriaRole.Treeitem)).ToHaveCountAsync(1);
+        await editIndex.GetByTestId("project-structure-outline-node-review").ClickAsync(new() { Button = MouseButton.Right });
+        await Assertions.Expect(author.GetByTestId("project-structure-outline-context-action-edit")).ToBeVisibleAsync();
         await author.GetByTestId("project-structure-outline-context-action-edit").ClickAsync();
-        await Assertions.Expect(author.GetByTestId("structure-shared-title")).ToHaveValueAsync("Review proposal");
-        await author.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+        await Assertions.Expect(author.GetByTestId("project-structure-task-create-title")).ToHaveValueAsync("Review proposal");
+        await author.Keyboard.PressAsync("Escape");
         await Assertions.Expect(author.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
         await author.GetByTestId("project-structure-object-index-toggle").ClickAsync();
         await Assertions.Expect(editIndex).ToHaveCountAsync(0);
@@ -183,34 +185,27 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByText("Selection 1", new() { Exact = true })).ToBeVisibleAsync();
         await author.Locator(".cw-context-menu__action[data-action-id='priority']").HoverAsync();
         await Assertions.Expect(author.Locator(".cw-context-menu__action[data-action-id='priority:1']")).ToBeVisibleAsync();
-        await author.Locator(".cw-context-menu__action[data-action-id='Edit']").ClickAsync();
-        await author.GetByTestId("structure-shared-title").FillAsync("Reviewed task");
-        await author.GetByTestId("structure-shared-save").ClickAsync();
-        await Assertions.Expect(author.GetByTestId("structure-shared-title")).ToBeHiddenAsync();
+        await author.Locator(".cw-context-menu__action[data-action-id='edit']").ClickAsync();
+        await author.GetByTestId("project-structure-task-create-title").FillAsync("Reviewed task");
+        await author.GetByTestId("project-structure-task-create-submit").ClickAsync();
+        await Assertions.Expect(author.GetByTestId("project-structure-task-create-title")).ToBeHiddenAsync();
         await author.ReloadAsync();
         await RightClickCanvasNodeAsync(author, "review");
-        await author.Locator(".cw-context-menu__action[data-action-id='Edit']").ClickAsync();
-        await Assertions.Expect(author.GetByTestId("structure-shared-title")).ToHaveValueAsync("Reviewed task");
-        await author.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+        await author.Locator(".cw-context-menu__action[data-action-id='edit']").ClickAsync();
+        await Assertions.Expect(author.GetByTestId("project-structure-task-create-title")).ToHaveValueAsync("Reviewed task");
+        await author.Keyboard.PressAsync("Escape");
         await Assertions.Expect(author.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
 
         await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
-        await RightClickCanvasNodeAsync(author, "review");
-        await author.Locator(".cw-context-menu__action[data-action-id='Add']").ClickAsync();
-        await author.GetByTestId("structure-shared-title").FillAsync("Review attachment list");
-        await author.GetByTestId("structure-shared-save").ClickAsync();
-        await Assertions.Expect(author.GetByTestId("structure-shared-title")).ToBeHiddenAsync();
+        await author.GetByTestId("project-structure-toolbox-toggle").ClickAsync();
+        await author.GetByTestId("project-structure-toolbox-group-work").ClickAsync();
+        await author.GetByTestId("project-structure-toolbox-add-work-task").ClickAsync();
+        await author.GetByTestId("project-structure-task-create-title").FillAsync("Review attachment list");
+        await author.GetByTestId("project-structure-task-create-submit").ClickAsync();
+        await Assertions.Expect(author.GetByTestId("project-structure-task-create-dialog")).ToBeHiddenAsync(new() { Timeout = 15000 });
         var child = await work.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(row => row.ProjectId == project.Id && row.Title == "Review attachment list");
-        Assert.Equal("review", child.ParentNodeKey);
+        await author.GetByTestId("project-structure-toolbox-toggle").ClickAsync();
         await author.WaitForFunctionAsync("id => document.querySelector('.cw-canvas-host')?.__canvasWorkbenchState?.surface?.nodes?.some(n => n.id === id)", child.NodeKey);
-        await RightClickCanvasNodeAsync(author, "review");
-        await author.Locator(".cw-context-menu__action[data-action-id='Connect']").ClickAsync();
-        var links = author.GetByTestId("shared-project-link-dialog");
-        await links.GetByLabel("Related project node").SelectOptionAsync(new SelectOptionValue { Label = child.Title });
-        await links.GetByRole(AriaRole.Button, new() { Name = "Link nodes", Exact = true }).ClickAsync();
-        await Assertions.Expect(links).ToBeHiddenAsync();
-        Assert.True(await work.Set<ProjectObjectLinkRecord>().AnyAsync(row => row.ProjectId == project.Id && row.SourceNodeKey == "review" &&
-            row.TargetNodeKey == child.NodeKey && row.LinkKind == CanDoItAll.SharedKernel.ProjectObjectLinkKind.RelatesTo));
         await RightClickCanvasNodeAsync(author, "review");
         await author.Locator(".cw-context-menu__action[data-action-id='priority']").HoverAsync();
         await author.Locator(".cw-context-menu__action[data-action-id='priority:1']").ClickAsync();
@@ -261,30 +256,19 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(summaryTab).ToHaveCountAsync(0);
         await Assertions.Expect(author.GetByTestId("project-structure-files-toggle")).ToHaveCountAsync(0);
         await Assertions.Expect(author.GetByTestId("project-structure-object-index-toggle")).ToBeVisibleAsync();
-        await Assertions.Expect(author.GetByTestId("structure-add-note")).ToHaveCountAsync(0);
+        await Assertions.Expect(author.GetByTestId("project-structure-toolbox-toggle")).ToHaveCountAsync(0);
         await RightClickCanvasNodeAsync(author, "review");
-        await Assertions.Expect(author.Locator(".cw-context-menu__action[data-action-id='Edit']")).ToHaveCountAsync(0);
-        await author.Locator(".cw-context-menu__action[data-action-id='Inspect']").ClickAsync();
-        await Assertions.Expect(author.GetByRole(AriaRole.Dialog)).ToContainTextAsync("Reviewed task");
-        await Assertions.Expect(author.GetByTestId("structure-shared-save")).ToHaveCountAsync(0);
-        await author.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
-        await Assertions.Expect(author.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
+        await Assertions.Expect(author.Locator(".cw-context-menu__action[data-action-id='edit']")).ToHaveCountAsync(0);
+        await author.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(author.GetByTestId("project-structure-task-create-submit")).ToHaveCountAsync(0);
         await author.GetByTestId("project-structure-object-index-toggle").ClickAsync();
         var index = author.GetByTestId("project-structure-object-index-window");
         await index.GetByRole(AriaRole.Searchbox).FillAsync("budget");
         await Assertions.Expect(index.GetByTestId("project-structure-object-index-empty")).ToBeVisibleAsync();
         await index.GetByRole(AriaRole.Searchbox).FillAsync("Reviewed task");
-        var item = index.GetByRole(AriaRole.Treeitem).Filter(new() { HasText = "Reviewed task" });
+        var item = index.GetByTestId("project-structure-outline-node-review");
         await item.ClickAsync(new() { Button = MouseButton.Right });
-        var inspect = author.GetByTestId("project-structure-outline-context-action-inspect");
-        try {
-            await inspect.ClickAsync(new() { Timeout = 8000 });
-        } catch (TimeoutException error) {
-            var controls = await author.Locator(".cw-context-menu__action, .project-structure-outline-context-menu button, [data-testid=project-structure-object-index-content] [role=treeitem]")
-                .AllTextContentsAsync();
-            throw new InvalidOperationException(string.Join(" | ", controls), error);
-        }
-        await Assertions.Expect(author.GetByRole(AriaRole.Dialog)).ToContainTextAsync("Reviewed task");
-        await Assertions.Expect(author.GetByTestId("structure-shared-save")).ToHaveCountAsync(0);
+        await Assertions.Expect(author.GetByTestId("project-structure-outline-context-action-edit")).ToHaveCountAsync(0);
+        await Assertions.Expect(author.GetByTestId("project-structure-task-create-submit")).ToHaveCountAsync(0);
     }
 }

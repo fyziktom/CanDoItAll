@@ -19,6 +19,11 @@ public sealed record StructurePresentation(Guid ContextId, SkeletonStateOverlayS
 }
 
 public sealed record StructureToolbarPresentation {
+    public bool Editable { get; init; } = true;
+    public bool CanBrowseFiles { get; init; } = true;
+    public bool CanOpenAgents { get; init; } = true;
+    public bool CanViewSchedule { get; init; } = true;
+    public bool CanViewSummary { get; init; } = true;
     public bool SelectionVisible { get; init; }
     public bool HealthVisible { get; init; }
     public bool ObjectIndexVisible { get; init; }

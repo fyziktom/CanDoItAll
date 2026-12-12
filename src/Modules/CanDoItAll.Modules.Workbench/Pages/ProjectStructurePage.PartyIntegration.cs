@@ -13,6 +13,10 @@ public partial class ProjectStructurePage {
     private readonly Queue<(ProjectWriteAdmission Project, string NodeId, PartyCreated Party)> createdParticipantParties = new();
 
     private async Task LoadPartyEditorAsync() {
+        if (MemberAccess is { Crm: false } || !MayEditStructure) {
+            RetirePartySession();
+            return;
+        }
         if (selectedNode is not { ObjectType: ProjectObjectType.Participant or ProjectObjectType.Meeting } node ||
             NodeAssignmentPolicyBridge.Resolve(node.ObjectType, node.ObjectSubtype).ReplacementRoles.Count == 0) {
             RetirePartySession();

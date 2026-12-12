@@ -17,8 +17,10 @@ public partial class ProjectStructurePage
         CanvasWorkbenchAction Action,
         CanvasWorkbenchCreateActionRequest Request);
 
-    private IReadOnlyList<ProjectStructureInspectorAction> ResolveInspectorActions(ProjectStructureNode node)
-    {
+    private IReadOnlyList<ProjectStructureInspectorAction> ResolveInspectorActions(ProjectStructureNode node) =>
+        BuildInspectorActions(node).Where(action => AllowsAction(action.ActionId, node)).ToArray();
+
+    private IReadOnlyList<ProjectStructureInspectorAction> BuildInspectorActions(ProjectStructureNode node) {
         if (node.ProjectRole != ProjectStructureProjectRole.None)
         {
             return ResolveProjectInspectorActions(node);
@@ -239,6 +241,9 @@ public partial class ProjectStructurePage
 
     private async Task ExecuteInspectorActionAsync(ProjectStructureNode node, string actionId,
         ProjectStructureActionContext? capturedContext = null) {
+        if (!AllowsAction(actionId, node)) {
+            return;
+        }
         var actionContext = capturedContext ?? CaptureActionContext();
         if (!IsCurrentAction(actionContext)) {
             return;
@@ -250,6 +255,9 @@ public partial class ProjectStructurePage
 
         switch (actionId)
         {
+            case OpenNodeAction when MemberAccess is not null:
+                await OpenMemberNodeAsync(node);
+                break;
             case ProjectStructureActionCatalogAdapter.EditActionId:
                 await OpenEditDialogAsync(node, actionContext);
                 break;
@@ -401,8 +409,8 @@ public partial class ProjectStructurePage
             return false;
         }
 
-        return (!node.IsSystemManaged && TryBuildNodeEditModel(node, out _)) ||
-               ResolveNodeAuthoringRoute(node) is not null;
+        return AllowsAction(ProjectStructureActionCatalogAdapter.EditActionId, node) &&
+            ((!node.IsSystemManaged && TryBuildNodeEditModel(node, out _)) || ResolveNodeAuthoringRoute(node) is not null);
     }
 
     private async Task OpenEditDialogAsync(ProjectStructureNode node, ProjectStructureActionContext? capturedContext = null) {

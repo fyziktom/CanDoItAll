@@ -81,7 +81,14 @@ async function run() {
         })()`);
         step = "shared resource assignment";
         await tool("browser_click", { target: "[data-testid=api-user-card]:first-child [data-testid=open-account-access]" });
-        await tool("browser_wait_for", { text: "Resource type" });
+        await tool("browser_wait_for", { text: "No matching resources" });
+        await check("resource tabs and search", `(() => {
+            const dialog = document.querySelector('[data-testid="account-access-dialog"]');
+            const tabs = [...dialog.querySelectorAll('[role="tab"]')];
+            return tabs.length === 4 && ["Projects", "Workflows", "Processes", "Agents"].every((title, index) =>
+                tabs[index].textContent.includes(title)) && tabs[0].getAttribute('aria-selected') === 'true' &&
+                !!dialog.querySelector('input[aria-label="Resource name"]');
+        })()`);
         console.log("PASS sign-in, password visibility, one-row header, two adjacent cards, assignment dialog");
     } finally {
         child.stdin.end();

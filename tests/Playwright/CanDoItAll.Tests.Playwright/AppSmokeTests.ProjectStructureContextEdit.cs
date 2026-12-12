@@ -13,6 +13,7 @@ public sealed partial class AppSmokeTests
         var projectId = await CreateProjectAsync(page, "Keyboard note confirmation", "Validation");
         var rootId = $"project:{projectId}";
         await FocusCanvasRootAsync(page);
+        await Assertions.Expect(page.Locator(".cw-canvas-host")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Tab");
         var editor = page.Locator(".cw-note-editor__input");
         await Assertions.Expect(editor).ToBeFocusedAsync();

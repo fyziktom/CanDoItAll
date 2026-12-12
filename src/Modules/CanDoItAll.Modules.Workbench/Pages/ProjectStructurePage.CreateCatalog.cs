@@ -16,16 +16,17 @@ public partial class ProjectStructurePage
             : ResolveSelectedNodeLeadText(selectedNode);
 
     private IReadOnlyList<ProjectStructureInspectorCreateGroup> HydrateCreateGroups(IReadOnlyList<ProjectStructureInspectorCreateGroup> groups)
-        => groups.Select(HydrateCreateGroup).ToList();
+        => groups.Select(HydrateCreateGroup).Where(group => group.Actions.Count > 0).ToList();
 
     private ProjectStructureInspectorCreateGroup HydrateCreateGroup(ProjectStructureInspectorCreateGroup group)
         => group with
         {
-            Actions = group.Actions.Select(HydrateCreateAction).ToList()
+            Actions = group.Actions.Where(action => AllowsAction(action.ActionId, selectedNode)).Select(HydrateCreateAction).ToList()
         };
 
-    private CanvasWorkbenchAction HydrateCreateAction(CanvasWorkbenchAction action)
-    {
+    private CanvasWorkbenchAction HydrateCreateAction(CanvasWorkbenchAction action) => HydrateCreateAction(action, selectedNode);
+
+    private CanvasWorkbenchAction HydrateCreateAction(CanvasWorkbenchAction action, ProjectStructureNode? source) {
         var useSecretReferenceDialog = IsSecretReferenceCreateAction(action.ActionId);
         var useTaskCreateDialog = IsTaskCreateAction(action.ActionId);
         var useTextAssetDialog = IsTextAssetCreateAction(action.ActionId);
@@ -69,7 +70,7 @@ public partial class ProjectStructurePage
                     Value = value.Value
                 })
                 .ToList(),
-            Children = action.Children.Select(HydrateCreateAction).ToList()
+            Children = action.Children.Where(child => AllowsMenuItem(child, source)).Select(child => HydrateCreateAction(child, source)).ToList()
         };
     }
 
