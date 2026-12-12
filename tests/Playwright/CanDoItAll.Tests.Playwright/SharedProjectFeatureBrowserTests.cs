@@ -210,7 +210,14 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("project-structure-task-create-dialog")).ToBeHiddenAsync(new() { Timeout = 15000 });
         var child = await work.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(row => row.ProjectId == project.Id && row.Title == "Review attachment list");
         await author.GetByTestId("project-structure-toolbox-toggle").ClickAsync();
-        await author.WaitForFunctionAsync("id => document.querySelector('.cw-canvas-host')?.__canvasWorkbenchState?.surface?.nodes?.some(n => n.id === id)", child.NodeKey);
+        await Assertions.Expect(author.GetByTestId("project-structure-toolbox-window")).ToBeHiddenAsync();
+        await author.WaitForFunctionAsync("""
+            id => {
+                const state = document.querySelector('.cw-canvas-host')?.__canvasWorkbenchState;
+                return state?.ui?.windowStates?.['project-structure.toolbox']?.isVisible === false &&
+                    state.surface.nodes.some(n => n.id === id);
+            }
+            """, child.NodeKey);
         await RightClickCanvasNodeAsync(author, "review");
         await author.Locator(".cw-context-menu__action[data-action-id='priority']").HoverAsync();
         await author.Locator(".cw-context-menu__action[data-action-id='priority:1']").ClickAsync();
