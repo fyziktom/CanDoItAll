@@ -305,7 +305,15 @@
         rights = ids.Count == 1 ? rows[0].Assigned : 0;
         available = rows.Select(row => row.Ceiling).Aggregate((left, right) => left & right);
         advisories = rows.Where(row => row.Advisory is not null).GroupBy(row => row.Advisory!)
-            .Select(group => ids.Count == 1 ? group.Key : $"{group.Count()} · {group.Key}").ToArray();
+            .Select(group => {
+                if (ids.Count == 1) {
+                    return group.Key;
+                }
+                const int previewCount = 3;
+                var names = string.Join(", ", group.Take(previewCount).Select(row => row.Name));
+                var remaining = group.Count() - previewCount;
+                return remaining > 0 ? $"{names} and {remaining} more · {group.Key}" : $"{names} · {group.Key}";
+            }).ToArray();
         saved = false;
     }
     private Task ReloadSelectedAsync() => ActAsync(() => ReadEditorAsync(selected));

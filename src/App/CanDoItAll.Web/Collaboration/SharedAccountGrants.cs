@@ -94,7 +94,8 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
                 foreach (var agent in await agents.ListAgentsAsync(includeTemplates: false, token)) {
                     if (!agent.IsTemplate && (delegates is null || delegates.ContainsKey(agent.Id)) &&
                         (agent.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || agent.RoleTitle.Contains(filter, StringComparison.OrdinalIgnoreCase))) {
-                        Add(agent.Id, agent.Name, $"{agent.RoleTitle} · {agent.Status}", ExplainAgent(agent, shared, profile));
+                        var description = string.IsNullOrWhiteSpace(agent.RoleTitle) ? agent.Status.ToString() : $"{agent.RoleTitle} · {agent.Status}";
+                        Add(agent.Id, agent.Name, description, ExplainAgent(agent, shared, profile));
                     }
                 }
                 var visible = targets.Select(row => row.Id).ToHashSet();

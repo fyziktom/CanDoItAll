@@ -6575,7 +6575,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
-      "sha256_lf": "91bcaa9147ad64db4e5fbefaa9b8a366ea64f08911ffc64051a34ae6f03d4caa",
+      "sha256_lf": "d8a45810687ddcf57039c4d55c1130efafe6e75c4156b0afe8058a19656c1599",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAccountGrantButton",
@@ -30891,7 +30891,7 @@
     {
       "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationParticipantCard.razor.css",
       "path": "src/UI/CanDoItAll.Conversations.Components/ConversationParticipantCard.razor.css",
-      "sha256_lf": "5e54db0188f1311da392f63ceceb6a0aa71023dadc0e803f164564c6e316ecc7",
+      "sha256_lf": "b563b1f33136b66f6c2d45d25a8c2acf31c5204bdda9f202f4159172cb7a4c26",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",

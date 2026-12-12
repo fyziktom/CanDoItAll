@@ -380,7 +380,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(all).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"Select all \(2\)"));
         await all.ClickAsync();
         await Assertions.Expect(dialog.GetByText("Add access to 2 resources")).ToBeVisibleAsync();
-        await Assertions.Expect(dialog.GetByText("This agent cannot read project structure.", new() { Exact = false })).ToBeVisibleAsync();
+        await Assertions.Expect(dialog.GetByText("Review assistant · This agent cannot read project structure.", new() { Exact = false })).ToBeVisibleAsync();
         var read = dialog.GetByLabel("Read", new() { Exact = true });
         await read.CheckAsync();
         if (!live) {

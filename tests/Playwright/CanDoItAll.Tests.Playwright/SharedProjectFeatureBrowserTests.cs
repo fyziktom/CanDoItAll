@@ -170,8 +170,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await editIndex.GetByTestId("project-structure-outline-node-review").ClickAsync(new() { Button = MouseButton.Right });
         await Assertions.Expect(author.GetByTestId("project-structure-outline-context-action-edit")).ToBeVisibleAsync();
         await author.GetByTestId("project-structure-outline-context-action-edit").ClickAsync();
+        var taskEditor = author.GetByTestId("project-structure-task-edit-dialog");
         await Assertions.Expect(author.GetByTestId("project-structure-task-create-title")).ToHaveValueAsync("Review proposal");
+        await Assertions.Expect(taskEditor).ToBeVisibleAsync();
         await author.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(taskEditor).ToHaveCountAsync(0);
         await Assertions.Expect(author.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
         await author.GetByTestId("project-structure-object-index-toggle").ClickAsync();
         await Assertions.Expect(editIndex).ToHaveCountAsync(0);
@@ -193,7 +196,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await RightClickCanvasNodeAsync(author, "review");
         await author.Locator(".cw-context-menu__action[data-action-id='edit']").ClickAsync();
         await Assertions.Expect(author.GetByTestId("project-structure-task-create-title")).ToHaveValueAsync("Reviewed task");
+        await Assertions.Expect(taskEditor).ToBeVisibleAsync();
         await author.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(taskEditor).ToHaveCountAsync(0);
         await Assertions.Expect(author.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
 
         await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
