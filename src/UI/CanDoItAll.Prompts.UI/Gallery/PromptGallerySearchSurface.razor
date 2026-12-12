@@ -202,6 +202,7 @@
                 <DataGridColumn TItem="PromptGallerySearchItem" Title="Actions">
                     <Template Context="item">
                         <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.NoWrap" Class="w-max whitespace-nowrap">
+                            @if (AllowFavorites) {
                             <Button Text=""
                                     Icon="@(item.IsFavorite ? "star" : "star_border")"
                                     Tone="@(item.IsFavorite ? ButtonTone.Warning : ButtonTone.Default)"
@@ -213,6 +214,7 @@
                                     aria-pressed="@(item.IsFavorite ? "true" : "false")"
                                     title="@(item.IsFavorite ? "Remove favorite" : "Mark favorite")"
                                     data-testid="prompt-gallery-favorite" />
+                            }
                             @if (ShowSelectAction)
                             {
                                 <Button Text="@SelectText"
@@ -268,6 +270,8 @@
 
     [Parameter]
     public bool AllowEdit { get; set; } = true;
+
+    [Parameter] public bool AllowFavorites { get; set; } = true;
 
     [Parameter]
     public bool ShowSelectAction { get; set; } = true;

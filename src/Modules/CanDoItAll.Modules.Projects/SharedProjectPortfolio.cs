@@ -97,7 +97,9 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
     private async Task<IReadOnlyList<SharedProjectSummary>> ReadListAsync(int? limit, CancellationToken cancellationToken) {
         var actor = await session.RequireCurrentAsync(cancellationToken);
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
-        var projects = Visible(context, actor).OrderBy(row => row.Name).ThenBy(row => row.Id);
+        var visible = Visible(context, actor);
+        var projects = limit.HasValue ? visible.OrderByDescending(row => row.UpdatedAtUtc).ThenBy(row => row.Id)
+            : visible.OrderBy(row => row.Name).ThenBy(row => row.Id);
         return await (limit is { } count ? projects.Take(count) : projects).ToListAsync(cancellationToken);
     }
 
@@ -136,6 +138,26 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         var page = await read(new(database.Profile.Profile.Id, id, lifetime), actor);
         await RequireAsync(actor, id, lifetime, ProjectMemberRole.Reader, cancellationToken);
         return page;
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> ReadGrantedAssigneesAsync(ProjectWriteAdmission project,
+        IReadOnlyCollection<Guid> candidates, CancellationToken token) {
+        if (project.DatabaseProfileId != database.Profile.Profile.Id) {
+            throw new UnauthorizedAccessException();
+        }
+        return await ReadContextAsync(project.ProjectId, project.LifetimeId, async (current, actor) => {
+            if (transactions.HasOwner) {
+                return await disclosure.ReadNamesAsync(current, actor, candidates, token);
+            }
+            await using var context = await contexts.CreateDbContextAsync(token);
+            await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
+            IReadOnlyDictionary<Guid, string> names;
+            using (transactions.Enter(context)) {
+                names = await disclosure.ReadNamesAsync(current, actor, candidates, token);
+            }
+            await transaction.CommitAsync(token);
+            return names;
+        }, token);
     }
 
     public async Task SetNameDisclosureAsync(Guid id, Guid lifetime, Guid accountId, Guid partyId, bool allow, CancellationToken token) {

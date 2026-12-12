@@ -7,7 +7,7 @@
                     InitialFilter="@InitialScope"
                     FilterOptions="@scopeOptions"
                     Selection="@Selection"
-                    SelectionChanged="@SelectionChanged"
+                    SelectionChanged="@(PreviewOnly ? EventCallback.Factory.Create<Guid>(this, ShowSummary) : SelectionChanged)"
                     LoadFailed="@LoadFailed"
                     Query="@Query"
                     QueryChanged="@QueryChanged"
@@ -27,7 +27,35 @@
                     EmptyDescription="Change the search, tags, or party type."
                     DataTestId="@DataTestId" />
 
+@if (PreviewOnly && preview is { } record) {
+    <Dialog IsOpen="true" Title="@record.DisplayName" OnClose="() => preview = null" TestId="crmhr-directory-preview">
+        <ChildContent>
+            <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
+                <Cluster Gap="LayoutGap.Small">
+                    <StatusBadge Text="@record.PartyType.ToString()" />
+                    <StatusBadge Text="@record.LifecycleStatus.ToString()" />
+                </Cluster>
+                @if (!record.IsSensitive) {
+                    <TextBlock Value="@record.ExternalCode" />
+                    <TextBlock Value="@record.Summary" />
+                    <Cluster Gap="LayoutGap.Small">
+                        @foreach (var tag in record.Tags) {
+                            <StatusBadge Text="@tag" />
+                        }
+                    </Cluster>
+                }
+            </Stack>
+        </ChildContent>
+    </Dialog>
+}
+
 @code {
+    [Parameter] public bool PreviewOnly { get; set; }
+    private IReadOnlyList<PartyRecordQueryItem> summaries = [];
+    private PartyRecordQueryItem? preview;
+
+    private void ShowSummary(Guid id) => preview = summaries.FirstOrDefault(item => item.Id == id);
+
     [CascadingParameter] public EditingReadAdmission? ReadAdmission { get; set; }
     [Parameter] public long RefreshVersion { get; set; }
     private IReadOnlyList<PagedRecordFilterOption<PartyRecordScope>> scopeOptions = [];
@@ -124,6 +152,11 @@
             await ReadAdmission.AuthorizeAsync(cancellationToken);
         }
 
+        if (PreviewOnly) {
+            cancellationToken.ThrowIfCancellationRequested();
+            summaries = result.Items;
+            preview = null;
+        }
         var options = result.Items
             .Select(PartyRecordPresentation.ToOption)
             .Select(option => string.IsNullOrWhiteSpace(OptionTestId)

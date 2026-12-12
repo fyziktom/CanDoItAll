@@ -343,136 +343,9 @@
                         </Grid>
                     </section>
                     <section hidden="@IsEditorMode" aria-label="Project overview">
-                        <Stack GapScale="LayoutGap.Large">
-                            <Cluster Gap="LayoutGap.Small"
-                                     Wrap="FlexWrap.Wrap">
-                                <span class="app-shell-pill app-shell-pill--info">@($"Current phase: {(string.IsNullOrWhiteSpace(Editor.CurrentPhase) ? "Unset" : Editor.CurrentPhase)}")</span>
-                                <span class="app-shell-pill app-shell-pill--neutral">@($"Target: {ProjectsPresentation.FormatDate(Editor.TargetDateUtc)}")</span>
-                                <span class="app-shell-pill app-shell-pill--neutral">@($"Updated: {ProjectsPresentation.FormatTimestamp(LastUpdatedAtUtc)}")</span>
-                                <span class="app-shell-pill app-shell-pill--warning">@($"{MeaningfulOptions.Count} stack decision(s)")</span>
-                                @if (ActiveProjectSummary is not null && !string.IsNullOrWhiteSpace(ActiveProjectSummary.PrimaryCustomerName)) {
-                                    <span class="app-shell-pill app-shell-pill--info">@($"Customer: {ActiveProjectSummary.PrimaryCustomerName}")</span>
-                                }
-                                @if (ActiveProjectSummary is not null && !string.IsNullOrWhiteSpace(ActiveProjectSummary.PrimaryDeliveryUnitName)) {
-                                    <span class="app-shell-pill app-shell-pill--neutral">@($"Delivery unit: {ActiveProjectSummary.PrimaryDeliveryUnitName}")</span>
-                                }
-                                @if (ActiveProjectSummary is not null && !string.IsNullOrWhiteSpace(ActiveProjectSummary.PrimaryOwnerName)) {
-                                    <span class="app-shell-pill app-shell-pill--warning">@($"Owner: {ActiveProjectSummary.PrimaryOwnerName}")</span>
-                                }
-                            </Cluster>
-
-                            <p class="text-sm leading-6 text-chrome-600">
-                                This header uses the saved project name. Use Edit name and details when you want to rename the project.
-                            </p>
-
-                            <Grid Gap="LayoutGap.Large"
-                                  ColumnTemplateXl="minmax(0,1.15fr) minmax(18rem,0.85fr)">
-                                <SurfaceCard>
-                                    <TextBlock TextStyle="TextStyle.EyebrowCaption">Description</TextBlock>
-                                    <p class="mt-3 text-sm leading-6 text-chrome-700">@(string.IsNullOrWhiteSpace(Editor.Description) ? "No description has been captured for this project yet." : Editor.Description)</p>
-
-                                    <TextBlock TextStyle="TextStyle.EyebrowCaption" Class="mt-6">Objective</TextBlock>
-                                    <p class="mt-3 text-sm leading-6 text-chrome-700">@(string.IsNullOrWhiteSpace(Editor.Objective) ? "No explicit objective has been recorded yet." : Editor.Objective)</p>
-                                </SurfaceCard>
-
-                                <SurfaceCard Soft="true">
-                                    <TextBlock TextStyle="TextStyle.EyebrowCaption">Next actions</TextBlock>
-                                    <Grid Gap="LayoutGap.Medium"
-                                          Class="mt-4">
-                                        <Button Class="w-full"
-                                                Text="Edit name and details"
-                                                Click="SwitchToEditor" />
-                                        <Button Tone="ButtonTone.Default"
-                                                Class="w-full"
-                                                Text="Open dashboard tab"
-                                                Click="OpenProjectDashboard" />
-                                        <Button Tone="ButtonTone.Default"
-                                                Class="w-full"
-                                                Text="Open structure"
-                                                Disabled="@(!Editor.Id.HasValue)"
-                                                Click="HandleOpenStructureAsync" />
-                                        <Button Tone="ButtonTone.Default"
-                                                Class="w-full"
-                                                Text="Open processes"
-                                                Disabled="@(!Editor.Id.HasValue)"
-                                                Click="HandleOpenProcessesAsync" />
-                                        <Button Tone="ButtonTone.Default"
-                                                Class="w-full"
-                                                Text="Open calendar"
-                                                Disabled="@(!Editor.Id.HasValue)"
-                                                Click="HandleOpenCalendarAsync" />
-                                    </Grid>
-                                </SurfaceCard>
-                            </Grid>
-
-                            <SurfaceCard>
-                                <Split Breakpoint="LayoutBreakpoint.Md"
-                                       Gap="LayoutGap.Medium"
-                                       AlignItems="AlignItems.Center"
-                                       JustifyContent="JustifyContent.SpaceBetween">
-                                    <div>
-                                        <TextBlock TextStyle="TextStyle.EyebrowCaption">Phase plan</TextBlock>
-                                        <h3 class="mt-1 text-lg font-semibold text-chrome-950">Delivery sequence</h3>
-                                    </div>
-                                    <StatusBadge Tone="neutral" Text="@($"{Editor.Phases.Count} phase(s)")" />
-                                </Split>
-
-                                @if (Editor.Phases.Count == 0) {
-                                    <p class="mt-4 text-sm leading-6 text-chrome-600">No phase plan exists yet. Use the editor to map the first delivery stages before opening structure or calendar tabs.</p>
-                                } else {
-                                    <Grid Gap="LayoutGap.Medium"
-                                          ColumnsLg="2"
-                                          Class="mt-4">
-                                        @foreach (var phase in Editor.Phases.OrderBy(ProjectsPresentation.GetPhaseOrderKey).ThenBy(item => item.Name)) {
-                                            <PanelCard @key="phase" Soft="true">
-                                                <Split Breakpoint="LayoutBreakpoint.None"
-                                                       Gap="LayoutGap.Medium"
-                                                       AlignItems="AlignItems.Start"
-                                                       JustifyContent="JustifyContent.SpaceBetween"
-                                                       Wrap="FlexWrap.Wrap">
-                                                    <div class="min-w-0">
-                                                        <p class="text-sm font-semibold text-chrome-950">@phase.Name</p>
-                                                        <TextBlock TextStyle="TextStyle.EyebrowCaption" Class="mt-1">@phase.Status</TextBlock>
-                                                    </div>
-                                                    <StatusBadge Tone="@ProjectsPresentation.GetPhaseStatusTone(phase.Status)" Text="@phase.Status.ToString()" />
-                                                </Split>
-                                                <p class="mt-3 text-sm leading-6 text-chrome-600">@(string.IsNullOrWhiteSpace(phase.Goal) ? "No goal has been captured for this phase yet." : phase.Goal)</p>
-                                                <p class="mt-3 text-xs font-medium text-[var(--tone-text-muted)]">@($"{ProjectsPresentation.FormatDate(phase.StartDateUtc)} to {ProjectsPresentation.FormatDate(phase.EndDateUtc)}")</p>
-                                            </PanelCard>
-                                        }
-                                    </Grid>
-                                }
-                            </SurfaceCard>
-
-                            <SurfaceCard>
-                                <Split Breakpoint="LayoutBreakpoint.Md"
-                                       Gap="LayoutGap.Small"
-                                       AlignItems="AlignItems.Center"
-                                       JustifyContent="JustifyContent.SpaceBetween">
-                                    <div>
-                                        <TextBlock TextStyle="TextStyle.EyebrowCaption">Stack profile</TextBlock>
-                                        <h3 class="mt-1 text-lg font-semibold text-chrome-950">Captured platform choices</h3>
-                                    </div>
-                                    <StatusBadge Tone="warning" Text="@($"{MeaningfulOptions.Count} filled")" />
-                                </Split>
-
-                                @if (MeaningfulOptions.Count == 0) {
-                                    <p class="mt-4 text-sm leading-6 text-chrome-600">No stack profile has been captured yet. The editor can record platform, storage, testing, deployment, and external dependency choices.</p>
-                                } else {
-                                    <Grid Gap="LayoutGap.Medium"
-                                          ColumnsLg="2"
-                                          Class="mt-4">
-                                        @foreach (var option in MeaningfulOptions.OrderBy(item => item.Category).ThenBy(item => item.OptionName)) {
-                                            <PanelCard @key="option" Soft="true">
-                                                <TextBlock TextStyle="TextStyle.EyebrowCaption">@option.Category</TextBlock>
-                                                <p class="mt-2 text-sm font-semibold text-chrome-950">@(string.IsNullOrWhiteSpace(option.OptionName) ? "Not specified" : option.OptionName)</p>
-                                                <p class="mt-2 text-sm leading-6 text-chrome-600">@(string.IsNullOrWhiteSpace(option.Notes) ? "No notes recorded." : option.Notes)</p>
-                                            </PanelCard>
-                                        }
-                                    </Grid>
-                                }
-                            </SurfaceCard>
-                        </Stack>
+                        <ProjectOverview Editor="Editor" ActiveProjectSummary="ActiveProjectSummary" SwitchToEditor="SwitchToEditor"
+                                         OpenProjectDashboard="OpenProjectDashboard" OpenStructure="HandleOpenStructureAsync"
+                                         OpenProcesses="HandleOpenProcessesAsync" OpenCalendar="HandleOpenCalendarAsync" />
                     </section>
                 </ChildContent>
                 <Footer>
@@ -676,13 +549,7 @@
     [Parameter]
     public EventCallback<Guid> OpenCalendar { get; set; }
 
-    private IReadOnlyList<ProjectOptionEditorModel> MeaningfulOptions => Editor.Options
-        .Where(option => !string.IsNullOrWhiteSpace(option.OptionName) || !string.IsNullOrWhiteSpace(option.Notes))
-        .ToList();
-
-    private DateTimeOffset? LastUpdatedAtUtc => Editor.Id.HasValue
-        ? ProjectSummaries.FirstOrDefault(project => project.Id == Editor.Id.Value)?.UpdatedAtUtc
-        : null;
+    private IReadOnlyList<ProjectOptionEditorModel> MeaningfulOptions => ProjectOverview.FilledOptions(Editor);
 
     private ProjectSummary? ActiveProjectSummary => Editor.Id.HasValue
         ? ProjectSummaries.FirstOrDefault(project => project.Id == Editor.Id.Value)

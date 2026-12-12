@@ -3,7 +3,34 @@ using Microsoft.AspNetCore.Components;
 
 namespace CanDoItAll.Processes.UI;
 
-public interface IProcessWorkspaceSession {
+public interface IProcessCatalogSession {
+    Task ApplyDefinitionSearchAsync();
+    Task ResetDefinitionFiltersAsync();
+    ProcessDefinitionCatalogProjection DefinitionCatalog { get; }
+    Task SelectDefinitionAsync(ProcessDefinitionCatalogItemKey key);
+    Task SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind scopeKind);
+    Task SelectDefinitionStatusAsync(ProcessDefinitionCatalogItemStatus? status);
+    Task SelectDefinitionPageAsync(int page);
+    void UpdateDefinitionSearchText(string value);
+    bool IsBusy { get; }
+    string PendingSearchText { get; }
+    ProcessDefinitionCatalogScopeKind SelectedDefinitionScope { get; }
+    ProcessDefinitionCatalogItemStatus? SelectedDefinitionStatus { get; }
+    long DefinitionFilterRevision { get; }
+}
+
+public interface IProcessCanvasSession {
+    Task ExecuteDefinitionRoleEditorCommandAsync(ProcessDefinitionRoleEditorCommand command);
+    Task ExecuteDefinitionStepEditorCommandAsync(ProcessDefinitionStepEditorCommand command);
+    ProcessWorkspaceShellScope ResolveScope();
+    ProcessNodeSettingsState NodeSettings { get; }
+    bool EditorBusy { get; }
+    ProcessDefinitionEditorProjection? CurrentEditor { get; }
+}
+
+public interface IProcessWorkspaceSession : IProcessCatalogSession, IProcessCanvasSession {
+    bool IProcessCanvasSession.EditorBusy => IsBusy;
+    ProcessDefinitionEditorProjection? IProcessCanvasSession.CurrentEditor => DefinitionCatalog.SelectedEditor;
     bool AuthoringUpdatesAvailable => false;
     ProcessDefinitionComparison? DefinitionComparison => null;
     string? DefinitionComparisonError => null;
@@ -17,24 +44,19 @@ public interface IProcessWorkspaceSession {
     string? UnavailableSelectionText => null;
     bool AgentContextDisabled { get; }
     string AgentContextTooltip { get; }
-    Task ApplyDefinitionSearchAsync();
     Task ApplyTemplateCatalogQueryAsync(ProcessTemplateCatalogQueryProjection query);
     bool CanStartAnotherLaunch { get; }
     Task ChangeManagerChatHistoryWindowAsync(ChangeEventArgs args);
     Task ChangeRuntimeHistoryWindowAsync(ChangeEventArgs args);
-    Task ResetDefinitionFiltersAsync();
     Task CloseEventDetailDialogAsync();
     Task CloseRunDetailDialogAsync();
     ProcessWorkspaceShellProjection CurrentShell { get; }
-    ProcessDefinitionCatalogProjection DefinitionCatalog { get; }
     string DefinitionTooltip { get; }
     string DefinitionTotalText { get; }
     IReadOnlyList<ProcessWorkspaceDetailTabDescriptor> DetailTabs { get; }
     Task ExecuteCommandAsync(ProcessWorkspaceCommandProjection command);
     Task ExecuteDefinitionCanvasCommandAsync(ProcessDefinitionCanvasCommand command);
     Task ExecuteDefinitionEditorCommandAsync(ProcessDefinitionEditorCommandKind commandKind);
-    Task ExecuteDefinitionRoleEditorCommandAsync(ProcessDefinitionRoleEditorCommand command);
-    Task ExecuteDefinitionStepEditorCommandAsync(ProcessDefinitionStepEditorCommand command);
     Task ExecuteTemplateImportCommandAsync(ProcessTemplateImportCommand command);
     string FormatCurrency(decimal value);
     Task HandleDetailTabChangedAsync(int index);
@@ -61,18 +83,12 @@ public interface IProcessWorkspaceSession {
     string ProjectionTooltip { get; }
     Task RefreshAsync();
     Task ReloadManagerChatAsync();
-    ProcessWorkspaceShellScope ResolveScope();
     string ScopeEyebrow { get; }
-    Task SelectDefinitionAsync(ProcessDefinitionCatalogItemKey key);
-    Task SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind scopeKind);
-    Task SelectDefinitionStatusAsync(ProcessDefinitionCatalogItemStatus? status);
-    Task SelectDefinitionPageAsync(int page);
     Task SelectManagerChatAgentAsync(ChangeEventArgs args);
     Task SelectRuntimeRunAsync(ChangeEventArgs args);
     Task SelectRuntimeRunAsync(Guid runId);
     string? SelectedDefinitionKey { get; }
     Task StartNewProcessLaunchAsync();
-    void UpdateDefinitionSearchText(string value);
     int ActiveDetailTabIndex { get; }
     string? AgentContextNotice { get; }
     string? CatalogCommandNotice { get; }
@@ -81,14 +97,12 @@ public interface IProcessWorkspaceSession {
     string? ErrorMessage { get; }
     ProcessTimelineEventProjection? EventDetail { get; }
     bool EventDetailDialogOpen { get; }
-    bool IsBusy { get; }
     bool HasManagerChatAgent { get; }
     IReadOnlyList<ProcessManagerAgentOption> ManagerChatAgents { get; }
     string? ManagerChatErrorMessage { get; }
     ProcessRuntimeHistoryWindow ManagerChatHistoryWindow { get; }
     bool ManagerChatIsLoading { get; }
     string? PendingLaunchStorageKey { get; }
-    string PendingSearchText { get; }
     bool ProcessGraphsHistoryLoaded { get; }
     ProcessRoleEditorState RoleEditorState { get; }
     ProcessTemplateBrowserState TemplateBrowserState { get; }
@@ -96,13 +110,9 @@ public interface IProcessWorkspaceSession {
     ProcessLiveProcessSnapshot? RunDetailSnapshot { get; }
     int RuntimeEventPage { get; }
     ProcessRuntimeHistoryWindow RuntimeHistoryWindow { get; }
-    ProcessDefinitionCatalogScopeKind SelectedDefinitionScope { get; }
-    ProcessDefinitionCatalogItemStatus? SelectedDefinitionStatus { get; }
-    long DefinitionFilterRevision { get; }
     int SelectedRunViewIndex { get; }
     Guid? SelectedRuntimeRunId { get; }
     ProcessWorkspaceShellProjection? Shell { get; }
-    ProcessNodeSettingsState NodeSettings { get; }
 }
 
 public enum ProcessCatalogView {

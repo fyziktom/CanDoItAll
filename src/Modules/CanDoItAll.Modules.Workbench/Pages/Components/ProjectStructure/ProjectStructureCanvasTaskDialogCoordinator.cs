@@ -20,6 +20,7 @@ public sealed record ProjectStructureCanvasTaskDialogContext(
     Func<string?, Func<CancellationToken, ValueTask>, Task> ReloadAuthoritativeProject,
     ProjectStructureAgentContext MutationOwner) {
     public Func<bool> IsCurrent { get; init; } = static () => true;
+    internal ProjectStructureMemberAccess? Member { get; init; }
     public bool CanAssignResources { get; init; } = true;
 }
 
@@ -59,7 +60,10 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
         try
         {
             if (context.CanAssignResources) {
-                assigneeOptions = await access.ReadPrivateAsync(token => assigneeService.ListOptionsAsync(context.ProjectId, token), cancellationToken);
+                var candidates = await access.ReadPrivateAsync(token => assigneeService.ListOptionsAsync(context.ProjectId, token), cancellationToken);
+                assigneeOptions = context.Member is { } member
+                    ? (await member.TargetsAsync(cancellationToken, candidates)).Filter(candidates)
+                    : candidates;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -89,7 +93,7 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
             {
                 [nameof(ProjectStructureTaskCreateDialog.Submitted)] =
                     new Func<ProjectStructureTaskDialogResult, Task<PlanningTaskSaveResult>>(draft =>
-                        session.SubmitAsync(() => CreateAsync(context, draft, access, session))),
+                        session.SubmitAsync(() => CreateAsync(context, draft, access, session, assigneeOptions))),
                 [nameof(ProjectStructureTaskCreateDialog.Readback)] = new Func<Task<PlanningTaskSaveResult>>(session.ReadbackAsync),
                 [nameof(ProjectStructureTaskCreateDialog.ProjectId)] = context.ProjectId,
                 [nameof(ProjectStructureTaskCreateDialog.QuoteContext)] = new ProjectTaskQuoteContext(
@@ -102,7 +106,7 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
                 [nameof(ProjectStructureTaskCreateDialog.CanChangeDirectAssignee)] = context.CanAssignResources,
                 [nameof(ProjectStructureTaskCreateDialog.ResourceWarnings)] = assigneeWarnings,
                 [nameof(ProjectStructureTaskCreateDialog.QuoteResolver)] =
-                    new Func<ProjectStructureTaskResourceCostRequest, CancellationToken, Task<ProjectStructureTaskResourceCostQuote>>(
+                    context.Member is not null ? null : new Func<ProjectStructureTaskResourceCostRequest, CancellationToken, Task<ProjectStructureTaskResourceCostQuote>>(
                         (request, token) => access.ReadPrivateAsync(current => resourceCostService.GetQuoteAsync(request, current), token))
             },
             new DialogOptions
@@ -146,11 +150,13 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
         var assigneeResolution = editing.Baseline.Assignees;
         await editing.AuthorizeReadAsync(cancellationToken);
         var resources = context.CanAssignResources
-            ? await LoadEditResourceOptionsAsync(context.ProjectId, cancellationToken)
+            ? await LoadEditResourceOptionsAsync(context, cancellationToken)
             : (Options: Array.Empty<ProjectStructureTaskResourceOption>(), Loaded: false, Warnings: Array.Empty<string>());
         await editing.AuthorizeReadAsync(cancellationToken);
-        var canChangeDirectAssignee = resources.Loaded && assigneeResolution.CanChangeDirectAssignee;
-        var resourceOptions = context.CanAssignResources ? ProjectStructureTaskAssigneeSelectionPolicy.IncludeRepresentativeOption(resources.Options, assigneeResolution) : [];
+        var resourceOptions = context.Member is not null ? resources.Options : context.CanAssignResources
+            ? ProjectStructureTaskAssigneeSelectionPolicy.IncludeRepresentativeOption(resources.Options, assigneeResolution) : [];
+        var visible = context.CanAssignResources && (assigneeResolution.Representative is not { } assignee || ProjectStructureMemberAccess.Contains(resourceOptions, assignee));
+        var canChangeDirectAssignee = visible && resources.Loaded && assigneeResolution.CanChangeDirectAssignee;
         IReadOnlyList<string> resourceWarnings = [.. resources.Warnings,
             .. ResolveAssigneeWarning(assigneeResolution.Status) is { } warning ? new[] { warning } : Array.Empty<string>()];
 
@@ -166,7 +172,7 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
             {
                 [nameof(ProjectStructureTaskCreateDialog.Submitted)] =
                     new Func<ProjectStructureTaskDialogResult, Task<PlanningTaskSaveResult>>(draft =>
-                        session.SubmitAsync(() => SaveEditAsync(context, editing.Baseline, draft, editing, session))),
+                        session.SubmitAsync(() => SaveEditAsync(context, editing.Baseline, draft, editing, session, resourceOptions, canChangeDirectAssignee))),
                 [nameof(ProjectStructureTaskCreateDialog.Readback)] = new Func<Task<PlanningTaskSaveResult>>(session.ReadbackAsync),
                 [nameof(ProjectStructureTaskCreateDialog.ProjectId)] = context.ProjectId,
                 [nameof(ProjectStructureTaskCreateDialog.QuoteContext)] = new ProjectTaskQuoteContext(
@@ -179,11 +185,11 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
                 [nameof(ProjectStructureTaskCreateDialog.ResourceWarnings)] = resourceWarnings,
                 [nameof(ProjectStructureTaskCreateDialog.ComparisonOwner)] = editing,
                 [nameof(ProjectStructureTaskCreateDialog.IsEditMode)] = true,
-                [nameof(ProjectStructureTaskCreateDialog.InitialAssignee)] = context.CanAssignResources ? assigneeResolution.Representative : null,
+                [nameof(ProjectStructureTaskCreateDialog.InitialAssignee)] = visible ? assigneeResolution.Representative : null,
                 [nameof(ProjectStructureTaskCreateDialog.InitialExecution)] = snapshot.Execution,
                 [nameof(ProjectStructureTaskCreateDialog.CanChangeDirectAssignee)] = canChangeDirectAssignee,
                 [nameof(ProjectStructureTaskCreateDialog.QuoteResolver)] =
-                    new Func<ProjectStructureTaskResourceCostRequest, CancellationToken, Task<ProjectStructureTaskResourceCostQuote>>(
+                    context.Member is not null ? null : new Func<ProjectStructureTaskResourceCostRequest, CancellationToken, Task<ProjectStructureTaskResourceCostQuote>>(
                         (request, token) => editing.ReadPrivateAsync(current => resourceCostService.GetQuoteAsync(request, current), token))
             },
             new DialogOptions
@@ -201,8 +207,13 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
     }
 
     private async Task CreateAsync(ProjectStructureCanvasTaskDialogContext context,
-        ProjectStructureTaskDialogResult submission, ProjectStructureTaskEditorAccess access, ProjectTaskDialogSession session) {
-        await access.AuthorizeWriteAsync(CancellationToken.None);
+        ProjectStructureTaskDialogResult submission, ProjectStructureTaskEditorAccess access, ProjectTaskDialogSession session,
+        IReadOnlyList<ProjectStructureTaskResourceOption> options) {
+        async ValueTask AuthorizeAsync(CancellationToken token) {
+            await access.AuthorizeWriteAsync(token);
+            await ProjectStructureMemberAccess.RequireTargetsAsync(context.Member, options, submission.Assignee, null, token);
+        }
+        await AuthorizeAsync(CancellationToken.None);
         if (!context.CanAssignResources && submission.Assignee is not null) {
             throw new UnauthorizedAccessException();
         }
@@ -221,8 +232,8 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
                     ProjectStructureCanvasTaskCommitPolicy.ApplyCreate(request, pricing) with {
                         ExpectedProjectAdmission = context.MutationOwner.ExpectedProjectAdmission,
                         ProcessMutationAdmission = context.MutationOwner.ProcessMutationAdmission
-                    }, access.AuthorizeWriteAsync);
-            }, CancellationToken.None, access.AuthorizeWriteAsync);
+                    }, AuthorizeAsync);
+            }, CancellationToken.None, AuthorizeAsync);
         session.TaskCommitted([result.Task.Id], result.Pricing, submission.Assignee is not null);
         await session.RefreshAfterCommitAsync();
         if (context.IsCurrent()) {
@@ -240,7 +251,8 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
 
     private async Task SaveEditAsync(ProjectStructureCanvasTaskDialogContext context,
         ProjectStructureTaskSnapshot baseline, ProjectStructureTaskDialogResult submission,
-        ProjectStructureTaskEditingSession editing, ProjectTaskDialogSession session) {
+        ProjectStructureTaskEditingSession editing, ProjectTaskDialogSession session,
+        IReadOnlyList<ProjectStructureTaskResourceOption> options, bool mayChange) {
         await editing.AuthorizeWriteAsync(CancellationToken.None);
         var openedTask = baseline.Task;
         var openedSnapshot = baseline.State;
@@ -256,7 +268,19 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
         if (!context.CanAssignResources && (submission.ResourceToAttach is not null || submission.Assignee is not null)) {
             throw new UnauthorizedAccessException();
         }
-        var changedAssignee = context.CanAssignResources && submission.Assignee != openedAssigneeResolution.Representative;
+        var previous = openedAssigneeResolution.Representative;
+        var changedAssignee = mayChange && submission.Assignee != previous;
+        if (!mayChange && submission.Assignee is not null && submission.Assignee != previous) {
+            throw new UnauthorizedAccessException();
+        }
+        async ValueTask AuthorizeAsync(CancellationToken token) {
+            await editing.AuthorizeWriteAsync(token);
+            await ProjectStructureMemberAccess.RequireTargetsAsync(context.Member, options, changedAssignee ? submission.Assignee : null, submission.ResourceToAttach, token);
+            if (changedAssignee && previous is not null) {
+                await ProjectStructureMemberAccess.RequireTargetsAsync(context.Member, options, previous, null, token);
+            }
+        }
+        await AuthorizeAsync(CancellationToken.None);
         if (changedAssignee && !openedAssigneeResolution.CanChangeDirectAssignee) {
             session.Reject("The complete direct-assignment set must be preserved.");
             return;
@@ -279,13 +303,13 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
                     ExpectedNode = ProjectStructureCanvasTaskCommitPolicy.ExpectedAfterAssignment(openedTask, commit.CurrentTask)
                 };
                 return await projectWorkbenchService.UpdateObjectIfMetadataAsync(context.ProjectId, commit.CurrentTask.Id, update,
-                    metadata => ProjectStructureCanvasTaskCommitPolicy.ValidateCurrentMetadata(metadata, commit.CurrentState), token, editing.AuthorizeWriteAsync)
+                    metadata => ProjectStructureCanvasTaskCommitPolicy.ValidateCurrentMetadata(metadata, commit.CurrentState), token, AuthorizeAsync)
                     ?? throw new InvalidOperationException("The selected task is no longer available.");
-            }, CancellationToken.None, editing.AuthorizeWriteAsync, openedTask);
+            }, CancellationToken.None, AuthorizeAsync, openedTask);
         session.TaskCommitted([result.PersistenceResult.Id], result.Pricing, changedAssignee);
         if (submission.ResourceToAttach is not null && context.IsCurrent()) {
             var attachment = await taskResourceAttachmentService.AttachAfterTransitionAsync(context.ProjectId, openedTask.Id,
-                submission.ResourceToAttach, openedSnapshot.Execution, proposedExecution, context.MutationOwner, CancellationToken.None, editing.AuthorizeWriteAsync);
+                submission.ResourceToAttach, openedSnapshot.Execution, proposedExecution, context.MutationOwner, CancellationToken.None, AuthorizeAsync);
             session.AttachmentCommitted(attachment);
         } else if (submission.ResourceToAttach is not null) {
             throw new InvalidOperationException("The task committed, but its original view retired before attachment began.");
@@ -300,17 +324,12 @@ public sealed class ProjectStructureCanvasTaskDialogCoordinator(
         IReadOnlyList<ProjectStructureTaskResourceOption> Options,
         bool Loaded,
         IReadOnlyList<string> Warnings)> LoadEditResourceOptionsAsync(
-        Guid projectId,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            return (
-                await taskResourceService.ListOptionsAsync(
-                    projectId,
-                    cancellationToken),
-                Loaded: true,
-                []);
+        ProjectStructureCanvasTaskDialogContext context,
+        CancellationToken cancellationToken) {
+        var projectId = context.ProjectId;
+        try {
+            var options = await taskResourceService.ListOptionsAsync(projectId, cancellationToken, context.Member);
+            return (options, true, []);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

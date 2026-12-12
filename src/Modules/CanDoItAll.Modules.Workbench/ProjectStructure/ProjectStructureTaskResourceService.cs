@@ -25,15 +25,16 @@ public sealed class ProjectStructureTaskResourceService(
 
     public async Task<IReadOnlyList<ProjectStructureTaskResourceOption>> ListOptionsAsync(
         Guid projectId,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default, ProjectStructureMemberAccess? member = null) {
         EnsureProjectId(projectId);
 
         var partiesTask = workItemAssigneeService.ListOptionsAsync(projectId, cancellationToken);
         var workflowsTask = workflowCatalogService.ListDefinitionsAsync(cancellationToken);
         var processesTask = LoadProcessCatalogAsync(projectId, cancellationToken);
         await Task.WhenAll(partiesTask, workflowsTask, processesTask);
-        var workflowHeads = await workflowsTask;
+        var parties = await partiesTask;
+        var targets = member is null ? null : await member.TargetsAsync(cancellationToken, parties);
+        var workflowHeads = (await workflowsTask).Where(head => targets is null || targets.Workflows.Contains(head.Id.Value));
         var activeWorkflowDetails = await Task.WhenAll(
             workflowHeads.Select(workflow =>
                 workflowCatalogService.GetLatestDefinitionByStatusAsync(
@@ -42,7 +43,7 @@ public sealed class ProjectStructureTaskResourceService(
                     cancellationToken)));
 
         var options = new List<ProjectStructureTaskResourceOption>();
-        options.AddRange(await partiesTask);
+        options.AddRange(parties);
         options.AddRange(activeWorkflowDetails
             .Where(static detail => detail is not null)
             .Select(static detail => detail!.Definition)
@@ -55,7 +56,7 @@ public sealed class ProjectStructureTaskResourceService(
                 workflow.Description,
                 IsFavorite: false,
                 IsSensitive: false)));
-        options.AddRange((await processesTask).Select(process => new ProjectStructureTaskResourceOption(
+        options.AddRange((await processesTask).Where(process => targets is null || process.CanLaunch && !process.HasDraft).Select(process => new ProjectStructureTaskResourceOption(
             ProjectStructureTaskResourceKind.Process,
             ProcessDefinitionCatalogProjectionService.CreateDefinitionId(process.Key).Value,
             VersionId: null,
@@ -65,7 +66,7 @@ public sealed class ProjectStructureTaskResourceService(
             IsFavorite: false,
             IsSensitive: false)));
 
-        return options
+        return (targets?.Filter(options) ?? options)
             .OrderBy(option => option.Kind)
             .ThenBy(option => option.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(option => option.ResourceId)

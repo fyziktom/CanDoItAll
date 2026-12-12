@@ -28,6 +28,8 @@ public sealed record ProjectStructureAgentContext(
     string RepositoryRoot,
     string BranchName,
     string SessionId) {
+    internal bool RestrictResourcePricing { get; init; }
+
     [JsonIgnore]
     public ProjectStructureWorkflowAuthoritySource? WorkflowAuthority { get; init; }
     [JsonIgnore]
@@ -1553,6 +1555,7 @@ public sealed record ProjectStructureWorkflowAddOptionsInput(
     WorkflowVersionId? VersionId = null,
     ProjectStructureWorkflowInputSettings? InputSettings = null,
     IReadOnlyList<string>? SelectedNodeIds = null) {
+    internal ProjectStructureMemberAccess? Member { get; init; }
     internal ProjectWriteAdmission? ExpectedProject { get; init; }
     internal ProjectStructureNode? ExpectedParent { get; init; }
 }

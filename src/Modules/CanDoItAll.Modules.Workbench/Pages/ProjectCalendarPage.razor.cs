@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging;
 namespace CanDoItAll.Modules.Workbench.Pages;
 
 public partial class ProjectCalendarPage : IDisposable {
+    [CascadingParameter] public ProjectStructureMemberAccess? MemberAccess { get; set; }
     private const string MissingEventMessage = "The requested calendar event is unavailable in this project. Select another event.";
 
     [Inject] private ProjectWorkbenchService Workbench { get; set; } = default!;
@@ -131,6 +132,13 @@ public partial class ProjectCalendarPage : IDisposable {
             }
             if (retained?.ExpectedProjectAdmission != accepted.ExpectedProjectAdmission) {
                 preferredSelection = null;
+            }
+            if (MemberAccess is { } member) {
+                accepted = await member.ProjectCalendarAsync(accepted, cancellation.Token);
+                if (!IsCurrent(origin)) {
+                    return;
+                }
+                RequireReadOwner(generation, actor);
             }
             var persisted = ProjectCalendarStateParser.Parse(accepted.ViewStateJson);
             var route = url.State;
@@ -275,6 +283,9 @@ public partial class ProjectCalendarPage : IDisposable {
                 View = ProjectCalendarUrlCodec.ParseView(next.View) ?? url.State.View,
                 Date = ProjectCalendarUrlCodec.ParseDate(next.SelectedDate) ?? url.State.Date
             }, followsSelection ? UrlHistoryMode.Replace : UrlHistoryMode.Push);
+        }
+        if (MemberAccess is not null) {
+            return;
         }
         var predecessor = viewWriteTail;
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

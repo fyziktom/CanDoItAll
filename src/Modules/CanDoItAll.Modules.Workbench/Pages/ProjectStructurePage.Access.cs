@@ -51,6 +51,9 @@ public partial class ProjectStructurePage {
         if (!MayEditStructure) {
             return false;
         }
+        if (id is "add-workflow" or "add-process") {
+            return node is not null && (!node.IsSystemManaged || node.ProjectRole == ProjectStructureProjectRole.ActiveProject);
+        }
         if (ProjectStructureCanvasCatalog.TryResolveCreateDefinition(id, out var definition)) {
             return ProjectStructureMemberAccess.OwnsContent(definition.ObjectType, definition.ObjectSubtype);
         }
@@ -77,12 +80,9 @@ public partial class ProjectStructurePage {
             await NavigateToAssigned($"/resources?project={ProjectId:D}");
             return;
         }
-        if (node.ObjectType == ProjectObjectType.WorkflowDefinition && node.ArtifactId is { } workflow) {
-            await NavigateToAssigned($"/agents/workflows/{workflow:D}");
-            return;
-        }
-        if (node.ObjectType == ProjectObjectType.ProcessDefinition) {
-            await NavigateToAssigned("/processes");
+        if (node.ObjectType is ProjectObjectType.WorkflowDefinition or ProjectObjectType.ProcessDefinition &&
+            !string.IsNullOrEmpty(node.Route)) {
+            await NavigateToAssigned(node.Route);
             return;
         }
         await SelectNodeAsync(node.Id);

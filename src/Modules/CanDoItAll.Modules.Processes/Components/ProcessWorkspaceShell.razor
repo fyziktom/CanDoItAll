@@ -2689,24 +2689,24 @@
 
     bool IProcessWorkspaceSession.AgentContextDisabled => AgentContextDisabled;
     string IProcessWorkspaceSession.AgentContextTooltip => AgentContextTooltip;
-    Task IProcessWorkspaceSession.ApplyDefinitionSearchAsync() => DispatchViewActionAsync(() => ApplyDefinitionFiltersAsync(Route.Scope, Route.CatalogStatus));
+    Task IProcessCatalogSession.ApplyDefinitionSearchAsync() => DispatchViewActionAsync(() => ApplyDefinitionFiltersAsync(Route.Scope, Route.CatalogStatus));
     Task IProcessWorkspaceSession.ApplyTemplateCatalogQueryAsync(ProcessTemplateCatalogQueryProjection query) => DispatchViewActionAsync(() => ApplyTemplateCatalogQueryAsync(query));
     bool IProcessWorkspaceSession.CanStartAnotherLaunch => CanStartAnotherLaunch;
     Task IProcessWorkspaceSession.ChangeManagerChatHistoryWindowAsync(ChangeEventArgs args) => DispatchViewActionAsync(() => ChangeManagerChatHistoryWindowAsync(args));
     Task IProcessWorkspaceSession.ChangeRuntimeHistoryWindowAsync(ChangeEventArgs args) => DispatchViewActionAsync(() => ChangeRuntimeHistoryWindowAsync(args));
-    Task IProcessWorkspaceSession.ResetDefinitionFiltersAsync() => DispatchViewActionAsync(ResetDefinitionFiltersAsync);
+    Task IProcessCatalogSession.ResetDefinitionFiltersAsync() => DispatchViewActionAsync(ResetDefinitionFiltersAsync);
     Task IProcessWorkspaceSession.CloseEventDetailDialogAsync() => DispatchViewActionAsync(() => CloseEventDetailDialogAsync());
     Task IProcessWorkspaceSession.CloseRunDetailDialogAsync() => DispatchViewActionAsync(() => CloseRunDetailDialogAsync());
     ProcessWorkspaceShellProjection IProcessWorkspaceSession.CurrentShell => CurrentShell;
-    ProcessDefinitionCatalogProjection IProcessWorkspaceSession.DefinitionCatalog => VisibleDefinitionCatalog;
+    ProcessDefinitionCatalogProjection IProcessCatalogSession.DefinitionCatalog => VisibleDefinitionCatalog;
     string IProcessWorkspaceSession.DefinitionTooltip => DefinitionTooltip;
     string IProcessWorkspaceSession.DefinitionTotalText => DefinitionTotalText;
     IReadOnlyList<ProcessWorkspaceDetailTabDescriptor> IProcessWorkspaceSession.DetailTabs => DetailTabs;
     Task IProcessWorkspaceSession.ExecuteCommandAsync(ProcessWorkspaceCommandProjection command) => DispatchViewActionAsync(() => ExecuteCommandAsync(command));
     Task IProcessWorkspaceSession.ExecuteDefinitionCanvasCommandAsync(ProcessDefinitionCanvasCommand command) => DispatchViewActionAsync(() => ExecuteDefinitionCanvasCommandAsync(command));
     Task IProcessWorkspaceSession.ExecuteDefinitionEditorCommandAsync(ProcessDefinitionEditorCommandKind commandKind) => DispatchViewActionAsync(() => ExecuteDefinitionEditorCommandAsync(commandKind));
-    Task IProcessWorkspaceSession.ExecuteDefinitionRoleEditorCommandAsync(ProcessDefinitionRoleEditorCommand command) => DispatchViewActionAsync(() => ExecuteDefinitionRoleEditorCommandAsync(command));
-    Task IProcessWorkspaceSession.ExecuteDefinitionStepEditorCommandAsync(ProcessDefinitionStepEditorCommand command) => DispatchViewActionAsync(() => ExecuteDefinitionStepEditorCommandAsync(command));
+    Task IProcessCanvasSession.ExecuteDefinitionRoleEditorCommandAsync(ProcessDefinitionRoleEditorCommand command) => DispatchViewActionAsync(() => ExecuteDefinitionRoleEditorCommandAsync(command));
+    Task IProcessCanvasSession.ExecuteDefinitionStepEditorCommandAsync(ProcessDefinitionStepEditorCommand command) => DispatchViewActionAsync(() => ExecuteDefinitionStepEditorCommandAsync(command));
     Task IProcessWorkspaceSession.ExecuteTemplateImportCommandAsync(ProcessTemplateImportCommand command) => DispatchViewActionAsync(() => ExecuteTemplateImportCommandAsync(command));
     string IProcessWorkspaceSession.FormatCurrency(decimal value) => FormatCurrency(value);
     Task IProcessWorkspaceSession.HandleDetailTabChangedAsync(int index) => DispatchViewActionAsync(() => HandleDetailTabChangedAsync(index));
@@ -2776,18 +2776,18 @@
         }
     }
     Task IProcessWorkspaceSession.ReloadManagerChatAsync() => DispatchViewActionAsync(() => ReloadManagerChatAsync());
-    ProcessWorkspaceShellScope IProcessWorkspaceSession.ResolveScope() => ResolveScope();
+    ProcessWorkspaceShellScope IProcessCanvasSession.ResolveScope() => ResolveScope();
     string IProcessWorkspaceSession.ScopeEyebrow => ScopeEyebrow;
-    Task IProcessWorkspaceSession.SelectDefinitionAsync(ProcessDefinitionCatalogItemKey key) => DispatchViewActionAsync(() => SelectDefinitionAsync(key));
-    Task IProcessWorkspaceSession.SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind scopeKind) => DispatchViewActionAsync(() => ApplyDefinitionFiltersAsync(scopeKind, Route.CatalogStatus));
-    Task IProcessWorkspaceSession.SelectDefinitionStatusAsync(ProcessDefinitionCatalogItemStatus? status) => DispatchViewActionAsync(() => ApplyDefinitionFiltersAsync(Route.Scope, status));
-    Task IProcessWorkspaceSession.SelectDefinitionPageAsync(int page) => DispatchViewActionAsync(() => NavigateAsync(Route with { CatalogPage = page }, UrlHistoryMode.Push));
+    Task IProcessCatalogSession.SelectDefinitionAsync(ProcessDefinitionCatalogItemKey key) => DispatchViewActionAsync(() => SelectDefinitionAsync(key));
+    Task IProcessCatalogSession.SelectDefinitionScopeAsync(ProcessDefinitionCatalogScopeKind scopeKind) => DispatchViewActionAsync(() => ApplyDefinitionFiltersAsync(scopeKind, Route.CatalogStatus));
+    Task IProcessCatalogSession.SelectDefinitionStatusAsync(ProcessDefinitionCatalogItemStatus? status) => DispatchViewActionAsync(() => ApplyDefinitionFiltersAsync(Route.Scope, status));
+    Task IProcessCatalogSession.SelectDefinitionPageAsync(int page) => DispatchViewActionAsync(() => NavigateAsync(Route with { CatalogPage = page }, UrlHistoryMode.Push));
     Task IProcessWorkspaceSession.SelectManagerChatAgentAsync(ChangeEventArgs args) => DispatchViewActionAsync(() => SelectManagerChatAgentAsync(args));
     Task IProcessWorkspaceSession.SelectRuntimeRunAsync(ChangeEventArgs args) => DispatchViewActionAsync(() => SelectRuntimeRunAsync(args));
     Task IProcessWorkspaceSession.SelectRuntimeRunAsync(Guid runId) => DispatchViewActionAsync(() => SelectRuntimeRunAsync(runId));
     string? IProcessWorkspaceSession.SelectedDefinitionKey => Route.DefinitionKey;
     Task IProcessWorkspaceSession.StartNewProcessLaunchAsync() => DispatchViewActionAsync(() => StartNewProcessLaunchAsync());
-    void IProcessWorkspaceSession.UpdateDefinitionSearchText(string value) => DispatchViewAction(() => pendingSearchText = value);
+    void IProcessCatalogSession.UpdateDefinitionSearchText(string value) => DispatchViewAction(() => pendingSearchText = value);
     int IProcessWorkspaceSession.ActiveDetailTabIndex => ResolveDetailTabIndex(ActiveTab);
     string? IProcessWorkspaceSession.UnavailableSelectionText => UnavailableSelectionText;
     string? IProcessWorkspaceSession.AgentContextNotice => agentContextNotice;
@@ -2797,14 +2797,14 @@
     string? IProcessWorkspaceSession.ErrorMessage => errorMessage;
     ProcessTimelineEventProjection? IProcessWorkspaceSession.EventDetail => EventDetail;
     bool IProcessWorkspaceSession.EventDetailDialogOpen => Route.EventId.HasValue;
-    bool IProcessWorkspaceSession.IsBusy => WorkspaceBusy;
+    bool IProcessCatalogSession.IsBusy => WorkspaceBusy;
     bool IProcessWorkspaceSession.HasManagerChatAgent => managerChatAgent is not null;
     IReadOnlyList<ProcessManagerAgentOption> IProcessWorkspaceSession.ManagerChatAgents => managerChatAgents.Select(agent => new ProcessManagerAgentOption(agent.Id, agent.Name)).ToArray();
     string? IProcessWorkspaceSession.ManagerChatErrorMessage => managerChatErrorMessage;
     ProcessRuntimeHistoryWindow IProcessWorkspaceSession.ManagerChatHistoryWindow => Route.ChatWindow;
     bool IProcessWorkspaceSession.ManagerChatIsLoading => managerChatIsLoading;
     string? IProcessWorkspaceSession.PendingLaunchStorageKey => pendingLaunchStorageKey;
-    string IProcessWorkspaceSession.PendingSearchText => pendingSearchText;
+    string IProcessCatalogSession.PendingSearchText => pendingSearchText;
     bool IProcessWorkspaceSession.ProcessGraphsHistoryLoaded => processGraphsHistoryLoaded;
     ProcessRoleEditorState IProcessWorkspaceSession.RoleEditorState => roleEditorState;
     ProcessTemplateBrowserState IProcessWorkspaceSession.TemplateBrowserState => templateBrowserState;
@@ -2812,13 +2812,13 @@
     ProcessLiveProcessSnapshot? IProcessWorkspaceSession.RunDetailSnapshot => RunDetailSnapshot;
     int IProcessWorkspaceSession.RuntimeEventPage => Route.Page - 1;
     ProcessRuntimeHistoryWindow IProcessWorkspaceSession.RuntimeHistoryWindow => Route.Window;
-    ProcessDefinitionCatalogScopeKind IProcessWorkspaceSession.SelectedDefinitionScope => Route.Scope;
-    ProcessDefinitionCatalogItemStatus? IProcessWorkspaceSession.SelectedDefinitionStatus => Route.CatalogStatus;
-    long IProcessWorkspaceSession.DefinitionFilterRevision => definitionFilterRevision;
+    ProcessDefinitionCatalogScopeKind IProcessCatalogSession.SelectedDefinitionScope => Route.Scope;
+    ProcessDefinitionCatalogItemStatus? IProcessCatalogSession.SelectedDefinitionStatus => Route.CatalogStatus;
+    long IProcessCatalogSession.DefinitionFilterRevision => definitionFilterRevision;
     int IProcessWorkspaceSession.SelectedRunViewIndex => (int)Route.RunView;
     Guid? IProcessWorkspaceSession.SelectedRuntimeRunId => SelectedRuntimeRunId;
     ProcessWorkspaceShellProjection? IProcessWorkspaceSession.Shell => shell;
-    ProcessNodeSettingsState IProcessWorkspaceSession.NodeSettings => nodeSettings;
+    ProcessNodeSettingsState IProcessCanvasSession.NodeSettings => nodeSettings;
 
     private static string ReadChangeValue(ChangeEventArgs args)
         => args.Value?.ToString() ?? string.Empty;

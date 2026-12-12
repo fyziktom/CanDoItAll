@@ -69,6 +69,8 @@ public sealed class CoordinatedDatabaseTransaction {
         throw new InvalidOperationException("The owner does not use the configured database profile.");
     }
 
+    public bool HasOwner => current.Value is not null;
+
     public IDisposable Enter(DbContext owner) {
         ArgumentNullException.ThrowIfNull(owner);
         var previous = current.Value;

@@ -90,7 +90,7 @@ public sealed class ProjectStructureTaskApplicationService(
         var pricing = await estimateRefreshService.RefreshAsync(
             request.ProjectId,
             ProjectTaskExecutionState.NotStarted,
-            request.Assignee,
+            ProjectStructureTaskEstimateRefreshService.PricingResource(request.MutationOwner, request.Assignee),
             request.Estimate,
             ProjectStructureTaskMissingResourcePricingPolicy
                 .PreserveManualEstimate,
@@ -221,22 +221,25 @@ public sealed class ProjectStructureTaskApplicationService(
                 request.ProposedAssignee,
                 assigneeResolution,
                 originalState.CostBasis);
+        var restrictedBasisChanged = request.MutationOwner is { RestrictResourcePricing: true } &&
+            originalState.CostBasis is not null && (assignmentWasChanged || proposedEstimate != originalState.Estimate);
+        var manualCostChanged = proposedEstimate.ExpectedCostAmount != originalState.Estimate.ExpectedCostAmount ||
+            proposedEstimate.ExpectedCostCurrencyCode != originalState.Estimate.ExpectedCostCurrencyCode;
+        var clearSnapshot = restrictedBasisChanged
+            ? !manualCostChanged
+            : ShouldClearAuthoritativePricing(assignmentWasChanged, request.ProposedAssignee, assigneeResolution, originalState.CostBasis);
         var pricing = await estimateRefreshService.RefreshAsync(
             request.ProjectId,
             pricingExecutionState,
-            pricingResource,
+            ProjectStructureTaskEstimateRefreshService.PricingResource(request.MutationOwner, pricingResource),
             proposedEstimate,
-            ShouldClearAuthoritativePricing(
-                    assignmentWasChanged,
-                    request.ProposedAssignee,
-                    assigneeResolution,
-                    originalState.CostBasis)
+            clearSnapshot
                 ? ProjectStructureTaskMissingResourcePricingPolicy
                     .ClearAuthoritativeSnapshot
                 : ProjectStructureTaskMissingResourcePricingPolicy
                     .PreserveManualEstimate,
             cancellationToken);
-        var proposedCostBasis = pricing.ReplacesCostBasis
+        var proposedCostBasis = pricing.ReplacesCostBasis || restrictedBasisChanged && manualCostChanged
             ? pricing.CalculatedCostBasis
             : originalState.CostBasis;
 

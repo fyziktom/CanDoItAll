@@ -31,7 +31,7 @@
                                  ContextAccessState="@agentChatContextAccessState" />
 
 <CrmHrLiveCatalog Owner="EditingOwner.CrmHrParty" Ignore="editing.IsOwn" Changed="RefreshDirectoryCatalog">
-<CrmHrDirectoryWorkspaceSurface @ref="workspace" View="this" DirtyChanged="MarkDraftInput"
+<CrmHrDirectoryWorkspaceSurface @ref="workspace" View="this" CatalogOnly="CatalogOnly" DirtyChanged="MarkDraftInput"
     InputChanged="HandlePartyInput" ValidationChanged="HandlePartyValidation" ChildInputChanged="HandleChildInput"
     PendingTagInput="@editing.State.PendingTagInput" PendingTagInputChanged="HandlePendingTag" AffiliationRevision="@affiliationEditing.RenderRevision" AffiliationInputChanged="HandleAffiliationInput" AffiliationPendingChanged="HandleAffiliationPending"
     RelationshipRevision="@relationshipEditing.RenderRevision" RelationshipInputChanged="HandleRelationshipInput" RelationshipPendingChanged="HandleRelationshipPending"
@@ -86,6 +86,8 @@
     private string? PartyActivityFailureMessage => partyActivity.FailureMessage;
 
     // Triggers only: the binding reads the complete location, so these values are never parsed here.
+    [Parameter] public bool CatalogOnly { get; set; }
+
     [SupplyParameterFromQuery(Name = DirectoryUrlCodec.PartyKey)]
     public string? PartyIdQuery { get; set; }
 
@@ -248,6 +250,9 @@
     // Only a change of the applied state does anything; the binding ignores the page's own locations in flight.
     protected override async Task OnParametersSetAsync()
     {
+        if (CatalogOnly) {
+            return;
+        }
         var change = url.Apply(canonicalize: RendererInfo.IsInteractive);
         if (!change.IsChanged)
         {

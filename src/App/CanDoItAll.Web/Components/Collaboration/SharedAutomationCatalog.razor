@@ -1,3 +1,8 @@
+@using CanDoItAll.AgentFramework.Core
+@using CanDoItAll.Infrastructure.ControlPlane
+@using CanDoItAll.AgentFramework.Workflows.Abstractions
+@inject IWorkflowExecutorCatalog Executors
+@inject IWorkflowRuntimeBackendCatalog Backends
 @using CanDoItAll.AgentFramework.Models
 @using CanDoItAll.AgentFramework.WorkflowAuthoring.UI
 @using CanDoItAll.AgentFramework.Workflows.UI
@@ -16,28 +21,31 @@
 
 <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium" data-testid="shared-automation-catalog">
     @if (failed) {
-        <Alert AlertStyle="AlertStyle.Warning">Unable to load this workspace.</Alert>
+        <Alert AlertStyle="AlertStyle.Warning">@(writeError ?? "Unable to load this workspace.")</Alert>
         <Button Text="Retry" Icon="refresh" Click="LoadAsync" />
     } else if (loading) {
         <TextBlock Value="Loading definitions…" />
-    } else if (Workflows && DefinitionId.HasValue) {
-        <Button Text="Back to workflows" Href="@WorkflowsUrlCodec.Path" Icon="arrow_back" Variant="Variant.Text" />
-        @if (workflow is { } detail) {
-            @if (editWorkflow && detail.AuthoringDefinition is { } document && documentOperations is not null) {
-                <WorkflowCanvasSurface @key="document.Id" Definition="document" HeadObservation="editorHead" DocumentOperations="documentOperations" ShowNewDraft="false"
-                    OwnerToken="lifetime.Token" DefinitionSaved="SavedDocumentAsync" />
-            } else {
-            <CanvasWorkbenchStage Title="@detail.Item.Name" Description="@detail.Item.Description">
-                <HeaderActions>
-                    @if (detail.Executable) {
-                        <Button Text="Run workflow" Icon="play_arrow" Click="OpenRun" data-testid="shared-workflow-run" />
-                    }
-                    @if (detail.Editable) {
-                        <Button Text="Edit definition" Icon="edit" Click="OpenWorkflowEditor" data-testid="shared-workflow-edit" />
-                    }
-                </HeaderActions>
+    } else if (Workflows) {
+        <WorkflowShellSurface Presentation="WorkflowShell" Catalog="@(workflows ?? new())" Intent="OnWorkflowIntentAsync"
+                              AllowCreation="false" AllowAgentNavigation="false" ShowActivity="false" AllowRefresh="@(documentOperations is null)">
+            <SharingActions>
+                @if (DefinitionId.HasValue) {
+                    <Button Text="Back to workflows" Href="@WorkflowsUrlCodec.Path" Icon="arrow_back" Variant="Variant.Text" />
+                }
+                @if (workflow is { Executable: true }) {
+                    <Button Text="Run workflow" Icon="play_arrow" Click="OpenRun" data-testid="shared-workflow-run" />
+                }
+            </SharingActions>
+            <Editor>
+            @if (workflow is { } detail) {
+                @if (detail.AuthoringDefinition is { } document && documentOperations is not null) {
+                    <WorkflowCanvasSurface @key="document.VersionId" Definition="document" HeadObservation="editorHead"
+                        DocumentOperations="documentOperations" ShowNewDraft="false" Executors="@Executors.ListExecutors()"
+                        Backends="@Backends.ListBackends()" OwnerToken="lifetime.Token" DefinitionSaved="SavedDocumentAsync" />
+                } else {
+            <WorkflowCanvasFrame Title="@detail.Item.Name" Description="@detail.Item.Description" ReadOnly="true" @key="detail.Item.VersionId" Stats="ReadStats(detail.Canvas)">
                 <Canvas>
-                    <CanvasWorkbench Surface="detail.Canvas" NodesMoved="MoveNodesAsync" NodeOpened="OpenNode" ContextActionRequested="WorkflowContext"
+                    <CanvasWorkbench Surface="detail.Canvas" NodeOpened="OpenNode" ContextActionRequested="WorkflowContext"
                                      SelectionChanged="selection => selectedNode = selection.PrimaryNodeId">
                         <ToolbarLeftContent>
                             <Button Text="Node details" Icon="tune" Size="ButtonSize.Small" Disabled="@(ViewerNode is null)"
@@ -45,7 +53,7 @@
                         </ToolbarLeftContent>
                     </CanvasWorkbench>
                 </Canvas>
-            </CanvasWorkbenchStage>
+            </WorkflowCanvasFrame>
             @if (showNode && ViewerNode is { } node) {
                 <Dialog IsOpen="true" Title="@node.Title" OnClose="() => showNode = false" TestId="shared-workflow-node-inspector">
                     <ChildContent>
@@ -81,49 +89,43 @@
                     </ChildContent>
                 </Dialog>
             }
-            @if (writeError is not null && !editWorkflow && !runOpen) { <Alert AlertStyle="AlertStyle.Warning">@writeError</Alert> }
+            @if (writeError is not null && !runOpen) { <Alert AlertStyle="AlertStyle.Warning">@writeError</Alert> }
             @if (runResult is not null) { <Alert AlertStyle="AlertStyle.Info" data-testid="shared-workflow-result">@runResult</Alert> }
 
         } else {
             <EmptyState Title="No available definitions" Description="This workflow is unavailable to your account." />
         }
-    } else if (Workflows && workflows is not null) {
-        <WorkflowCatalogSurface Presentation="workflows" Intent="OnWorkflowIntentAsync" ShowTemplates="false" />
+            </Editor>
+        </WorkflowShellSurface>
     } else if (processWorkspace) {
-        <Button Text="Back to processes" Href="/processes" Icon="arrow_back" Variant="Variant.Text" />
-        @if (process is not null) {
-            @if (process.Executable) {
+        <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+            <Button Text="Back to processes" Href="@ProcessWorkspaceUrlCodec.CatalogPath(ProjectId)" Icon="arrow_back" Variant="Variant.Text" />
+            @if (process is { } linked && ProjectId.HasValue) {
+                <StatusBadge Text="Published process" Tone="neutral" />
+                @if (linked.DefinitionRights.HasFlag(AccountResourceRights.Read)) {
+                    <Button Text="@(linked.DefinitionRights.HasFlag(AccountResourceRights.Edit) ? "Edit current definition" : "Open current definition")"
+                            Href="@ProcessUrl(processKey, null)" Icon="open_in_new" Variant="Variant.Outlined" data-testid="process-current-definition" />
+                }
+            }
+            @if (process is { Executable: true }) {
                 <Button Text="Start process" Icon="play_arrow" Click="RunProcessAsync" Disabled="@saving" data-testid="shared-process-run" />
             }
+        </Cluster>
+        @if (process is not null) {
             @if (runResult is not null) { <Alert AlertStyle="AlertStyle.Info" data-testid="shared-process-result">@runResult</Alert> }
-            <ProcessDefinitionCanvasPanel Canvas="process.Canvas" Scope="ProcessWorkspaceShellScope.Global" Disabled="@(!process.Editable || saving)" ExecuteCommand="SaveProcessAsync" />
+            <ProcessDefinitionCanvasPanel Canvas="process.Canvas" Session="this" Scope="ProcessWorkspaceShellScope.Global" Disabled="@(!process.Editable || saving)" ExecuteCommand="SaveProcessAsync" />
             @if (writeError is not null) { <Alert AlertStyle="AlertStyle.Warning">@writeError</Alert> }
         } else {
             <EmptyState Title="Process unavailable" Description="Select a process from the catalog." />
         }
     } else if (processes is not null) {
-        <CatalogFilterBar Search="@search" SearchChanged="value => search = value" OnSearchSubmit="SearchProcessesAsync"
-                          SearchLabel="Search processes" SearchPlaceholder="Name or description" MaximumSearchLength="200" />
-        <CatalogCardGrid TItem="SharedAutomationRow" Items="processes.Rows" TestId="processes-definition-cards">
-            <CardTemplate Context="row">
-                <CatalogCard Title="@row.Name" Description="@row.Description" Icon="account_tree" StatusText="@row.Status" StatusTone="success">
-                    <Actions><Button Text="Open workspace" Icon="open_in_new" Href="@ProcessUrl(row.ProcessKey!)" /></Actions>
-                </CatalogCard>
-            </CardTemplate>
-            <EmptyContent><EmptyState Title="No available definitions" Description="No published processes match your search." /></EmptyContent>
-        </CatalogCardGrid>
-        @if (processes.PageCount > 1) {
-            <Cluster Gap="LayoutGap.Small">
-                <Button Text="Previous" Disabled="@(number <= 1)" Click="@(() => ChangePageAsync(-1))" />
-                <TextBlock Value="@($"Page {number} of {processes.PageCount}")" />
-                <Button Text="Next" Disabled="@(number >= processes.PageCount)" Click="@(() => ChangePageAsync(1))" />
-            </Cluster>
-        }
+        <ProcessCatalogSurface Session="this" CanEdit="processes.Editable.Contains" ShowOperationalMetadata="processes.Direct.Contains" />
     }
 </Stack>
 
 @code {
     [Parameter] public bool Workflows { get; set; }
+    [Parameter] public Guid? ProjectId { get; set; }
     [Parameter] public Guid? DefinitionId { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private SharedAutomationPage? processes;
@@ -132,10 +134,20 @@
     private SharedWorkflowGraph? workflow;
     private string? selectedNode;
     private bool showNode;
+    private static IReadOnlyList<CanvasWorkbenchStat> ReadStats(CanvasWorkbenchSurface canvas) => [
+        new() { Label = "Nodes", Value = canvas.Nodes.Count().ToString(), Tone = "info" },
+        new() { Label = "Edges", Value = canvas.Links.Count().ToString(), Tone = "secondary" },
+        new() { Label = "Access", Value = "Read only", Tone = "neutral" }
+    ];
     private CanvasWorkbenchNode? ViewerNode => workflow is { } detail
         ? detail.Canvas.Nodes.FirstOrDefault(n => n.Id == (selectedNode ?? detail.Canvas.RootNodeId)) : null;
     private string NodeTitle(string id) => workflow?.Canvas.Nodes.FirstOrDefault(n => n.Id == id)?.Title ?? "Unavailable node";
-    private bool editWorkflow, saving;
+    private bool saving;
+    private WorkflowShellPresentation WorkflowShell => new() {
+        Revision = revision, IsWorkspace = DefinitionId.HasValue, ActiveTab = DefinitionId.HasValue ? WorkflowTab.Editor : WorkflowTab.Catalog,
+        EditorTitle = workflow?.Item.Name ?? "Workflow", DefinitionCount = (workflows?.DefinitionCount ?? 0).ToString(),
+        IsBusy = saving || loading
+    };
     private WorkflowDocumentOperations? documentOperations;
     private WorkflowHeadObservation? editorHead;
     private string? writeError;
@@ -158,41 +170,26 @@
         runResult = $"Run {run.RunId.Value:D} · {run.State}";
         runOpen = false;
     });
-    private void OpenWorkflowEditor() {
-        if (workflow?.AuthoringDefinition is not { } document) { return; }
-        documentOperations = Reader.OpenEditor(document);
-        editorHead = new(document.Id, document.VersionId);
-        editWorkflow = true;
-        writeError = null;
+    private void SetDocument(SharedWorkflowGraph? graph) {
+        workflow = graph;
+        documentOperations = graph?.AuthoringDefinition is { } document ? Reader.OpenEditor(document) : null;
+        editorHead = graph?.AuthoringDefinition is { } opened ? new(opened.Id, opened.VersionId) : null;
     }
 
     private void WorkflowContext(CanvasWorkbenchContextActionRequest request) {
-        if (workflow is not { } current || !current.Canvas.Nodes.Any(node => node.Id == request.NodeId)) { return; }
-        selectedNode = request.NodeId;
-        switch (request.ActionId) {
-            case nameof(SharedWorkflowCommand.Inspect):
-                showNode = true;
-                break;
-            case nameof(SharedWorkflowCommand.Edit) when current.Editable:
-                OpenWorkflowEditor();
-                break;
+        if (request.ActionId == nameof(SharedWorkflowCommand.Inspect) && request.NodeId is not null) {
+            OpenNode(request.NodeId);
         }
     }
 
     private void OpenNode(string id) {
         if (workflow?.Canvas.Nodes.Any(node => node.Id == id) != true) { return; }
         selectedNode = id;
-        if (workflow.Editable) {
-            OpenWorkflowEditor();
-        } else {
-            showNode = true;
-        }
+        showNode = true;
     }
 
     private async Task SavedDocumentAsync(WorkflowDefinition saved) {
         if (workflow?.Item.Id != saved.Id) { return; }
-        editWorkflow = false;
-        documentOperations = null;
         runResult = null;
         if (QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query).ContainsKey("version")) {
             Navigation.NavigateTo(WorkflowsUrlCodec.DefinitionPath(saved.Id.Value));
@@ -200,12 +197,6 @@
             await LoadAsync();
         }
     }
-
-    private Task MoveNodesAsync(CanvasWorkbenchNodesMovedEventArgs moved) => WriteAsync(async () => {
-        if (workflow is not { Editable: true } current || moved.Positions.Count == 0) { return; }
-        await Reader.SaveWorkflowAsync(current.Item, current.Item.Name, current.Item.Description, null, string.Empty, lifetime.Token, moved.Positions);
-        await LoadAsync();
-    });
 
     private Guid processIntent;
     private Task RunProcessAsync() => WriteAsync(async () => {
@@ -215,10 +206,6 @@
         runResult = result.RunId is { } run ? $"Run {run.Value:D} · {result.Stage}" : $"Process launch · {result.Stage} · {string.Join(", ", result.LaunchPlan.ReadinessFindings.Where(f => f.Severity == CanDoItAll.Processes.Application.ProcessLaunchReadinessSeverity.Error).Select(f => f.Code).Distinct())}";
         processIntent = Guid.Empty;
     });
-    private Task SaveProcessAsync(ProcessDefinitionCanvasCommand command) => WriteAsync(async () => {
-        process = await Reader.SaveProcessAsync(processKey, command, lifetime.Token);
-        if (process.Canvas.LastCommandReceipt is { Status: ProcessDefinitionCanvasCommandStatus.Rejected } rejected) { writeError = rejected.Summary; }
-    });
     private async Task WriteAsync(Func<Task> save) {
         if (saving) { return; }
         saving = true;
@@ -227,7 +214,6 @@
             await save();
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (UnauthorizedAccessException) {
-            editWorkflow = false;
             runOpen = false;
             runResult = null;
             await LoadAsync();
@@ -247,6 +233,7 @@
     private int number = 1;
     private string search = string.Empty;
     private WorkflowRuntimeBackendKind? backend;
+    private WorkflowLifecycleStatus? status;
     private long revision;
 
     private Task? revalidation;
@@ -270,7 +257,7 @@
         var started = revision;
         try {
             if (workflow is { } opened) {
-                if (editWorkflow) {
+                if (documentOperations is not null) {
                     var head = await Reader.ObserveEditAsync(opened.Item.Id, lifetime.Token);
                     if (started != revision || saving) { return; }
                     if (head is not null) {
@@ -284,23 +271,23 @@
                 var current = await Reader.WorkflowGraphAsync(opened.Item.Id.Value, opened.Item.VersionId.Value, lifetime.Token);
                 if (started != revision || saving) { return; }
                 if (current is not null && current.Editable == opened.Editable && current.Executable == opened.Executable) { return; }
-                workflow = current;
-                editWorkflow = false;
+                SetDocument(current);
                 runOpen = false;
                 runResult = null;
             } else if (process is { } viewed) {
-                var current = await Reader.ProcessGraphAsync(processKey, lifetime.Token);
+                var current = await Reader.ProcessGraphAsync(processKey, lifetime.Token, ProjectId);
                 if (started != revision || saving) { return; }
-                if (current is not null && current.Executable == viewed.Executable && current.Editable == viewed.Editable && current.Canvas.VersionToken == viewed.Canvas.VersionToken) { return; }
+                if (current is not null && current.Executable == viewed.Executable && current.Editable == viewed.Editable && current.DefinitionRights == viewed.DefinitionRights &&
+                    current.Canvas.VersionToken == viewed.Canvas.VersionToken) { return; }
                 process = current;
                 runResult = null;
                 processIntent = Guid.Empty;
             } else if (workflows is not null) {
-                var page = await Reader.WorkflowCatalogAsync(number, search, backend, lifetime.Token);
+                var page = await Reader.WorkflowCatalogAsync(number, search, backend, status, lifetime.Token);
                 if (started != revision) { return; }
                 workflows = page with { Revision = revision, FilterRevision = revision };
             } else if (processes is not null) {
-                var page = await Reader.ProcessesAsync(number, search, lifetime.Token);
+                var page = await Reader.ProcessesAsync(ProcessQuery, lifetime.Token, ProjectId);
                 if (started != revision) { return; }
                 processes = page;
             }
@@ -309,28 +296,29 @@
         } catch (Exception error) {
             if (started != revision) { return; }
             Logger.LogWarning("Automation access could not be revalidated ({Failure}).", error.GetType().Name);
-            workflow = null;
+            SetDocument(null);
             process = null;
             workflows = null;
             processes = null;
-            editWorkflow = false;
             runOpen = false;
             runResult = null;
             failed = true;
         }
         StateHasChanged();
     }
-    private static string ProcessUrl(string key) => QueryHelpers.AddQueryString("/processes/workspace", ProcessWorkspaceUrlCodec.DefinitionKey, key);
-    private Task SearchProcessesAsync() {
-        number = 1;
-        return LoadAsync();
-    }
+    private static string ProcessUrl(string key, Guid? projectId) =>
+        QueryHelpers.AddQueryString(ProcessWorkspaceUrlCodec.WorkspacePath(projectId), ProcessWorkspaceUrlCodec.DefinitionKey, key);
+
     private Task ChangePageAsync(int delta) {
         number = Math.Max(1, number + delta);
         return LoadAsync();
     }
     private async Task OnWorkflowIntentAsync(WorkflowIntent intent) {
         if (intent.Revision != revision) {
+            return;
+        }
+        if (intent.Action == WorkflowAction.Refresh) {
+            await LoadAsync();
             return;
         }
         if (intent.Action is WorkflowAction.SelectDefinition or WorkflowAction.OpenDefinition) {
@@ -347,6 +335,9 @@
         if (intent.Action is WorkflowAction.CatalogBackend or WorkflowAction.ClearCatalogFilters) {
             backend = (WorkflowRuntimeBackendKind?)intent.FilterOption;
         }
+        if (intent.Action is WorkflowAction.CatalogStatus or WorkflowAction.ClearCatalogFilters) {
+            status = (WorkflowLifecycleStatus?)intent.FilterOption;
+        }
         number = 1;
         await LoadAsync();
     }
@@ -358,31 +349,31 @@
         selectedNode = null;
         try {
             var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
-            processWorkspace = !Workflows && uri.AbsolutePath.TrimEnd('/') == "/processes/workspace";
+            processWorkspace = !Workflows && uri.AbsolutePath.TrimEnd('/').Equals(ProcessWorkspaceUrlCodec.WorkspacePath(ProjectId), StringComparison.OrdinalIgnoreCase);
             if (Workflows && DefinitionId is { } id) {
                 var query = QueryHelpers.ParseQuery(uri.Query);
                 var result = !query.TryGetValue("version", out var version)
                     ? await Reader.WorkflowGraphAsync(id, null, lifetime.Token)
                     : Guid.TryParseExact(version, "D", out var pin) ? await Reader.WorkflowGraphAsync(id, pin, lifetime.Token) : null;
                 if (read == revision) {
-                    workflow = result;
+                    SetDocument(result);
                 }
             } else if (Workflows) {
-                var result = await Reader.WorkflowCatalogAsync(number, search, backend, lifetime.Token);
+                var result = await Reader.WorkflowCatalogAsync(number, search, backend, status, lifetime.Token);
                 if (read == revision) {
                     workflows = result with { Revision = read, FilterRevision = read };
                 }
             } else if (processWorkspace) {
                 var query = QueryHelpers.ParseQuery(uri.Query);
                 var key = query.TryGetValue("definitionId", out var definition) && Guid.TryParseExact(definition, "D", out var processId)
-                    ? await Reader.ResolveProcessKeyAsync(processId, lifetime.Token) ?? string.Empty : query[ProcessWorkspaceUrlCodec.DefinitionKey].ToString();
-                var result = await Reader.ProcessGraphAsync(key, lifetime.Token);
+                    ? await Reader.ResolveProcessKeyAsync(processId, lifetime.Token, ProjectId) ?? string.Empty : query[ProcessWorkspaceUrlCodec.DefinitionKey].ToString();
+                var result = await Reader.ProcessGraphAsync(key, lifetime.Token, ProjectId);
                 if (read == revision) {
                     process = result;
                     processKey = key;
                 }
             } else {
-                var result = await Reader.ProcessesAsync(number, search, lifetime.Token);
+                var result = await Reader.ProcessesAsync(ProcessQuery, lifetime.Token, ProjectId);
                 if (read == revision) {
                     processes = result;
                 }

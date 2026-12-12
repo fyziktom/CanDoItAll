@@ -7,7 +7,7 @@
 
 <PromptGallerySearchSurface Presentation="@session.Presentation"
                             Compact="@Compact"
-                            AllowEdit="@AllowEdit"
+                            AllowEdit="@AllowEdit" AllowFavorites="@AllowFavorites"
                             ShowSelectAction="@ShowSelectAction"
                             SelectText="@SelectText"
                             Intent="HandleIntentAsync" />
@@ -37,6 +37,8 @@
 
     [Parameter]
     public bool AllowEdit { get; set; } = true;
+
+    [Parameter] public bool AllowFavorites { get; set; } = true;
 
     [Parameter]
     public bool ShowSelectAction { get; set; } = true;
@@ -110,6 +112,9 @@
     }
 
     private async Task HandleIntentAsync(PromptGallerySearchIntent intent) {
+        if (!AllowEdit && intent is PromptGallerySearchIntent.Edit || !AllowFavorites && intent is PromptGallerySearchIntent.ToggleFavorite) {
+            return;
+        }
         using var admission = Changes.EnterUiWrite(token => observation.AuthorizeAsync(write: true, token));
         await (intent switch {
         PromptGallerySearchIntent.Select select => Selected.InvokeAsync(select.Item),

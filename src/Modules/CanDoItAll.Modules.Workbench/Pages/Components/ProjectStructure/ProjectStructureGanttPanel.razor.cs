@@ -86,6 +86,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
     [Parameter]
     public EventCallback OpenAgentCatalog { get; set; }
 
+    [Parameter] public ProjectStructureMemberAccess? Member { get; set; }
     [Parameter] public Func<ProjectWriteAdmission, bool, CancellationToken, ValueTask>? ProjectAccess { get; set; }
     [Parameter] public bool ScheduleReadOnly { get; set; }
     [Parameter] public EventCallback<string> OpenProjectTask { get; set; }
@@ -499,7 +500,11 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         var openedProjectId = ProjectId;
         var openedAdmission = loadedSurface?.ExpectedProjectAdmission
             ?? throw new InvalidOperationException("Reload the project structure before creating a task.");
-        var openedOwner = uiMutationOwner with { ExpectedProjectAdmission = openedAdmission };
+        var member = Member;
+        var openedOwner = uiMutationOwner with {
+            ExpectedProjectAdmission = openedAdmission,
+            RestrictResourcePricing = ProjectAccess is not null
+        };
         bool IsEditorCurrent() => !disposed && ProjectId == openedProjectId &&
             loadedSurface?.ExpectedProjectAdmission == openedAdmission && Surface?.ExpectedProjectAdmission == openedAdmission;
         await using var access = CreateAccess(openedAdmission, IsEditorCurrent);
@@ -515,6 +520,10 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         {
             if (ProjectAccess is null) {
                 resourceOptions = await access.ReadPrivateAsync(token => TaskResourceService.ListOptionsAsync(openedProjectId, token), lifetimeCancellation.Token);
+            } else if (member is { Editable: true } && member.Project == openedAdmission) {
+                await access.AuthorizeWriteAsync(lifetimeCancellation.Token);
+                resourceOptions = await TaskResourceService.ListOptionsAsync(openedProjectId, lifetimeCancellation.Token, member);
+                await access.AuthorizeWriteAsync(lifetimeCancellation.Token);
             }
         }
         catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested)
@@ -547,7 +556,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
                     new Func<ProjectStructureTaskCreateRequest, Task<PlanningTaskSaveResult>>(draft =>
                         session.SubmitAsync(() => CreateTaskAsync(openedProjectId,
                             draft with { ExpectedProjectAdmission = openedAdmission, AfterTaskNodeId = afterTaskNodeId },
-                            openedOwner, access, origin, operation, session))),
+                            openedOwner, access, origin, operation, session, member, resourceOptions))),
                 [nameof(ProjectStructureGanttTaskDialog.Readback)] = new Func<Task<PlanningTaskSaveResult>>(session.ReadbackAsync),
                 [nameof(ProjectStructureGanttTaskDialog.ProjectId)] = openedProjectId,
                 [nameof(ProjectStructureGanttTaskDialog.QuoteContext)] = new ProjectTaskQuoteContext(
@@ -564,7 +573,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
                 [nameof(ProjectStructureGanttTaskDialog.ResourceOptions)] = resourceOptions,
                 [nameof(ProjectStructureGanttTaskDialog.ResourceWarnings)] = resourceWarnings,
                 [nameof(ProjectStructureGanttTaskDialog.QuoteResolver)] =
-                    new Func<ProjectStructureTaskResourceCostRequest, CancellationToken, Task<ProjectStructureTaskResourceCostQuote>>(
+                    openedOwner.RestrictResourcePricing ? null : new Func<ProjectStructureTaskResourceCostRequest, CancellationToken, Task<ProjectStructureTaskResourceCostQuote>>(
                         (request, token) => access.ReadPrivateAsync(current => TaskResourceCostService.GetQuoteAsync(request, current), token))
             },
             new DialogOptions
@@ -584,10 +593,19 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
     }
 
     private async Task CreateTaskAsync(Guid openedProjectId, ProjectStructureTaskCreateRequest request,
-        ProjectStructureAgentContext openedOwner, ProjectStructureTaskEditorAccess access, Guid origin, Guid operation, ProjectTaskDialogSession session) {
-        if (ProjectAccess is not null && request.Resource is not null) { throw new UnauthorizedAccessException(); }
-        await access.AuthorizeWriteAsync(CancellationToken.None);
-        var result = await TaskCreationService.CreateAsync(openedProjectId, request, openedOwner, CancellationToken.None, access.AuthorizeWriteAsync);
+        ProjectStructureAgentContext openedOwner, ProjectStructureTaskEditorAccess access, Guid origin, Guid operation, ProjectTaskDialogSession session,
+        ProjectStructureMemberAccess? member, IReadOnlyList<ProjectStructureTaskResourceOption> options) {
+        async ValueTask AuthorizeAsync(CancellationToken token) {
+            await access.AuthorizeWriteAsync(token);
+            if (request.Resource is null || member is null && ProjectAccess is null) {
+                return;
+            }
+            if (member is null || member.Project != openedOwner.ExpectedProjectAdmission) {
+                throw new UnauthorizedAccessException();
+            }
+            await ProjectStructureMemberAccess.RequireTargetsAsync(member, options, request.Resource, null, token);
+        }
+        var result = await TaskCreationService.CreateAsync(openedProjectId, request, openedOwner, CancellationToken.None, AuthorizeAsync);
         session.TaskCommitted([result.TaskNodeId], result.Pricing,
             request.Resource?.Kind is ProjectStructureTaskResourceKind.Person or ProjectStructureTaskResourceKind.Agent,
             rowOrderChanged: true);

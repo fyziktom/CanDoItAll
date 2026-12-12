@@ -121,7 +121,7 @@ public sealed class DashboardSnapshotLoader(
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Process activity mode is not defined.")
         };
 
-    private static DashboardDisplayStatus MapProjectStatus(ProjectStatus status)
+    internal static DashboardDisplayStatus MapProjectStatus(ProjectStatus status)
         => status switch
         {
             ProjectStatus.Draft => new("Draft", DashboardStatusTone.Neutral),

@@ -8,7 +8,7 @@
     <Header>
         <PageHeader Eyebrow="CRM / HR"
                     Title="Party directory"
-                    Description="Create and maintain shared party records for people, organizations, delivery units, and AI agents before downstream CRM or HR workflows branch into specialized screens."
+                    Description="@(CatalogOnly ? "Search the shared directory. Sensitive summaries and tags are masked." : "Create and maintain shared party records for people, organizations, delivery units, and AI agents before downstream CRM or HR workflows branch into specialized screens.")"
                     Compact="true">
             <Stats>
                 <CompactStat Label="directory"
@@ -28,36 +28,41 @@
                              Tone="warning" />
             </Stats>
             <Actions>
-                <PageHeaderActionButton Icon="import_export"
-                                        Label="CSV tools"
-                                        TooltipText="Import or export directory records as CSV."
-                                        Click="View.OpenImportExportDialog"
-                                        data-testid="crmhr-directory-import-export-button" />
-                <PageHeaderActionButton Icon="person_add"
-                                        Label="New party"
-                                        TooltipText="Create a new shared party record."
-                                        Tone="ButtonTone.Primary"
-                                        Click="View.CreateNewAsync"
-                                        data-testid="crmhr-directory-new-button" />
+                @if (!CatalogOnly) {
+                    <PageHeaderActionButton Icon="import_export"
+                                            Label="CSV tools"
+                                            TooltipText="Import or export directory records as CSV."
+                                            Click="View.OpenImportExportDialog"
+                                            data-testid="crmhr-directory-import-export-button" />
+                    <PageHeaderActionButton Icon="person_add"
+                                            Label="New party"
+                                            TooltipText="Create a new shared party record."
+                                            Tone="ButtonTone.Primary"
+                                            Click="View.CreateNewAsync"
+                                            data-testid="crmhr-directory-new-button" />
+                }
             </Actions>
         </PageHeader>
     </Header>
 
     <ChildContent>
         <Stack GapScale="LayoutGap.Medium">
-            @SecondaryNavigation
+            @if (!CatalogOnly) {
+                @SecondaryNavigation
+            }
 
             <SurfaceCard data-testid="crmhr-directory-catalog">
                 <Stack GapScale="LayoutGap.Medium">
                     <ListPanelHeader Title="Directory records"
-                                     Description="Search and page through shared people, organizations, delivery units, and AI agents. Open a card to view or edit the complete record."
+                                     Description="@(CatalogOnly ? "Open a card to view its directory summary." : "Search and page through shared people, organizations, delivery units, and AI agents. Open a card to view or edit the complete record.")"
                                      Count="Server-paged" />
                     <PartyRecordBrowser RefreshVersion="View.DirectoryBrowserVersion"
                                         SelectedPartyId="@View.Editor.Id"
-                                        SelectionChanged="View.SelectPartyAsync"
-                                        Query="@View.CatalogQuery"
-                                        QueryChanged="View.HandleCatalogQueryChangedAsync"
-                                        IncludeArchived="true"
+                                        SelectionChanged="@(CatalogOnly ? default : EventCallback.Factory.Create<Guid>(this, View.SelectPartyAsync))"
+                                        PreviewOnly="CatalogOnly"
+                                        Query="@(CatalogOnly ? null : View.CatalogQuery)"
+                                        QueryChanged="@(CatalogOnly ? default : EventCallback.Factory.Create<PagedRecordQueryChange<PartyRecordScope>>(this, View.HandleCatalogQueryChangedAsync))"
+                                        IncludeArchived="@(!CatalogOnly)"
                                         PageSize="18"
                                         ResultsScrollMode="PagedRecordResultsScrollMode.Bounded"
                                         GridMode="PagedRecordGridMode.BoundedCatalog"
@@ -67,7 +72,7 @@
                 </Stack>
             </SurfaceCard>
 
-            @if (View.IsEditorDialogOpen)
+            @if (!CatalogOnly && View.IsEditorDialogOpen)
             {
                 <Dialog IsOpen="true"
                         Eyebrow="Party directory"
@@ -750,6 +755,7 @@
 </PageScaffold>
 
 @code {
+    [Parameter] public bool CatalogOnly { get; set; }
     private const string FormId = "crmhr-directory-record-form";
     private EditContext? editorContext;
     private EditContext? observedContext;

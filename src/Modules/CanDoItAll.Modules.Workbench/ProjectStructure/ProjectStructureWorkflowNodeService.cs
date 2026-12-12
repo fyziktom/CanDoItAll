@@ -49,6 +49,9 @@ public sealed class ProjectStructureWorkflowNodeService(
         }
 
         var surface = await projectWorkbenchService.GetStructureAsync(projectId, cancellationToken);
+        if (request.Member is { } member) {
+            surface = await member.ProjectAsync(surface, cancellationToken);
+        }
         var nodesById = surface.Nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
         if (!nodesById.TryGetValue(parentNodeId, out var parentNode))
         {
@@ -66,6 +69,13 @@ public sealed class ProjectStructureWorkflowNodeService(
         }
 
         var definitions = await workflowCatalogService.ListDefinitionsAsync(cancellationToken);
+        if (request.Member is { } access) {
+            var targets = await access.TargetsAsync(cancellationToken);
+            definitions = definitions.Where(item => item.Status == WorkflowLifecycleStatus.Active && targets.Workflows.Contains(item.Id.Value)).ToArray();
+            if (request.WorkflowId is { } id && !definitions.Any(d => d.Id == id && (request.VersionId is null || request.VersionId == d.VersionId))) {
+                throw new UnauthorizedAccessException();
+            }
+        }
         var options = definitions
             .OrderBy(item => item.Status == WorkflowLifecycleStatus.Active ? 0 : 1)
             .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)

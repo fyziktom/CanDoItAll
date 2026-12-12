@@ -1,25 +1,26 @@
 @namespace CanDoItAll.Processes.UI
-<Tabs SelectedIndex="@((int)View)" SelectedIndexChanged="SelectViewAsync"
+<Tabs SelectedIndex="@(Session is IProcessWorkspaceSession ? (int)View : 0)" SelectedIndexChanged="SelectViewAsync"
       RenderMode="TabRenderMode.Server" Density="TabsDensity.Compact" BorderMode="TabsBorderMode.Soft"
       FillHeight="true" Class="min-h-0 flex-1" AriaLabel="Process catalog" data-testid="processes-catalog-tabs">
+    @if (Session is IProcessWorkspaceSession workspace) {
     <TabsItem Text="Dashboard" Icon="dashboard" data-testid="processes-catalog-dashboard">
         <Stack GapScale="LayoutGap.Medium" data-testid="processes-dashboard">
             <Grid Columns="4" Gap="LayoutGap.Medium">
-                <MetricCard Label="Process definitions" Value="@Session.DefinitionTotalText" />
-                <MetricCard Label="Draft definitions" Value="@Session.DefinitionCatalog.DraftDefinitionCount.ToString(CultureInfo.CurrentCulture)" />
-                <MetricCard Label="Active runs" Value="@(HasRuntime ? Session.LiveRunActiveText : "Unavailable")" />
-                <MetricCard Label="Runs needing attention" Value="@(HasRuntime ? Session.LiveRunAttentionText : "Unavailable")" />
+                <MetricCard Label="Process definitions" Value="@workspace.DefinitionTotalText" />
+                <MetricCard Label="Draft definitions" Value="@workspace.DefinitionCatalog.DraftDefinitionCount.ToString(CultureInfo.CurrentCulture)" />
+                <MetricCard Label="Active runs" Value="@(HasRuntime(workspace) ? workspace.LiveRunActiveText : "Unavailable")" />
+                <MetricCard Label="Runs needing attention" Value="@(HasRuntime(workspace) ? workspace.LiveRunAttentionText : "Unavailable")" />
             </Grid>
-            @if (HasRuntime && Session.CurrentShell.Runtime.Runs.Count > 0) {
-                <TextBlock TextStyle="TextStyle.Note" Value="@($"Run counts cover the {Session.CurrentShell.Runtime.Runs.Count} runs in the current activity window.")" />
+            @if (HasRuntime(workspace) && workspace.CurrentShell.Runtime.Runs.Count > 0) {
+                <TextBlock TextStyle="TextStyle.Note" Value="@($"Run counts cover the {workspace.CurrentShell.Runtime.Runs.Count} runs in the current activity window.")" />
             }
             <Grid Columns="2" Gap="LayoutGap.Medium" AlignItems="AlignItems.Start">
                 <SectionCard Title="Process definitions">
-                    @if (Session.DefinitionCatalog.Items.Count == 0) {
-                        <EmptyState Title="No process definitions" Description="Use Feed defaults to load the default definitions." />
+                    @if (workspace.DefinitionCatalog.Items.Count == 0) {
+                        <EmptyState Title="No process definitions" Description="@(Session is IProcessWorkspaceSession ? "Use Feed defaults to load the default definitions." : "No definitions have been shared with you.")" />
                     } else {
                         <Stack GapScale="LayoutGap.Small">
-                            @foreach (var item in Session.DefinitionCatalog.Items.OrderBy(item => item.Name).Take(5)) {
+                            @foreach (var item in workspace.DefinitionCatalog.Items.OrderBy(item => item.Name).Take(5)) {
                                 <Split @key="item.Key" AlignItems="AlignItems.Center">
                                     <Button Text="@item.Name" Icon="account_tree" Tone="ButtonTone.Default"
                                             Click="@(() => OpenDefinitionAsync(item.Key))" />
@@ -30,16 +31,16 @@
                     }
                 </SectionCard>
                 <SectionCard Title="Recent runs">
-                    @if (!HasRuntime) {
+                    @if (!HasRuntime(workspace)) {
                         <TextBlock TextStyle="TextStyle.Note" Value="Run activity is unavailable." />
-                    } else if (Session.CurrentShell.Runtime.Runs.Count == 0) {
+                    } else if (workspace.CurrentShell.Runtime.Runs.Count == 0) {
                         <TextBlock TextStyle="TextStyle.Note" Value="No recent process runs in this scope." />
                     } else {
                         <Stack GapScale="LayoutGap.Small">
-                            @foreach (var run in Session.CurrentShell.Runtime.Runs.OrderByDescending(run => run.LastEventAtUtc).Take(5)) {
+                            @foreach (var run in workspace.CurrentShell.Runtime.Runs.OrderByDescending(run => run.LastEventAtUtc).Take(5)) {
                                 <Split @key="run.RunId" AlignItems="AlignItems.Center">
                                     <Button Text="@(string.IsNullOrWhiteSpace(run.ProcessName) ? $"Run {run.RunId.Value:N}" : run.ProcessName)"
-                                            Icon="monitor_heart" Tone="ButtonTone.Default" Click="@(() => Session.OpenRunDetailDialogAsync(run))" />
+                                            Icon="monitor_heart" Tone="ButtonTone.Default" Click="@(() => workspace.OpenRunDetailDialogAsync(run))" />
                                     <TextBlock TextStyle="TextStyle.Note" Value="@run.LastEventAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)" />
                                     <StatusBadge Tone="neutral" Text="@run.Status.ToString()" />
                                 </Split>
@@ -50,6 +51,7 @@
             </Grid>
         </Stack>
     </TabsItem>
+    }
     <TabsItem Text="Definitions" Icon="account_tree" data-testid="processes-catalog-definitions">
         <Stack GapScale="LayoutGap.Small" Class="h-full min-h-0 w-full min-w-0">
             <CatalogFilterBar @ref="filterBar" Search="@Session.PendingSearchText" SearchChanged="Session.UpdateDefinitionSearchText"
@@ -107,22 +109,24 @@
                                          Description="@item.Summary" Icon="account_tree" StatusTone="@item.Status.BadgeTone()" StatusText="@item.Status.DisplayText()"
                                          TestId="@BuildDefinitionItemTestId(item.Key, "card-")">
                                 <Metadata>
+                                    @if (ShowOperationalMetadata?.Invoke(item.Key) ?? true) {
                                     <StatusBadge Tone="neutral" Text="@($"{ProcessDefinitionLabels.Criticality(item.Criticality)} criticality")" />
                                     <StatusBadge Tone="neutral" Text="@ProcessDefinitionLabels.OperatingMode(item.OperatingMode)" />
                                     @if (item.CompatibilityIssueCount > 0) {
                                         <StatusBadge Tone="warning" Text="@($"{item.CompatibilityIssueCount} compatibility findings")" />
                                     }
+                                    }
                                 </Metadata>
                                 <Actions>
-                                    <Button Text="Open editor" Icon="edit" Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                                            Disabled="@Session.IsBusy" aria-label="@($"Open editor for {item.Name}")"
+                                    <Button Text="@(CanEdit?.Invoke(item.Key) == false ? "Open workspace" : "Open editor")" Icon="@(CanEdit?.Invoke(item.Key) == false ? "visibility" : "edit")" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                            Disabled="@Session.IsBusy" aria-label="@(CanEdit?.Invoke(item.Key) == false ? $"Open workspace for {item.Name}" : $"Open editor for {item.Name}")"
                                             Click="@(() => OpenDefinitionAsync(item.Key))" data-testid="@BuildDefinitionItemTestId(item.Key, "open-")" />
                                 </Actions>
                             </CatalogCard>
                         </CardTemplate>
                         <EmptyContent>
                             @if (Catalog.TotalDefinitionCount == 0) {
-                                <EmptyState Title="No process definitions" Description="Use Feed defaults to load the default definitions." />
+                                <EmptyState Title="No process definitions" Description="@(Session is IProcessWorkspaceSession ? "Use Feed defaults to load the default definitions." : "No definitions have been shared with you.")" />
                             } else {
                                 <EmptyState Title="No matching definitions" Description="Change the search, scope, or status to find a definition." />
                             }
@@ -133,12 +137,14 @@
         </Stack>
     </TabsItem>
 </Tabs>
-@if (!string.IsNullOrWhiteSpace(Session.CatalogCommandNotice)) {
-    <TextBlock TextStyle="TextStyle.Note" Value="@Session.CatalogCommandNotice" data-testid="processes-feed-defaults-receipt" />
+@if (Session is IProcessWorkspaceSession full && !string.IsNullOrWhiteSpace(full.CatalogCommandNotice)) {
+    <TextBlock TextStyle="TextStyle.Note" Value="@full.CatalogCommandNotice" data-testid="processes-feed-defaults-receipt" />
 }
 
 @code {
-    [Parameter, EditorRequired] public IProcessWorkspaceSession Session { get; set; } = default!;
+    [Parameter, EditorRequired] public IProcessCatalogSession Session { get; set; } = default!;
+    [Parameter] public Func<ProcessDefinitionCatalogItemKey, bool>? ShowOperationalMetadata { get; set; }
+    [Parameter] public Func<ProcessDefinitionCatalogItemKey, bool>? CanEdit { get; set; }
     [Parameter] public ProcessCatalogView View { get; set; }
     [Parameter] public EventCallback<ProcessCatalogView> ViewChanged { get; set; }
 
@@ -169,11 +175,11 @@
         return Session.SelectDefinitionPageAsync(page);
     }
 
-    private bool HasRuntime => Session.CurrentShell.Provenance.LiveRuns is
+    private static bool HasRuntime(IProcessWorkspaceSession session) => session.CurrentShell.Provenance.LiveRuns is
         { State: ProcessProjectionComponentState.Present } or
         { State: ProcessProjectionComponentState.Absent, AbsenceReason: ProcessProjectionComponentAbsenceReason.NoData };
 
-    private Task SelectViewAsync(int index) => ViewChanged.InvokeAsync(index switch {
+    private Task SelectViewAsync(int index) => Session is not IProcessWorkspaceSession ? Task.CompletedTask : ViewChanged.InvokeAsync(index switch {
         0 => ProcessCatalogView.Dashboard,
         1 => ProcessCatalogView.Definitions,
         _ => throw new ArgumentOutOfRangeException(nameof(index))

@@ -47,7 +47,7 @@ public partial class ProjectStructurePage
                 openedSurface.ProjectId,
                 node.Id,
                 new ProjectStructureWorkflowAddOptionsInput(InputSettings: inputSettings) {
-                    ExpectedProject = opening.Context.Admission, ExpectedParent = opening.Node
+                    Member = MemberAccess, ExpectedProject = opening.Context.Admission, ExpectedParent = opening.Node
                 });
             if (!IsCurrent()) {
                 return;
@@ -171,6 +171,15 @@ public partial class ProjectStructurePage
             _ = ProjectStructureWorkflowInputSettingsNormalizer.Normalize(dialog.InputSettings);
             var parentNode = openedSurface.Nodes.FirstOrDefault(node => node.Id == dialog.ParentNodeId)
                 ?? throw new InvalidOperationException("The selected project-structure node is no longer available.");
+            if (MemberAccess is { } member) {
+                var permitted = await WorkflowNodeService.GetAddOptionsAsync(openedSurface.ProjectId, parentNode.Id,
+                    new ProjectStructureWorkflowAddOptionsInput(dialog.SelectedWorkflowId, dialog.SelectedVersionId, dialog.InputSettings) {
+                        Member = member, ExpectedProject = opening.Context.Admission, ExpectedParent = opening.Node
+                    });
+                if (permitted.SelectedVersionId is null || permitted.SelectedVersionId != dialog.SelectedVersionId || !IsCurrent()) {
+                    throw new UnauthorizedAccessException();
+                }
+            }
             string addedNodeTitle;
             string createdWorkflowNodeId;
             if (IsCanonicalTaskNode(parentNode))
@@ -551,7 +560,7 @@ public partial class ProjectStructurePage
                 requested.SelectedWorkflowId,
                 requested.SelectedVersionId,
                 requested.InputSettings,
-                requested.InputSettings.SelectedNodeIds) { ExpectedProject = opening.Context.Admission, ExpectedParent = opening.Node });
+                requested.InputSettings.SelectedNodeIds) { Member = MemberAccess, ExpectedProject = opening.Context.Admission, ExpectedParent = opening.Node });
             if (refreshVersion != workflowAddDialogRefreshVersion || !IsCurrentWorkflowOpening(opening, workflowAddOpening) ||
                 opening.IsBusy || opening.RequiresObservation || workflowAddDialog is null)
             {
@@ -656,7 +665,7 @@ public partial class ProjectStructurePage
     }
 
     private static bool IsWorkflowUiException(Exception exception)
-        => exception is ProjectStructureAgentException or InvalidOperationException or ArgumentException or KeyNotFoundException;
+        => exception is UnauthorizedAccessException or ProjectStructureAgentException or InvalidOperationException or ArgumentException or KeyNotFoundException;
 
     private static bool IsKnownWorkflowRejection(Exception exception)
         => IsKnownGraphRejection(exception) || exception is ProjectStructureAgentException {

@@ -8,7 +8,7 @@
             <div data-testid="processes-node-settings" data-node-key="@key.Value" @oninput="StateHasChanged" @onchange="StateHasChanged">
                 @if (target.Step is { } step && Editor.StepEditor is { } stepEditor) {
                     <ProcessDefinitionStepEditorPanel State="Settings.Step(step)" StepEditor="stepEditor" Scope="Session.ResolveScope()"
-                                                      Disabled="Session.IsBusy" ExecuteCommand="Session.ExecuteDefinitionStepEditorCommandAsync"
+                                                      Disabled="Session.EditorBusy" ExecuteCommand="Session.ExecuteDefinitionStepEditorCommandAsync"
                                                       Section="Settings.Section(key)" SectionChanged="@(section => Settings.SetSection(key, section))"
                                                       NodeKind="target.Kind" ArtifactKey="target.Artifact" />
                 } else if (target.Role is { } role && Editor.RoleEditor?.Roles.FirstOrDefault(item => item.RoleKey == role) is { } selected) {
@@ -20,7 +20,7 @@
                         @if (state.HasConflict) {
                             <Alert AlertStyle="AlertStyle.Warning">This role has a newer saved version. Discard edits to load it.</Alert>
                         }
-                        <Button Text="Discard edits" Disabled="Session.IsBusy" Click="state.Discard" data-testid="processes-role-discard" />
+                        <Button Text="Discard edits" Disabled="Session.EditorBusy" Click="state.Discard" data-testid="processes-role-discard" />
                     }
                     <ProcessRoleSettingsForm State="state" Role="selected" InWindow="true"
                                              SectionIndex="@(Settings.Section(key) == ProcessNodeSettingsSection.Roles ? 1 : 0)"
@@ -36,7 +36,7 @@
 
 @code {
     [Parameter, EditorRequired] public ProcessDefinitionEditorProjection Editor { get; set; } = default!;
-    [Parameter, EditorRequired] public IProcessWorkspaceSession Session { get; set; } = default!;
+    [Parameter, EditorRequired] public IProcessCanvasSession Session { get; set; } = default!;
     private ProcessNodeSettingsState Settings => Session.NodeSettings;
     private string Title(ProcessDefinitionCanvasNodeKey key) => Editor.Canvas!.Nodes.First(node => node.NodeKey == key).Title;
     private static string WindowTestId(ProcessDefinitionCanvasNodeKey key) => $"processes-node-window-{key.Value}";
@@ -45,7 +45,7 @@
         if (Editor.RoleEditor is { } roleEditor) {
             foreach (var role in roleEditor.Roles) {
                 if (Settings.TryGetRole(role.RoleKey, out var state)) {
-                    state.Disabled = Session.IsBusy;
+                    state.Disabled = Session.EditorBusy;
                     state.ExecuteCommand = EventCallback.Factory.Create<ProcessDefinitionRoleEditorCommand>(this, Session.ExecuteDefinitionRoleEditorCommandAsync);
                 }
             }

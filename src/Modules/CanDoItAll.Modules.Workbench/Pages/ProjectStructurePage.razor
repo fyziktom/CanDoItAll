@@ -94,7 +94,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
         }
     </EditorActions>
     <Planning>
-                <ProjectStructureGanttPanel ProjectId="@ProjectId"
+                <ProjectStructureGanttPanel ProjectId="@ProjectId" Member="@MemberAccess"
                                             ProjectAccess="@(MemberAccess is null ? null : MemberAccess.RequireScheduleAsync)"
                                             ScheduleReadOnly="@(!CanUse(ProjectWorkspaceFeatures.EditSchedule))"
                                             Surface="@surface"

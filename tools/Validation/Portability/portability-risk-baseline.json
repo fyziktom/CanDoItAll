@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-12T13:12:59.439045+00:00",
+  "generated_utc": "2026-12-12T19:48:40.287203+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16281,
+  "allowance_count": 16278,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7744,13 +7744,7 @@
     {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAutomationReader.cs",
       "category": "case-policy",
-      "source_fingerprint": "21ac4eddcd3a220896f424516c3b15fee48641171ef4a115464e978c76e9ed95",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Collaboration/SharedAutomationReader.cs",
-      "category": "case-policy",
-      "source_fingerprint": "70b2a2515a2c8cfcf92b3da3d2a62fce6b12423953526f125202a09b22512037",
+      "source_fingerprint": "44c4760ce6809832d0825cbbc4b5c27765b87b4fa63c3830077f1e493f49e3e6",
       "count": 1
     },
     {
@@ -7815,20 +7809,8 @@
     },
     {
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
-      "category": "manager-discovery",
-      "source_fingerprint": "9849d8474e46bdad237869427e97eae48961bcd4448f0a01f4cf00fd6b6c11da",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
-      "category": "manager-discovery",
-      "source_fingerprint": "990789e712ab6e51eb316604b75432f642a4d8a60e2839ce531d060fd5d2074e",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
-      "category": "manager-discovery",
-      "source_fingerprint": "ddbb2a8850d0437dc01e2e4ca076e0c765036b20b01e2870524ddc3feafd13be",
+      "category": "case-policy",
+      "source_fingerprint": "2ade7e5cf2f0e15bc2e94ff32d9908eb925d026c07cdb0ffbc0e85b1bd607519",
       "count": 1
     },
     {
@@ -63680,12 +63662,6 @@
       "count": 1
     },
     {
-      "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Access.cs",
-      "category": "manager-discovery",
-      "source_fingerprint": "1ef4a4fbbd131f24bdf78303f646804804be80d2d916ea5cc69f4e3537ee8273",
-      "count": 1
-    },
-    {
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.CreateCatalog.cs",
       "category": "case-policy",
       "source_fingerprint": "65828703338d395593f4b9a4c792210dce256561f920e27bf7ee5b493c7874fb",
@@ -69743,6 +69719,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Services/WorkbenchModuleServiceCollectionExtensions.cs",
       "category": "permissions",
       "source_fingerprint": "dd147d4d717372a2bda5fc36e90654ec52cf9dead9d0ec4b7f0771c1f534c0a5",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/ProjectStructureMemberAccess.cs",
+      "category": "manager-discovery",
+      "source_fingerprint": "1605ac1b4c81d7efd3e50b56088dc580a259988db1335dec73c31610d70fde7b",
       "count": 1
     },
     {

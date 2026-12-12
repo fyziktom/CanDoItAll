@@ -1,6 +1,9 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.Modules.CrmHr;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Processes.Application;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Tests.Support;
@@ -129,7 +132,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         host.ProtectSecrets(token);
         host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var creation = await host.Client.PostAsJsonAsync("/api/access/users",
-            new ApiUserCreateRequest("planner", "Project planner", password, true, [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects]));
+            new ApiUserCreateRequest("planner", "Project planner", password, true, [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects,
+                ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ReadProcesses]));
         creation.EnsureSuccessStatusCode();
         host.Client.DefaultRequestHeaders.Authorization = null;
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
@@ -142,11 +146,28 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await admin.GetByLabel("New project").FillAsync("Shared engineering");
         await admin.GetByRole(AriaRole.Button, new() { Name = "Create project" }).ClickAsync();
         await admin.GetByRole(AriaRole.Button, new() { Name = "Shared engineering", Exact = true }).ClickAsync();
-        var (project, _) = await SeedTaskAsync(host);
+        var (project, personId) = await SeedTaskAsync(host);
+        var planner = (await creation.Content.ReadFromJsonAsync<ApiUserDetails>())!;
+        await using (var crm = new CrmHrDbContext(new DbContextOptionsBuilder<CrmHrDbContext>()
+                .UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options)) {
+            crm.Add(new ProjectAssigneeNameGrant { ProjectId = project.Id, LifetimeId = project.LifetimeId, AccountId = planner.Id, PartyId = personId });
+            await crm.SaveChangesAsync();
+        }
+        var sharedFlow = await SeedWorkflowAsync(host, WorkflowId.New(), "Visible procedure", "Available to the planner", WorkflowLifecycleStatus.Active);
+        await SeedWorkflowAsync(host, WorkflowId.New(), "Hidden procedure", "Unassigned", WorkflowLifecycleStatus.Active);
+        var processId = ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new("architecture-decision-governance")).Value;
         var file = await SeedAttachmentAsync(host, project.Id);
         var grant = admin.GetByTestId("account-access-dialog");
         await admin.GotoAsync(host.HttpsUrl + "/settings?tab=api-access");
         await admin.GetByTestId("api-user-card").Filter(new() { HasText = "planner" }).GetByTestId("open-account-access").ClickAsync();
+        foreach (var target in new[] { (Kind: "Workflow", Id: sharedFlow.WorkflowId), (Kind: "Process", Id: processId) }) {
+            var tab = target.Kind == "Workflow" ? "Workflows" : "Processes";
+            await grant.GetByRole(AriaRole.Tab, new() { Name = tab }).ClickAsync();
+            await SelectGrantAsync(grant, target.Id, target.Kind);
+            await grant.GetByLabel("Read", new() { Exact = true }).CheckAsync();
+            await GrantAndWaitAsync(grant);
+        }
+        await grant.GetByRole(AriaRole.Tab, new() { Name = "Projects" }).ClickAsync();
         await SelectGrantAsync(grant, project.Id);
         await grant.GetByLabel("Project role").SelectOptionAsync("Editor");
         var scheduleRead = grant.GetByLabel("View Gantt schedule");
@@ -157,7 +178,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await GrantAndWaitAsync(grant);
 
         var author = await SignInAsync(authors, host, "planner", password);
-        await author.GotoAsync(host.HttpsUrl + $"/projects/{project.Id:D}/structure");
+        await author.GotoAsync(host.HttpsUrl + "/projects");
+        var card = author.GetByTestId("project-card").Filter(new() { HasText = "Shared engineering" });
+        await Assertions.Expect(card).ToBeVisibleAsync();
+        await Assertions.Expect(card.GetByRole(AriaRole.Button, new() { Name = "Open Gantt tab" })).ToHaveCountAsync(0);
+        await card.GetByTestId("project-card-structure-button").ClickAsync();
         var ganttTab = author.GetByRole(AriaRole.Tab, new() { Name = "Gantt" });
         var summaryTab = author.GetByRole(AriaRole.Tab, new() { Name = "Manager Summary" });
         var canvasTab = author.GetByRole(AriaRole.Tab, new() { Name = "Canvas" });
@@ -206,8 +231,19 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await author.GetByTestId("project-structure-toolbox-group-work").ClickAsync();
         await author.GetByTestId("project-structure-toolbox-add-work-task").ClickAsync();
         await author.GetByTestId("project-structure-task-create-title").FillAsync("Review attachment list");
+        await author.GetByTestId("project-structure-task-steps").GetByRole(AriaRole.Button, new() { Name = "Assignment" }).ClickAsync();
+        var picker = author.GetByTestId("project-structure-task-create-assignee-picker");
+        await Assertions.Expect(picker).ToContainTextAsync("Pat Assigned");
+        await Assertions.Expect(picker).Not.ToContainTextAsync("PRIVATE");
+        await author.GetByTestId($"project-structure-task-create-assignee-person-{personId:N}").ClickAsync();
+        await Assertions.Expect(author.GetByTestId("project-structure-task-create-resource-cost").GetByRole(AriaRole.Button)).ToBeDisabledAsync();
         await author.GetByTestId("project-structure-task-create-submit").ClickAsync();
-        await Assertions.Expect(author.GetByTestId("project-structure-task-create-dialog")).ToBeHiddenAsync(new() { Timeout = 15000 });
+        var createDialog = author.GetByTestId("project-structure-task-create-dialog");
+        try {
+            await Assertions.Expect(createDialog).ToBeHiddenAsync(new() { Timeout = 15000 });
+        } catch (PlaywrightException error) {
+            throw new InvalidOperationException(await createDialog.InnerTextAsync() + Environment.NewLine + host.RedactedLogs(), error);
+        }
         var child = await work.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(row => row.ProjectId == project.Id && row.Title == "Review attachment list");
         await author.GetByTestId("project-structure-toolbox-toggle").ClickAsync();
         await Assertions.Expect(author.GetByTestId("project-structure-toolbox-window")).ToBeHiddenAsync();
@@ -224,18 +260,34 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await author.WaitForFunctionAsync("() => document.querySelector('.cw-canvas-host')?.__canvasWorkbenchState?.surface?.nodes?.find(n => n.id === 'review')?.priority === 1");
         Assert.Equal(1, await work.Set<ProjectObjectRecord>().Where(row => row.ProjectId == project.Id && row.NodeKey == "review").Select(row => row.Priority).SingleAsync());
 
+        Assert.True(await work.Set<ProjectWorkAssignmentRecord>().AsNoTracking().AnyAsync(row => row.ProjectId == project.Id &&
+            row.NodeKey == child.NodeKey && row.PartyId == personId && row.ProjectLifetimeId == project.LifetimeId));
+        await VerifyAutomationLinksAsync(author, host, project.Id, sharedFlow.WorkflowId, processId);
         await scheduleRead.CheckAsync();
         await GrantAndWaitAsync(grant);
         await ganttTab.ClickAsync(new() { Timeout = 20000 });
         var addTask = author.GetByTestId("project-structure-gantt-add-task");
         await Assertions.Expect(addTask).ToBeDisabledAsync();
+        var calendar = await authors.NewPageAsync();
+        await calendar.GotoAsync(host.HttpsUrl + "/projects");
+        await calendar.GetByTestId("project-card").GetByRole(AriaRole.Button, new() { Name = "Open calendar" }).ClickAsync();
+        await Assertions.Expect(calendar.GetByText("Selected event", new() { Exact = true })).ToBeVisibleAsync();
         await scheduleWrite.CheckAsync();
         await GrantAndWaitAsync(grant);
         await Assertions.Expect(addTask).ToBeEnabledAsync(new() { Timeout = 20000 });
         await addTask.ClickAsync();
         await author.GetByTestId("project-structure-gantt-task-title").FillAsync("Scheduled from the project");
+        var ganttPicker = author.GetByTestId("project-structure-gantt-task-resource-picker");
+        await Assertions.Expect(ganttPicker).ToContainTextAsync("Pat Assigned");
+        await Assertions.Expect(ganttPicker).Not.ToContainTextAsync("PRIVATE");
+        await author.GetByTestId($"project-structure-gantt-task-resource-person-{personId:N}").ClickAsync();
+        await Assertions.Expect(author.GetByTestId("project-structure-gantt-task-resource-cost").GetByRole(AriaRole.Button)).ToBeDisabledAsync();
         await author.GetByTestId("project-structure-gantt-task-submit").ClickAsync();
         await Assertions.Expect(author.GetByTestId("project-structure-gantt-task-title")).ToBeHiddenAsync(new() { Timeout = 20000 });
+        var scheduledTask = await work.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(row =>
+            row.ProjectId == project.Id && row.Title == "Scheduled from the project");
+        Assert.True(await work.Set<ProjectWorkAssignmentRecord>().AsNoTracking().AnyAsync(row => row.ProjectId == project.Id &&
+            row.NodeKey == scheduledTask.NodeKey && row.PartyId == personId && row.ProjectLifetimeId == project.LifetimeId));
         var chart = author.GetByTestId("project-structure-gantt-chart");
         await chart.GetByRole(AriaRole.Button, new() { Name = "Scheduled from the project", Exact = true }).ClickAsync();
         var title = chart.GetByLabel("Edit title for Scheduled from the project");
@@ -264,6 +316,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await grant.GetByLabel("Edit project structure").UncheckAsync();
         await GrantAndWaitAsync(grant);
         Assert.Equal(404, (await authors.APIRequest.GetAsync(link)).Status);
+        await Assertions.Expect(calendar.GetByText("Project unavailable", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 20000 });
         await Assertions.Expect(ganttTab).ToHaveCountAsync(0, new() { Timeout = 20000 });
         await Assertions.Expect(summaryTab).ToHaveCountAsync(0);
         await Assertions.Expect(author.GetByTestId("project-structure-files-toggle")).ToHaveCountAsync(0);
@@ -282,5 +335,44 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await item.ClickAsync(new() { Button = MouseButton.Right });
         await Assertions.Expect(author.GetByTestId("project-structure-outline-context-action-edit")).ToHaveCountAsync(0);
         await Assertions.Expect(author.GetByTestId("project-structure-task-create-submit")).ToHaveCountAsync(0);
+    }
+
+    private static async Task VerifyAutomationLinksAsync(IPage page, ApiAccessProductionHost host, Guid projectId, Guid workflow, Guid process) {
+        await RightClickCanvasNodeAsync(page, "review");
+        await page.Locator(".cw-context-menu__action[data-action-id='add-workflow']").ClickAsync();
+        var add = page.GetByTestId("project-structure-workflow-add-dialog");
+        await Assertions.Expect(add).ToContainTextAsync("Visible procedure");
+        await Assertions.Expect(add).Not.ToContainTextAsync("Hidden procedure");
+        var beforeLink = await page.EvaluateAsync<int>("() => document.querySelector('.cw-canvas-host').__canvasWorkbenchState.surface.nodes.length");
+        await add.GetByTestId("project-structure-workflow-add-submit").ClickAsync();
+        await Assertions.Expect(add).ToHaveCountAsync(0);
+        await page.WaitForFunctionAsync("""
+            previous => {
+                const state = document.querySelector('.cw-canvas-host')?.__canvasWorkbenchState;
+                return state?.surface?.nodes?.length > previous && state.surface.nodes.some(n => n.id === 'review');
+            }
+            """, beforeLink);
+        await RightClickCanvasNodeAsync(page, "review");
+        await page.Locator(".cw-context-menu__action[data-action-id='add-process']").ClickAsync();
+        var link = page.GetByTestId("project-structure-process-link-dialog");
+        await Assertions.Expect(link.GetByTestId($"project-structure-process-link-option-{process:N}")).ToBeVisibleAsync();
+        await link.GetByTestId("project-structure-process-link-submit").ClickAsync();
+        await Assertions.Expect(link).ToHaveCountAsync(0);
+        await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>()
+            .UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
+        Assert.True(await work.Set<ProjectNodeBindingRecord>().AnyAsync(binding => binding.ExternalArtifactId == workflow));
+        var definitions = await page.Context.NewPageAsync();
+        await definitions.GotoAsync(host.HttpsUrl + $"/projects/{projectId:D}/processes");
+        var cards = definitions.GetByTestId("processes-definition-cards");
+        await Assertions.Expect(cards.GetByRole(AriaRole.Button, new() { Name = "Open workspace" })).ToHaveCountAsync(1);
+        await cards.GetByRole(AriaRole.Button, new() { Name = "Open workspace" }).ClickAsync();
+        await Assertions.Expect(definitions.GetByTestId("processes-definition-canvas")).ToBeVisibleAsync();
+        await Assertions.Expect(definitions.GetByTestId("shared-process-run")).ToHaveCountAsync(0);
+        await definitions.GetByTestId("process-current-definition").ClickAsync();
+        await definitions.WaitForURLAsync(host.HttpsUrl + "/processes/workspace?definitionKey=*");
+        await Assertions.Expect(definitions.GetByTestId("processes-definition-canvas")).ToBeVisibleAsync();
+        await Assertions.Expect(definitions.GetByTestId("process-current-definition")).ToHaveCountAsync(0);
+        await Assertions.Expect(definitions.GetByTestId("shared-process-run")).ToHaveCountAsync(0);
+        await definitions.CloseAsync();
     }
 }

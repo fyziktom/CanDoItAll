@@ -54,7 +54,7 @@ public sealed class ProjectStructureTaskCreationService(
         var pricing = await estimateRefreshService.RefreshAsync(
             projectId,
             ProjectTaskExecutionState.NotStarted,
-            request.Resource,
+            ProjectStructureTaskEstimateRefreshService.PricingResource(agent, request.Resource),
             request.Estimate ?? ProjectTaskEstimate.Empty(),
             ProjectStructureTaskMissingResourcePricingPolicy.PreserveManualEstimate,
             cancellationToken);

@@ -89,13 +89,13 @@
                                 data-testid="project-card-files-button"
                                 Click="@(() => OpenProjectFiles.InvokeAsync(project.Id))" />
                     }
-                    @if (OpenProjectDashboard.HasDelegate) {
+                    @if (OpenProjectDashboard.HasDelegate && (CanOpenProjectDashboard?.Invoke(project.Id) ?? true)) {
                         <Button Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
                                 Class="ui-button--quick"
                                 Icon="dashboard"
-                                title="Open dashboard tab"
-                                aria-label="Open dashboard tab"
+                                title="@DashboardLabel"
+                                aria-label="@DashboardLabel"
                                 Click="@(() => OpenProjectDashboard.InvokeAsync(project.Id))" />
                     }
                     @if (OpenStructure.HasDelegate) {
@@ -108,7 +108,7 @@
                                 data-testid="project-card-structure-button"
                                 Click="@(() => OpenStructure.InvokeAsync(project.Id))" />
                     }
-                    @if (OpenGantt.HasDelegate) {
+                    @if (OpenGantt.HasDelegate && (CanOpenGantt?.Invoke(project.Id) ?? true)) {
                         <Button Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
                                 Class="ui-button--quick"
@@ -127,7 +127,7 @@
                                 aria-label="Open processes"
                                 Click="@(() => OpenProcesses.InvokeAsync(project.Id))" />
                     }
-                    @if (OpenCalendar.HasDelegate) {
+                    @if (OpenCalendar.HasDelegate && (CanOpenCalendar?.Invoke(project.Id) ?? true)) {
                         <Button Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
                                 Class="ui-button--quick"
@@ -161,6 +161,8 @@
 
     [Parameter]
     public EventCallback<Guid> OpenProjectDashboard { get; set; }
+    [Parameter] public string DashboardLabel { get; set; } = "Open dashboard tab";
+    [Parameter] public Func<Guid, bool>? CanOpenProjectDashboard { get; set; }
 
     [Parameter]
     public EventCallback<Guid> OpenStructure { get; set; }
@@ -170,7 +172,9 @@
 
     [Parameter]
     public EventCallback<Guid> OpenCalendar { get; set; }
+    [Parameter] public Func<Guid, bool>? CanOpenCalendar { get; set; }
 
     [Parameter]
     public EventCallback<Guid> OpenGantt { get; set; }
+    [Parameter] public Func<Guid, bool>? CanOpenGantt { get; set; }
 }

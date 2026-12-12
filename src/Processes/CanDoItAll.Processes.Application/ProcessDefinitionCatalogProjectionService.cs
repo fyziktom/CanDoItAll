@@ -54,9 +54,14 @@ public sealed class ProcessDefinitionCatalogProjectionService
         ValidateScope(scope);
         ArgumentNullException.ThrowIfNull(query);
 
+        var allItems = await CurrentItemsAsync(scope, cancellationToken);
+        return ProjectItems(scope, query, allItems, lastCommandReceipt);
+    }
+
+    public ProcessDefinitionCatalogProjection ProjectItems(ProcessWorkspaceShellScope scope, ProcessDefinitionCatalogQueryProjection query,
+        IReadOnlyList<ProcessDefinitionCatalogItemProjection> allItems, ProcessDefinitionCatalogCommandReceipt? lastCommandReceipt = null) {
         var pageSize = query.Take <= 0 ? DefaultTake : Math.Min(query.Take, MaximumTake);
         var pack = templatePackLoader.Load();
-        var allItems = await CurrentItemsAsync(scope, cancellationToken);
         var normalizedSearchText = query.SearchText?.Trim() ?? string.Empty;
         var matches = FilterItems(FilterByScope(allItems, query.ScopeFilter), normalizedSearchText)
             .Where(item => !query.PublishedOnly || (item.CanLaunch && !item.HasDraft))

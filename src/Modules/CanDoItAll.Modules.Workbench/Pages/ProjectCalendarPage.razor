@@ -8,6 +8,7 @@
 @{
     var origin = presentation.Origin;
 }
+@if (MemberAccess is null) {
 <ProjectStructureAgentChatContextProvider ProjectId="@ProjectId"
                                           ProjectName="@(surface?.ProjectName ?? "Requested project")"
                                           ActiveView="ProjectStructureAgentChatView.Calendar"
@@ -16,6 +17,7 @@
                                           ContextNavigationIdentity="@AgentChatNavigationFence"
                                           ContextAccessState="@agentChatContextAccessState"
                                           RefreshRequested="@(notification => HandleAgentExecutionCompletedAsync(notification, origin))" />
+}
 <PlanningCalendarSurface Presentation="@presentation"
                          SelectionChanged="HandleSelectionAsync"
                          StateChanged="HandleStateAsync"

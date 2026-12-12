@@ -1,0 +1,19 @@
+@namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI
+@using CanDoItAll.Components.CanvasLib
+
+<div class="workflow-canvas-editor-shell">
+    @Notices
+    <SurfaceCard Class="workflow-canvas-editor" data-testid="@(ReadOnly ? "workflow-canvas-viewer" : "workflow-canvas-editor")">
+        <CanvasWorkbenchStage Eyebrow="" Title="@Title" Description="@Description" Stats="Stats" HeaderActions="HeaderActions" Canvas="Canvas" />
+    </SurfaceCard>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<CanvasWorkbenchStat> Stats { get; set; } = [];
+    [Parameter] public string Description { get; set; } = string.Empty;
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public RenderFragment? Notices { get; set; }
+    [Parameter] public RenderFragment? HeaderActions { get; set; }
+    [Parameter, EditorRequired] public RenderFragment Canvas { get; set; } = default!;
+}

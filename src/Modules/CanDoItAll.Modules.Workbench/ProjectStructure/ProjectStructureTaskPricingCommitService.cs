@@ -92,7 +92,7 @@ public sealed class ProjectStructureTaskPricingCommitService(
         var pricing = await estimateRefreshService.RefreshAsync(
             projectId,
             pricingExecution,
-            resource,
+            ProjectStructureTaskEstimateRefreshService.PricingResource(mutationOwner, resource),
             currentEstimate,
             ProjectStructureTaskMissingResourcePricingPolicy.PreserveManualEstimate,
             cancellationToken);

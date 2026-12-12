@@ -4,7 +4,8 @@ using CanDoItAll.SharedKernel;
 namespace CanDoItAll.Modules.Workbench;
 
 public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfolio, SharedProjectStructure structure,
-    ProjectWriteAdmission project, ProjectWorkspaceFeatures features, bool agents, bool crm) {
+    ProjectWriteAdmission project, ProjectWorkspaceFeatures features, bool agents, bool crm,
+    Func<IReadOnlyCollection<Guid>, IReadOnlyCollection<Guid>, CancellationToken, Task<ProjectStructureTargets>> readTargets) {
     public ProjectWriteAdmission Project => project;
     public ProjectWorkspaceFeatures Features => features;
     public bool Agents => agents;
@@ -47,6 +48,49 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
         await structure.RequireSummaryAsync(scope, token);
     }
 
+    internal static bool Contains(IReadOnlyList<ProjectStructureTaskResourceOption> options, ProjectStructureTaskResourceSelection target) =>
+        options.Any(o => o.Kind == target.Kind && o.ResourceId == target.ResourceId && o.VersionId == target.VersionId);
+
+    internal static async ValueTask RequireTargetsAsync(ProjectStructureMemberAccess? member,
+        IReadOnlyList<ProjectStructureTaskResourceOption> options, ProjectStructureTaskResourceSelection? assignee,
+        ProjectStructureTaskResourceSelection? attachment, CancellationToken token) {
+        if (member is null || assignee is null && attachment is null) {
+            return;
+        }
+        var allowed = await member.TargetsAsync(token, options);
+        if (assignee is not null && (!Contains(options, assignee) || !allowed.Allows(assignee)) ||
+            attachment is not null && (!Contains(options, attachment) || !allowed.Allows(attachment))) {
+            throw new UnauthorizedAccessException();
+        }
+    }
+
+    internal async Task<ProjectStructureTargets> TargetsAsync(CancellationToken token, IReadOnlyList<ProjectStructureTaskResourceOption>? options = null) {
+        await RequireAsync(true, token);
+        Guid[] Keys(ProjectStructureTaskResourceKind kind) => options?.Where(o => o.Kind == kind && !o.IsSensitive)
+            .Select(o => o.ResourceId).Distinct().ToArray() ?? [];
+        var targets = await readTargets(Keys(ProjectStructureTaskResourceKind.Person), Keys(ProjectStructureTaskResourceKind.Agent), token);
+        await RequireAsync(true, token);
+        return targets;
+    }
+
+    internal async Task<ProjectCalendarSurface> ProjectCalendarAsync(ProjectCalendarSurface calendar, CancellationToken token) {
+        if (!Active || calendar.ExpectedProjectAdmission != project || !features.HasFlag(ProjectWorkspaceFeatures.Gantt)) {
+            throw new UnauthorizedAccessException();
+        }
+        await RequireScheduleAsync(project, false, token);
+        var graph = await structure.ReadAsync(project.ProjectId, token);
+        if (!Active || graph.Project != project || graph.Features != features) {
+            throw new UnauthorizedAccessException();
+        }
+        var visible = graph.Nodes.Where(node => node.RecordId != Guid.Empty && node.Kind is not
+            (ProjectObjectType.File or ProjectObjectType.WorkflowDefinition or ProjectObjectType.ProcessDefinition))
+            .Select(node => node.RecordId).ToHashSet();
+        var events = calendar.Events.Where(item => visible.Contains(item.Id))
+            .Select(item => item with { ArtifactKind = string.Empty, ArtifactId = null,
+                Route = Pages.ProjectStructureUrlCodec.Route(project.ProjectId) }).ToArray();
+        return calendar with { Events = events, ViewStateJson = null };
+    }
+
     internal async Task<ProjectStructureSurface> ProjectAsync(ProjectStructureSurface source, CancellationToken token) {
         if (!Active || source.ExpectedProjectAdmission != project) {
             throw new UnauthorizedAccessException();
@@ -66,7 +110,11 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
                 continue;
             }
             if (node.ObjectType is ProjectObjectType.File or ProjectObjectType.WorkflowDefinition or ProjectObjectType.ProcessDefinition) {
-                nodes.Add(node with { Title = item.Title, Subtitle = string.Empty, Notes = string.Empty, Route = string.Empty,
+                nodes.Add(node with { Title = item.Title, Subtitle = string.Empty, Notes = string.Empty, Route = item.Definition switch {
+                        { Kind: ProjectAutomationKind.Workflow, Version: { } pin } link => $"/agents/workflows/{link.Definition:D}?version={pin:D}",
+                        { Kind: ProjectAutomationKind.Process } link => $"/processes/workspace?definitionId={link.Definition:D}",
+                        _ => string.Empty
+                    },
                     MediaOriginalFileName = string.Empty, MediaRelativePath = string.Empty, StorageObjectReferenceJson = string.Empty,
                     MetadataJson = "{}", NodeReferences = null, ArtifactId = item.Definition?.Definition, IsSystemManaged = true });
             } else if (OwnsContent(node.ObjectType, node.ObjectSubtype)) {
@@ -93,4 +141,20 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
         or ProjectObjectType.Connector or ProjectObjectType.ProjectBlock or ProjectObjectType.Meeting
         or ProjectObjectType.Link or ProjectObjectType.TestPlan or ProjectObjectType.TestEvidence or ProjectObjectType.Transcript
         or ProjectObjectType.WorkItem or ProjectObjectType.Phase or ProjectObjectType.Milestone or ProjectObjectType.Note or ProjectObjectType.Decision;
+}
+
+public sealed record ProjectStructureTargets(IReadOnlySet<Guid> People, IReadOnlySet<Guid> AgentParties,
+    IReadOnlySet<Guid> Workflows, IReadOnlySet<Guid> Processes) {
+    internal bool Allows(ProjectStructureTaskResourceSelection resource) => resource switch {
+        { Kind: ProjectStructureTaskResourceKind.Person, VersionId: null } => People.Contains(resource.ResourceId),
+        { Kind: ProjectStructureTaskResourceKind.Agent, VersionId: null } => AgentParties.Contains(resource.ResourceId),
+        { Kind: ProjectStructureTaskResourceKind.Workflow, VersionId: { } pin } => pin != Guid.Empty && Workflows.Contains(resource.ResourceId),
+        { Kind: ProjectStructureTaskResourceKind.Process, VersionId: null } => Processes.Contains(resource.ResourceId),
+        _ => false
+    };
+
+    internal IReadOnlyList<ProjectStructureTaskResourceOption> Filter(IEnumerable<ProjectStructureTaskResourceOption> options) =>
+        options.Where(o => !o.IsSensitive && Allows(new(o.Kind, o.ResourceId, o.VersionId)))
+            .Select(o => o.Kind is ProjectStructureTaskResourceKind.Agent or ProjectStructureTaskResourceKind.Person
+                ? o with { Description = string.Empty, TypeLabel = o.Kind.ToString() } : o).ToArray();
 }

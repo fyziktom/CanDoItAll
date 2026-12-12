@@ -95,14 +95,10 @@ public partial class ProjectStructurePage
         processLinkRequestId = requestId;
         var context = processLinkContext = CaptureActionContext();
         try {
-            var catalog = await ProcessDefinitionCatalogService.GetCatalogAsync(
-                ProcessWorkspaceShellScope.ForProject(projectId),
-                new ProcessDefinitionCatalogQueryProjection(
-                    SearchText: null,
-                    SelectedDefinitionKey: null,
-                    ProcessDefinitionCatalogScopeKind.All,
-                    Take: 200));
-            var options = catalog.Items
+            var targets = MemberAccess is null ? null : await MemberAccess.TargetsAsync(CancellationToken.None);
+            var catalog = await ProcessDefinitionCatalogService.GetCompleteCatalogItemsAsync(ProcessWorkspaceShellScope.ForProject(projectId));
+            var options = catalog.Where(item => targets is null || item.CanLaunch && !item.HasDraft &&
+                    targets.Processes.Contains(ProcessDefinitionCatalogProjectionService.CreateDefinitionId(item.Key).Value))
                 .OrderBy(item => item.ScopeKind == ProcessDefinitionCatalogScopeKind.Project ? 0 : 1)
                 .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(item => item.Key.Value, StringComparer.OrdinalIgnoreCase)
@@ -206,6 +202,12 @@ public partial class ProjectStructurePage
             var mutationOwner = dialog.MutationOwner ?? throw new InvalidOperationException("Reopen this editor to capture its project.");
             var sourceNode = openedSurface.Nodes.FirstOrDefault(node => node.Id == dialog.SourceNodeId)
                 ?? throw new InvalidOperationException("The selected project-structure node is no longer available.");
+            if (MemberAccess is { } member) {
+                var targets = await member.TargetsAsync(CancellationToken.None);
+                if (!targets.Processes.Contains(selectedOption.DefinitionId)) {
+                    throw new UnauthorizedAccessException();
+                }
+            }
             processLinkDialog = dialog with { IsBusy = true };
             if (IsCanonicalTaskNode(sourceNode)) {
                 var execution = ProjectStructureTaskEditStatePolicy.Read(sourceNode).Execution;

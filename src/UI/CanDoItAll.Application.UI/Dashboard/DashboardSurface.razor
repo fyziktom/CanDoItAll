@@ -41,48 +41,50 @@
     <ChildContent>
         <Grid Gap="LayoutGap.XLarge"
               ColumnTemplateXl="minmax(0,0.9fr) minmax(0,1.1fr)"
-              data-testid="dashboard-top-grid">
+              data-testid="dashboard-top-grid" data-interactive="@RendererInfo.IsInteractive.ToString()">
             <SectionCard Title="Quick actions"
                          Description="Open the main operational workspaces.">
                 <Grid Columns="2"
                       ColumnsLg="4"
                       Gap="LayoutGap.Small"
                       Class="!max-w-xl">
-                    <QuickActionCard Href="/projects"
-                                     Icon="folder_open"
-                                     Label="Projects"
-                                     TestId="dashboard-action-projects" />
-                    <QuickActionCard Href="/agents"
-                                     Icon="smart_toy"
-                                     Label="Agents"
-                                     TestId="dashboard-action-agents" />
-                    <QuickActionCard Href="/processes/live"
-                                     Icon="monitor_heart"
-                                     Label="Live Processes"
-                                     TestId="dashboard-action-processes" />
-                    <QuickActionCard Href="/scheduler"
-                                     Icon="calendar_month"
-                                     Label="Scheduler"
-                                     TestId="dashboard-action-scheduler" />
+                    @if (QuickActions is not null) {
+                        @QuickActions
+                    } else {
+                        <QuickActionCard Href="/projects"
+                                         Icon="folder_open"
+                                         Label="Projects"
+                                         TestId="dashboard-action-projects" />
+                        <QuickActionCard Href="/agents"
+                                         Icon="smart_toy"
+                                         Label="Agents"
+                                         TestId="dashboard-action-agents" />
+                        <QuickActionCard Href="/processes/live"
+                                         Icon="monitor_heart"
+                                         Label="Live Processes"
+                                         TestId="dashboard-action-processes" />
+                        <QuickActionCard Href="/scheduler"
+                                         Icon="calendar_month"
+                                         Label="Scheduler"
+                                         TestId="dashboard-action-scheduler" />
+                    }
                 </Grid>
             </SectionCard>
 
-            @if (ProjectSection is not null) {
-                @ProjectSection
-            } else if (SnapshotData is { } projectData) {
+            @if ((MemberProjects ?? SnapshotData?.Projects) is { } projects) {
                 <SectionCard Title="Recently updated projects"
                              Description="The six projects with the latest recorded changes.">
-                    @if (projectData.Projects.IsEmpty) {
+                    @if (projects.Count == 0) {
                         <EmptyState Eyebrow="Projects"
                                     Title="No projects yet"
-                                    Description="Create a project and its latest activity will appear here." />
+                                    Description="@(MemberProjects is null ? "Create a project and its latest activity will appear here." : "Projects appear here when you are added as a member.")" />
                     } else {
                         <Grid Columns="3"
                               Gap="LayoutGap.Small"
                               data-testid="dashboard-project-grid">
-                            @foreach (var project in projectData.Projects) {
-                                <a href="@BuildProjectHref(project.ProjectId)"
-                                   title="@project.Name"
+                            @foreach (var project in projects) {
+                                <a href="@(ProjectLink?.Invoke(project.ProjectId) ?? BuildProjectHref(project.ProjectId))"
+                                   title="@project.Name" aria-label="@project.Name"
                                    class="group block h-full min-w-0 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tone-info-solid-bg)] focus-visible:ring-offset-2"
                                    data-testid="@BuildTestId("dashboard-project", project.ProjectId)">
                                     <ActionCard Class="h-full min-h-24 overflow-hidden !p-3 transition group-hover:-tranchrome-y-0.5 group-hover:border-[var(--tone-info-soft-border)] group-hover:bg-[var(--tone-info-soft-bg)] group-hover:shadow-md">
@@ -237,7 +239,9 @@
 </PageScaffold>
 
 @code {
-    [Parameter] public RenderFragment? ProjectSection { get; set; }
+    [Parameter] public RenderFragment? QuickActions { get; set; }
+    [Parameter] public IReadOnlyList<DashboardProjectItem>? MemberProjects { get; set; }
+    [Parameter] public Func<Guid, string>? ProjectLink { get; set; }
     [Parameter, EditorRequired]
     public DashboardPresentation View { get; set; } = null!;
 
@@ -298,7 +302,7 @@
             }
 
             var remaining = View.NextAutomaticRefreshAtUtc.Value - View.NowUtc;
-            var prefix = SnapshotRead?.HasRefreshFailure == true || SnapshotData is null
+            var prefix = SnapshotRead?.HasRefreshFailure == true || SnapshotData is null && MemberProjects is null
                 ? "Auto retry"
                 : "Auto refresh";
             if (remaining <= TimeSpan.Zero) {

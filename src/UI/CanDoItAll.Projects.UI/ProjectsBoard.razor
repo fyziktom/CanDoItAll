@@ -272,11 +272,11 @@
                                                OpenProjectPreview="OpenProjectPreview"
                                                OpenHierarchyModal="OpenHierarchyModal"
                                                OpenProjectFiles="OpenProjectFiles" CanOpenFiles="CanOpenFiles"
-                                               OpenProjectDashboard="OpenProjectDashboard"
+                                               DashboardLabel="@DashboardLabel" OpenProjectDashboard="OpenProjectDashboard" CanOpenProjectDashboard="CanOpenProjectDashboard"
                                                OpenStructure="OpenStructure"
-                                               OpenGantt="OpenGantt"
+                                               OpenGantt="OpenGantt" CanOpenGantt="CanOpenGantt"
                                                OpenProcesses="OpenProcesses"
-                                               OpenCalendar="OpenCalendar" />
+                                               OpenCalendar="OpenCalendar" CanOpenCalendar="CanOpenCalendar" />
                     </TabsItem>
                     @if (FilesContent is not null) {
                     <TabsItem Text="Files"
@@ -378,6 +378,8 @@
 
     [Parameter]
     public EventCallback<Guid> OpenProjectDashboard { get; set; }
+    [Parameter] public string DashboardLabel { get; set; } = "Open dashboard tab";
+    [Parameter] public Func<Guid, bool>? CanOpenProjectDashboard { get; set; }
 
     [Parameter]
     public EventCallback<Guid> OpenStructure { get; set; }
@@ -387,9 +389,11 @@
 
     [Parameter]
     public EventCallback<Guid> OpenCalendar { get; set; }
+    [Parameter] public Func<Guid, bool>? CanOpenCalendar { get; set; }
 
     [Parameter]
     public EventCallback<Guid> OpenGantt { get; set; }
+    [Parameter] public Func<Guid, bool>? CanOpenGantt { get; set; }
 
     [Parameter]
     public ProjectsAgentChatView PortfolioView { get; set; } = ProjectsAgentChatView.Cards;

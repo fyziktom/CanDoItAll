@@ -18,7 +18,8 @@
                     <TextBlock TextStyle="TextStyle.Subtitle2"
                                Value="Resource price estimate" />
                     <TextBlock TextStyle="TextStyle.Note"
-                               Value="@(!InputIsValid ? "Correct the estimate inputs before requesting a price preview." : AllowsAuthoritativeRepricing
+                               Value="@(QuoteResolver is null ? "Use a manual estimate. Internal rates and run history require additional access."
+                                   : !InputIsValid ? "Correct the estimate inputs before requesting a price preview." : AllowsAuthoritativeRepricing
                                    ? "This is a preview. Save reloads the authoritative rate or execution history before committing the task cost."
                                    : "This task is not explicitly not started, so its historical cost snapshot is preserved.")" />
                 </Stack>

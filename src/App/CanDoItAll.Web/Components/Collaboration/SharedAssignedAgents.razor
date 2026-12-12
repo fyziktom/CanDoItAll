@@ -1,4 +1,5 @@
 @using CanDoItAll.AgentFramework.Models
+@using CanDoItAll.Conversations.Components
 @using CanDoItAll.AgentFramework.UI.Catalog
 @using CanDoItAll.Modules.Projects
 @using CanDoItAll.Web.Collaboration
@@ -8,6 +9,36 @@
 
 <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
     @if (error is not null) { <Alert AlertStyle="AlertStyle.Warning">@error</Alert> }
+    @if (identity is { } draft) {
+        <Dialog IsOpen="true" Title="Edit agent" OnClose="CloseIdentity" TestId="assigned-agent-editor">
+            <ChildContent>
+                <FormSection Title="Identity" Description="These details are shared with everyone using this agent.">
+                    <ConversationIdentityFields Name="@draft.Name" NameChanged="value => ChangeName(value)" NameTestId="assigned-agent-name"
+                        Role="@draft.Role" RoleChanged="value => ChangeRole(value)" RoleLabel="Role title"
+                        Summary="@draft.Summary" SummaryChanged="value => ChangeSummary(value)" SummaryTestId="assigned-agent-summary"
+                        Immediate="true" Disabled="@busy" ShowInstructions="false" />
+                </FormSection>
+                <SectionCard Title="Project access">
+                    @if (!draft.CanReadStructure) {
+                        <TextBlock Value="This agent cannot read project structure." />
+                    } else if (draft.CommonProjects.Count == 0) {
+                        <Alert AlertStyle="AlertStyle.Info">No project is available to both you and this agent.</Alert>
+                    } else {
+                        <Cluster>
+                            @foreach (var name in draft.CommonProjects) {
+                                <StatusBadge Text="@name" Tone="neutral" />
+                            }
+                        </Cluster>
+                    }
+                </SectionCard>
+                @if (error is not null) { <Alert AlertStyle="AlertStyle.Warning">@error</Alert> }
+            </ChildContent>
+            <Footer>
+                <Button Text="Cancel" Variant="Variant.Text" Click="CloseIdentity" Disabled="@busy" />
+                <Button Text="Save changes" Icon="save" Click="SaveIdentityAsync" Disabled="@(busy || string.IsNullOrWhiteSpace(draft.Name))" />
+            </Footer>
+        </Dialog>
+    }
     @if (selected is not null) {
         <SectionCard Title="@selected.Name">
             <Stack GapScale="LayoutGap.Medium">
@@ -29,9 +60,12 @@
     }
     <AgentCatalogPanel Snapshot="snapshot" Selection="selection" Intent="HandleIntentAsync">
         <AssignedActions Context="agent">
+            @if (editable.Contains(agent.Id)) {
+                <Button Text="Edit" Icon="edit" Click="@(() => EditAsync(agent.Id))" Disabled="busy" data-testid="assigned-agent-edit" />
+            }
             @if (executable.Contains(agent.Id)) {
                 <Button Text="Ask about a project" Icon="chat" Click="@(() => OpenAsync(agent))" Disabled="busy" />
-            } else {
+            } else if (!editable.Contains(agent.Id)) {
                 <StatusBadge Text="@(agent.Status == AgentLifecycleStatus.Active ? "Read only" : agent.Status.ToString())" Tone="neutral" />
             }
         </AssignedActions>
@@ -42,6 +76,8 @@
     private readonly CancellationTokenSource lifetime = new();
     private AgentCatalogSnapshot snapshot = AgentCatalogSnapshot.Empty;
     private AgentCatalogSelection selection = new(null, null);
+    private SharedAgentIdentity? identity;
+    private IReadOnlySet<Guid> editable = new HashSet<Guid>();
     private IReadOnlySet<Guid> executable = new HashSet<Guid>();
     private IReadOnlyList<SharedProjectSummary> projects = [];
     private AgentDefinition? selected;
@@ -50,12 +86,45 @@
     private string? answer, error;
     private bool busy;
     private Task? revalidation;
+    private Task EditAsync(Guid id) => ActAsync(async () => identity = await Assistant.ReadIdentityAsync(id, lifetime.Token));
+    private void CloseIdentity() => identity = null;
+    private void ChangeName(string? value) {
+        if (identity is not null) {
+            identity = identity with { Name = value ?? string.Empty };
+        }
+    }
+    private void ChangeRole(string? value) {
+        if (identity is not null) {
+            identity = identity with { Role = value ?? string.Empty };
+        }
+    }
+    private void ChangeSummary(string? value) {
+        if (identity is not null) {
+            identity = identity with { Summary = value ?? string.Empty };
+        }
+    }
+    private Task SaveIdentityAsync() => ActAsync(async () => {
+        if (identity is not { } draft) {
+            return;
+        }
+        var outcome = await Assistant.SaveIdentityAsync(draft, lifetime.Token);
+        error = outcome.Message;
+        if (!outcome.Committed) {
+            return;
+        }
+        identity = null;
+        await LoadCatalogAsync();
+    });
+
+    private async Task LoadCatalogAsync() {
+        var catalog = await Assistant.ListAsync(lifetime.Token);
+        editable = catalog.Editable;
+        executable = catalog.Executable;
+        snapshot = new(catalog.Agents, catalog.Teams, new Dictionary<Guid, bool>());
+    }
+
     protected override async Task OnInitializedAsync() {
-        await ActAsync(async () => {
-            var catalog = await Assistant.ListAsync(lifetime.Token);
-            executable = catalog.Executable;
-            snapshot = new(catalog.Agents, catalog.Teams, new Dictionary<Guid, bool>());
-        });
+        await ActAsync(LoadCatalogAsync);
         if (RendererInfo.IsInteractive) { revalidation = ObserveAsync(); }
     }
     private async Task ObserveAsync() {
@@ -63,7 +132,15 @@
         try {
             while (await timer.WaitForNextTickAsync(lifetime.Token)) {
                 await InvokeAsync(async () => {
-                    if (busy || selected is not { } agent) { return; }
+                    if (busy) { return; }
+                    if (identity is { } draft) {
+                        var latest = await Assistant.ReadIdentityAsync(draft.AgentId, lifetime.Token);
+                        if (identity is { } currentDraft && currentDraft.AgentId == draft.AgentId) {
+                            identity = currentDraft with { CommonProjects = latest.CommonProjects, CanReadStructure = latest.CanReadStructure };
+                            StateHasChanged();
+                        }
+                    }
+                    if (selected is not { } agent) { return; }
                     var current = await Assistant.ProjectsAsync(agent.Id, lifetime.Token);
                     if (selected?.Id != agent.Id) { return; }
                     if (projectId != Guid.Empty && !current.Any(row => row.Id == projectId && projects.Any(old => old.Id == row.Id && old.LifetimeId == row.LifetimeId))) {
@@ -77,6 +154,7 @@
         } catch (Exception failure) {
             Log.LogWarning("Agent access could not be revalidated ({Failure}).", failure.GetType().Name);
             await InvokeAsync(() => {
+                identity = null;
                 snapshot = AgentCatalogSnapshot.Empty;
                 projects = [];
                 selected = null;
@@ -127,6 +205,7 @@
             await action();
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (UnauthorizedAccessException) {
+            identity = null;
             selected = null;
             projects = [];
             answer = null;

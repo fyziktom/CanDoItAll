@@ -10,6 +10,46 @@ namespace CanDoItAll.Tests.Components.ProjectStructure;
 
 public sealed class ProjectStructureTaskApplicationServiceTests
 {
+    [Fact]
+    public async Task Name_only_assignment_does_not_quote_a_rate_or_reprice_an_existing_task() {
+        await using var harness = await ComponentTestHarness.CreateAsync();
+        var services = harness.Context.Services;
+        var projectId = await CreateProjectAsync(services.GetRequiredService<ProjectsService>());
+        var admission = Assert.IsType<ProjectWriteAdmission>(await services.GetRequiredService<ProjectWriteAdmissionService>().CaptureAsync(projectId));
+        var owner = CreateMutationOwner(admission);
+        var member = owner with { RestrictResourcePricing = true };
+        var application = services.GetRequiredService<ProjectStructureTaskApplicationService>();
+        var workbench = services.GetRequiredService<ProjectWorkbenchService>();
+        var mutations = services.GetRequiredService<ProjectStructureGanttMutationService>();
+        var person = await CreateRatedPartyAsync(services.GetRequiredService<PartyDirectoryService>(),
+            services.GetRequiredService<HrService>(), "Name grant", PartyType.Person, 25m);
+        var assigned = await CreateAssignedTaskAsync(application, workbench, projectId, "Member task", person, 8m, member);
+        var unpriced = ProjectStructureTaskEditStatePolicy.Read(assigned.Task);
+        Assert.Null(unpriced.Estimate.ExpectedCostAmount);
+        Assert.Null(unpriced.CostBasis);
+        Assert.Equal(person, Assert.Single(await ReadDirectAssignmentsAsync(
+            services.GetRequiredService<IProjectPartyIntegrationBridge>(), projectId, assigned.Task.Id)).PartyId);
+
+        var priced = await CreateAssignedTaskAsync(application, workbench, projectId, "Priced task", person, 8m, owner);
+        var original = ProjectStructureTaskEditStatePolicy.Read(priced.Task);
+        Assert.Equal(200m, original.Estimate.ExpectedCostAmount);
+        Assert.NotNull(original.CostBasis);
+        await application.EditAsync<ProjectStructureGanttMutationResult>(
+            new(projectId, priced.Task.Id, original, original.Estimate, ProjectTaskExecutionSnapshot.NotStarted,
+                false, null, "application-service-tests", member),
+            (commit, token) => PersistEditAsync(mutations, projectId, commit, "New title", member, token));
+        var renamed = ProjectStructureTaskEditStatePolicy.Read(await ReadTaskAsync(workbench, projectId, priced.Task.Id));
+        Assert.Equal(original.CostBasis, renamed.CostBasis);
+        Assert.Equal(original.Estimate, renamed.Estimate);
+        await application.EditAsync<ProjectStructureGanttMutationResult>(
+            new(projectId, priced.Task.Id, renamed, new(4m, ProjectWorkItemEffortUnit.Hours, 99m, "EUR"),
+                ProjectTaskExecutionSnapshot.NotStarted, false, null, "application-service-tests", member),
+            (commit, token) => PersistEditAsync(mutations, projectId, commit, "Manual estimate", member, token));
+        var changed = ProjectStructureTaskEditStatePolicy.Read(await ReadTaskAsync(workbench, projectId, priced.Task.Id));
+        Assert.Equal(99m, changed.Estimate.ExpectedCostAmount);
+        Assert.Null(changed.CostBasis);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

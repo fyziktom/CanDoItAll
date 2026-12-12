@@ -13,6 +13,7 @@
                 }
             </Stats>
             <Actions>
+                @if (AllowRefresh) {
                 <PageHeaderActionButton Icon="refresh"
                                         Label="Refresh"
                                         TooltipText="Refresh workflow definitions, loaded component library, and runs."
@@ -20,7 +21,8 @@
                                         Disabled="@Presentation.IsBusy"
                                         IsBusy="@Presentation.IsBusy"
                                         data-testid="workflows-refresh" />
-                @if (!Presentation.IsWorkspace) {
+                }
+                @if (!Presentation.IsWorkspace && AllowCreation) {
                     <PageHeaderActionButton Icon="add" Label="New workflow" Tone="ButtonTone.Primary" Click="NewDraftAsync"
                                             Disabled="@Presentation.IsBusy" data-testid="workflows-new" />
                     <PageHeaderActionButton Icon="playlist_add" Label="Create starter" Click="CreateStarterAsync"
@@ -32,7 +34,7 @@
                 }
                 @SharingActions
                 @CuratorAction
-                @if (!Presentation.IsWorkspace) {
+                @if (!Presentation.IsWorkspace && AllowAgentNavigation) {
                     <PageHeaderActionButton Icon="support_agent" Label="Open agents" Click="OpenAgentsAsync" data-testid="workflows-open-agents" />
                 }
             </Actions>
@@ -97,13 +99,15 @@
                     @Editor
                 }
             </TabsItem>
-            @if (!Presentation.IsNewDraft) {
+            @if (!Presentation.IsNewDraft && ShowActivity) {
                 <TabsItem Text="History" Icon="history" BadgeText="@Presentation.RunCount" data-testid="workflows-tab-history">
                     <WorkflowHistorySurface Presentation="@History" Intent="@Intent" />
                 </TabsItem>
                 <TabsItem Text="Analytics" Icon="query_stats" data-testid="workflows-tab-analytics">@Analytics</TabsItem>
             }
             </Tabs>
+        } else if (!ShowActivity) {
+            <WorkflowCatalogSurface Presentation="@Catalog" Intent="@Intent" ShowTemplates="@AllowCreation" />
         } else {
             <Tabs SelectedIndex="@(Presentation.ActiveTab == WorkflowTab.Catalog ? 1 : 0)" SelectedIndexChanged="ChangeCatalogTabAsync"
                   RenderMode="TabRenderMode.Server" OverflowMode="TabsOverflowMode.Scroll" Density="TabsDensity.Compact"
@@ -130,7 +134,11 @@
 @code {
     [Parameter, EditorRequired] public WorkflowShellPresentation Presentation { get; set; } = new();
     [Parameter, EditorRequired] public WorkflowCatalogPresentation Catalog { get; set; } = new();
-    [Parameter, EditorRequired] public WorkflowHistoryPresentation History { get; set; } = new();
+    [Parameter] public bool AllowRefresh { get; set; } = true;
+    [Parameter] public bool AllowCreation { get; set; } = true;
+    [Parameter] public bool AllowAgentNavigation { get; set; } = true;
+    [Parameter] public bool ShowActivity { get; set; } = true;
+    [Parameter] public WorkflowHistoryPresentation History { get; set; } = new();
     [Parameter] public EventCallback<WorkflowIntent> Intent { get; set; }
     [Parameter] public RenderFragment? CuratorAction { get; set; }
     [Parameter] public RenderFragment? SharingActions { get; set; }

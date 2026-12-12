@@ -5,19 +5,15 @@
 @using CanDoItAll.Modules.Prompts
 @using CanDoItAll.Modules.Prompts.Components
 
-<div class="workflow-canvas-editor-shell">
-    @if (HasCurrentHeadChange) {
-        <Alert AlertStyle="AlertStyle.Info" data-testid="workflow-canvas-updates">The current saved workflow changed. Review updates to bring them into your draft.</Alert>
-    }
-    @if (!string.IsNullOrWhiteSpace(errorMessage)) {
-        <Alert AlertStyle="AlertStyle.Warning" data-testid="workflow-canvas-operation-error">@errorMessage</Alert>
-    }
-    <SurfaceCard @key="document" Class="workflow-canvas-editor"
-                 data-testid="workflow-canvas-editor">
-    <CanvasWorkbenchStage Eyebrow=""
-                          Title="@document.Name"
-                          Description=""
-                          Stats="CanvasStats">
+<WorkflowCanvasFrame Title="@document.Name" Stats="CanvasStats" @key="document">
+        <Notices>
+            @if (HasCurrentHeadChange) {
+                <Alert AlertStyle="AlertStyle.Info" data-testid="workflow-canvas-updates">The current saved workflow changed. Review updates to bring them into your draft.</Alert>
+            }
+            @if (!string.IsNullOrWhiteSpace(errorMessage)) {
+                <Alert AlertStyle="AlertStyle.Warning" data-testid="workflow-canvas-operation-error">@errorMessage</Alert>
+            }
+        </Notices>
         <HeaderActions>
             <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                 @if (ShowNewDraft) {
@@ -265,9 +261,7 @@
                 </OverlayContent>
             </CanvasWorkbench>
         </Canvas>
-    </CanvasWorkbenchStage>
-    </SurfaceCard>
-</div>
+</WorkflowCanvasFrame>
 
 @code {
     private RenderFragment InspectorContent => @<Tabs SelectedIndex="@workflowInspectorTabIndex"

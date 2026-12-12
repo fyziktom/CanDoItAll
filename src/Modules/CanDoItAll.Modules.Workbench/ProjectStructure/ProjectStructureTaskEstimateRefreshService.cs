@@ -60,6 +60,9 @@ public sealed record ProjectStructureTaskEstimateRefreshResult(
 public sealed class ProjectStructureTaskEstimateRefreshService(
     ProjectStructureTaskResourceCostService resourceCostService)
 {
+    internal static ProjectStructureTaskResourceSelection? PricingResource(ProjectStructureAgentContext? owner,
+        ProjectStructureTaskResourceSelection? resource) => owner is { RestrictResourcePricing: true } ? null : resource;
+
     public async Task<ProjectStructureTaskEstimateRefreshResult> RefreshAsync(
         Guid projectId,
         ProjectTaskExecutionState executionState,

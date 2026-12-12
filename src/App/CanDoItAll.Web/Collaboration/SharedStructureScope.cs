@@ -1,4 +1,5 @@
 using CanDoItAll.Infrastructure.ControlPlane;
+using CanDoItAll.Modules.CrmHr;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workspace.ApiAccess;
@@ -10,7 +11,8 @@ internal sealed class SharedStructureScope {
 }
 
 internal sealed class SharedStructureReader(SharedProjectPortfolio portfolio, SharedProjectStructure structure,
-    SharedProjectWebSession session, ICanonicalRuntimeDatabase database, SharedProjectFileAccess files, SharedStructureScope scope) {
+    SharedProjectWebSession session, ICanonicalRuntimeDatabase database, SharedProjectFileAccess files, SharedStructureScope scope,
+    IAiTechnicalAgentBridge agents, IApiUserStore accounts) {
 
     public async Task<ProjectStructureMemberAccess> ObserveAsync(Guid projectId, CancellationToken token) {
         var actor = await session.RequireAccountAsync(token);
@@ -25,7 +27,34 @@ internal sealed class SharedStructureReader(SharedProjectPortfolio portfolio, Sh
         scope.Current?.Retire();
         var scopes = actor.Scopes;
         scope.Current = new(portfolio, structure, admission, project.EffectiveFeatures, scopes.Contains(ApiAccessScopeNames.ReadAgents),
-            scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace) && scopes.Contains(ApiAccessScopeNames.ReadCrmHr) && scopes.Contains(ApiAccessScopeNames.WriteCrmHr));
+            scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace) && scopes.Contains(ApiAccessScopeNames.ReadCrmHr) && scopes.Contains(ApiAccessScopeNames.WriteCrmHr),
+            (persons, parties, cancellation) => ReadTargetsAsync(admission, persons, parties, cancellation));
         return scope.Current;
+    }
+
+    private async Task<ProjectStructureTargets> ReadTargetsAsync(ProjectWriteAdmission project, IReadOnlyCollection<Guid> persons,
+        IReadOnlyCollection<Guid> parties, CancellationToken token) {
+        var actor = await session.RequireAccountAsync(token);
+        var account = (await accounts.ReadAsync(token)).SingleOrDefault(a => a.Id == actor.UserId && a.CanSignIn)
+            ?? throw new UnauthorizedAccessException();
+        HashSet<Guid> Direct(AccountResourceKind kind) => SharedAccountGrants.ModuleRights(actor.Scopes, kind).HasFlag(AccountResourceRights.Read)
+            ? account.ResourceGrants.Where(g => g.Kind == kind && g.ProfileId == project.DatabaseProfileId && g.Rights.HasFlag(AccountResourceRights.Read))
+                .Select(g => g.ResourceId).ToHashSet() : [];
+        var people = persons.ToHashSet();
+        if (people.Count > 0 && !actor.Scopes.Contains(ApiAccessScopeNames.ReadCrmHr)) {
+            var names = await portfolio.ReadGrantedAssigneesAsync(project, persons, token);
+            people.IntersectWith(names.Keys);
+        }
+        HashSet<Guid> allowedParties = [];
+        var assigned = Direct(AccountResourceKind.Agent);
+        if (parties.Count > 0 && assigned.Count > 0) {
+            var bindings = await agents.GetDirectorySummariesAsync(parties.ToArray(), token);
+            foreach (var (partyId, binding) in bindings) {
+                if (binding.BindingStatus == AiResourceBindingStatus.Bound && binding.TechnicalAgentId is { } id && assigned.Contains(id)) {
+                    allowedParties.Add(partyId);
+                }
+            }
+        }
+        return new(people, allowedParties, Direct(AccountResourceKind.Workflow), Direct(AccountResourceKind.Process));
     }
 }

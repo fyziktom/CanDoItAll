@@ -154,7 +154,7 @@
                         </CanvasFloatingWindow>
                     }
 
-                    @if (Session?.DefinitionCatalog.SelectedEditor is { } editor) {
+                    @if (Session?.CurrentEditor is { } editor) {
                         <ProcessCanvasNodeSettings Editor="editor" Session="Session" />
                     }
                 </OverlayContent>
@@ -231,7 +231,7 @@
     private CanvasWorkbenchUiState canvasUiState = new();
     private CanvasWorkbenchWindowState toolboxWindowState = CreateWindowState(width: 320, height: 440, isVisible: false);
     private CanvasWorkbenchWindowState selectionWindowState = CreateWindowState(width: 340, height: 360, isVisible: false);
-    [Parameter] public IProcessWorkspaceSession? Session { get; set; }
+    [Parameter] public IProcessCanvasSession? Session { get; set; }
     private readonly Dictionary<string, (double X, double Y)> localNodePositions = new(StringComparer.Ordinal);
     private string toolboxSearchText = string.Empty;
     private string? expandedToolboxGroupKey = "process-canvas-authoring";
@@ -283,12 +283,12 @@
             DataTestId: "processes-canvas-toolbox-section")
     ];
 
-    private bool CanOpenSelectedNode => !Disabled && Session?.DefinitionCatalog.SelectedEditor is { } editor &&
+    private bool CanOpenSelectedNode => !Disabled && Session?.CurrentEditor is { } editor &&
         Canvas.Nodes.FirstOrDefault(item => item.NodeKey == selectedNodeKey) is { } node &&
         ProcessNodeSettingsTarget.Resolve(node) is { } target && ProcessNodeSettingsState.Exists(target, editor);
 
     protected override void OnParametersSet() {
-        if (Session?.DefinitionCatalog.SelectedEditor is { } editor) {
+        if (Session?.CurrentEditor is { } editor) {
             Session.NodeSettings.Reconcile(editor, Scope);
         }
         var scopeChanged = syncedScope != Scope;
@@ -489,7 +489,7 @@
 
         if (Disabled) { return actions; }
 
-        if (Session?.DefinitionCatalog.SelectedEditor is { } editor && ProcessNodeSettingsTarget.Resolve(node) is { } target && ProcessNodeSettingsState.Exists(target, editor)) {
+        if (Session?.CurrentEditor is { } editor && ProcessNodeSettingsTarget.Resolve(node) is { } target && ProcessNodeSettingsState.Exists(target, editor)) {
             actions.Insert(0, new() { ActionId = SettingsActionId, Label = "Settings", MenuLabel = "Open node settings", Icon = "settings" });
         }
 
@@ -559,7 +559,7 @@
 
     private Task OpenEditorWindowAsync() {
         if (CanOpenSelectedNode && Canvas.Nodes.FirstOrDefault(node => node.NodeKey == selectedNodeKey) is { } node) {
-            Session!.NodeSettings.Open(node, Session.DefinitionCatalog.SelectedEditor!, Scope);
+            Session!.NodeSettings.Open(node, Session.CurrentEditor!, Scope);
             selectionWindowState.IsVisible = false;
         }
         return Task.CompletedTask;

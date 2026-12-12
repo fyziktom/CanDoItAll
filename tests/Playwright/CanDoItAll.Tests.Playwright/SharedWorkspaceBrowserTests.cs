@@ -292,8 +292,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
         var manager = await SignInAsync(first, shared, "lead", lead.Password);
         await CaptureAsync(manager, "shared-dashboard.png");
+        await Assertions.Expect(manager.GetByTestId("dashboard-project-grid")).ToContainTextAsync(project);
+        await Assertions.Expect(manager.GetByTestId("dashboard-project-grid")).Not.ToContainTextAsync("Management only");
         await manager.GetByRole(AriaRole.Link, new() { Name = project, Exact = true }).ClickAsync();
-        await Assertions.Expect(manager.GetByRole(AriaRole.Heading, new() { Name = "Projects", Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(manager.GetByTestId("projects-detail-modal")).ToBeVisibleAsync();
+        await Assertions.Expect(manager.GetByTestId("projects-detail-modal")).ToContainTextAsync("Delivery sequence");
         await AssignAsync(manager, peer.Id, ProjectMemberRole.Editor, "Peer");
         var editor = await SignInAsync(second, shared, "peer", peer.Password);
         await OpenPageAsync(editor, "Projects");
@@ -353,7 +356,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(peerText).ToHaveValueAsync("Uncommitted peer notes");
         await editor.GetByRole(AriaRole.Button, new() { Name = "Save description" }).ClickAsync();
         await Assertions.Expect(editor.GetByText("Changes were not confirmed.", new() { Exact = false })).ToBeVisibleAsync();
-        await open.ClickAsync();
+        await editor.GetByRole(AriaRole.Button, new() { Name = "Discard draft and load saved version" }).ClickAsync();
         await Assertions.Expect(peerText).ToHaveValueAsync("First revision");
         await peerText.FillAsync("Agreed second revision");
         await editor.GetByRole(AriaRole.Button, new() { Name = "Save description" }).ClickAsync();
@@ -416,7 +419,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await admin.GetByTestId("api-user-save").ClickAsync();
         await Assertions.Expect(admin.GetByTestId("api-users-table")).ToContainTextAsync("team-author");
         var member = await SignInAsync(memberContext, shared, "team-author", memberPassword);
-        await Assertions.Expect(member.GetByText("No projects are available to this account.")).ToBeVisibleAsync();
+        await Assertions.Expect(member.GetByTestId("dashboard-top-grid")).ToContainTextAsync("No projects yet");
         await Assertions.Expect(member.Locator("html")).ToHaveAttributeAsync("data-ui-theme", "light");
         await Assertions.Expect(member.GetByRole(AriaRole.Button, new() { Name = "User accounts" })).ToHaveCountAsync(0);
         Assert.Equal(401, (await memberContext.APIRequest.GetAsync(shared.HttpsUrl + "/api/access/users")).Status);
@@ -500,7 +503,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var token = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
         shared.ProtectSecrets(token);
         shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var author = await CreateAsync("author", [ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.BrowsePublishedDefinitions]);
+        await CreateAsync("directory", [ApiAccessScopeNames.ReadCrmHr]);
+        var author = await CreateAsync("author", [ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.BrowsePublishedDefinitions]);
         await CreateAsync("manager", [ApiAccessScopeNames.OperateSharedWorkspace, ApiAccessScopeNames.OperateAcrossProjects, ApiAccessScopeNames.ReadProjects,
             ApiAccessScopeNames.WriteProjects, ApiAccessScopeNames.ReadWorkflows,
             ApiAccessScopeNames.WriteWorkflows, ApiAccessScopeNames.ExecuteWorkflows, ApiAccessScopeNames.ReadProcesses,
@@ -543,7 +547,25 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal(404, (await managerContext.APIRequest.GetAsync(shared.HttpsUrl + "/team/accounts")).Status);
         Assert.Equal(404, (await managerContext.APIRequest.GetAsync(shared.HttpsUrl + "/authorized-files/download")).Status);
 
+        await using (var directoryContext = await browser.NewContextAsync(desktop)) {
+            var directory = await SignInAsync(directoryContext, shared, "directory", password);
+            await OpenPageAsync(directory, "CRM / HR");
+            await directory.GetByTestId("crmhr-directory-item").First.ClickAsync();
+            await Assertions.Expect(directory.GetByTestId("crmhr-directory-preview")).ToBeVisibleAsync();
+            await directory.GotoAsync(shared.HttpsUrl + "/crm-hr/directory?dialog=new");
+            await Assertions.Expect(directory.GetByTestId("crmhr-directory-catalog")).ToBeVisibleAsync();
+            await Assertions.Expect(directory.GetByTestId("crmhr-directory-import-export-button")).ToHaveCountAsync(0);
+            await Assertions.Expect(directory.GetByTestId("crmhr-directory-new-button")).ToHaveCountAsync(0);
+            await Assertions.Expect(directory.GetByTestId("crmhr-directory-tabs")).ToHaveCountAsync(0);
+            Assert.Equal(404, (await directoryContext.APIRequest.GetAsync(shared.HttpsUrl + "/crm-hr/recruiting")).Status);
+        }
+
         var member = await SignInAsync(authorContext, shared, "author", password);
+        await member.GotoAsync(shared.HttpsUrl + $"/prompt-gallery?promptId={Guid.NewGuid():D}");
+        await Assertions.Expect(member.GetByTestId("prompt-gallery-search")).ToBeVisibleAsync();
+        await Assertions.Expect(member.GetByTestId("prompt-gallery-editor-dialog")).ToHaveCountAsync(0);
+        await Assertions.Expect(member.GetByTestId("prompt-gallery-favorite")).ToHaveCountAsync(0);
+        await Assertions.Expect(member.GetByRole(AriaRole.Button, new() { Name = "New item" })).ToHaveCountAsync(0);
         await OpenPageAsync(member, "Workflows");
         var catalog = member.GetByTestId("shared-automation-catalog");
         await Assertions.Expect(catalog).ToContainTextAsync(visible.Name);
@@ -561,8 +583,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await member.GotoAsync(shared.HttpsUrl + $"/agents/workflows/{draft.WorkflowId:D}");
         await Assertions.Expect(catalog.GetByText("No available definitions")).ToBeVisibleAsync();
         await OpenPageAsync(member, "Processes");
-        await Assertions.Expect(catalog.GetByRole(AriaRole.Heading).Nth(1)).ToBeVisibleAsync();
-        var processCard = catalog.GetByTestId("processes-definition-cards").GetByRole(AriaRole.Link, new() { Name = "Open workspace" }).First;
+        await Assertions.Expect(catalog.GetByTestId("processes-definition-browser")).ToBeVisibleAsync();
+        var processCard = catalog.GetByTestId("processes-definition-cards").GetByRole(AriaRole.Button, new() { Name = "Open workspace" }).First;
         await processCard.ClickAsync();
         await Assertions.Expect(member.GetByTestId("processes-definition-canvas")).ToBeVisibleAsync();
         foreach (var path in new[] { "/settings", "/crm-hr", "/agents/workflows/new", "/processes/live" }) {
@@ -1132,7 +1154,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
     private static async Task ExpectFederatedWorkspaceAsync(IPage page, ApiAccessProductionHost shared) {
         try {
-            await Assertions.Expect(page.GetByText("No projects are available to this account.")).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToContainTextAsync("No projects yet");
             await ExpectDashboardAsync(page);
         } catch (PlaywrightException error) {
             throw new InvalidOperationException(shared.RedactedLogs(), error);
@@ -1169,11 +1191,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
         try {
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out" })).ToBeVisibleAsync(new() { Timeout = 20000 });
-            if (user == "admin") {
-                await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync(new() { Timeout = 20000 });
-            } else {
-                await Assertions.Expect(page.GetByTestId("shared-projects")).ToHaveAttributeAsync("data-interactive", "True", new() { Timeout = 12000 });
-            }
+            await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToHaveAttributeAsync("data-interactive", "True", new() { Timeout = 20000 });
             await ExpectDashboardAsync(page);
         } catch (PlaywrightException error) {
             throw new InvalidOperationException(new Uri(page.Url).AbsolutePath + Environment.NewLine + await page.Locator("body").InnerTextAsync()

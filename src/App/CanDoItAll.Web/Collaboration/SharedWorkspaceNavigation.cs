@@ -6,7 +6,7 @@ using static CanDoItAll.Modules.Workspace.ApiAccess.ApiAccessScopeNames;
 
 namespace CanDoItAll.Web.Collaboration;
 
-internal enum SharedWorkspacePage { Unavailable, Native, Dashboard, Projects, ProjectStructure, Resources, WorkforceAssignments, AssignedAgents, WorkflowCatalog, ProcessCatalog }
+internal enum SharedWorkspacePage { Unavailable, Native, Dashboard, Projects, ProjectStructure, ProjectCalendar, Resources, Directory, WorkforceAssignments, AssignedAgents, WorkflowCatalog, ProcessCatalog }
 
 internal sealed record SharedShellSession(ApiSessionIdentity Account, IReadOnlyList<ShellNavigationItem> Items);
 
@@ -46,8 +46,20 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
         if (route == ProjectsPath) {
             return Has(ReadProjects) ? SharedWorkspacePage.Projects : SharedWorkspacePage.Unavailable;
         }
-        if (route.Split('/') is ["", "projects", var project, "structure"] && Guid.TryParseExact(project, "D", out _)) {
-            return Has(ReadProjects) ? SharedWorkspacePage.ProjectStructure : SharedWorkspacePage.Unavailable;
+        if (route.Split('/') is ["", "projects", var project, var view] && Guid.TryParseExact(project, "D", out _) && Has(ReadProjects)) {
+            return view switch {
+                "structure" => SharedWorkspacePage.ProjectStructure,
+                "calendar" => SharedWorkspacePage.ProjectCalendar,
+                "processes" => SharedWorkspacePage.ProcessCatalog,
+                _ => SharedWorkspacePage.Unavailable
+            };
+        }
+        if (route.Split('/') is ["", "projects", var owner, "processes", "workspace"] &&
+            Guid.TryParseExact(owner, "D", out _) && Has(ReadProjects)) {
+            return SharedWorkspacePage.ProcessCatalog;
+        }
+        if (route == "/prompt-gallery") {
+            return Has(ReadPrompts) ? SharedWorkspacePage.Native : SharedWorkspacePage.Unavailable;
         }
         if (route == "/resources") {
             return Has(ReadProjects) ? SharedWorkspacePage.Resources : SharedWorkspacePage.Unavailable;
@@ -78,12 +90,14 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
         if (route is "/crm-hr" or "/crm-hr/workforce" && Has(DelegateWorkspaceAccess) && !(operations && Has(ReadCrmHr) && Has(WriteCrmHr))) {
             return SharedWorkspacePage.WorkforceAssignments;
         }
+        if (route is "/crm-hr" or "/crm-hr/directory" && Has(ReadCrmHr) && !(operations && Has(WriteCrmHr))) {
+            return SharedWorkspacePage.Directory;
+        }
         var businessPage = route switch {
             "/collaboration" => crossProject,
             "/scheduler" or "/test-lab" => CanOperate(ReadWorkflows, WriteWorkflows, ExecuteWorkflows) && CanOperate(ReadProcesses, WriteProcesses, ExecuteProcesses),
             "/crm-hr" or "/crm-hr/directory" or "/crm-hr/crm" or "/crm-hr/workforce" or "/crm-hr/recruiting" or
                 "/crm-hr/agents" or "/crm-hr/assignments" => Has(ReadCrmHr) && Has(WriteCrmHr),
-            "/prompt-gallery" => Has(ReadPrompts) && Has(WritePrompts),
             _ => false
         };
         return operations && businessPage ? SharedWorkspacePage.Native : SharedWorkspacePage.Unavailable;

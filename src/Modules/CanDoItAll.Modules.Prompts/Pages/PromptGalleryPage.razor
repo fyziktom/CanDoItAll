@@ -9,7 +9,7 @@
 <PageTitle>Prompt Gallery</PageTitle>
 
 <AppToolbarActions>
-    @if (CuratorLauncher.IsAvailable)
+    @if (MemberAccess is null && CuratorLauncher.IsAvailable)
     {
         <AgentAvatarActionButton AgentName="@CuratorDisplayName"
                                  AvatarImageUrl="@curatorPresentation?.AvatarImageUrl"
@@ -20,11 +20,13 @@
                                  TestId="prompt-gallery-prompts-curator-open"
                                  TooltipTestId="prompt-gallery-prompts-curator-tooltip" />
     }
+    @if (CanEdit) {
     <PageHeaderActionButton Icon="add"
                             Label="New item"
                             TooltipText="Create a reusable prompt or prompt part."
                             Tone="ButtonTone.Primary"
                             Click="CreateNewAsync" />
+    }
 </AppToolbarActions>
 
 <AppToolbarHelp Heading="Prompt gallery">
@@ -42,7 +44,7 @@
         <PromptGallerySearchHost @ref="searchHost"
                                  PageSize="25"
                                  Compact="false"
-                                 AllowEdit="true"
+                                 AllowEdit="@CanEdit" AllowFavorites="@CanEdit"
                                  ShowSelectAction="false"
                                  Request="@url.State.ToSearchRequest()"
                                  Committed="HandleSearchCommitted"
@@ -70,6 +72,10 @@
 </Dialog>
 
 @code {
+    public sealed record Access(bool MayEdit);
+    [CascadingParameter] public Access? MemberAccess { get; set; }
+    private bool CanEdit => MemberAccess?.MayEdit ?? true;
+
     private readonly CancellationTokenSource lifetime = new();
     private UrlStateBinding<PromptGalleryUrlState> url = default!;
     private PromptGallerySearchHost? searchHost;
@@ -127,10 +133,17 @@
 
     protected override Task OnParametersSetAsync()
     {
-        SynchronizeCurator();
+        if (MemberAccess is null) {
+            SynchronizeCurator();
+        }
 
         // The editor is open exactly while its promptId is in the URL; an echo of the same location changes nothing.
         var change = url.Apply(canonicalize: RendererInfo.IsInteractive);
+        if (!CanEdit) {
+            editorOpen = false;
+            selectedItemId = null;
+            return Task.CompletedTask;
+        }
         if (!change.IsChanged || !change.IsInitial && change.Previous.PromptId == change.Current.PromptId)
         {
             return Task.CompletedTask;
@@ -189,8 +202,10 @@
         _ = LoadCuratorPresentationAsync();
     }
 
-    private async Task CreateNewAsync()
-    {
+    private async Task CreateNewAsync() {
+        if (!CanEdit) {
+            return;
+        }
         if (editorHost is not null && !await editorHost.RequestCloseAsync()) {
             return;
         }
@@ -204,8 +219,10 @@
         editorOpen = true;
     }
 
-    private async Task OpenEditorAsync(Guid itemId)
-    {
+    private async Task OpenEditorAsync(Guid itemId) {
+        if (!CanEdit) {
+            return;
+        }
         if (editorHost is not null && editorHost.CurrentTarget != itemId && !await editorHost.RequestCloseAsync()) {
             return;
         }
@@ -217,7 +234,7 @@
 
     private async Task OpenCuratorAsync()
     {
-        if (disposed || isOpeningCurator || isLoadingCuratorPresentation || !CuratorLauncher.IsAvailable)
+        if (MemberAccess is not null || disposed || isOpeningCurator || isLoadingCuratorPresentation || !CuratorLauncher.IsAvailable)
         {
             return;
         }

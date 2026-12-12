@@ -4,14 +4,22 @@
 @using CanDoItAll.Web.Dashboard
 @using CanDoItAll.Application.UI.Dashboard
 @using CanDoItAll.Web.Collaboration
-@using CanDoItAll.Web.Components.Collaboration
+@using CanDoItAll.Modules.Projects
+@inject IServiceProvider Services
 
 <PageTitle>Dashboard</PageTitle>
-<DashboardSurface View="@Presentation" Refresh="RefreshAsync" ActivityChanged="SelectActivity" ProjectSection="@ProjectSection" />
+<DashboardSurface View="@Presentation" Refresh="RefreshAsync" ActivityChanged="SelectActivity" QuickActions="@QuickActions" MemberProjects="memberProjects" ProjectLink="@(memberProjects is null ? null : MemberLink)" />
 
 @code {
     [CascadingParameter] private SharedShellSession? SharedSession { get; set; }
-    private RenderFragment? ProjectSection => SharedSession is { Account.IsAdministrator: false } ? @<SharedProjectWorkspace Overview="true" /> : null;
+    private DashboardProjectItem[]? memberProjects;
+    private IReadOnlyDictionary<Guid, Guid> lifetimes = new Dictionary<Guid, Guid>();
+    private string MemberLink(Guid id) => $"{SharedWorkspaceNavigation.ProjectsPath}?project={id:D}&lifetime={lifetimes[id]:D}";
+    private RenderFragment? QuickActions => SharedSession is { Account.IsAdministrator: false } shell ? @<text>
+        @foreach (var item in shell.Items.Where(item => item.Route != SharedWorkspaceNavigation.HomePath)) {
+            <QuickActionCard Href="@item.Route" Icon="@item.Icon" Label="@item.Title" />
+        }
+    </text> : null;
 
     private static readonly TimeSpan MaximumCountdownUpdateInterval = TimeSpan.FromMinutes(1);
 
@@ -72,6 +80,18 @@
         }
 
         try {
+            if (SharedSession is { Account.IsAdministrator: false } shell) {
+                var projects = await Services.GetRequiredService<SharedProjectPortfolio>().DashboardProjectsAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                lifetimes = projects.ToDictionary(p => p.Id, p => p.LifetimeId);
+                memberProjects = projects.Select(p => new DashboardProjectItem(p.Id, p.Name, p.CurrentPhase,
+                    DashboardSnapshotLoader.MapProjectStatus(p.Status), p.UpdatedAtUtc)).ToArray();
+                if (SharedWorkspaceNavigation.Resolve(SharedWorkspaceNavigation.HomePath, shell.Account, false) == SharedWorkspacePage.Dashboard) {
+                    nextAutomaticRefreshAtUtc = TimeProvider.GetUtcNow().AddMinutes(5);
+                    loadErrorMessage = null;
+                    return;
+                }
+            }
             var read = await DashboardSnapshots.GetAsync(refreshMode, cancellationToken);
             if (isDisposed || cancellationToken.IsCancellationRequested) {
                 return;
@@ -89,6 +109,11 @@
                 exception.NextAutomaticRefreshAtUtc);
         } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
         } catch (Exception exception) {
+            if (SharedSession is { Account.IsAdministrator: false }) {
+                memberProjects = null;
+                snapshotRead = null;
+                nextAutomaticRefreshAtUtc = TimeProvider.GetUtcNow().AddMinutes(1);
+            }
             loadErrorMessage = SnapshotData is null
                 ? "Dashboard data could not be loaded. Retry when the active database profile is available."
                 : "The latest refresh failed. The last successful snapshot remains visible.";

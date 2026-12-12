@@ -470,12 +470,15 @@ public partial class ProjectStructurePage
     private ProjectStructureCanvasTaskDialogContext CreateCanvasTaskDialogContext() {
         var action = CaptureActionContext();
         var openedSurface = action.Surface;
-        var owner = CreateProjectStructureUiAgentContext() with { ExpectedProjectAdmission = openedSurface.ExpectedProjectAdmission };
+        var owner = CreateProjectStructureUiAgentContext() with {
+            ExpectedProjectAdmission = openedSurface.ExpectedProjectAdmission,
+            RestrictResourcePricing = MemberAccess is not null
+        };
         ProjectAssignmentAdmission.Require(openedSurface.ProjectId, owner.ExpectedProjectAdmission);
         return new(openedSurface.ProjectId, BuildNodeOptions(ProjectObjectType.Repository),
             (request, configure, authorizeCommit) => CreateCanvasTaskNodeAsync(action, request, configure, authorizeCommit),
             (taskId, authorizeRead) => ReloadSurfaceAsync(taskId, canPublish: () => IsCurrentAction(action), authorizeRead: authorizeRead), owner) {
-            CanAssignResources = MemberAccess is null,
+            Member = MemberAccess,
             IsCurrent = () => IsCurrentAction(action)
         };
     }
