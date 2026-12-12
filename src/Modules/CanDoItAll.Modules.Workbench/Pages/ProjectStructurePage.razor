@@ -2375,11 +2375,16 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
         await PersistWindowStateAsync(key, state);
     }
 
-    private async Task PersistWindowStateAsync(string key, CanvasWorkbenchWindowState state)
-    {
+    private bool WindowVisibilityChanged(string key, CanvasWorkbenchWindowState next) {
+        var previous = ResolveWindowStateForToggle(key);
+        return previous.IsVisible != next.IsVisible || previous.IsMinimized != next.IsMinimized;
+    }
+
+    private async Task PersistWindowStateAsync(string key, CanvasWorkbenchWindowState state) {
         var uiState = ResolveEditableUiState();
-        uiState.WindowStates[key] = CanvasWorkbenchWindowState.Normalize(state);
-        await PersistCanvasUiStateAsync(uiState, redraw: false);
+        var next = CanvasWorkbenchWindowState.Normalize(state);
+        uiState.WindowStates[key] = next;
+        await PersistCanvasUiStateAsync(uiState, redraw: WindowVisibilityChanged(key, next));
     }
 
     private static string ResolveCreatedTitle(ProjectStructureCreateLeafDefinition definition, CanvasWorkbenchCreateActionRequest request)

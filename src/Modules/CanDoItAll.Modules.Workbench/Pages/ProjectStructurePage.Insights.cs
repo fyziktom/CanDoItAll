@@ -197,7 +197,7 @@ public partial class ProjectStructurePage {
                         window.IsVisible = true;
                         window.IsMinimized = false;
                         toolbox.WindowStates[ToolboxWindowKey] = window;
-                        await PersistInsightsStateAsync(context, toolbox, "Open toolbox", redraw: false);
+                        await PersistInsightsStateAsync(context, toolbox, "Open toolbox");
                         break;
                     case InsightsNativeView.AttachmentLocal when detail.AttachmentPreview?.CanShowLocalOpen == true:
                         await OpenAttachmentLocallyAsync(node);
@@ -290,8 +290,9 @@ public partial class ProjectStructurePage {
             _ => throw new ArgumentOutOfRangeException(nameof(intent))
         };
         var state = ResolveEditableUiState();
-        state.WindowStates[key] = CanvasWorkbenchWindowState.Normalize(intent.State.Clone());
-        await PersistInsightsStateAsync(context, state, "Window placement", redraw: false);
+        var next = CanvasWorkbenchWindowState.Normalize(intent.State.Clone());
+        state.WindowStates[key] = next;
+        await PersistInsightsStateAsync(context, state, "Window placement", redraw: WindowVisibilityChanged(key, next));
     }
 
     private Task HandleInsightsSearchAsync(InsightsSearchIntent intent) {

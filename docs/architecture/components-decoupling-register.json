@@ -15886,7 +15886,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Insights.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Insights.cs",
-      "sha256_lf": "22b791d233be3581dd3ab18df99b3602e4c2fe4f0903cd0476160008d9b6a666",
+      "sha256_lf": "dcb8c3719d20a5a5b96406010ade5ef96b91d21bdd9b9ff4355d881006662f6a",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage, CanDoItAll.Modules.Workbench.Pages.InsightsContext, CanDoItAll.Modules.Workbench.Pages.InsightsEffect",
@@ -16338,7 +16338,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.razor",
-      "sha256_lf": "a517a417835fc2145ca33a798ba20f19a23934bb0ad7ec946320dd148cbea475",
+      "sha256_lf": "6004f9bafe90c95bdd7a9b1c467c08650445f6f104c599bc1e0f97e1fc5841c3",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
