@@ -13,10 +13,10 @@ namespace CanDoItAll.Web.Collaboration;
 internal sealed record WorkforceAccountChoice(Guid Person, string Name, string UserName, bool External);
 internal sealed record AccountGrantTarget(Guid Id, string Name, AccountResourceRights Ceiling, AccountResourceRights Assigned,
     string? Description = null, string? Advisory = null);
-internal sealed record AccountGrantTeam(Guid Id, string Name, IReadOnlySet<Guid> Members, IReadOnlySet<Guid> TeamSnapshot);
+internal sealed record AgentGrantGroup(Guid? TeamId, string Name, IReadOnlySet<Guid> Members, IReadOnlySet<Guid> Snapshot);
 internal sealed record AccountGrantEditor(Guid AccountId, string DisplayName, long Version, ApiUserAuthorityGeneration Generation, bool Administrator,
     Guid Profile, AccountResourceKind? Kind, ProjectWorkspaceFeatures ProjectCeiling, IReadOnlyList<SharedProjectSummary> Projects,
-    IReadOnlyDictionary<Guid, ProjectMemberRole> Memberships, IReadOnlyList<AccountGrantTarget> Targets, IReadOnlyList<AccountGrantTeam> Teams);
+    IReadOnlyDictionary<Guid, ProjectMemberRole> Memberships, IReadOnlyList<AccountGrantTarget> Targets, IReadOnlyList<AgentGrantGroup> Groups, AccountResourceRights RecipientRights);
 
 internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectWebSession session, SharedProjectPortfolio projects,
     ICanonicalRuntimeDatabase database, IWorkflowCatalogSearchService workflows, ProcessDefinitionCatalogProjectionService processes,
@@ -71,7 +71,7 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         var assigned = user.ResourceGrants.Where(g => g.ProfileId == profile && g.Kind == kind).ToDictionary(g => g.ResourceId, g => g.Rights);
         var delegates = manager?.ResourceGrants.Where(g => g.ProfileId == profile && g.Kind == kind && g.Rights.HasFlag(AccountResourceRights.Delegate))
             .ToDictionary(g => g.ResourceId, g => g.Rights & ModuleRights(manager.AllowedScopes, g.Kind));
-        List<AccountGrantTeam> teams = [];
+        List<AgentGrantGroup> groups = [];
         List<AccountGrantTarget> targets = [];
         void Add(Guid key, string name, string? description = null, string? advisory = null) {
             var allowed = delegates?.GetValueOrDefault(key) ?? All;
@@ -91,7 +91,8 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
                 var readable = user.AllowedScopes.Contains(ReadProjects);
                 var global = user.AllowedScopes.Contains(OperateAcrossProjects) && user.AllowedScopes.Contains(WriteProjects);
                 var shared = portfolio.Where(project => readable && (global || memberships.ContainsKey(project.Id))).ToArray();
-                foreach (var agent in await agents.ListAgentsAsync(includeTemplates: false, token)) {
+                var catalog = await agents.ListAgentsAsync(includeTemplates: false, token);
+                foreach (var agent in catalog) {
                     if (!agent.IsTemplate && (delegates is null || delegates.ContainsKey(agent.Id)) &&
                         (agent.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || agent.RoleTitle.Contains(filter, StringComparison.OrdinalIgnoreCase))) {
                         var description = string.IsNullOrWhiteSpace(agent.RoleTitle) ? agent.Status.ToString() : $"{agent.RoleTitle} · {agent.Status}";
@@ -102,7 +103,13 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
                 foreach (var team in await agents.ListAgentTeamsAsync(token)) {
                     var members = team.AgentIds.Where(visible.Contains).ToHashSet();
                     if (members.Count > 0) {
-                        teams.Add(new(team.Id, team.Name, members, team.AgentIds.ToHashSet()));
+                        groups.Add(new(team.Id, team.Name, members, team.AgentIds.ToHashSet()));
+                    }
+                }
+                foreach (var tag in Tags(catalog)) {
+                    var members = tag.Value.Where(visible.Contains).ToHashSet();
+                    if (members.Count > 0) {
+                        groups.Add(new(null, tag.Key, members, tag.Value));
                     }
                 }
                 break;
@@ -138,8 +145,15 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         }
         return new(user.Id, user.DisplayName, user.Version, snapshot.Generation, actor.IsAdministrator, profile, kind,
             SharedProjectWebSession.ProjectFeatures(user.AllowedScopes), portfolio, memberships,
-            targets.OrderBy(row => row.Name).ThenBy(row => row.Id).ToArray(), teams.OrderBy(team => team.Name).ToArray());
+            targets.OrderBy(row => row.Name).ThenBy(row => row.Id).ToArray(), groups.OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase).ToArray(), ceiling);
     }
+
+    private static Dictionary<string, HashSet<Guid>> Tags(IEnumerable<AgentDefinition> catalog) =>
+        catalog.Where(agent => !agent.IsTemplate)
+            .SelectMany(agent => AgentSpecialTags.NormalizeCustom(agent.Tags).Where(tag => !AgentSpecialTags.IsFavorite(tag))
+                .Select(tag => (Tag: tag, agent.Id)))
+            .GroupBy(row => row.Tag, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Select(row => row.Id).ToHashSet(), StringComparer.OrdinalIgnoreCase);
 
     private static string? ExplainAgent(AgentDefinition agent, IReadOnlyList<SharedProjectSummary> shared, Guid profile) {
         List<string> notes = [];
@@ -163,7 +177,7 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         return notes.Count > 0 ? string.Join(" ", notes) : null;
     }
 
-    internal async Task SetAsync(AccountGrantEditor loaded, IReadOnlySet<Guid> selection, Guid? teamId, AccountResourceRights rights, CancellationToken token) {
+    internal async Task SetAsync(AccountGrantEditor loaded, IReadOnlySet<Guid> selection, AgentGrantGroup? group, AccountResourceRights rights, CancellationToken token) {
         var actor = await session.RequireAccountAsync(token);
         var snapshot = await accounts.ReadSnapshotAsync(token);
         if (snapshot.Generation != loaded.Generation || Profile != loaded.Profile || loaded.Kind is not { } kind ||
@@ -175,12 +189,15 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         if (!actor.IsAdministrator && (manager is null || actor.UserId == recipient.Id || !actor.Scopes.Contains(DelegateWorkspaceAccess))) {
             throw new UnauthorizedAccessException();
         }
-        if (teamId is { } team) {
-            var expected = loaded.Teams.SingleOrDefault(row => row.Id == team);
-            var current = (await agents.ListAgentTeamsAsync(token)).SingleOrDefault(row => row.Id == team);
-            if (kind != AccountResourceKind.Agent || expected is null || current is null || !selection.IsSubsetOf(expected.Members) ||
-                !expected.TeamSnapshot.SetEquals(current.AgentIds)) {
-                throw new ApiUserConflictException("Team membership changed. Refresh the assignments.");
+        if (group is not null) {
+            if (kind != AccountResourceKind.Agent || !loaded.Groups.Contains(group) || !selection.IsSubsetOf(group.Members)) {
+                throw new UnauthorizedAccessException();
+            }
+            var current = group.TeamId is { } teamId
+                ? (await agents.ListAgentTeamsAsync(token)).SingleOrDefault(row => row.Id == teamId)?.AgentIds.ToHashSet()
+                : Tags(await agents.ListAgentsAsync(includeTemplates: false, token)).GetValueOrDefault(group.Name);
+            if (current is null || !group.Snapshot.SetEquals(current)) {
+                throw new ApiUserConflictException("Agent group changed. Refresh the assignments.");
             }
         }
         var targets = loaded.Targets.ToDictionary(row => row.Id);
@@ -228,6 +245,6 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         }
         await ((IAccountGrantStore)accounts).SaveGrantsAsync(updated, loaded.Version, snapshot.Generation, token);
         log.LogInformation("Account {Actor} updated {Count} {Kind} grants for account {Account} on profile {Profile} from team {Team}.",
-            actor.UserId, changed, kind, recipient.Id, loaded.Profile, teamId);
+            actor.UserId, changed, kind, recipient.Id, loaded.Profile, group?.TeamId);
     }
 }

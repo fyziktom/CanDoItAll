@@ -1,0 +1,98 @@
+@using CanDoItAll.AppComponents
+@using CanDoItAll.Infrastructure.ControlPlane
+@using CanDoItAll.Web.Collaboration
+@implements IAsyncDisposable
+@inject SharedAutomationActivity Activity
+@inject SharedProjectAssistant Assistant
+@inject ILogger<SharedRunActivity> Logger
+
+@if (Manager) {
+    <TextBlock Value="Choose a run to discuss its state, token usage and known costs with an assigned manager." />
+}
+<RunActivitySurface Read="ReadAsync" Analytics="Analytics" Ask="OpenManagerAsync" />
+
+@if (selected is { } run) {
+    <Dialog IsOpen="true" Title="Manager chat" Subtitle="@run.Name" Size="ModalSize.Wide" OnClose="Close" TestId="run-manager">
+        <ChildContent>
+            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                @if (failed) {
+                    <Alert AlertStyle="AlertStyle.Warning">Run or manager access could not be confirmed. Reopen the conversation and check permissions.</Alert>
+                } else if (managers is null) {
+                    <TextBlock Value="Checking assigned managers…" />
+                } else if (managers.Count == 0) {
+                    <EmptyState Title="No available manager" Description="An active, executable agent with observation permission and access to this definition is required." />
+                } else {
+                    <SelectInput TValue="Guid" Value="agent" ValueChanged="SelectAgent" aria-label="Run manager">
+                        @foreach (var choice in managers) {
+                            <option value="@choice.Id">@choice.Name</option>
+                        }
+                    </SelectInput>
+                    <TextBlock TextStyle="TextStyle.Note" Value="@($"{run.State} · {run.RunId:D} · Only the run summary and this conversation are shared with the agent.")" />
+                    <SharedAgentConversation @key="agent" Name="@managers.Single(item => item.Id == agent).Name" Title="@run.Name"
+                                             Ask="@((question, thread, token) => Assistant.AskManagerAsync(Kind, run.DefinitionId, run.RunId, agent, question, thread, token))" />
+                }
+            </Stack>
+        </ChildContent>
+    </Dialog>
+}
+
+@code {
+    [Parameter] public AccountResourceKind Kind { get; set; }
+    [Parameter] public Guid? Definition { get; set; }
+    [Parameter] public bool Analytics { get; set; }
+    [Parameter] public bool Manager { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private IReadOnlyList<SharedProjectAssistant.Manager>? managers;
+    private RunActivityItem? selected;
+    private Guid agent;
+    private long revision;
+    private bool failed;
+
+    private Task<RunActivityPage> ReadAsync(RunActivityQuery query, CancellationToken token) =>
+        Activity.ReadAsync(Kind, Definition, query, token);
+
+    private async Task OpenManagerAsync(RunActivityItem run) {
+        Close();
+        selected = run;
+        var opened = revision;
+        try {
+            var options = await Assistant.ManagersAsync(Kind, run.DefinitionId, run.RunId, lifetime.Token);
+            if (opened == revision) {
+                managers = options;
+                if (options.Count != 0) {
+                    SelectAgent(options[0].Id);
+                }
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) {
+            Fail(opened, error);
+        }
+    }
+
+    private void SelectAgent(Guid next) {
+        ++revision;
+        agent = next;
+        failed = false;
+    }
+
+    private void Close() {
+        selected = null;
+        managers = null;
+        SelectAgent(Guid.Empty);
+    }
+
+    private void Fail(long opened, Exception error) {
+        Logger.LogWarning("Run manager request failed for {Kind} ({Failure}).", Kind, error.GetType().Name);
+        if (opened == revision) {
+            SelectAgent(Guid.Empty);
+            failed = true;
+        }
+    }
+
+    public async ValueTask DisposeAsync() {
+        Close();
+        await lifetime.CancelAsync();
+        lifetime.Dispose();
+    }
+}

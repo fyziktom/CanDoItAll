@@ -41,16 +41,36 @@
                     @if (PendingSearch) {
                         <TextBlock Value="Apply your search to update the selection." />
                     }
-                    @if (loaded.Teams.Count > 0) {
-                        <Cluster Gap="LayoutGap.Small">
-                            <TextBlock Value="Filter by team" />
-                            <Button Text="All teams" Size="ButtonSize.Small" Variant="@(team is null ? Variant.Filled : Variant.Outlined)" Click="@(() => FilterTeam(null))" Disabled="@busy" />
-                            @foreach (var group in loaded.Teams) {
-                                <Button @key="group.Id" Text="@($"{group.Name} ({group.Members.Count})")" Icon="groups"
-                                        Size="ButtonSize.Small" Variant="@(team == group.Id ? Variant.Filled : Variant.Outlined)"
-                                        Click="@(() => FilterTeam(group.Id))" Disabled="@busy" data-testid="@($"grant-team-{group.Id:D}")" />
+                    @if (kind == AssignmentKind.Agent) {
+                        @if (!loaded.Administrator && loaded.Targets.Count == 0 && appliedSearch.Length == 0) {
+                            <Alert AlertStyle="AlertStyle.Info">Viewing an agent does not allow assignment. Ask an administrator to grant you Read and Delegate on the required agents in Settings → API access → Assign access. An administrator must also manage accounts with wider rights.</Alert>
+                        }
+                        @if (!loaded.RecipientRights.HasFlag(AccountResourceRights.Read)) {
+                            <Alert AlertStyle="AlertStyle.Warning">@loaded.DisplayName needs Agents read in Settings → API access first. For chat, also enable Agents execute.</Alert>
+                        } else if (!loaded.RecipientRights.HasFlag(AccountResourceRights.Execute)) {
+                            <Alert AlertStyle="AlertStyle.Info">@loaded.DisplayName can view agents. An administrator must enable Agents execute before chat can be assigned.</Alert>
+                        }
+                        @if (loaded.Groups.Count > 0) {
+                            <Cluster Gap="LayoutGap.Small">
+                                <Button Text="All agents" Size="ButtonSize.Small" Variant="@(filter is null ? Variant.Filled : Variant.Outlined)" Click="@(() => FilterGroup(null))" Disabled="@busy" />
+                                @foreach (var group in loaded.Groups.Where(row => row.TeamId.HasValue)) {
+                                    <Button @key="group" Text="@($"{group.Name} ({group.Members.Count})")" Icon="groups"
+                                            Size="ButtonSize.Small" Variant="@(filter == group ? Variant.Filled : Variant.Outlined)"
+                                            Click="@(() => FilterGroup(group))" Disabled="@busy" data-testid="@($"grant-team-{group.TeamId:D}")" />
+                                }
+                            </Cluster>
+                            @if (loaded.Groups.Any(row => row.TeamId is null)) {
+                                <Cluster Gap="LayoutGap.Small">
+                                    <TextBlock Value="Tags" />
+                                    @foreach (var group in loaded.Groups.Where(row => row.TeamId is null)) {
+                                        <Button @key="group" Text="@($"{group.Name} ({group.Members.Count})")" Icon="label"
+                                                Size="ButtonSize.Small" Variant="@(filter == group ? Variant.Filled : Variant.Outlined)"
+                                                Click="@(() => FilterGroup(group))" Disabled="@busy" data-testid="grant-tag" />
+                                    }
+                                </Cluster>
                             }
-                        </Cluster>
+                            <TextBlock Value="Choose a team or tag, then Select all to include every matching agent you can assign. New members are excluded." />
+                        }
                     }
                     <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Medium">
                         <Stack GapScale="LayoutGap.Small">
@@ -188,7 +208,7 @@
     private Guid selected;
     private const int PageSize = 6;
     private sealed record GrantChoice(Guid Id, string Name, string Description, string Status);
-    private Guid? team;
+    private AgentGrantGroup? filter;
     private int offset;
     private IReadOnlyList<GrantChoice> choices = [];
     private IReadOnlyList<GrantChoice> PageItems => choices.Skip(offset).Take(PageSize).ToArray();
@@ -252,8 +272,8 @@
         projectRights |= EditableFeatures;
         saved = false;
     }
-    private void FilterTeam(Guid? id) {
-        team = id;
+    private void FilterGroup(AgentGrantGroup? groupFilter) {
+        filter = groupFilter;
         offset = 0;
         selected = Guid.Empty;
         selection.Clear();
@@ -262,7 +282,7 @@
             choices = [];
             return;
         }
-        var members = id.HasValue ? loaded.Teams.Single(row => row.Id == id).Members : null;
+        var members = filter?.Members;
         var names = loaded.Targets.GroupBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         choices = ResourceKind is null
@@ -325,7 +345,7 @@
         requiresReload = false;
         appliedSearch = search;
         editor = await Grants.OpenAsync(SubjectId, ByParty, ResourceKind, appliedSearch, lifetime.Token);
-        FilterTeam(null);
+        FilterGroup(null);
         if (!choices.Any(item => item.Id == previous)) { return; }
         if (ResourceKind is null) {
             await ReadProjectAsync(previous);
@@ -388,7 +408,7 @@
     private Task SaveAsync() => ActAsync(async () => {
         if (editor is not { } loaded || selected == Guid.Empty || PendingSearch || requiresReload) { return; }
         if (ResourceKind is not null) {
-            await Grants.SetAsync(loaded, selection, team, rights, lifetime.Token);
+            await Grants.SetAsync(loaded, selection, filter, rights, lifetime.Token);
         } else {
             var project = loaded.Projects.Single(row => row.Id == selected);
             await Portfolio.SetMembershipAsync(selected, project.LifetimeId, loaded.AccountId, observedRole, role, lifetime.Token,
@@ -397,10 +417,11 @@
             observedFeatures = role is null ? null : projectRights;
         }
         var previous = selected;
-        var previousTeam = team;
+        var previousFilter = filter;
         appliedSearch = search;
         editor = await Grants.OpenAsync(SubjectId, ByParty, ResourceKind, appliedSearch, lifetime.Token);
-        FilterTeam(editor.Teams.Any(row => row.Id == previousTeam) ? previousTeam : null);
+        FilterGroup(previousFilter is null ? null : editor.Groups.SingleOrDefault(row => row.TeamId == previousFilter.TeamId &&
+            (row.TeamId.HasValue || string.Equals(row.Name, previousFilter.Name, StringComparison.OrdinalIgnoreCase))));
         if (choices.Any(row => row.Id == previous)) {
             if (ResourceKind is null) {
                 selected = previous;

@@ -503,6 +503,7 @@ public static class AgentFrameworkModuleServiceCollectionExtensions
         services.TryAddScoped<IWorkflowProcessAssignmentRunQuery, PersistentWorkflowProcessAssignmentRunQuery>();
         services.TryAddScoped<IWorkflowProcessCancellationRecovery, PersistentWorkflowProcessCancellationRecovery>();
         services.TryAddScoped<PersistentWorkflowRunStore>();
+        services.TryAddScoped<WorkflowActivityReader>();
         services.TryAddScoped<IWorkflowRunStore>(serviceProvider => serviceProvider.GetRequiredService<PersistentWorkflowRunStore>());
         services.TryAddScoped<IWorkflowOverviewStore>(serviceProvider => serviceProvider.GetRequiredService<PersistentWorkflowRunStore>());
         services.TryAddScoped<IWorkflowDashboardActivityStore>(serviceProvider => serviceProvider.GetRequiredService<PersistentWorkflowRunStore>());

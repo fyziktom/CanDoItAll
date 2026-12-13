@@ -1,0 +1,19 @@
+@namespace CanDoItAll.Modules.AgentFramework.Pages.Components
+@using CanDoItAll.AppComponents
+@using CanDoItAll.AppComponents.Navigation
+@using CanDoItAll.AgentFramework.Workflows.UI
+@using CanDoItAll.Modules.AgentFramework.Pages.Navigation
+@inject WorkflowActivityReader Reader
+@inject TimeProvider Clock
+
+<RunActivitySurface Read="ReadAsync" />
+
+@code {
+    private async Task<RunActivityPage> ReadAsync(RunActivityQuery query, CancellationToken token) {
+        var rows = await Reader.ReadWorkspaceAsync(Clock.GetUtcNow().AddDays(-query.Days), token);
+        return RunActivityPage.From(rows.Select(row => new RunActivityItem(row.Id, row.Workflow, row.Name, row.State.ToString(),
+            row.Updated, row.Tokens, row.Cost, new WorkflowsUrlCodec(row.Workflow).Href(WorkflowsUrlCodec.DefinitionPath(row.Workflow),
+                new() { Tab = WorkflowTab.History, WorkflowId = row.Workflow, RunId = row.Id }), row.Incomplete)),
+            query, "All workflows · Open a run to inspect its timeline and events.");
+    }
+}

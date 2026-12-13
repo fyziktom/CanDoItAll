@@ -1,0 +1,108 @@
+@implements IAsyncDisposable
+@inject Microsoft.Extensions.Logging.ILogger<RunActivitySurface> Logger
+@using Microsoft.Extensions.Logging
+@using System.Globalization
+
+<Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch" data-testid="run-activity">
+    <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+        <TextInput @bind-Value="search" Immediate="true" maxlength="128" Placeholder="@SearchHint" aria-label="Find runs" />
+        <SelectInput TValue="int" Value="@days" ValueChanged="ChangeWindowAsync" disabled="@busy" aria-label="Run history window">
+            <option value="1">Last 24 hours</option>
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+        </SelectInput>
+        <Button Text="Search" Icon="search" Click="@(() => RefreshAsync(1))" Disabled="busy" />
+        <Button Text="Refresh" Icon="refresh" Variant="Variant.Outlined" Click="@(() => RefreshAsync(accepted?.Page ?? 1))" Disabled="busy" />
+    </Cluster>
+    @if (busy) {
+        <TextBlock Value="Loading run history…" />
+    } else if (failed) {
+        <Alert AlertStyle="AlertStyle.Warning">Run history could not be verified. Refresh to check your access.</Alert>
+    } else if (accepted is { } result) {
+        <TextBlock TextStyle="TextStyle.Note" Value="@result.Scope" />
+        @if (result.Total == 0) {
+            <EmptyState Title="No matching runs" Description="Check the search and time window." />
+        } else {
+            <Grid Columns="1" ColumnsLg="3" Gap="LayoutGap.Medium">
+                <MetricCard Label="Matching runs" Value="@result.Total.ToString(CultureInfo.CurrentCulture)" />
+                <MetricCard Label="Tokens" Value="@Count(result.Tokens)" />
+                <MetricCard Label="Known cost (USD)" Value="@Price(result.Cost)" />
+            </Grid>
+            @if (result.MissingCost > 0) {
+                <TextBlock TextStyle="TextStyle.Note" Value="@($"Incomplete or unavailable pricing for {result.MissingCost} runs. Only known charges are included.")" />
+            }
+            @if (Analytics) {
+                <SectionCard Title="Usage by definition">
+                    @foreach (var group in result.Items.GroupBy(item => item.DefinitionId)) {
+                        <Split @key="group.Key" AlignItems="AlignItems.Center">
+                            <TextBlock Value="@group.First().Name" />
+                            <TextBlock Value="@($"{group.Count()} runs · {Count(group.Any(row => row.Tokens.HasValue) ? group.Sum(row => row.Tokens) : null)} tokens · {Price(group.Any(row => row.Cost.HasValue) ? group.Sum(row => row.Cost) : null)} USD")" />
+                        </Split>
+                    }
+                </SectionCard>
+            } else {
+                @foreach (var run in result.Items) {
+                    <SectionCard @key="run.RunId" Title="@run.Name" Description="@($"{run.Updated:u} · {run.RunId:D}")">
+                        <Split AlignItems="AlignItems.Center">
+                            <Cluster Gap="LayoutGap.Small">
+                                <StatusBadge Text="@run.State" />
+                                <TextBlock Value="@($"{Count(run.Tokens)} tokens · {Price(run.Cost)} USD")" />
+                            </Cluster>
+                            <Cluster Gap="LayoutGap.Small">
+                                @if (run.Href is not null) { <Button Text="Open run" Icon="open_in_new" Href="@run.Href" /> }
+                                @if (Ask.HasDelegate) {
+                                    <Button Text="Manager chat" Icon="forum" Variant="Variant.Outlined" Click="@(() => Ask.InvokeAsync(run))" data-testid="ask-run-manager" />
+                                }
+                            </Cluster>
+                        </Split>
+                    </SectionCard>
+                }
+                @if (result.Pages > 1) {
+                    <Cluster Gap="LayoutGap.Small">
+                        <Button Text="Previous" Click="@(() => RefreshAsync(result.Page - 1))" Disabled="@(result.Page <= 1)" />
+                        <TextBlock Value="@($"Page {result.Page} of {result.Pages}")" />
+                        <Button Text="Next" Click="@(() => RefreshAsync(result.Page + 1))" Disabled="@(result.Page >= result.Pages)" />
+                    </Cluster>
+                }
+            }
+        }
+    }
+</Stack>
+
+@code {
+    [Parameter, EditorRequired] public Func<RunActivityQuery, CancellationToken, Task<RunActivityPage>> Read { get; set; } = default!;
+    [Parameter] public EventCallback<RunActivityItem> Ask { get; set; }
+    [Parameter] public bool Analytics { get; set; }
+    [Parameter] public string SearchHint { get; set; } = "Definition, run ID or state";
+    private readonly CancellationTokenSource lifetime = new();
+    private string search = string.Empty;
+    private int days = 7;
+    private RunActivityPage? accepted;
+    private bool busy, failed;
+    private static string Price(decimal? amount) => amount?.ToString("0.00######", CultureInfo.InvariantCulture) ?? "Unavailable";
+    private static string Count(long? value) => value?.ToString("N0", CultureInfo.CurrentCulture) ?? "Unavailable";
+    protected override Task OnInitializedAsync() => RefreshAsync(1);
+    private Task ChangeWindowAsync(int next) {
+        days = next;
+        return RefreshAsync(1);
+    }
+    private async Task RefreshAsync(int page) {
+        if (busy) { return; }
+        busy = true;
+        failed = false;
+        accepted = null;
+        try {
+            accepted = await Read(new(search.Trim(), days, page, Analytics), lifetime.Token);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception failure) {
+            Logger.LogWarning("Run history failed ({Failure}).", failure.GetType().Name);
+            failed = true;
+        } finally {
+            busy = false;
+        }
+    }
+    public async ValueTask DisposeAsync() {
+        await lifetime.CancelAsync();
+        lifetime.Dispose();
+    }
+}

@@ -3,9 +3,7 @@
 @inject IEnumerable<IConversationShellContributor> Contributors
 @inject ILogger<ConversationShellHost> Logger
 
-<div class="conversation-shell-host"
-     data-cda-overlay-container="true"
-     data-testid="floating-agent-chat-host">
+<ConversationOverlay>
     @if (state.IsCatalogVisible)
     {
         <ConversationFloatingWindow WindowId="conversation-shell-catalog"
@@ -89,7 +87,7 @@
             <DynamicComponent Type="@window.ComponentType" Parameters="@window.Parameters" />
         </ConversationFloatingWindow>
     }
-</div>
+</ConversationOverlay>
 
 @code {
     private RenderFragment CatalogControls => @<Stack GapScale="LayoutGap.Small">

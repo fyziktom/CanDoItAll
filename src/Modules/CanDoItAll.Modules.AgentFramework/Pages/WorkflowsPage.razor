@@ -7,6 +7,13 @@
 @using CanDoItAll.AgentFramework.UI.Chat
 <PageTitle>@(IsDefinitionWorkspace ? SelectedDefinitionTitle : "Workflows")</PageTitle>
 <WorkflowShellSurface Presentation="@ShellPresentation" Catalog="@CatalogPresentation" History="@HistoryPresentation" Intent="HandleIntentAsync">
+    <HistoryContent>
+        @if (ShowCatalogHistory) {
+            <WorkflowCatalogActivity @key="analyticsRefreshVersion" />
+        } else {
+            <WorkflowHistorySurface Presentation="HistoryPresentation" Intent="HandleIntentAsync" />
+        }
+    </HistoryContent>
     <SharingActions>
         @if (!catalogObservationRetired && catalogObservation is { } sharingAuthority) {
             <RemoteWorkflowSharingControl @key="sharingAuthority" Selected="SelectedDefinitionSummary" Disabled="isBusy"

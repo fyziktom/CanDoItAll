@@ -3062,10 +3062,11 @@ public sealed class WorkflowRunRecordEntity
         UpdatedAtUtc)
     {
         TerminalAtUtc = this.TerminalAtUtc,
-        Origin = string.IsNullOrWhiteSpace(OriginJson)
-            ? null
-            : JsonSerializer.Deserialize<WorkflowLaunchOrigin>(OriginJson, JsonOptions)
+        Origin = ReadOrigin(OriginJson)
     };
+
+    internal static WorkflowLaunchOrigin? ReadOrigin(string json) => string.IsNullOrWhiteSpace(json)
+        ? null : JsonSerializer.Deserialize<WorkflowLaunchOrigin>(json, JsonOptions);
 
     public static string SerializeOrigin(WorkflowLaunchOrigin? origin)
         => origin is null ? string.Empty : JsonSerializer.Serialize(origin, JsonOptions);

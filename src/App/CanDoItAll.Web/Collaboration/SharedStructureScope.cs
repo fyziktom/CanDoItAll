@@ -12,7 +12,7 @@ internal sealed class SharedStructureScope {
 
 internal sealed class SharedStructureReader(SharedProjectPortfolio portfolio, SharedProjectStructure structure,
     SharedProjectWebSession session, ICanonicalRuntimeDatabase database, SharedProjectFileAccess files, SharedStructureScope scope,
-    IAiTechnicalAgentBridge agents, IApiUserStore accounts) {
+    IAiTechnicalAgentBridge agents, IApiUserStore accounts, SharedProjectUploads uploads) {
 
     public async Task<ProjectStructureMemberAccess> ObserveAsync(Guid projectId, CancellationToken token) {
         var actor = await session.RequireAccountAsync(token);
@@ -28,7 +28,7 @@ internal sealed class SharedStructureReader(SharedProjectPortfolio portfolio, Sh
         var scopes = actor.Scopes;
         scope.Current = new(portfolio, structure, admission, project.EffectiveFeatures, scopes.Contains(ApiAccessScopeNames.ReadAgents),
             scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace) && scopes.Contains(ApiAccessScopeNames.ReadCrmHr) && scopes.Contains(ApiAccessScopeNames.WriteCrmHr),
-            (persons, parties, cancellation) => ReadTargetsAsync(admission, persons, parties, cancellation));
+            uploads, (persons, parties, cancellation) => ReadTargetsAsync(admission, persons, parties, cancellation));
         return scope.Current;
     }
 

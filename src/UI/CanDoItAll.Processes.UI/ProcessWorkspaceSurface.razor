@@ -104,7 +104,7 @@
                 }
 
                 @if (IsCatalog) {
-                    <ProcessCatalogSurface Session="Session" View="CatalogView" ViewChanged="CatalogViewChanged" />
+                    <ProcessCatalogSurface Session="Session" View="CatalogView" ViewChanged="CatalogViewChanged" OpenActivity="OpenActivity" />
                 } else {
                     <Tabs SelectedIndex="@Session.ActiveDetailTabIndex"
                           SelectedIndexChanged="Session.HandleDetailTabChangedAsync"
@@ -210,6 +210,7 @@
 @code {
     [Parameter] public EventCallback ReviewTeam { get; set; }
     [Parameter] public bool IsCatalog { get; set; }
+    [Parameter] public EventCallback<ProcessWorkspaceDetailTabKey?> OpenActivity { get; set; }
     [Parameter] public ProcessCatalogView CatalogView { get; set; }
     [Parameter] public EventCallback<ProcessCatalogView> CatalogViewChanged { get; set; }
 

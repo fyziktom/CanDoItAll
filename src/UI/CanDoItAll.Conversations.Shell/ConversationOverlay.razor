@@ -1,0 +1,9 @@
+<div class="conversation-shell-host"
+     data-cda-overlay-container="true"
+     data-testid="floating-agent-chat-host">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+}

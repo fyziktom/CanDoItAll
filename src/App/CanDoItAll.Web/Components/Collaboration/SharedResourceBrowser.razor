@@ -1,6 +1,8 @@
 @using CanDoItAll.FileTools.FileBrowser
 @using CanDoItAll.FileTools.FileBrowser.Components
 @using CanDoItAll.Modules.Projects
+@using CanDoItAll.Modules.Workbench
+@inject SharedProjectUploads Uploads
 @using CanDoItAll.Web.Collaboration
 @using Microsoft.AspNetCore.WebUtilities
 @using System.Text
@@ -20,6 +22,14 @@
         }
         @if (browser is not null) {
             <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" FillHeight="true" Class="w-full min-h-0 flex-1" data-testid="resources-project-files">
+                @if (uploadTargets.Count > 0) {
+                    <Cluster Gap="LayoutGap.Small">
+                        <Button Text="Add project file" Icon="upload_file" Click="OpenUpload" data-testid="resources-add-file" />
+                        @if (uploadTargets is [var target]) {
+                            <TextBlock TextStyle="TextStyle.Note" Value="@target.Name" />
+                        }
+                    </Cluster>
+                }
                 <FileBrowser @key="browser" Session="browser" AriaLabel="Resources files from shared projects"
                     Class="w-full min-h-0 flex-1" DisplayMode="FileBrowserDisplayMode.Standard" InitialViewMode="FileBrowserViewMode.List" ItemInvoked="PreviewAsync" />
             </Stack>
@@ -28,8 +38,34 @@
         }
     </ChildContent>
 </PageScaffold>
+@if (uploadOpen) {
+    <Dialog IsOpen="true" Title="Add project file" OnClose="CloseUpload" TestId="project-file-dialog">
+        <ChildContent>
+            <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                <FormField Text="Project">
+                    <SelectInput TValue="Guid" @bind-Value="uploadProject" disabled="@uploading" aria-label="Destination project">
+                        <option value="@Guid.Empty">Choose project</option>
+                        @foreach (var target in uploadTargets) {
+                            <option value="@target.Id">@target.Name</option>
+                        }
+                    </SelectInput>
+                </FormField>
+                <FileUpload PrimaryText="Attach a document or image" SecondaryText="Up to 8 MiB. Files are scanned before saving."
+                            Accept="@SharedProjectUploads.AcceptedExtensions" Disabled="@uploading" Change="ChooseUpload"
+                            InputTestHookId="project-file-input" Compact="true" />
+                @if (upload is not null) { <TextBlock Value="@upload.Name" /> }
+                <TextBlock Value="This creates a file in Project Structure. Members with project file access can read it." />
+                @if (uploadError is not null) { <Alert AlertStyle="AlertStyle.Warning">@uploadError</Alert> }
+            </Stack>
+        </ChildContent>
+        <Footer>
+            <Button Text="Attach file" Icon="upload_file" Disabled="@(uploading || upload is null || uploadProject == Guid.Empty)"
+                    IsBusy="@uploading" Click="AttachAsync" data-testid="attach-project-file" />
+        </Footer>
+    </Dialog>
+}
 @if (selected is { } current) {
-    <Dialog IsOpen="true" Title="@current.Name" Size="ModalSize.Medium" OnClose="ClosePreview">
+    <Dialog IsOpen="true" Title="@current.Name" Size="ModalSize.Medium" TestId="project-file-preview" OnClose="ClosePreview">
         <ChildContent>
             @if (previewText is not null) {
                 <pre class="whitespace-pre-wrap">@previewText</pre>
@@ -49,6 +85,58 @@
     private string? previewText;
     private string? message;
     private string? download;
+    private IReadOnlyList<SharedProjectSummary> uploadTargets = [];
+    private Guid uploadProject;
+    private IBrowserFile? upload;
+    private bool uploading, uploadOpen;
+    private string? uploadError;
+    private void OpenUpload() {
+        uploadProject = uploadTargets.Count == 1 ? uploadTargets[0].Id : Guid.Empty;
+        uploadOpen = true;
+        uploadError = null;
+        upload = null;
+    }
+    private void CloseUpload() {
+        if (!uploading) {
+            uploadOpen = false;
+            upload = null;
+        }
+    }
+    private void ChooseUpload(InputFileChangeEventArgs args) {
+        upload = args.File;
+        uploadError = null;
+    }
+    private async Task AttachAsync() {
+        if (uploading || upload is not { } file || uploadTargets.SingleOrDefault(p => p.Id == uploadProject) is not { } project) {
+            return;
+        }
+        if (file.Size is <= 0 or > SharedProjectAttachments.MaximumContentBytes) {
+            uploadError = "Choose a nonempty file up to 8 MiB.";
+            return;
+        }
+        uploading = true;
+        try {
+            await using var stream = file.OpenReadStream(SharedProjectAttachments.MaximumContentBytes, lifetime.Token);
+            var bytes = new byte[checked((int)file.Size)];
+            await stream.ReadExactlyAsync(bytes, lifetime.Token);
+            var node = await Uploads.AttachAsync(project.Id, project.LifetimeId, file.Name, bytes, lifetime.Token);
+            uploadOpen = false;
+            upload = null;
+            await RefreshAsync();
+            if (sources.SingleOrDefault(row => row.ProjectId == project.Id && row.LifetimeId == project.LifetimeId) is { } source) {
+                await PreviewFileAsync(source, node, null);
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (SharedProjectUploads.RejectedException rejection) {
+            uploadError = rejection.Message;
+        } catch (Exception failure) {
+            Log.LogWarning("Attachment failed for project {Project} ({Failure}).", project.Id, failure.GetType().Name);
+            uploadError = "Could not confirm the upload. Refresh the project and check file permissions before retrying.";
+        } finally {
+            uploading = false;
+        }
+    }
+
     private bool ready;
     private Task? monitor;
     private SharedResourceFileProvider? previewSource;
@@ -57,7 +145,13 @@
 
     protected override async Task OnInitializedAsync() {
         await RefreshAsync();
-        if (RendererInfo.IsInteractive) { monitor = MonitorAsync(); }
+        if (RendererInfo.IsInteractive) {
+            var query = QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
+            if (sources is [var source] && query.ContainsKey("project") && query.TryGetValue("file", out var file) && Guid.TryParse(file, out var node)) {
+                await PreviewFileAsync(source, node, null);
+            }
+            monitor = MonitorAsync();
+        }
     }
     private async Task MonitorAsync() {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(8));
@@ -81,6 +175,12 @@
             }
             var filtered = projects.Where(item => item.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Files)).Where(item => !query.ContainsKey("project") ||
                 Guid.TryParse(query["project"], out var requested) && requested == item.Id).ToArray();
+            var updatedTargets = filtered.Where(p => p.EffectiveFeatures.HasFlag(SharedProjectUploads.Required)).ToArray();
+            if (uploadOpen && uploadProject != Guid.Empty && !updatedTargets.Any(p => p.Id == uploadProject &&
+                    uploadTargets.Any(old => old.Id == p.Id && old.LifetimeId == p.LifetimeId))) {
+                CloseUpload();
+            }
+            uploadTargets = updatedTargets;
             if (browser is { } current && filtered.Select(row => (row.Id, row.LifetimeId, row.Name)).SequenceEqual(
                     sources.Select(source => (source.ProjectId, source.LifetimeId, source.Descriptor.DisplayName)))) {
                 if (selected is { } item && previewSource is { } source &&
@@ -117,6 +217,8 @@
                 var previous = browser;
                 browser = null;
                 sources = [];
+                uploadTargets = [];
+                CloseUpload();
                 message = "The authorized file sources could not be loaded.";
                 Log.LogWarning("Unable to refresh shared resource sources ({Failure}).", error.GetType().Name);
                 if (previous is not null) {
@@ -127,22 +229,25 @@
         ready = true;
     }
     private async Task PreviewAsync(FileBrowserItemInvokedEventArgs args) {
-        ClosePreview();
-        var read = previewVersion;
         var key = args.Item.Key;
         var source = sources.SingleOrDefault(value => value.Descriptor.Id == key.SourceId);
         if (source is null || !Guid.TryParseExact(key.Value, "D", out var node)) {
             return;
         }
+        await PreviewFileAsync(source, node, key.Revision);
+    }
+    private async Task PreviewFileAsync(SharedResourceFileProvider source, Guid node, string? revision) {
+        ClosePreview();
+        var read = previewVersion;
         try {
             var content = await Files.DownloadAsync(source.ProjectId, source.LifetimeId, node, lifetime.Token);
-            if (read != previewVersion || content.File.BindingHash != key.Revision) {
+            if (read != previewVersion || revision is not null && content.File.BindingHash != revision) {
                 return;
             }
             previewSource = source;
             selected = content.File;
             download = $"{SharedWebEndpoints.AttachmentsPath}/{source.ProjectId:D}/{source.LifetimeId:D}/{node:D}";
-            previewText = Path.GetExtension(selected.Name).ToLowerInvariant() is ".txt" or ".md" or ".csv" && content.Content.Length <= 128 * 1024
+            previewText = SharedAttachmentContent.IsText(selected.Name) && content.Content.Length <= 128 * 1024
                 ? Encoding.UTF8.GetString(content.Content) : null;
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (Exception error) {

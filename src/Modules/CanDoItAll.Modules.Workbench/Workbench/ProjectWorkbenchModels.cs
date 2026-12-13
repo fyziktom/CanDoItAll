@@ -402,7 +402,9 @@ public sealed record ProjectObjectSeedRequest(
 public sealed record ProjectObjectMediaPayload(
     string FileName,
     string ContentType,
-    string Base64Data);
+    string Base64Data) {
+    internal Guid? SharedStorageId { get; init; }
+}
 
 public static class ProjectStructureAssetUploadLimits
 {

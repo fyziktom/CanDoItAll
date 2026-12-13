@@ -31,6 +31,7 @@ internal sealed class ProjectMemberFileGrantConfiguration : IEntityTypeConfigura
 }
 
 public sealed record SharedAttachment(Guid NodeId, string Name, string BindingHash) {
+    [System.Text.Json.Serialization.JsonIgnore] public Guid? StorageId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public bool ProjectOwned { get; init; }
 }
 public sealed record SharedAttachmentPage(IReadOnlyList<SharedAttachment> Items, int? NextOffset) {
@@ -48,6 +49,8 @@ public sealed record SharedFileAssignment(SharedAttachment File, SharedFileDecis
 public sealed record SharedFileAssignments(IReadOnlyList<SharedFileAssignment> Items, int? NextOffset);
 
 public sealed record SharedAttachmentContent(SharedAttachment File, byte[] Content) {
+    public static bool IsText(string name) => Path.GetExtension(name).ToLowerInvariant() is ".txt" or ".md" or ".csv" or ".json" or ".log";
+    [System.Text.Json.Serialization.JsonIgnore] public Guid StorageId { get; init; }
     public string ContentHash => Convert.ToHexString(SHA256.HashData(Content));
 }
 

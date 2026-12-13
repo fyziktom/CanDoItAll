@@ -98,7 +98,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                                             ProjectAccess="@(MemberAccess is null ? null : MemberAccess.RequireScheduleAsync)"
                                             ScheduleReadOnly="@(!CanUse(ProjectWorkspaceFeatures.EditSchedule))"
                                             Surface="@surface"
-                                            OpenAgentCatalog="@(MemberAccess is null ? EventCallback.Factory.Create(this, ToggleAgentWindowAsync) : default(EventCallback))"
+                                            OpenAgentCatalog="ToggleAgentWindowAsync"
                                             ReadAuthoritativeProject="@(authorizeRead => ReloadSurfaceAsync(canPublish: () => !deferredCompletionCts.IsCancellationRequested, onPublished: StateHasChanged, authorizeRead: authorizeRead))"
                                             ObservationChanged="HandleGanttObservationChanged"
                                             ChangedTaskIds="@(ganttChangeSelection.ContextId == changeInbox.ContextId ? ganttChangeSelection.Tasks : [])">
@@ -1822,6 +1822,9 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
         await access.StartAsync(_ => Task.CompletedTask, () => Task.CompletedTask);
         async ValueTask AuthorizeCreateAsync(CancellationToken token) {
             await AuthorizeActionAsync(context, access, write: true, token);
+            if (MemberAccess is { } scope && definition.ObjectType == ProjectObjectType.File) {
+                await scope.Uploads.RequireAsync(context.Admission, token);
+            }
             if (authorizeCommit is not null) {
                 await authorizeCommit(token);
                 await AuthorizeActionAsync(context, access, write: true, token);
@@ -1848,6 +1851,10 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
         createRequest = createRequest with {
             ExpectedProjectAdmission = createRequest.ExpectedProjectAdmission ?? context.Admission
         };
+        if (MemberAccess is { } member && (createRequest.Media is not null || createRequest.ObjectType == ProjectObjectType.File)) {
+            createRequest = await member.Uploads.PrepareAsync(context.Admission, createRequest, cancellationToken);
+            await AuthorizeCreateAsync(cancellationToken);
+        }
         var created = await ProjectWorkbenchService.CreateObjectAsync(
             mutationProjectId,
             createRequest,

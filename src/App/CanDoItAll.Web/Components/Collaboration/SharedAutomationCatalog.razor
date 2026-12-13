@@ -13,6 +13,8 @@
 @using Microsoft.AspNetCore.WebUtilities
 @using CanDoItAll.Web.Collaboration
 @implements IAsyncDisposable
+@using CanDoItAll.Processes.Application
+@inject SharedAutomationActivity ActivityReader
 @inject SharedAutomationReader Reader
 @inject SharedWorkflowExecution Execution
 @inject SharedProcessExecution ProcessRuns
@@ -27,7 +29,17 @@
         <TextBlock Value="Loading definitions…" />
     } else if (Workflows) {
         <WorkflowShellSurface Presentation="WorkflowShell" Catalog="@(workflows ?? new())" Intent="OnWorkflowIntentAsync"
-                              AllowCreation="false" AllowAgentNavigation="false" ShowActivity="false" AllowRefresh="@(documentOperations is null)">
+                              AllowCreation="false" AllowAgentNavigation="false" ShowActivity="hasActivity" AllowRefresh="@(documentOperations is null)">
+            <HistoryContent>
+                @if (hasActivity && workflowTab == WorkflowTab.History) {
+                    <SharedRunActivity Kind="Kind" Definition="ActivityDefinition" />
+                }
+            </HistoryContent>
+            <Analytics>
+                @if (hasActivity && workflowTab == WorkflowTab.Analytics) {
+                    <SharedRunActivity Kind="Kind" Definition="ActivityDefinition" Analytics="true" />
+                }
+            </Analytics>
             <SharingActions>
                 @if (DefinitionId.HasValue) {
                     <Button Text="Back to workflows" Href="@WorkflowsUrlCodec.Path" Icon="arrow_back" Variant="Variant.Text" />
@@ -113,13 +125,18 @@
         </Cluster>
         @if (process is not null) {
             @if (runResult is not null) { <Alert AlertStyle="AlertStyle.Info" data-testid="shared-process-result">@runResult</Alert> }
-            <ProcessDefinitionCanvasPanel Canvas="process.Canvas" Session="this" Scope="ProcessWorkspaceShellScope.Global" Disabled="@(!process.Editable || saving)" ExecuteCommand="SaveProcessAsync" />
+            <ProcessCatalogSurface Session="this" OpenActivity="OpenActivity" ActiveActivity="processTab" Activity="@ProcessActivity">
+                <Editor>
+                    <ProcessDefinitionCanvasPanel Canvas="process.Canvas" Session="this" Scope="ProcessWorkspaceShellScope.Global" Disabled="@(!process.Editable || saving)" ExecuteCommand="SaveProcessAsync" />
+                </Editor>
+            </ProcessCatalogSurface>
             @if (writeError is not null) { <Alert AlertStyle="AlertStyle.Warning">@writeError</Alert> }
         } else {
             <EmptyState Title="Process unavailable" Description="Select a process from the catalog." />
         }
     } else if (processes is not null) {
-        <ProcessCatalogSurface Session="this" CanEdit="processes.Editable.Contains" ShowOperationalMetadata="processes.Direct.Contains" />
+        <ProcessCatalogSurface Session="this" CanEdit="processes.Editable.Contains" ShowOperationalMetadata="processes.Direct.Contains"
+                               OpenActivity="OpenActivity" ActiveActivity="processTab" Activity="@ProcessActivity" />
     }
 </Stack>
 
@@ -143,8 +160,27 @@
         ? detail.Canvas.Nodes.FirstOrDefault(n => n.Id == (selectedNode ?? detail.Canvas.RootNodeId)) : null;
     private string NodeTitle(string id) => workflow?.Canvas.Nodes.FirstOrDefault(n => n.Id == id)?.Title ?? "Unavailable node";
     private bool saving;
+    private bool hasActivity;
+    private WorkflowTab? workflowTab;
+    private ProcessWorkspaceDetailTabKey? processTab;
+    private AccountResourceKind Kind => Workflows ? AccountResourceKind.Workflow : AccountResourceKind.Process;
+    private Guid? ActivityDefinition => Workflows ? DefinitionId : process is null ? null
+        : ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new(processKey)).Value;
+
+    private EventCallback<ProcessWorkspaceDetailTabKey?> OpenActivity => hasActivity
+        ? EventCallback.Factory.Create<ProcessWorkspaceDetailTabKey?>(this, tab => processTab = tab)
+        : default;
+
+    private RenderFragment ProcessActivity => @<text>
+        @if (hasActivity && processTab.HasValue) {
+            <SharedRunActivity @key="processTab" Kind="Kind" Definition="ActivityDefinition"
+                               Analytics="@(processTab == ProcessWorkspaceDetailTabKey.Analytics)"
+                               Manager="@(processTab == ProcessWorkspaceDetailTabKey.ManagerChat)" />
+        }
+    </text>;
+
     private WorkflowShellPresentation WorkflowShell => new() {
-        Revision = revision, IsWorkspace = DefinitionId.HasValue, ActiveTab = DefinitionId.HasValue ? WorkflowTab.Editor : WorkflowTab.Catalog,
+        Revision = revision, IsWorkspace = DefinitionId.HasValue, ActiveTab = workflowTab ?? (DefinitionId.HasValue ? WorkflowTab.Editor : WorkflowTab.Catalog),
         EditorTitle = workflow?.Item.Name ?? "Workflow", DefinitionCount = (workflows?.DefinitionCount ?? 0).ToString(),
         IsBusy = saving || loading
     };
@@ -317,6 +353,10 @@
         if (intent.Revision != revision) {
             return;
         }
+        if (intent.Action == WorkflowAction.ChangeTab) {
+            workflowTab = hasActivity && intent.Tab is WorkflowTab.Analytics or WorkflowTab.History ? intent.Tab : null;
+            return;
+        }
         if (intent.Action == WorkflowAction.Refresh) {
             await LoadAsync();
             return;
@@ -366,7 +406,7 @@
             } else if (processWorkspace) {
                 var query = QueryHelpers.ParseQuery(uri.Query);
                 var key = query.TryGetValue("definitionId", out var definition) && Guid.TryParseExact(definition, "D", out var processId)
-                    ? await Reader.ResolveProcessKeyAsync(processId, lifetime.Token, ProjectId) ?? string.Empty : query[ProcessWorkspaceUrlCodec.DefinitionKey].ToString();
+                    ? await Reader.ResolveProcessKeyAsync(processId, lifetime.Token, ProjectId) ?? string.Empty : query.GetValueOrDefault(ProcessWorkspaceUrlCodec.DefinitionKey).ToString();
                 var result = await Reader.ProcessGraphAsync(key, lifetime.Token, ProjectId);
                 if (read == revision) {
                     process = result;
@@ -376,6 +416,14 @@
                 var result = await Reader.ProcessesAsync(ProcessQuery, lifetime.Token, ProjectId);
                 if (read == revision) {
                     processes = result;
+                }
+            }
+            if (read == revision) {
+                hasActivity = !ProjectId.HasValue && (!processWorkspace || process is not null) &&
+                    (!DefinitionId.HasValue || workflow is not null) && await ActivityReader.VisibleAsync(Kind, ActivityDefinition, lifetime.Token);
+                if (!hasActivity) {
+                    workflowTab = null;
+                    processTab = null;
                 }
             }
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {

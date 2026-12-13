@@ -283,6 +283,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
 
     private string ComponentCountText => componentLibraryLoaded ? components.Count.ToString() : "-";
 
+    private bool ShowCatalogHistory => !IsDefinitionWorkspace && route.WorkflowId is null && route.RunId is null;
     private string HistoryRunCountText => historyLoaded ? historyRunTotalCount.ToString() : "-";
 
     private string PendingRequestCountText => historyLoaded ? pendingRequests.Count.ToString() : "-";
@@ -751,7 +752,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
         analyticsRefreshVersion++;
         await EnsureWorkflowCuratorAgentAsync();
-        if (activeWorkflowTabIndex == HistoryTabIndex && !hasRouteIdentityFailure) {
+        if (activeWorkflowTabIndex == HistoryTabIndex && !ShowCatalogHistory && !hasRouteIdentityFailure) {
             await LoadRunsPageAsync(CurrentDefinitionId, historyRunPageIndex, selectedRun?.RunId);
             await ReconcileRunDetailAsync();
         }
@@ -931,8 +932,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
 
         var definitionId = requiredRoute?.WorkflowId ??
                            preferredDefinitionId ??
-                           CurrentDefinitionId ??
-                           (activeWorkflowTabIndex == HistoryTabIndex && !IsDefinitionWorkspace ? definitions.FirstOrDefault()?.Id : null);
+                           CurrentDefinitionId;
         if (definitionId.HasValue) {
             SetSelectedDefinitionPlaceholder(definitionId.Value);
         } else {
@@ -1986,7 +1986,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private async Task HandleWorkflowTabChangedAsync(int index) {
         var tab = (WorkflowTab)index;
         if (IsDefinitionWorkspace && tab is not (WorkflowTab.Editor or WorkflowTab.History or WorkflowTab.Analytics)
-            || !IsDefinitionWorkspace && tab is not (WorkflowTab.Catalog or WorkflowTab.Dashboard or WorkflowTab.Analytics)) {
+            || !IsDefinitionWorkspace && tab is not (WorkflowTab.Catalog or WorkflowTab.Dashboard or WorkflowTab.Analytics or WorkflowTab.History)) {
             return;
         }
         if (disposed || index == activeWorkflowTabIndex || !Enum.IsDefined((WorkflowTab)index)) {
@@ -2141,11 +2141,11 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private static bool WorkflowTabRequiresComponentLibrary(int index)
         => index == EditorTabIndex;
 
-    private static bool WorkflowTabRequiresHistory(int index)
-        => index == HistoryTabIndex;
+    private bool WorkflowTabRequiresHistory(int index)
+        => index == HistoryTabIndex && !ShowCatalogHistory;
 
-    private static bool WorkflowTabRequiresDefinitionDetail(int index)
-        => index is WorkflowsTabIndex or EditorTabIndex or HistoryTabIndex;
+    private bool WorkflowTabRequiresDefinitionDetail(int index)
+        => index is WorkflowsTabIndex or EditorTabIndex || WorkflowTabRequiresHistory(index);
 
     private bool ShouldLoadHistory(WorkflowRunId? preferredRunId)
         => preferredRunId.HasValue ||

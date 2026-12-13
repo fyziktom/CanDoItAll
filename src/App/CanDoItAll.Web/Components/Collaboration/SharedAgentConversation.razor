@@ -1,0 +1,89 @@
+@using CanDoItAll.AgentFramework.UI.Chat
+@using CanDoItAll.Conversations.Components.Presentation
+@using CanDoItAll.Web.Collaboration
+@implements IAsyncDisposable
+@inject ILogger<SharedAgentConversation> Log
+
+<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small" data-testid="assigned-agent-thread">
+    @if (error is not null) {
+        <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
+    }
+    <AgentChatSurface Presentation="Presentation" Intent="HandleAsync" />
+</Stack>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public Func<string, IReadOnlyList<SharedAssistantTurn>, CancellationToken, Task<string>> Ask { get; set; } = default!;
+
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<SharedAssistantTurn> thread = [];
+    private readonly List<ConversationMessagePresentation> messages = [];
+    private readonly Guid session = Guid.NewGuid();
+    private string? title, error;
+    private string draft = string.Empty;
+    private bool busy;
+
+    private ChatWorkspacePresentation Presentation => new() {
+        Header = new(new(Name, null, "AI", Name), []),
+        Session = new(session, title ?? Title),
+        Messages = [.. messages],
+        IsBusy = busy,
+        DraftPrompt = draft,
+        IsSendBlocked = string.IsNullOrWhiteSpace(draft) || draft.Length > 4000,
+        ComposerKey = thread.Count,
+        ComposerGuidance = draft.Length > 4000 ? "Use at most 4,000 characters."
+            : "Private session · Closing the chat or switching context clears this conversation."
+    };
+
+    private async Task HandleAsync(ChatWorkspaceIntent intent) {
+        if (busy || lifetime.IsCancellationRequested) {
+            return;
+        }
+        if (intent.Action == ChatWorkspaceAction.SessionTitleChanged) {
+            title = intent.Text;
+            return;
+        }
+        if (intent.Action == ChatWorkspaceAction.DraftChanged) {
+            draft = intent.Text ?? string.Empty;
+            return;
+        }
+        if (intent.Action != ChatWorkspaceAction.Send || string.IsNullOrWhiteSpace(draft) || draft.Length > 4000) {
+            return;
+        }
+        error = null;
+        busy = true;
+        var question = draft;
+        messages.Add(Message(ConversationMessageRole.User, "You", question));
+        draft = string.Empty;
+        try {
+            var answer = await Ask(question, thread, lifetime.Token);
+            if (!lifetime.IsCancellationRequested) {
+                thread.Add(new(question, answer));
+                messages.Add(Message(ConversationMessageRole.Assistant, Name, answer));
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception failure) {
+            Log.LogWarning("Assigned agent conversation failed ({Failure}).", failure.GetType().Name);
+            messages.Clear();
+            thread.Clear();
+            error = failure switch {
+                UnauthorizedAccessException => "Access changed. Reopen the conversation to check your current permissions.",
+                SharedProjectAssistant.UnsupportedTextException => "Choose a UTF-8 text file up to 32 KiB.",
+                _ => "The agent could not complete the request. Check the provider and access to the selected context."
+            };
+        } finally {
+            busy = false;
+        }
+    }
+
+    private static ConversationMessagePresentation Message(ConversationMessageRole role, string label, string text) =>
+        new(new(Guid.NewGuid().ToString("N")), role, label, PresentationTone.Default, text, DateTimeOffset.Now.ToString("t"));
+
+    public async ValueTask DisposeAsync() {
+        await lifetime.CancelAsync();
+        lifetime.Dispose();
+        thread.Clear();
+        messages.Clear();
+    }
+}

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.CrmHr;
+using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Security;
@@ -186,7 +187,14 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(person.GetByTestId("shared-workflow-result")).ToContainTextAsync("Completed", new() { Timeout = 30000 });
         await Assertions.Expect(person.GetByTestId("workflows-tab-editor")).ToBeVisibleAsync();
         await Assertions.Expect(person.GetByTestId("workflow-canvas-editor")).ToBeVisibleAsync();
-        await Assertions.Expect(person.GetByTestId("workflows-tab-history")).ToHaveCountAsync(0);
+        await person.GetByTestId("workflows-tab-history").ClickAsync();
+        var history = person.GetByTestId("run-activity");
+        await Assertions.Expect(history).ToContainTextAsync("Completed");
+        await Assertions.Expect(history).ToContainTextAsync("Review intake");
+        await Assertions.Expect(history).Not.ToContainTextAsync("Synthetic review");
+        await person.GetByTestId("workflows-tab-analytics").ClickAsync();
+        await Assertions.Expect(history).ToContainTextAsync("Known cost (USD)");
+        await person.GetByTestId("workflows-tab-editor").ClickAsync();
         await RightClickCanvasNodeAsync(person);
         await Assertions.Expect(person.Locator(".cw-context-menu__action").First).ToBeVisibleAsync();
         await person.Keyboard.PressAsync("Escape");
@@ -209,6 +217,18 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var heads = await db.Set<WorkflowDefinitionHeadRecord>().AsNoTracking().ToDictionaryAsync(row => row.WorkflowId, row => row.VersionId);
         Assert.NotEqual(own.VersionId, heads[own.WorkflowId]);
         Assert.Equal(other.VersionId, heads[other.WorkflowId]);
+        await person.GotoAsync(shared.HttpsUrl + "/agents/workflows");
+        await person.GetByTestId("workflows-tab-history").ClickAsync();
+        await Assertions.Expect(history).ToContainTextAsync("Review intake");
+        await history.GetByLabel("Find runs").FillAsync("other");
+        await history.GetByRole(AriaRole.Button, new() { Name = "Search" }).ClickAsync();
+        await Assertions.Expect(history).ToContainTextAsync("No matching runs");
+        await lead.GotoAsync(shared.HttpsUrl + "/agents/workflows");
+        await lead.GetByTestId("workflows-tab-history").ClickAsync();
+        await Assertions.Expect(lead.GetByTestId("run-activity")).ToContainTextAsync("No matching runs");
+        await admin.GotoAsync(shared.HttpsUrl + "/agents/workflows");
+        await admin.GetByTestId("workflows-tab-history").ClickAsync();
+        await Assertions.Expect(admin.GetByTestId("run-activity")).ToContainTextAsync("Review intake");
     }
 
     [Fact]
@@ -288,6 +308,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await catalog.GetByRole(AriaRole.Button, new() { Name = "Open editor for" }).ClickAsync();
         await actor.GetByTestId("shared-process-run").ClickAsync();
         await Assertions.Expect(actor.GetByTestId("shared-process-result")).ToContainTextAsync("Run ", new() { Timeout = 30000 });
+        await actor.GetByTestId("processes-catalog-runs").ClickAsync();
+        var activity = actor.GetByTestId("run-activity");
+        await Assertions.Expect(activity).ToContainTextAsync("Intake authorization");
+        await actor.GetByTestId("processes-catalog-analytics").ClickAsync();
+        await Assertions.Expect(activity).ToContainTextAsync("Usage by definition");
+        await actor.GetByTestId("processes-definition-editor").ClickAsync();
         await actor.GetByTestId("processes-canvas-recompose").ClickAsync();
         await Assertions.Expect(actor.GetByTestId("processes-definition-canvas")).ToContainTextAsync("recomposed and committed", new() { Timeout = 15000 });
         await RightClickCanvasNodeAsync(actor);
@@ -296,6 +322,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var retained = await work.CatalogAsync(ProcessWorkspaceShellScope.Global, CancellationToken.None);
         Assert.Equal(ProcessAuthoringLifecycle.Draft, retained.Single(row => row.Address.DefinitionKey == key).Lifecycle);
         Assert.Equal(saved.Snapshot!.PublishedId, retained.Single(row => row.Address.DefinitionKey == key).PublishedId);
+        await actor.GotoAsync(shared.HttpsUrl + "/processes");
+        await actor.GetByTestId("processes-catalog-manager").ClickAsync();
+        await activity.GetByTestId("ask-run-manager").ClickAsync();
+        await Assertions.Expect(actor.GetByTestId("run-manager")).ToContainTextAsync("No available manager");
+        await admin.GotoAsync(shared.HttpsUrl + "/processes");
+        await admin.GetByTestId("processes-catalog-runs").ClickAsync();
+        await admin.WaitForURLAsync("**/processes/workspace?*runs*");
     }
 
     [Fact]
@@ -311,6 +344,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         }
         var permitted = "Cedar-" + Guid.NewGuid().ToString("N")[..8];
         var withheld = "Birch-" + Guid.NewGuid().ToString("N")[..8];
+        var marker = "Juniper-" + Guid.NewGuid().ToString("N")[..8];
         var requests = 0;
         var observedOnlyAuthorizedContent = false;
         var server = WebApplication.CreateBuilder();
@@ -321,16 +355,22 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Interlocked.Increment(ref requests);
             using var body = new StreamReader(request.Body);
             var content = await body.ReadToEndAsync();
-            observedOnlyAuthorizedContent = content.Contains(permitted, StringComparison.Ordinal) && !content.Contains(withheld, StringComparison.Ordinal);
+            observedOnlyAuthorizedContent = !content.Contains(withheld, StringComparison.Ordinal) &&
+                content.Contains(permitted, StringComparison.Ordinal) == (requests is 1 or 2) &&
+                content.Contains(marker, StringComparison.Ordinal) == (requests == 2) &&
+                content.Contains("Manager intake", StringComparison.Ordinal) == (requests == 4) &&
+                !content.Contains("Private run input", StringComparison.Ordinal);
             return Results.Json(new { id = "chatcmpl-fixture", @object = "chat.completion", created = 1000, model = "gpt-4.1-mini",
-                choices = new[] { new { index = 0, message = new { role = "assistant", content = permitted }, finish_reason = "stop" } },
+                choices = new[] { new { index = 0, message = new { role = "assistant", content = requests switch { 1 => permitted, 2 => marker, 3 => "Unbound reply", _ => "Run reply" } }, finish_reason = "stop" } },
                 usage = new { prompt_tokens = 10, completion_tokens = 2, total_tokens = 12 } });
         });
         await probe.StartAsync();
         var address = probe.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         await using var shared = new ApiAccessProductionHost();
         var password = ApiAccessProductionHost.Secret();
+        using var scanner = new TransferScannerFixture();
         var settings = SharedServiceSettings(shared);
+        settings[SharedTransferOptions.SectionName + ":LocalClamAvPort"] = scanner.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         await shared.StartAsync(password, overrides: settings, readinessPath: "/health");
         using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
         login.EnsureSuccessStatusCode();
@@ -338,7 +378,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         shared.ProtectSecrets(adminToken);
         shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
         using var create = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("operator", "Project analyst", password, true,
-            [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents]));
+            [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects, ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents,
+                ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ExecuteWorkflows]));
         create.EnsureSuccessStatusCode();
         var user = (await create.Content.ReadFromJsonAsync<ApiUserDetails>())!;
         var mine = new Project { Name = permitted, Slug = "assigned" };
@@ -346,7 +387,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
         db.AddRange(mine, other);
         await db.SaveChangesAsync();
-        db.Add(new ProjectMembership { ProjectId = mine.Id, LifetimeId = mine.LifetimeId, AccountId = user.Id, Role = ProjectMemberRole.Reader });
+        db.Add(new ProjectMembership { ProjectId = mine.Id, LifetimeId = mine.LifetimeId, AccountId = user.Id, Role = ProjectMemberRole.Editor,
+            Features = ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.Files | ProjectWorkspaceFeatures.Gantt });
         await db.SaveChangesAsync();
         await using var owner = await TestApplicationBootstrap.BuildServiceProviderAsync(shared.OwnedDatabaseProfile,
             "CanDoItAll.Tests.SharedProjectAssistant", TestSchemaBootstrapModules.Full, settings);
@@ -365,11 +407,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var agent = await catalog.SaveAgentAsync(new AgentEditorModel {
             Name = "Portfolio assistant", Instructions = "Answer questions about the selected project from supplied data.",
             Status = AgentLifecycleStatus.Active, ProviderProfileId = provider, Model = "gpt-4.1-mini",
+            Permissions = AgentPermissionsPolicy.Default with { CanObserveOtherAgents = true },
+            Tags = ["Cedar-QA"], WorkspaceToolAccess = new() { CanReadStorage = true, AllowAllStorageCatalogs = true },
             ProjectStructureAccess = new() { CanRead = true, AllowAllProjects = true }
         });
         var reviewer = await catalog.SaveAgentAsync(new AgentEditorModel {
             Name = "Review assistant", Instructions = "Review the supplied task.", ProviderProfileId = provider, Model = "gpt-4.1-mini",
-            Status = AgentLifecycleStatus.Active, ProjectStructureAccess = new() { CanRead = false }
+            Status = AgentLifecycleStatus.Active, Tags = ["cedar-qa"], ProjectStructureAccess = new() { CanRead = false }
         });
         var team = await catalog.SaveAgentTeamAsync(new AgentTeamEditorModel { Name = "Review desk", AgentIds = [agent, reviewer] });
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
@@ -377,9 +421,44 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var adminContext = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
         var admin = await SignInAsync(adminContext, shared, "admin", password);
         await admin.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
-        await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Project analyst" }).GetByTestId("open-account-access").ClickAsync();
-        var dialog = admin.GetByTestId("account-access-dialog");
+        await using var leadContext = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        ILocator dialog;
+        var workflowId = WorkflowId.New();
+        if (!live) {
+            var review = await SeedWorkflowAsync(shared, workflowId, "Manager intake", "Approved", WorkflowLifecycleStatus.Active);
+            await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Project analyst" }).GetByTestId("open-account-access").ClickAsync();
+            var workflowAccess = admin.GetByTestId("account-access-dialog");
+            await workflowAccess.GetByRole(AriaRole.Tab, new() { Name = "Workflows" }).ClickAsync();
+            await SelectGrantAsync(workflowAccess, review.WorkflowId, "Workflow");
+            await workflowAccess.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
+            await workflowAccess.GetByTestId("save-account-access").ClickAsync();
+            await Assertions.Expect(workflowAccess.GetByText("Access updated.")).ToBeVisibleAsync();
+            using var leadResult = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("team-lead", "Team lead", password, true,
+                [ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents, ApiAccessScopeNames.DelegateWorkspaceAccess]));
+            leadResult.EnsureSuccessStatusCode();
+            await admin.ReloadAsync();
+            await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Team lead" }).GetByTestId("open-account-access").ClickAsync();
+            var access = admin.GetByTestId("account-access-dialog");
+            await access.GetByRole(AriaRole.Tab, new() { Name = "Agents" }).ClickAsync();
+            await access.GetByTestId($"grant-team-{team:D}").ClickAsync();
+            await access.GetByTestId("select-all-resources").ClickAsync();
+            foreach (var permission in new[] { "Read", "Edit", "Execute", "Delegate" }) {
+                await access.GetByLabel(permission, new() { Exact = true }).CheckAsync();
+            }
+            await access.GetByTestId("save-account-access").ClickAsync();
+            await Assertions.Expect(access.GetByText("Access updated.")).ToBeVisibleAsync();
+            var lead = await SignInAsync(leadContext, shared, "team-lead", password);
+            await lead.GotoAsync(shared.HttpsUrl + "/crm-hr/workforce");
+            await lead.GetByTestId("workforce-account-directory").GetByTestId("open-account-access").ClickAsync();
+            dialog = lead.GetByTestId("account-access-dialog");
+        } else {
+            await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Project analyst" }).GetByTestId("open-account-access").ClickAsync();
+            dialog = admin.GetByTestId("account-access-dialog");
+        }
         await dialog.GetByRole(AriaRole.Tab, new() { Name = "Agents" }).ClickAsync();
+        var tag = dialog.GetByTestId("grant-tag").Filter(new() { HasTextRegex = new("Cedar-QA", System.Text.RegularExpressions.RegexOptions.IgnoreCase) });
+        await Assertions.Expect(tag).ToHaveCountAsync(1);
+        await Assertions.Expect(tag).ToContainTextAsync("(2)");
         await dialog.GetByTestId($"grant-team-{team:D}").ClickAsync();
         var all = dialog.GetByTestId("select-all-resources");
         await Assertions.Expect(all).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"Select all \(2\)"));
@@ -401,6 +480,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Reload access" }).ClickAsync();
             await dialog.GetByTestId($"grant-team-{team:D}").ClickAsync();
             await Assertions.Expect(all).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"Select all \(2\)"));
+            await tag.ClickAsync();
             await dialog.GetByLabel("Include Portfolio assistant").CheckAsync();
             await Assertions.Expect(read).Not.ToBeCheckedAsync();
             await dialog.GetByLabel("Include Review assistant").CheckAsync();
@@ -426,6 +506,63 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal(0, Volatile.Read(ref requests));
         await using var memberContext = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
         var page = await SignInAsync(memberContext, shared, user.UserName, password);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(marker);
+        var privateFile = await SeedAttachmentAsync(shared, mine.Id, "unapproved.txt");
+        await File.WriteAllTextAsync(privateFile.Path, withheld);
+        var resourceUrl = shared.HttpsUrl + $"/resources?project={mine.Id:D}";
+        await page.GotoAsync(resourceUrl);
+        await Assertions.Expect(page.GetByTestId("resources-project-files")).ToBeVisibleAsync();
+        await page.GetByTestId("resources-add-file").ClickAsync();
+        var uploadDialog = page.GetByTestId("project-file-dialog");
+        await Assertions.Expect(uploadDialog.GetByLabel("Destination project")).ToHaveValueAsync(mine.Id.ToString("D"));
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => page.GetByTestId("project-file-input").ClickAsync());
+        await chooser.SetFilesAsync(new FilePayload { Name = "selection.txt", MimeType = "text/plain", Buffer = bytes });
+        await Assertions.Expect(uploadDialog).ToContainTextAsync("selection.txt");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        var scan = scanner.VerifyScanAsync(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), true, timeout.Token);
+        await page.GetByTestId("attach-project-file").ClickAsync();
+        await Assertions.Expect(uploadDialog).ToHaveCountAsync(0, new() { Timeout = 15000 });
+        await scan;
+        await Assertions.Expect(page.GetByTestId("project-file-preview")).ToContainTextAsync(marker);
+        await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
+        var file = await work.Set<ProjectObjectRecord>().SingleAsync(row => row.ProjectId == mine.Id && row.Title == "selection.txt");
+        await page.GotoAsync(resourceUrl + $"&file={file.Id:D}");
+        await Assertions.Expect(page.GetByTestId("project-file-preview")).ToContainTextAsync(marker);
+        await page.GotoAsync(shared.HttpsUrl + $"/projects/{mine.Id:D}/structure");
+        await page.GetByTestId("project-structure-object-index-toggle").ClickAsync();
+        var outline = page.GetByTestId("project-structure-object-index-window");
+        await Assertions.Expect(outline).ToContainTextAsync("selection.txt");
+        await Assertions.Expect(outline).Not.ToContainTextAsync("unapproved.txt");
+        await page.GetByTestId("project-structure-object-index-toggle").ClickAsync();
+        if (!live) {
+            await Assertions.Expect(outline).ToBeHiddenAsync();
+            await page.GetByTestId("project-structure-toolbox-toggle").ClickAsync();
+            var toolbox = page.GetByTestId("project-structure-toolbox-window");
+            await toolbox.GetByPlaceholder("Search blocks, files, runtime, or infrastructure").FillAsync("markdown");
+            await toolbox.GetByTestId("project-structure-toolbox-add-file-markdown").ClickAsync(new() { Timeout = 8000 });
+            const string notes = "Structure project note";
+            await page.GetByTestId("project-structure-text-asset-title").FillAsync("Structure note");
+            await page.GetByTestId("content-text-next").ClickAsync();
+            await page.GetByTestId("project-structure-text-asset-file-name").FillAsync("note.md");
+            await page.GetByTestId("project-structure-text-asset-content").FillAsync(notes);
+            await page.GetByTestId("content-text-next").ClickAsync();
+            using var scanTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(notes)));
+            var check = scanner.VerifyScanAsync(digest, true, scanTimeout.Token);
+            await page.GetByTestId("project-structure-text-asset-submit").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("project-structure-text-asset-create-dialog")).ToHaveCountAsync(0);
+            await check;
+            var created = await work.Set<ProjectObjectRecord>().SingleAsync(row => row.ProjectId == mine.Id && row.Title == "Structure note");
+            await page.GotoAsync(resourceUrl + $"&file={created.Id:D}");
+            await Assertions.Expect(page.GetByTestId("project-file-preview")).ToContainTextAsync(notes);
+            await page.GotoAsync(shared.HttpsUrl + $"/projects/{mine.Id:D}/structure");
+        }
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Gantt" }).ClickAsync();
+        await page.GetByTestId("project-structure-gantt-agent-chats").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("floating-agent-catalog-window").GetByTestId("agents-catalog-card")).ToHaveCountAsync(2);
+        await page.GotoAsync(shared.HttpsUrl + "/");
+        await page.GetByTestId("shell-agent-chats-action").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("floating-agent-catalog-window").GetByTestId("agents-catalog-card")).ToHaveCountAsync(2);
         await page.GotoAsync(shared.HttpsUrl + "/agents");
         await Assertions.Expect(page.GetByTestId("agents-catalog-card")).ToHaveCountAsync(2);
         await Assertions.Expect(page.GetByTestId("agents-catalog-new")).ToHaveCountAsync(0);
@@ -445,22 +582,63 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal("Updated shared summary", edited.Summary);
         Assert.Equal(before.Instructions, edited.Instructions);
         Assert.Equal(before.ConfigurationJson, edited.ConfigurationJson);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Ask about a project" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Open chat", Exact = true }).ClickAsync();
         var projectSelector = page.GetByLabel("Agent project");
         await Assertions.Expect(projectSelector).Not.ToContainTextAsync(withheld);
         await projectSelector.SelectOptionAsync(mine.Id.ToString("D"));
-        await page.GetByLabel("Project question").FillAsync("Return just the name of the selected project.");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Ask agent", Exact = true }).ClickAsync();
-        await Assertions.Expect(page.GetByTestId("shared-agent-answer")).ToContainTextAsync(permitted, new() { Timeout = 90000 });
+        var filePicker = page.GetByLabel("Agent file", new() { Exact = true });
+        await Assertions.Expect(filePicker).ToContainTextAsync("selection.txt");
+        await page.GetByTestId("chat-prompt-input").FillAsync("Return just the name of the selected project.");
+        await page.GetByTestId("chat-send-button").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("assigned-agent-thread").GetByTestId("conversation-message").Last).ToContainTextAsync(permitted, new() { Timeout = live ? 90000 : 10000 });
         if (!live) {
             Assert.True(observedOnlyAuthorizedContent);
             Assert.Equal(1, Volatile.Read(ref requests));
         }
+        await Assertions.Expect(filePicker).Not.ToContainTextAsync("unapproved.txt");
+        await filePicker.SelectOptionAsync(file.Id.ToString("D"));
+        await Assertions.Expect(page.GetByText("The selected file will be sent", new() { Exact = false })).ToBeVisibleAsync();
+        await page.GetByTestId("chat-prompt-input").FillAsync("Return only the exact text in the selected attachment.");
+        await page.GetByTestId("chat-send-button").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("assigned-agent-thread").GetByTestId("conversation-message").Last).ToContainTextAsync(marker, new() { Timeout = live ? 90000 : 10000 });
+        if (!live) {
+            Assert.True(observedOnlyAuthorizedContent);
+        }
+        db.Add(new ProjectMemberFileGrant {
+            ProjectId = mine.Id, LifetimeId = mine.LifetimeId, AccountId = user.Id, NodeId = file.Id,
+            Decision = ProjectFileDecision.Excluded, BindingHash = string.Empty, ContentHash = string.Empty
+        });
+        await db.SaveChangesAsync();
+        await Assertions.Expect(filePicker).Not.ToContainTextAsync("selection.txt", new() { Timeout = 20000 });
+        await Assertions.Expect(page.GetByTestId("assigned-agent-thread")).Not.ToContainTextAsync(marker);
         db.Remove(await db.Set<ProjectMembership>().SingleAsync(member => member.ProjectId == mine.Id));
         await db.SaveChangesAsync();
         using var revoked = await shared.Client.PostAsJsonAsync(Route(mine), new { Question = "What is this project's name?" });
         Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
-        await Assertions.Expect(page.GetByTestId("shared-agent-answer")).ToHaveCountAsync(0, new() { Timeout = 20000 });
-        if (!live) { Assert.Equal(1, Volatile.Read(ref requests)); }
+        await Assertions.Expect(page.GetByTestId("assigned-agent-thread")).Not.ToContainTextAsync(marker, new() { Timeout = 20000 });
+        if (!live) {
+            Assert.Equal(2, Volatile.Read(ref requests));
+            await page.GotoAsync(shared.HttpsUrl + "/");
+            await page.GetByTestId("shell-agent-chats-action").ClickAsync();
+            var window = page.GetByTestId("floating-agent-catalog-window");
+            await window.GetByRole(AriaRole.Button, new() { Name = "Open chat", Exact = true }).ClickAsync();
+            await window.GetByTestId("chat-prompt-input").FillAsync("What can you see?");
+            await window.GetByTestId("chat-send-button").ClickAsync();
+            await Assertions.Expect(window).ToContainTextAsync("Unbound reply");
+            Assert.True(observedOnlyAuthorizedContent);
+            await page.GotoAsync(shared.HttpsUrl + $"/agents/workflows/{workflowId.Value:D}");
+            await page.GetByTestId("shared-workflow-run").ClickAsync();
+            await page.GetByLabel("Workflow input").FillAsync("Private run input");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Start run" }).ClickAsync();
+            await Assertions.Expect(page.GetByTestId("shared-workflow-result")).ToContainTextAsync("Completed", new() { Timeout = 30000 });
+            await page.GetByTestId("workflows-tab-history").ClickAsync();
+            await page.GetByTestId("ask-run-manager").ClickAsync();
+            var manager = page.GetByTestId("run-manager");
+            await manager.GetByTestId("chat-prompt-input").FillAsync("How did the last run finish?");
+            await manager.GetByTestId("chat-send-button").ClickAsync();
+            await Assertions.Expect(manager).ToContainTextAsync("Run reply");
+            Assert.True(observedOnlyAuthorizedContent);
+            Assert.Equal(4, Volatile.Read(ref requests));
+        }
     }
 }

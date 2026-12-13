@@ -131,7 +131,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         HasProjection = projection is not null,
         IsLoading = isLoading,
         CanMutate = CanMutate,
-        ShowAgentCatalog = ProjectAccess is null,
+        ShowAgentCatalog = Member?.Agents ?? ProjectAccess is null,
         LoadError = loadError,
         Tasks = projection?.Tasks ?? [],
         SelectedTaskIds = projection?.Tasks.Where(task => ChangedTaskIds.Contains(task.Id)).Select(task => task.Id).ToHashSet() ?? [],

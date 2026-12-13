@@ -179,7 +179,6 @@ public partial class ProjectStructurePage
         StructureToolbarCommand.Files when MemberAccess is not null => NavigateToAssigned($"/resources?project={ProjectId:D}"),
         StructureToolbarCommand.Files => OpenProjectFileBrowserAsync(),
         StructureToolbarCommand.Signals => ToggleSignalsWindowAsync(),
-        StructureToolbarCommand.Agents when MemberAccess is not null => NavigateToAssigned("/agents"),
         StructureToolbarCommand.Agents => ToggleAgentWindowAsync(),
         StructureToolbarCommand.Gantt => OpenGanttViewAsync(),
         StructureToolbarCommand.Recompose => TrackAuthoringOperationAsync(RecomposeSelectedBranchAsync()),

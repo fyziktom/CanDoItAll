@@ -43,36 +43,64 @@
         <SectionCard Title="@selected.Name">
             <Stack GapScale="LayoutGap.Medium">
                 @if (projects.Count == 0) {
-                    <Alert AlertStyle="AlertStyle.Info">No project is available to both you and this agent. Ask your manager to check the project assignments.</Alert>
+                    <Alert AlertStyle="AlertStyle.Info">No shared project is available to both you and this agent. You can chat without project data.</Alert>
                 }
                 <FormField Text="Project">
-                    <SelectInput TValue="Guid" Value="projectId" ValueChanged="SelectProject" disabled="@busy" aria-label="Agent project">
-                        <option value="@Guid.Empty">Select project</option>
+                    <SelectInput TValue="Guid" Value="projectId" ValueChanged="ChangeProjectAsync" disabled="@busy" aria-label="Agent project">
+                        <option value="@Guid.Empty">No project data</option>
                         @foreach (var project in projects) { <option value="@project.Id">@project.Name</option> }
                     </SelectInput>
                 </FormField>
-                <FormField Text="Question"><TextAreaInput @bind-Value="question" Immediate="true" maxlength="4000" aria-label="Project question" /></FormField>
-                <Button Text="Ask agent" Icon="send" Click="AskAsync" Disabled="@(busy || projectId == Guid.Empty || string.IsNullOrWhiteSpace(question))" />
-                @if (busy) { <TextBlock Value="Loading…" /> }
-                @if (answer is not null) { <TextBlock Value="@answer" data-testid="shared-agent-answer" /> }
+                @if (projectId != Guid.Empty && files is { } page) {
+                    <FormField Text="Optional project file">
+                        <SelectInput TValue="Guid" Value="@fileId" ValueChanged="SelectFile" disabled="@busy" aria-label="Agent file">
+                            <option value="@Guid.Empty">No attachment</option>
+                            @foreach (var file in page.Items) { <option value="@file.NodeId">@file.Name</option> }
+                        </SelectInput>
+                    </FormField>
+                    <Cluster Gap="LayoutGap.Small">
+                        @if (fileOffset > 0) { <Button Text="First files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(0))" Disabled="busy" /> }
+                        @if (page.NextOffset is { } more) { <Button Text="More files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(more))" Disabled="busy" /> }
+                    </Cluster>
+                    @if (fileId != Guid.Empty) {
+                        <Alert AlertStyle="AlertStyle.Info">The selected file will be sent to this agent’s model with your question. UTF-8 text only, up to 32 KiB.</Alert>
+                    }
+                } else if (projectId != Guid.Empty && !busy) {
+                    <TextBlock Value="File attachments require project file access and storage read access for this agent." />
+                }
+                @if (!busy) {
+                    <SharedAgentConversation @key="(selected.Id, projectId, fileId)" Name="@selected.Name"
+                        Title="@(projects.SingleOrDefault(item => item.Id == projectId)?.Name ?? "Chat without project data")" Ask="AskAsync" />
+                }
             </Stack>
         </SectionCard>
     }
+    @if (Floating && selected is not null) {
+        <Button Text="Choose another agent" Icon="arrow_back" Click="CloseQuestion" Disabled="busy" Variant="Variant.Text" />
+    } else {
     <AgentCatalogPanel Snapshot="snapshot" Selection="selection" Intent="HandleIntentAsync">
         <AssignedActions Context="agent">
-            @if (editable.Contains(agent.Id)) {
+            @if (!Floating && editable.Contains(agent.Id)) {
                 <Button Text="Edit" Icon="edit" Click="@(() => EditAsync(agent.Id))" Disabled="busy" data-testid="assigned-agent-edit" />
             }
             @if (executable.Contains(agent.Id)) {
-                <Button Text="Ask about a project" Icon="chat" Click="@(() => OpenAsync(agent))" Disabled="busy" />
-            } else if (!editable.Contains(agent.Id)) {
+                <Button Text="Open chat" Icon="chat" Click="@(() => OpenAsync(agent))" Disabled="busy" />
+            } else if (Floating || !editable.Contains(agent.Id)) {
                 <StatusBadge Text="@(agent.Status == AgentLifecycleStatus.Active ? "Read only" : agent.Status.ToString())" Tone="neutral" />
             }
         </AssignedActions>
     </AgentCatalogPanel>
+    }
 </Stack>
 
 @code {
+    [Parameter] public bool Floating { get; set; }
+    [Parameter] public Guid? InitialProject { get; set; }
+    private void CloseQuestion() {
+        selected = null;
+        SelectProject(Guid.Empty);
+    }
+
     private readonly CancellationTokenSource lifetime = new();
     private AgentCatalogSnapshot snapshot = AgentCatalogSnapshot.Empty;
     private AgentCatalogSelection selection = new(null, null);
@@ -82,8 +110,10 @@
     private IReadOnlyList<SharedProjectSummary> projects = [];
     private AgentDefinition? selected;
     private Guid projectId;
-    private string question = string.Empty;
-    private string? answer, error;
+    private SharedAttachmentPage? files;
+    private Guid fileId;
+    private int fileOffset;
+    private string? error;
     private bool busy;
     private Task? revalidation;
     private Task EditAsync(Guid id) => ActAsync(async () => identity = await Assistant.ReadIdentityAsync(id, lifetime.Token));
@@ -146,6 +176,15 @@
                     if (projectId != Guid.Empty && !current.Any(row => row.Id == projectId && projects.Any(old => old.Id == row.Id && old.LifetimeId == row.LifetimeId))) {
                         SelectProject(Guid.Empty);
                     }
+                    if (projectId != Guid.Empty && files is { } previous && current.SingleOrDefault(row => row.Id == projectId) is { } project) {
+                        var page = await Assistant.FilesAsync(agent.Id, project.Id, project.LifetimeId, fileOffset, lifetime.Token);
+                        if (busy || selected?.Id != agent.Id || projectId != project.Id || files != previous) { return; }
+                        if (fileId != Guid.Empty && !Equals(page?.Items.SingleOrDefault(item => item.NodeId == fileId),
+                            previous.Items.SingleOrDefault(item => item.NodeId == fileId))) {
+                            SelectFile(Guid.Empty);
+                        }
+                        files = page;
+                    }
                     projects = current;
                     StateHasChanged();
                 });
@@ -186,17 +225,44 @@
         SelectProject(Guid.Empty);
         projects = await Assistant.ProjectsAsync(agent.Id, lifetime.Token);
         selected = agent;
+        if (InitialProject is { } project && projects.Any(row => row.Id == project)) {
+            await ReadFilesAsync(project, 0);
+        }
     });
+    private Task ChangeProjectAsync(Guid value) => ActAsync(() => ReadFilesAsync(value, 0));
+    private Task LoadFilesAsync(int offset) => ActAsync(() => ReadFilesAsync(projectId, offset));
+    private async Task ReadFilesAsync(Guid value, int offset) {
+        if (projectId != value) {
+            SelectProject(value);
+        }
+        SelectFile(Guid.Empty);
+        fileOffset = offset;
+        files = null;
+        if (selected is not null && projects.SingleOrDefault(row => row.Id == value) is { } project &&
+            project.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Files)) {
+            files = await Assistant.FilesAsync(selected.Id, value, project.LifetimeId, offset, lifetime.Token);
+        }
+    }
+    private void SelectFile(Guid value) {
+        fileId = value;
+    }
     private void SelectProject(Guid value) {
         projectId = value;
-        answer = null;
-        question = string.Empty;
+        files = null;
+        fileId = Guid.Empty;
     }
-    private Task AskAsync() => ActAsync(async () => {
-        answer = null;
-        if (selected is null || projects.SingleOrDefault(row => row.Id == projectId) is not { } project) { return; }
-        answer = await Assistant.AskAsync(selected.Id, project.Id, project.LifetimeId, question, lifetime.Token);
-    });
+    private Task<string> AskAsync(string question, IReadOnlyList<SharedAssistantTurn> thread, CancellationToken token) {
+        var agent = selected ?? throw new UnauthorizedAccessException();
+        if (projectId == Guid.Empty) {
+            return Assistant.AskWithoutProjectAsync(agent.Id, question, thread, token);
+        }
+        var project = projects.SingleOrDefault(row => row.Id == projectId) ?? throw new UnauthorizedAccessException();
+        var file = files?.Items.SingleOrDefault(item => item.NodeId == fileId);
+        if (fileId != Guid.Empty && file is null) {
+            throw new UnauthorizedAccessException();
+        }
+        return Assistant.AskAsync(agent.Id, project.Id, project.LifetimeId, question, token, file, thread);
+    }
     private async Task ActAsync(Func<Task> action) {
         if (busy) { return; }
         busy = true;
@@ -208,7 +274,6 @@
             identity = null;
             selected = null;
             projects = [];
-            answer = null;
             error = "This project or agent is no longer available.";
         } catch (Exception ex) {
             Log.LogWarning("Shared project assistance failed with {Failure}.", ex.GetType().Name);

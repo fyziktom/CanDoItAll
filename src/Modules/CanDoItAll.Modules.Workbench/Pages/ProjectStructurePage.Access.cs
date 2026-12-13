@@ -55,7 +55,9 @@ public partial class ProjectStructurePage {
             return node is not null && (!node.IsSystemManaged || node.ProjectRole == ProjectStructureProjectRole.ActiveProject);
         }
         if (ProjectStructureCanvasCatalog.TryResolveCreateDefinition(id, out var definition)) {
-            return ProjectStructureMemberAccess.OwnsContent(definition.ObjectType, definition.ObjectSubtype);
+            return definition.ObjectType == ProjectObjectType.File
+                ? CanUse(ProjectWorkspaceFeatures.Files) && SharedProjectUploads.CanAttach(definition.ObjectSubtype)
+                : ProjectStructureMemberAccess.OwnsContent(definition.ObjectType, definition.ObjectSubtype);
         }
         return id switch {
             "connect" or "disconnect" or "reconnect" or "dependency:create" or CanvasWorkbenchContextActionRequest.CreateVisualLink
@@ -76,8 +78,8 @@ public partial class ProjectStructurePage {
     private const string OpenNodeAction = "open";
 
     private async Task OpenMemberNodeAsync(ProjectStructureNode node) {
-        if (node.ObjectType == ProjectObjectType.File && CanUse(ProjectWorkspaceFeatures.Files)) {
-            await NavigateToAssigned($"/resources?project={ProjectId:D}");
+        if (node.ObjectType == ProjectObjectType.File && node.RecordId is { } file && CanUse(ProjectWorkspaceFeatures.Files)) {
+            await NavigateToAssigned($"/resources?project={ProjectId:D}&file={file:D}");
             return;
         }
         if (node.ObjectType is ProjectObjectType.WorkflowDefinition or ProjectObjectType.ProcessDefinition &&

@@ -62,7 +62,8 @@ public sealed class ProjectAssetStorageService(
                 contentKind,
                 projectId,
                 RelativePathHint: relativePath,
-                PreviewRequired: StorageContentClassifier.SupportsInlinePreview(contentKind)),
+                PreviewRequired: StorageContentClassifier.SupportsInlinePreview(contentKind),
+                PreferredStorageId: media.SharedStorageId),
             cancellationToken);
         StorageObjectReference storageObjectReference = ProjectManagedStorageProvenancePolicy.Stamp(
             placement.WriteResult.Reference,

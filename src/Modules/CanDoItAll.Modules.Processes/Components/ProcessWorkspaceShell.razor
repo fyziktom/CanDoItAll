@@ -90,7 +90,7 @@
                                     SelectionGeneration="workspaceGeneration">
     <ChildContent Context="chat">
         <ProcessWorkspaceSurface Session="@this" ManagerChat="chat" IsCatalog="@IsCatalog" ReviewTeam="OpenTeamReview"
-                                 CatalogView="@Route.CatalogView" CatalogViewChanged="ChangeCatalogViewAsync" />
+                                 CatalogView="@Route.CatalogView" CatalogViewChanged="ChangeCatalogViewAsync" OpenActivity="OpenActivityAsync" />
     </ChildContent>
 </ChatWorkspacePanel>
 @if (teamReviewOpen && shell?.DefinitionCatalog.SelectedItem is { CanLaunch: true } item && teamReviewContext == (ProjectId, item.Key.Value, acceptedProfileGeneration)) {
@@ -1307,6 +1307,14 @@
     private Task ResetDefinitionFiltersAsync() {
         pendingSearchText = string.Empty;
         return ApplyDefinitionFiltersAsync(ProcessDefinitionCatalogScopeKind.All, null);
+    }
+
+    private Task OpenActivityAsync(ProcessWorkspaceDetailTabKey? target) {
+        if (IsCatalog && target is { } tab && IsRuntimeTab(tab)) {
+            var href = ProcessWorkspaceUrlCodec.Workspace.Href(ProcessWorkspaceUrlCodec.WorkspacePath(ProjectId), new(Tab: tab));
+            Navigation.NavigateTo(href, new NavigationOptions { HistoryEntryState = WorkbenchNavigation.OpenTabHistoryState });
+        }
+        return Task.CompletedTask;
     }
 
     private Task ChangeCatalogViewAsync(ProcessCatalogView view)

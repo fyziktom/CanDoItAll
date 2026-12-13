@@ -80,7 +80,7 @@ public sealed class SharedProjectAttachments(IDbContextFactory<WorkbenchDbContex
         if (stream.Length != content.Length) {
             throw new IOException("The attachment changed during the read.");
         }
-        return new(file, content);
+        return new(file, content) { StorageId = storage.Id };
     }
 
     private static IQueryable<BoundFile> Files(WorkbenchDbContext db, Guid projectId) =>
@@ -115,6 +115,7 @@ public sealed class SharedProjectAttachments(IDbContextFactory<WorkbenchDbContex
                 _ => false
             };
             return new(NodeId, name, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this)))) {
+                StorageId = reference.StorageId,
                 ProjectOwned = owned && ProjectManagedStorageProvenancePolicy.TryValidate(reference, RelativePath, out _)
             };
         }

@@ -4,12 +4,13 @@ using CanDoItAll.SharedKernel;
 namespace CanDoItAll.Modules.Workbench;
 
 public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfolio, SharedProjectStructure structure,
-    ProjectWriteAdmission project, ProjectWorkspaceFeatures features, bool agents, bool crm,
+    ProjectWriteAdmission project, ProjectWorkspaceFeatures features, bool agents, bool crm, SharedProjectUploads uploads,
     Func<IReadOnlyCollection<Guid>, IReadOnlyCollection<Guid>, CancellationToken, Task<ProjectStructureTargets>> readTargets) {
     public ProjectWriteAdmission Project => project;
     public ProjectWorkspaceFeatures Features => features;
     public bool Agents => agents;
     public bool Crm => crm;
+    internal SharedProjectUploads Uploads => uploads;
     public bool Editable => features.HasFlag(ProjectWorkspaceFeatures.EditStructure);
     public bool Active { get; private set; } = true;
     private sealed record AttachmentScope(Guid[] NodeIds, IReadOnlyDictionary<Guid, string> Names);

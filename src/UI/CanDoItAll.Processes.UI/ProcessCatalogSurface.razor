@@ -1,6 +1,6 @@
 @namespace CanDoItAll.Processes.UI
-<Tabs SelectedIndex="@(Session is IProcessWorkspaceSession ? (int)View : 0)" SelectedIndexChanged="SelectViewAsync"
-      RenderMode="TabRenderMode.Server" Density="TabsDensity.Compact" BorderMode="TabsBorderMode.Soft"
+<Tabs SelectedIndex="@SelectedView" SelectedIndexChanged="SelectViewAsync"
+      RenderMode="@(Editor is null ? TabRenderMode.Server : TabRenderMode.Client)" Density="TabsDensity.Compact" BorderMode="TabsBorderMode.Soft"
       FillHeight="true" Class="min-h-0 flex-1" AriaLabel="Process catalog" data-testid="processes-catalog-tabs">
     @if (Session is IProcessWorkspaceSession workspace) {
     <TabsItem Text="Dashboard" Icon="dashboard" data-testid="processes-catalog-dashboard">
@@ -52,6 +52,9 @@
         </Stack>
     </TabsItem>
     }
+    @if (Editor is not null) {
+        <TabsItem Text="Editor" Icon="account_tree" data-testid="processes-definition-editor">@Editor</TabsItem>
+    } else {
     <TabsItem Text="Definitions" Icon="account_tree" data-testid="processes-catalog-definitions">
         <Stack GapScale="LayoutGap.Small" Class="h-full min-h-0 w-full min-w-0">
             <CatalogFilterBar @ref="filterBar" Search="@Session.PendingSearchText" SearchChanged="Session.UpdateDefinitionSearchText"
@@ -136,6 +139,16 @@
             </CatalogBrowserLayout>
         </Stack>
     </TabsItem>
+    }
+    @if (OpenActivity.HasDelegate) {
+        @foreach (var tab in ActivityTabs) {
+            <TabsItem @key="tab.Key" Text="@tab.Title" Icon="@tab.Icon" data-testid="@tab.TestId">
+                @if (ActiveActivity == tab.Key) {
+                    @Activity
+                }
+            </TabsItem>
+        }
+    }
 </Tabs>
 @if (Session is IProcessWorkspaceSession full && !string.IsNullOrWhiteSpace(full.CatalogCommandNotice)) {
     <TextBlock TextStyle="TextStyle.Note" Value="@full.CatalogCommandNotice" data-testid="processes-feed-defaults-receipt" />
@@ -148,6 +161,22 @@
     [Parameter] public ProcessCatalogView View { get; set; }
     [Parameter] public EventCallback<ProcessCatalogView> ViewChanged { get; set; }
 
+    [Parameter] public EventCallback<ProcessWorkspaceDetailTabKey?> OpenActivity { get; set; }
+    [Parameter] public ProcessWorkspaceDetailTabKey? ActiveActivity { get; set; }
+    [Parameter] public RenderFragment? Editor { get; set; }
+    [Parameter] public RenderFragment? Activity { get; set; }
+
+    private sealed record ActivityTab(ProcessWorkspaceDetailTabKey Key, string Title, string Icon, string TestId);
+    private static readonly ActivityTab[] RuntimeTabs = [
+        new(ProcessWorkspaceDetailTabKey.Runs, "Run history", "history", "processes-catalog-runs"),
+        new(ProcessWorkspaceDetailTabKey.Analytics, "Analytics & costs", "query_stats", "processes-catalog-analytics"),
+        new(ProcessWorkspaceDetailTabKey.ManagerChat, "Manager chat", "forum", "processes-catalog-manager"),
+        new(ProcessWorkspaceDetailTabKey.Graphs, "Graphs", "monitoring", "processes-catalog-graphs")
+    ];
+    private IEnumerable<ActivityTab> ActivityTabs => Session is IProcessWorkspaceSession ? RuntimeTabs : RuntimeTabs.Take(3);
+    private int ActivityStart => Session is IProcessWorkspaceSession ? 2 : 1;
+    private int SelectedView => ActiveActivity is { } key && Array.FindIndex(RuntimeTabs, tab => tab.Key == key) is >= 0 and var index
+        ? ActivityStart + index : Session is IProcessWorkspaceSession ? (int)View : 0;
     private CatalogFilterBar? filterBar;
     private ProcessDefinitionCatalogProjection Catalog => Session.DefinitionCatalog;
     private bool CanChangePage => !Session.IsBusy && string.Equals(Session.PendingSearchText.Trim(), Catalog.SearchText, StringComparison.Ordinal);
@@ -179,11 +208,20 @@
         { State: ProcessProjectionComponentState.Present } or
         { State: ProcessProjectionComponentState.Absent, AbsenceReason: ProcessProjectionComponentAbsenceReason.NoData };
 
-    private Task SelectViewAsync(int index) => Session is not IProcessWorkspaceSession ? Task.CompletedTask : ViewChanged.InvokeAsync(index switch {
-        0 => ProcessCatalogView.Dashboard,
-        1 => ProcessCatalogView.Definitions,
-        _ => throw new ArgumentOutOfRangeException(nameof(index))
-    });
+    private Task SelectViewAsync(int index) {
+        filterBar?.CancelPendingSearch();
+        if (index >= ActivityStart) {
+            return OpenActivity.InvokeAsync(ActivityTabs.ElementAt(index - ActivityStart).Key);
+        }
+        if (Session is not IProcessWorkspaceSession) {
+            return OpenActivity.InvokeAsync(null);
+        }
+        return ViewChanged.InvokeAsync(index switch {
+            0 => ProcessCatalogView.Dashboard,
+            1 => ProcessCatalogView.Definitions,
+            _ => throw new ArgumentOutOfRangeException(nameof(index))
+        });
+    }
 
     private const string AllDefinitionsTreeNodeId = "processes:scope:all";
 

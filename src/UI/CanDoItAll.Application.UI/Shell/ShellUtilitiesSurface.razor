@@ -1,7 +1,3 @@
-@{
-    var rendered = View;
-}
-
 <div class="app-shell-utility-stack">
     <TooltipTarget Position="TooltipPosition.Right"
                    Delay="@TooltipDelay"
@@ -19,6 +15,7 @@
         </ChildContent>
     </TooltipTarget>
 
+    @if (View is { } rendered) {
     <TooltipTarget Position="TooltipPosition.Right"
                    Delay="@TooltipDelay"
                    TriggerClass="w-full"
@@ -162,13 +159,14 @@
             </Stack>
         </section>
     </div>
+    }
 </div>
 
 @code {
     private static readonly TimeSpan TooltipDelay = TimeSpan.FromSeconds(2);
 
-    [Parameter, EditorRequired]
-    public ShellUtilitiesPresentation View { get; set; } = default!;
+    [Parameter]
+    public ShellUtilitiesPresentation? View { get; set; }
 
     [Parameter]
     public EventCallback OpenConversations { get; set; }

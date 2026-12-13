@@ -18,13 +18,16 @@ internal sealed class SharedResourceAuthorization(SharedProjectWebSession sessio
     SharedProjectStructure structure) {
     internal Guid ProfileId => database.Profile.Profile.Id;
 
-    public async Task<SharedResourceAccess> ReadAsync(AccountResourceKind kind, CancellationToken token, Guid? projectId = null) {
+    public async Task<SharedResourceAccess> ReadAsync(AccountResourceKind kind, CancellationToken token, Guid? projectId = null, bool directOnly = false) {
         var actor = await session.RequireAccountAsync(token);
         var profile = database.Profile.Profile.Id;
         var user = (await accounts.ReadAsync(token)).SingleOrDefault(row => row.Id == actor.UserId && row.CanSignIn) ?? throw new UnauthorizedAccessException();
         var ceiling = SharedAccountGrants.ModuleRights(actor.Scopes, kind);
         var direct = user.ResourceGrants.Where(row => row.ProfileId == profile && row.Kind == kind && (row.Rights & ceiling) != 0)
             .ToDictionary(row => row.ResourceId, row => row.Rights & ceiling);
+        if (directOnly) {
+            return new(false, direct, new HashSet<SharedAutomationDependency>());
+        }
         if (projectId is { } project) {
             if (kind != AccountResourceKind.Process) {
                 throw new ArgumentException("The project process catalog accepts process definitions only.", nameof(kind));

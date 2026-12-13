@@ -7,7 +7,12 @@ namespace CanDoItAll.Modules.Workbench.Pages;
 public partial class ProjectStructurePage {
     [Inject] private IFloatingAgentChatCoordinator FloatingAgentChats { get; set; } = default!;
 
+    [CascadingParameter(Name = "OpenAssignedAgents")] public EventCallback OpenAssignedAgents { get; set; }
+
     private Task ToggleAgentWindowAsync() {
+        if (MemberAccess is { } member) {
+            return member.Active && member.Agents ? OpenAssignedAgents.InvokeAsync() : Task.CompletedTask;
+        }
         if (ConversationShellCoordinator.Snapshot().IsCatalogVisible) {
             ConversationShellCoordinator.HideCatalog();
         } else {

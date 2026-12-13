@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-12T19:48:40.287203+00:00",
+  "generated_utc": "2026-12-13T13:03:43.429219+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16278,
+  "allowance_count": 16288,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7726,13 +7726,31 @@
     {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAccountGrants.cs",
       "category": "case-policy",
+      "source_fingerprint": "0e4412ca8329a1edb961b65fd8409bfde4bba2d2df5cacad0438844a7185b920",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedAccountGrants.cs",
+      "category": "case-policy",
       "source_fingerprint": "3700baccf89476cf6ae5d0bace2b34707cb97c685f0299b35f192ccd22010e23",
       "count": 1
     },
     {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAccountGrants.cs",
       "category": "case-policy",
+      "source_fingerprint": "6224dd5c2530a6066fc20b5e86721c7d4e5c327fad42d520f547d5134dd3001a",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedAccountGrants.cs",
+      "category": "case-policy",
       "source_fingerprint": "7f8e28f4fe9113e7558e401a90222df027609c21ba30055029c8b8f326f27f6a",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedAccountGrants.cs",
+      "category": "case-policy",
+      "source_fingerprint": "8d9224c8aaa4941cdb3d5e509384ba5ddc82722e113cd72568afea6c7fae16a4",
       "count": 1
     },
     {
@@ -7808,9 +7826,21 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
+      "category": "case-policy",
+      "source_fingerprint": "b52232a46290e7878c83fe1ea24261b2ad850626eb12a2b2195216394b95704b",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
       "category": "case-policy",
       "source_fingerprint": "2ade7e5cf2f0e15bc2e94ff32d9908eb925d026c07cdb0ffbc0e85b1bd607519",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
+      "category": "manager-discovery",
+      "source_fingerprint": "64718126c3ab5b7b14a834a80292f80562399a88decd8481e716f719d5685d67",
       "count": 1
     },
     {
@@ -69758,6 +69788,18 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/SharedProjectUploads.cs",
+      "category": "case-policy",
+      "source_fingerprint": "207dfbdebd62877b59fbcbc6bb07a49be4c806060d51659ca9217166c9e9cc03",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/SharedProjectUploads.cs",
+      "category": "windows-path",
+      "source_fingerprint": "5c13cb7c76503dff35506fdad554839e92c42931277a44879583ac6c73e9cc0b",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Workbench/ProjectWorkbenchCommandService.cs",
       "category": "case-policy",
       "source_fingerprint": "8c8bc4b204fffd1e91087479c10592f65115838fbe931fed0f8a8907fcbcc0d5",
@@ -78905,6 +78947,24 @@
       "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/ResourceCardPicker.razor",
       "category": "case-policy",
       "source_fingerprint": "8d1be6324e62c673b5e811cca3e0f3389adbb4211e6ab2fbf5bcf845605446b8",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/RunActivity.cs",
+      "category": "case-policy",
+      "source_fingerprint": "6099344ea6b9ff8a44b5094beda0df6dfbc955367f5fcb85fbbe651d9fb390fe",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/RunActivity.cs",
+      "category": "case-policy",
+      "source_fingerprint": "7512559b92fd71684d3737dae54adaf13848b302f091907d1b4cc269de727b60",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AppComponents.RecordBrowsing/RunActivity.cs",
+      "category": "case-policy",
+      "source_fingerprint": "b197593e8a9f99298f7bac82559e3ccdd81077fa30907c28ba408b7bca822637",
       "count": 1
     },
     {

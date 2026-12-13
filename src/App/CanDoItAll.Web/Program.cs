@@ -138,9 +138,13 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedProjectStructure>();
     builder.Services.AddScoped<SharedStructureScope>();
     builder.Services.AddScoped<SharedStructureReader>();
+    builder.Services.AddScoped<SharedProjectUploads>();
+    builder.Services.AddSingleton<ISharedTransferScanner, SharedTransferScanner>();
     builder.Services.AddScoped<SharedPasswordRecovery>();
     builder.Services.AddKeyedSingleton<ApiLoginThrottle>(SharedWebAuthentication.RecoveryPath);
     builder.Services.AddScoped<SharedAutomationReader>();
+    builder.Services.AddScoped<SharedAutomationActivity>();
+    builder.Services.AddScoped<CanDoItAll.Processes.Persistence.ProcessAccountActivityReader>();
     builder.Services.AddScoped<SharedWorkflowExecution>();
     builder.Services.AddScoped<SharedProcessExecution>();
     builder.Services.AddSingleton<CanDoItAll.Processes.Application.IProcessAccountExecutionPolicy, SharedProcessAccountPolicy>();
@@ -155,7 +159,6 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedProjectFileAccess>();
     if (transferSettings.Enabled) {
         builder.Services.AddScoped<ISharedTransferSession>(services => services.GetRequiredService<SharedProjectWebSession>());
-        builder.Services.AddSingleton<ISharedTransferScanner, SharedTransferScanner>();
         builder.Services.AddScoped<SharedTransferInbox>();
         builder.Services.AddScoped<SharedTransferTickets>();
         builder.Services.AddScoped<ISharedTransferTargetCatalog, SharedTransferTargetCatalog>();
