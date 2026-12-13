@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-13T13:03:43.429219+00:00",
+  "generated_utc": "2026-12-13T16:10:22.320377+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16288,
+  "allowance_count": 16294,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7816,6 +7816,12 @@
     {
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
       "category": "case-policy",
+      "source_fingerprint": "8da9d46eea0ee68a537d3f047db6a18f32fec3614812504fe84c24d02b26bab0",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
+      "category": "case-policy",
       "source_fingerprint": "8fdf3461648d9c9a3cffd856bd66bf99195063cf43844bed402673cebf13814d",
       "count": 1
     },
@@ -7829,6 +7835,36 @@
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
       "category": "case-policy",
       "source_fingerprint": "b52232a46290e7878c83fe1ea24261b2ad850626eb12a2b2195216394b95704b",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
+      "category": "case-policy",
+      "source_fingerprint": "632fa1d54afdc650029429b8b5af9583f451a179dc51f504092d01193423b47a",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
+      "category": "case-policy",
+      "source_fingerprint": "baaf54c54c12f7a9f7a6628b0618e202d6e5576728d09b2fa65ec7884bfc7760",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
+      "category": "case-policy",
+      "source_fingerprint": "e4c49d11372109d9aa60770cccf5dee2ba1d767dfd0c77e9861c73ece8653c78",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
+      "category": "case-policy",
+      "source_fingerprint": "f493597cf37474dbcedd0d44462dafc72b1f91f9af45dca28bedc94b7620ca04",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
+      "category": "case-policy",
+      "source_fingerprint": "feb331b3eaec293dfdd0993cf5e0b9e04f2c7511f16a06cc07a24582de426451",
       "count": 1
     },
     {

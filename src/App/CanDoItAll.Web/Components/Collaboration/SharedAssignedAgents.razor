@@ -1,4 +1,6 @@
 @using CanDoItAll.AgentFramework.Models
+@using CanDoItAll.AgentFramework.Components
+@using CanDoItAll.Conversations.Components.Presentation
 @using CanDoItAll.Conversations.Components
 @using CanDoItAll.AgentFramework.UI.Catalog
 @using CanDoItAll.Modules.Projects
@@ -75,27 +77,70 @@
             </Stack>
         </SectionCard>
     }
-    @if (Floating && selected is not null) {
+    @if (!Floating) {
+        <AgentCatalogPanel Snapshot="snapshot" Selection="selection" Intent="HandleIntentAsync">
+            <AssignedActions Context="agent">
+                @if (editable.Contains(agent.Id)) {
+                    <Button Text="Edit" Icon="edit" Click="@(() => EditAsync(agent.Id))" Disabled="busy" data-testid="assigned-agent-edit" />
+                }
+                @if (executable.Contains(agent.Id)) {
+                    <Button Text="Open chat" Icon="chat" Click="@(() => OpenAsync(agent))" Disabled="busy" />
+                } else if (!editable.Contains(agent.Id)) {
+                    <StatusBadge Text="@(agent.Status == AgentLifecycleStatus.Active ? "Read only" : agent.Status.ToString())" Tone="neutral" />
+                }
+            </AssignedActions>
+        </AgentCatalogPanel>
+    } else if (selected is not null) {
         <Button Text="Choose another agent" Icon="arrow_back" Click="CloseQuestion" Disabled="busy" Variant="Variant.Text" />
+    } else if (executable.Count == 0) {
+        @if (!busy && error is null) {
+            <EmptyState Title="No agents available for chat" Description="An active agent with Read and Execute access is required." />
+        }
     } else {
-    <AgentCatalogPanel Snapshot="snapshot" Selection="selection" Intent="HandleIntentAsync">
-        <AssignedActions Context="agent">
-            @if (!Floating && editable.Contains(agent.Id)) {
-                <Button Text="Edit" Icon="edit" Click="@(() => EditAsync(agent.Id))" Disabled="busy" data-testid="assigned-agent-edit" />
-            }
-            @if (executable.Contains(agent.Id)) {
-                <Button Text="Open chat" Icon="chat" Click="@(() => OpenAsync(agent))" Disabled="busy" />
-            } else if (Floating || !editable.Contains(agent.Id)) {
-                <StatusBadge Text="@(agent.Status == AgentLifecycleStatus.Active ? "Read only" : agent.Status.ToString())" Tone="neutral" />
-            }
-        </AssignedActions>
-    </AgentCatalogPanel>
+        var matches = Participants();
+        <TextInput @bind-Value="query" Immediate="true" aria-label="Search conversations" Placeholder="Search by agent, role, team or tag" maxlength="128" />
+        @if (matches.Count == 0) {
+            <EmptyState Title="No matching agents" Description="Change the search text." />
+        } else {
+            <ConversationParticipantCompactList Items="matches" AriaLabel="Available conversation participants"
+                                                TestId="floating-agent-chat-agent-list" Selected="OpenParticipantAsync"
+                                                ActionRequested="OpenActionAsync" />
+        }
     }
 </Stack>
 
 @code {
     [Parameter] public bool Floating { get; set; }
     [Parameter] public Guid? InitialProject { get; set; }
+    private static readonly ConversationPresentationKey StartChat = new(nameof(StartChat));
+    private string query = string.Empty;
+
+    private IReadOnlyList<ConversationParticipantCompactItemPresentation> Participants() {
+        var term = query.Trim();
+        var teamMembers = snapshot.Teams.Where(team => team.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(team => team.AgentIds).ToHashSet();
+        return snapshot.Agents.Where(agent => executable.Contains(agent.Id) &&
+            (teamMembers.Contains(agent.Id) || agent.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || agent.RoleTitle.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || agent.Tags.Any(tag => tag.Contains(term, StringComparison.OrdinalIgnoreCase))))
+            .OrderBy(agent => agent.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(agent => new ConversationParticipantCompactItemPresentation(
+                new(AgentParticipantPresentationMapper.AgentKey(agent.Id), agent.Name, agent.RoleTitle,
+                    avatarImageUrl: agent.AvatarImageUrl, avatarSeed: agent.Name, detailsText: agent.Summary,
+                    selectLabel: $"Chat with {agent.Name}", isBusy: busy, isDisabled: busy),
+                [new(StartChat, $"Open chat with {agent.Name}", "add_comment", "assigned-open-chat", busy)],
+                ShellTestId: "assigned-conversation-agent"))
+            .ToArray();
+    }
+
+    private Task OpenActionAsync(ParticipantActionRequest request) =>
+        request.ActionKey == StartChat ? OpenParticipantAsync(request.ParticipantKey) : Task.CompletedTask;
+
+    private Task OpenParticipantAsync(ConversationPresentationKey key) {
+        var agent = snapshot.Agents.SingleOrDefault(item => AgentParticipantPresentationMapper.AgentKey(item.Id) == key);
+        return agent is not null && executable.Contains(agent.Id) ? OpenAsync(agent) : Task.CompletedTask;
+    }
+
     private void CloseQuestion() {
         selected = null;
         SelectProject(Guid.Empty);

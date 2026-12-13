@@ -51,6 +51,7 @@
                             <Alert AlertStyle="AlertStyle.Info">@loaded.DisplayName can view agents. An administrator must enable Agents execute before chat can be assigned.</Alert>
                         }
                         @if (loaded.Groups.Count > 0) {
+                            var tags = loaded.Groups.Where(group => group.TeamId is null).ToArray();
                             <Cluster Gap="LayoutGap.Small">
                                 <Button Text="All agents" Size="ButtonSize.Small" Variant="@(filter is null ? Variant.Filled : Variant.Outlined)" Click="@(() => FilterGroup(null))" Disabled="@busy" />
                                 @foreach (var group in loaded.Groups.Where(row => row.TeamId.HasValue)) {
@@ -59,15 +60,30 @@
                                             Click="@(() => FilterGroup(group))" Disabled="@busy" data-testid="@($"grant-team-{group.TeamId:D}")" />
                                 }
                             </Cluster>
-                            @if (loaded.Groups.Any(row => row.TeamId is null)) {
+                            @if (tags.Length > 0) {
                                 <Cluster Gap="LayoutGap.Small">
-                                    <TextBlock Value="Tags" />
-                                    @foreach (var group in loaded.Groups.Where(row => row.TeamId is null)) {
-                                        <Button @key="group" Text="@($"{group.Name} ({group.Members.Count})")" Icon="label"
-                                                Size="ButtonSize.Small" Variant="@(filter == group ? Variant.Filled : Variant.Outlined)"
-                                                Click="@(() => FilterGroup(group))" Disabled="@busy" data-testid="grant-tag" />
+                                    <Button Text="@(filter is { TeamId: null } active ? $"Tag · {active.Name} ({active.Members.Count})" : $"Tags ({tags.Length})")"
+                                            Icon="label" Variant="@(tagsOpen ? Variant.Filled : Variant.Outlined)" Size="ButtonSize.Small"
+                                            Click="@(() => tagsOpen = !tagsOpen)" Disabled="@busy" aria-expanded="@(tagsOpen ? "true" : "false")"
+                                            data-testid="grant-tags-toggle" />
+                                    @if (tagsOpen) {
+                                        <TextInput @bind-Value="tagSearch" Immediate="true" Placeholder="Find a tag" maxlength="128" aria-label="Find a tag" />
                                     }
                                 </Cluster>
+                                @if (tagsOpen) {
+                                    var matches = tags.Where(tag => tag.Name.Contains(tagSearch.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+                                    @if (matches.Length == 0) {
+                                        <TextBlock Value="No matching tags" />
+                                    } else {
+                                        <Cluster Gap="LayoutGap.Small" Class="max-h-40 overflow-y-auto">
+                                            @foreach (var group in matches) {
+                                                <Button @key="group" Text="@($"{group.Name} ({group.Members.Count})")" Icon="label"
+                                                        Size="ButtonSize.Small" Variant="@(filter == group ? Variant.Filled : Variant.Outlined)"
+                                                        Click="@(() => FilterGroup(group))" Disabled="@busy" data-testid="grant-tag" />
+                                            }
+                                        </Cluster>
+                                    }
+                                }
                             }
                             <TextBlock Value="Choose a team or tag, then Select all to include every matching agent you can assign. New members are excluded." />
                         }
@@ -209,6 +225,8 @@
     private const int PageSize = 6;
     private sealed record GrantChoice(Guid Id, string Name, string Description, string Status);
     private AgentGrantGroup? filter;
+    private bool tagsOpen;
+    private string tagSearch = string.Empty;
     private int offset;
     private IReadOnlyList<GrantChoice> choices = [];
     private IReadOnlyList<GrantChoice> PageItems => choices.Skip(offset).Take(PageSize).ToArray();
@@ -273,6 +291,8 @@
         saved = false;
     }
     private void FilterGroup(AgentGrantGroup? groupFilter) {
+        tagsOpen = false;
+        tagSearch = string.Empty;
         filter = groupFilter;
         offset = 0;
         selected = Guid.Empty;

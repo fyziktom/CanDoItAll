@@ -408,7 +408,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Name = "Portfolio assistant", Instructions = "Answer questions about the selected project from supplied data.",
             Status = AgentLifecycleStatus.Active, ProviderProfileId = provider, Model = "gpt-4.1-mini",
             Permissions = AgentPermissionsPolicy.Default with { CanObserveOtherAgents = true },
-            Tags = ["Cedar-QA"], WorkspaceToolAccess = new() { CanReadStorage = true, AllowAllStorageCatalogs = true },
+            Tags = ["Cedar-QA", "Finance"], WorkspaceToolAccess = new() { CanReadStorage = true, AllowAllStorageCatalogs = true },
             ProjectStructureAccess = new() { CanRead = true, AllowAllProjects = true }
         });
         var reviewer = await catalog.SaveAgentAsync(new AgentEditorModel {
@@ -456,6 +456,15 @@ public sealed partial class SharedWorkspaceBrowserTests {
             dialog = admin.GetByTestId("account-access-dialog");
         }
         await dialog.GetByRole(AriaRole.Tab, new() { Name = "Agents" }).ClickAsync();
+        var tagToggle = dialog.GetByTestId("grant-tags-toggle");
+        await Assertions.Expect(dialog.GetByTestId("grant-tag")).ToHaveCountAsync(0);
+        await tagToggle.ClickAsync();
+        if (!live) {
+            await Assertions.Expect(dialog.GetByTestId("grant-tag")).ToHaveCountAsync(2);
+        }
+        await Assertions.Expect(dialog.GetByTestId("grant-tag").Filter(new() { HasTextString = "Finance" })).ToHaveCountAsync(1);
+        await dialog.GetByLabel("Find a tag").FillAsync("cedar");
+        await Assertions.Expect(dialog.GetByTestId("grant-tag")).ToHaveCountAsync(1);
         var tag = dialog.GetByTestId("grant-tag").Filter(new() { HasTextRegex = new("Cedar-QA", System.Text.RegularExpressions.RegexOptions.IgnoreCase) });
         await Assertions.Expect(tag).ToHaveCountAsync(1);
         await Assertions.Expect(tag).ToContainTextAsync("(2)");
@@ -480,7 +489,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Reload access" }).ClickAsync();
             await dialog.GetByTestId($"grant-team-{team:D}").ClickAsync();
             await Assertions.Expect(all).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"Select all \(2\)"));
+            await tagToggle.ClickAsync();
             await tag.ClickAsync();
+            await Assertions.Expect(tagToggle).ToContainTextAsync("Tag ·");
             await dialog.GetByLabel("Include Portfolio assistant").CheckAsync();
             await Assertions.Expect(read).Not.ToBeCheckedAsync();
             await dialog.GetByLabel("Include Review assistant").CheckAsync();
@@ -559,10 +570,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
         }
         await page.GetByRole(AriaRole.Tab, new() { Name = "Gantt" }).ClickAsync();
         await page.GetByTestId("project-structure-gantt-agent-chats").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("floating-agent-catalog-window").GetByTestId("agents-catalog-card")).ToHaveCountAsync(2);
+        await Assertions.Expect(page.GetByTestId("floating-agent-catalog-window").GetByTestId("assigned-conversation-agent")).ToHaveCountAsync(1);
         await page.GotoAsync(shared.HttpsUrl + "/");
         await page.GetByTestId("shell-agent-chats-action").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("floating-agent-catalog-window").GetByTestId("agents-catalog-card")).ToHaveCountAsync(2);
+        await Assertions.Expect(page.GetByTestId("floating-agent-catalog-window").GetByTestId("assigned-conversation-agent")).ToHaveCountAsync(1);
         await page.GotoAsync(shared.HttpsUrl + "/agents");
         await Assertions.Expect(page.GetByTestId("agents-catalog-card")).ToHaveCountAsync(2);
         await Assertions.Expect(page.GetByTestId("agents-catalog-new")).ToHaveCountAsync(0);
@@ -621,7 +632,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await page.GotoAsync(shared.HttpsUrl + "/");
             await page.GetByTestId("shell-agent-chats-action").ClickAsync();
             var window = page.GetByTestId("floating-agent-catalog-window");
-            await window.GetByRole(AriaRole.Button, new() { Name = "Open chat", Exact = true }).ClickAsync();
+            await window.GetByLabel("Search conversations").FillAsync("review desk");
+            var start = window.GetByTestId("assigned-open-chat");
+            await Assertions.Expect(start).ToHaveCountAsync(1);
+            await window.GetByLabel("Search conversations").FillAsync("Review assistant");
+            await Assertions.Expect(start).ToHaveCountAsync(0);
+            await window.GetByLabel("Search conversations").FillAsync("portfolio");
+            await Assertions.Expect(start).ToHaveCountAsync(1);
+            var viewport = await window.BoundingBoxAsync() ?? throw new InvalidOperationException("Missing conversation window.");
+            var button = await start.BoundingBoxAsync() ?? throw new InvalidOperationException("Missing conversation action.");
+            Assert.True(button.X >= viewport.X && button.X + button.Width <= viewport.X + viewport.Width);
+            await start.ClickAsync();
             await window.GetByTestId("chat-prompt-input").FillAsync("What can you see?");
             await window.GetByTestId("chat-send-button").ClickAsync();
             await Assertions.Expect(window).ToContainTextAsync("Unbound reply");

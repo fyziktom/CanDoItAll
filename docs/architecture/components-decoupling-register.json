@@ -6575,7 +6575,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
-      "sha256_lf": "3d1de8358b957f1dec16fcba946b7f48a6e0401dbd9e0dde6d6b30fbc8a70e0e",
+      "sha256_lf": "1ec0ee3c6074fbb0133e5d7182ce89d9a6c75c7a008a0d6d50a46d56a9f481d5",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAccountGrantButton",
@@ -6658,7 +6658,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
-      "sha256_lf": "e514ec794d9ae85ea2336b3a5f6cf6ab7d5a818bb9f8de56a8300507bcbb776a",
+      "sha256_lf": "1e5595c29f9621f19bb0f1e917c021380edc9a7d9ff3002ddef46ccacc9f3a26",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAssignedAgents",
@@ -6679,7 +6679,10 @@
         "Alert",
         "Dialog",
         "ConversationIdentityFields",
-        "SharedAgentConversation"
+        "SharedAgentConversation",
+        "ConversationParticipantCompactList",
+        "TextInput",
+        "EmptyState"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
