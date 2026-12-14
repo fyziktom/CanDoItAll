@@ -105,7 +105,7 @@ public sealed partial class AppSmokeTests
         await WaitForSceneNodeTitleAsync(page, title, selectedOnly: true, timeoutMs: 15_000);
     }
 
-    private static async Task PhysicalDoubleClickCanvasNodeAsync(IPage page, string selector)
+    internal static async Task PhysicalDoubleClickCanvasNodeAsync(IPage page, string selector)
     {
         var hotZoneCenter = await TryResolveCanvasHotZoneCenterAsync(page, selector, "node-body");
         Assert.NotNull(hotZoneCenter);

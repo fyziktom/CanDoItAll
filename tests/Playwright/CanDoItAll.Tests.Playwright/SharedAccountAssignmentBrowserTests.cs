@@ -612,10 +612,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var outline = page.GetByTestId("project-structure-object-index-window");
         await Assertions.Expect(outline).ToContainTextAsync("selection.txt");
         await Assertions.Expect(outline).Not.ToContainTextAsync("unapproved.txt");
+        if (!live) {
+            await Smoke.AppSmokeTests.SelectStructureOutlineNodeAsync(page, "selection.txt");
+        }
         await page.GetByTestId("project-structure-object-index-toggle").ClickAsync();
         if (!live) {
             await Assertions.Expect(outline).ToBeHiddenAsync();
-            await Smoke.AppSmokeTests.DoubleClickCanvasNodeAsync(page, $".cw-node[data-node-id='{file.NodeKey}']");
+            var inspector = page.GetByTestId("project-structure-selection-window");
+            await inspector.GetByRole(AriaRole.Button, new() { Name = "Hide window", Exact = true }).ClickAsync();
+            await Assertions.Expect(inspector).ToBeHiddenAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Fit canvas", Exact = true }).ClickAsync();
+            await Smoke.AppSmokeTests.PhysicalDoubleClickCanvasNodeAsync(page, $".cw-node[data-node-id='{file.NodeKey}']");
             var preview = page.GetByTestId("project-structure-direct-file-interaction");
             await Assertions.Expect(preview.GetByTestId("file-interaction")).ToContainTextAsync(marker);
             Assert.Equal($"/projects/{mine.Id:D}/structure", new Uri(page.Url).AbsolutePath);

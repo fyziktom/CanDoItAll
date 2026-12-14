@@ -71,7 +71,7 @@ public sealed class AgentFrameworkSimpleChatsConsolidationPlaywrightTests(
         var scope = session.Page.GetByTestId("agents-overview-usage-scope");
 
         await ClickScopeAsync(scope, "Chats");
-        await session.Page.WaitForURLAsync(url => url.Contains("usageScope=simple-chats", StringComparison.Ordinal));
+        await Assertions.Expect(session.Page).ToHaveURLAsync($"{fixture.BaseUrl}/agents?usageScope=simple-chats");
         await Assertions.Expect(session.Page.GetByTestId("agents-overview-top-consumers"))
             .ToContainTextAsync("Top 5 Chats");
         await session.Page.GetByTestId("agents-overview-open-provider-usage").ClickAsync();
@@ -79,7 +79,7 @@ public sealed class AgentFrameworkSimpleChatsConsolidationPlaywrightTests(
         await session.Page.Keyboard.PressAsync("Escape");
 
         await ClickScopeAsync(scope, "Agents");
-        await session.Page.WaitForURLAsync(url => url.Contains("usageScope=agents", StringComparison.Ordinal));
+        await Assertions.Expect(session.Page).ToHaveURLAsync($"{fixture.BaseUrl}/agents?usageScope=agents");
         await Assertions.Expect(session.Page.GetByTestId("agents-overview-top-consumers"))
             .ToContainTextAsync("Top 5 Agents");
         await session.Page.GetByTestId("agents-overview-open-model-usage").ClickAsync();
@@ -87,7 +87,7 @@ public sealed class AgentFrameworkSimpleChatsConsolidationPlaywrightTests(
         await session.Page.Keyboard.PressAsync("Escape");
 
         await ClickScopeAsync(scope, "Both");
-        await session.Page.WaitForURLAsync(url => !url.Contains("usageScope=", StringComparison.Ordinal));
+        await Assertions.Expect(session.Page).ToHaveURLAsync($"{fixture.BaseUrl}/agents");
         await Assertions.Expect(session.Page.GetByTestId("agents-overview-provider-bar")).ToBeVisibleAsync();
         await Assertions.Expect(session.Page.GetByTestId("agents-overview-provider-distribution")).ToBeVisibleAsync();
         await session.WaitForNavigationCompletionAsync(fixture);

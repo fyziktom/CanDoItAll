@@ -2002,7 +2002,7 @@ public sealed partial class AppSmokeTests
         return noteEditor;
     }
 
-    internal static async Task DoubleClickCanvasNodeAsync(IPage page, string selector)
+    private static async Task DoubleClickCanvasNodeAsync(IPage page, string selector)
     {
         var hotZoneCenter = await TryResolveCanvasHotZoneCenterAsync(page, selector, "node-body");
         if (hotZoneCenter is not null)
@@ -2156,7 +2156,7 @@ public sealed partial class AppSmokeTests
         Assert.True(selected, $"Expected runtime selection bridge to select '{selector}'.");
     }
 
-    private static async Task SelectStructureOutlineNodeAsync(IPage page, string title) {
+    internal static async Task SelectStructureOutlineNodeAsync(IPage page, string title) {
         await EnsureStructureObjectIndexWindowExpandedAsync(page);
         var outlineItem = page.GetByTestId("project-structure-object-index-window")
             .Locator(".cda-treeview__row")
