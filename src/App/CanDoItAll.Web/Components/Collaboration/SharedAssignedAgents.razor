@@ -51,7 +51,7 @@
 
     private AgentsShellState Shell {
         get {
-            var count = Has(ReadAgents) ? snapshot.Agents.Count.ToString() : string.Empty;
+            var count = loaded && Has(ReadAgents) ? snapshot.Agents.Count.ToString() : string.Empty;
             List<SecondaryTabItem> tabs = [];
             if (Has(ReadAgents)) {
                 tabs.Add(new(AgentWorkspaceTabs.Agents, "Agents", count));
@@ -85,7 +85,6 @@
         }
         if (!showChats && Has(ReadAgents) && !loaded) {
             await ActAsync(LoadCatalogAsync);
-            loaded = true;
         }
     }
 
@@ -147,6 +146,7 @@
         editable = catalog.Editable;
         executable = catalog.Executable;
         snapshot = new(catalog.Agents, catalog.Teams, new Dictionary<Guid, bool>());
+        loaded = true;
     }
 
     private Task HandleIntentAsync(AgentCatalogIntent intent) {
@@ -176,6 +176,7 @@
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (UnauthorizedAccessException) {
             snapshot = AgentCatalogSnapshot.Empty;
+            loaded = false;
             error = "This project or agent is no longer available.";
         } catch (Exception ex) {
             Log.LogWarning("Shared project assistance failed with {Failure}.", ex.GetType().Name);

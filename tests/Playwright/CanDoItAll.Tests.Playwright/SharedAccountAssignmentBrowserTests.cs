@@ -404,6 +404,14 @@ public sealed partial class SharedWorkspaceBrowserTests {
     [SharedWorkspaceFixtureFact(SharedWorkspaceFixtureFactAttribute.LiveModel, "1")]
     public Task Assigned_agent_observes_only_the_callers_selected_project_with_live_OpenAI() => VerifyAssignedAgentAsync(true);
 
+    private static async Task AssertReadablePreviewAsync(ILocator viewer, string content) {
+        await Assertions.Expect(viewer).ToContainTextAsync(content);
+        var bounds = await viewer.BoundingBoxAsync() ?? throw new InvalidOperationException("The file viewer is hidden.");
+        var availableWidth = await viewer.EvaluateAsync<int>("element => element.parentElement.clientWidth");
+        Assert.True(bounds.Width >= availableWidth * 0.9 && bounds.Width >= 320 && bounds.Height >= 160,
+            $"File viewer occupies {bounds.Width} × {bounds.Height} in a {availableWidth}px wide container.");
+    }
+
     private static async Task VerifyAssignedAgentAsync(bool live) {
         var key = live ? Environment.GetEnvironmentVariable("OPENAI_API_KEY") : "synthetic-provider-credential";
         if (string.IsNullOrWhiteSpace(key)) {
@@ -601,12 +609,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByTestId("attach-project-file").ClickAsync();
         await Assertions.Expect(uploadDialog).ToHaveCountAsync(0, new() { Timeout = 15000 });
         await scan;
-        await Assertions.Expect(page.GetByTestId("file-interaction")).ToContainTextAsync(marker);
+        await AssertReadablePreviewAsync(page.GetByTestId("file-interaction"), marker);
         await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
         var file = await work.Set<ProjectObjectRecord>().SingleAsync(row => row.ProjectId == mine.Id && row.Title == "selection.txt");
         Assert.Equal("text", file.ObjectSubtype);
         await page.GotoAsync(resourceUrl + $"&file={file.Id:D}");
-        await Assertions.Expect(page.GetByTestId("file-interaction")).ToContainTextAsync(marker);
+        await AssertReadablePreviewAsync(page.GetByTestId("file-interaction"), marker);
         await page.GotoAsync(shared.HttpsUrl + $"/projects/{mine.Id:D}/structure");
         await page.GetByTestId("project-structure-object-index-toggle").ClickAsync();
         var outline = page.GetByTestId("project-structure-object-index-window");
@@ -624,7 +632,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await page.GetByRole(AriaRole.Button, new() { Name = "Fit canvas", Exact = true }).ClickAsync();
             await Smoke.AppSmokeTests.PhysicalDoubleClickCanvasNodeAsync(page, $".cw-node[data-node-id='{file.NodeKey}']");
             var preview = page.GetByTestId("project-structure-direct-file-interaction");
-            await Assertions.Expect(preview.GetByTestId("file-interaction")).ToContainTextAsync(marker);
+            await AssertReadablePreviewAsync(preview.GetByTestId("file-interaction"), marker);
             Assert.Equal($"/projects/{mine.Id:D}/structure", new Uri(page.Url).AbsolutePath);
             await page.GetByRole(AriaRole.Dialog).Filter(new() { Has = preview })
                 .GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).First.ClickAsync(new() { Timeout = 5000 });
@@ -647,7 +655,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await check;
             var created = await work.Set<ProjectObjectRecord>().SingleAsync(row => row.ProjectId == mine.Id && row.Title == "Structure note");
             await page.GotoAsync(resourceUrl + $"&file={created.Id:D}");
-            await Assertions.Expect(page.GetByTestId("file-interaction")).ToContainTextAsync(notes);
+            await AssertReadablePreviewAsync(page.GetByTestId("file-interaction"), notes);
             await page.GotoAsync(shared.HttpsUrl + $"/projects/{mine.Id:D}/structure");
         }
         await page.GetByRole(AriaRole.Tab, new() { Name = "Gantt" }).ClickAsync();

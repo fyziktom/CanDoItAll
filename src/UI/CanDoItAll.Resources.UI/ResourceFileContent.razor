@@ -1,6 +1,7 @@
 @namespace CanDoItAll.Resources.UI
+@using CanDoItAll.Components.Common
 
-<Stack GapScale="LayoutGap.Small" Class="h-full min-h-0 w-full flex-1 overflow-hidden">
+<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Class="h-full min-h-0 w-full flex-1 overflow-hidden">
     @if (Preview is not null) {
         <Cluster Gap="LayoutGap.Small">
             <Button Text="Back to source" Icon="arrow_back" Tone="ButtonTone.Default" Click="Back" />
