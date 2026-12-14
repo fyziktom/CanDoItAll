@@ -7,30 +7,34 @@
                     Description="@HelpText"
                     Compact="true">
             <Stats>
-                <CompactStat Label="technical agents"
-                             Value="@rendered.TechnicalAgents"
-                             TooltipText="Organization-scoped technical runtime records."
-                             Tone="info" />
-                <CompactStat Label="providers"
-                             Value="@rendered.Providers"
-                                  TooltipText="Provider profiles executed through AgentFramework."
-                             Tone="success" />
-                <CompactStat Label="bound resources"
-                             Value="@rendered.BoundResources"
-                             TooltipText="CRM-HR AI resources already bound to a technical agent."
-                             Tone="warning" />
-                <CompactStat Label="capabilities"
-                             Value="@rendered.Capabilities"
-                             TooltipText="Reusable skills, MCP servers, and other runtime capabilities."
-                             Tone="accent" />
-                <CompactStat Label="active runs"
-                             Value="@rendered.ActiveRuns"
-                             TooltipText="Durable technical executions still in progress."
-                             Tone="info" />
-                <CompactStat Label="failed runs"
-                             Value="@rendered.FailedRuns"
-                             TooltipText="Recent execution failures that still need governance attention."
-                             Tone="danger" />
+                @if (!string.IsNullOrEmpty(rendered.TechnicalAgents)) {
+                    <CompactStat Label="technical agents"
+                                 Value="@rendered.TechnicalAgents"
+                                 TooltipText="Organization-scoped technical runtime records."
+                                 Tone="info" />
+                }
+                @if (rendered.ShowRuntimeStatistics) {
+                    <CompactStat Label="providers"
+                                 Value="@rendered.Providers"
+                                      TooltipText="Provider profiles executed through AgentFramework."
+                                 Tone="success" />
+                    <CompactStat Label="bound resources"
+                                 Value="@rendered.BoundResources"
+                                 TooltipText="CRM-HR AI resources already bound to a technical agent."
+                                 Tone="warning" />
+                    <CompactStat Label="capabilities"
+                                 Value="@rendered.Capabilities"
+                                 TooltipText="Reusable skills, MCP servers, and other runtime capabilities."
+                                 Tone="accent" />
+                    <CompactStat Label="active runs"
+                                 Value="@rendered.ActiveRuns"
+                                 TooltipText="Durable technical executions still in progress."
+                                 Tone="info" />
+                    <CompactStat Label="failed runs"
+                                 Value="@rendered.FailedRuns"
+                                 TooltipText="Recent execution failures that still need governance attention."
+                                 Tone="danger" />
+                }
             </Stats>
             <Actions>
                 @if (!string.IsNullOrWhiteSpace(rendered.HeaderFailure)) {
@@ -60,22 +64,28 @@
                              Title="Show AgentFramework shell help"
                              Heading="AgentFramework shell"
                              Body="@HelpText" />
-                <PageHeaderActionButton Icon="groups"
-                                        Label="Open CRM / HR agents"
-                                        TooltipText="Open CRM-HR agent projections."
-                                        Tone="ButtonTone.Primary"
-                                        Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.OpenCrmHrAgents)))"
-                                        data-testid="agents-shell-open-crmhr" />
-                <PageHeaderActionButton Icon="flow"
-                                        Label="Open workflows"
-                                        TooltipText="Open AgentFramework workflows."
-                                        Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.OpenWorkflows)))"
-                                        data-testid="agents-shell-open-workflows" />
-                <PageHeaderActionButton Icon="flow"
-                                        Label="Open processes"
-                                        TooltipText="Open the processes workspace."
-                                        Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.OpenProcesses)))"
-                                        data-testid="agents-shell-open-processes" />
+                @if (rendered.Allows(AgentsShellCommand.OpenCrmHrAgents)) {
+                    <PageHeaderActionButton Icon="groups"
+                                            Label="Open CRM / HR agents"
+                                            TooltipText="Open CRM-HR agent projections."
+                                            Tone="ButtonTone.Primary"
+                                            Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.OpenCrmHrAgents)))"
+                                            data-testid="agents-shell-open-crmhr" />
+                }
+                @if (rendered.Allows(AgentsShellCommand.OpenWorkflows)) {
+                    <PageHeaderActionButton Icon="flow"
+                                            Label="Open workflows"
+                                            TooltipText="Open AgentFramework workflows."
+                                            Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.OpenWorkflows)))"
+                                            data-testid="agents-shell-open-workflows" />
+                }
+                @if (rendered.Allows(AgentsShellCommand.OpenProcesses)) {
+                    <PageHeaderActionButton Icon="flow"
+                                            Label="Open processes"
+                                            TooltipText="Open the processes workspace."
+                                            Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.OpenProcesses)))"
+                                            data-testid="agents-shell-open-processes" />
+                }
             </Actions>
         </PageHeader>
     </Header>
@@ -90,13 +100,15 @@
             <SecondaryTabs Items="rendered.Tabs"
                            SelectedKey="@rendered.Origin.Tab"
                            SelectedKeyChanged="@(key => Intent.InvokeAsync(new AgentsShellIntent.SelectTab(rendered.Origin, key)))" />
-            <PageHeaderActionButton Icon="cloud_sync"
-                                    Label="Load default agents and providers"
-                                    TooltipText="Load the managed default agents and providers again."
-                                    Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.FeedDefaults)))"
-                                    Disabled="@(rendered.ConfirmingDefaults || rendered.FeedingDefaults)"
-                                    IsBusy="@rendered.FeedingDefaults"
-                                    data-testid="agents-shell-feed-defaults" />
+            @if (rendered.Allows(AgentsShellCommand.FeedDefaults)) {
+                <PageHeaderActionButton Icon="cloud_sync"
+                                        Label="Load default agents and providers"
+                                        TooltipText="Load the managed default agents and providers again."
+                                        Click="@(() => Intent.InvokeAsync(new AgentsShellIntent.Command(rendered.Origin, AgentsShellCommand.FeedDefaults)))"
+                                        Disabled="@(rendered.ConfirmingDefaults || rendered.FeedingDefaults)"
+                                        IsBusy="@rendered.FeedingDefaults"
+                                        data-testid="agents-shell-feed-defaults" />
+            }
         </Cluster>
     </Lead>
 

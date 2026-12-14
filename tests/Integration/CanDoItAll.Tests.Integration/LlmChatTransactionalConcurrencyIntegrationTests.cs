@@ -877,8 +877,8 @@ internal sealed class BarrierConversationRepository(
         return value;
     }
 
-    public Task CreateAsync(LlmChatConversation conversation, CancellationToken cancellationToken = default)
-        => inner.CreateAsync(conversation, cancellationToken);
+    public Task CreateAsync(LlmChatConversation conversation, CancellationToken cancellationToken = default, Guid? ownerAccountId = null)
+        => inner.CreateAsync(conversation, cancellationToken, ownerAccountId);
 
     public Task ReplaceAsync(LlmChatConversation conversation, long expectedConcurrencyToken, CancellationToken cancellationToken = default)
         => inner.ReplaceAsync(conversation, expectedConcurrencyToken, cancellationToken);

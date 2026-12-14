@@ -6,6 +6,7 @@
 @using CanDoItAll.Components.Common
 @implements IAsyncDisposable
 @inject SharedProjectPortfolio Portfolio
+@inject IAdmittedProjectWorkbenchSeedService SeedService
 @inject SharedProjectRoster Roster
 @inject SharedProjectFileAccess Files
 @inject ISharedProjectSession Session
@@ -14,6 +15,11 @@
 
 <Grid ColumnTemplateLg="@(PortfolioBoard ? null : "minmax(16rem, 1fr) minmax(0, 2fr)")" Gap="LayoutGap.Large" Class="items-start"
       data-testid="shared-projects" data-interactive="@RendererInfo.IsInteractive.ToString()">
+@{
+    RenderFragment? overviewNotice = null;
+    RenderFragment? overviewDetails = null;
+    RenderFragment? quickDescription = null;
+}
 @if (PortfolioBoard) {
     var summaries = projects.Select(Summary).ToArray();
     <ProjectsBoard OpenNewProject="@(SharedProjectPortfolio.CanCreateProject(actor) ? EventCallback.Factory.Create(this, OpenCreate) : default)" ProjectSummaries="summaries" ProjectProjection="ProjectFileFilterProjection.Create(summaries, [], new(search, status))"
@@ -24,23 +30,16 @@
                    DashboardLabel="@ManagerTitle" OpenProjectDashboard="@(id => OpenView(id, ProjectStructureView.ManagerSummary))" CanOpenProjectDashboard="@(id => CanOpen(id, ProjectWorkspaceFeatures.ManagerSummary))"
                    ResetFilters="ClearFilters" OpenStructure="OpenStructure" OpenProjectFiles="OpenProjectFiles" CanOpenFiles="@(id => CanOpen(id, ProjectWorkspaceFeatures.Files))" OpenProjectPreview="OpenPreviewAsync" NavigateHome="GoHome"
                    LatestUpdatedProjectLabel="@(summaries.MaxBy(p => p.UpdatedAtUtc)?.Name ?? "—")" />
-    @if (creating && SharedProjectPortfolio.CanCreateProject(actor)) {
-        <Dialog IsOpen="true" Title="Create project" OnClose="() => creating = false" TestId="shared-create-project">
-            <ChildContent><FormField Text="Project name"><TextInput @bind-Value="newName" Immediate="true" maxlength="200" aria-label="Project name" /></FormField></ChildContent>
-            <Footer><Button Text="Create project" Icon="add" Click="CreateAsync" Disabled="@(busy || string.IsNullOrWhiteSpace(newName))" /></Footer>
-        </Dialog>
-    }
-    @if (message is not null && selected is null) {
+    @if (message is not null && !editing && selected is null) {
         <Alert AlertStyle="AlertStyle.Info" role="status">@message</Alert>
     }
 } else {
 <SectionCard Title="Project portfolio">
-    @if (message is not null) {
-        <p role="status">@message</p>
+    @if (message is not null && !editing) {
+        <Alert AlertStyle="AlertStyle.Info" role="status">@message</Alert>
     }
     @if (SharedProjectPortfolio.CanCreateProject(actor)) {
-        <FormField Text="New project"><TextInput @bind-Value="newName" Immediate="true" disabled="@busy" maxlength="200" /></FormField>
-        <Cluster><Button Text="Create project" Icon="add" Size="ButtonSize.Small" Click="CreateAsync" Disabled="@(busy || string.IsNullOrWhiteSpace(newName))" /></Cluster>
+        <Button Text="New project" Icon="add" Click="OpenCreate" Disabled="@busy" />
     }
     @if (projects.Count == 0) {
         <EmptyState Title="No projects are available to this account." Description="Projects appear here when you are added as a member." />
@@ -169,38 +168,28 @@
         }
     </Stack>;
     @if (PortfolioBoard) {
-        <Dialog IsOpen="true" Class="projects-modal-host__dialog" Eyebrow="Project details" Size="ModalSize.Wide"
-                Title="@project.Name" TestId="projects-detail-modal" OnClose="ClosePreview" CloseOnBackdrop="false">
-            <ChildContent>
-                <Stack GapScale="LayoutGap.Large" AlignItems="AlignItems.Stretch">
-                    @if (message is not null) {
-                        <Alert AlertStyle="AlertStyle.Info" role="status">@message</Alert>
-                    }
-                    @if (descriptionConflict) {
-                        <Cluster>
-                            <Button Text="Discard draft and load saved version" Icon="refresh" Disabled="@busy"
-                                    Click="@(() => OpenPreviewAsync(project.Id))" />
-                        </Cluster>
-                    }
-                    @if (confirmDiscard) {
-                        <Alert AlertStyle="AlertStyle.Warning">
-                            <TextBlock Value="Discard the unsaved project description?" />
-                            <Cluster>
-                                <Button Text="Keep editing" Click="() => confirmDiscard = false" />
-                                <Button Text="Discard changes" Click="ClearSelection" />
-                            </Cluster>
-                        </Alert>
-                    }
-                    <ProjectOverview Editor="model" ActiveProjectSummary="Summary(project)" DescriptionEditor="descriptionEditor"
-                                     DashboardLabel="@ManagerTitle"
-                                     OpenStructure="@(() => OpenStructure(project.Id))"
-                                     OpenProcesses="@(() => Navigation.NavigateTo(ProcessWorkspaceUrlCodec.CatalogPath(project.Id)))"
-                                     OpenCalendar="@(project.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Gantt) ? EventCallback.Factory.Create(this, () => Navigation.NavigateTo($"/projects/{project.Id:D}/calendar")) : default)"
-                                     OpenProjectDashboard="@(project.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.ManagerSummary) ? EventCallback.Factory.Create(this, () => OpenView(project.Id, ProjectStructureView.ManagerSummary)) : default)" />
-                    @context
-                </Stack>
-            </ChildContent>
-        </Dialog>
+        overviewNotice = @<Stack GapScale="LayoutGap.Small">
+            @if (message is not null) {
+                <Alert AlertStyle="AlertStyle.Info" role="status">@message</Alert>
+            }
+            @if (descriptionConflict) {
+                <Cluster>
+                    <Button Text="Discard draft and load saved version" Icon="refresh" Disabled="@busy"
+                            Click="@(() => OpenPreviewAsync(project.Id))" />
+                </Cluster>
+            }
+            @if (confirmDiscard) {
+                <Alert AlertStyle="AlertStyle.Warning">
+                    <TextBlock Value="Discard the unsaved project description?" />
+                    <Cluster>
+                        <Button Text="Keep editing" Click="() => confirmDiscard = false" />
+                        <Button Text="Discard changes" Click="ClearSelection" />
+                    </Cluster>
+                </Alert>
+            }
+        </Stack>;
+        overviewDetails = context;
+        quickDescription = descriptionEditor;
     } else {
         <SectionCard Title="@project.Name">
             @if (descriptionEditor is not null) {
@@ -212,6 +201,28 @@
         </SectionCard>
     }
 }
+
+@if (modal is { } draft && (draft.Model.Id.HasValue || SharedProjectPortfolio.CanCreateProject(actor))) {
+    var current = selected;
+    <ProjectModalHost @key="draft" IsOpen="true" IsEditorMode="editing"
+                      OverviewNotice="overviewNotice" OverviewDetails="overviewDetails" DescriptionEditor="quickDescription"
+                      DashboardLabel="@ManagerTitle" OpenStructure="OpenStructure"
+                      SwitchToEditor="@(quickDescription is not null ? EventCallback.Factory.Create(this, BeginEditing) : default)"
+                      OpenProcesses="@(current is null ? default : EventCallback.Factory.Create(this, () => Navigation.NavigateTo(ProcessWorkspaceUrlCodec.CatalogPath(current.Id))))"
+                      OpenCalendar="@(current?.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Gantt) == true ? EventCallback.Factory.Create<Guid>(this, id => Navigation.NavigateTo($"/projects/{id:D}/calendar")) : default)"
+                      OpenProjectDashboard="@(current?.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.ManagerSummary) == true ? EventCallback.Factory.Create(this, () => OpenView(current.Id, ProjectStructureView.ManagerSummary)) : default)"
+                      ObserveNavigation="true" Draft="draft"
+                      IsSameEditorRoute="target => Navigation.ToAbsoluteUri(target) == Navigation.ToAbsoluteUri(Navigation.Uri)"
+                      StarterObjectKinds="ProjectEditorDraft.StarterKinds" ProjectSummaries="projects.Select(Summary).ToArray()"
+                      WizardStep="step" WizardSteps="ProjectEditorDraft.Steps" WizardTabs="ProjectEditorDraft.Tabs"
+                      WizardTabChanged="ChangeStep" NextStep="() => step++" PreviousStep="() => step--"
+                      AddPhase="draft.AddPhase" RemovePhase="draft.RemovePhase"
+                      AddStarterObject="draft.AddStarterObject" RemoveStarterObject="draft.RemoveStarterObject"
+                      SubmissionReady="@(!busy)" Message="@(editing ? message : null)" IsErrorMessage="@(editing && message is not null)"
+                      Close="CloseModal" Save="input => SaveProjectAsync(draft, input, false)"
+                      SaveAndOpenStructure="input => SaveProjectAsync(draft, input, true)" />
+}
+
 </Grid>
 
 @code {
@@ -240,14 +251,50 @@
     private int automationOffset;
     private int taskOffset;
     private Task? refresh;
-    private bool creating;
-    private Guid createIntent = Guid.NewGuid();
-    private string newName = "";
+    private ProjectEditorDraft? modal;
+    private bool editing;
+    private int step;
+    private Guid saveIntent;
+
     private void OpenCreate() {
-        newName = string.Empty;
-        createIntent = Guid.NewGuid();
-        creating = true;
+        if (busy || modal is not null || !SharedProjectPortfolio.CanCreateProject(actor)) {
+            return;
+        }
+        message = null;
+        step = 0;
+        modal = new(ProjectsService.CreateNew());
+        editing = true;
+        saveIntent = Guid.NewGuid();
     }
+
+    private void ChangeStep(string key) {
+        if (int.TryParse(key, out var index) && index >= 0 && index < ProjectEditorDraft.Steps.Count) {
+            step = index;
+        }
+    }
+
+    private void BeginEditing() {
+        if (busy || editing || modal is not { } draft || !CanOpen(draft.Model.Id ?? Guid.Empty, ProjectWorkspaceFeatures.EditMetadata)) {
+            return;
+        }
+        draft.Model.Description = description;
+        step = 0;
+        saveIntent = Guid.NewGuid();
+        editing = true;
+    }
+
+    private void CloseModal() {
+        if (busy) {
+            return;
+        }
+        if (editing) {
+            ClearSelection();
+            message = null;
+        } else {
+            ClosePreview();
+        }
+    }
+
     private string description = "";
     private string accountText = "";
     private string disclosureParty = "";
@@ -284,7 +331,9 @@
             if (current is null || current.Role != selected.Role || current.EffectiveFeatures != selected.EffectiveFeatures) {
                 ClearSelection();
             } else if (snapshot is not null && current.Revision != snapshot.Expectation.Revision) {
-                if (description == snapshot.Scalars.Description) {
+                if (editing && modal?.HasLocalChanges == true) {
+                    message = "Another editor saved changes. Your draft is preserved. Reopen to load the current version.";
+                } else if (description == snapshot.Scalars.Description) {
                     await LoadAsync(current);
                 } else {
                     descriptionConflict = true;
@@ -352,6 +401,8 @@
     }
 
     private void ClearSelection() {
+        modal = null;
+        editing = false;
         descriptionConflict = false;
         confirmDiscard = false;
         selected = null;
@@ -391,6 +442,8 @@
         attachments = availableFiles;
         fileOffset = 0;
         snapshot = opened;
+        modal = PortfolioBoard ? new(ProjectEditorDraft.CreateModel(opened), original: opened) : null;
+        editing = false;
         descriptionConflict = false;
         confirmDiscard = false;
         description = opened.Scalars.Description;
@@ -426,15 +479,53 @@
         }
     });
 
-    private Task CreateAsync() => ExecuteAsync(async () => {
-        var result = await Portfolio.CreateAsync(newName, createIntent, lifetime.Token);
-        if (result is ProjectDefinitionOutcome<ProjectEditorAcknowledgement>.Accepted) {
-            creating = false;
-            createIntent = Guid.NewGuid();
-            newName = "";
-            await RefreshAsync();
-        } else {
-            message = "The project creation was not confirmed. Refresh the list before trying again.";
+    private Task SaveProjectAsync(ProjectEditorDraft draft, ProjectEditorSubmission input, bool open) => ExecuteAsync(async () => {
+        if (!editing || modal != draft || input.EditRevision != draft.EditRevision || !draft.CanMutate) {
+            message = "The draft changed. Review it before saving.";
+            return;
+        }
+        if (input.Seeds.Count > 0 && (actor is SharedProjectActor.Member { CanEditStructure: false } ||
+            input.Seeds.Any(seed => !ProjectEditorDraft.StarterKinds.Contains(seed.Value.ObjectType)))) {
+            message = "Creating these planned objects requires permission to edit the structure.";
+            return;
+        }
+        ProjectDefinitionOutcome<ProjectEditorAcknowledgement> result;
+        draft.Mutation = ProjectEditorMutationState.Saving;
+        try {
+            result = input.Model.Id.HasValue
+                ? await Portfolio.ReplaceAsync(input.Model, saveIntent, lifetime.Token)
+                : await Portfolio.CreateAsync(input.Model, saveIntent, lifetime.Token);
+        } catch (ArgumentException invalid) {
+            message = invalid.Message;
+            return;
+        } finally {
+            draft.Mutation = ProjectEditorMutationState.Ready;
+        }
+        if (result is ProjectDefinitionOutcome<ProjectEditorAcknowledgement>.Rejected rejected) {
+            saveIntent = Guid.NewGuid();
+            message = string.Join(" ", rejected.Errors.Select(error => error.Message));
+            return;
+        }
+        if (result is not ProjectDefinitionOutcome<ProjectEditorAcknowledgement>.Accepted accepted) {
+            message = "The save could not be confirmed. Your draft is preserved. Check the saved version before retrying.";
+            return;
+        }
+        var project = accepted.Result.Acknowledgement.Project;
+        ClearSelection();
+        if (!accepted.Replayed && input.Seeds.Count > 0) {
+            try {
+                await SeedService.SeedProjectObjectsAsync(project, input.Seeds.Select(seed => seed.Value).ToArray(),
+                    lifetime.Token, token => Portfolio.RequireStructureAsync(project, true, token));
+            } catch (Exception failure) when (failure is not OperationCanceledException) {
+                Log.LogWarning(failure, "Planned objects for the saved project {ProjectId} could not be confirmed.", project.ProjectId);
+                message = "Project saved. Check planned objects in the structure before adding them again.";
+            }
+        } else if (accepted.Replayed && input.Seeds.Count > 0) {
+            message = "Project already saved. Check planned objects in the structure.";
+        }
+        await RefreshAsync();
+        if (open && message is null && projects.Any(item => item.Id == project.ProjectId && item.LifetimeId == project.LifetimeId)) {
+            OpenStructure(project.ProjectId);
         }
     });
 

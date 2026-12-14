@@ -152,6 +152,8 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedAccountGrants>();
     builder.Services.AddScoped<SharedResourceAuthorization>();
     builder.Services.AddScoped<SharedProjectAssistant>();
+    builder.Services.AddScoped<SharedAgentConversations>();
+    builder.Services.AddScoped<CanDoItAll.AgentFramework.Llm.SimpleChats.Components.ILlmChatUiConversationScope, SharedConversationScope>();
     builder.Services.AddScoped<ISharedProjectSession>(services => services.GetRequiredService<SharedProjectWebSession>());
     builder.Services.AddScoped<SharedProjectPortfolio>();
     builder.Services.AddScoped<SharedProjectRoster>();

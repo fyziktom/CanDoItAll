@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-13T16:10:22.320377+00:00",
+  "generated_utc": "2026-12-14T12:32:15.387789+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16294,
+  "allowance_count": 16300,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7760,6 +7760,12 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedAgentConversations.cs",
+      "category": "case-policy",
+      "source_fingerprint": "ba5ff5f65c72dae1856eb771602a9777fb3afca6032dcb627b8cacf409042bcb",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAutomationReader.cs",
       "category": "case-policy",
       "source_fingerprint": "44c4760ce6809832d0825cbbc4b5c27765b87b4fa63c3830077f1e493f49e3e6",
@@ -7840,31 +7846,7 @@
     {
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
       "category": "case-policy",
-      "source_fingerprint": "632fa1d54afdc650029429b8b5af9583f451a179dc51f504092d01193423b47a",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
-      "category": "case-policy",
-      "source_fingerprint": "baaf54c54c12f7a9f7a6628b0618e202d6e5576728d09b2fa65ec7884bfc7760",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
-      "category": "case-policy",
-      "source_fingerprint": "e4c49d11372109d9aa60770cccf5dee2ba1d767dfd0c77e9861c73ece8653c78",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
-      "category": "case-policy",
-      "source_fingerprint": "f493597cf37474dbcedd0d44462dafc72b1f91f9af45dca28bedc94b7620ca04",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
-      "category": "case-policy",
-      "source_fingerprint": "feb331b3eaec293dfdd0993cf5e0b9e04f2c7511f16a06cc07a24582de426451",
+      "source_fingerprint": "bd085aa22652b6828382def1ec4004cc659cdd24434f5c9d0fc31a3fd5a94bb8",
       "count": 1
     },
     {
@@ -14099,6 +14081,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261211123102_AddProjectMembershipFeatures.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "97d44e40c0b51732d0aad1f9a288870d229c2a0c776038d6dee89cee3bbca4a7",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261214121434_AddSimpleChatConversationOwner.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "059baa7b4fdc7f91d9ead442fe314ac056e75a47e4b0aacae6883ba78eb796ac",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261214121434_AddSimpleChatConversationOwner.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "82c561feecfcb4d03e467048bd7f2cd5eada1602f75a4d057dac0062f581f187",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261214121434_AddSimpleChatConversationOwner.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "9100ee58e9fd1b4b9941b45d9e0609572168786d5926036637c7b86da83bdca3",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261214121434_AddSimpleChatConversationOwner.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "afbd5e1382283884be71ce911030e9a2a54afdd1a75848602ab52c812f30bc67",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261214121434_AddSimpleChatConversationOwner.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "0f7b487a180d5dbd69938fddd129959fa93650cb202679b529f5864eed3f39dd",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261214121434_AddSimpleChatConversationOwner.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "2c045a3b3b0d0c8827fdde991131c018ed71d14092e8afb167f9a3031e3b7290",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261214121434_AddSimpleChatConversationOwner.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "92342ae5d6e2929a3d9e35cc1380e16f454b3650a39a6f18f95ae0f9bc2ab01f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261214121434_AddSimpleChatConversationOwner.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "e36eca2bc10711b2031d0e3e3098293ac5dac7f19c95114a9e5a5071428de310",
       "count": 1
     },
     {
@@ -69785,6 +69815,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Services/WorkbenchModuleServiceCollectionExtensions.cs",
       "category": "permissions",
       "source_fingerprint": "dd147d4d717372a2bda5fc36e90654ec52cf9dead9d0ec4b7f0771c1f534c0a5",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/ProjectAttachmentSource.cs",
+      "category": "external-tool",
+      "source_fingerprint": "765fa53b48a31596d2c670657b258522220a0316bb9f700e22e848d058f84c0d",
       "count": 1
     },
     {

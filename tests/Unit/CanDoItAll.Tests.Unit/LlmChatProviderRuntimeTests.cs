@@ -873,7 +873,7 @@ internal sealed class UnavailableLlmChatConversationReadStore : ILlmChatConversa
         LlmChatConversationCursor? cursor,
         LlmChatDefinitionId? definitionId,
         CancellationToken cancellationToken = default,
-        IReadOnlySet<Guid>? unavailableDefinitionIds = null)
+        IReadOnlySet<Guid>? unavailableDefinitionIds = null, Guid? ownerAccountId = null)
         => throw new NotSupportedException();
 
     public Task<LlmChatTranscriptReadModel?> TryGetTranscriptPageAsync(

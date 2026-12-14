@@ -5,6 +5,29 @@ using CanDoItAll.SharedKernel;
 namespace CanDoItAll.Tests.Unit.Workbench;
 
 public sealed class ProjectStructureNodeStateTests {
+    [Theory]
+    [InlineData("notes.txt", "text")]
+    [InlineData("review.pdf", "pdf")]
+    [InlineData("estimates.xlsx", "excel")]
+    [InlineData("plan.md", "markdown")]
+    public void Legacy_file_uses_the_native_visual_profile_without_changing_its_edit_identity(string name, string subtype) {
+        var row = new ProjectObjectRecord {
+            ProjectId = Guid.NewGuid(),
+            NodeKey = "custom:attachment",
+            ObjectType = ProjectObjectType.File,
+            Binding = ProjectNodeBindingState.Empty with { MediaOriginalFileName = name }
+        };
+        var legacy = ProjectWorkbenchNodeMapper.MapStructureNode(row);
+        var expected = ProjectStructureNodeStateGuard.Capture(legacy,
+            new ProjectWriteAdmission(Guid.NewGuid(), row.ProjectId, Guid.NewGuid()));
+        ProjectStructureNodeStateGuard.EnsureCurrent(expected, row);
+        Assert.Equal(string.Empty, legacy.ObjectSubtype);
+        row.ObjectSubtype = subtype;
+        var native = ProjectWorkbenchNodeMapper.MapStructureNode(row);
+        Assert.Equal(native.VisualProfile, legacy.VisualProfile);
+        Assert.Equal(native.Badges, legacy.Badges);
+    }
+
     [Fact]
     public void Legacy_marker_projection_and_canonical_row_have_the_same_expectation() {
         var row = new ProjectObjectRecord {

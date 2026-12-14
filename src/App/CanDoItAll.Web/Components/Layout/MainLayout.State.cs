@@ -107,7 +107,7 @@ public partial class MainLayout
 
     private ShellNavigationItem ActiveNavigation => ShellNavigation.MatchRoute(CurrentRouteBase, ShellNavigationContributors);
 
-    private string ActiveWorkspaceTitle => workspaces.FirstOrDefault(item => item.Id == activeWorkspaceId)?.Title ?? "Workspace";
+    private string ActiveWorkspaceTitle => IsMember ? "Shared workspace" : workspaces.FirstOrDefault(item => item.Id == activeWorkspaceId)?.Title ?? "Workspace";
 
     private string ActiveTabTitle => Workbench.GetActiveTab()?.Title ?? ActiveNavigation.Title;
 
@@ -161,10 +161,14 @@ public partial class MainLayout
     protected override void OnInitialized()
     {
         originalProfile = LayoutProfileResolver.ResolveCurrentProfile();
+        if (IsMember) {
+            memberWorkbench = BrowserWorkbench.CreateTransientSession();
+        } else {
+            DatabaseSwitchNotificationService.Changed += HandleDatabaseSwitchChanged;
+            CollaborationService.Changed += HandleCollaborationChanged;
+        }
         Navigation.LocationChanged += HandleLocationChanged;
         Workbench.Changed += HandleWorkbenchChanged;
-        DatabaseSwitchNotificationService.Changed += HandleDatabaseSwitchChanged;
-        CollaborationService.Changed += HandleCollaborationChanged;
         Preferences.Changed += HandlePreferencesChanged;
         InitializeToolbarVisibility();
         activeWorkspaceId = ResolveWorkspaceId(CurrentUri.AbsolutePath);
@@ -220,6 +224,10 @@ public partial class MainLayout
             NavigationCompletion = TrackNavigationAsync(BeginNavigationRead(Navigation.HistoryEntryState), pruneDeletedTabs: true);
             await NavigationCompletion;
             EnsureLayoutCurrent();
+            if (IsMember) {
+                StateHasChanged();
+                return;
+            }
             await RegisterDatabaseSwitchListenerAsync();
             EnsureLayoutCurrent();
             await RestoreDatabaseSwitchAlertAsync();

@@ -98,10 +98,11 @@ public sealed class SimpleChatsOwnershipIntegrationTests {
         var conversation = new LlmChatConversation(new(document.ConversationId), new(definitionId), new(1),
             document.Title, LlmChatConversationStatus.Active, LlmChatConversationOrigin.Api,
             document.CreatedAtUtc, document.UpdatedAtUtc, 0);
+        var account = Guid.NewGuid();
         var callbackObservedCommit = false;
 
         async Task<bool> WriteAsync(CancellationToken token) {
-            await repository.CreateAsync(conversation, token);
+            await repository.CreateAsync(conversation, token, account);
             await unitOfWork.ExecuteAsync(async nestedToken => {
                 await boundary.ConversationStore.CreateAsync(document, nestedToken);
                 unitOfWork.RegisterPostCommit(() => {
@@ -127,6 +128,17 @@ public sealed class SimpleChatsOwnershipIntegrationTests {
         }
 
         Assert.Equal(!rollback, callbackObservedCommit);
+        var ownership = services.GetRequiredService<ILlmChatConversationOwnership>();
+        var peer = Guid.NewGuid();
+        Assert.Equal(!rollback, await ownership.ContainsAsync(account, document.ConversationId, null, default));
+        Assert.False(await ownership.ContainsAsync(peer, document.ConversationId, null, default));
+        Assert.False(await ownership.ContainsAsync(account, document.ConversationId, Guid.NewGuid(), default));
+        var reader = services.GetRequiredService<ILlmChatConversationReadStore>();
+        var own = await reader.ListPageAsync(1, null, new(definitionId), ownerAccountId: account);
+        Assert.Equal(rollback, own.Items.Count == 0);
+        var foreign = await reader.ListPageAsync(1, null, new(definitionId), ownerAccountId: peer);
+        Assert.Empty(foreign.Items);
+        Assert.Null(foreign.NextCursor);
         await using var verification = await factory.CreateDbContextAsync();
         Assert.Equal(!rollback, await verification.Set<LlmChatConversationRow>().AnyAsync(row => row.Id == document.ConversationId));
         Assert.Equal(!rollback, await verification.Set<LlmChatTranscriptRow>().AnyAsync(row => row.ConversationId == document.ConversationId));

@@ -7,13 +7,27 @@ namespace CanDoItAll.Tests.Components.Shell;
 
 public sealed class AppTabStripTests : BunitContext
 {
+    private readonly BunitJSModuleInterop tabModule;
+
     public AppTabStripTests() {
         Services.AddCanDoItAllBaseLib();
         JSInterop.Mode = JSRuntimeMode.Loose;
-        var tabModule = JSInterop.SetupModule("./_content/CanDoItAll.AppComponents/js/appTabStrip.js");
+        tabModule = JSInterop.SetupModule("./_content/CanDoItAll.AppComponents/js/appTabStrip.js");
         tabModule.Setup<double[]>("getMenuPosition", _ => true).SetResult([180, 40]);
         JSInterop.SetupModule("./_content/CanDoItAll.Components.BaseLib/Components/Navigation/ContextMenu.razor.js");
     }
+    [Fact]
+    public void Disconnect_while_revealing_the_active_tab_does_not_crash_the_circuit() {
+        tabModule.SetupVoid("revealActive", _ => true)
+            .SetException(new Microsoft.JSInterop.JSDisconnectedException("Tab closed"));
+        var cut = Render<AppTabStrip>(parameters => parameters
+            .Add(component => component.Items, [new WorkbenchTabState("projects", "Projects", "/projects")])
+            .Add(component => component.ActiveTabId, "projects"));
+
+        Assert.Contains("Projects", cut.Markup, StringComparison.Ordinal);
+        Assert.NotEmpty(tabModule.Invocations["revealActive"]);
+    }
+
     [Fact]
     public async Task Renders_state_indicators_and_invokes_actions()
     {

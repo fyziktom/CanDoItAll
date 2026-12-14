@@ -80,7 +80,7 @@ else {
                   AriaLabel="Agent details sections">
                 <TabItems>
                     @foreach (var definition in AgentEditorSections.All) {
-                        <TabsItem Text="@definition.Label">
+                        <TabsItem Text="@definition.Label" Disabled="@(state.IdentityOnly && definition.Section != AgentEditorSection.Identity)">
                             @{
                                 var sectionState = State;
                                 var sectionDraft = sectionState.Draft;
@@ -101,7 +101,7 @@ else {
                                                                     AvatarStatus="@ResolveAvatarSelectionText(sectionDraft)"
                                                                     AvatarDescription="Stored with the technical agent identity and reused by runtime surfaces."
                                                                     RoleLabel="Role title"
-                                                                    InstructionsLabel="Instructions"
+                                                                    ShowInstructions="@(!sectionState.IdentityOnly)" InstructionsLabel="Instructions"
                                                                     NameTestId="agents-catalog-name"
                                                                     RoleTestId="agents-catalog-role"
                                                                     AvatarTestId="agents-catalog-avatar-summary"
@@ -111,28 +111,31 @@ else {
                                                 @AvatarActions?.Invoke(new(sectionState.Origin, sectionDraft, AgentEditorSection.Identity))
                                             </AvatarActions>
                                             <AdditionalFields>
-                                                <FormField Text="Tags"
-                                                           data-testid="agents-catalog-tags-section">
-                                                    @if (sectionDraft.ApiAvailable || sectionDraft.SharedTemplate == true) {
-                                                        <Cluster Gap="LayoutGap.XSmall" data-testid="agents-managed-tags">
-                                                            @foreach (var tag in DefinitionSharingTags.Project([], sectionDraft.ApiAvailable, sectionDraft.SharedTemplate == true)) {
-                                                                <StatusBadge Tone="info" Text="@tag" />
-                                                            }
-                                                        </Cluster>
-                                                    }
-                                                    <TagEditor Value="@sectionState.Tags"
-                                                               PendingInput="@sectionState.PendingTagInput"
-                                                               PendingInputChanged="value => sectionState.Changed.InvokeAsync(new AgentEditorCoreIntent.PendingTags(value))"
-                                                               ValueChanged="value => sectionState.Changed.InvokeAsync(new AgentEditorCoreIntent.Tags(value))"
-                                                               Suggestions="@sectionState.TagSuggestions"
-                                                               Placeholder="Add agent tag"
-                                                               Hint="Use Enter or comma to add tags. Set shared and api on the Sharing tab. Manage favorites with the star in Switch Agent."
-                                                               MaxTags="12"
-                                                               TestId="agents-catalog-tags"
-                                                               InputTestId="agents-catalog-tags-input" />
-                                                </FormField>
+                                                @if (!sectionState.IdentityOnly) {
+                                                    <FormField Text="Tags"
+                                                               data-testid="agents-catalog-tags-section">
+                                                        @if (sectionDraft.ApiAvailable || sectionDraft.SharedTemplate == true) {
+                                                            <Cluster Gap="LayoutGap.XSmall" data-testid="agents-managed-tags">
+                                                                @foreach (var tag in DefinitionSharingTags.Project([], sectionDraft.ApiAvailable, sectionDraft.SharedTemplate == true)) {
+                                                                    <StatusBadge Tone="info" Text="@tag" />
+                                                                }
+                                                            </Cluster>
+                                                        }
+                                                        <TagEditor Value="@sectionState.Tags"
+                                                                   PendingInput="@sectionState.PendingTagInput"
+                                                                   PendingInputChanged="value => sectionState.Changed.InvokeAsync(new AgentEditorCoreIntent.PendingTags(value))"
+                                                                   ValueChanged="value => sectionState.Changed.InvokeAsync(new AgentEditorCoreIntent.Tags(value))"
+                                                                   Suggestions="@sectionState.TagSuggestions"
+                                                                   Placeholder="Add agent tag"
+                                                                   Hint="Use Enter or comma to add tags. Set shared and api on the Sharing tab. Manage favorites with the star in Switch Agent."
+                                                                   MaxTags="12"
+                                                                   TestId="agents-catalog-tags"
+                                                                   InputTestId="agents-catalog-tags-input" />
+                                                    </FormField>
+                                                }
                                             </AdditionalFields>
                                         </ConversationIdentityFields>
+                                        @IdentityDetails
                                     </FormSection>
                                     break;
                                 case AgentEditorSection.Runtime:
@@ -363,7 +366,9 @@ else {
             <Actions>
                 <StickyActionFooter StatusLabel="Technical agents">
                     <SecondaryActions>
-                        <Button Text="Clear" Tone="ButtonTone.Default" Click="state.Clear" />
+                        @if (state.Clear.HasDelegate) {
+                            <Button Text="Clear" Tone="ButtonTone.Default" Click="state.Clear" />
+                        }
                     </SecondaryActions>
                     <PrimaryActions>
                         <Button Text="Save agent"
@@ -387,4 +392,15 @@ else {
             </Actions>
         </ConversationDefinitionEditorShell>
     </EditForm>
+}
+
+@code {
+    public static DialogOptions CreateDialogOptions() => new() {
+        Eyebrow = "Technical editor",
+        Subtitle = "Edit identity, runtime, access policy, and capabilities for this technical agent.",
+        Size = ModalSize.Full,
+        DenseChrome = true,
+        AriaLabel = "Agent details editor",
+        TestId = "agents-details-dialog"
+    };
 }

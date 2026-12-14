@@ -84,7 +84,7 @@ public interface ILlmChatConversationRepository
         LlmChatConversationId id,
         CancellationToken cancellationToken = default);
 
-    Task CreateAsync(LlmChatConversation conversation, CancellationToken cancellationToken = default);
+    Task CreateAsync(LlmChatConversation conversation, CancellationToken cancellationToken = default, Guid? ownerAccountId = null);
 
     Task ReplaceAsync(
         LlmChatConversation conversation,
@@ -103,6 +103,10 @@ public sealed record LlmChatTranscriptReadModel(
     IReadOnlyList<LlmChatTranscriptEntry> Entries,
     LlmChatTranscriptCursor? NextCursor);
 
+public interface ILlmChatConversationOwnership {
+    Task<bool> ContainsAsync(Guid accountId, Guid? conversationId, Guid? operationId, CancellationToken token);
+}
+
 public interface ILlmChatConversationReadStore
 {
     Task<LlmChatConversationReadModel?> TryGetAsync(
@@ -114,7 +118,7 @@ public interface ILlmChatConversationReadStore
         LlmChatConversationCursor? cursor,
         LlmChatDefinitionId? definitionId,
         CancellationToken cancellationToken = default,
-        IReadOnlySet<Guid>? unavailableDefinitionIds = null);
+        IReadOnlySet<Guid>? unavailableDefinitionIds = null, Guid? ownerAccountId = null);
 
     Task<LlmChatTranscriptReadModel?> TryGetTranscriptPageAsync(
         LlmChatConversationId id,

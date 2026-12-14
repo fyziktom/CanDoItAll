@@ -66,7 +66,8 @@ public interface ILlmChatConversationUiGateway
 public sealed class LlmChatConversationUiGateway(
     ILlmChatConversationApplicationService conversations,
     ILlmChatUiAuthorizationFacade authorization,
-    ILogger<LlmChatConversationUiGateway> logger) : ILlmChatConversationUiGateway
+    ILogger<LlmChatConversationUiGateway> logger,
+    ILlmChatUiConversationScope? scope = null) : ILlmChatConversationUiGateway
 {
     public async Task<LlmChatUiResult<LlmChatPage<LlmChatConversationListItem, LlmChatConversationCursor>>> ListPageAsync(
         LlmChatConversationQuery query,
@@ -79,6 +80,9 @@ public sealed class LlmChatConversationUiGateway(
                 LlmChatUiPermission.Read);
         }
 
+        if (scope is not null) {
+            query = query with { OwnerAccountId = await scope.CurrentOwnerAsync(cancellationToken) };
+        }
         var result = await conversations.ListPageAsync(query, cancellationToken).ConfigureAwait(false);
         return LlmChatUiResultMapper.Map(
             result,
@@ -98,7 +102,8 @@ public sealed class LlmChatConversationUiGateway(
             return LlmChatUiResultMapper.Forbidden<LlmChatConversationView>(LlmChatUiPermission.Read);
         }
 
-        if (!TryCreateId(conversationId, out var id))
+        if (!TryCreateId(conversationId, out var id) ||
+            scope is not null && !await scope.CanAccessAsync(conversationId, null, cancellationToken))
         {
             return LlmChatUiResultMapper.Invalid<LlmChatConversationView>("Select a valid Simple Chat conversation.");
         }
@@ -122,8 +127,9 @@ public sealed class LlmChatConversationUiGateway(
             return LlmChatUiResultMapper.Invalid<LlmChatConversationView>("Select a valid Simple Chat definition.");
         }
 
+        var owner = scope is null ? null : await scope.CurrentOwnerAsync(cancellationToken);
         return await WriteAsync(() => conversations.CreateAsync(
-            new(new(definitionId), title, LlmChatConversationOrigin.Application),
+            new(new(definitionId), title, LlmChatConversationOrigin.Application) { OwnerAccountId = owner },
             cancellationToken));
     }
 
@@ -139,7 +145,8 @@ public sealed class LlmChatConversationUiGateway(
             return LlmChatUiResultMapper.Forbidden<LlmChatConversationView>(LlmChatUiPermission.Manage);
         }
 
-        if (!TryCreateId(conversationId, out var id))
+        if (!TryCreateId(conversationId, out var id) ||
+            scope is not null && !await scope.CanAccessAsync(conversationId, null, cancellationToken))
         {
             return LlmChatUiResultMapper.Invalid<LlmChatConversationView>("Select a valid Simple Chat conversation.");
         }
@@ -159,7 +166,8 @@ public sealed class LlmChatConversationUiGateway(
             return LlmChatUiResultMapper.Forbidden<LlmChatConversationView>(LlmChatUiPermission.Manage);
         }
 
-        if (!TryCreateId(conversationId, out var id))
+        if (!TryCreateId(conversationId, out var id) ||
+            scope is not null && !await scope.CanAccessAsync(conversationId, null, cancellationToken))
         {
             return LlmChatUiResultMapper.Invalid<LlmChatConversationView>("Select a valid Simple Chat conversation.");
         }

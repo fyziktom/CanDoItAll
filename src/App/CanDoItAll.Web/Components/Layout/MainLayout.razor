@@ -20,7 +20,7 @@
 @using CanDoItAll.Web.Collaboration
 @using CanDoItAll.Web.Components.Collaboration
 @inject NavigationManager Navigation
-@inject WorkbenchStateService Workbench
+@inject WorkbenchStateService BrowserWorkbench
 @inject IDatabaseSwitchNotificationService DatabaseSwitchNotificationService
 @inject CollaborationService CollaborationService
 @inject DatabaseProfileWorkspaceService DatabaseProfileWorkspaceService
@@ -37,7 +37,7 @@
           NavigationModeBusy="@(!((IUserUiPreferencesState)Preferences).CanEdit)"
           ShowRightRail="false"
           ShowTabSummary="@(ShellMode == AppShellMode.FocusWorkbench)"
-          Workspaces="workspaces"
+          Workspaces="@(IsMember ? Array.Empty<ShellWorkspaceItem>() : workspaces)"
           ActiveWorkspaceId="@activeWorkspaceId"
           CurrentRoute="@CurrentRouteBase"
           Tabs="Workbench.Tabs"
@@ -60,12 +60,18 @@
           ReopenRecentTab="HandleReopenRecentAsync"
           ClearRecentTabs="HandleClearRecentTabsAsync">
     <BottomUtilities>
-        <ShellUtilitiesSurface View="@UtilitiesPresentation"
+        @if (IsMember) {
+            @if (OpenAssignedAgents.HasDelegate) {
+                <ShellUtilitiesSurface OpenConversations="OpenAssignedAgents" />
+            }
+        } else {
+            <ShellUtilitiesSurface View="@UtilitiesPresentation"
                                OpenConversations="OpenFloatingConversations"
                                OpenSettings="OpenSettingsFromShellAsync"
                                OpenRuntimeCapabilities="OpenRuntimeCapabilitiesFromShellAsync"
                                OpenDatabaseDialog="OpenDatabaseDialogAsync"
                                ActivateProfile="SwitchDatabaseProfileFromFlyoutAsync" />
+        }
     </BottomUtilities>
     <TopBar>
         @if (Preferences.Failure != UserUiPreferencesFailure.None) {
@@ -106,7 +112,7 @@
     <Body>
         <Notification Position="NotificationPosition.BottomCenter" />
         <AppToolbar PageText="@ActiveNavigation.Title" ContextText="@ActiveProjectContextText" />
-        <div class="app-page-content @(ShellMode == AppShellMode.FocusWorkbench ? "app-page-content--focus" : null)">
+        <div data-testid="@(IsMember ? "shared-workspace" : null)" class="app-page-content @(ShellMode == AppShellMode.FocusWorkbench ? "app-page-content--focus" : null)">
             <AppToolbarOutlet Kind="AppToolbarOutletKind.Help" />
             @if (databaseDialogStartupMode && databaseDialogOpen)
             {
@@ -129,17 +135,23 @@
     </Body>
 </AppShell>
 
-<WorkspaceAgentChatContextProvider />
-<ConversationShellHost />
+@if (!IsMember) {
+    <WorkspaceAgentChatContextProvider />
+}
+@if (!IsMember || ConversationSources is { Count: > 0 }) {
+    <ConversationShellHost Sources="ConversationSources" />
+}
 <DialogHost />
 <Tooltip />
 
-<DatabaseProfileDialogSurface View="@DatabaseDialogPresentation"
+@if (!IsMember) {
+    <DatabaseProfileDialogSurface View="@DatabaseDialogPresentation"
                               SelectDatabaseProfile="SelectDatabaseProfileAsync"
                               ContinueWithCurrentDatabase="CloseDatabaseDialogAsync"
                               CloseDatabaseDialog="CloseDatabaseDialogAsync"
                               OpenDatabaseSettings="OpenDatabaseSettingsAsync"
                               SwitchDatabaseProfile="SwitchDatabaseProfileAsync" />
+}
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
@@ -151,6 +163,13 @@
 
 @code {
     [CascadingParameter] private SharedShellSession? SharedSession { get; set; }
+
+    [CascadingParameter(Name = "OpenAssignedAgents")] private EventCallback OpenAssignedAgents { get; set; }
+    [Parameter] public IReadOnlyList<IConversationShellContributor>? ConversationSources { get; set; }
+
+    private bool IsMember => SharedSession is { Account.IsAdministrator: false };
+    private WorkbenchStateService? memberWorkbench;
+    private WorkbenchStateService Workbench => memberWorkbench ?? BrowserWorkbench;
 
     private void OpenFloatingConversations()
         => ConversationShellLauncher.ShowCatalog();

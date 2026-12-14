@@ -1,83 +1,31 @@
+@using CanDoItAll.AgentFramework.Editor.UI
+@using CanDoItAll.AgentFramework.Llm.SimpleChats.Components
+@using CanDoItAll.AgentFramework.UI.Shell
+@using CanDoItAll.AppComponents.Navigation
+@using CanDoItAll.Modules.AgentFramework
+@using CanDoItAll.Modules.AgentFramework.Pages
+@using CanDoItAll.Modules.AgentFramework.Pages.Navigation
+@using CanDoItAll.Modules.Workspace.ApiAccess
+@using static CanDoItAll.Modules.Workspace.ApiAccess.ApiAccessScopeNames
+@inject DialogService Dialogs
+@inject SharedAgentConversations Conversations
+@inject NavigationManager Navigation
 @using CanDoItAll.AgentFramework.Models
 @using CanDoItAll.AgentFramework.Components
-@using CanDoItAll.Conversations.Components.Presentation
-@using CanDoItAll.Conversations.Components
 @using CanDoItAll.AgentFramework.UI.Catalog
-@using CanDoItAll.Modules.Projects
 @using CanDoItAll.Web.Collaboration
 @implements IAsyncDisposable
 @inject SharedProjectAssistant Assistant
 @inject ILogger<SharedAssignedAgents> Log
 
-<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
-    @if (error is not null) { <Alert AlertStyle="AlertStyle.Warning">@error</Alert> }
-    @if (identity is { } draft) {
-        <Dialog IsOpen="true" Title="Edit agent" OnClose="CloseIdentity" TestId="assigned-agent-editor">
-            <ChildContent>
-                <FormSection Title="Identity" Description="These details are shared with everyone using this agent.">
-                    <ConversationIdentityFields Name="@draft.Name" NameChanged="value => ChangeName(value)" NameTestId="assigned-agent-name"
-                        Role="@draft.Role" RoleChanged="value => ChangeRole(value)" RoleLabel="Role title"
-                        Summary="@draft.Summary" SummaryChanged="value => ChangeSummary(value)" SummaryTestId="assigned-agent-summary"
-                        Immediate="true" Disabled="@busy" ShowInstructions="false" />
-                </FormSection>
-                <SectionCard Title="Project access">
-                    @if (!draft.CanReadStructure) {
-                        <TextBlock Value="This agent cannot read project structure." />
-                    } else if (draft.CommonProjects.Count == 0) {
-                        <Alert AlertStyle="AlertStyle.Info">No project is available to both you and this agent.</Alert>
-                    } else {
-                        <Cluster>
-                            @foreach (var name in draft.CommonProjects) {
-                                <StatusBadge Text="@name" Tone="neutral" />
-                            }
-                        </Cluster>
-                    }
-                </SectionCard>
-                @if (error is not null) { <Alert AlertStyle="AlertStyle.Warning">@error</Alert> }
-            </ChildContent>
-            <Footer>
-                <Button Text="Cancel" Variant="Variant.Text" Click="CloseIdentity" Disabled="@busy" />
-                <Button Text="Save changes" Icon="save" Click="SaveIdentityAsync" Disabled="@(busy || string.IsNullOrWhiteSpace(draft.Name))" />
-            </Footer>
-        </Dialog>
+<AgentsShellSurface State="Shell" Intent="HandleShellAsync" FillHeight="@showChats">
+    @if (error is not null) {
+        <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
     }
-    @if (selected is not null) {
-        <SectionCard Title="@selected.Name">
-            <Stack GapScale="LayoutGap.Medium">
-                @if (projects.Count == 0) {
-                    <Alert AlertStyle="AlertStyle.Info">No shared project is available to both you and this agent. You can chat without project data.</Alert>
-                }
-                <FormField Text="Project">
-                    <SelectInput TValue="Guid" Value="projectId" ValueChanged="ChangeProjectAsync" disabled="@busy" aria-label="Agent project">
-                        <option value="@Guid.Empty">No project data</option>
-                        @foreach (var project in projects) { <option value="@project.Id">@project.Name</option> }
-                    </SelectInput>
-                </FormField>
-                @if (projectId != Guid.Empty && files is { } page) {
-                    <FormField Text="Optional project file">
-                        <SelectInput TValue="Guid" Value="@fileId" ValueChanged="SelectFile" disabled="@busy" aria-label="Agent file">
-                            <option value="@Guid.Empty">No attachment</option>
-                            @foreach (var file in page.Items) { <option value="@file.NodeId">@file.Name</option> }
-                        </SelectInput>
-                    </FormField>
-                    <Cluster Gap="LayoutGap.Small">
-                        @if (fileOffset > 0) { <Button Text="First files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(0))" Disabled="busy" /> }
-                        @if (page.NextOffset is { } more) { <Button Text="More files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(more))" Disabled="busy" /> }
-                    </Cluster>
-                    @if (fileId != Guid.Empty) {
-                        <Alert AlertStyle="AlertStyle.Info">The selected file will be sent to this agent’s model with your question. UTF-8 text only, up to 32 KiB.</Alert>
-                    }
-                } else if (projectId != Guid.Empty && !busy) {
-                    <TextBlock Value="File attachments require project file access and storage read access for this agent." />
-                }
-                @if (!busy) {
-                    <SharedAgentConversation @key="(selected.Id, projectId, fileId)" Name="@selected.Name"
-                        Title="@(projects.SingleOrDefault(item => item.Id == projectId)?.Name ?? "Chat without project data")" Ask="AskAsync" />
-                }
-            </Stack>
-        </SectionCard>
-    }
-    @if (!Floating) {
+    @if (showChats) {
+        <SimpleChatsWorkspace View="route.SimpleChat.View" DefinitionId="route.SimpleChat.DefinitionId"
+                              ConversationId="route.SimpleChat.ConversationId" RouteStateChanged="ChangeChat" />
+    } else if (Has(ReadAgents)) {
         <AgentCatalogPanel Snapshot="snapshot" Selection="selection" Intent="HandleIntentAsync">
             <AssignedActions Context="agent">
                 @if (editable.Contains(agent.Id)) {
@@ -90,105 +38,108 @@
                 }
             </AssignedActions>
         </AgentCatalogPanel>
-    } else if (selected is not null) {
-        <Button Text="Choose another agent" Icon="arrow_back" Click="CloseQuestion" Disabled="busy" Variant="Variant.Text" />
-    } else if (executable.Count == 0) {
-        @if (!busy && error is null) {
-            <EmptyState Title="No agents available for chat" Description="An active agent with Read and Execute access is required." />
-        }
-    } else {
-        var matches = Participants();
-        <TextInput @bind-Value="query" Immediate="true" aria-label="Search conversations" Placeholder="Search by agent, role, team or tag" maxlength="128" />
-        @if (matches.Count == 0) {
-            <EmptyState Title="No matching agents" Description="Change the search text." />
-        } else {
-            <ConversationParticipantCompactList Items="matches" AriaLabel="Available conversation participants"
-                                                TestId="floating-agent-chat-agent-list" Selected="OpenParticipantAsync"
-                                                ActionRequested="OpenActionAsync" />
-        }
     }
-</Stack>
+</AgentsShellSurface>
 
 @code {
-    [Parameter] public bool Floating { get; set; }
-    [Parameter] public Guid? InitialProject { get; set; }
-    private static readonly ConversationPresentationKey StartChat = new(nameof(StartChat));
-    private string query = string.Empty;
+    [Parameter, EditorRequired] public ApiSessionIdentity Account { get; set; } = default!;
+    private AgentsUrlState route = new();
+    private bool showChats;
+    private bool loaded;
+    private readonly HashSet<AgentsShellCommand> commands = [];
+    private bool Has(string permission) => Account.Scopes.Contains(permission);
 
-    private IReadOnlyList<ConversationParticipantCompactItemPresentation> Participants() {
-        var term = query.Trim();
-        var teamMembers = snapshot.Teams.Where(team => team.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
-            .SelectMany(team => team.AgentIds).ToHashSet();
-        return snapshot.Agents.Where(agent => executable.Contains(agent.Id) &&
-            (teamMembers.Contains(agent.Id) || agent.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || agent.RoleTitle.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || agent.Tags.Any(tag => tag.Contains(term, StringComparison.OrdinalIgnoreCase))))
-            .OrderBy(agent => agent.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(agent => new ConversationParticipantCompactItemPresentation(
-                new(AgentParticipantPresentationMapper.AgentKey(agent.Id), agent.Name, agent.RoleTitle,
-                    avatarImageUrl: agent.AvatarImageUrl, avatarSeed: agent.Name, detailsText: agent.Summary,
-                    selectLabel: $"Chat with {agent.Name}", isBusy: busy, isDisabled: busy),
-                [new(StartChat, $"Open chat with {agent.Name}", "add_comment", "assigned-open-chat", busy)],
-                ShellTestId: "assigned-conversation-agent"))
-            .ToArray();
+    private AgentsShellState Shell {
+        get {
+            var count = Has(ReadAgents) ? snapshot.Agents.Count.ToString() : string.Empty;
+            List<SecondaryTabItem> tabs = [];
+            if (Has(ReadAgents)) {
+                tabs.Add(new(AgentWorkspaceTabs.Agents, "Agents", count));
+            }
+            if (Has(ReadLlmChats)) {
+                tabs.Add(new(AgentWorkspaceTabs.SimpleChats, "Simple Chats"));
+            }
+            return new(new(0, showChats ? AgentWorkspaceTabs.SimpleChats : AgentWorkspaceTabs.Agents),
+                count, "", "", "", "", "", null, false, "", null, false, false, tabs, false, false) {
+                AllowedCommands = commands, ShowRuntimeStatistics = false
+            };
+        }
     }
 
-    private Task OpenActionAsync(ParticipantActionRequest request) =>
-        request.ActionKey == StartChat ? OpenParticipantAsync(request.ParticipantKey) : Task.CompletedTask;
-
-    private Task OpenParticipantAsync(ConversationPresentationKey key) {
-        var agent = snapshot.Agents.SingleOrDefault(item => AgentParticipantPresentationMapper.AgentKey(item.Id) == key);
-        return agent is not null && executable.Contains(agent.Id) ? OpenAsync(agent) : Task.CompletedTask;
+    protected override async Task OnParametersSetAsync() {
+        var location = Navigation.ToAbsoluteUri(Navigation.Uri);
+        if (location.AbsolutePath.TrimEnd('/').Equals("/chats", StringComparison.OrdinalIgnoreCase) && Has(ReadLlmChats)) {
+            Navigation.NavigateTo(AgentsUrlCodec.BuildChatsCompatibilityRedirect(location), replace: true);
+            return;
+        }
+        route = AgentsUrlCodec.Instance.Read(UrlQuery.Parse(location.Query));
+        showChats = Has(ReadLlmChats) && (!Has(ReadAgents) || route.Tab == AgentWorkspaceSection.SimpleChats);
+        if (Has(ReadWorkflows) || Has(ReadProjects)) {
+            commands.Add(AgentsShellCommand.OpenWorkflows);
+        }
+        if (Has(ReadProcesses) || Has(ReadProjects)) {
+            commands.Add(AgentsShellCommand.OpenProcesses);
+        }
+        if (Has(ReadCrmHr) && Has(WriteCrmHr)) {
+            commands.Add(AgentsShellCommand.OpenCrmHrAgents);
+        }
+        if (!showChats && Has(ReadAgents) && !loaded) {
+            await ActAsync(LoadCatalogAsync);
+            loaded = true;
+        }
     }
 
-    private void CloseQuestion() {
-        selected = null;
-        SelectProject(Guid.Empty);
+    private void ChangeChat(SimpleChatWorkspaceRouteState state) => Navigate(new() {
+        Tab = AgentWorkspaceSection.SimpleChats, SimpleChat = state
+    });
+
+    private void Navigate(AgentsUrlState state) => Navigation.NavigateTo(AgentsUrlCodec.Instance.Href(AgentsUrlCodec.Path, state));
+
+    private Task HandleShellAsync(AgentsShellIntent intent) {
+        switch (intent) {
+            case AgentsShellIntent.SelectTab { Key: AgentWorkspaceTabs.SimpleChats } when Has(ReadLlmChats):
+                ChangeChat(route.SimpleChat);
+                break;
+            case AgentsShellIntent.SelectTab { Key: AgentWorkspaceTabs.Agents } when Has(ReadAgents):
+                Navigate(new() { Tab = AgentWorkspaceSection.Agents });
+                break;
+            case AgentsShellIntent.Command command when commands.Contains(command.Action):
+                Navigation.NavigateTo(command.Action switch {
+                    AgentsShellCommand.OpenWorkflows => "/agents/workflows",
+                    AgentsShellCommand.OpenProcesses => SharedWorkspaceNavigation.ProcessesPath,
+                    AgentsShellCommand.OpenCrmHrAgents => "/crm-hr/agents",
+                    _ => throw new InvalidOperationException("Unavailable agent workspace command.")
+                });
+                break;
+        }
+        return Task.CompletedTask;
     }
 
     private readonly CancellationTokenSource lifetime = new();
     private AgentCatalogSnapshot snapshot = AgentCatalogSnapshot.Empty;
     private AgentCatalogSelection selection = new(null, null);
-    private SharedAgentIdentity? identity;
     private IReadOnlySet<Guid> editable = new HashSet<Guid>();
     private IReadOnlySet<Guid> executable = new HashSet<Guid>();
-    private IReadOnlyList<SharedProjectSummary> projects = [];
-    private AgentDefinition? selected;
-    private Guid projectId;
-    private SharedAttachmentPage? files;
-    private Guid fileId;
-    private int fileOffset;
     private string? error;
     private bool busy;
-    private Task? revalidation;
-    private Task EditAsync(Guid id) => ActAsync(async () => identity = await Assistant.ReadIdentityAsync(id, lifetime.Token));
-    private void CloseIdentity() => identity = null;
-    private void ChangeName(string? value) {
-        if (identity is not null) {
-            identity = identity with { Name = value ?? string.Empty };
-        }
-    }
-    private void ChangeRole(string? value) {
-        if (identity is not null) {
-            identity = identity with { Role = value ?? string.Empty };
-        }
-    }
-    private void ChangeSummary(string? value) {
-        if (identity is not null) {
-            identity = identity with { Summary = value ?? string.Empty };
-        }
-    }
-    private Task SaveIdentityAsync() => ActAsync(async () => {
-        if (identity is not { } draft) {
+
+    private Task EditAsync(Guid id) => ActAsync(async () => {
+        if (!editable.Contains(id)) {
             return;
         }
-        var outcome = await Assistant.SaveIdentityAsync(draft, lifetime.Token);
-        error = outcome.Message;
-        if (!outcome.Committed) {
-            return;
+        selection = selection with { AgentId = id };
+        var result = await Dialogs.OpenAsync<SharedAgentEditor>(snapshot.Agents.Single(agent => agent.Id == id).Name,
+            new Dictionary<string, object?> { [nameof(SharedAgentEditor.AgentId)] = id },
+            AgentEditorCoreSurface.CreateDialogOptions(), lifetime.Token);
+        if (!lifetime.IsCancellationRequested) {
+            await LoadCatalogAsync();
+            error = result is string { Length: > 0 } warning ? warning : null;
         }
-        identity = null;
-        await LoadCatalogAsync();
+    });
+
+    private Task OpenAsync(AgentDefinition agent) => ActAsync(async () => {
+        selection = selection with { AgentId = agent.Id };
+        await Conversations.OpenAsync(AgentParticipantPresentationMapper.AgentKey(agent.Id), null, lifetime.Token);
     });
 
     private async Task LoadCatalogAsync() {
@@ -198,56 +149,6 @@
         snapshot = new(catalog.Agents, catalog.Teams, new Dictionary<Guid, bool>());
     }
 
-    protected override async Task OnInitializedAsync() {
-        await ActAsync(LoadCatalogAsync);
-        if (RendererInfo.IsInteractive) { revalidation = ObserveAsync(); }
-    }
-    private async Task ObserveAsync() {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(8));
-        try {
-            while (await timer.WaitForNextTickAsync(lifetime.Token)) {
-                await InvokeAsync(async () => {
-                    if (busy) { return; }
-                    if (identity is { } draft) {
-                        var latest = await Assistant.ReadIdentityAsync(draft.AgentId, lifetime.Token);
-                        if (identity is { } currentDraft && currentDraft.AgentId == draft.AgentId) {
-                            identity = currentDraft with { CommonProjects = latest.CommonProjects, CanReadStructure = latest.CanReadStructure };
-                            StateHasChanged();
-                        }
-                    }
-                    if (selected is not { } agent) { return; }
-                    var current = await Assistant.ProjectsAsync(agent.Id, lifetime.Token);
-                    if (selected?.Id != agent.Id) { return; }
-                    if (projectId != Guid.Empty && !current.Any(row => row.Id == projectId && projects.Any(old => old.Id == row.Id && old.LifetimeId == row.LifetimeId))) {
-                        SelectProject(Guid.Empty);
-                    }
-                    if (projectId != Guid.Empty && files is { } previous && current.SingleOrDefault(row => row.Id == projectId) is { } project) {
-                        var page = await Assistant.FilesAsync(agent.Id, project.Id, project.LifetimeId, fileOffset, lifetime.Token);
-                        if (busy || selected?.Id != agent.Id || projectId != project.Id || files != previous) { return; }
-                        if (fileId != Guid.Empty && !Equals(page?.Items.SingleOrDefault(item => item.NodeId == fileId),
-                            previous.Items.SingleOrDefault(item => item.NodeId == fileId))) {
-                            SelectFile(Guid.Empty);
-                        }
-                        files = page;
-                    }
-                    projects = current;
-                    StateHasChanged();
-                });
-            }
-        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
-        } catch (Exception failure) {
-            Log.LogWarning("Agent access could not be revalidated ({Failure}).", failure.GetType().Name);
-            await InvokeAsync(() => {
-                identity = null;
-                snapshot = AgentCatalogSnapshot.Empty;
-                projects = [];
-                selected = null;
-                SelectProject(Guid.Empty);
-                error = "Agent access changed. Reopen the workspace to load your current assignments.";
-                StateHasChanged();
-            });
-        }
-    }
     private Task HandleIntentAsync(AgentCatalogIntent intent) {
         switch (intent) {
             case AgentCatalogIntent.SelectTeam team:
@@ -259,54 +160,12 @@
             case AgentCatalogIntent.SelectTeamMember member:
                 selection = selection with { AgentId = member.AgentId };
                 break;
+            case AgentCatalogIntent.OpenAgent { AgentId: { } id } when editable.Contains(id):
+                return EditAsync(id);
             case AgentCatalogIntent.OpenAgent { AgentId: { } id } when executable.Contains(id):
                 return OpenAsync(snapshot.Agents.Single(row => row.Id == id));
         }
         return Task.CompletedTask;
-    }
-    private Task OpenAsync(AgentDefinition agent) => ActAsync(async () => {
-        selection = selection with { AgentId = agent.Id };
-        selected = null;
-        SelectProject(Guid.Empty);
-        projects = await Assistant.ProjectsAsync(agent.Id, lifetime.Token);
-        selected = agent;
-        if (InitialProject is { } project && projects.Any(row => row.Id == project)) {
-            await ReadFilesAsync(project, 0);
-        }
-    });
-    private Task ChangeProjectAsync(Guid value) => ActAsync(() => ReadFilesAsync(value, 0));
-    private Task LoadFilesAsync(int offset) => ActAsync(() => ReadFilesAsync(projectId, offset));
-    private async Task ReadFilesAsync(Guid value, int offset) {
-        if (projectId != value) {
-            SelectProject(value);
-        }
-        SelectFile(Guid.Empty);
-        fileOffset = offset;
-        files = null;
-        if (selected is not null && projects.SingleOrDefault(row => row.Id == value) is { } project &&
-            project.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Files)) {
-            files = await Assistant.FilesAsync(selected.Id, value, project.LifetimeId, offset, lifetime.Token);
-        }
-    }
-    private void SelectFile(Guid value) {
-        fileId = value;
-    }
-    private void SelectProject(Guid value) {
-        projectId = value;
-        files = null;
-        fileId = Guid.Empty;
-    }
-    private Task<string> AskAsync(string question, IReadOnlyList<SharedAssistantTurn> thread, CancellationToken token) {
-        var agent = selected ?? throw new UnauthorizedAccessException();
-        if (projectId == Guid.Empty) {
-            return Assistant.AskWithoutProjectAsync(agent.Id, question, thread, token);
-        }
-        var project = projects.SingleOrDefault(row => row.Id == projectId) ?? throw new UnauthorizedAccessException();
-        var file = files?.Items.SingleOrDefault(item => item.NodeId == fileId);
-        if (fileId != Guid.Empty && file is null) {
-            throw new UnauthorizedAccessException();
-        }
-        return Assistant.AskAsync(agent.Id, project.Id, project.LifetimeId, question, token, file, thread);
     }
     private async Task ActAsync(Func<Task> action) {
         if (busy) { return; }
@@ -316,9 +175,7 @@
             await action();
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (UnauthorizedAccessException) {
-            identity = null;
-            selected = null;
-            projects = [];
+            snapshot = AgentCatalogSnapshot.Empty;
             error = "This project or agent is no longer available.";
         } catch (Exception ex) {
             Log.LogWarning("Shared project assistance failed with {Failure}.", ex.GetType().Name);
@@ -327,9 +184,9 @@
             busy = false;
         }
     }
+
     public async ValueTask DisposeAsync() {
         await lifetime.CancelAsync();
-        if (revalidation is not null) { await revalidation; }
         lifetime.Dispose();
     }
 }

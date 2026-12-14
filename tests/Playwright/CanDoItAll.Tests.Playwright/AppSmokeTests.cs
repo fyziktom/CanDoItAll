@@ -2002,7 +2002,7 @@ public sealed partial class AppSmokeTests
         return noteEditor;
     }
 
-    private static async Task DoubleClickCanvasNodeAsync(IPage page, string selector)
+    internal static async Task DoubleClickCanvasNodeAsync(IPage page, string selector)
     {
         var hotZoneCenter = await TryResolveCanvasHotZoneCenterAsync(page, selector, "node-body");
         if (hotZoneCenter is not null)

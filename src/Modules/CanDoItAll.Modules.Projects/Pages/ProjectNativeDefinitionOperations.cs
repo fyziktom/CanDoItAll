@@ -44,22 +44,27 @@ public sealed class ProjectNativeDefinitionOperations(
         return result;
     }
 
-    public ProjectDefinitionFrozenSubmission Freeze(ProjectEditorSubmission submitted, ProjectPendingScope original,
-        ProjectDefinitionWriteContext context) {
-        RequireScope(original, context);
-        var model = submitted.Model;
-        ProjectDefinitionInputBounds.Validate(model, context.Limits);
+    internal static CreateProjectDefinitionCommand MapDefinition(ProjectEditorModel model) {
         var scalars = new ProjectDefinitionScalars(model.Name, model.Description, model.Objective, model.Status, model.CurrentPhase, model.TargetDateUtc);
         var phases = model.Phases.Select(row => new ProjectDefinitionPhaseInput(row.Id, row.Name, row.Goal, row.Status,
             row.StartDateUtc, row.EndDateUtc)).ToArray();
         var options = model.Options.Select(row => new ProjectDefinitionOptionInput(row.Id, row.Category, row.OptionName, row.Notes)).ToArray();
         var external = string.IsNullOrWhiteSpace(model.ExternalNamespace) && string.IsNullOrWhiteSpace(model.ExternalKey)
             ? null : new ProjectDefinitionExternalIdentity(model.ExternalNamespace ?? string.Empty, model.ExternalKey ?? string.Empty);
+        return new(scalars, phases, options, external);
+    }
+
+    public ProjectDefinitionFrozenSubmission Freeze(ProjectEditorSubmission submitted, ProjectPendingScope original,
+        ProjectDefinitionWriteContext context) {
+        RequireScope(original, context);
+        var model = submitted.Model;
+        ProjectDefinitionInputBounds.Validate(model, context.Limits);
+        var definition = MapDefinition(model);
         var operation = new ProjectDefinitionOperation(context.Namespace, context.Epoch, Guid.NewGuid(), context.CallerBinding);
         ProjectDefinitionSubmission command = model.Id is null
-            ? new ProjectDefinitionSubmission.Create(new(operation, ProjectDefinitionRequestVersion.VersionOne, new(scalars, phases, options, external)))
+            ? new ProjectDefinitionSubmission.Create(new(operation, ProjectDefinitionRequestVersion.VersionOne, definition))
             : model.ExpectedDefinition is { } expected && expected.Project.ProjectId == model.Id
-                ? new ProjectDefinitionSubmission.Replace(new(operation, ProjectDefinitionRequestVersion.VersionOne, new(expected, scalars, phases, options, external)))
+                ? new ProjectDefinitionSubmission.Replace(new(operation, ProjectDefinitionRequestVersion.VersionOne, new(expected, definition.Scalars, definition.Phases, definition.Options, definition.ExternalIdentity)))
                 : throw new InvalidOperationException("The original definition expectation is required before saving this draft.");
         return codec.Freeze(command, context.Limits);
     }

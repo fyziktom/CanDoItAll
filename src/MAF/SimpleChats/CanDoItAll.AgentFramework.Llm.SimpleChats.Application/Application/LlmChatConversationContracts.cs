@@ -10,7 +10,9 @@ namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 public sealed record CreateLlmChatConversationCommand(
     LlmChatDefinitionId DefinitionId,
     string Title,
-    LlmChatConversationOrigin Origin);
+    LlmChatConversationOrigin Origin) {
+    public Guid? OwnerAccountId { get; init; }
+}
 
 public sealed record RenameLlmChatConversationCommand(
     LlmChatConversationId ConversationId,
@@ -48,6 +50,7 @@ public sealed record LlmChatConversationQuery
     public LlmChatConversationCursor? Cursor { get; }
 
     public IReadOnlySet<Guid>? UnavailableDefinitionIds { get; init; }
+    public Guid? OwnerAccountId { get; init; }
 }
 
 public sealed record LlmChatTranscriptQuery

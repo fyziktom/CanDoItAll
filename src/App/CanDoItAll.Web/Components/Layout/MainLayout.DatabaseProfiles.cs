@@ -421,6 +421,9 @@ public partial class MainLayout
     }
 
     private async Task LoadCollaborationShellStateAsync() {
+        if (IsMember) {
+            return;
+        }
         var generation = ++collaborationReadGeneration;
         try {
             var unreadCount = (await CollaborationService.GetShellStateAsync()).UnreadCount;

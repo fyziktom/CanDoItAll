@@ -103,8 +103,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var memberContext = await browser.NewContextAsync(options);
         var admin = await SignInAsync(adminContext, shared, "admin", adminPassword);
         await OpenPageAsync(admin, "Project access");
-        await admin.GetByLabel("New project").FillAsync("Shared engineering");
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Create project" }).ClickAsync();
+        await CreateFromProjectAccessAsync(admin, "Shared engineering");
         try {
             await admin.GetByRole(AriaRole.Button, new() { Name = "Shared engineering" }).ClickAsync(new() { Timeout = 12000 });
         } catch (TimeoutException error) {
@@ -172,8 +171,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(rows).ToHaveCountAsync(1);
         await Assertions.Expect(brief).ToBeVisibleAsync();
         await brief.DblClickAsync();
-        await Assertions.Expect(resources.GetByRole(AriaRole.Dialog)).ToContainTextAsync("Shared project brief");
-        await resources.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).Last.ClickAsync();
+        await Assertions.Expect(resources.GetByTestId("file-interaction")).ToContainTextAsync("Shared project brief");
+        await resources.GetByRole(AriaRole.Button, new() { Name = "Back to source", Exact = true }).ClickAsync();
         var ownedUrl = $"{shared.HttpsUrl}/team/attachments/{project.Id:D}/{project.LifetimeId:D}/{ownedFile:D}";
         Assert.Equal(200, (await memberContext.APIRequest.GetAsync(ownedUrl)).Status);
         await searchFiles.FillAsync("budget");
@@ -200,7 +199,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(rows).ToHaveCountAsync(1);
         await searchFiles.FillAsync("budget");
         await budgetFile.DblClickAsync();
-        await Assertions.Expect(resources.GetByRole(AriaRole.Dialog)).ToContainTextAsync("Project budget");
+        await Assertions.Expect(resources.GetByTestId("file-interaction")).ToContainTextAsync("Project budget");
         await File.WriteAllTextAsync(attachment.Path, "Changed after approval");
         Assert.Equal(404, (await memberContext.APIRequest.GetAsync(fileUrl)).Status);
         await File.WriteAllTextAsync(attachment.Path, "Project budget");
@@ -237,7 +236,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await admin.GetByRole(AriaRole.Button, new() { Name = "Shared engineering" }).ClickAsync();
         await Assertions.Expect(admin.GetByLabel("Project description")).ToHaveValueAsync("Checked from the member account");
         await RaceRevocationAsync(admin, shared, project, member.Id, projectPath);
-        await Assertions.Expect(resources.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0, new() { Timeout = 20000 });
+        await Assertions.Expect(resources.GetByTestId("file-interaction")).ToHaveCountAsync(0, new() { Timeout = 20000 });
         await Assertions.Expect(admin.GetByText("Project membership removed.")).ToBeVisibleAsync();
         using var afterRevoke = await shared.Client.GetAsync(projectPath + "/tasks");
         Assert.Equal(HttpStatusCode.NotFound, afterRevoke.StatusCode);
@@ -283,8 +282,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await OpenPageAsync(admin, "Project access");
         const string project = "Joint review";
         foreach (var name in new[] { "Management only", project }) {
-            await admin.GetByLabel("New project").FillAsync(name);
-            await admin.GetByRole(AriaRole.Button, new() { Name = "Create project" }).ClickAsync();
+            await CreateFromProjectAccessAsync(admin, name);
             await Assertions.Expect(admin.GetByRole(AriaRole.Button, new() { Name = name, Exact = true })).ToBeVisibleAsync();
         }
         await admin.GetByRole(AriaRole.Button, new() { Name = project, Exact = true }).ClickAsync();
@@ -375,7 +373,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(toggle).ToHaveCountAsync(0);
         await Assertions.Expect(peerText).ToHaveCountAsync(0, new() { Timeout = 35000 });
         await open.ClickAsync();
-        await Assertions.Expect(editor.GetByText("Agreed second revision", new() { Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(editor.GetByRole(AriaRole.Region, new() { Name = "Project overview" }).GetByText("Agreed second revision", new() { Exact = true })).ToBeVisibleAsync();
         await Assertions.Expect(editor.GetByRole(AriaRole.Button, new() { Name = "Save description" })).ToHaveCountAsync(0);
 
         async Task<(Guid Id, string Password)> CreateMemberAsync(string name) {

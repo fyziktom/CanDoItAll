@@ -568,14 +568,7 @@
                         EventCallback.Factory.Create<AgentDetailsDialogResult>(this, result =>
                             HandleAgentDialogSavedAsync(presentationId, result))
                 },
-                new DialogOptions {
-                    Eyebrow = "Technical editor",
-                    Subtitle = "Edit identity, runtime, access policy, and capabilities for this technical agent.",
-                    Size = ModalSize.Full,
-                    DenseChrome = true,
-                    AriaLabel = "Agent details editor",
-                    TestId = "agents-details-dialog"
-                }, request.Token);
+                CanDoItAll.AgentFramework.Editor.UI.AgentEditorCoreSurface.CreateDialogOptions(), request.Token);
 
             closed = true;
             if (result is AgentDetailsDialogResult dialogResult) {

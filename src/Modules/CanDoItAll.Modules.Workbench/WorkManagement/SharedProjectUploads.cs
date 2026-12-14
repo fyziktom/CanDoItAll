@@ -63,6 +63,9 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
             ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             _ => throw new RejectedException("Unsupported file type.")
         };
-        return request with { Media = media with { SharedStorageId = catalog.Id, ContentType = contentType } };
+        return request with {
+            ObjectSubtype = ProjectWorkbenchNodeMapper.FileSubtype(request.ObjectSubtype ?? string.Empty, media.FileName, contentType),
+            Media = media with { SharedStorageId = catalog.Id, ContentType = contentType }
+        };
     }
 }

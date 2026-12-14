@@ -7,6 +7,8 @@ namespace CanDoItAll.Conversations.Shell;
 
 public partial class ConversationShellHost
 {
+    [Parameter] public IReadOnlyList<IConversationShellContributor>? Sources { get; set; }
+
     private static readonly (ConversationCatalogKindFilter Value, string Label, string Icon)[] KindFilters =
     [
         (ConversationCatalogKindFilter.All, "All", "forum"),
@@ -107,7 +109,7 @@ public partial class ConversationShellHost
             return Task.CompletedTask;
         }
 
-        contributors = Contributors
+        contributors = (Sources ?? Contributors)
             .OrderBy(item => item.Kind)
             .ThenBy(item => item.SourceId, StringComparer.Ordinal)
             .ToArray();
@@ -260,6 +262,13 @@ public partial class ConversationShellHost
 
     private IConversationShellContributor ResolveContributor(string sourceId)
         => contributors.Single(item => string.Equals(item.SourceId, sourceId, StringComparison.Ordinal));
+
+    private bool ShowKindFilter(ConversationCatalogKindFilter filter) => Sources is null || filter switch {
+        ConversationCatalogKindFilter.All => true,
+        ConversationCatalogKindFilter.Agents => Sources.Any(source => source.Kind == ConversationParticipantKind.Agent),
+        ConversationCatalogKindFilter.Chats => Sources.Any(source => source.Kind == ConversationParticipantKind.Chat),
+        _ => false
+    };
 
     private bool MatchesKind(ConversationParticipantKind kind)
         => state.KindFilter switch

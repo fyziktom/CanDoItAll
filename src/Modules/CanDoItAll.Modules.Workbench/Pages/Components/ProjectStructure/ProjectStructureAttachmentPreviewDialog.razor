@@ -9,6 +9,8 @@
 
 @code {
     [Parameter, EditorRequired] public ProjectStructureNode Node { get; set; } = default!;
+    [CascadingParameter] public ProjectStructureMemberAccess? Member { get; set; }
+    [Parameter] public ProjectAttachmentSource? MemberFile { get; set; }
     [Parameter] public ProjectStructureKnownFileInteraction? Interaction { get; set; }
     [Parameter] public EventCallback Close { get; set; }
     [Parameter] public EventCallback<ProjectStructureNode> OpenLocally { get; set; }
@@ -23,7 +25,7 @@
     private bool disposed;
 
     protected override void OnParametersSet() {
-        if (opening is not null && ReferenceEquals(capturedInteraction, Interaction) &&
+        if (opening is not null && ReferenceEquals(capturedInteraction, Interaction) && ReferenceEquals(opening.ContentSource, MemberFile ?? Interaction?.Session.ContentSource) &&
             capturedNode?.Id == Node.Id && capturedNode.RecordId == Node.RecordId) {
             return;
         }
@@ -40,9 +42,11 @@
         Task InvokeAsync(EventCallback<ProjectStructureNode> callback) => IsCurrent() ? callback.InvokeAsync(node) : Task.CompletedTask;
         receiver = new() {
             Title = ProjectStructureNodeHelpers.ResolveAttachmentDisplayName(node),
-            Notice = interaction?.HostNotice ?? ProjectStructureNodeHelpers.ResolveAttachmentLeadCopy(node),
-            Request = interaction?.Request,
-            ContentSource = interaction?.Session.ContentSource,
+            Notice = MemberFile is null ? interaction?.HostNotice ?? ProjectStructureNodeHelpers.ResolveAttachmentLeadCopy(node)
+                : ProjectStructureFileInteractionPolicy.ResolveHostNotice(MemberFile.Request, false),
+            DownloadUrl = MemberFile is null ? null : Member?.AttachmentDownload?.Invoke(MemberFile.Attachment.NodeId),
+            Request = MemberFile?.Request ?? interaction?.Request,
+            ContentSource = MemberFile ?? interaction?.Session.ContentSource,
             Composition = InteractionComposition,
             MaximumContentBytes = ProjectStructureFileInteractionPolicy.MaximumContentBytes,
             ChangeMode = interaction is null ? null : mode => {
@@ -56,9 +60,9 @@
             ReadNotes = async cancellationToken => interaction is null ? null
                 : await ProjectStructureAttachmentNotesResolver.ResolveSupplementalNotesAsync(node, interaction, cancellationToken),
             Close = EventCallback.Factory.Create(this, () => IsCurrent() ? closed.InvokeAsync() : Task.CompletedTask),
-            EditDetails = CanEditNode(node) ? EventCallback.Factory.Create(this, () => InvokeAsync(edit)) : default,
-            OpenPreferred = CanOpenInPreferredApplication(node) ? EventCallback.Factory.Create(this, () => InvokeAsync(preferred)) : default,
-            ShowInFolder = CanShowLocalOpen(node) ? EventCallback.Factory.Create(this, () => InvokeAsync(local)) : default
+            EditDetails = Member is null && CanEditNode(node) ? EventCallback.Factory.Create(this, () => InvokeAsync(edit)) : default,
+            OpenPreferred = Member is null && CanOpenInPreferredApplication(node) ? EventCallback.Factory.Create(this, () => InvokeAsync(preferred)) : default,
+            ShowInFolder = Member is null && CanShowLocalOpen(node) ? EventCallback.Factory.Create(this, () => InvokeAsync(local)) : default
         };
         opening = receiver;
     }

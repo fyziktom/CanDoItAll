@@ -4,7 +4,7 @@
 @implements IAsyncDisposable
 @inject ILogger<SharedAgentConversation> Log
 
-<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small" data-testid="assigned-agent-thread">
+<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small" Class="w-full flex-1 min-w-0 min-h-0" data-testid="assigned-agent-thread">
     @if (error is not null) {
         <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
     }

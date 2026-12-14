@@ -5,7 +5,7 @@
 @inject SharedProjectUploads Uploads
 @using CanDoItAll.Web.Collaboration
 @using Microsoft.AspNetCore.WebUtilities
-@using System.Text
+@using CanDoItAll.Resources.UI
 @implements IAsyncDisposable
 @inject SharedProjectPortfolio Portfolio
 @inject SharedProjectFileAccess Files
@@ -30,8 +30,9 @@
                         }
                     </Cluster>
                 }
-                <FileBrowser @key="browser" Session="browser" AriaLabel="Resources files from shared projects"
-                    Class="w-full min-h-0 flex-1" DisplayMode="FileBrowserDisplayMode.Standard" InitialViewMode="FileBrowserViewMode.List" ItemInvoked="PreviewAsync" />
+                <ResourceFileContent Browser="browser" BrowserLabel="Resources files from shared projects"
+                                     Preview="preview?.Request" Content="preview" DownloadUrl="@download"
+                                     Activate="PreviewAsync" Back="ClosePreview" />
             </Stack>
         } else if (ready && message is null) {
             <EmptyState Title="No accessible projects" Description="Files appear here when shared through a project." />
@@ -64,25 +65,11 @@
         </Footer>
     </Dialog>
 }
-@if (selected is { } current) {
-    <Dialog IsOpen="true" Title="@current.Name" Size="ModalSize.Medium" TestId="project-file-preview" OnClose="ClosePreview">
-        <ChildContent>
-            @if (previewText is not null) {
-                <pre class="whitespace-pre-wrap">@previewText</pre>
-            } else {
-                <TextBlock Value="Download the file to open its full contents." />
-            }
-        </ChildContent>
-        <Footer><Button Text="Download" Icon="download" Href="@download" download="" data-enhance-nav="false" /></Footer>
-    </Dialog>
-}
-
 @code {
     private readonly CancellationTokenSource lifetime = new();
     private SharedResourceFileProvider[] sources = [];
     private FileBrowserSession? browser;
-    private SharedAttachment? selected;
-    private string? previewText;
+    private ProjectAttachmentSource? preview;
     private string? message;
     private string? download;
     private IReadOnlyList<SharedProjectSummary> uploadTargets = [];
@@ -183,9 +170,9 @@
             uploadTargets = updatedTargets;
             if (browser is { } current && filtered.Select(row => (row.Id, row.LifetimeId, row.Name)).SequenceEqual(
                     sources.Select(source => (source.ProjectId, source.LifetimeId, source.Descriptor.DisplayName)))) {
-                if (selected is { } item && previewSource is { } source &&
+                if (preview?.Attachment is { } item && previewSource is { } source &&
                     (await Files.FindAsync(source.ProjectId, source.LifetimeId, item.NodeId, lifetime.Token))?.BindingHash != item.BindingHash &&
-                    read == refreshVersion && selected == item) {
+                    read == refreshVersion && preview?.Attachment == item) {
                     ClosePreview();
                 }
                 if (read != refreshVersion) {
@@ -240,15 +227,13 @@
         ClosePreview();
         var read = previewVersion;
         try {
-            var content = await Files.DownloadAsync(source.ProjectId, source.LifetimeId, node, lifetime.Token);
-            if (read != previewVersion || revision is not null && content.File.BindingHash != revision) {
+            var content = await ProjectAttachmentSource.OpenAsync(Files, source.ProjectId, source.LifetimeId, node, revision, lifetime.Token);
+            if (read != previewVersion || !sources.Contains(source)) {
                 return;
             }
             previewSource = source;
-            selected = content.File;
-            download = $"{SharedWebEndpoints.AttachmentsPath}/{source.ProjectId:D}/{source.LifetimeId:D}/{node:D}";
-            previewText = SharedAttachmentContent.IsText(selected.Name) && content.Content.Length <= 128 * 1024
-                ? Encoding.UTF8.GetString(content.Content) : null;
+            preview = content;
+            download = SharedWebEndpoints.AttachmentUrl(source.ProjectId, source.LifetimeId, node);
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (Exception error) {
             if (read == previewVersion) {
@@ -263,9 +248,8 @@
     private void ClosePreview() {
         ++previewVersion;
         previewSource = null;
-        selected = null;
+        preview = null;
         download = null;
-        previewText = null;
     }
     public async ValueTask DisposeAsync() {
         ++refreshVersion;

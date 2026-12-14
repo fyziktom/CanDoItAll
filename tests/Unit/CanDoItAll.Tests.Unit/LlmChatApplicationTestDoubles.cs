@@ -207,7 +207,7 @@ internal sealed class InMemoryLlmChatConversationRepository : ILlmChatConversati
             .Take(take)
             .ToArray());
 
-    public Task CreateAsync(LlmChatConversation conversation, CancellationToken cancellationToken = default)
+    public Task CreateAsync(LlmChatConversation conversation, CancellationToken cancellationToken = default, Guid? ownerAccountId = null)
     {
         conversations.Add(conversation.Id, conversation);
         return Task.CompletedTask;
@@ -244,7 +244,7 @@ internal sealed class StubLlmChatConversationReadStore(
         LlmChatConversationCursor? cursor,
         LlmChatDefinitionId? definitionId,
         CancellationToken cancellationToken = default,
-        IReadOnlySet<Guid>? unavailableDefinitionIds = null)
+        IReadOnlySet<Guid>? unavailableDefinitionIds = null, Guid? ownerAccountId = null)
         => throw new NotSupportedException();
 
     public Task<LlmChatTranscriptReadModel?> TryGetTranscriptPageAsync(

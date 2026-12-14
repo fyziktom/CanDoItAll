@@ -125,7 +125,7 @@ public partial class MainLayout {
         try {
             EnsureCurrent(read);
             activeWorkspaceId = ResolveWorkspaceId(read.Uri.AbsolutePath);
-            if (pruneDeletedTabs) {
+            if (pruneDeletedTabs && !IsMember) {
                 await CloseDeletedProjectTabsAsync(read);
             }
             EnsureCurrent(read);

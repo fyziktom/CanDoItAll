@@ -142,7 +142,7 @@ public sealed class AgentFrameworkSimpleChatsConsolidationPlaywrightTests(
         var session = new BrowserSession(context, page, fixture.GetLogLines().Length);
         var response = await page.GotoAsync($"{fixture.BaseUrl}{path}");
         Assert.True(response?.Ok, $"Expected '{path}' to return 2xx, got {response?.Status}.");
-        await DismissStartupModalIfPresentAsync(page);
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         return session;
     }
 
@@ -172,28 +172,6 @@ public sealed class AgentFrameworkSimpleChatsConsolidationPlaywrightTests(
         }
 
         throw new TimeoutException("The floating conversation catalog did not become visible after the shell initialized.");
-    }
-
-    private static async Task DismissStartupModalIfPresentAsync(IPage page, float timeoutMs = 5_000)
-    {
-        var startupDialog = page.GetByTestId("database-startup-modal");
-        try
-        {
-            await startupDialog.WaitForAsync(new LocatorWaitForOptions
-            {
-                Timeout = timeoutMs
-            });
-        }
-        catch (TimeoutException)
-        {
-            return;
-        }
-
-        await page.GetByTestId("database-startup-continue").ClickAsync();
-        await startupDialog.WaitForAsync(new LocatorWaitForOptions
-        {
-            State = WaitForSelectorState.Detached
-        });
     }
 
     private sealed class BrowserSession : IAsyncDisposable

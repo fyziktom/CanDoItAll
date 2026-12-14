@@ -65,7 +65,7 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
             return Has(ReadProjects) ? SharedWorkspacePage.Resources : SharedWorkspacePage.Unavailable;
         }
         if (route is "/agents" or "/chats") {
-            return Has(ReadAgents) ? SharedWorkspacePage.AssignedAgents : SharedWorkspacePage.Unavailable;
+            return Has(ReadAgents) || Has(ReadLlmChats) ? SharedWorkspacePage.AssignedAgents : SharedWorkspacePage.Unavailable;
         }
         var operations = Has(OperateSharedWorkspace);
         var crossProject = operations && Has(OperateAcrossProjects) && Has(ReadProjects) && Has(WriteProjects);

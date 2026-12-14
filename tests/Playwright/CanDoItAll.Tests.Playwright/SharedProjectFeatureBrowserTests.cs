@@ -60,10 +60,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var admin = await SignInAsync(admins, host, "admin", password);
         await OpenPageAsync(admin, "Project access");
         foreach (var name in new[] { "Another department", "Shared engineering" }) {
-            await admin.GetByLabel("New project").FillAsync(name);
-            await admin.GetByRole(AriaRole.Button, new() { Name = "Create project" }).ClickAsync();
+            await CreateFromProjectAccessAsync(admin, name);
             await Assertions.Expect(admin.GetByRole(AriaRole.Button, new() { Name = name, Exact = true })).ToBeVisibleAsync();
-            await Assertions.Expect(admin.GetByLabel("New project")).ToHaveValueAsync(string.Empty);
+            await Assertions.Expect(admin.GetByTestId("projects-editor-modal")).ToHaveCountAsync(0);
         }
         var (project, _) = await SeedTaskAsync(host);
         await SeedAttachmentAsync(host, project.Id, "lead-view.txt");
@@ -143,8 +142,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var authors = await browser.NewContextAsync(desktop);
         var admin = await SignInAsync(admins, host, "admin", password);
         await OpenPageAsync(admin, "Project access");
-        await admin.GetByLabel("New project").FillAsync("Shared engineering");
-        await admin.GetByRole(AriaRole.Button, new() { Name = "Create project" }).ClickAsync();
+        await CreateFromProjectAccessAsync(admin, "Shared engineering");
         await admin.GetByRole(AriaRole.Button, new() { Name = "Shared engineering", Exact = true }).ClickAsync();
         var (project, personId) = await SeedTaskAsync(host);
         var planner = (await creation.Content.ReadFromJsonAsync<ApiUserDetails>())!;

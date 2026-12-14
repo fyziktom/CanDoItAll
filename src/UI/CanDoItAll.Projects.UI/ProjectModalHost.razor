@@ -343,9 +343,13 @@
                         </Grid>
                     </section>
                     <section hidden="@IsEditorMode" aria-label="Project overview">
+                        @OverviewNotice
                         <ProjectOverview Editor="Editor" ActiveProjectSummary="ActiveProjectSummary" SwitchToEditor="SwitchToEditor"
+                                         DescriptionEditor="DescriptionEditor" DashboardLabel="@DashboardLabel"
                                          OpenProjectDashboard="OpenProjectDashboard" OpenStructure="HandleOpenStructureAsync"
-                                         OpenProcesses="HandleOpenProcessesAsync" OpenCalendar="HandleOpenCalendarAsync" />
+                                         OpenProcesses="@(OpenProcesses.HasDelegate ? EventCallback.Factory.Create(this, HandleOpenProcessesAsync) : default)"
+                                         OpenCalendar="@(OpenCalendar.HasDelegate ? EventCallback.Factory.Create(this, HandleOpenCalendarAsync) : default)" />
+                        @OverviewDetails
                     </section>
                 </ChildContent>
                 <Footer>
@@ -381,18 +385,24 @@
                                     <SmallText Text="Undo is available until the next edit or Save." />
                                 }
                                 @if (Editor.Id.HasValue) {
-                                    <Button Tone="ButtonTone.Default"
-                                            Text="Open dashboard tab"
-                                            Click="OpenProjectDashboard" />
-                                    <Button Tone="ButtonTone.Default"
-                                            Text="Open processes"
-                                            Click="OpenProcesses" />
-                                    <CanDoItAll.Editing.UI.ConfirmActionButton Target="@Draft" ExpectedName="@(Draft.Original?.Scalars.Name)" Inspect="@InspectDeletion"
-                                            Heading="@($"Delete {Draft.Original?.Scalars.Name}?")"
-                                            Description="This permanently removes the project and its file references. Owned managed files can be deleted. Shared or externally owned files are retained under their storage policy."
-                                            Acknowledgement="I have reviewed the project files and authorize removing owned files."
-                                            Text="Delete" ConfirmText="Delete project" Click="Delete"
-                                            Disabled="@(!Draft.CanMutate || Draft.Original is null)" data-testid="project-delete-button" />
+                                    @if (OpenProjectDashboard.HasDelegate) {
+                                        <Button Tone="ButtonTone.Default"
+                                                Text="@DashboardLabel"
+                                                Click="OpenProjectDashboard" />
+                                    }
+                                    @if (OpenProcesses.HasDelegate) {
+                                        <Button Tone="ButtonTone.Default"
+                                                Text="Open processes"
+                                                Click="OpenProcesses" />
+                                    }
+                                    @if (Delete.HasDelegate) {
+                                        <CanDoItAll.Editing.UI.ConfirmActionButton Target="@Draft" ExpectedName="@(Draft.Original?.Scalars.Name)" Inspect="@InspectDeletion"
+                                                Heading="@($"Delete {Draft.Original?.Scalars.Name}?")"
+                                                Description="This permanently removes the project and its file references. Owned managed files can be deleted. Shared or externally owned files are retained under their storage policy."
+                                                Acknowledgement="I have reviewed the project files and authorize removing owned files."
+                                                Text="Delete" ConfirmText="Delete project" Click="Delete"
+                                                Disabled="@(!Draft.CanMutate || Draft.Original is null)" data-testid="project-delete-button" />
+                                    }
                                 }
                                 @AdditionalEditorActions
                             </Cluster>
@@ -409,11 +419,15 @@
                             </Stack>
 
                             <Cluster>
-                                <Button Tone="ButtonTone.Default"
-                                        Text="Edit project"
-                                        Click="SwitchToEditor" />
-                                <Button Text="Open dashboard tab"
-                                        Click="OpenProjectDashboard" />
+                                @if (SwitchToEditor.HasDelegate) {
+                                    <Button Tone="ButtonTone.Default"
+                                            Text="Edit project"
+                                            Click="SwitchToEditor" />
+                                }
+                                @if (OpenProjectDashboard.HasDelegate) {
+                                    <Button Text="@DashboardLabel"
+                                            Click="OpenProjectDashboard" />
+                                }
                             </Cluster>
                         </Split>
                     </section>
@@ -431,6 +445,10 @@
 <ProjectEditorLeaveGuard @ref="leaveGuard" Draft="Draft" IsOpen="IsOpen" ObserveNavigation="ObserveNavigation" IsSameEditorRoute="IsSameEditorRoute" />
 
 @code {
+    [Parameter] public RenderFragment? OverviewDetails { get; set; }
+    [Parameter] public RenderFragment? OverviewNotice { get; set; }
+    [Parameter] public RenderFragment? DescriptionEditor { get; set; }
+    [Parameter] public string DashboardLabel { get; set; } = "Open dashboard tab";
     private ProjectEditorLeaveGuard? leaveGuard;
     [Parameter] public bool ObserveNavigation { get; set; }
     [Parameter] public Func<string, bool>? IsSameEditorRoute { get; set; }
@@ -581,7 +599,7 @@
     private async Task HandleSaveAsync() {
         bool open = openAfterSubmit;
         openAfterSubmit = false;
-        if (validating || retired || !SubmissionReady || !Draft.CanMutate || !Draft.Validate()) {
+        if (!IsEditorMode || validating || retired || !SubmissionReady || !Draft.CanMutate || !Draft.Validate()) {
             return;
         }
         var origin = Draft;

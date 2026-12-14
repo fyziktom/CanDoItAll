@@ -27,4 +27,8 @@ public sealed record AgentsShellState(
     bool OpeningHrAgent,
     IReadOnlyList<SecondaryTabItem> Tabs,
     bool ConfirmingDefaults,
-    bool FeedingDefaults);
+    bool FeedingDefaults) {
+    public IReadOnlySet<AgentsShellCommand>? AllowedCommands { get; init; }
+    public bool ShowRuntimeStatistics { get; init; } = true;
+    public bool Allows(AgentsShellCommand action) => AllowedCommands?.Contains(action) ?? true;
+}

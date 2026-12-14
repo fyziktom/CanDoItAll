@@ -21,6 +21,7 @@ internal sealed class LlmChatConversationConfiguration : IEntityTypeConfiguratio
             .WithOne()
             .HasForeignKey<LlmChatConversationRow>(row => row.Id)
             .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(row => new { row.OwnerAccountId, row.UpdatedAtUtc, row.Id });
         builder.HasIndex(row => new { row.DefinitionId, row.UpdatedAtUtc });
         builder.HasIndex(row => new { row.Status, row.UpdatedAtUtc });
     }

@@ -125,21 +125,21 @@ tests: component:ProjectsPageTests, e2e:projects-smoke
                   ObserveNavigation="catalogReady" IsSameEditorRoute="IsSameProjectEditorRoute"
                   IsEditorMode="@(modalMode == ProjectsModalMode.Editor)"
                   Draft="draft"
-                  StarterObjectKinds="starterObjectKinds"
+                  StarterObjectKinds="ProjectEditorDraft.StarterKinds"
                   ProjectSummaries="projectSummaries"
                   WizardStep="wizardStep"
-                  WizardSteps="wizardSteps"
-                  WizardTabs="WizardTabs"
+                  WizardSteps="ProjectEditorDraft.Steps"
+                  WizardTabs="ProjectEditorDraft.Tabs"
                   Message="@message"
                   IsErrorMessage="IsErrorMessage"
                   Close="CloseProjectModalAsync"
                   SwitchToOverview="SwitchToOverview"
                   SwitchToEditor="SwitchToEditor"
                   WizardTabChanged="HandleWizardTabChanged"
-                  AddPhase="AddPhaseAsync"
-                  RemovePhase="RemovePhaseAsync"
-                  AddStarterObject="AddStarterObject"
-                  RemoveStarterObject="RemoveStarterObject"
+                  AddPhase="draft.AddPhase"
+                  RemovePhase="draft.RemovePhase"
+                  AddStarterObject="draft.AddStarterObject"
+                  RemoveStarterObject="draft.RemoveStarterObject"
                   PreviousStep="PreviousStep"
                   NextStep="NextStep"
                   Save="SaveAsync"
@@ -183,17 +183,6 @@ tests: component:ProjectsPageTests, e2e:projects-smoke
 }
 
 @code {
-    private static readonly string[] wizardSteps = ["Identity", "Dates and phases", "Stack profile", "Linked objects", "Review"];
-
-    private static readonly ProjectObjectType[] starterObjectKinds =
-    [
-        ProjectObjectType.Note,
-        ProjectObjectType.Decision,
-        ProjectObjectType.Milestone,
-        ProjectObjectType.Repository,
-        ProjectObjectType.Link
-    ];
-
     private static readonly ProjectsEditorStep[] editorSteps =
     [
         ProjectsEditorStep.Identity,
@@ -377,9 +366,6 @@ tests: component:ProjectsPageTests, e2e:projects-smoke
         .Where(option => !string.IsNullOrWhiteSpace(option.OptionName) || !string.IsNullOrWhiteSpace(option.Notes))
         .ToList();
 
-    private IReadOnlyList<SecondaryTabItem> WizardTabs => wizardSteps
-        .Select((step, index) => new SecondaryTabItem(index.ToString(), $"{index + 1}. {step}"))
-        .ToList();
 
     private bool IsErrorMessage => draft.IsError;
 
@@ -992,7 +978,7 @@ tests: component:ProjectsPageTests, e2e:projects-smoke
 
     private Task HandleWizardTabChanged(string key)
     {
-        if (int.TryParse(key, out var parsed) && parsed >= 0 && parsed < wizardSteps.Length)
+        if (int.TryParse(key, out var parsed) && parsed >= 0 && parsed < ProjectEditorDraft.Steps.Count)
         {
             wizardStep = parsed;
             PublishModalSection();
@@ -1022,33 +1008,9 @@ tests: component:ProjectsPageTests, e2e:projects-smoke
         }
     }
 
-    private Task AddPhaseAsync()
-    {
-        editor.Phases.Add(new ProjectPhaseEditorModel());
-        draft.RecordStructureEdit();
-        return Task.CompletedTask;
-    }
-
-    private Task RemovePhaseAsync(ProjectPhaseEditorModel phase)
-    {
-        editor.Phases.Remove(phase);
-        draft.RecordStructureEdit();
-        return Task.CompletedTask;
-    }
-
-    private void AddStarterObject() {
-        starterObjects.Add(new StarterObjectDraft());
-        draft.RecordStructureEdit();
-    }
-
-    private void RemoveStarterObject(StarterObjectDraft starter) {
-        starterObjects.Remove(starter);
-        draft.RecordStructureEdit();
-    }
-
     private void NextStep()
     {
-        wizardStep = Math.Min(wizardSteps.Length - 1, wizardStep + 1);
+        wizardStep = Math.Min(ProjectEditorDraft.Steps.Count - 1, wizardStep + 1);
         PublishModalSection();
     }
 

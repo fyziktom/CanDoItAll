@@ -21,11 +21,13 @@ public sealed class EfLlmChatConversationRepository(SimpleChatsDbContext dbConte
         return row is null ? null : LlmChatPersistenceMapper.ToDomain(row);
     }
 
-    public async Task CreateAsync(LlmChatConversation conversation, CancellationToken cancellationToken = default)
+    public async Task CreateAsync(LlmChatConversation conversation, CancellationToken cancellationToken = default, Guid? ownerAccountId = null)
     {
         ArgumentNullException.ThrowIfNull(conversation);
         await LlmChatWriteAdmission.RequireCreateAsync(conversation.Id.Value, cancellationToken, LlmChatWriteResource.ConversationMetadata);
-        dbContext.Add(LlmChatPersistenceMapper.ToRow(conversation));
+        var row = LlmChatPersistenceMapper.ToRow(conversation);
+        row.OwnerAccountId = ownerAccountId;
+        dbContext.Add(row);
     }
 
     public async Task ReplaceAsync(

@@ -62,7 +62,7 @@ public sealed class LlmChatConversationApplicationService(
                     now,
                     now,
                     0);
-                await conversationRepository.CreateAsync(conversation, transactionCancellationToken).ConfigureAwait(false);
+                await conversationRepository.CreateAsync(conversation, transactionCancellationToken, command.OwnerAccountId).ConfigureAwait(false);
                 var transcript = await conversationEngine.CreateAsync(
                     id,
                     revision,
@@ -266,7 +266,7 @@ public sealed class LlmChatConversationApplicationService(
     {
         ArgumentNullException.ThrowIfNull(query);
         var page = await readStore
-            .ListPageAsync(query.Take, query.Cursor, query.DefinitionId, cancellationToken, query.UnavailableDefinitionIds)
+            .ListPageAsync(query.Take, query.Cursor, query.DefinitionId, cancellationToken, query.UnavailableDefinitionIds, query.OwnerAccountId)
             .ConfigureAwait(false);
         return Result<IReadOnlyList<LlmChatConversationDetails>>.Success([.. page.Items.Select(Map)]);
     }
@@ -277,7 +277,7 @@ public sealed class LlmChatConversationApplicationService(
     {
         ArgumentNullException.ThrowIfNull(query);
         var page = await readStore
-            .ListPageAsync(query.Take, query.Cursor, query.DefinitionId, cancellationToken, query.UnavailableDefinitionIds)
+            .ListPageAsync(query.Take, query.Cursor, query.DefinitionId, cancellationToken, query.UnavailableDefinitionIds, query.OwnerAccountId)
             .ConfigureAwait(false);
         return Result<LlmChatPage<LlmChatConversationDetails, LlmChatConversationCursor>>.Success(
             new LlmChatPage<LlmChatConversationDetails, LlmChatConversationCursor>(

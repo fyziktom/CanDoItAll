@@ -36,6 +36,8 @@ public sealed class WorkbenchStateService(
     private readonly WorkbenchOptions _options = options.Value;
     private bool _initialized;
 
+    public WorkbenchStateService CreateTransientSession() => new(new InMemoryWorkbenchStateStore(), Options.Create(_options), clock);
+
     public event Action? Changed;
 
     public IReadOnlyList<WorkbenchTabState> Tabs => _tabs.OrderBy(tab => tab.Order).ToList();

@@ -26,9 +26,11 @@ internal sealed class SharedStructureReader(SharedProjectPortfolio portfolio, Sh
         token.ThrowIfCancellationRequested();
         scope.Current?.Retire();
         var scopes = actor.Scopes;
-        scope.Current = new(portfolio, structure, admission, project.EffectiveFeatures, scopes.Contains(ApiAccessScopeNames.ReadAgents),
+        scope.Current = new(portfolio, structure, admission, project.EffectiveFeatures, scopes.Contains(ApiAccessScopeNames.ReadAgents) || scopes.Contains(ApiAccessScopeNames.ReadLlmChats),
             scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace) && scopes.Contains(ApiAccessScopeNames.ReadCrmHr) && scopes.Contains(ApiAccessScopeNames.WriteCrmHr),
-            uploads, (persons, parties, cancellation) => ReadTargetsAsync(admission, persons, parties, cancellation));
+            uploads, (persons, parties, cancellation) => ReadTargetsAsync(admission, persons, parties, cancellation)) {
+            AttachmentDownload = node => SharedWebEndpoints.AttachmentUrl(admission.ProjectId, admission.LifetimeId, node)
+        };
         return scope.Current;
     }
 

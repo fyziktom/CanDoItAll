@@ -1,0 +1,39 @@
+@namespace CanDoItAll.Resources.UI
+
+<Stack GapScale="LayoutGap.Small" Class="h-full min-h-0 w-full flex-1 overflow-hidden">
+    @if (Preview is not null) {
+        <Cluster Gap="LayoutGap.Small">
+            <Button Text="Back to source" Icon="arrow_back" Tone="ButtonTone.Default" Click="Back" />
+            <StatusBadge Tone="info" Text="Governed reopen" />
+            @if (DownloadUrl is not null) {
+                <Button Text="Download" Icon="download" Href="@DownloadUrl" download="" data-enhance-nav="false" />
+            }
+        </Cluster>
+    }
+    @if (!string.IsNullOrWhiteSpace(Error)) {
+        <Alert AlertStyle="AlertStyle.Danger" Variant="Variant.Outlined" data-testid="resources-file-action-error">@Error</Alert>
+    }
+    @if (Preview is not null && Content is not null) {
+        <FileInteraction @key="Preview.File" Request="Preview" ContentSource="Content" OpenExternallyRequested="OpenExternally"
+                         OpenExternallyLabel="Open in preferred app" AllowModeSwitch="false"
+                         MaximumContentBytes="@(16 * 1024 * 1024)" AriaLabel="@($"Read-only storage object {Preview.FileName}")" />
+    } else if (Browser is not null) {
+        <FileBrowser @key="Browser" Session="Browser" HostActionCatalog="HostActions" Class="w-full flex-1 min-h-0"
+                     AriaLabel="@BrowserLabel" DisplayMode="FileBrowserDisplayMode.Standard" InitialViewMode="FileBrowserViewMode.List"
+                     SearchDebounceMilliseconds="280" ItemInvoked="Activate" ActionRequested="Action" />
+    }
+</Stack>
+
+@code {
+    [Parameter] public FileBrowserSession? Browser { get; set; }
+    [Parameter, EditorRequired] public string BrowserLabel { get; set; } = string.Empty;
+    [Parameter] public IFileBrowserHostActionCatalog? HostActions { get; set; }
+    [Parameter] public EventCallback<FileBrowserItemInvokedEventArgs> Activate { get; set; }
+    [Parameter] public EventCallback<FileBrowserItemActionEventArgs> Action { get; set; }
+    [Parameter] public FileInteractionRequest? Preview { get; set; }
+    [Parameter] public IFileContentSource? Content { get; set; }
+    [Parameter] public EventCallback Back { get; set; }
+    [Parameter] public EventCallback<FileInteractionRequest> OpenExternally { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string? DownloadUrl { get; set; }
+}

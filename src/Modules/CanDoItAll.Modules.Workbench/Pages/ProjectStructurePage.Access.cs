@@ -78,8 +78,8 @@ public partial class ProjectStructurePage {
     private const string OpenNodeAction = "open";
 
     private async Task OpenMemberNodeAsync(ProjectStructureNode node) {
-        if (node.ObjectType == ProjectObjectType.File && node.RecordId is { } file && CanUse(ProjectWorkspaceFeatures.Files)) {
-            await NavigateToAssigned($"/resources?project={ProjectId:D}&file={file:D}");
+        if (node.ObjectType == ProjectObjectType.File && node.RecordId.HasValue && CanUse(ProjectWorkspaceFeatures.Files)) {
+            await OpenAttachmentPreviewAsync(node);
             return;
         }
         if (node.ObjectType is ProjectObjectType.WorkflowDefinition or ProjectObjectType.ProcessDefinition &&

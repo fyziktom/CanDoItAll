@@ -1,3 +1,4 @@
+using CanDoItAll.Components.BaseLib;
 using CanDoItAll.SharedKernel;
 using Microsoft.AspNetCore.Components.Forms;
 
@@ -32,6 +33,40 @@ public sealed record ProjectEditorConflict(
 public sealed record ProjectEditorAcceptedOutcome(ProjectEditorSubmission Submitted, ProjectEditorAcknowledgement Accepted);
 
 public sealed class ProjectEditorDraft {
+    public static IReadOnlyList<string> Steps { get; } = ["Identity", "Dates and phases", "Stack profile", "Linked objects", "Review"];
+
+    public static IReadOnlyList<ProjectObjectType> StarterKinds { get; } =
+    [
+        ProjectObjectType.Note,
+        ProjectObjectType.Decision,
+        ProjectObjectType.Milestone,
+        ProjectObjectType.Repository,
+        ProjectObjectType.Link
+    ];
+
+    public static IReadOnlyList<SecondaryTabItem> Tabs { get; } = Steps
+        .Select((step, index) => new SecondaryTabItem(index.ToString(), $"{index + 1}. {step}")).ToArray();
+
+    public void AddPhase() {
+        Model.Phases.Add(new());
+        RecordStructureEdit();
+    }
+
+    public void RemovePhase(ProjectPhaseEditorModel phase) {
+        Model.Phases.Remove(phase);
+        RecordStructureEdit();
+    }
+
+    public void AddStarterObject() {
+        StarterObjects.Add(new());
+        RecordStructureEdit();
+    }
+
+    public void RemoveStarterObject(StarterObjectDraft starter) {
+        StarterObjects.Remove(starter);
+        RecordStructureEdit();
+    }
+
     private readonly Dictionary<FieldIdentifier, long> revisions = [];
     private readonly ValidationMessageStore validation;
     private readonly HashSet<FieldIdentifier> pendingInputs = [];

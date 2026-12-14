@@ -80,7 +80,7 @@
 
 @if (PreviewNode is not null) {
     <ProjectStructureAttachmentPreviewDialog Node="PreviewNode"
-                                             Interaction="PreviewInteraction"
+                                             Interaction="PreviewInteraction" MemberFile="MemberFile"
                                              Close="CloseAttachmentPreview"
                                              OpenLocally="OpenAttachmentLocally"
                                              OpenInPreferredApplication="OpenAttachmentInPreferredApplication"
@@ -209,6 +209,8 @@
 
     [Parameter]
     public ProjectStructureKnownFileInteraction? PreviewInteraction { get; set; }
+
+    [Parameter] public ProjectAttachmentSource? MemberFile { get; set; }
 
     [Parameter]
     public EventCallback CloseAttachmentPreview { get; set; }

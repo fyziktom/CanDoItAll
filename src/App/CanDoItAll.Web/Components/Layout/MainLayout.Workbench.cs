@@ -181,6 +181,9 @@ public partial class MainLayout
         var query = QueryHelpers.ParseQuery(uri.Query);
         var route = $"{path}{uri.Query}";
 
+        if (IsMember) {
+            return CurrentDefinitionTab ?? BuildPageDescriptor(path, route);
+        }
         if (CurrentDefinitionTab is { } definition) {
             if (definition.ProjectId is { } ownerId) {
                 var owner = await LoadExistingProjectForWorkbenchAsync(ownerId, read);

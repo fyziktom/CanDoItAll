@@ -100,7 +100,7 @@
             <Alert AlertStyle="AlertStyle.Danger">@refreshFailure</Alert>
         }
         <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap" data-testid="conversation-shell-kind-filter">
-            @foreach (var option in KindFilters)
+            @foreach (var option in KindFilters.Where(option => ShowKindFilter(option.Value)))
             {
                 <Button Text="@option.Label"
                         Icon="@option.Icon"

@@ -18,6 +18,9 @@ public sealed record SharedStructureGraph(ProjectWriteAdmission Project, string 
 public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
     IDbContextFactory<WorkbenchDbContext> contexts, ICanonicalRuntimeDatabase database,
     SharedProjectFileAccess files) {
+    internal Task<ProjectAttachmentSource> OpenFileAsync(ProjectWriteAdmission project, Guid node, CancellationToken token) =>
+        ProjectAttachmentSource.OpenAsync(files, project.ProjectId, project.LifetimeId, node, null, token);
+
 
     public async Task<SharedStructureGraph> ReadAsync(Guid id, CancellationToken token) {
         var project = await projects.RequireProjectAsync(id, token);

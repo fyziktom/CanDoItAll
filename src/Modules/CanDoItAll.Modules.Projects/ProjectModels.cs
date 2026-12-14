@@ -775,7 +775,7 @@ public sealed partial class ProjectsService(
                 Route: "/projects"), cancellationToken));
     }
 
-    private static ProjectEditorModel CreateNew()
+    public static ProjectEditorModel CreateNew()
     {
         var model = new ProjectEditorModel
         {

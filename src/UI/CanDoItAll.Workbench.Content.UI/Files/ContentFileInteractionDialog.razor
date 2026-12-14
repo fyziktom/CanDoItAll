@@ -18,7 +18,10 @@
                     <HelpPopover Glyph="i" AriaLabel="File information" Title="@view.Opening.Notice" Body="@view.Opening.Notice"
                                  PanelTestId="project-structure-file-interaction-policy" />
                 }
-                <Button Text="Close" Size="ButtonSize.Small" Variant="Variant.Text" Click="@(() => RequestCloseAsync(view))" />
+                @if (view.Opening.DownloadUrl is { } href) {
+                <Button Text="Download" Icon="download" Size="ButtonSize.Small" Href="@href" download="" data-enhance-nav="false" />
+            }
+            <Button Text="Close" Size="ButtonSize.Small" Variant="Variant.Text" Click="@(() => RequestCloseAsync(view))" />
             </Actions>
             <Body>
                 <Grid ColumnTemplate="@(hasDetails ? "clamp(12rem, 18%, 16rem) minmax(0, 1fr)" : "minmax(0, 1fr)")"

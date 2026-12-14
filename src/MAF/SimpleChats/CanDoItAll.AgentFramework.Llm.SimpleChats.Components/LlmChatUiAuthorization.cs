@@ -12,6 +12,11 @@ public sealed record LlmChatUiAuthorizationSnapshot(
     bool CanManage,
     bool CanExecute);
 
+public interface ILlmChatUiConversationScope {
+    ValueTask<Guid?> CurrentOwnerAsync(CancellationToken token);
+    Task<bool> CanAccessAsync(Guid? conversationId, Guid? operationId, CancellationToken token);
+}
+
 public interface ILlmChatUiPolicyEvaluator
 {
     ValueTask<bool> IsAllowedAsync(

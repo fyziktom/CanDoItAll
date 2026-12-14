@@ -43,6 +43,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<int>("Origin")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("OwnerAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -61,6 +64,8 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.HasIndex("DefinitionId", "UpdatedAtUtc");
 
                     b.HasIndex("Status", "UpdatedAtUtc");
+
+                    b.HasIndex("OwnerAccountId", "UpdatedAtUtc", "Id");
 
                     b.ToTable("LlmChats_Conversations", (string)null);
                 });

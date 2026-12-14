@@ -15,6 +15,18 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
     public bool Active { get; private set; } = true;
     private sealed record AttachmentScope(Guid[] NodeIds, IReadOnlyDictionary<Guid, string> Names);
     private AttachmentScope? attachments;
+    public Func<Guid, string>? AttachmentDownload { get; init; }
+
+    internal async Task<ProjectAttachmentSource> OpenAttachmentAsync(Guid id, CancellationToken token) {
+        await RequireAsync(false, token);
+        if (attachments?.Names.ContainsKey(id) != true) {
+            throw new UnauthorizedAccessException();
+        }
+        var source = await structure.OpenFileAsync(project, id, token);
+        await RequireAsync(false, token);
+        return source;
+    }
+
     public void Retire() => Active = false;
 
     public async ValueTask<bool> HasCurrentFilesAsync(SharedProjectFileAccess files, CancellationToken token) {
@@ -116,7 +128,8 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
                         { Kind: ProjectAutomationKind.Process } link => $"/processes/workspace?definitionId={link.Definition:D}",
                         _ => string.Empty
                     },
-                    MediaOriginalFileName = string.Empty, MediaRelativePath = string.Empty, StorageObjectReferenceJson = string.Empty,
+                    MediaOriginalFileName = node.ObjectType == ProjectObjectType.File ? item.Title : string.Empty,
+                    MediaRelativePath = string.Empty, StorageObjectReferenceJson = string.Empty,
                     MetadataJson = "{}", NodeReferences = null, ArtifactId = item.Definition?.Definition, IsSystemManaged = true });
             } else if (OwnsContent(node.ObjectType, node.ObjectSubtype)) {
                 // The server-side reference collection is part of the optimistic concurrency fingerprint.

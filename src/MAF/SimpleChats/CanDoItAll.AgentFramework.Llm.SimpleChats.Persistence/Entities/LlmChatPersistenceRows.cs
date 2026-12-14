@@ -83,6 +83,8 @@ internal sealed class LlmChatDefinitionTagRow
 
 internal sealed class LlmChatConversationRow
 {
+    public Guid? OwnerAccountId { get; set; }
+
     public Guid Id { get; set; }
 
     public Guid DefinitionId { get; set; }

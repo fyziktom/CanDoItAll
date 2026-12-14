@@ -100,60 +100,11 @@
                         </Actions>
                     </EmptyState>
                 }
-                else if (interaction is not null) {
-                    <Stack GapScale="LayoutGap.Small" Class="h-full min-h-0 w-full overflow-hidden">
-                        <Cluster Gap="LayoutGap.Small">
-                            <Button Text="Back to source"
-                                    Icon="arrow_back"
-                                    Tone="ButtonTone.Default"
-                                    Click="CloseInteractionAsync" />
-                            <StatusBadge Tone="info" Text="Governed reopen" />
-                        </Cluster>
-                        @if (!string.IsNullOrWhiteSpace(actionError)) {
-                            <Alert AlertStyle="AlertStyle.Danger" Variant="Variant.Outlined">
-                                @actionError
-                            </Alert>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(actionFeedback)) {
-                            <Alert AlertStyle="AlertStyle.Info" Variant="Variant.Outlined">
-                                @actionFeedback
-                            </Alert>
-                        }
-                        <FileInteraction Request="interaction.Request"
-                                         ContentSource="interaction.ContentSource"
-                                         OpenExternallyRequested="OpenInteractionExternallyCallback"
-                                         OpenExternallyLabel="Open in preferred app"
-                                         AllowModeSwitch="false"
-                                         MaximumContentBytes="@(16 * 1024 * 1024)"
-                                         AriaLabel="@($"Read-only storage object {interaction.Request.FileName}")" />
-                    </Stack>
-                }
-                else if (workspace is not null) {
-                    <Stack GapScale="LayoutGap.Small" Class="h-full min-h-0 w-full overflow-hidden">
-                        @if (!string.IsNullOrWhiteSpace(actionError)) {
-                            <Alert AlertStyle="AlertStyle.Danger"
-                                   Variant="Variant.Outlined"
-                                   data-testid="resources-file-action-error">
-                                @actionError
-                            </Alert>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(actionFeedback)) {
-                            <Alert AlertStyle="AlertStyle.Info"
-                                   Variant="Variant.Outlined"
-                                   data-testid="resources-file-action-feedback">
-                                @actionFeedback
-                            </Alert>
-                        }
-                        <FileBrowser Session="workspace.Browser"
-                                     HostActionCatalog="hostActionCatalog"
-                                     Class="w-full flex-1 min-h-0"
-                                     AriaLabel="@($"Resources files from {workspace.Source.DisplayName}")"
-                                     DisplayMode="FileBrowserDisplayMode.Standard"
-                                     InitialViewMode="FileBrowserViewMode.List"
-                                     SearchDebounceMilliseconds="280"
-                                     ItemInvoked="ActivateAsync"
-                                     ActionRequested="HandleActionRequestedAsync" />
-                    </Stack>
+                else if (workspace is not null || interaction is not null) {
+                    <ResourceFileContent Browser="workspace?.Browser" BrowserLabel="@($"Resources files from {workspace?.Source.DisplayName}")"
+                                         Preview="interaction?.Request" Content="interaction?.ContentSource"
+                                         HostActions="hostActionCatalog" Activate="ActivateAsync" Action="HandleActionRequestedAsync"
+                                         Back="CloseInteractionAsync" OpenExternally="OpenInteractionExternallyCallback" Error="@actionError" />
                 }
                 else {
                     <EmptyState Eyebrow="Browse storage"
@@ -181,7 +132,6 @@
     private string? catalogError => Workspace.CatalogError;
     private string? sourceError => Workspace.SourceError;
     private string? actionError => Workspace.CleanupError;
-    private string? actionFeedback => null;
     private string DetailDescription => interaction is not null ? "The persisted stable occurrence was re-resolved against the current source and actor." : workspace is not null ? "Invoke a file to promote it through the governed storage-object connector." : "Project and external storage sources remain separate from the resource registry.";
     private EventCallback<FileInteractionRequest> OpenInteractionExternallyCallback => Workspace.CanOpenPreviewExternally ? EventCallback.Factory.Create<FileInteractionRequest>(this, Workspace.OpenPreviewExternallyAsync) : default;
     private Task LoadCatalogAsync() => Workspace.RefreshAsync();

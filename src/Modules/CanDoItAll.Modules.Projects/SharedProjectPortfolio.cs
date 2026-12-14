@@ -266,18 +266,50 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
             ProjectDefinitionRequestVersion.VersionOne, new(expected, scalars)), new(caller, access, currentWrite: access), cancellationToken);
     }
 
-    public async Task<ProjectDefinitionOutcome<ProjectEditorAcknowledgement>> CreateAsync(string name, Guid operationId,
+    public async Task<ProjectDefinitionOutcome<ProjectEditorAcknowledgement>> ReplaceAsync(ProjectEditorModel model, Guid operationId,
+        CancellationToken token = default) {
+        if (model.ExpectedDefinition is not { } expected || expected.Project.ProjectId != model.Id ||
+            expected.Project.LifetimeId != model.ExpectedLifetimeId) {
+            throw new UnauthorizedAccessException();
+        }
+        var actor = await session.RequireCurrentAsync(token);
+        if (actor is SharedProjectActor.Member { CanEditMetadata: false }) {
+            throw new UnauthorizedAccessException();
+        }
+        var project = expected.Project;
+        await RequireAsync(actor, project.ProjectId, project.LifetimeId, ProjectMemberRole.Editor, token, ProjectWorkspaceFeatures.EditMetadata);
+        var caller = Caller(actor);
+        var context = await protocol.GetWriteContextAsync(caller, token);
+        ProjectDefinitionInputBounds.Validate(model, context.Limits);
+        var definition = Pages.ProjectNativeDefinitionOperations.MapDefinition(model);
+        var current = await OpenAsync(project.ProjectId, project.LifetimeId, token);
+        if (definition.ExternalIdentity != current.ExternalIdentity) {
+            throw new UnauthorizedAccessException();
+        }
+        var access = new CurrentAccess(this, actor, project);
+        return await writer.ReplaceAsync(new ProjectDefinitionRequest<ReplaceProjectDefinitionCommand>(
+            new(context.Namespace, context.Epoch, operationId, context.CallerBinding), ProjectDefinitionRequestVersion.VersionOne,
+            new(expected, definition.Scalars, definition.Phases, definition.Options, current.ExternalIdentity)),
+            new(caller, access, currentWrite: access), token);
+    }
+
+    public Task<ProjectDefinitionOutcome<ProjectEditorAcknowledgement>> CreateAsync(string name, Guid operationId,
+        CancellationToken cancellationToken = default) =>
+        CreateAsync(new ProjectEditorModel { Name = name, Status = ProjectStatus.Draft }, operationId, cancellationToken);
+
+    public async Task<ProjectDefinitionOutcome<ProjectEditorAcknowledgement>> CreateAsync(ProjectEditorModel model, Guid operationId,
         CancellationToken cancellationToken = default) {
         var actor = await session.RequireCurrentAsync(cancellationToken);
-        if (!CanCreateProject(actor)) {
+        if (!CanCreateProject(actor) || model.Id.HasValue || model.ExternalKey is not null || model.ExternalNamespace is not null) {
             throw new UnauthorizedAccessException();
         }
         var caller = Caller(actor);
         var context = await protocol.GetWriteContextAsync(caller, cancellationToken);
+        ProjectDefinitionInputBounds.Validate(model, context.Limits);
         var access = new CurrentAccess(this, actor, null);
         var invocation = new ProjectDefinitionInvocation(caller, access, currentWrite: access) { CreatorAccountId = (actor as SharedProjectActor.Member)?.AccountId };
         return await writer.CreateAsync(new ProjectDefinitionRequest<CreateProjectDefinitionCommand>(new(context.Namespace, context.Epoch, operationId, context.CallerBinding),
-            ProjectDefinitionRequestVersion.VersionOne, new(new(name, "", "", ProjectStatus.Draft, "", null), [], [], null)),
+            ProjectDefinitionRequestVersion.VersionOne, Pages.ProjectNativeDefinitionOperations.MapDefinition(model)),
             invocation, cancellationToken);
     }
 

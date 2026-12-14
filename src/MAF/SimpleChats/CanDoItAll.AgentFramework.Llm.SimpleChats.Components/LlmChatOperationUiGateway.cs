@@ -60,7 +60,8 @@ public sealed class LlmChatOperationUiGateway(
     ILlmChatOperationApplicationService operations,
     ILlmChatUiAuthorizationFacade authorization,
     IAgentWorkspaceScopeAccessor workspaceScopeAccessor,
-    ILogger<LlmChatOperationUiGateway> logger) : ILlmChatOperationUiGateway
+    ILogger<LlmChatOperationUiGateway> logger,
+    ILlmChatUiConversationScope? scope = null) : ILlmChatOperationUiGateway
 {
     public async Task<LlmChatUiResult<LlmChatOperationView>> SendAsync(
         Guid operationId,
@@ -75,7 +76,8 @@ public sealed class LlmChatOperationUiGateway(
         }
 
         if (!TryCreateOperationId(operationId, out var typedOperationId) ||
-            !TryCreateConversationId(conversationId, out var typedConversationId))
+            !TryCreateConversationId(conversationId, out var typedConversationId) ||
+            scope is not null && !await scope.CanAccessAsync(conversationId, null, cancellationToken))
         {
             return LlmChatUiResultMapper.Invalid<LlmChatOperationView>("Select a valid Simple Chat operation and conversation.");
         }
@@ -116,7 +118,8 @@ public sealed class LlmChatOperationUiGateway(
             return LlmChatUiResultMapper.Forbidden<LlmChatOperationView>(LlmChatUiPermission.Read);
         }
 
-        if (!TryCreateOperationId(operationId, out var id))
+        if (!TryCreateOperationId(operationId, out var id) ||
+            scope is not null && !await scope.CanAccessAsync(null, operationId, cancellationToken))
         {
             return LlmChatUiResultMapper.Invalid<LlmChatOperationView>("Select a valid Simple Chat operation.");
         }
@@ -146,7 +149,8 @@ public sealed class LlmChatOperationUiGateway(
         }
 
         if (!TryCreateOperationId(operationId, out var typedOperationId) ||
-            !TryCreateConversationId(conversationId, out var typedConversationId))
+            !TryCreateConversationId(conversationId, out var typedConversationId) ||
+            scope is not null && !await scope.CanAccessAsync(conversationId, operationId, cancellationToken))
         {
             return LlmChatUiResultMapper.Invalid<LlmChatOperationView>("Select a valid Simple Chat operation and conversation.");
         }
@@ -168,7 +172,8 @@ public sealed class LlmChatOperationUiGateway(
             return LlmChatUiResultMapper.Forbidden<LlmChatOperationView>(permission);
         }
 
-        if (!TryCreateOperationId(operationId, out var id))
+        if (!TryCreateOperationId(operationId, out var id) ||
+            scope is not null && !await scope.CanAccessAsync(null, operationId, cancellationToken))
         {
             return LlmChatUiResultMapper.Invalid<LlmChatOperationView>("Select a valid Simple Chat operation.");
         }

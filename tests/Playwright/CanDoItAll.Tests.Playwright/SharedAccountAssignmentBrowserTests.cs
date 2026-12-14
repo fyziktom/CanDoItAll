@@ -51,6 +51,58 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(choice).ToHaveAttributeAsync("aria-pressed", "true");
     }
 
+    private static async Task CreateFromProjectAccessAsync(IPage admin, string name) {
+        await admin.GetByRole(AriaRole.Button, new() { Name = "New project", Exact = true }).ClickAsync();
+        var wizard = admin.GetByTestId("projects-editor-modal");
+        await wizard.GetByTestId("project-name-input").FillAsync(name);
+        await wizard.GetByTestId("project-save-button").ClickAsync();
+        await Assertions.Expect(wizard).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task Simple_chats_use_the_native_workspace_and_shell_without_agent_access() {
+        await using var shared = new ApiAccessProductionHost();
+        var password = ApiAccessProductionHost.Secret();
+        await shared.StartAsync(password, overrides: SharedSettings(shared), readinessPath: "/health");
+        using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
+        login.EnsureSuccessStatusCode();
+        var bearer = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
+        shared.ProtectSecrets(bearer);
+        shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        async Task<ApiUserDetails> CreateAccountAsync(string name, params string[] permissions) {
+            using var response = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest(name, name, password, true, permissions));
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<ApiUserDetails>())!;
+        }
+        var reader = await CreateAccountAsync("reader", ApiAccessScopeNames.ReadLlmChats);
+        var other = await CreateAccountAsync("other", ApiAccessScopeNames.ReadProjects);
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync();
+        await using var first = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        await using var second = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        var chat = await SignInAsync(first, shared, reader.UserName, password);
+        await chat.GotoAsync(shared.HttpsUrl + "/agents");
+        await Assertions.Expect(chat.GetByTestId("llm-chats-tabs")).ToBeVisibleAsync();
+        await Assertions.Expect(chat.GetByTestId("llm-chat-definition-search")).ToBeVisibleAsync();
+        await Assertions.Expect(chat.GetByTestId("app-tab-strip-main-row")).ToContainTextAsync("Agents");
+        await chat.GetByTestId("llm-chats-tab-conversations").ClickAsync();
+        await Assertions.Expect(chat.GetByTestId("llm-chat-conversation-workspace")).ToBeVisibleAsync();
+        await Assertions.Expect(chat.GetByTestId("agents-catalog-new")).ToHaveCountAsync(0);
+        await Assertions.Expect(chat.GetByTestId("agents-shell-feed-defaults")).ToHaveCountAsync(0);
+        await chat.GetByTestId("shell-agent-chats-action").ClickAsync();
+        await Assertions.Expect(chat.GetByTestId("conversation-shell-filter-agents")).ToHaveCountAsync(0);
+        await chat.GetByTestId("conversation-shell-filter-chats").ClickAsync();
+        await Assertions.Expect(chat.GetByTestId("floating-agent-catalog-window")).ToBeVisibleAsync();
+        await Assertions.Expect(chat.GetByTestId("assigned-conversation-agent")).ToHaveCountAsync(0);
+        await chat.GotoAsync(shared.HttpsUrl + "/chats");
+        await Assertions.Expect(chat.GetByTestId("llm-chats-tabs")).ToBeVisibleAsync();
+        var project = await SignInAsync(second, shared, other.UserName, password);
+        var denied = await project.GotoAsync(shared.HttpsUrl + "/agents?tab=simple-chats");
+        Assert.Equal(404, denied?.Status);
+        await Assertions.Expect(project.GetByTestId("llm-chats-tabs")).ToHaveCountAsync(0);
+        await Assertions.Expect(project.GetByTestId("shell-agent-chats-action")).ToHaveCountAsync(0);
+    }
+
     [Fact]
     public async Task Project_creation_requires_a_separate_grant_and_assigns_only_the_creator() {
         await using var shared = new ApiAccessProductionHost();
@@ -66,7 +118,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             response.EnsureSuccessStatusCode();
             return (await response.Content.ReadFromJsonAsync<ApiUserDetails>())!;
         }
-        var founder = await CreateAccountAsync("founder", ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.CreateProjects);
+        var founder = await CreateAccountAsync("founder", ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.CreateProjects, ApiAccessScopeNames.WriteProjects);
         var editor = await CreateAccountAsync("editor", ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects);
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync();
@@ -79,14 +131,28 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(peer.GetByTestId("shared-projects")).ToBeVisibleAsync();
         await Assertions.Expect(peer.GetByRole(AriaRole.Button, new() { Name = "Create project" })).ToHaveCountAsync(0);
         await owner.GetByRole(AriaRole.Button, new() { Name = "Create project", Exact = true }).First.ClickAsync();
-        var dialog = owner.GetByTestId("shared-create-project");
-        await dialog.GetByLabel("Project name").FillAsync("Member-owned initiative");
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Create project" }).ClickAsync();
+        var dialog = owner.GetByTestId("projects-editor-modal");
+        await Assertions.Expect(dialog.Locator("[data-wizard-step]")).ToHaveCountAsync(5);
+        await dialog.GetByTestId("project-name-input").FillAsync("Member-owned initiative");
+        await dialog.GetByTestId("project-phase-input").FillAsync("Concept");
+        await dialog.GetByTestId("project-save-button").ClickAsync();
         await Assertions.Expect(owner.GetByTestId("project-card")).ToContainTextAsync("Member-owned initiative");
         await peer.ReloadAsync();
         await Assertions.Expect(peer.GetByTestId("shared-projects")).Not.ToContainTextAsync("Member-owned initiative");
         await using var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
         var project = await db.Set<Project>().SingleAsync(row => row.Name == "Member-owned initiative");
+        Assert.Equal("Concept", project.CurrentPhase);
+        await owner.GetByTestId("project-card-details-button").ClickAsync();
+        var detail = owner.GetByTestId("projects-detail-modal");
+        await Assertions.Expect(detail).ToBeVisibleAsync();
+        await detail.GetByRole(AriaRole.Button, new() { Name = "Edit name and details" }).ClickAsync(new() { Timeout = 6000 });
+        await Assertions.Expect(dialog.GetByTestId("project-phase-input")).ToHaveValueAsync("Concept");
+        await Assertions.Expect(dialog.GetByTestId("project-delete-button")).ToHaveCountAsync(0);
+        await dialog.GetByTestId("project-phase-input").FillAsync("Delivery");
+        await dialog.GetByTestId("project-save-button").ClickAsync();
+        await Assertions.Expect(dialog).ToHaveCountAsync(0);
+        await db.Entry(project).ReloadAsync();
+        Assert.Equal("Delivery", project.CurrentPhase);
         var membership = await db.Set<ProjectMembership>().SingleAsync(row => row.ProjectId == project.Id);
         Assert.Equal((founder.Id, project.LifetimeId, ProjectMemberRole.Manager), (membership.AccountId, membership.LifetimeId, membership.Role));
         await using var administration = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
@@ -102,7 +168,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await filter.FillAsync(project.Id.ToString("D"));
         await admin.GetByTestId("api-users-filter").SelectOptionAsync("ProjectEditors");
         await admin.GetByTestId("api-users-search-submit").ClickAsync();
-        await Assertions.Expect(cards).ToHaveCountAsync(0);
+        await Assertions.Expect(cards).ToHaveCountAsync(1);
+        await Assertions.Expect(cards).ToContainTextAsync(founder.UserName);
     }
 
     [Fact]
@@ -379,7 +446,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
         using var create = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("operator", "Project analyst", password, true,
             [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects, ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents,
-                ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ExecuteWorkflows]));
+                ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ExecuteWorkflows, ApiAccessScopeNames.ReadLlmChats]));
         create.EnsureSuccessStatusCode();
         var user = (await create.Content.ReadFromJsonAsync<ApiUserDetails>())!;
         var mine = new Project { Name = permitted, Slug = "assigned" };
@@ -534,11 +601,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByTestId("attach-project-file").ClickAsync();
         await Assertions.Expect(uploadDialog).ToHaveCountAsync(0, new() { Timeout = 15000 });
         await scan;
-        await Assertions.Expect(page.GetByTestId("project-file-preview")).ToContainTextAsync(marker);
+        await Assertions.Expect(page.GetByTestId("file-interaction")).ToContainTextAsync(marker);
         await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
         var file = await work.Set<ProjectObjectRecord>().SingleAsync(row => row.ProjectId == mine.Id && row.Title == "selection.txt");
+        Assert.Equal("text", file.ObjectSubtype);
         await page.GotoAsync(resourceUrl + $"&file={file.Id:D}");
-        await Assertions.Expect(page.GetByTestId("project-file-preview")).ToContainTextAsync(marker);
+        await Assertions.Expect(page.GetByTestId("file-interaction")).ToContainTextAsync(marker);
         await page.GotoAsync(shared.HttpsUrl + $"/projects/{mine.Id:D}/structure");
         await page.GetByTestId("project-structure-object-index-toggle").ClickAsync();
         var outline = page.GetByTestId("project-structure-object-index-window");
@@ -547,6 +615,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByTestId("project-structure-object-index-toggle").ClickAsync();
         if (!live) {
             await Assertions.Expect(outline).ToBeHiddenAsync();
+            await Smoke.AppSmokeTests.DoubleClickCanvasNodeAsync(page, $".cw-node[data-node-id='{file.NodeKey}']");
+            var preview = page.GetByTestId("project-structure-direct-file-interaction");
+            await Assertions.Expect(preview.GetByTestId("file-interaction")).ToContainTextAsync(marker);
+            Assert.Equal($"/projects/{mine.Id:D}/structure", new Uri(page.Url).AbsolutePath);
+            await page.GetByRole(AriaRole.Dialog).Filter(new() { Has = preview })
+                .GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).First.ClickAsync(new() { Timeout = 5000 });
+            await Assertions.Expect(preview).ToHaveCountAsync(0);
             await page.GetByTestId("project-structure-toolbox-toggle").ClickAsync();
             var toolbox = page.GetByTestId("project-structure-toolbox-window");
             await toolbox.GetByPlaceholder("Search blocks, files, runtime, or infrastructure").FillAsync("markdown");
@@ -565,7 +640,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await check;
             var created = await work.Set<ProjectObjectRecord>().SingleAsync(row => row.ProjectId == mine.Id && row.Title == "Structure note");
             await page.GotoAsync(resourceUrl + $"&file={created.Id:D}");
-            await Assertions.Expect(page.GetByTestId("project-file-preview")).ToContainTextAsync(notes);
+            await Assertions.Expect(page.GetByTestId("file-interaction")).ToContainTextAsync(notes);
             await page.GotoAsync(shared.HttpsUrl + $"/projects/{mine.Id:D}/structure");
         }
         await page.GetByRole(AriaRole.Tab, new() { Name = "Gantt" }).ClickAsync();
@@ -578,23 +653,34 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(page.GetByTestId("agents-catalog-card")).ToHaveCountAsync(2);
         await Assertions.Expect(page.GetByTestId("agents-catalog-new")).ToHaveCountAsync(0);
         await Assertions.Expect(page.GetByTestId("agents-team-tree")).ToContainTextAsync("Review desk");
+        var tabs = page.GetByTestId("agents-shell-tabs");
+        await tabs.GetByText("Simple Chats", new() { Exact = true }).ClickAsync();
+        await Assertions.Expect(page.GetByTestId("llm-chats-tabs")).ToBeVisibleAsync();
+        await tabs.GetByText("Agents", new() { Exact = true }).ClickAsync();
         var search = page.GetByTestId("agents-catalog-search");
         await search.FillAsync("Portfolio");
         await Assertions.Expect(page.GetByTestId("agents-catalog-card")).ToHaveCountAsync(1);
-        await page.GetByTestId("assigned-agent-edit").ClickAsync();
-        var identity = page.GetByTestId("assigned-agent-editor");
+        await Assertions.Expect(page.GetByTestId("assigned-agent-edit")).ToBeVisibleAsync();
+        await page.GetByTestId("agents-catalog-card").DblClickAsync();
+        var identity = page.GetByTestId("agents-details-dialog");
+        await Assertions.Expect(identity.GetByTestId("agents-catalog-name")).ToBeVisibleAsync();
+        await Assertions.Expect(identity.GetByTestId("agents-catalog-instructions")).ToHaveCountAsync(0);
+        await Assertions.Expect(identity.GetByRole(AriaRole.Tab, new() { Name = "Runtime" })).ToBeDisabledAsync();
         await Assertions.Expect(identity).ToContainTextAsync(permitted);
         await Assertions.Expect(identity).Not.ToContainTextAsync(withheld);
         var before = await catalog.GetAgentEditorAsync(agent);
-        await identity.GetByTestId("assigned-agent-summary").FillAsync("Updated shared summary");
-        await identity.GetByRole(AriaRole.Button, new() { Name = "Save changes" }).ClickAsync();
+        await identity.GetByTestId("agents-catalog-summary").FillAsync("Updated shared summary");
+        await identity.GetByTestId("agents-catalog-save").ClickAsync();
         await Assertions.Expect(identity).ToHaveCountAsync(0);
         var edited = await catalog.GetAgentEditorAsync(agent);
         Assert.Equal("Updated shared summary", edited.Summary);
         Assert.Equal(before.Instructions, edited.Instructions);
         Assert.Equal(before.ConfigurationJson, edited.ConfigurationJson);
         await page.GetByRole(AriaRole.Button, new() { Name = "Open chat", Exact = true }).ClickAsync();
-        var projectSelector = page.GetByLabel("Agent project");
+        var floatingChat = page.GetByTestId("floating-agent-chat-window");
+        await Assertions.Expect(floatingChat.GetByTestId("chat-prompt-input")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("shared-workspace").GetByTestId("chat-prompt-input")).ToHaveCountAsync(0);
+        var projectSelector = floatingChat.GetByLabel("Agent project");
         await Assertions.Expect(projectSelector).Not.ToContainTextAsync(withheld);
         await projectSelector.SelectOptionAsync(mine.Id.ToString("D"));
         var filePicker = page.GetByLabel("Agent file", new() { Exact = true });
@@ -632,20 +718,20 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await page.GotoAsync(shared.HttpsUrl + "/");
             await page.GetByTestId("shell-agent-chats-action").ClickAsync();
             var window = page.GetByTestId("floating-agent-catalog-window");
-            await window.GetByLabel("Search conversations").FillAsync("review desk");
+            await window.GetByTestId("floating-agent-chat-search").FillAsync("review desk");
             var start = window.GetByTestId("assigned-open-chat");
             await Assertions.Expect(start).ToHaveCountAsync(1);
-            await window.GetByLabel("Search conversations").FillAsync("Review assistant");
+            await window.GetByTestId("floating-agent-chat-search").FillAsync("Review assistant");
             await Assertions.Expect(start).ToHaveCountAsync(0);
-            await window.GetByLabel("Search conversations").FillAsync("portfolio");
+            await window.GetByTestId("floating-agent-chat-search").FillAsync("portfolio");
             await Assertions.Expect(start).ToHaveCountAsync(1);
             var viewport = await window.BoundingBoxAsync() ?? throw new InvalidOperationException("Missing conversation window.");
             var button = await start.BoundingBoxAsync() ?? throw new InvalidOperationException("Missing conversation action.");
             Assert.True(button.X >= viewport.X && button.X + button.Width <= viewport.X + viewport.Width);
             await start.ClickAsync();
-            await window.GetByTestId("chat-prompt-input").FillAsync("What can you see?");
-            await window.GetByTestId("chat-send-button").ClickAsync();
-            await Assertions.Expect(window).ToContainTextAsync("Unbound reply");
+            await floatingChat.GetByTestId("chat-prompt-input").FillAsync("What can you see?");
+            await floatingChat.GetByTestId("chat-send-button").ClickAsync();
+            await Assertions.Expect(floatingChat).ToContainTextAsync("Unbound reply");
             Assert.True(observedOnlyAuthorizedContent);
             await page.GotoAsync(shared.HttpsUrl + $"/agents/workflows/{workflowId.Value:D}");
             await page.GetByTestId("shared-workflow-run").ClickAsync();

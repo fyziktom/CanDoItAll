@@ -15,6 +15,7 @@ namespace CanDoItAll.Web.Collaboration;
 
 internal static class SharedWebEndpoints {
     internal const string AttachmentsPath = "/team/attachments";
+    internal static string AttachmentUrl(Guid project, Guid lifetime, Guid node) => $"{AttachmentsPath}/{project:D}/{lifetime:D}/{node:D}";
     internal sealed class PublishedAsset { }
     private sealed class AdministratorFileResource { }
     internal sealed record FileDownloadSession(System.Security.Claims.ClaimsPrincipal Principal);

@@ -191,6 +191,7 @@
     private string searchText = string.Empty;
     private ElementReference stripElement;
     private IJSObjectReference? module;
+    private bool retired;
     private string? revealedTabId;
     private (string Id, string Title)[] revealedTabs = [];
     private string? menuTabId;
@@ -216,29 +217,48 @@
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender) {
-        if (module is null && firstRender) {
-            module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/CanDoItAll.AppComponents/js/appTabStrip.js");
-            if (module is not null) {
-                await module.InvokeVoidAsync("observe", stripElement);
+        if (retired) {
+            return;
+        }
+        try {
+            if (module is null && firstRender) {
+                var imported = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/CanDoItAll.AppComponents/js/appTabStrip.js");
+                if (imported is null) {
+                    return;
+                }
+                if (retired) {
+                    await imported.DisposeAsync();
+                    return;
+                }
+                module = imported;
+                await imported.InvokeVoidAsync("observe", stripElement);
+                if (retired) {
+                    return;
+                }
                 StateHasChanged();
             }
-        }
-        var visibleTabs = FilteredTabs.Select(tab => (tab.TabId, tab.Title)).ToArray();
-        if (module is not null && (!string.Equals(revealedTabId, ActiveTabId, StringComparison.Ordinal) || !revealedTabs.SequenceEqual(visibleTabs))) {
-            revealedTabId = ActiveTabId;
-            revealedTabs = visibleTabs;
-            await module.InvokeVoidAsync("revealActive", stripElement);
+            var visibleTabs = FilteredTabs.Select(tab => (tab.TabId, tab.Title)).ToArray();
+            if (module is not null && (!string.Equals(revealedTabId, ActiveTabId, StringComparison.Ordinal) || !revealedTabs.SequenceEqual(visibleTabs))) {
+                revealedTabId = ActiveTabId;
+                revealedTabs = visibleTabs;
+                await module.InvokeVoidAsync("revealActive", stripElement);
+            }
+        } catch (JSDisconnectedException) {
+            revealedTabs = [];
+            revealedTabId = null;
         }
     }
 
     public async ValueTask DisposeAsync() {
+        retired = true;
         CancelClear();
-        if (module is null) {
+        if (module is not { } current) {
             return;
         }
+        module = null;
         try {
-            await module.InvokeVoidAsync("dispose", stripElement);
-            await module.DisposeAsync();
+            await current.InvokeVoidAsync("dispose", stripElement);
+            await current.DisposeAsync();
         } catch (JSDisconnectedException) {
         }
     }

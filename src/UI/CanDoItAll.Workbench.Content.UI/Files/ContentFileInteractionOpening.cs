@@ -15,6 +15,7 @@ public sealed record ContentFileInteractionOpening {
     public Func<FileInteractionMode, FileInteractionRequest>? ChangeMode { get; init; }
     public Func<FileInteractionSaveRequestedEventArgs, Task>? Save { get; init; }
     public required Func<CancellationToken, Task<string?>> ReadNotes { get; init; }
+    public string? DownloadUrl { get; init; }
     public EventCallback Close { get; init; }
     public EventCallback EditDetails { get; init; }
     public EventCallback OpenPreferred { get; init; }
