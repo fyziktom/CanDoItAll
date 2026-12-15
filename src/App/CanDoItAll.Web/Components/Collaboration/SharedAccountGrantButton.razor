@@ -219,7 +219,7 @@
                                         }
                                     </Grid>
                                     @if (kind == AssignmentKind.Agent) {
-                                        <TextBlock Value="Execute enables floating chat. Edit allows changes to the agent’s name, role and summary. Only an administrator can grant Delegate." />
+                                        <TextBlock Value="Read and Execute enable floating chat without project or storage access. Edit allows changes to the agent’s name, role and summary. Only an administrator can grant Delegate." />
                                         @if (NeedsWorkspace) {
                                             @WorkspaceApproval
                                         } else if (existingWorkspace != 0) {

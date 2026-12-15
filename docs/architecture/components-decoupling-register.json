@@ -6599,7 +6599,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAccountGrantButton.razor",
-      "sha256_lf": "cff1989116a1c36f77af9b1f6b3f0104c5b4c59b7c58b7d936caadff5a7cd9c8",
+      "sha256_lf": "84c2e55927220d66b80d736036cd8082378939661d7620e41d5afbd22d2a969a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAccountGrantButton",

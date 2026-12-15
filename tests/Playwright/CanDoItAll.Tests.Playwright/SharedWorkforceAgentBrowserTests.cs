@@ -95,6 +95,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var read = dialog.GetByLabel("Read", new() { Exact = true });
         var execute = dialog.GetByLabel("Execute", new() { Exact = true });
         await Assertions.Expect(read).ToBeCheckedAsync();
+        await Assertions.Expect(dialog).ToContainTextAsync("Read and Execute enable floating chat without project or storage access.");
         await Assertions.Expect(dialog.GetByLabel("Delegate", new() { Exact = true })).ToBeDisabledAsync();
         await dialog.GetByLabel("Edit", new() { Exact = true }).CheckAsync();
         await execute.CheckAsync();

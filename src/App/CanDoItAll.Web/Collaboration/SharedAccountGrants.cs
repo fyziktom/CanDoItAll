@@ -158,11 +158,6 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         } else if (!shared.Any(p => SharedProjectAssistant.Permits(agent, policy, p.Id, p.LifetimeId, profile))) {
             notes.Add("No common project in your scope. Check the user's projects and the agent's project access.");
         }
-        var workspace = AgentWorkspaceToolAccessMetadata.Read(agent.ConfigurationJson);
-        if (agent.Permissions.CanUseTools && (workspace.AllowedStorageCatalogIds.Count > 0 || workspace.AllowedExternalTargetAliases.Count > 0 ||
-                workspace.CanReadStorage || workspace.CanWriteStorage || workspace.CanManageWorkspacePaths)) {
-            notes.Add("Workspace or storage access requires separate authorization.");
-        }
         return notes.Count > 0 ? string.Join(" ", notes) : null;
     }
 
