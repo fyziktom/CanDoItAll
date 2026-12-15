@@ -101,7 +101,7 @@ public sealed class AgentChatSubmissionBrowserTests {
             await Assertions.Expect(send).ToBeDisabledAsync();
             AssertOriginal(uncertain, uncertainOriginal, AgentChatSubmissionState.Unconfirmed, 3);
             await ShotAsync("unconfirmed-with-later-typing");
-            await ReopenChatAsync();
+            await ReopenChatAsync(newerUnknownDraft);
             await OpenThreadAsync(host.OriginalThread);
             await Assertions.Expect(retained).ToContainTextAsync(uncertainOriginal);
             await Assertions.Expect(restore).ToBeDisabledAsync();
@@ -124,9 +124,20 @@ public sealed class AgentChatSubmissionBrowserTests {
                 await Assertions.Expect(button).ToHaveAttributeAsync("aria-pressed", "true");
                 await Assertions.Expect(page.GetByTestId("chat-prompt-input")).ToBeEditableAsync();
             }
-            async Task ReopenChatAsync() {
+            async Task ReopenChatAsync(string? unsentDraft = null) {
                 var tabs = page.GetByTestId("agents-shell-tabs");
-                await tabs.GetByText("Agents", new() { Exact = true }).ClickAsync();
+                var agentsTab = tabs.GetByText("Agents", new() { Exact = true });
+                await agentsTab.ClickAsync();
+                if (unsentDraft is not null) {
+                    var guard = page.GetByTestId("draft-navigation-guard");
+                    await guard.GetByRole(AriaRole.Button, new() { Name = "Keep editing", Exact = true }).ClickAsync();
+                    await Assertions.Expect(guard).ToHaveCountAsync(0);
+                    await Assertions.Expect(draft).ToHaveValueAsync(unsentDraft);
+                    await Assertions.Expect(send).ToBeDisabledAsync();
+                    await agentsTab.ClickAsync();
+                    await guard.GetByRole(AriaRole.Button, new() { Name = "Discard draft and continue", Exact = true }).ClickAsync();
+                    await Assertions.Expect(guard).ToHaveCountAsync(0);
+                }
                 await Assertions.Expect(page.GetByTestId("chat-prompt-input")).ToHaveCountAsync(0);
                 await tabs.GetByText("Chat", new() { Exact = true }).ClickAsync();
                 await Assertions.Expect(page.GetByTestId("chat-prompt-input")).ToBeVisibleAsync();
