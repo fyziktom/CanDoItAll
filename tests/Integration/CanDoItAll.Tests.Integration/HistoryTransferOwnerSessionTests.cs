@@ -26,6 +26,12 @@ public sealed class HistoryTransferOwnerSessionTests {
             await seed.SaveChangesAsync();
         }
         await using (var seed = source.Factory.CreateDbContext()) {
+            seed.Add(new AccountAgentConversation {
+                InstanceId = Guid.NewGuid(), ProfileId = source.Profile.Profile.Id, AccountId = Guid.NewGuid(),
+                AgentId = Guid.NewGuid(), SessionId = Guid.NewGuid(), ProjectId = projectId, LifetimeId = Guid.NewGuid(),
+                Title = "Private conversation", TurnsJson = """[{"Question":"Private","Answer":"Retained"}]""", TurnCount = 1,
+                CreatedAtUtc = source.Clock.Now, UpdatedAtUtc = source.Clock.Now
+            });
             var sources = new[] {
                 new HistorySourceRow { PartitionId = source.Partition.StorageLineageId, Kind = HistorySourceKind.AgentConversation, OwnerId = "owner-a", EvidenceId = "evidence-a", Version = 12 },
                 new HistorySourceRow { PartitionId = source.Partition.StorageLineageId, Kind = HistorySourceKind.AgentConversation, OwnerId = "owner-b", EvidenceId = "evidence-b", Version = 18 }
@@ -66,6 +72,8 @@ public sealed class HistoryTransferOwnerSessionTests {
         await AssertSameRowsAsync<HistorySourceRow>(sourceDb, targetDb, rows => rows.OrderBy(row => row.Id));
         await AssertSameRowsAsync<HistoryOwnerRow>(sourceDb, targetDb, rows => rows.OrderBy(row => row.SourceId).ThenBy(row => row.EntryId));
         await AssertSameRowsAsync<AgentHistoryLocator>(sourceDb, targetDb, rows => rows.OrderBy(row => row.PartitionId).ThenBy(row => row.EvidenceId));
+        Assert.Equal("Private conversation", (await sourceDb.Set<AccountAgentConversation>().AsNoTracking().SingleAsync()).Title);
+        Assert.False(await targetDb.Set<AccountAgentConversation>().AnyAsync());
         Assert.Equal(source.Partition, await target.Partitions.GetAsync(default));
         Assert.All(probe.Commands.Where(command => command.ContextType == typeof(ProviderHistoryDbContext) || command.ContextType == typeof(AgentHistoryDbContext)), command => {
             Assert.True(ReferenceEquals(command.Connection, sourceConnection) || ReferenceEquals(command.Connection, targetConnection));

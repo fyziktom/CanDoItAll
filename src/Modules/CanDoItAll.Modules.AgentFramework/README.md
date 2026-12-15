@@ -218,7 +218,11 @@ The `AgentHistoryDbContext` owns history locators and private account conversati
 An assigned conversation is scoped to its hosting instance, active profile, account
 and agent. The browser service rechecks the project lifetime and attachment version
 before displaying or updating the thread. These private rows are separate from the
-transferable provider history index. No legacy sessions acquire an owner.
+transferable provider history index. Provider history transfer locks both tables
+in the owner model and copies only the locators. No legacy sessions acquire an owner.
+Project transfer refuses a source or target containing project-linked private
+conversations because the transfer cannot preserve their account and instance
+bindings. Conversations without a project stay in place and do not block transfer.
 
 Publication keeps
 locator and History index changes in the same existing database transaction; file

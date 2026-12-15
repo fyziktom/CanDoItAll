@@ -365,7 +365,8 @@ public sealed class ProjectTransferOwnerInspectionTests {
     [Theory]
     [InlineData(ProjectTransferTargetStateArea.Projects)]
     [InlineData(ProjectTransferTargetStateArea.CrmHr)]
-    public async Task Instance_access_grants_block_legacy_transfer_at_preflight_and_under_lock(ProjectTransferTargetStateArea area) {
+    [InlineData(ProjectTransferTargetStateArea.AgentFramework)]
+    public async Task Instance_bound_project_data_blocks_legacy_transfer_at_preflight_and_under_lock(ProjectTransferTargetStateArea area) {
         await using var database = await HistoryPersistenceTestDatabase.CreateAsync();
         await using var owner = database.Factory.CreateDbContext();
         var runner = new ProjectTransferTargetInspectionRunner();
@@ -378,6 +379,18 @@ public sealed class ProjectTransferOwnerInspectionTests {
             owner.Add(new ProjectMembership { ProjectId = project.Id, LifetimeId = project.LifetimeId, AccountId = account, Role = ProjectMemberRole.Editor });
             owner.Add(new ProjectMemberFileGrant { ProjectId = project.Id, LifetimeId = project.LifetimeId, AccountId = account,
                 NodeId = Guid.NewGuid(), ContentHash = new string('A', 64), BindingHash = new string('B', 64) });
+        } else if (area == ProjectTransferTargetStateArea.AgentFramework) {
+            Assert.Contains(typeof(AccountAgentConversation), guard.EntityTypesToLock);
+            AccountAgentConversation Conversation(Guid? projectId, Guid? lifetimeId) => new() {
+                InstanceId = Guid.NewGuid(), ProfileId = database.Profile.Profile.Id, AccountId = account,
+                AgentId = Guid.NewGuid(), SessionId = Guid.NewGuid(), ProjectId = projectId, LifetimeId = lifetimeId,
+                Title = "Private thread", TurnsJson = """[{"Question":"Private","Answer":"Retained"}]""", TurnCount = 1,
+                CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow
+            };
+            owner.Add(Conversation(null, null));
+            await owner.SaveChangesAsync();
+            Assert.Empty(await operations.RunIndependentAsync(database.Profile, guard.FindPreflightResiduesAsync));
+            owner.Add(Conversation(Guid.NewGuid(), Guid.NewGuid()));
         } else {
             var person = new Party { DisplayName = "Project assignee", PartyType = PartyType.Person };
             owner.Add(person);
@@ -503,7 +516,7 @@ public sealed class ProjectTransferOwnerInspectionTests {
     private static void AssertOwnerModels(InspectionProbe probe) {
         Dictionary<Type, int> expected = new() {
             [typeof(SearchDbContext)] = 1, [typeof(StorageDbContext)] = 3,
-            [typeof(WorkflowDbContext)] = CurrentDatabaseModelAssertions.WorkflowEntityCount, [typeof(AgentProjectAccessDbContext)] = 1, [typeof(AgentHistoryDbContext)] = 1,
+            [typeof(WorkflowDbContext)] = CurrentDatabaseModelAssertions.WorkflowEntityCount, [typeof(AgentProjectAccessDbContext)] = 1, [typeof(AgentHistoryDbContext)] = 2,
             [typeof(CollaborationDbContext)] = 4, [typeof(CrmHrDbContext)] = CurrentDatabaseModelAssertions.CrmHrEntityCount, [typeof(ProcessPersistenceDbContext)] = 38,
             [typeof(ProjectsDbContext)] = CurrentDatabaseModelAssertions.ProjectsEntityCount, [typeof(PromptsDbContext)] = 10, [typeof(ResourcesDbContext)] = 1,
             [typeof(SchedulerPlannerDbContext)] = 3, [typeof(TestLabDbContext)] = 4, [typeof(WorkbenchDbContext)] = CurrentDatabaseModelAssertions.WorkbenchEntityCount,

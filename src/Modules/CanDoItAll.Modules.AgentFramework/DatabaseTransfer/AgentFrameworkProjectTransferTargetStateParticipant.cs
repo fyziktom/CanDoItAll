@@ -10,7 +10,8 @@ internal sealed class AgentFrameworkProjectTransferTargetStateParticipant(Projec
 
     public IReadOnlyCollection<Type> EntityTypesToLock { get; } = [
         typeof(WorkflowLaunchIdempotencyRecordEntity), typeof(WorkflowRunRecordEntity), typeof(WorkflowUsageObservationRecordEntity),
-        typeof(WorkflowStructureOutputRecord), typeof(AgentProjectStructureAccessRevocationRecord), typeof(AgentHistoryLocator)
+        typeof(WorkflowStructureOutputRecord), typeof(AgentProjectStructureAccessRevocationRecord), typeof(AgentHistoryLocator),
+        typeof(AccountAgentConversation)
     ];
 
     public async Task<IReadOnlyList<ProjectTransferTargetStateResidue>> FindResiduesAsync(
@@ -22,9 +23,15 @@ internal sealed class AgentFrameworkProjectTransferTargetStateParticipant(Projec
                 static (db, token) => db.Set<AgentProjectStructureAccessRevocationRecord>().AsNoTracking().AnyAsync(token), cancellationToken)) {
             residues.Add(new("project access revocation recoveries"));
         }
-        if (await inspections.ReadOwnerAsync<AgentHistoryDbContext, bool>(request, static options => new(options),
-                static (db, token) => db.Set<AgentHistoryLocator>().AsNoTracking().AnyAsync(item => item.ProjectId.HasValue, token), cancellationToken)) {
+        var history = await inspections.ReadOwnerAsync<AgentHistoryDbContext, (bool Canonical, bool Private)>(
+            request, static options => new(options), static async (db, token) => (
+                await db.Set<AgentHistoryLocator>().AnyAsync(item => item.ProjectId.HasValue, token),
+                await db.Set<AccountAgentConversation>().AnyAsync(item => item.ProjectId.HasValue, token)), cancellationToken);
+        if (history.Canonical) {
             residues.Add(new("project-linked canonical agent history"));
+        }
+        if (history.Private) {
+            residues.Add(new("project-linked private agent conversations") { BlocksSourceTransfer = true });
         }
         return residues;
     }
