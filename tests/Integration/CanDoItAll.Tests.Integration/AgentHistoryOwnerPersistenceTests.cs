@@ -18,14 +18,46 @@ namespace CanDoItAll.Tests.Integration;
 
 public sealed class AgentHistoryOwnerPersistenceTests {
     [Fact]
+    public async Task Private_threads_are_partitioned_by_instance_profile_account_and_agent_and_require_the_current_revision() {
+        await using var application = await TestApplication.CreateAsync();
+        var store = application.Services.GetRequiredService<AccountAgentConversationStore>();
+        var owner = new AgentConversationOwner(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var session = Guid.NewGuid();
+        var context = new AgentThreadContext(null, null, null, null, null);
+        var now = DateTimeOffset.UtcNow;
+        const string transcript = """[{"Question":"Which brief?","Answer":"Private brief"}]""";
+        var version = await store.SaveAsync(owner, session, null, context, "Private", transcript, 1, now, default);
+        Assert.NotEqual(Guid.Empty, version);
+        foreach (var outsider in new[] {
+            owner with { AccountId = Guid.NewGuid() }, owner with { ProfileId = Guid.NewGuid() },
+            owner with { InstanceId = Guid.NewGuid() }, owner with { AgentId = Guid.NewGuid() }
+        }) {
+            Assert.Empty(await store.ListAsync(outsider, default));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.ReadAsync(outsider, session, default));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                store.SaveAsync(outsider, session, version, context, "Other", transcript, 1, now, default));
+        }
+        var changedScope = context with { ProjectId = Guid.NewGuid(), LifetimeId = Guid.NewGuid() };
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            store.SaveAsync(owner, session, version, changedScope, "Changed", transcript, 1, now, default));
+        var updated = await store.SaveAsync(owner, session, version, context, "Updated", transcript, 1, now, default);
+        Assert.NotEqual(version, updated);
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() =>
+            store.SaveAsync(owner, session, version, context, "Stale", transcript, 1, now, default));
+        Assert.Equal("Updated", Assert.Single(await store.ListAsync(owner, default)).Title);
+        Assert.Equal(transcript, (await store.ReadAsync(owner, session, default)).TurnsJson);
+    }
+
+    [Fact]
     public async Task Locator_model_matches_the_complete_mapping_and_excludes_foreign_writers() {
         await using var application = await TestApplication.CreateAsync();
         await using var canonical = await application.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         await using var owner = await application.Services.GetRequiredService<IDbContextFactory<AgentHistoryDbContext>>().CreateDbContextAsync();
-        var entity = Assert.Single(owner.Model.GetEntityTypes());
-        Assert.Equal(typeof(AgentHistoryLocator), entity.ClrType);
-        Assert.Equal(canonical.Model.FindEntityType(typeof(AgentHistoryLocator))!.ToDebugString(MetadataDebugStringOptions.LongDefault),
-            entity.ToDebugString(MetadataDebugStringOptions.LongDefault));
+        Assert.Equal(2, owner.Model.GetEntityTypes().Count());
+        foreach (var type in new[] { typeof(AgentHistoryLocator), typeof(AccountAgentConversation) }) {
+            Assert.Equal(canonical.Model.FindEntityType(type)!.ToDebugString(MetadataDebugStringOptions.LongDefault),
+                owner.Model.FindEntityType(type)!.ToDebugString(MetadataDebugStringOptions.LongDefault));
+        }
         Assert.Throws<InvalidOperationException>(() => owner.Set<Project>().ToQueryString());
         Assert.Throws<InvalidOperationException>(() => owner.Set<HistorySourceRow>().ToQueryString());
         Assert.Throws<InvalidOperationException>(() => owner.Set<WorkflowRunRecordEntity>().ToQueryString());

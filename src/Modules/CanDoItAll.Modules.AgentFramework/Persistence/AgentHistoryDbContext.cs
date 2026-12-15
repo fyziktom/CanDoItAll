@@ -6,6 +6,7 @@ namespace CanDoItAll.Modules.AgentFramework;
 public sealed class AgentHistoryDbContext(DbContextOptions<AgentHistoryDbContext> options) : DbContext(options) {
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
         modelBuilder.ApplyConfiguration(new AgentHistoryLocatorConfiguration());
+        modelBuilder.ApplyConfiguration(new AccountAgentConversationConfiguration());
         base.OnModelCreating(modelBuilder);
     }
 

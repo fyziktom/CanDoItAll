@@ -214,7 +214,13 @@ transaction enlistment. Ordinary factories remain independent. This cutover does
 move schema/migration authority, change saved payloads, or complete target-profile
 transfer, producer authority or project lifetime admission.
 
-Agent history locators use the one-record `AgentHistoryDbContext`. Publication keeps
+The `AgentHistoryDbContext` owns history locators and private account conversations.
+An assigned conversation is scoped to its hosting instance, active profile, account
+and agent. The browser service rechecks the project lifetime and attachment version
+before displaying or updating the thread. These private rows are separate from the
+transferable provider history index. No legacy sessions acquire an owner.
+
+Publication keeps
 locator and History index changes in the same existing database transaction; file
 acknowledgement remains after that commit. Project scope existence and GUID cursor
 reads use the Projects-owned `ProjectIdentityQueryService`, with an explicit enlisted

@@ -7,11 +7,16 @@ namespace CanDoItAll.Tests.Unit;
 
 public sealed class AgentHistoryDbContextTests {
     [Fact]
-    public void Runtime_model_contains_only_the_owned_locator_and_its_GUID_token() {
+    public void Runtime_model_contains_only_locators_and_private_threads_with_owner_keys_and_concurrency_tokens() {
         using var db = new AgentHistoryDbContext(new DbContextOptionsBuilder<AgentHistoryDbContext>()
             .UseNpgsql("Host=localhost;Database=agent_history_owner_model").Options);
-        var entity = Assert.Single(db.Model.GetEntityTypes());
-        Assert.Equal(typeof(AgentHistoryLocator), entity.ClrType);
+        Assert.Equal(2, db.Model.GetEntityTypes().Count());
+        var conversation = db.Model.FindEntityType(typeof(AccountAgentConversation))!;
+        Assert.Equal(new[] { nameof(AccountAgentConversation.InstanceId), nameof(AccountAgentConversation.ProfileId),
+                nameof(AccountAgentConversation.AccountId), nameof(AccountAgentConversation.AgentId), nameof(AccountAgentConversation.SessionId) },
+            conversation.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        Assert.Equal(nameof(AccountAgentConversation.ConcurrencyToken), Assert.Single(conversation.GetProperties(), property => property.IsConcurrencyToken).Name);
+        var entity = db.Model.FindEntityType(typeof(AgentHistoryLocator))!;
         Assert.Equal("AgentFramework_HistoryLocators", entity.GetTableName());
         Assert.Equal(new[] { nameof(AgentHistoryLocator.PartitionId), nameof(AgentHistoryLocator.EvidenceId) },
             entity.FindPrimaryKey()!.Properties.Select(property => property.Name));

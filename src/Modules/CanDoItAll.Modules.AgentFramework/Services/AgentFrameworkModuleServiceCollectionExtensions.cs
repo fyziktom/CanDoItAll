@@ -537,6 +537,7 @@ public static class AgentFrameworkModuleServiceCollectionExtensions
         services.AddSingleton<WorkflowHistorySource>();
         services.AddScoped<CanDoItAll.AgentFramework.ProviderHistory.Persistence.IHistoryTransferParticipant, AgentHistoryTransferParticipant>();
         services.AddSingleton<AgentHistoryPublicationStore>();
+        services.AddSingleton<AccountAgentConversationStore>();
         services.AddSingleton<AgentFileHistorySource>();
         services.AddSingleton<CanDoItAll.AgentFramework.ProviderHistory.IProviderHistorySource>(provider => provider.GetRequiredService<AgentFileHistorySource>());
         services.AddSingleton<CanDoItAll.AgentFramework.ProviderHistory.Persistence.IHistorySourceMaintenance>(provider => provider.GetRequiredService<AgentFileHistorySource>());
