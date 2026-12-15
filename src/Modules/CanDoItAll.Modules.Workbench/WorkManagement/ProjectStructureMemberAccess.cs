@@ -14,38 +14,59 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
     internal SharedProjectUploads Uploads => uploads;
     public bool Editable => features.HasFlag(ProjectWorkspaceFeatures.EditStructure);
     public bool Active { get; private set; } = true;
-    private sealed record AttachmentScope(Guid[] NodeIds, IReadOnlyDictionary<Guid, string> Names);
+    internal sealed record AttachmentScope(Guid[] NodeIds, IReadOnlyDictionary<Guid, string> Names);
+    internal sealed record Projection(ProjectStructureSurface Surface, AttachmentScope? Files);
     private AttachmentScope? attachments;
+    private SharedAttachment? collectionPreview;
     public Func<IFileBrowserSession>? OpenFiles { get; init; }
     public Func<Guid, string>? AttachmentDownload { get; init; }
 
-    internal async Task<ProjectAttachmentSource> OpenAttachmentAsync(Guid id, CancellationToken token) {
-        await RequireAsync(false, token);
+    internal Task<ProjectAttachmentSource> OpenAttachmentAsync(Guid id, CancellationToken token) {
         if (attachments?.Names.ContainsKey(id) != true) {
             throw new UnauthorizedAccessException();
         }
-        var source = await structure.OpenFileAsync(project, id, token);
+        return ReadAttachmentAsync(id, null, token);
+    }
+
+    internal Task<ProjectAttachmentSource> OpenAttachmentAsync(FileBrowserItemKey item, CancellationToken token) {
+        if (OpenFiles is null || item.SourceId != new FileBrowserSourceId(project.ProjectId.ToString("D")) ||
+            !Guid.TryParseExact(item.Value, "D", out var id) || item.Revision is null) {
+            throw new UnauthorizedAccessException();
+        }
+        // The collection may contain authorized uploads newer than the canvas projection.
+        return ReadAttachmentAsync(id, item.Revision, token);
+    }
+
+    private async Task<ProjectAttachmentSource> ReadAttachmentAsync(Guid id, string? expectedBinding, CancellationToken token) {
+        await RequireAsync(false, token);
+        var source = await structure.OpenFileAsync(project, id, expectedBinding, token);
         await RequireAsync(false, token);
         return source;
     }
 
-    internal async Task<ProjectAttachmentSource> OpenAttachmentAsync(FileBrowserItemKey item, CancellationToken token) {
-        if (OpenFiles is null || item.SourceId != new FileBrowserSourceId(project.ProjectId.ToString("D")) ||
-            !Guid.TryParseExact(item.Value, "D", out var id)) {
-            throw new UnauthorizedAccessException();
-        }
-        var content = await OpenAttachmentAsync(id, token);
-        return content.Attachment.BindingHash == item.Revision ? content : throw new UnauthorizedAccessException();
+    internal Action ObserveCollectionPreview(SharedAttachment file) {
+        collectionPreview = file;
+        return () => {
+            if (ReferenceEquals(collectionPreview, file)) {
+                collectionPreview = null;
+            }
+        };
     }
 
     public void Retire() => Active = false;
 
     public async ValueTask<bool> HasCurrentFilesAsync(SharedProjectFileAccess files, CancellationToken token) {
+        if (collectionPreview is { } preview &&
+            (await files.FindAsync(project.ProjectId, project.LifetimeId, preview.NodeId, token))?.BindingHash != preview.BindingHash &&
+            ReferenceEquals(collectionPreview, preview)) {
+            return false;
+        }
         if (attachments is not { } previous) {
             return true;
         }
         var names = await files.ReadNodeNamesAsync(project.ProjectId, project.LifetimeId, previous.NodeIds, token);
-        return names.Count == previous.Names.Count && names.All(pair => previous.Names.TryGetValue(pair.Key, out var name) && name == pair.Value);
+        return !ReferenceEquals(attachments, previous) ||
+            names.Count == previous.Names.Count && names.All(pair => previous.Names.TryGetValue(pair.Key, out var name) && name == pair.Value);
     }
 
     public async ValueTask RequireAsync(bool write, CancellationToken token) {
@@ -163,7 +184,14 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
         StorageObjectReferenceJson = string.Empty, MetadataJson = "{}", NodeReferences = null, ArtifactId = null
     };
 
-    internal async Task<ProjectStructureSurface> ProjectAsync(ProjectStructureSurface source, CancellationToken token) {
+    internal void Accept(Projection projection) {
+        if (!Active || projection.Surface.ExpectedProjectAdmission != project) {
+            throw new UnauthorizedAccessException();
+        }
+        attachments = projection.Files;
+    }
+
+    internal async Task<Projection> ProjectAsync(ProjectStructureSurface source, CancellationToken token) {
         if (!Active || source.ExpectedProjectAdmission != project) {
             throw new UnauthorizedAccessException();
         }
@@ -198,17 +226,17 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
                 nodes.Add(node);
             }
         }
-        if (features.HasFlag(ProjectWorkspaceFeatures.Files)) {
-            attachments = graph.AttachmentNodes.Length == 0 ? null : new(graph.AttachmentNodes, graph.Nodes.Where(row => row.Kind == ProjectObjectType.File)
-                .ToDictionary(row => row.RecordId, row => row.Title));
-        }
+        var files = features.HasFlag(ProjectWorkspaceFeatures.Files) && graph.AttachmentNodes.Length > 0
+            ? new AttachmentScope(graph.AttachmentNodes, graph.Nodes.Where(row => row.Kind == ProjectObjectType.File)
+                .ToDictionary(row => row.RecordId, row => row.Title))
+            : null;
         var ids = nodes.Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
-        return source with {
+        return new(source with {
             Nodes = nodes.Select(node => node.ParentId is { } id && !ids.Contains(id) ? node with { ParentId = graph.RootId } : node).ToArray(),
             Links = source.Links.Where(link => ids.Contains(link.SourceId) && ids.Contains(link.TargetId)).ToArray(),
             HierarchyAdmissions = new Dictionary<Guid, ProjectWriteAdmission> { [project.ProjectId] = project },
             ViewStateJson = null
-        };
+        }, files);
     }
 
     internal static bool OwnsContent(ProjectObjectType kind, string subtype) =>

@@ -730,8 +730,12 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                 return;
             }
 
-            var reloadedSurface = MemberAccess is null ? loadResult.Surface
-                : await MemberAccess.ProjectAsync(loadResult.Surface, deferredCompletionCts.Token);
+            var member = MemberAccess;
+            var projection = member is null ? null : await member.ProjectAsync(loadResult.Surface, deferredCompletionCts.Token);
+            if (!IsCurrentSurfaceReload(request) || !ReferenceEquals(member, MemberAccess)) {
+                return;
+            }
+            var reloadedSurface = projection?.Surface ?? loadResult.Surface;
             var uiState = NormalizePersistedCanvasUiState(
                 !string.IsNullOrWhiteSpace(currentViewStateJson)
                     ? CanvasWorkbenchUiState.Parse(currentViewStateJson)
@@ -811,8 +815,11 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                 }
             }
             await readAccess.AuthorizeAsync(write: false, deferredCompletionCts.Token);
-            if (!IsCurrentSurfaceReload(request)) {
+            if (!IsCurrentSurfaceReload(request) || !ReferenceEquals(member, MemberAccess)) {
                 return;
+            }
+            if (member is not null && projection is not null) {
+                member.Accept(projection);
             }
             storageCatalog = nextStorageCatalog;
             unavailableState = null;
@@ -1892,10 +1899,17 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
 
         if (IsCurrentAction(context) && canPublish?.Invoke() != false) {
             await AuthorizeActionAsync(context, access, write: false, cancellationToken);
-            await ApplyCreatedSurfaceNodeAsync(created, parentNodeId, prepared.PendingLinks, placementPlan.FollowUpMoves);
+            if (RequiresAttachmentProjection(created)) {
+                await ReloadSurfaceAsync(created.Id, () => IsCurrentAction(context) && canPublish?.Invoke() != false, preserveEditorDrafts: true);
+            } else {
+                await ApplyCreatedSurfaceNodeAsync(created, parentNodeId, prepared.PendingLinks, placementPlan.FollowUpMoves);
+            }
         }
         return created;
     }
+
+    private bool RequiresAttachmentProjection(ProjectStructureNode node) =>
+        MemberAccess is not null && node.ObjectType == ProjectObjectType.File;
 
     private async Task OpenCreateDialogAsync(CanvasWorkbenchAction action)
     {

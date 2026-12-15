@@ -12,11 +12,8 @@ using Microsoft.Playwright;
 namespace CanDoItAll.Tests.Playwright;
 
 public sealed partial class SharedWorkspaceBrowserTests {
-    [Fact]
-    public async Task Manager_can_open_a_new_pdf_on_the_canvas_without_reloading() {
-        await using var host = new ApiAccessProductionHost();
-        var password = ApiAccessProductionHost.Secret();
-        using var scanner = new TransferScannerFixture();
+    private static async Task<(Project Project, ApiUserDetails Manager)> StartFileProjectAsync(
+        ApiAccessProductionHost host, string password, TransferScannerFixture scanner) {
         var settings = SharedServiceSettings(host);
         settings[SharedTransferOptions.SectionName + ":LocalClamAvPort"] = scanner.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         await host.StartAsync(password, overrides: settings, readinessPath: "/health");
@@ -37,7 +34,15 @@ public sealed partial class SharedWorkspaceBrowserTests {
         db.Add(new ProjectMembership { AccountId = manager.Id, ProjectId = project.Id, LifetimeId = project.LifetimeId,
             Role = ProjectMemberRole.Manager, Features = ProjectWorkspaceAccess.ChangeFileContent });
         await db.SaveChangesAsync();
+        return (project, manager);
+    }
 
+    [Fact]
+    public async Task Manager_can_open_a_new_pdf_on_the_canvas_without_reloading() {
+        await using var host = new ApiAccessProductionHost();
+        var password = ApiAccessProductionHost.Secret();
+        using var scanner = new TransferScannerFixture();
+        var (project, manager) = await StartFileProjectAsync(host, password, scanner);
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium" });
         await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } });
@@ -89,6 +94,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             ProjectId = project.Id, LifetimeId = project.LifetimeId, NodeId = file.Id, AccountId = manager.Id,
             Decision = ProjectFileDecision.Excluded, ContentHash = string.Empty, BindingHash = string.Empty
         };
+        await using var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
         db.Add(exclusion);
         await db.SaveChangesAsync();
         Assert.Equal(404, (await context.APIRequest.GetAsync(link)).Status);
@@ -98,5 +104,49 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await db.SaveChangesAsync();
         await Assertions.Expect(canvas).ToContainTextAsync("Nodes 2", new() { Timeout = 20000 });
         Assert.Equal(200, (await context.APIRequest.GetAsync(link)).Status);
+    }
+
+    [Fact]
+    public async Task Canvas_files_can_preview_a_new_resources_upload_in_an_existing_tab_and_retire_after_revocation() {
+        await using var host = new ApiAccessProductionHost();
+        var password = ApiAccessProductionHost.Secret();
+        using var scanner = new TransferScannerFixture();
+        var (project, manager) = await StartFileProjectAsync(host, password, scanner);
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync();
+        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } });
+        var canvas = await SignInAsync(context, host, manager.UserName, password);
+        await canvas.GotoAsync(host.HttpsUrl + $"/projects/{project.Id:D}/structure");
+        await Assertions.Expect(canvas.GetByTestId("project-structure-canvas-loaded")).ToContainTextAsync("Nodes 1");
+        var resources = await context.NewPageAsync();
+        await resources.GotoAsync(host.HttpsUrl + $"/resources?project={project.Id:D}");
+        await resources.GetByTestId("resources-add-file").ClickAsync();
+        const string name = "review.txt";
+        const string marker = "Notes added after opening the structure";
+        var bytes = System.Text.Encoding.UTF8.GetBytes(marker);
+        var chooser = await resources.RunAndWaitForFileChooserAsync(() => resources.GetByTestId("project-file-input").ClickAsync());
+        await chooser.SetFilesAsync(new FilePayload { Name = name, MimeType = "text/plain", Buffer = bytes });
+        await Assertions.Expect(resources.GetByTestId("project-file-dialog")).ToContainTextAsync(name);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var scan = scanner.VerifyScanAsync(Convert.ToHexString(SHA256.HashData(bytes)), true, deadline.Token);
+        await resources.GetByTestId("attach-project-file").ClickAsync();
+        await scan;
+        await AssertReadablePreviewAsync(resources.GetByTestId("file-interaction"), marker);
+        await canvas.BringToFrontAsync();
+        await canvas.GetByTestId("project-structure-files-toggle").ClickAsync();
+        var collection = canvas.GetByTestId("project-structure-file-browser-window");
+        await collection.GetByText(name, new() { Exact = true }).First.DblClickAsync();
+        await AssertReadablePreviewAsync(collection.GetByTestId("file-interaction"), marker);
+
+        await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
+        var file = await work.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(row => row.ProjectId == project.Id && row.ObjectType == ProjectObjectType.File);
+        await using var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
+        db.Add(new ProjectMemberFileGrant {
+            ProjectId = project.Id, LifetimeId = project.LifetimeId, NodeId = file.Id, AccountId = manager.Id,
+            Decision = ProjectFileDecision.Excluded, ContentHash = string.Empty, BindingHash = string.Empty
+        });
+        await db.SaveChangesAsync();
+        await Assertions.Expect(collection.GetByTestId("file-interaction")).ToHaveCountAsync(0, new() { Timeout = 20000 });
+        await Assertions.Expect(resources.GetByTestId("file-interaction")).ToHaveCountAsync(0, new() { Timeout = 20000 });
     }
 }

@@ -194,7 +194,8 @@ public partial class ProjectStructurePage {
             if (operation == ProjectStructureAuthoringOperation.EditNode || result is null) {
                 RecordAuthoringOutcome(opening, outcome);
             }
-            if (result is not null && IsCurrentAction(context) && ReferenceEquals(composerOpening, captured)) {
+            if (result is not null && IsCurrentAction(context) && ReferenceEquals(composerOpening, captured) &&
+                (operation == ProjectStructureAuthoringOperation.EditNode || !RequiresAttachmentProjection(result))) {
                 try {
                     await ApplySurfaceNodeUpdatesAsync([result]);
                 } catch (Exception failure) {

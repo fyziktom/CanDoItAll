@@ -24,6 +24,7 @@
     private ProjectStructureFileBrowserWorkspace? workspace;
     private IFileBrowserSession? assignedFiles;
     private ProjectAttachmentSource? assignedPreview;
+    private Action? stopPreviewObservation;
     private ProjectStructureKnownFileInteraction? interaction;
     private FileBrowserItemKey? interactionItemKey;
     private IFileBrowserHostActionCatalog? hostActionCatalog;
@@ -258,6 +259,8 @@
             var attachment = await member.OpenAttachmentAsync(args.Item.Key, current.Token);
             await origin.EnsureCurrentAsync(current.Token);
             if (IsCurrent(current) && ReferenceEquals(session, assignedFiles)) {
+                ClearAssignedPreview();
+                stopPreviewObservation = member.ObserveCollectionPreview(attachment.Attachment);
                 assignedPreview = attachment;
             }
         } catch (OperationCanceledException) when (current.Token.IsCancellationRequested) {
@@ -271,13 +274,19 @@
         }
     }
 
+    private void ClearAssignedPreview() {
+        stopPreviewObservation?.Invoke();
+        stopPreviewObservation = null;
+        assignedPreview = null;
+    }
+
     private async Task CloseInteractionAsync(ProjectStructureFileCollectionOpening origin, ProjectStructureKnownFileInteraction? expected, ProjectAttachmentSource? attachment) {
         if (!IsCurrent(origin) || !ReferenceEquals(interaction, expected) || !ReferenceEquals(assignedPreview, attachment)) {
             return;
         }
         operation?.Cancel();
         operation = null;
-        assignedPreview = null;
+        ClearAssignedPreview();
         var previous = DetachInteraction();
         if (previous is not null) {
             await previous.DisposeAsync();
@@ -387,7 +396,7 @@
     }
 
     private async ValueTask DisposeRuntimeAsync() {
-        assignedPreview = null;
+        ClearAssignedPreview();
         if (assignedFiles is { } previousFiles) {
             assignedFiles = null;
             await previousFiles.DisposeAsync();

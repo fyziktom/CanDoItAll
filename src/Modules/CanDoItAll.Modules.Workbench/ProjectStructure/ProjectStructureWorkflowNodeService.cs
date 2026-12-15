@@ -50,7 +50,7 @@ public sealed class ProjectStructureWorkflowNodeService(
 
         var surface = await projectWorkbenchService.GetStructureAsync(projectId, cancellationToken);
         if (request.Member is { } member) {
-            surface = await member.ProjectAsync(surface, cancellationToken);
+            surface = (await member.ProjectAsync(surface, cancellationToken)).Surface;
         }
         var nodesById = surface.Nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
         if (!nodesById.TryGetValue(parentNodeId, out var parentNode))

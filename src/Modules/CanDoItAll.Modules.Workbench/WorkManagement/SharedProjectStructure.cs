@@ -21,9 +21,8 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
     internal ValueTask RequireFilesForMutationAsync(ProjectWriteAdmission project, IReadOnlyList<Guid> nodes, CancellationToken token) =>
         files.RequireVisibleForMutationAsync(project.ProjectId, project.LifetimeId, nodes, token);
 
-    internal Task<ProjectAttachmentSource> OpenFileAsync(ProjectWriteAdmission project, Guid node, CancellationToken token) =>
-        ProjectAttachmentSource.OpenAsync(files, project.ProjectId, project.LifetimeId, node, null, token);
-
+    internal Task<ProjectAttachmentSource> OpenFileAsync(ProjectWriteAdmission project, Guid node, string? expectedBinding, CancellationToken token) =>
+        ProjectAttachmentSource.OpenAsync(files, project.ProjectId, project.LifetimeId, node, expectedBinding, token);
 
     public async Task<SharedStructureGraph> ReadAsync(Guid id, CancellationToken token) {
         var project = await projects.RequireProjectAsync(id, token);
