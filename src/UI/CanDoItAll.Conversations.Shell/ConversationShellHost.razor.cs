@@ -85,18 +85,26 @@ public partial class ConversationShellHost
     private IReadOnlyList<(string SourceId, ConversationParticipantKind Kind, ConversationShellContributorSnapshot Snapshot)> ContributorSnapshots
         => contributors.Select(item => (item.SourceId, item.Kind, item.Snapshot())).ToArray();
 
-    private async Task RefreshAsync(Func<CancellationToken, Task> refresh) {
+    private async Task RefreshAsync(IEnumerable<Func<CancellationToken, Task>> sources) {
         if (isRefreshing || Volatile.Read(ref disposed) != 0) {
             return;
         }
         isRefreshing = true;
         refreshFailure = string.Empty;
         try {
-            await refresh(lifetimeToken);
-        } catch (OperationCanceledException) when (lifetimeToken.IsCancellationRequested) {
-        } catch (Exception exception) {
-            refreshFailure = "The conversation catalog could not be refreshed. Its previous information is retained.";
-            Logger.LogWarning("Conversation catalog refresh failed with {FailureType}.", exception.GetType().Name);
+            foreach (var refresh in sources) {
+                if (lifetimeToken.IsCancellationRequested) {
+                    break;
+                }
+                try {
+                    await refresh(lifetimeToken);
+                } catch (OperationCanceledException) when (lifetimeToken.IsCancellationRequested) {
+                    break;
+                } catch (Exception exception) {
+                    refreshFailure = "Some conversations could not be refreshed. Try again.";
+                    Logger.LogWarning("Conversation catalog refresh failed with {FailureType}.", exception.GetType().Name);
+                }
+            }
         } finally {
             isRefreshing = false;
         }

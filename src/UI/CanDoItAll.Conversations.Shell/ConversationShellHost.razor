@@ -91,10 +91,11 @@
 
 @code {
     private RenderFragment CatalogControls => @<Stack GapScale="LayoutGap.Small">
-        @foreach (var source in ContributorSnapshots.Where(source => MatchesKind(source.Kind) && source.Snapshot.Refresh is not null)) {
-            <Button Text="@(source.Snapshot.UpdatesAvailable ? "Updates available — refresh conversations" : "Refresh conversations")"
-                    Icon="refresh" Disabled="@isRefreshing" Click="@(() => RefreshAsync(source.Snapshot.Refresh!))"
-                    data-testid="@($"conversation-shell-refresh-{source.SourceId}")" />
+        @{ var refreshable = ContributorSnapshots.Where(source => MatchesKind(source.Kind) && source.Snapshot.Refresh is not null).ToArray(); }
+        @if (refreshable.Length > 0) {
+            <Button Text="@(refreshable.Any(source => source.Snapshot.UpdatesAvailable) ? "Updates available — refresh conversations" : "Refresh conversations")"
+                    Icon="refresh" Disabled="@isRefreshing" Click="@(() => RefreshAsync(refreshable.Select(source => source.Snapshot.Refresh!)))"
+                    data-testid="conversation-shell-refresh" />
         }
         @if (!string.IsNullOrEmpty(refreshFailure)) {
             <Alert AlertStyle="AlertStyle.Danger">@refreshFailure</Alert>
