@@ -1,0 +1,723 @@
+{
+  "branch": "development",
+  "snapshot": "e185c8d0a5c967d669665ddf1ad37f72f96d91cb",
+  "src": "2bccfb78204ba9ecfae6d73b6e6bf595d8e48280",
+  "tests": "a37628e5a550d62b74c153bf586e8877bd036985",
+  "tools": "298c341dd3290822e644e4833e748556808ba064",
+  "previewSha256": "51AA69644B9E29062A2EEFC8E71B03F26535E5CAAB0CD0E41D2A650DD680902F",
+  "postgres": "18.6",
+  "configuration": "Release",
+  "uniquePassed": 243,
+  "portability": "RESULT: PASS (16325 reviewed executable-source findings unchanged)",
+  "renderingInputs": 1376,
+  "groups": [
+    {
+      "group": "unit2",
+      "passed": 71,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        {
+          "name": "CanDoItAll.Tests.Unit.AccountResourceAccessTests.Adding_workspace_execute_cannot_reinstate_a_revoked_module_read_or_activate_an_old_edit_grant",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AccountResourceAccessTests.Batch_only_adds_and_individual_replacement_cannot_remove_a_non_delegable_right",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AccountResourceAccessTests.Batch_preserves_explicit_workspace_rights_and_does_not_duplicate_module_rights",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AccountResourceAccessTests.Operating_an_automation_across_projects_needs_each_explicit_grant",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AccountResourceAccessTests.Organization_threads_require_the_complete_operator_role_or_administrator",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AccountResourceAccessTests.Workspace_authorization_never_grants_delegation_or_exceeds_the_managers_own_rights",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AccountResourceAccessTests.Workspace_grants_require_explicit_consent_and_match_only_the_assigned_agent_and_profile",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.AttachSession_allows_initial_and_idempotent_attachment_but_rejects_rebinding",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.KeepActive_hides_a_chat_and_Stop_removes_it",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.Open_allows_multiple_sessions_for_the_same_agent",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.Open_notifies_when_it_prunes_before_failing_capacity_validation",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.Open_rejects_a_new_chat_at_maximum_capacity",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.Open_reuses_and_shows_an_existing_agent_session",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.PruneExpired_keeps_busy_hidden_chat_and_restarts_retention_when_it_becomes_idle",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.PruneExpired_never_expires_a_hidden_approval_and_starts_retention_when_it_becomes_idle",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.PruneExpired_removes_a_hidden_idle_chat_at_the_retention_boundary",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.Registry_rejects_a_default_handle_identifier",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.Session_identity_is_global_across_agents_and_handles",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.Stop_preserves_a_chat_with_a_pending_decision",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentFramework.ActiveAgentChatRegistryTests.Stop_rejects_a_running_chat",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentHistoryDbContextTests.Runtime_model_contains_only_locators_and_private_threads_with_owner_keys_and_concurrency_tokens",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.AgentHistoryDbContextTests.Save_overloads_preserve_imported_tokens_and_stamp_changes_without_advancing_source_versions",
+          "count": 6
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAdministrationDurabilityTests.Account_writer_fault_has_a_candidate_and_no_false_confirmation",
+          "count": 6
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAdministrationDurabilityTests.Presentation_preserves_committed_warning_from_the_real_account_owner",
+          "count": 4
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAdministrationDurabilityTests.Registration_fault_before_or_after_commit_is_unknown_and_never_discloses_or_reissues",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAdministrationDurabilityTests.Removing_agent_permissions_after_an_API_scope_upgrade_cannot_reactivate_the_workspace_exception",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Agent_workspace_permissions_are_atomic_and_leave_API_scope_and_other_profiles_untouched",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Another_accounts_authority_change_is_a_generation_conflict_not_a_subject_denial",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Authority_ABA_and_delete_recreate_never_reuse_an_earlier_generation",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Cosmetic_and_scope_order_changes_preserve_generation_without_weakening_account_CAS",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Current_changed_missing_invalid_unsafe_and_io_results_remain_distinct_from_absent_token",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Every_authority_field_rotates_and_mutable_submission_is_captured_before_waiting",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Full_account_reads_bound_bytes_and_count_and_validate_every_record_before_publication",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Legacy_upgrade_preserves_users_and_restart_keeps_the_same_published_generation",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Lost_readiness_acknowledgement_is_recovered_by_validating_the_same_generation_without_republishing",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Only_explicit_readiness_provisions_an_absent_authority_store",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Prefix_observation_is_bounded_assumes_a_canonical_body_and_propagates_cancellation_without_held_handles",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Prepared_observations_never_resolve_probe_write_harden_or_recreate_directories",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Readiness_failure_before_publication_preserves_legacy_bytes_and_does_not_enable_reads",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Stale_or_invalid_account_writes_preserve_exact_bytes_and_generation",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Token_bytes_are_bounded_including_growth_and_invalid_content_has_only_sanitized_failures",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.Unsupported_or_malformed_readiness_never_overwrites_or_defaults_to_empty",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiAuthorityFileSnapshotTests.V2_snapshots_and_token_observations_detach_collections_and_preserve_canonical_header",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiSessionAuthoritySnapshotTests.Administrator_snapshot_uses_current_configuration_without_account_reads",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiSessionAuthoritySnapshotTests.Browser_assignments_come_from_the_same_observation_as_the_validated_session",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiSessionAuthoritySnapshotTests.Prepared_snapshot_selects_one_validated_identity_with_one_full_read_and_preserves_fresh_identity_entrypoint",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiSessionAuthoritySnapshotTests.Selected_snapshot_detaches_scope_aliases_and_does_not_retain_other_accounts_or_password_material",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ApiSessionAuthoritySnapshotTests.Shared_validation_rejects_disabled_revision_scope_reserved_name_hash_and_credential_changes",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.Projects.ProjectTransferTargetStateArchitectureTests.Conventionally_project_related_entities_have_one_lock_owner",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.Projects.ProjectTransferTargetStateArchitectureTests.Participant_lock_declarations_are_unique_and_mapped",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.Projects.ProjectTransferTargetStateArchitectureTests.Semantic_project_state_registry_is_mapped_and_lock_owned",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ProjectWorkspaceAccessTests.Existing_file_grants_authorize_content_changes_only_with_structure_write_and_never_imply_model_access",
+          "count": 3
+        },
+        {
+          "name": "CanDoItAll.Tests.Unit.ProjectWorkspaceAccessTests.Losing_files_removes_model_and_write_access_even_if_their_individual_flags_remain",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "group": "integration2",
+      "passed": 54,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        {
+          "name": "CanDoItAll.Tests.Integration.AgentHistoryOwnerPersistenceTests.Canonical_locator_payload_survives_restart_and_concurrent_profile_factories",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.AgentHistoryOwnerPersistenceTests.Independent_owner_writers_reject_a_stale_locator_update",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.AgentHistoryOwnerPersistenceTests.Locator_model_matches_the_complete_mapping_and_excludes_foreign_writers",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.AgentHistoryOwnerPersistenceTests.Orphan_predicate_precedes_the_limit_and_retains_partition_tombstone_and_GUID_ordering",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.AgentHistoryOwnerPersistenceTests.Private_threads_are_partitioned_by_instance_profile_account_and_agent_and_require_the_current_revision",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.AgentHistoryOwnerPersistenceTests.Project_identity_facts_preserve_GUID_cursor_and_explicit_same_transaction_visibility",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.HistoryTransferOwnerSessionTests.Agent_copy_sees_the_original_source_snapshot_and_staged_target_Project_on_the_exact_transactions",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.HistoryTransferOwnerSessionTests.Distinct_logical_profiles_for_the_same_physical_database_are_rejected_before_transactions_or_bootstrap_deletion",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.HistoryTransferOwnerSessionTests.Failure_after_Agent_owner_save_restores_target_bootstrap_and_rolls_back_every_copied_owner",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.HistoryTransferOwnerSessionTests.Handler_copies_multiple_pages_without_changing_history_or_locator_payloads_and_uses_all_three_owner_models",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.HistoryTransferOwnerSessionTests.Participants_reject_absent_mismatched_retired_and_committed_transfer_sessions",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.HistoryTransferOwnerSessionTests.Retained_deleted_Agent_locator_blocks_transfer_even_when_History_is_only_bootstrap",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.Persistence.MigrationBootstrapIntegrationTests.Bootstrap_is_idempotent_for_postgresql_profiles",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.Persistence.MigrationBootstrapIntegrationTests.Bootstrap_migrates_a_new_postgresql_database",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.Persistence.MigrationBootstrapIntegrationTests.Bootstrap_refuses_unrecognized_history_and_preserves_the_database",
+          "count": 4
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.Persistence.MigrationBootstrapIntegrationTests.Conflicting_registration_blocks_the_web_bootstrap_before_schema_changes",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.Persistence.MigrationBootstrapIntegrationTests.Personal_upgrade_from_beta_preserves_the_existing_dataset_and_workspace",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.Persistence.MigrationBootstrapIntegrationTests.Personal_upgrade_rejects_a_different_dataset_before_changing_the_beta_schema",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.All_twelve_areas_read_the_explicit_target_and_final_reads_share_its_locked_transaction",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.An_unrelated_catalog_cursor_is_preserved_and_does_not_change_project_inspection_scope",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.Cancellation_recovery_metadata_blocks_target_and_unfinished_source_without_parsing_intents",
+          "count": 5
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.Every_project_launch_state_is_inspected_from_owner_evidence_on_the_actual_locked_transaction",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.Every_retained_authoring_table_blocks_target_import_and_unsupported_source_transfer",
+          "count": 6
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.Every_retained_evidence_state_blocks_target_adoption_without_parsing_or_discarding_its_payload",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.Final_inspection_cannot_reuse_a_retired_or_replaced_transaction",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.Hr_staffing_reserves_only_the_target_during_review_and_uses_prepared_project_evidence_afterwards",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.Import_refuses_an_active_runtime_writer_and_releases_queue_exclusion_before_the_writer_stages_recovery",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.Instance_bound_project_data_blocks_legacy_transfer_at_preflight_and_under_lock",
+          "count": 3
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.Invalid_or_retired_inspection_requests_cannot_run_an_owner_query",
+          "count": 4
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.ProjectTransferOwnerInspectionTests.Missing_transaction_and_wrong_physical_target_are_explicit_failures",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.SharedTransferTicketMigrationTests.Upgrade_closes_unsolicited_effects_and_retains_terminal_receipts",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.SharedTransferTicketMigrationTests.Upgrade_keeps_existing_file_permissions_bound_to_the_original_bytes_and_node",
+          "count": 3
+        },
+        {
+          "name": "CanDoItAll.Tests.Integration.SharedTransferTicketMigrationTests.Upgrade_never_grants_background_execution_to_an_existing_enabled_plan",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "group": "components2",
+      "passed": 94,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.A_stale_or_foreign_chat_start_refusal_cannot_rewrite_the_current_composer",
+          "count": 3
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Active_work_pending_approval_or_a_new_profile_blocks_recovery_before_dispatch",
+          "count": 3
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Approval_event_for_the_displayed_run_loads_decisions_without_reopening_the_floating_chat",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Approval_releases_the_ui_event_while_the_post_run_workspace_refresh_is_pending",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Awaiting_continuation_never_renders_as_approval_or_success",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Composer_carries_only_the_explicit_planning_selection_and_retains_its_failed_submission",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Definite_admission_conflict_retains_original_attachments_without_overwriting_later_typing",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Explicit_recovery_preserves_the_composer_and_reads_the_original_run_before_accepting_its_state",
+          "count": 4
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Failed_approval_does_not_apply_after_same_agent_session_aba_selection",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Failed_approval_reloads_and_selects_the_exact_persisted_run",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Failed_send_does_not_apply_after_same_agent_session_aba_selection",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Failed_send_does_not_publish_reload_message_after_session_selection_supersedes_reload",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Failed_send_does_not_reload_a_run_from_another_thread",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Failed_send_keeps_the_current_thread_when_reload_returns_another_thread",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Failed_send_reloads_and_selects_the_exact_persisted_run",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.First_live_execution_loads_its_run_once_and_tool_activity_stays_busy",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Floating_new_thread_focuses_the_created_chat_window",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Floating_send_finishing_after_the_catalog_checkpoint_keeps_approval_and_cancellation_available",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Full_page_chat_start_refusal_restores_draft_and_remains_visible_after_same_target_refresh",
+          "count": 6
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Full_retention_refuses_before_dispatch_and_keeps_the_current_composer",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Late_recovery_cannot_replace_a_new_thread_or_profile_view",
+          "count": 7
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Native_recovery_distinguishes_known_commitment_from_uncertainty_and_access_denial",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Native_recovery_keeps_original_draft_and_profile_generation_fence",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Planning_actions_use_exact_review_and_preserve_typing_while_duplicate_intents_are_rejected",
+          "count": 3
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Planning_completion_cannot_retarget_another_opening_or_profile",
+          "count": 3
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Planning_failure_preserves_unknown_outcome_until_explicit_read_and_never_retries",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Recovery_or_readback_failure_retains_the_warning_and_draft_without_exposing_diagnostics",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Reopened_panel_without_the_external_run_reloads_once_when_it_completes",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Retired_or_disposed_panel_keeps_original_submission_knowledge_without_retargeting_it",
+          "count": 4
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Same_thread_catalog_refresh_preserves_completion_and_releases_the_next_send",
+          "count": 4
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Saved_receipt_review_preserves_uncertainty_and_discards_late_results_outside_its_current_view",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Saved_receipt_review_retains_original_selection_after_detail_failure_and_pages_only_on_explicit_intent",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Send_captures_registry_context_before_workspace_execution",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Send_releases_the_ui_event_while_the_post_run_workspace_refresh_is_pending",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Successful_send_does_not_apply_after_same_agent_session_aba_selection",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Successful_send_workspace_reload_failure_hides_secret_and_does_not_restore_draft",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Unavailable_activity_keeps_a_settled_run_status_without_hiding_current_work",
+          "count": 6
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Unconfirmed_completion_is_retained_and_never_restored_or_automatically_dispatched",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentChatPanelResponsivenessTests.Voice_and_scenario_surfaces_require_actual_assistant_output",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.FloatingAgentChatHostLifecycleTests.Compatibility_host_keeps_pending_contributor_initialization_non_blocking_and_cancels_on_disposal",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.FloatingAgentChatSettingsPanelTests.Saves_neutral_lifecycle_fields_and_agent_preparation_fields_together",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Conversations.ConversationShellHostTests.Catalog_merges_sources_filters_both_axes_and_routes_declared_actions_to_the_owner",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Conversations.ConversationShellHostTests.Coordinator_renders_only_the_single_focused_descriptor_across_sources",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Conversations.ConversationShellHostTests.Disposal_retires_initialization_without_waiting_for_a_contributor",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Conversations.ConversationShellHostTests.Focusing_a_minimized_window_reveals_its_guard_without_replacing_the_editor_or_geometry",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Conversations.ConversationShellHostTests.Genuine_live_initialization_failure_is_observed_and_the_next_source_still_initializes",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Conversations.ConversationShellHostTests.Notifications_queued_before_disposal_do_not_read_or_render_the_retired_host",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Conversations.ConversationShellHostTests.Refresh_is_a_single_action_for_the_current_catalog_filter",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Conversations.ConversationShellHostTests.Refresh_reaches_the_second_source_after_a_failure_and_clears_the_warning_on_success",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Conversations.ConversationShellHostTests.Retained_window_keeps_the_same_content_when_hidden_or_another_source_gets_focus",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Shell.ResourceCardPickerTests.Batch_actions_follow_the_visible_cards_and_do_not_invoke_single_selection",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Shell.ResourceCardPickerTests.Consumer_can_opt_out_of_bounded_results_viewport",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Shell.ResourceCardPickerTests.Disabled_card_exposes_reason_and_does_not_select",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Shell.ResourceCardPickerTests.Enabled_card_raises_strongly_typed_selection",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Shell.ResourceCardPickerTests.Favorite_affordance_is_controlled_and_favorites_render_first",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Shell.ResourceCardPickerTests.Results_use_bounded_internal_viewport_by_default",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.Shell.ResourceCardPickerTests.Search_filters_across_card_content",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "group": "adjunct2",
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentsAdjunctSurfaceTests.Avatar_submissions_retain_the_original_callback_and_source_despite_rerender",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentsAdjunctSurfaceTests.Closing_or_retiring_an_avatar_attempt_cancels_only_its_request_and_suppresses_late_success",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentsAdjunctSurfaceTests.Context_and_close_callbacks_keep_the_opening_handle_and_revision",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentsAdjunctSurfaceTests.Context_picker_uses_the_original_dialog_and_cannot_follow_an_unassigned_source",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentsAdjunctSurfaceTests.Input_file_retains_the_selection_generation_and_does_not_reconstruct_bytes",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentsAdjunctSurfaceTests.Log_highlight_and_copy_use_the_exact_visible_safe_entry",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentsAdjunctSurfaceTests.Pending_close_offers_cancellation_when_the_host_can_stop_the_run",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentsAdjunctSurfaceTests.Queued_chat_actions_keep_their_original_run_session_and_generation",
+          "count": 3
+        },
+        {
+          "name": "CanDoItAll.Tests.Components.AgentFramework.AgentsAdjunctSurfaceTests.Simultaneous_avatar_forms_have_distinct_label_targets",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "group": "interactions",
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        {
+          "name": "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Assigned_agent_observes_only_the_callers_selected_project",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Canvas_files_can_preview_a_new_resources_upload_in_an_existing_tab_and_retire_after_revocation",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Manager_can_open_a_new_pdf_on_the_canvas_without_reloading",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Project_features_control_real_context_actions_native_schedule_summary_and_attachment_access",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Simple_chats_use_the_native_workspace_and_shell_without_agent_access",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Workforce_manager_grants_and_revokes_one_agent_without_expanding_the_authors_API_scopes",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Playwright.Smoke.AppSmokeTests.Generic_text_attachment_opens_the_same_file_interaction_by_double_click_and_context_menu",
+          "count": 1
+        },
+        {
+          "name": "CanDoItAll.Tests.Playwright.Smoke.AppSmokeTests.Structure_typed_file_create_dialog_accepts_uploaded_files",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "group": "live",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        {
+          "name": "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Assigned_agent_observes_only_the_callers_selected_project_with_live_OpenAI",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "group": "finalwf",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        {
+          "name": "CanDoItAll.Tests.Playwright.AgentChatSubmissionBrowserTests.Native_chat_retains_original_submissions_across_typing_navigation_and_unconfirmed_outcomes",
+          "count": 2
+        },
+        {
+          "name": "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Workforce_manager_grants_and_revokes_one_agent_without_expanding_the_authors_API_scopes",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}
