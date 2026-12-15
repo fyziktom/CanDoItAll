@@ -11,6 +11,33 @@ namespace CanDoItAll.Tests.Unit;
 
 [Trait("Category", "HostPlatform")]
 public sealed class ApiAuthorityFileSnapshotTests {
+    [Fact]
+    public async Task Agent_workspace_permissions_are_atomic_and_leave_API_scope_and_other_profiles_untouched() {
+        await using var environment = CanDoItAllTestEnvironment.Create("authority-agent");
+        var stores = CreateStores(environment);
+        var agent = new AccountResourceGrant(Guid.NewGuid(), AccountResourceKind.Agent, Guid.NewGuid(), AccountResourceRights.Read);
+        var other = agent with { ProfileId = Guid.NewGuid() };
+        var user = User() with { ResourceGrants = [agent, other] };
+        await stores.Users.SaveAsync(user, null);
+        await stores.Users.EnsureAuthorityFormatAsync();
+        var snapshot = await stores.Users.ReadSnapshotAsync();
+        var changed = agent with { WorkspaceRights = AccountResourceRights.Read };
+        var updated = user with {
+            ResourceGrants = [changed, other],
+            Version = user.Version + 1,
+            AuthenticationRevision = user.AuthenticationRevision + 1
+        };
+        await ((IAccountGrantStore)stores.Users).SaveGrantsAsync(updated, user.Version, snapshot.Generation, default);
+        var after = await stores.Users.ReadSnapshotAsync();
+        Assert.NotEqual(snapshot.Generation, after.Generation);
+        var persisted = Assert.Single(after.Users);
+        Assert.Equal(user.AllowedScopes, persisted.AllowedScopes);
+        Assert.Equal(new[] { changed, other }, persisted.ResourceGrants);
+        await Assert.ThrowsAsync<ApiUserConflictException>(() =>
+            ((IAccountGrantStore)stores.Users).SaveGrantsAsync(updated, user.Version, snapshot.Generation, default));
+        Assert.Equal(after.Generation, (await stores.Users.ReadSnapshotAsync()).Generation);
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     [Fact]

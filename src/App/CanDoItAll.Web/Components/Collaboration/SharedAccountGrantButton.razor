@@ -14,12 +14,13 @@
             OnClose="Close" CloseOnBackdrop="false" TestId="account-access-dialog">
         <ChildContent>
             <Stack GapScale="LayoutGap.Medium">
-                <Tabs AriaLabel="Resource type" SelectedIndex="@((int)kind)" SelectedIndexChanged="ChangeKindAsync"
+                <Tabs AriaLabel="Resource type" SelectedIndex="@((int)(workspaceOpen ? AssignmentKind.Workspace : kind))" SelectedIndexChanged="ChangeKindAsync"
                       Density="TabsDensity.Compact" RenderMode="TabRenderMode.Server" NoContent="true">
                     <TabsItem Text="Projects" Icon="folder_open" Disabled="@busy" />
                     <TabsItem Text="Workflows" Icon="account_tree" Disabled="@busy" />
                     <TabsItem Text="Processes" Icon="schema" Disabled="@busy" />
                     <TabsItem Text="Agents" Icon="smart_toy" Disabled="@busy" />
+                    <TabsItem Text="Workspace" Icon="manage_accounts" Disabled="@busy" />
                 </Tabs>
                 @if (error is not null) {
                     <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
@@ -30,7 +31,33 @@
                 @if (busy && editor is null) {
                     <TextBlock Value="Loading access…" />
                 }
-                @if (editor is { } loaded) {
+                @if (workspaceOpen && editor is { } account) {
+                    <SectionCard Title="Agent access">
+                        <TextBlock Value="@($"Account permissions for the Agents API · {account.AgentModuleRights}")" />
+                        <TextBlock Value="To grant access to specific agents in this workspace, select their cards and choose Read, Edit or Execute. Execute enables floating chat. The person must sign in again after you save." />
+                        @if (kind == AssignmentKind.Agent && selected != Guid.Empty) {
+                            <TextBlock Value="@($"Selected agents · {selection.Count} · {rights}")" />
+                            @if (NeedsWorkspace) {
+                                @WorkspaceApproval
+                            }
+                        }
+                        <Button Text="Review agents" Icon="smart_toy" Click="@(() => ChangeKindAsync((int)AssignmentKind.Agent))" Disabled="@busy" />
+                    </SectionCard>
+                    <SectionCard Title="Projects and files">
+                        @if (account.ProjectCeiling == ProjectWorkspaceFeatures.None) {
+                            <Alert AlertStyle="AlertStyle.Info">An administrator must enable Projects read in Settings → API access before this person can open a project.</Alert>
+                        }
+                        <TextBlock Value="Basic chat needs no project. For project questions, both the person and the agent need access to the project. In Projects, select the project to manage Files, permission to send files to a model and individual attachments." />
+                        <Button Text="Review projects" Icon="folder_open" Click="@(() => ChangeKindAsync((int)AssignmentKind.Project))" Disabled="@(busy || HasDraft)" />
+                        @if (HasDraft) {
+                            <TextBlock Value="Return to your selection and save or clear it before switching resources." />
+                        }
+                    </SectionCard>
+                    <SectionCard Title="Workspace tools and storage">
+                        <TextBlock Value="An agent assignment grants no direct access to storage, server paths or tools. The administrator manages those separately in the agent’s tool settings. Keep access limited to the projects and files needed for the task." />
+                    </SectionCard>
+                } else if (editor is { } loaded) {
+                    @if (kind != AssignmentKind.Agent) {
                     <Cluster Gap="LayoutGap.Small">
                         <TextInput @bind-Value="search" Immediate="true" maxlength="200" aria-label="Resource name" Placeholder="Search by name" />
                         <Button Text="Search" Icon="search" Size="ButtonSize.Small" Click="ReloadAsync" Disabled="@busy" />
@@ -42,14 +69,9 @@
                     @if (PendingSearch) {
                         <TextBlock Value="Apply your search to update the selection." />
                     }
-                    @if (kind == AssignmentKind.Agent) {
+                    } else {
                         @if (!loaded.Administrator && loaded.Targets.Count == 0 && appliedSearch.Length == 0) {
                             <Alert AlertStyle="AlertStyle.Info">Viewing an agent does not allow assignment. Ask an administrator to grant you Read and Delegate on the required agents in Settings → API access → Assign access. An administrator must also manage accounts with wider rights.</Alert>
-                        }
-                        @if (!loaded.RecipientRights.HasFlag(AccountResourceRights.Read)) {
-                            <Alert AlertStyle="AlertStyle.Warning">@loaded.DisplayName needs Agents read in Settings → API access first. For chat, also enable Agents execute.</Alert>
-                        } else if (!loaded.RecipientRights.HasFlag(AccountResourceRights.Execute)) {
-                            <Alert AlertStyle="AlertStyle.Info">@loaded.DisplayName can view agents. An administrator must enable Agents execute before chat can be assigned.</Alert>
                         }
                         @if (loaded.Groups.Count > 0) {
                             var tags = loaded.Groups.Where(group => group.TeamId is null).ToArray();
@@ -86,11 +108,17 @@
                                     }
                                 }
                             }
-                            <TextBlock Value="Choose a team or tag, then Select all to include every matching agent you can assign. New members are excluded." />
+                            <TextBlock Value="Select a card to edit its access. Use the checkboxes or Select all to add permissions to matching agents. Future members are excluded." />
                         }
                     }
                     <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Medium">
                         <Stack GapScale="LayoutGap.Small">
+                            @if (kind == AssignmentKind.Agent) {
+                                <ResourceCardPicker TItem="Guid" Options="@AgentCards" SelectionChanged="ChooseAsync"
+                                                    InclusionChanged="ChangeInclusion" SelectMatches="SelectMatchingAgents" SelectMatchesTestId="select-all-resources"
+                                                    SearchPlaceholder="Search agents by name, role or tag" DataTestId="access-choices-Agent"
+                                                    EmptyTitle="No matching agents" EmptyDescription="Check your search, filters and delegation permissions." />
+                            } else {
                             <CatalogCardGrid TItem="GrantChoice" Items="@PageItems" TestId="@($"access-choices-{kind}")">
                                 <CardTemplate Context="row">
                                     <CatalogCard Title="@row.Name" Description="@row.Description" StatusText="@row.Status" Icon="@ChoiceIcon">
@@ -115,6 +143,7 @@
                                     <TextBlock Value="@($"{offset + 1}–{Math.Min(choices.Count, offset + PageSize)} of {choices.Count}")" />
                                     <Button Text="Next" Size="ButtonSize.Small" Disabled="@(busy || offset + PageSize >= choices.Count)" Click="@(() => offset += PageSize)" />
                                 </Cluster>
+                            }
                             }
                         </Stack>
                         <Stack GapScale="LayoutGap.Medium">
@@ -189,9 +218,16 @@
                                             </FormField>
                                         }
                                     </Grid>
-                                    <TextBlock Value="The account's API permissions limit the options here. Execute and Delegate require Read." />
                                     @if (kind == AssignmentKind.Agent) {
-                                        <TextBlock Value="Project questions require Execute and a project both the person and agent can read. Workspace tools are not granted by this assignment." />
+                                        <TextBlock Value="Execute enables floating chat. Edit allows changes to the agent’s name, role and summary. Only an administrator can grant Delegate." />
+                                        @if (NeedsWorkspace) {
+                                            @WorkspaceApproval
+                                        } else if (existingWorkspace != 0) {
+                                            <TextBlock Value="@($"Already enabled in this workspace · {existingWorkspace}")" />
+                                        }
+                                        <Button Text="Workspace requirements" Icon="info" Variant="Variant.Text" Click="@(() => ChangeKindAsync((int)AssignmentKind.Workspace))" Disabled="@busy" />
+                                    } else {
+                                        <TextBlock Value="The account's API permissions limit the options here. Execute and Delegate require Read." />
                                     }
                                     @foreach (var note in advisories) {
                                         <Alert AlertStyle="AlertStyle.Warning">@note</Alert>
@@ -206,7 +242,7 @@
         <Footer>
             <Cluster Gap="LayoutGap.Small">
                 @if (saved) { <Alert AlertStyle="AlertStyle.Success">Access updated.</Alert> }
-                <Button Text="Save access" Icon="save" Disabled="@(busy || PendingSearch || requiresReload || editor is null || selected == Guid.Empty || !Changed)" Click="SaveAsync" data-testid="save-account-access" />
+                <Button Text="Save access" Icon="save" Disabled="@(!CanSave)" Click="SaveAsync" data-testid="save-account-access" />
             </Cluster>
         </Footer>
     </Dialog>
@@ -215,11 +251,12 @@
 @code {
     [Parameter, EditorRequired] public Guid SubjectId { get; set; }
     [Parameter] public bool ByParty { get; set; }
-    private enum AssignmentKind { Project, Workflow, Process, Agent }
+    private enum AssignmentKind { Project, Workflow, Process, Agent, Workspace }
     private static readonly AccountResourceRights[] Rights = [AccountResourceRights.Read, AccountResourceRights.Edit, AccountResourceRights.Execute, AccountResourceRights.Delegate];
     private readonly CancellationTokenSource lifetime = new();
     private AccountGrantEditor? editor;
     private bool open, busy, saved, requiresReload;
+    private bool workspaceOpen, enableWorkspace;
     private AssignmentKind kind;
     private string search = string.Empty;
     private string appliedSearch = string.Empty;
@@ -227,7 +264,7 @@
     private string? error;
     private Guid selected;
     private const int PageSize = 6;
-    private sealed record GrantChoice(Guid Id, string Name, string Description, string Status);
+    private sealed record GrantChoice(Guid Id, string Name, string Description, string Status, string? Avatar = null, IReadOnlyList<string>? Tags = null);
     private AgentGrantGroup? filter;
     private bool tagsOpen;
     private string tagSearch = string.Empty;
@@ -235,11 +272,36 @@
     private IReadOnlyList<GrantChoice> choices = [];
     private IReadOnlyList<GrantChoice> PageItems => choices.Skip(offset).Take(PageSize).ToArray();
     private string ChoiceIcon => kind switch {
-        AssignmentKind.Project => "folder_open", AssignmentKind.Agent => "smart_toy",
+        AssignmentKind.Project => "folder_open",
         AssignmentKind.Process => "schema", _ => "account_tree"
     };
     private HashSet<Guid> selection = [];
     private AccountResourceRights available;
+    private AccountResourceRights existingWorkspace;
+    private AccountResourceRights MissingWorkspace => kind == AssignmentKind.Agent && selected != Guid.Empty && editor is { } loaded
+        ? rights & AccountResourceGrant.AgentWorkspaceMask & ~(loaded.AgentModuleRights | existingWorkspace)
+        : AccountResourceRights.None;
+    private bool NeedsWorkspace => MissingWorkspace != AccountResourceRights.None;
+    private bool HasDraft => editor is not null && selected != Guid.Empty && (Changed || enableWorkspace && NeedsWorkspace);
+    private bool CanSave => !busy && !PendingSearch && !requiresReload && HasDraft && (!NeedsWorkspace || enableWorkspace) &&
+        (!workspaceOpen || kind == AssignmentKind.Agent);
+    private RenderFragment WorkspaceApproval => @<Stack GapScale="LayoutGap.Small">
+        <Alert AlertStyle="AlertStyle.Info">Additional permissions needed for the selected agents · @MissingWorkspace. This leaves account API permissions, other agents and project access unchanged. The person must sign in again after saving.</Alert>
+        <FormField Text="Enable selected agent permissions in this workspace">
+            <CheckBox TValue="bool" Value="@enableWorkspace" ValueChanged="@((bool value) => enableWorkspace = value)"
+                      Disabled="@busy" aria-label="Enable selected agent permissions in this workspace" data-testid="enable-agent-workspace-access" />
+        </FormField>
+    </Stack>;
+    private IReadOnlyList<ResourceCardPickerOption<Guid>> AgentCards => choices
+        .Select(row => new ResourceCardPickerOption<Guid>(row.Id, row.Name, row.Status) {
+            VisualKind = ResourceCardPickerVisualKind.Avatar,
+            ImageUrl = row.Avatar,
+            Subtitle = row.Description,
+            Tags = row.Tags ?? [],
+            IsSelected = selection.Contains(row.Id),
+            IsDisabled = busy,
+            TestId = $"grant-choice-{row.Id:D}"
+        }).ToArray();
     private IReadOnlyList<string> advisories = [];
     private bool Selected(Guid id) => ResourceKind is null ? selected == id : selection.Contains(id);
     private ProjectMemberRole? role, observedRole;
@@ -278,12 +340,23 @@
         selected = Guid.Empty;
         search = string.Empty;
         saved = false;
+        workspaceOpen = false;
+        enableWorkspace = false;
         requiresReload = false;
     }
     private Task ChangeKindAsync(int value) {
         if (busy || !Enum.IsDefined((AssignmentKind)value)) {
             return Task.CompletedTask;
         }
+        if ((AssignmentKind)value == AssignmentKind.Workspace) {
+            workspaceOpen = true;
+            return Task.CompletedTask;
+        }
+        if (workspaceOpen && kind == (AssignmentKind)value) {
+            workspaceOpen = false;
+            return Task.CompletedTask;
+        }
+        workspaceOpen = false;
         kind = (AssignmentKind)value;
         search = string.Empty;
         return ReloadAsync();
@@ -298,6 +371,7 @@
         saved = false;
     }
     private void FilterGroup(AgentGrantGroup? groupFilter) {
+        enableWorkspace = false;
         tagsOpen = false;
         tagSearch = string.Empty;
         filter = groupFilter;
@@ -317,14 +391,26 @@
                 loaded.Memberships.TryGetValue(p.Id, out var level) ? level.ToString() : "Unassigned")).ToArray()
             : loaded.Targets.Where(row => members is null || members.Contains(row.Id)).Select(row => new GrantChoice(row.Id,
                 row.Name, names.Contains(row.Name) ? row.Id.ToString("D") : row.Description ?? string.Empty,
-                row.Assigned == 0 ? "Unassigned" : row.Assigned.ToString())).ToArray();
+                row.Assigned == 0 ? "Unassigned" : row.Assigned.ToString(), row.Avatar, row.Tags)).ToArray();
     }
     private Task ChooseAsync(Guid id) {
+        if (busy || PendingSearch) {
+            return Task.CompletedTask;
+        }
         if (ResourceKind is null) {
             return SelectProjectAsync(id);
         }
         SetSelection([id], ResourceGrantOperation.Replace);
+        if (kind == AssignmentKind.Agent && rights == AccountResourceRights.None && available.HasFlag(AccountResourceRights.Read)) {
+            ChangeRight(AccountResourceRights.Read, true);
+        }
         return Task.CompletedTask;
+    }
+    private void ChangeInclusion((Guid Item, bool Include) change) => Include(change.Item, change.Include);
+    private void SelectMatchingAgents(IReadOnlyList<Guid> matches) {
+        if (!busy && matches.Count > 0) {
+            SetSelection(matches.ToHashSet(), ResourceGrantOperation.Add);
+        }
     }
     private void Include(Guid id, bool include) {
         if (busy || PendingSearch || ResourceKind is null) {
@@ -346,12 +432,14 @@
     }
     private void SelectAll() => SetSelection(choices.Select(item => item.Id).ToHashSet(), ResourceGrantOperation.Add);
     private void SetSelection(HashSet<Guid> ids, ResourceGrantOperation intent) {
+        enableWorkspace = false;
         operation = intent;
         var rows = editor!.Targets.Where(row => ids.Contains(row.Id)).ToList();
         selection = ids;
         selected = rows[0].Id;
         rights = operation == ResourceGrantOperation.Replace ? rows[0].Assigned : 0;
         available = rows.Select(row => row.Ceiling).Aggregate((left, right) => left & right);
+        existingWorkspace = rows.Select(row => row.WorkspaceRights).Aggregate((left, right) => left & right);
         advisories = rows.Where(row => row.Advisory is not null).GroupBy(row => row.Advisory!)
             .Select(group => {
                 if (ids.Count == 1) {
@@ -435,13 +523,14 @@
     });
 
     private void ChangeRight(AccountResourceRights right, bool add) {
+        enableWorkspace = false;
         rights = add ? rights | right | AccountResourceRights.Read : right == AccountResourceRights.Read ? 0 : rights & ~right;
         saved = false;
     }
-    private Task SaveAsync() => ActAsync(async () => {
-        if (editor is not { } loaded || selected == Guid.Empty || PendingSearch || requiresReload) { return; }
+    private Task SaveAsync() => !CanSave ? Task.CompletedTask : ActAsync(async () => {
+        if (editor is not { } loaded) { return; }
         if (ResourceKind is not null) {
-            await Grants.SetAsync(loaded, selection, filter, operation, rights, lifetime.Token);
+            await Grants.SetAsync(loaded, selection, filter, operation, rights, NeedsWorkspace && enableWorkspace, lifetime.Token);
         } else {
             var project = loaded.Projects.Single(row => row.Id == selected);
             await Portfolio.SetMembershipAsync(selected, project.LifetimeId, loaded.AccountId, observedRole, role, lifetime.Token,

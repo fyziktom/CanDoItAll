@@ -17,6 +17,26 @@ namespace CanDoItAll.Tests.Unit;
 
 [Trait("Category", "HostPlatform")]
 public sealed class ApiAdministrationDurabilityTests {
+    [Fact]
+    public async Task Removing_agent_permissions_after_an_API_scope_upgrade_cannot_reactivate_the_workspace_exception() {
+        await using var environment = CanDoItAllTestEnvironment.Create("api-agent-rights");
+        var writer = new DurableFileWriter(new PhysicalFileSystemPathPolicyFactory());
+        var store = new FileApiUserStore(Paths(environment, writer), writer, new PhysicalFileSystemPathPolicyFactory());
+        var service = new ApiUserAdministrationService(store, new(), new AllowedAccess(), Options.Create(new ApiAccessOptions()),
+            new SystemClock(), NullLogger<ApiUserAdministrationService>.Instance);
+        var created = await service.CreateAsync(new("workspace-user", "Author", Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)), true, []));
+        var user = Assert.Single(await store.ReadAsync());
+        const AccountResourceRights rights = AccountResourceRights.Read | AccountResourceRights.Execute;
+        var agent = new AccountResourceGrant(Guid.NewGuid(), AccountResourceKind.Agent, Guid.NewGuid(), rights) { WorkspaceRights = rights };
+        await store.SaveAsync(user with { ResourceGrants = [agent], Version = user.Version + 1, AuthenticationRevision = user.AuthenticationRevision + 1 }, user.Version);
+        var opened = await service.UpdateAsync(created.Id, new(user.UserName, user.DisplayName, true,
+            [ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.ExecuteAgents], user.Version + 1));
+        await service.UpdateAsync(created.Id, new(user.UserName, user.DisplayName, true, [], opened.Version));
+        var persisted = Assert.Single(Assert.Single(await store.ReadAsync()).ResourceGrants);
+        Assert.Equal(rights, persisted.Rights);
+        Assert.Equal(AccountResourceRights.None, AccountResourceAccess.Effective(persisted, 0, agent.ProfileId));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

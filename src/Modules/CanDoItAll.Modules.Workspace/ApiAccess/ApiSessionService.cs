@@ -21,7 +21,11 @@ public sealed record ApiSessionIdentity(
     [property: Description("Current account or configured administrator username.")] string UserName,
     [property: Description("Current human-readable name of this session identity.")] string DisplayName,
     [property: Description("True only for a registered session bound to the current configured administrator credentials.")] bool IsAdministrator,
-    [property: Description("Effective capabilities granted by the server, including self-session capability.")] IReadOnlyList<string> Scopes);
+    [property: Description("Effective capabilities granted by the server, including self-session capability.")] IReadOnlyList<string> Scopes) {
+    [JsonIgnore] internal IReadOnlyList<AccountResourceGrant> ResourceGrants { get; init; } = [];
+    [JsonIgnore] public Guid? AgentWorkspaceProfile { get; internal init; }
+    [JsonIgnore] public bool CanReadAssignedAgents => AgentWorkspaceProfile.HasValue || Scopes.Contains(ApiAccessScopeNames.ReadAgents);
+}
 
 [Description("Fresh registered session token returned once after successful password verification; response caching is forbidden.")]
 public sealed record ApiLoginResult(
@@ -110,13 +114,21 @@ public sealed class ApiSessionService(
         return options.Value.UserAuthentication.Enabled ? await ResolveWebIdentityAsync(record, cancellationToken) : null;
     }
 
-    public async Task<ApiSessionIdentity?> ResolveWebIdentityAsync(ApiTokenRecord record, CancellationToken cancellationToken) {
+    public async Task<ApiSessionIdentity?> ResolveWebIdentityAsync(ApiTokenRecord record, CancellationToken cancellationToken,
+        Guid? workspaceProfile = null) {
         if (!IsActiveSession(record)) {
             return null;
         }
         var user = record.Kind == ApiCredentialKind.UserSession
             ? (await users.ReadAsync(cancellationToken)).FirstOrDefault(candidate => candidate.Id == record.UserId) : null;
-        return ResolveIdentity(record, user);
+        var identity = ResolveIdentity(record, user);
+        if (identity is null || user is null || workspaceProfile is not { } profile) {
+            return identity;
+        }
+        var module = AccountResourceAccess.ModuleRights(identity.Scopes, AccountResourceKind.Agent);
+        var assigned = user.ResourceGrants.Any(grant => grant.Kind == AccountResourceKind.Agent && grant.ProfileId == profile &&
+            grant.WorkspaceRights != 0 && AccountResourceAccess.Effective(grant, module, profile).HasFlag(AccountResourceRights.Read));
+        return assigned ? identity with { AgentWorkspaceProfile = profile } : identity;
     }
 
     public async Task<ApiSessionAuthoritySnapshot?> ResolveAuthoritySnapshotAsync(ApiTokenRecord record,
@@ -167,7 +179,8 @@ public sealed class ApiSessionService(
         }
         var expectedScopes = ApiScopeCatalog.ValidateGrants(user.AllowedScopes, forUser: true).Append(ApiAccessScopeNames.Session).Order(StringComparer.Ordinal);
         return record.Scopes.Order(StringComparer.Ordinal).SequenceEqual(expectedScopes, StringComparer.Ordinal)
-            ? new(user.Id, user.UserName, user.DisplayName, false, record.Scopes) : null;
+            ? new(user.Id, user.UserName, user.DisplayName, false, record.Scopes) { ResourceGrants = user.ResourceGrants }
+            : null;
     }
 
     public string AdministratorGeneration => Convert.ToHexString(SHA256.HashData(Convert.FromHexString(AdministratorBinding())));

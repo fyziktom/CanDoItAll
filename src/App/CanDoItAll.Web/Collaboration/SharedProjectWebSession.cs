@@ -8,14 +8,15 @@ using Microsoft.AspNetCore.Components.Authorization;
 
 namespace CanDoItAll.Web.Collaboration;
 
-internal sealed class SharedWebSessionResolver(IApiTokenRegistry registry, ApiSessionService sessions, SharedOpenIdOptions external) {
+internal sealed class SharedWebSessionResolver(IApiTokenRegistry registry, ApiSessionService sessions, SharedOpenIdOptions external,
+    ICanonicalRuntimeDatabase database) {
     public async Task<(ApiTokenRecord Credential, ApiSessionIdentity Account)?> ResolveAsync(ClaimsPrincipal? principal, CancellationToken cancellationToken) {
         if (principal?.Identity?.AuthenticationType != SharedWebAuthentication.Cookie ||
                 !Guid.TryParseExact(principal.FindFirstValue(SharedWebAuthentication.SessionClaim), "D", out var id)) {
             return null;
         }
         var record = await registry.FindAsync(id, cancellationToken);
-        var account = record is null ? null : await sessions.ResolveWebIdentityAsync(record, cancellationToken);
+        var account = record is null ? null : await sessions.ResolveWebIdentityAsync(record, cancellationToken, database.Profile.Profile.Id);
         var issuer = principal.FindFirstValue(SharedWebAuthentication.IssuerClaim);
         var subject = principal.FindFirstValue(SharedWebAuthentication.SubjectClaim);
         if ((issuer is not null || subject is not null) && (issuer != external.Authority || subject is null ||

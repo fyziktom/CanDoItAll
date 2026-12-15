@@ -5,9 +5,12 @@ public enum AccountResourceKind { Workflow, Process, Agent }
 public enum AccountResourceRights { None = 0, Read = 1, Edit = 2, Execute = 4, Delegate = 8 }
 public sealed record AccountResourceGrant(Guid ProfileId, AccountResourceKind Kind, Guid ResourceId, AccountResourceRights Rights) {
     public const int MaximumPerAccount = 4096;
+    public const AccountResourceRights AgentWorkspaceMask = AccountResourceRights.Read | AccountResourceRights.Edit | AccountResourceRights.Execute;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public AccountResourceRights WorkspaceRights { get; init; }
     public bool IsValid => ProfileId != Guid.Empty && ResourceId != Guid.Empty && Enum.IsDefined(Kind) &&
-        Rights.HasFlag(AccountResourceRights.Read) && (Rights & ~(AccountResourceRights.Read | AccountResourceRights.Edit |
-            AccountResourceRights.Execute | AccountResourceRights.Delegate)) == 0;
+        Rights.HasFlag(AccountResourceRights.Read) && (Rights & ~(AgentWorkspaceMask | AccountResourceRights.Delegate)) == 0 &&
+        (WorkspaceRights == 0 || Kind == AccountResourceKind.Agent && (WorkspaceRights & ~(Rights & AgentWorkspaceMask)) == 0);
 }
 
 public sealed record ApiUserRecord(

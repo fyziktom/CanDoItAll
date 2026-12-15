@@ -13,11 +13,12 @@ namespace CanDoItAll.Web.Collaboration;
 
 internal sealed record WorkforceAccountChoice(Guid Person, string Name, string UserName, bool External);
 internal sealed record AccountGrantTarget(Guid Id, string Name, AccountResourceRights Ceiling, AccountResourceRights Assigned,
-    string? Description = null, string? Advisory = null);
+    AccountResourceRights WorkspaceRights, string? Description, string? Advisory, string? Avatar, IReadOnlyList<string> Tags);
 internal sealed record AgentGrantGroup(Guid? TeamId, string Name, IReadOnlySet<Guid> Members, IReadOnlySet<Guid> Snapshot);
 internal sealed record AccountGrantEditor(Guid? ActorId, Guid AccountId, string DisplayName, long Version, ApiUserAuthorityGeneration Generation, bool Administrator,
     Guid Profile, AccountResourceKind? Kind, ProjectWorkspaceFeatures ProjectCeiling, IReadOnlyList<SharedProjectSummary> Projects,
-    IReadOnlyDictionary<Guid, ProjectMemberRole> Memberships, IReadOnlyList<AccountGrantTarget> Targets, IReadOnlyList<AgentGrantGroup> Groups, AccountResourceRights RecipientRights);
+    IReadOnlyDictionary<Guid, ProjectMemberRole> Memberships, IReadOnlyList<AccountGrantTarget> Targets, IReadOnlyList<AgentGrantGroup> Groups,
+    AccountResourceRights AgentModuleRights);
 
 internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectWebSession session, SharedProjectPortfolio projects,
     ICanonicalRuntimeDatabase database, IWorkflowCatalogSearchService workflows, ProcessDefinitionCatalogProjectionService processes,
@@ -53,22 +54,24 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         var portfolio = kind is null or AccountResourceKind.Agent ? await projects.FindManageableAsync(kind is null ? search : string.Empty, token) : [];
         var memberships = portfolio.Count > 0 ? await projects.AssignedProjectsAsync(user.Id, token) : new Dictionary<Guid, ProjectMemberRole>();
         var ceiling = kind is { } resource ? ModuleRights(user.AllowedScopes, resource) : AccountResourceRights.None;
-        var assigned = user.ResourceGrants.Where(g => g.ProfileId == profile && g.Kind == kind).ToDictionary(g => g.ResourceId, g => g.Rights);
+        var assigned = user.ResourceGrants.Where(g => g.ProfileId == profile && g.Kind == kind).ToDictionary(g => g.ResourceId);
         var delegates = manager?.ResourceGrants.Where(g => g.ProfileId == profile && g.Kind == kind && g.Rights.HasFlag(AccountResourceRights.Delegate))
             .ToDictionary(g => g.ResourceId, g => g.Rights & ModuleRights(manager.AllowedScopes, g.Kind));
         List<AgentGrantGroup> groups = [];
         List<AccountGrantTarget> targets = [];
-        void Add(Guid key, string name, string? description = null, string? advisory = null) {
+        void Add(Guid key, string name, string? description = null, string? advisory = null, AgentDefinition? agent = null) {
             var allowed = delegates?.GetValueOrDefault(key) ?? All;
             if (!allowed.HasFlag(AccountResourceRights.Delegate)) {
                 return;
             }
-            var current = assigned.GetValueOrDefault(key);
-            var available = ceiling & allowed;
+            var grant = assigned.GetValueOrDefault(key);
+            var current = grant?.Rights ?? AccountResourceRights.None;
+            var available = (kind == AccountResourceKind.Agent ? ceiling | AccountResourceGrant.AgentWorkspaceMask : ceiling) & allowed;
             if (manager is not null && (current.HasFlag(AccountResourceRights.Delegate) || (current & ~allowed) != 0)) {
                 return;
             }
-            targets.Add(new(key, name, available, current, description, advisory));
+            targets.Add(new(key, name, available, current, grant?.WorkspaceRights ?? 0, description, advisory, agent?.AvatarImageUrl,
+                agent is null ? [] : AgentSpecialTags.NormalizeCustom(agent.Tags).Where(tag => !AgentSpecialTags.IsFavorite(tag)).ToArray()));
         }
         var filter = search.Trim();
         switch (kind) {
@@ -81,7 +84,7 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
                     if (!agent.IsTemplate && (delegates is null || delegates.ContainsKey(agent.Id)) &&
                         (agent.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || agent.RoleTitle.Contains(filter, StringComparison.OrdinalIgnoreCase))) {
                         var description = string.IsNullOrWhiteSpace(agent.RoleTitle) ? agent.Status.ToString() : $"{agent.RoleTitle} · {agent.Status}";
-                        Add(agent.Id, agent.Name, description, ExplainAgent(agent, shared, profile));
+                        Add(agent.Id, agent.Name, description, ExplainAgent(agent, shared, profile), agent);
                     }
                 }
                 var visible = targets.Select(row => row.Id).ToHashSet();
@@ -130,7 +133,8 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         }
         return new(actor.UserId, user.Id, user.DisplayName, user.Version, snapshot.Generation, actor.IsAdministrator, profile, kind,
             SharedProjectWebSession.ProjectFeatures(user.AllowedScopes), portfolio, memberships,
-            targets.OrderBy(row => row.Name).ThenBy(row => row.Id).ToArray(), groups.OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase).ToArray(), ceiling);
+            targets.OrderBy(row => row.Name).ThenBy(row => row.Id).ToArray(), groups.OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase).ToArray(),
+            ModuleRights(user.AllowedScopes, AccountResourceKind.Agent));
     }
 
     private static Dictionary<string, HashSet<Guid>> Tags(IEnumerable<AgentDefinition> catalog) =>
@@ -163,7 +167,7 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
     }
 
     internal async Task SetAsync(AccountGrantEditor loaded, IReadOnlySet<Guid> selection, AgentGrantGroup? group,
-        ResourceGrantOperation operation, AccountResourceRights rights, CancellationToken token) {
+        ResourceGrantOperation operation, AccountResourceRights rights, bool enableWorkspace, CancellationToken token) {
         var actor = await session.RequireAccountAsync(token);
         var snapshot = await accounts.ReadSnapshotAsync(token);
         if (actor.UserId != loaded.ActorId || actor.IsAdministrator != loaded.Administrator || snapshot.Generation != loaded.Generation || Profile != loaded.Profile || loaded.Kind is not { } kind ||
@@ -192,19 +196,15 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         var changed = 0;
         foreach (var target in selection) {
             var key = (loaded.Profile, kind, target);
-            var prior = grants.GetValueOrDefault(key)?.Rights ?? AccountResourceRights.None;
-            if (recipient.Version != loaded.Version || !targets.TryGetValue(target, out var row) || row.Assigned != prior) {
+            var prior = grants.GetValueOrDefault(key);
+            if (recipient.Version != loaded.Version || !targets.TryGetValue(target, out var row) || row.Assigned != (prior?.Rights ?? 0)) {
                 throw new ApiUserConflictException("Refresh the assigned account and resource.");
             }
-            var next = AccountResourceAccess.Apply(operation, prior, rights, ModuleRights(recipient.AllowedScopes, kind),
-                manager is null ? null : Rights(manager, loaded.Profile, kind, target));
-            var grant = new AccountResourceGrant(loaded.Profile, kind, target, next);
-            if (next != 0 && !grant.IsValid) {
-                throw new ApiUserConflictException("Refresh the assigned account and resource.");
-            }
-            if (next != prior) {
+            var grant = ChangeGrant(new(loaded.Profile, kind, target, rights), prior, operation, ModuleRights(recipient.AllowedScopes, kind),
+                manager is null ? null : Rights(manager, loaded.Profile, kind, target), enableWorkspace);
+            if (grant != prior) {
                 changed++;
-                if (next == 0) {
+                if (grant is null) {
                     grants.Remove(key);
                 } else {
                     grants[key] = grant;
@@ -224,7 +224,7 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
             throw new UnauthorizedAccessException();
         }
         await ((IAccountGrantStore)accounts).SaveGrantsAsync(updated, loaded.Version, snapshot.Generation, token);
-        log.LogInformation("Account {Actor} updated {Count} {Kind} grants for account {Account} on profile {Profile} from team {Team}.",
-            actor.UserId, changed, kind, recipient.Id, loaded.Profile, group?.TeamId);
+        log.LogInformation("Account {Actor} updated {Count} {Kind} grants for account {Account} on profile {Profile} from team {Team}. Requested {Rights}, workspace authorization {Workspace}.",
+            actor.UserId, changed, kind, recipient.Id, loaded.Profile, group?.TeamId, rights, enableWorkspace);
     }
 }

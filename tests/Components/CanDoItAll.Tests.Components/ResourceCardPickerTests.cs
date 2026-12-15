@@ -15,6 +15,29 @@ public sealed class ResourceCardPickerTests : BunitContext
     }
 
     [Fact]
+    public void Batch_actions_follow_the_visible_cards_and_do_not_invoke_single_selection() {
+        Guid? selected = null;
+        Guid? included = null;
+        IReadOnlyList<Guid> matched = [];
+        var cut = Render<ResourceCardPicker<Guid>>(parameters => parameters
+            .Add(component => component.Options, CreateOptions())
+            .Add(component => component.SelectionChanged, (Guid id) => selected = id)
+            .Add(component => component.InclusionChanged, ((Guid Item, bool Include) change) => included = change.Include ? change.Item : null)
+            .Add(component => component.SelectMatches, (IReadOnlyList<Guid> ids) => matched = ids));
+
+        cut.Find("[aria-label='Include Alpha Person']").Change(true);
+        Assert.Equal(AlphaId, included);
+        Assert.Null(selected);
+        cut.Find("[data-testid='resource-card-picker-search']").Input("workflow");
+        cut.Find("[data-testid='resource-card-picker-select-all']").Click();
+        Assert.Equal(BetaId, Assert.Single(matched));
+        Assert.Empty(cut.FindAll("[aria-label='Include Alpha Person']"));
+        cut.Find("[data-testid='resource-option-beta']").Click();
+        Assert.Equal(BetaId, selected);
+        Assert.Equal(AlphaId, included);
+    }
+
+    [Fact]
     public void Search_filters_across_card_content()
     {
         var cut = RenderPicker(CreateOptions());

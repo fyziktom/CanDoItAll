@@ -23,6 +23,15 @@
                      Wrap="FlexWrap.Wrap">
                 <StatusBadge Tone="info"
                              Text="@($"{filteredOptions.Count} of {Options.Count} options")" />
+                @if (SelectMatches.HasDelegate) {
+                    var selectable = filteredOptions.Where(option => !option.IsDisabled).Select(option => option.Item).ToArray();
+                    <Button Text="@($"Select all ({selectable.Length})")"
+                            Icon="select_all"
+                            Size="ButtonSize.Small"
+                            Click="@(() => SelectMatches.InvokeAsync(selectable))"
+                            Disabled="@(selectable.Length == 0)"
+                            data-testid="@(SelectMatchesTestId ?? $"{DataTestId}-select-all")" />
+                }
                 @if (filteredOptions.Any(option => option.IsFavorite))
                 {
                     <StatusBadge Tone="warning"
@@ -61,6 +70,12 @@
                                 </button>
                             }
 
+                            @if (InclusionChanged.HasDelegate) {
+                                <CheckBox TValue="bool" Value="@option.IsSelected"
+                                          aria-label="@($"Include {option.Title}")"
+                                          Disabled="@option.IsDisabled" Class="self-start mt-4 ml-3"
+                                          ValueChanged="@((bool include) => InclusionChanged.InvokeAsync((option.Item, include)))" />
+                            }
                             <button type="button"
                                     class="resource-card-picker__select"
                                     aria-label="@($"Select {option.Title}")"
@@ -164,6 +179,15 @@
 
     [Parameter]
     public EventCallback<TItem> SelectionChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<(TItem Item, bool Include)> InclusionChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<TItem>> SelectMatches { get; set; }
+
+    [Parameter]
+    public string? SelectMatchesTestId { get; set; }
 
     [Parameter]
     public EventCallback<TItem> FavoriteToggled { get; set; }

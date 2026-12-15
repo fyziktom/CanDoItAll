@@ -26,7 +26,7 @@
     @if (showChats) {
         <SimpleChatsWorkspace View="route.SimpleChat.View" DefinitionId="route.SimpleChat.DefinitionId"
                               ConversationId="route.SimpleChat.ConversationId" RouteStateChanged="ChangeChat" />
-    } else if (Has(ReadAgents)) {
+    } else if (Account.CanReadAssignedAgents) {
         <AgentCatalogPanel Snapshot="snapshot" Selection="selection" Intent="HandleIntentAsync">
             <AssignedActions Context="agent">
                 @if (editable.Contains(agent.Id)) {
@@ -53,7 +53,7 @@
     }
 
     private async Task ReviewCatalogAsync(CancellationToken token) {
-        if (token.IsCancellationRequested || showChats || busy || lifetime.IsCancellationRequested || !Has(ReadAgents)) {
+        if (token.IsCancellationRequested || showChats || busy || lifetime.IsCancellationRequested || !Account.CanReadAssignedAgents) {
             return;
         }
         await ActAsync(LoadCatalogAsync);
@@ -68,9 +68,9 @@
 
     private AgentsShellState Shell {
         get {
-            var count = loaded && Has(ReadAgents) ? snapshot.Agents.Count.ToString() : string.Empty;
+            var count = loaded && Account.CanReadAssignedAgents ? snapshot.Agents.Count.ToString() : string.Empty;
             List<SecondaryTabItem> tabs = [];
-            if (Has(ReadAgents)) {
+            if (Account.CanReadAssignedAgents) {
                 tabs.Add(new(AgentWorkspaceTabs.Agents, "Agents", count));
             }
             if (Has(ReadLlmChats)) {
@@ -90,7 +90,7 @@
             return;
         }
         route = AgentsUrlCodec.Instance.Read(UrlQuery.Parse(location.Query));
-        showChats = Has(ReadLlmChats) && (!Has(ReadAgents) || route.Tab == AgentWorkspaceSection.SimpleChats);
+        showChats = Has(ReadLlmChats) && (!Account.CanReadAssignedAgents || route.Tab == AgentWorkspaceSection.SimpleChats);
         if (Has(ReadWorkflows) || Has(ReadProjects)) {
             commands.Add(AgentsShellCommand.OpenWorkflows);
         }
@@ -100,7 +100,7 @@
         if (Has(ReadCrmHr) && Has(WriteCrmHr)) {
             commands.Add(AgentsShellCommand.OpenCrmHrAgents);
         }
-        if (!showChats && Has(ReadAgents) && !loaded) {
+        if (!showChats && Account.CanReadAssignedAgents && !loaded) {
             await ActAsync(LoadCatalogAsync);
         }
     }
@@ -116,7 +116,7 @@
             case AgentsShellIntent.SelectTab { Key: AgentWorkspaceTabs.SimpleChats } when Has(ReadLlmChats):
                 ChangeChat(route.SimpleChat);
                 break;
-            case AgentsShellIntent.SelectTab { Key: AgentWorkspaceTabs.Agents } when Has(ReadAgents):
+            case AgentsShellIntent.SelectTab { Key: AgentWorkspaceTabs.Agents } when Account.CanReadAssignedAgents:
                 Navigate(new() { Tab = AgentWorkspaceSection.Agents });
                 break;
             case AgentsShellIntent.Command command when commands.Contains(command.Action):

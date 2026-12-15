@@ -136,10 +136,11 @@
                 return;
             }
             if (shell is null || shell.Account.UserId != account.UserId || shell.Account.IsAdministrator != account.IsAdministrator ||
+                shell.Account.CanReadAssignedAgents != account.CanReadAssignedAgents ||
                 shell.Account.DisplayName != account.DisplayName || !shell.Account.Scopes.SequenceEqual(account.Scopes)) {
                 AgentChats.Reset();
                 sources = [];
-                if (!account.IsAdministrator && account.Scopes.Contains(ApiAccessScopeNames.ReadAgents)) {
+                if (!account.IsAdministrator && account.CanReadAssignedAgents) {
                     sources.Add(AgentChats);
                 }
                 if (!account.IsAdministrator && account.Scopes.Contains(ApiAccessScopeNames.ReadLlmChats)) {

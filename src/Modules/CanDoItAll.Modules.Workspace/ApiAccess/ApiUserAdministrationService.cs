@@ -128,9 +128,18 @@ public sealed class ApiUserAdministrationService(
 
     private bool MatchesFilter(ApiUserRecord user, ApiAccountFilter filter) {
         bool HasBoth(string read, string write) => user.CanSignIn && user.AllowedScopes.Contains(read) && user.AllowedScopes.Contains(write);
-        bool Edits(AccountResourceKind kind) => user.CanSignIn && AccountResourceAccess.ModuleRights(user.AllowedScopes, kind).HasFlag(AccountResourceRights.Edit) &&
-            (workforce is null || AccountResourceAccess.CanOperateAcrossProjects(user.AllowedScopes, kind) ||
-            user.ResourceGrants.Any(grant => grant.ProfileId == database?.Profile.Profile.Id && grant.Kind == kind && grant.Rights.HasFlag(AccountResourceRights.Edit)));
+        bool Edits(AccountResourceKind kind) {
+            if (!user.CanSignIn) {
+                return false;
+            }
+            var module = AccountResourceAccess.ModuleRights(user.AllowedScopes, kind);
+            if (workforce is null || AccountResourceAccess.CanOperateAcrossProjects(user.AllowedScopes, kind)) {
+                return module.HasFlag(AccountResourceRights.Edit);
+            }
+            var profile = database?.Profile.Profile.Id;
+            return user.ResourceGrants.Any(grant => grant.ProfileId == profile && grant.Kind == kind &&
+                AccountResourceAccess.Effective(grant, module, profile).HasFlag(AccountResourceRights.Edit));
+        }
         return filter switch {
             ApiAccountFilter.All => true,
             ApiAccountFilter.WorkflowEditors => Edits(AccountResourceKind.Workflow),
@@ -178,12 +187,16 @@ public sealed class ApiUserAdministrationService(
         await EnsureAccessAsync(cancellationToken);
         var userName = ValidateUserName(request.UserName);
         var current = await FindAsync(id, cancellationToken);
+        var scopes = ApiScopeCatalog.ValidateGrants(request.Scopes, forUser: true);
+        var module = AccountResourceAccess.ModuleRights(scopes, AccountResourceKind.Agent);
         var user = current with {
             UserName = userName,
             NormalizedUserName = userName.ToUpperInvariant(),
             DisplayName = ApiIdentityRules.DisplayName(request.DisplayName),
             Enabled = request.Enabled,
-            AllowedScopes = ApiScopeCatalog.ValidateGrants(request.Scopes, forUser: true),
+            AllowedScopes = scopes,
+            ResourceGrants = current.ResourceGrants.Select(grant => (grant.WorkspaceRights & module) == 0
+                ? grant : grant with { WorkspaceRights = grant.WorkspaceRights & ~module }).ToArray(),
             Version = checked(current.Version + 1),
             AuthenticationRevision = checked(current.AuthenticationRevision + 1),
             UpdatedAtUtc = clock.GetUtcNow()

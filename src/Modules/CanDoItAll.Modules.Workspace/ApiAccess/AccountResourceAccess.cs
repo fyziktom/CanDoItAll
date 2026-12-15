@@ -34,6 +34,45 @@ public static class AccountResourceAccess {
         (user.ResourceGrants.SingleOrDefault(row => row.ProfileId == profile && row.Kind == kind && row.ResourceId == id)?.Rights ?? 0) &
         ModuleRights(user.AllowedScopes, kind);
 
+    public static IReadOnlyDictionary<Guid, AccountResourceRights> Direct(ApiSessionIdentity actor, Guid profile, AccountResourceKind kind) {
+        if (actor.UserId is null || actor.IsAdministrator) {
+            throw new UnauthorizedAccessException();
+        }
+        var module = ModuleRights(actor.Scopes, kind);
+        return actor.ResourceGrants.Where(grant => grant.ProfileId == profile && grant.Kind == kind)
+            .Select(grant => (grant.ResourceId, Rights: Effective(grant, module, actor.AgentWorkspaceProfile)))
+            .Where(row => row.Rights != AccountResourceRights.None)
+            .ToDictionary(row => row.ResourceId, row => row.Rights);
+    }
+
+    public static AccountResourceRights Effective(AccountResourceGrant grant, AccountResourceRights module, Guid? workspaceProfile) {
+        var rights = grant.Rights & module;
+        if (grant.Kind == AccountResourceKind.Agent && workspaceProfile == grant.ProfileId) {
+            rights |= grant.WorkspaceRights & grant.Rights & AccountResourceGrant.AgentWorkspaceMask;
+        }
+        return rights.HasFlag(AccountResourceRights.Read) ? rights : AccountResourceRights.None;
+    }
+
+    public static AccountResourceGrant? ChangeGrant(AccountResourceGrant request, AccountResourceGrant? existing,
+        ResourceGrantOperation operation, AccountResourceRights module, AccountResourceRights? delegated, bool enableWorkspace) {
+        if (existing is not null && (request.ProfileId != existing.ProfileId || request.Kind != existing.Kind || request.ResourceId != existing.ResourceId)) {
+            throw new ArgumentException("The assignment identifies a different resource.", nameof(request));
+        }
+        var workspace = existing?.WorkspaceRights ?? AccountResourceRights.None;
+        if (enableWorkspace) {
+            if (request.Kind != AccountResourceKind.Agent) {
+                throw new UnauthorizedAccessException();
+            }
+            workspace |= request.Rights & AccountResourceGrant.AgentWorkspaceMask;
+        }
+        var next = Apply(operation, existing?.Rights ?? 0, request.Rights, module | workspace, delegated);
+        if (next == AccountResourceRights.None) {
+            return null;
+        }
+        var result = request with { Rights = next, WorkspaceRights = next & workspace & ~module };
+        return result.IsValid ? result : throw new ArgumentException("The assignment is invalid.", nameof(request));
+    }
+
     public static AccountResourceRights Apply(ResourceGrantOperation operation, AccountResourceRights previous,
         AccountResourceRights requested, AccountResourceRights recipientCeiling, AccountResourceRights? delegated) {
         var next = operation switch {

@@ -28,6 +28,34 @@ public sealed class ApiSessionAuthoritySnapshotTests {
     }
 
     [Fact]
+    public async Task Browser_assignments_come_from_the_same_observation_as_the_validated_session() {
+        using var fixture = new Fixture();
+        var profile = Guid.NewGuid();
+        const AccountResourceRights chat = AccountResourceRights.Read | AccountResourceRights.Execute;
+        var first = new AccountResourceGrant(profile, AccountResourceKind.Agent, Guid.NewGuid(), chat) { WorkspaceRights = chat };
+        var replacement = first with { ResourceId = Guid.NewGuid() };
+        fixture.Users.Users = [fixture.User with { ResourceGrants = [first] }];
+        var browser = Assert.IsType<ApiSessionIdentity>(await fixture.Sessions.ResolveWebIdentityAsync(fixture.Token, default, profile));
+        Assert.Equal(1, fixture.Users.Reads);
+        Assert.True(browser.CanReadAssignedAgents);
+        Assert.DoesNotContain(first.ResourceId.ToString("D"), JsonSerializer.Serialize(browser), StringComparison.Ordinal);
+        var bearer = Assert.IsType<ApiSessionIdentity>(await fixture.Sessions.ResolveIdentityAsync(fixture.Token));
+        Assert.False(bearer.CanReadAssignedAgents);
+        Assert.Empty(AccountResourceAccess.Direct(bearer, profile, AccountResourceKind.Agent));
+
+        var changed = fixture.User with { ResourceGrants = [replacement], AuthenticationRevision = fixture.User.AuthenticationRevision + 1 };
+        fixture.Users.Users = [changed];
+        var original = Assert.Single(AccountResourceAccess.Direct(browser, profile, AccountResourceKind.Agent));
+        Assert.Equal(first.ResourceId, original.Key);
+        Assert.Equal(chat, original.Value);
+        Assert.Empty(AccountResourceAccess.Direct(browser, Guid.NewGuid(), AccountResourceKind.Agent));
+        Assert.Null(await fixture.Sessions.ResolveWebIdentityAsync(fixture.Token, default, profile));
+        var issued = fixture.Token with { AuthenticationRevision = changed.AuthenticationRevision };
+        var current = Assert.IsType<ApiSessionIdentity>(await fixture.Sessions.ResolveWebIdentityAsync(issued, default, profile));
+        Assert.Equal(replacement.ResourceId, Assert.Single(AccountResourceAccess.Direct(current, profile, AccountResourceKind.Agent)).Key);
+    }
+
+    [Fact]
     public async Task Shared_validation_rejects_disabled_revision_scope_reserved_name_hash_and_credential_changes() {
         using var fixture = new Fixture();
         var original = fixture.User;

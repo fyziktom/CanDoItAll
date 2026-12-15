@@ -15,19 +15,16 @@ internal sealed record SharedResourceAccess(bool PublishedCatalog, IReadOnlyDict
         Dependencies.Any(row => row.Definition == id && row.Version == version);
 }
 
-internal sealed class SharedResourceAuthorization(SharedProjectWebSession session, IApiUserStore accounts, ICanonicalRuntimeDatabase database,
+internal sealed class SharedResourceAuthorization(SharedProjectWebSession session, ICanonicalRuntimeDatabase database,
     SharedProjectStructure structure) {
     internal Guid ProfileId => database.Profile.Profile.Id;
 
     public async Task<SharedResourceAccess> ReadAsync(AccountResourceKind kind, CancellationToken token, Guid? projectId = null, bool directOnly = false) {
         var actor = await session.RequireAccountAsync(token);
-        var profile = database.Profile.Profile.Id;
-        var user = (await accounts.ReadAsync(token)).SingleOrDefault(row => row.Id == actor.UserId && row.CanSignIn) ?? throw new UnauthorizedAccessException();
-        var ceiling = AccountResourceAccess.ModuleRights(actor.Scopes, kind);
-        var direct = user.ResourceGrants.Where(row => row.ProfileId == profile && row.Kind == kind && (row.Rights & ceiling) != 0)
-            .ToDictionary(row => row.ResourceId, row => row.Rights & ceiling);
+        var accountId = actor.UserId ?? throw new UnauthorizedAccessException();
+        var direct = AccountResourceAccess.Direct(actor, ProfileId, kind);
         if (directOnly) {
-            return new(false, direct, new HashSet<SharedAutomationDependency>()) { AccountId = user.Id };
+            return new(false, direct, new HashSet<SharedAutomationDependency>()) { AccountId = accountId };
         }
         if (projectId is { } project) {
             if (kind != AccountResourceKind.Process) {
@@ -39,16 +36,17 @@ internal sealed class SharedResourceAuthorization(SharedProjectWebSession sessio
             // The project always opens its published dependency. A direct grant also permits a separate visit to the current definition.
             var definitions = linked.Select(link => link.Definition).ToHashSet();
             return new(false, new Dictionary<Guid, AccountResourceRights>(), linked) {
-                AccountId = user.Id,
+                AccountId = accountId,
                 LinkedGrants = direct.Where(pair => definitions.Contains(pair.Key)).ToDictionary()
             };
         }
-        var browse = ceiling.HasFlag(AccountResourceRights.Read) && actor.Scopes.Contains(ApiAccessScopeNames.BrowsePublishedDefinitions);
+        var browse = actor.Scopes.Contains(ApiAccessScopeNames.BrowsePublishedDefinitions) &&
+            AccountResourceAccess.ModuleRights(actor.Scopes, kind).HasFlag(AccountResourceRights.Read);
         IReadOnlySet<SharedAutomationDependency> dependencies = new HashSet<SharedAutomationDependency>();
         if (kind != AccountResourceKind.Agent && actor.Scopes.Contains(ApiAccessScopeNames.ReadProjects)) {
             var dependencyKind = kind == AccountResourceKind.Workflow ? ProjectAutomationKind.Workflow : ProjectAutomationKind.Process;
             dependencies = await structure.DependenciesAsync(dependencyKind, token);
         }
-        return new(browse, direct, dependencies) { AccountId = user.Id };
+        return new(browse, direct, dependencies) { AccountId = accountId };
     }
 }
