@@ -33,6 +33,28 @@ public sealed class AgentsAdjunctSurfaceTests {
     }
 
     [Fact]
+    public async Task Context_picker_uses_the_original_dialog_and_cannot_follow_an_unassigned_source() {
+        using var context = Context();
+        var origin = new AgentConversationContextOrigin(Guid.NewGuid(), new(Guid.NewGuid()), Guid.NewGuid(), null, null);
+        var cut = context.Render<AgentConversationContextSurface>(p => p
+            .Add(c => c.State, new(origin, null, true, false, "No project data", null))
+            .Add(c => c.ContextOptions, b => b.AddContent(0, "Assigned project picker")));
+        Assert.DoesNotContain("Assigned project picker", cut.Markup, StringComparison.Ordinal);
+
+        await cut.Find("[data-testid='floating-agent-chat-context-details']").ClickAsync();
+
+        var dialog = Assert.Single(cut.FindAll("[data-testid='floating-agent-chat-context-dialog']"));
+        Assert.Contains("Assigned project picker", dialog.TextContent, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll("[data-testid='floating-agent-chat-affinity-toggle']"));
+        cut.Render(p => p.Add(c => c.State, new(origin with { SessionId = Guid.NewGuid() }, "New selection", true, false, "Selected project", null)));
+        var current = Assert.Single(cut.FindAll("[data-testid='floating-agent-chat-context-dialog']"));
+        Assert.Contains("Assigned project picker", current.TextContent, StringComparison.Ordinal);
+        Assert.Contains("New selection", current.TextContent, StringComparison.Ordinal);
+        cut.Render(p => p.Add(c => c.State, new(origin with { Activation = Guid.NewGuid() }, null, true, false, "No project data", null)));
+        Assert.DoesNotContain("Assigned project picker", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Context_and_close_callbacks_keep_the_opening_handle_and_revision() {
         using var context = Context();
         var origin = new AgentConversationContextOrigin(Guid.NewGuid(), new(Guid.NewGuid()), Guid.NewGuid(), null, null);

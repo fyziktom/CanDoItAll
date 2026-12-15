@@ -64,17 +64,11 @@
                     var composerOwner = chatSession.Generation;
                     var planningUnavailable = ProjectPlanningUnavailableReason();
                 }
-                <Button Text="@(IsFocusedFloating ? "Plan tasks" : "Plan project tasks")" Icon="playlist_add"
-                        aria-label="Plan project tasks" Tone="@(IsFocusedFloating ? ButtonTone.Default : ButtonTone.Secondary)"
-                        Variant="@(IsFocusedFloating ? Variant.Outlined : Variant.Solid)" Size="ButtonSize.Small"
-                        Disabled="@(IsChatInteractionBusy || BlocksNewMessage || planningUnavailable is not null)"
-                        title="@(planningUnavailable ?? "Send this prompt to draft project tasks for review.")"
-                        Click="@(() => chatSession.IsCurrent(composerOwner) ? SendMessageCoreAsync(AgentPlanningOwner.ProjectTaskPlan) : Task.CompletedTask)"
-                        data-testid="agents-chat-plan-tasks" />
-                <PromptGalleryChatComposerButton Provider="@SelectedAgentProviderKind"
-                                                 Model="@selectedAgent?.Model"
-                                                 TargetKey="@composerOwner"
-                                                 ContentSelected="@(content => InsertPromptGalleryContentAsync(content, composerOwner))" />
+                <AgentChatComposerActions Focused="@IsFocusedFloating" PlanningBlocked="@(IsChatInteractionBusy || BlocksNewMessage)"
+                    PlanningUnavailable="@planningUnavailable"
+                    PlanTasks="@(() => chatSession.IsCurrent(composerOwner) ? SendMessageCoreAsync(AgentPlanningOwner.ProjectTaskPlan) : Task.CompletedTask)"
+                    Provider="@SelectedAgentProviderKind" Model="@selectedAgent?.Model" TargetKey="@composerOwner"
+                    ContentSelected="@(EventCallback.Factory.Create<string>(this, content => InsertPromptGalleryContentAsync(content, composerOwner)))" />
             </ComposerActions>
             <HeaderActions>
                 <AgentChatActionsSurface State="ActionPresentation" Intent="HandleActionIntentAsync" />

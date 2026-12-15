@@ -26,8 +26,6 @@ public sealed class AgentConversationShellContributor(
     public const string SourceIdentifier = "agents";
     private const string ParticipantKeyPrefix = "agent:";
     private const string ActiveKeyPrefix = "agent-chat:";
-    private static readonly ConversationPresentationKey NewChatActionKey = new("new-chat");
-    private static readonly ConversationPresentationKey HistoryActionKey = new("history");
     private static readonly ConversationPresentationKey OpenActionKey = new("open");
     private static readonly ConversationPresentationKey StopActionKey = new("stop");
     private readonly CancellationTokenSource lifetime = new();
@@ -94,7 +92,7 @@ public sealed class AgentConversationShellContributor(
         RaiseChanged();
         try
         {
-            if (request.ActionKey == NewChatActionKey)
+            if (request.ActionKey == AgentConversationShellUi.NewChat)
             {
                 var chat = await coordinator.StartNewChatAsync(agentId, cancellationToken);
                 shell.FocusWindow(SourceIdentifier, BuildWindowId(chat.HandleId));
@@ -102,7 +100,7 @@ public sealed class AgentConversationShellContributor(
                 return;
             }
 
-            if (request.ActionKey == HistoryActionKey)
+            if (request.ActionKey == AgentConversationShellUi.History)
             {
                 await OpenHistoryAsync(agent, cancellationToken);
                 return;
@@ -214,39 +212,9 @@ public sealed class AgentConversationShellContributor(
         failureMessage = string.Empty;
     }
 
-    private ConversationShellParticipant MapParticipant(AgentDefinition agent)
-    {
-        var isBusy = busyAgentIds.Contains(agent.Id);
-        var actions = new ParticipantActionPresentation[]
-        {
-            new(
-                NewChatActionKey,
-                $"Start a new chat with {agent.Name}",
-                "add_comment",
-                $"floating-agent-chat-agent-list-new-chat-{agent.Id:N}",
-                isBusy),
-            new(
-                HistoryActionKey,
-                $"Open chat history for {agent.Name}",
-                "history",
-                $"floating-agent-chat-agent-list-history-{agent.Id:N}",
-                isBusy,
-                ParticipantActionStyle.Light)
-        };
-        var provider = agent.ProviderProfileId is { } providerId
-            ? providersById.GetValueOrDefault(providerId)
-            : null;
-        var presentation = AgentParticipantPresentationMapper.MapCompactItem(
-            agent,
-            isSelected: false,
-            isBusy,
-            $"floating-agent-chat-agent-list-item-{agent.Id:N}",
-            $"floating-agent-chat-agent-list-select-{agent.Id:N}",
-            actions,
-            ParticipantKey(agent.Id),
-            provider);
-        return new(SourceIdentifier, Kind, presentation);
-    }
+    private ConversationShellParticipant MapParticipant(AgentDefinition agent) =>
+        AgentConversationShellUi.Participant(SourceIdentifier, agent, ParticipantKey(agent.Id), busyAgentIds.Contains(agent.Id),
+            agent.ProviderProfileId is { } id ? providersById.GetValueOrDefault(id) : null);
 
     private ConversationShellActiveItem MapActiveChat(ActiveAgentChat chat)
     {
@@ -257,24 +225,13 @@ public sealed class AgentConversationShellContributor(
         return new(SourceIdentifier, ConversationParticipantKind.Agent, mapped);
     }
 
-    private ConversationShellWindowDescriptor MapWindow(ActiveAgentChat chat)
-        => new(
-            new(SourceIdentifier, BuildWindowId(chat.HandleId)),
-            ConversationParticipantKind.Agent,
-            "floating-agent-chat-window",
-            $"Chat with {chat.Agent.Name}",
-            "Active agent chat",
-            chat.Agent.Name,
-            chat.Agent.RoleTitle,
-            typeof(AgentFloatingConversationContent),
-            new Dictionary<string, object>
-            {
+    private ConversationShellWindowDescriptor MapWindow(ActiveAgentChat chat) =>
+        AgentConversationShellUi.Window<AgentFloatingConversationContent>(
+            new(SourceIdentifier, BuildWindowId(chat.HandleId)), chat.Agent, new Dictionary<string, object> {
                 [nameof(AgentFloatingConversationContent.Chat)] = chat,
                 [nameof(AgentFloatingConversationContent.PreferredAgent)] = agents.FirstOrDefault(
                     agent => agent.Id == chat.Agent.AgentId)!
-            }, keepContentMounted: true) {
-                Avatar = new(chat.Agent.Name, chat.Agent.AvatarImageUrl, string.Empty, chat.Agent.Name)
-            };
+            });
 
     private IReadOnlyList<PresentationBadge> BuildStatusBadges(
         int visibleAgentCount,
@@ -312,35 +269,12 @@ public sealed class AgentConversationShellContributor(
             preferredSessionId: null,
             owner.Token);
         owner.Token.ThrowIfCancellationRequested();
-        var sessions = workspace.Sessions
-            .Take(AgentThreadHistoryDialog.MaxThreadCount)
-            .ToArray();
         var activeSessionId = coordinator.Snapshot().ActiveChats
             .FirstOrDefault(chat => chat.Agent.AgentId == agent.Id && chat.IsVisible)
             ?.ChatSessionId;
-        var result = await dialogService.OpenAsync<AgentThreadHistoryDialog>(
-            "Agent thread history",
-            new Dictionary<string, object?>
-            {
-                [nameof(AgentThreadHistoryDialog.Agent)] = agent,
-                [nameof(AgentThreadHistoryDialog.SessionSummaries)] = sessions,
-                [nameof(AgentThreadHistoryDialog.SelectedSessionId)] = activeSessionId
-            },
-            new DialogOptions
-            {
-                Eyebrow = "Floating agent chat",
-                Subtitle = $"{agent.Name} / latest {sessions.Length} thread(s)",
-                Size = ModalSize.Wide,
-                DenseChrome = true,
-                TestId = "floating-agent-chat-history-dialog",
-                AriaLabel = "Agent thread history"
-            }, owner.Token);
-        if (owner.IsCancellationRequested || Volatile.Read(ref disposed) != 0 || result is not Guid sessionId)
-        {
+        var selected = await AgentConversationShellUi.SelectThreadAsync(dialogService, agent, workspace.Sessions, activeSessionId, owner.Token);
+        if (owner.IsCancellationRequested || Volatile.Read(ref disposed) != 0 || selected is not Guid sessionId) {
             return;
-        }
-        if (!sessions.Any(session => session.Id == sessionId)) {
-            throw new InvalidOperationException("The selected thread was not part of the opening Agent history.");
         }
 
         var chat = await coordinator.OpenChatAsync(agent.Id, sessionId, owner.Token);
@@ -363,30 +297,16 @@ public sealed class AgentConversationShellContributor(
         }
 
         using var owner = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
-        object? result;
+        FloatingAgentChatCloseDecision decision;
         try {
-            result = await dialogService.OpenAsync<FloatingAgentChatCloseDialog>(
-                "Close active chat",
-                new Dictionary<string, object?> {
-                    [nameof(FloatingAgentChatCloseDialog.Chat)] = chat
-                },
-                new DialogOptions {
-                    Eyebrow = "Floating agent chat",
-                    Subtitle = chat.Agent.Name,
-                    Size = ModalSize.Compact,
-                    DenseChrome = true,
-                    TestId = "floating-agent-chat-close-confirmation",
-                    AriaLabel = "Close active agent chat"
-                }, owner.Token);
+            decision = await AgentConversationShellUi.ConfirmCloseAsync(dialogService, chat, owner.Token);
         } catch (OperationCanceledException) when (owner.IsCancellationRequested) {
             return;
         }
         if (owner.IsCancellationRequested || Volatile.Read(ref disposed) != 0) {
             return;
         }
-        if (result is not FloatingAgentChatCloseDecision decision ||
-            decision == FloatingAgentChatCloseDecision.Cancel)
-        {
+        if (decision == FloatingAgentChatCloseDecision.Cancel) {
             shell.FocusWindow(SourceIdentifier, BuildWindowId(handleId));
             return;
         }

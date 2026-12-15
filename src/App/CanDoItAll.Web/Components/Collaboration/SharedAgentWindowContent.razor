@@ -1,172 +1,367 @@
 @using CanDoItAll.AgentFramework.Components
 @using CanDoItAll.AgentFramework.Models
+@using CanDoItAll.AgentFramework.UI.Chat
+@using CanDoItAll.Modules.AgentFramework.Pages.Components
 @using CanDoItAll.Modules.Projects
+@using CanDoItAll.Modules.Workspace.ApiAccess
 @using CanDoItAll.Web.Collaboration
 @implements IAsyncDisposable
 @inject SharedProjectAssistant Assistant
+@inject SharedAgentHistory History
 @inject SharedAgentConversations Windows
 @inject ILogger<SharedAgentWindowContent> Log
 
-<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small" Class="h-full min-h-0 min-w-0 w-full flex-1 overflow-y-auto">
+<Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small" Class="h-full min-h-0 min-w-0 w-full flex-1" data-testid="assigned-agent-thread">
     @if (error is not null) {
         <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
     }
-    @if (selected is not null) {
-        @if (projects.Count == 0) {
-            <Alert AlertStyle="AlertStyle.Info">No shared project is available to both you and this agent. You can chat without project data.</Alert>
-        }
-        <FormField Text="Project">
-            <SelectInput TValue="Guid" Value="projectId" ValueChanged="ChangeProjectAsync" disabled="@busy" aria-label="Agent project">
-                <option value="@Guid.Empty">No project data</option>
-                @foreach (var project in projects) { <option value="@project.Id">@project.Name</option> }
-            </SelectInput>
-        </FormField>
-        @if (projectId != Guid.Empty && files is { } page) {
-            <FormField Text="Optional project file">
-                <SelectInput TValue="Guid" Value="@fileId" ValueChanged="SelectFile" disabled="@busy" aria-label="Agent file">
-                    <option value="@Guid.Empty">No attachment</option>
-                    @foreach (var file in page.Items) { <option value="@file.NodeId">@file.Name</option> }
-                </SelectInput>
-            </FormField>
-            <Cluster Gap="LayoutGap.Small">
-                @if (fileOffset > 0) { <Button Text="First files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(0))" Disabled="busy" /> }
-                @if (page.NextOffset is { } more) { <Button Text="More files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(more))" Disabled="busy" /> }
-            </Cluster>
-            @if (fileId != Guid.Empty) {
-                <Alert AlertStyle="AlertStyle.Info">The selected file will be sent to this agent’s model with your question. UTF-8 text only, up to 32 KiB.</Alert>
-            }
-        } else if (projectId != Guid.Empty && !busy) {
-            <TextBlock Value="To attach a file, you need project file access and permission to send files to a model. The agent also needs storage read access." />
-        }
-        @if (!busy) {
-            <SharedAgentConversation @key="(selected.Id, projectId, fileId)" Avatar="@AgentParticipantPresentationMapper.MapAvatar(selected)"
-                Title="@(projects.SingleOrDefault(item => item.Id == projectId)?.Name ?? "Chat without project data")" Ask="AskAsync" />
-        }
+    @if (draft.Length > MaximumPromptLength) {
+        <Alert AlertStyle="AlertStyle.Warning">Use at most @MaximumPromptLength characters.</Alert>
+    }
+    @if (session is { } current) {
+        <ChatWorkspacePanel Agent="Agent" Session="current" Navigation="Navigation" SelectionGeneration="generation"
+                            DraftPrompt="@draft" DraftPromptChanged="SetDraft" PendingUserPrompt="@pending"
+                            IsBusy="busy" IsSendBlocked="SendBlocked" ComposerKey="composerKey"
+                            RunStateText="@(busy ? "Working" : "Ready")" RunStateTone="@(busy ? "info" : "neutral")"
+                            SendRequested="SendAsync" SessionTitleChanged="RenameAsync">
+            <HeaderContext>
+                <AgentConversationContextSurface State="Context">
+                    <ContextOptions>
+                        @ContextPicker
+                    </ContextOptions>
+                </AgentConversationContextSurface>
+            </HeaderContext>
+            <HeaderActions>
+                <AgentChatActionsSurface State="Actions" Intent="OnAction" />
+            </HeaderActions>
+            <ComposerActions>
+                <AgentChatComposerActions Focused="true" PlanningUnavailable="Task planning requires a project planning session."
+                    TargetKey="current.Id" GalleryDisabled="@(busy || !CanReadGallery)" AllowEdit="false"
+                    ContentSelected="@(EventCallback.Factory.Create<string>(this, value => InsertPrompt(current.Id, value)))" />
+            </ComposerActions>
+        </ChatWorkspacePanel>
+    } else if (busy) {
+        <LoadingState Title="Preparing chat" Description="Checking agent and project access." />
     }
 </Stack>
 
 @code {
     [Parameter, EditorRequired] public AgentDefinition Agent { get; set; } = default!;
-    [Parameter, EditorRequired] public string WindowId { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public AgentChatHandleId Handle { get; set; }
     [Parameter] public Guid? InitialProject { get; set; }
+    [CascadingParameter] private SharedShellSession? Shell { get; set; }
 
+    private const int MaximumPromptLength = 4000;
+    private const string NewTitle = "New exploration thread";
     private readonly CancellationTokenSource lifetime = new();
+    private readonly Guid activation = Guid.NewGuid();
     private IReadOnlyList<SharedProjectSummary> projects = [];
-    private AgentDefinition? selected;
-    private Guid projectId;
     private SharedAttachmentPage? files;
-    private Guid fileId;
     private int fileOffset;
+    private SharedAgentThread thread = default!;
+    private ChatSessionRecord? session;
     private string? error;
+    private string draft = string.Empty;
+    private string pending = string.Empty;
+    private int composerKey;
+    private long generation;
     private bool busy;
+    private bool unsaved;
     private Task? revalidation;
 
+    private bool CanReadGallery => Shell?.Account.Scopes.Contains(ApiAccessScopeNames.ReadPrompts) == true;
+    private bool HasDraft => !string.IsNullOrWhiteSpace(draft);
+    private bool SendBlocked => busy || !HasDraft || draft.Length > MaximumPromptLength || unsaved;
+    private bool CannotSwitch => busy || HasDraft || unsaved;
+    private SharedProjectSummary? Project => projects.SingleOrDefault(row => row.Id == thread.ProjectId);
+    private AgentChatNavigationPresentation Navigation => new() { Focused = true, IsBusy = busy, Generation = generation };
+    private AgentChatActionState Actions => new(new(generation, Agent.Id, session?.Id, null), null, false, false, false,
+        busy, true, busy, false);
+    private AgentConversationContextState Context => new(new(activation, Handle, session?.Id, null, null),
+        thread.File?.Name ?? Project?.Name, true, false, Project?.Name ?? "No project data", null);
+
+    private RenderFragment ContextPicker => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+        @if (projects.Count == 0) {
+            <Alert AlertStyle="AlertStyle.Info">No shared project is available to both you and this agent. You can chat without project data.</Alert>
+        } else {
+            @if (HasDraft) {
+                <TextBlock Value="Send or clear your draft before changing context." />
+            } else if (thread.Turns.Count > 0) {
+                <TextBlock Value="Changing the project or file starts a new thread. Previous messages stay in history." />
+            }
+            <FormField Text="Project">
+                <SelectInput TValue="Guid" Value="@(thread.ProjectId ?? Guid.Empty)" ValueChanged="ChangeProjectAsync" disabled="@CannotSwitch" aria-label="Agent project">
+                    <option value="@Guid.Empty">No project data</option>
+                    @foreach (var project in projects) {
+                        <option value="@project.Id">@project.Name</option>
+                    }
+                </SelectInput>
+            </FormField>
+            @if (files is { } page) {
+                <FormField Text="Optional project file">
+                    <SelectInput TValue="Guid" Value="@(thread.File?.NodeId ?? Guid.Empty)" ValueChanged="SelectFile" disabled="@CannotSwitch" aria-label="Agent file">
+                        <option value="@Guid.Empty">No attachment</option>
+                        @foreach (var file in page.Items) {
+                            <option value="@file.NodeId">@file.Name</option>
+                        }
+                    </SelectInput>
+                </FormField>
+                <Cluster Gap="LayoutGap.Small">
+                    @if (fileOffset > 0) {
+                        <Button Text="First files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(0))" Disabled="CannotSwitch" />
+                    }
+                    @if (page.NextOffset is { } more) {
+                        <Button Text="More files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(more))" Disabled="CannotSwitch" />
+                    }
+                </Cluster>
+                @if (thread.File is not null) {
+                    <Alert AlertStyle="AlertStyle.Info">The selected file will be sent to this agent’s model with your question. UTF-8 text only, up to 32 KiB.</Alert>
+                }
+            } else if (thread.ProjectId is not null && !busy) {
+                <TextBlock Value="To attach a file, you need project file access and permission to send files to a model. The agent also needs storage read access." />
+            }
+        }
+    </Stack>;
+
     protected override async Task OnInitializedAsync() {
-        await OpenAsync(Agent);
-        if (RendererInfo.IsInteractive && !lifetime.IsCancellationRequested) {
+        var restored = Windows.TakeRestoredThread(Handle);
+        await ActAsync(async () => {
+            projects = await Assistant.ProjectsAsync(Agent.Id, lifetime.Token);
+            var project = projects.SingleOrDefault(item => item.Id == InitialProject);
+            if (restored is not null && (restored.AgentId != Agent.Id || project?.Id != restored.ProjectId ||
+                project?.LifetimeId != restored.LifetimeId)) {
+                throw new UnauthorizedAccessException();
+            }
+            var page = await ReadFilesAsync(project, 0);
+            if (restored?.File is { } previous) {
+                while (page is not null && !page.Items.Contains(previous) && page.NextOffset is { } more && more > fileOffset) {
+                    fileOffset = more;
+                    page = await ReadFilesAsync(project, more);
+                }
+                if (page is null || !page.Items.Contains(previous)) {
+                    throw new UnauthorizedAccessException();
+                }
+            }
+            files = page;
+            StartThread(project, restored?.File, restored);
+        });
+        if (session is not null && RendererInfo.IsInteractive && !lifetime.IsCancellationRequested) {
             revalidation = ObserveAsync();
         }
     }
+
+    private void StartThread(SharedProjectSummary? project, SharedAttachment? file = null, SharedAgentThread? restored = null) {
+        generation++;
+        composerKey++;
+        thread = restored ?? new(Agent.Id, Guid.NewGuid(), NewTitle, project?.Id, project?.LifetimeId, file, []);
+        unsaved = false;
+        draft = string.Empty;
+        var now = DateTimeOffset.UtcNow;
+        var messages = thread.Turns.SelectMany(item => Messages(item, now)).ToArray();
+        session = new(thread.SessionId, Agent.Id, thread.Title, messages.FirstOrDefault()?.CreatedAtUtc ?? now,
+            messages.LastOrDefault()?.CreatedAtUtc ?? now, messages);
+        NotifyWindow();
+    }
+
+    private static ChatMessageRecord[] Messages(SharedAssistantTurn turn, DateTimeOffset now) =>
+        [
+            new(Guid.NewGuid(), ChatMessageRole.User, turn.Question, turn.CreatedAtUtc ?? now, 0),
+            new(Guid.NewGuid(), ChatMessageRole.Assistant, turn.Answer, turn.CreatedAtUtc ?? now, 0)
+        ];
+
+    private void NotifyWindow() {
+        if (session is not null && !lifetime.IsCancellationRequested) {
+            Windows.Update(Handle, session.Id, thread.Revision.HasValue, busy, HasDraft || unsaved);
+        }
+    }
+
+    private void SetDraft(string value) {
+        if (busy) {
+            return;
+        }
+        var hadDraft = HasDraft;
+        draft = value;
+        if (hadDraft != HasDraft) {
+            NotifyWindow();
+        }
+    }
+
+    private void InsertPrompt(Guid target, string value) {
+        if (session?.Id != target || busy || !CanReadGallery) {
+            return;
+        }
+        SetDraft(HasDraft ? $"{draft.TrimEnd()}{Environment.NewLine}{Environment.NewLine}{value.Trim()}" : value.Trim());
+        composerKey++;
+    }
+
+    private Task OnAction(AgentChatActionIntent request) {
+        if (request.Origin != Actions.Origin || request.Action != AgentChatAction.NewThread || busy || lifetime.IsCancellationRequested) {
+            return Task.CompletedTask;
+        }
+        return Windows.OpenAsync(AgentParticipantPresentationMapper.AgentKey(Agent.Id), thread.ProjectId, lifetime.Token);
+    }
+
+    private Task RenameAsync(string value) {
+        if (session is null || busy || unsaved || string.IsNullOrWhiteSpace(value) || value == thread.Title) {
+            return Task.CompletedTask;
+        }
+        if (value.Length > 256) {
+            error = "Use at most 256 characters for the thread title.";
+            return Task.CompletedTask;
+        }
+        return ActAsync(async () => {
+            var changed = thread with { Title = value };
+            thread = changed.Turns.Count == 0 ? changed : await History.SaveAsync(changed, lifetime.Token);
+            session = session with { Title = thread.Title };
+        });
+    }
+
+    private Task SendAsync() {
+        if (session is null || SendBlocked) {
+            return Task.CompletedTask;
+        }
+        return ActAsync(async () => {
+            var question = draft;
+            pending = question;
+            draft = string.Empty;
+            composerKey++;
+            try {
+                (string answer, string? hash) = thread.ProjectId is Guid project && thread.LifetimeId is Guid version
+                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash)
+                    : (await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token), null);
+                lifetime.Token.ThrowIfCancellationRequested();
+                var now = DateTimeOffset.UtcNow;
+                var turn = new SharedAssistantTurn(question, answer, now);
+                var title = thread.Turns.Count == 0 && thread.Title == NewTitle
+                    ? InitialTitle(question.Trim()) : thread.Title;
+                thread = thread with { Title = title, Turns = [.. thread.Turns, turn], ContentHash = hash };
+                unsaved = true;
+                thread = await History.SaveAsync(thread, lifetime.Token);
+                unsaved = false;
+                session = session with { Title = thread.Title, UpdatedAtUtc = now, Messages = [.. session.Messages, .. Messages(turn, now)] };
+            } catch (Exception failure) when (unsaved && failure is not UnauthorizedAccessException && !lifetime.IsCancellationRequested) {
+                Log.LogWarning("Unable to confirm history for assigned thread {SessionId} ({Failure}).", thread.SessionId, failure.GetType().Name);
+                error = "The model answered, but saving the thread could not be confirmed. Check history before sending anything again.";
+                session = session with { Title = thread.Title, Messages = [.. session.Messages, .. Messages(thread.Turns[^1], DateTimeOffset.UtcNow)] };
+            } catch {
+                draft = question;
+                throw;
+            } finally {
+                pending = string.Empty;
+            }
+        });
+    }
+
+    private static string InitialTitle(string text) {
+        const int limit = 80;
+        return text.Length <= limit ? text : text[..(char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit)];
+    }
+
     private async Task ObserveAsync() {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(8));
         try {
             while (await timer.WaitForNextTickAsync(lifetime.Token)) {
-                await InvokeAsync(async () => {
-                    if (busy) { return; }
-                    if (selected is not { } agent) { return; }
-                    var current = await Assistant.ProjectsAsync(agent.Id, lifetime.Token);
-                    if (selected?.Id != agent.Id) { return; }
-                    if (projectId != Guid.Empty && !current.Any(row => row.Id == projectId && projects.Any(old => old.Id == row.Id && old.LifetimeId == row.LifetimeId))) {
-                        SelectProject(Guid.Empty);
-                    }
-                    if (projectId != Guid.Empty && current.SingleOrDefault(row => row.Id == projectId) is { } project &&
-                        (files is not null || project.EffectiveFeatures.HasFlag(ProjectWorkspaceAccess.ModelFileAccess) &&
-                            !projects.Any(old => old.Id == projectId && old.EffectiveFeatures.HasFlag(ProjectWorkspaceAccess.ModelFileAccess)))) {
-                        var previous = files;
-                        var page = await Assistant.FilesAsync(agent.Id, project.Id, project.LifetimeId, fileOffset, lifetime.Token);
-                        if (busy || selected?.Id != agent.Id || projectId != project.Id || files != previous) { return; }
-                        if (fileId != Guid.Empty && !Equals(page?.Items.SingleOrDefault(item => item.NodeId == fileId),
-                            previous?.Items.SingleOrDefault(item => item.NodeId == fileId))) {
-                            SelectFile(Guid.Empty);
-                        }
-                        files = page;
-                    }
-                    projects = current;
-                    StateHasChanged();
-                });
+                await InvokeAsync(RevalidateAsync);
             }
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (Exception failure) {
-            Log.LogWarning("Agent access could not be revalidated ({Failure}).", failure.GetType().Name);
-            await InvokeAsync(() => {
-                    Windows.CloseWindow(WindowId);
-            });
+            Log.LogWarning("Agent {AgentId} access could not be revalidated ({Failure}).", Agent.Id, failure.GetType().Name);
+            await InvokeAsync(() => Windows.Revoke(Handle));
         }
     }
-    private Task OpenAsync(AgentDefinition agent) => ActAsync(async () => {
-        selected = null;
-        SelectProject(Guid.Empty);
-        projects = await Assistant.ProjectsAsync(agent.Id, lifetime.Token);
-        selected = agent;
-        if (InitialProject is { } project && projects.Any(row => row.Id == project)) {
-            await ReadFilesAsync(project, 0);
+
+    private async Task RevalidateAsync() {
+        if (busy || session is null) {
+            return;
+        }
+        var observed = thread;
+        var current = await Assistant.ProjectsAsync(Agent.Id, lifetime.Token);
+        var project = current.SingleOrDefault(item => item.Id == observed.ProjectId && item.LifetimeId == observed.LifetimeId);
+        var page = await ReadFilesAsync(project, fileOffset);
+        var fileChanged = observed.File is { } previous && (page?.Items.Contains(previous) != true ||
+            observed.ContentHash is not null && !await History.IsFileCurrentAsync(observed, lifetime.Token));
+        if (lifetime.IsCancellationRequested || busy || !ReferenceEquals(observed, thread)) {
+            return;
+        }
+        projects = current;
+        files = page;
+        if (observed.ProjectId is not null && project is null || fileChanged) {
+            StartThread(project);
+            error = "Your access or the selected file changed. The previous conversation was closed.";
+        }
+        StateHasChanged();
+    }
+
+    private Task<SharedAttachmentPage?> ReadFilesAsync(SharedProjectSummary? project, int offset) =>
+        project is not null && project.EffectiveFeatures.HasFlag(ProjectWorkspaceAccess.ModelFileAccess)
+            ? Assistant.FilesAsync(Agent.Id, project.Id, project.LifetimeId, offset, lifetime.Token)
+            : Task.FromResult<SharedAttachmentPage?>(null);
+
+    private Task ChangeProjectAsync(Guid value) {
+        if (CannotSwitch || value == (thread.ProjectId ?? Guid.Empty)) {
+            return Task.CompletedTask;
+        }
+        return ActAsync(async () => {
+            var next = projects.SingleOrDefault(item => item.Id == value);
+            if (value != Guid.Empty && next is null) {
+                throw new UnauthorizedAccessException();
+            }
+            files = await ReadFilesAsync(next, 0);
+            fileOffset = 0;
+            StartThread(next);
+        });
+    }
+
+    private Task LoadFilesAsync(int offset) => CannotSwitch ? Task.CompletedTask : ActAsync(async () => {
+        files = await ReadFilesAsync(Project, offset);
+        fileOffset = offset;
+        if (thread.File is not null) {
+            StartThread(Project);
         }
     });
-    private Task ChangeProjectAsync(Guid value) => ActAsync(() => ReadFilesAsync(value, 0));
-    private Task LoadFilesAsync(int offset) => ActAsync(() => ReadFilesAsync(projectId, offset));
-    private async Task ReadFilesAsync(Guid value, int offset) {
-        if (projectId != value) {
-            SelectProject(value);
-        }
-        SelectFile(Guid.Empty);
-        fileOffset = offset;
-        files = null;
-        if (selected is not null && projects.SingleOrDefault(row => row.Id == value) is { } project &&
-            project.EffectiveFeatures.HasFlag(ProjectWorkspaceAccess.ModelFileAccess)) {
-            files = await Assistant.FilesAsync(selected.Id, value, project.LifetimeId, offset, lifetime.Token);
-        }
-    }
+
     private void SelectFile(Guid value) {
-        fileId = value;
-    }
-    private void SelectProject(Guid value) {
-        projectId = value;
-        files = null;
-        fileId = Guid.Empty;
-    }
-    private Task<string> AskAsync(string question, IReadOnlyList<SharedAssistantTurn> thread, CancellationToken token) {
-        var agent = selected ?? throw new UnauthorizedAccessException();
-        if (projectId == Guid.Empty) {
-            return Assistant.AskWithoutProjectAsync(agent.Id, question, thread, token);
+        if (CannotSwitch || value == (thread.File?.NodeId ?? Guid.Empty)) {
+            return;
         }
-        var project = projects.SingleOrDefault(row => row.Id == projectId) ?? throw new UnauthorizedAccessException();
-        var file = files?.Items.SingleOrDefault(item => item.NodeId == fileId);
-        if (fileId != Guid.Empty && file is null) {
-            throw new UnauthorizedAccessException();
+        var file = files?.Items.SingleOrDefault(item => item.NodeId == value);
+        if (value != Guid.Empty && file is null) {
+            error = "The selected file is no longer available.";
+            return;
         }
-        return Assistant.AskAsync(agent.Id, project.Id, project.LifetimeId, question, token, file, thread);
+        error = null;
+        StartThread(Project, file);
     }
+
     private async Task ActAsync(Func<Task> action) {
-        if (busy) { return; }
+        if (busy || lifetime.IsCancellationRequested) {
+            return;
+        }
         busy = true;
         error = null;
+        NotifyWindow();
         try {
             await action();
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (UnauthorizedAccessException) {
-            selected = null;
-            projects = [];
-            error = "This project or agent is no longer available.";
-        } catch (Exception ex) {
-            Log.LogWarning("Shared project assistance failed with {Failure}.", ex.GetType().Name);
-            error = "The agent could not complete this request. Check its provider and project assignment.";
+            session = null;
+            Windows.Revoke(Handle);
+        } catch (SharedProjectAssistant.UnsupportedTextException) {
+            error = "Choose a UTF-8 text file up to 32 KiB.";
+        } catch (Exception failure) {
+            Log.LogWarning("Assigned chat operation failed for {AgentId} ({Failure}).", Agent.Id, failure.GetType().Name);
+            error = "The chat operation could not be completed. Check the provider, history and selected context.";
         } finally {
             busy = false;
+            NotifyWindow();
         }
     }
+
     public async ValueTask DisposeAsync() {
         await lifetime.CancelAsync();
-        if (revalidation is not null) { await revalidation; }
+        if (revalidation is not null) {
+            await revalidation;
+        }
         lifetime.Dispose();
     }
 }

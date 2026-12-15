@@ -558,6 +558,37 @@ public sealed partial class SharedWorkspaceBrowserTests {
             $"File viewer occupies {bounds.Width} × {bounds.Height} in a {availableWidth}px wide container.");
     }
 
+    private static async Task VerifyPrivateAgentHistoryAsync(IPage page, ApiAccessProductionHost host, Guid agent) {
+        var catalog = page.GetByTestId("floating-agent-catalog-window");
+        var chat = page.GetByTestId("floating-agent-chat-window");
+        var hide = chat.GetByRole(AriaRole.Button, new() { Name = "Hide window", Exact = true });
+        var confirmation = page.GetByTestId("floating-agent-chat-close-confirmation");
+        await hide.ClickAsync();
+        await confirmation.GetByTestId("floating-agent-chat-cancel-close").ClickAsync();
+        await Assertions.Expect(chat).ToBeVisibleAsync();
+        await hide.ClickAsync();
+        await confirmation.GetByTestId("floating-agent-chat-keep-active").ClickAsync();
+        await Assertions.Expect(chat).Not.ToBeVisibleAsync();
+        var active = catalog.GetByRole(AriaRole.Tab, new() { Name = "Active", Exact = true });
+        await active.ClickAsync();
+        var reopen = catalog.GetByRole(AriaRole.Button, new() { Name = "Open", Exact = true });
+        await reopen.ClickAsync();
+        await Assertions.Expect(chat).ToContainTextAsync("Unbound reply");
+        await hide.ClickAsync();
+        await confirmation.GetByTestId("floating-agent-chat-stop").ClickAsync();
+        await Assertions.Expect(chat).ToHaveCountAsync(0);
+        await Assertions.Expect(reopen).ToHaveCountAsync(0);
+        await page.GotoAsync(host.HttpsUrl + "/");
+        await page.GetByTestId("shell-agent-chats-action").ClickAsync();
+        await catalog.GetByTestId($"floating-agent-chat-agent-list-history-{agent:N}").ClickAsync();
+        var row = page.GetByTestId("agent-thread-history-row");
+        await Assertions.Expect(row).ToHaveCountAsync(1);
+        await Assertions.Expect(row).ToContainTextAsync("What can you see?");
+        await row.ClickAsync();
+        await Assertions.Expect(chat).ToContainTextAsync("Unbound reply");
+        await Assertions.Expect(catalog).ToBeVisibleAsync();
+    }
+
     private static async Task VerifyAssignedAgentAsync(bool live) {
         var key = live ? Environment.GetEnvironmentVariable("OPENAI_API_KEY") : "synthetic-provider-credential";
         if (string.IsNullOrWhiteSpace(key)) {
@@ -923,15 +954,21 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var floatingChat = page.GetByTestId("floating-agent-chat-window");
         await Assertions.Expect(floatingChat.GetByTestId("chat-prompt-input")).ToBeVisibleAsync();
         var portraits = floatingChat.GetByAltText("Portfolio assistant", new() { Exact = true });
-        await Assertions.Expect(portraits).ToHaveCountAsync(2);
+        await Assertions.Expect(portraits).ToHaveCountAsync(1);
         await Assertions.Expect(portraits.First).ToHaveAttributeAsync("src", AgentAvatarImageCatalog.BundledAvatarUrls[4]);
-        await Assertions.Expect(portraits.Last).ToHaveAttributeAsync("src", AgentAvatarImageCatalog.BundledAvatarUrls[4]);
         await Assertions.Expect(page.GetByTestId("shared-workspace").GetByTestId("chat-prompt-input")).ToHaveCountAsync(0);
-        var projectSelector = floatingChat.GetByLabel("Agent project");
+        var details = floatingChat.GetByTestId("floating-agent-chat-context-details");
+        var contextDialog = page.GetByTestId("floating-agent-chat-context-dialog");
+        async Task CloseContextAsync() {
+            await contextDialog.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync();
+            await Assertions.Expect(contextDialog).ToHaveCountAsync(0);
+        }
+        await details.ClickAsync();
+        var projectSelector = contextDialog.GetByLabel("Agent project");
         await Assertions.Expect(projectSelector).Not.ToContainTextAsync(withheld);
         await projectSelector.SelectOptionAsync(mine.Id.ToString("D"));
         var filePicker = page.GetByLabel("Agent file", new() { Exact = true });
-        await Assertions.Expect(floatingChat.GetByText("permission to send files to a model", new() { Exact = false })).ToBeVisibleAsync();
+        await Assertions.Expect(contextDialog.GetByText("permission to send files to a model", new() { Exact = false })).ToBeVisibleAsync();
         await Assertions.Expect(filePicker).ToHaveCountAsync(0);
         await admin.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
         await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Project analyst" }).GetByTestId("open-account-access").ClickAsync();
@@ -942,6 +979,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await sendToModel.CheckAsync();
         await GrantAndWaitAsync(projectGrant);
         await Assertions.Expect(filePicker).ToContainTextAsync("selection.txt", new() { Timeout = 20000 });
+        await CloseContextAsync();
         await page.GetByTestId("chat-prompt-input").FillAsync("Return just the name of the selected project.");
         await page.GetByTestId("chat-send-button").ClickAsync();
         await Assertions.Expect(page.GetByTestId("assigned-agent-thread").GetByTestId("conversation-message").Last).ToContainTextAsync(permitted, new() { Timeout = live ? 90000 : 10000 });
@@ -949,15 +987,18 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Assert.True(observedOnlyAuthorizedContent);
             Assert.Equal(1, Volatile.Read(ref requests));
         }
+        await details.ClickAsync();
         await Assertions.Expect(filePicker).Not.ToContainTextAsync("unapproved.txt");
         await filePicker.SelectOptionAsync(file.Id.ToString("D"));
         await Assertions.Expect(page.GetByText("The selected file will be sent", new() { Exact = false })).ToBeVisibleAsync();
+        await CloseContextAsync();
         await page.GetByTestId("chat-prompt-input").FillAsync("Return only the exact text in the selected attachment.");
         await page.GetByTestId("chat-send-button").ClickAsync();
         await Assertions.Expect(page.GetByTestId("assigned-agent-thread").GetByTestId("conversation-message").Last).ToContainTextAsync(marker, new() { Timeout = live ? 90000 : 10000 });
         if (!live) {
             Assert.True(observedOnlyAuthorizedContent);
         }
+        await details.ClickAsync();
         await sendToModel.UncheckAsync();
         await GrantAndWaitAsync(projectGrant);
         await Assertions.Expect(filePicker).ToHaveCountAsync(0, new() { Timeout = 20000 });
@@ -973,6 +1014,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         });
         await db.SaveChangesAsync();
         await Assertions.Expect(filePicker).Not.ToContainTextAsync("selection.txt", new() { Timeout = 20000 });
+        await CloseContextAsync();
         await Assertions.Expect(page.GetByTestId("assigned-agent-thread")).Not.ToContainTextAsync(marker);
         db.Remove(await db.Set<ProjectMembership>().SingleAsync(member => member.ProjectId == mine.Id));
         await db.SaveChangesAsync();
@@ -985,9 +1027,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await page.GetByTestId("shell-agent-chats-action").ClickAsync();
             var window = page.GetByTestId("floating-agent-catalog-window");
             await window.GetByTestId("floating-agent-chat-search").FillAsync("review desk");
+            await Assertions.Expect(window.GetByRole(AriaRole.Button, new() { Name = "Refresh conversations", Exact = true })).ToHaveCountAsync(1);
+            var history = window.GetByTestId($"floating-agent-chat-agent-list-history-{agent:N}");
+            await history.ClickAsync();
+            await Assertions.Expect(page.GetByTestId("agent-thread-history-row")).ToHaveCountAsync(0);
+            var historyDialog = page.GetByTestId("floating-agent-chat-history-dialog");
+            await historyDialog.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync();
+            await Assertions.Expect(historyDialog).ToHaveCountAsync(0);
             var start = window.GetByTestId("assigned-open-chat");
             await Assertions.Expect(start).ToHaveCountAsync(1);
             await window.GetByTestId("floating-agent-chat-search").FillAsync("Review assistant");
+            await Assertions.Expect(window.GetByTestId("floating-agent-chat-search")).ToHaveValueAsync("Review assistant");
             await Assertions.Expect(start).ToHaveCountAsync(0);
             await window.GetByTestId("floating-agent-chat-search").FillAsync("portfolio");
             await Assertions.Expect(start).ToHaveCountAsync(1);
@@ -998,6 +1048,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await floatingChat.GetByTestId("chat-prompt-input").FillAsync("What can you see?");
             await floatingChat.GetByTestId("chat-send-button").ClickAsync();
             await Assertions.Expect(floatingChat).ToContainTextAsync("Unbound reply");
+            await Assertions.Expect(window).ToBeVisibleAsync();
+            await VerifyPrivateAgentHistoryAsync(page, shared, agent);
+            Assert.Equal(3, Volatile.Read(ref requests));
             Assert.True(observedOnlyAuthorizedContent);
             await page.GotoAsync(shared.HttpsUrl + $"/agents/workflows/{workflowId.Value:D}");
             await page.GetByTestId("shared-workflow-run").ClickAsync();

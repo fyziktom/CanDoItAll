@@ -23,8 +23,8 @@
         }
     </ActivityContent>
     <AttachmentPicker>
-        @if (AttachmentFilesSelected.HasDelegate) {
-            <AgentImageAttachmentPicker Generation="SelectionGeneration" Disabled="IsBusy" Selected="HandleAttachmentFilesSelectedAsync" />
+        @if (AttachmentFilesSelected.HasDelegate || Navigation?.Focused == true) {
+            <AgentImageAttachmentPicker Generation="SelectionGeneration" Disabled="@(IsBusy || !AttachmentFilesSelected.HasDelegate)" Selected="HandleAttachmentFilesSelectedAsync" />
         }
     </AttachmentPicker>
 </AgentChatSurface>

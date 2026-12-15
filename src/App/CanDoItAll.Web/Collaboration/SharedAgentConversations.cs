@@ -1,5 +1,9 @@
 using CanDoItAll.AgentFramework.Components;
+using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.Components.BaseLib;
+using CanDoItAll.Modules.AgentFramework;
+using CanDoItAll.Modules.AgentFramework.Pages.Components;
 using CanDoItAll.Conversations.Components.Presentation;
 using CanDoItAll.Conversations.Shell;
 using CanDoItAll.Web.Components.Collaboration;
@@ -7,10 +11,13 @@ using CanDoItAll.Web.Components.Collaboration;
 namespace CanDoItAll.Web.Collaboration;
 
 internal sealed class SharedAgentConversations(SharedProjectAssistant assistant, IConversationShellCoordinator shell,
+    SharedAgentHistory history, DialogService dialogs, NotificationService notifications, TimeProvider clock,
+    IFloatingAgentChatSettingsService preferences,
     ILogger<SharedAgentConversations> logger) : IConversationShellContributor {
-    private static readonly ConversationPresentationKey Start = new(nameof(Start));
-    private static readonly ConversationPresentationKey Resume = new(nameof(Resume));
-    private static readonly ConversationPresentationKey Close = new(nameof(Close));
+    // The workspace registry also tracks privileged automation runs. Assigned chats have a separate lifetime.
+    private readonly ActiveAgentChatRegistry active = new(clock);
+    private FloatingAgentChatSettings? settings;
+    private readonly Dictionary<ConversationPresentationKey, HistoryPicker> selecting = [];
     private readonly Dictionary<string, Window> windows = [];
     private IReadOnlyList<ConversationShellParticipant> available = [];
     private IReadOnlyDictionary<ConversationPresentationKey, AgentDefinition> agents = new Dictionary<ConversationPresentationKey, AgentDefinition>();
@@ -21,7 +28,11 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
 
     public void Reset() {
         generation++;
+        settings = null;
         ProjectId = null;
+        foreach (var pending in selecting.Values.ToArray()) {
+            pending.Owner.Cancel();
+        }
         failure = null;
         agents = new Dictionary<ConversationPresentationKey, AgentDefinition>();
         available = [];
@@ -41,19 +52,18 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
         var version = ++generation;
         try {
             var catalog = await assistant.ListAsync(token);
+            var policy = settings ?? await preferences.GetSettingsAsync(token);
             if (version != generation || token.IsCancellationRequested) {
                 return;
             }
+            settings = policy;
             agents = catalog.Agents.Where(item => catalog.Executable.Contains(item.Id))
                 .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(item => AgentParticipantPresentationMapper.AgentKey(item.Id));
             var teams = catalog.Teams.SelectMany(team => team.AgentIds.Select(id => (id, team.Name)))
                 .ToLookup(item => item.id, item => item.Name);
-            available = agents.Values.Select(agent => new ConversationShellParticipant(SourceId, Kind,
-                AgentParticipantPresentationMapper.MapCompactItem(agent, false, false, "assigned-conversation-agent",
-                    $"floating-agent-chat-agent-list-select-{agent.Id:N}",
-                    [new(Start, $"Start a new chat with {agent.Name}", "add_comment", "assigned-open-chat")],
-                    teams: teams[agent.Id], showModel: false))).ToArray();
+            available = agents.Select(item => AgentConversationShellUi.Participant(SourceId, item.Value, item.Key, false,
+                teams: teams[item.Value.Id], showModel: false, itemTestId: "assigned-conversation-agent", startTestId: "assigned-open-chat")).ToArray();
             failure = null;
         } catch (OperationCanceledException) when (token.IsCancellationRequested) {
             return;
@@ -66,20 +76,91 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
             agents = new Dictionary<ConversationPresentationKey, AgentDefinition>();
             available = [];
         }
+        foreach (var pending in selecting.Where(pair => !agents.ContainsKey(pair.Key)).ToArray()) {
+            pending.Value.Owner.Cancel();
+        }
         foreach (var item in windows.Values.Where(item => !agents.ContainsKey(item.Participant)).ToArray()) {
             CloseWindow(item.Id);
         }
+        if (settings is not null) {
+            Prune(settings);
+        }
         Changed?.Invoke(this, EventArgs.Empty);
+        foreach (var (key, picker) in selecting.ToArray()) {
+            if (picker.Visible is not { Count: > 0 } visible || picker.Owner.IsCancellationRequested) {
+                continue;
+            }
+            IReadOnlyList<ChatSessionSummaryRecord> allowed;
+            try {
+                allowed = await history.ListAsync(picker.AgentId, token);
+            } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+                return;
+            } catch (Exception error) {
+                logger.LogWarning("Cannot revalidate agent history for {AgentId} ({Failure}).", picker.AgentId, error.GetType().Name);
+                allowed = [];
+            }
+            if (version != generation || token.IsCancellationRequested) {
+                return;
+            }
+            if (selecting.GetValueOrDefault(key) == picker && picker.Visible is not null &&
+                !visible.IsSubsetOf(allowed.Select(item => item.Id))) {
+                picker.Owner.Cancel();
+                notifications.Warning("History closed", "Available conversations changed. Open history again to see the current list.");
+            }
+        }
     }
 
-    public ConversationShellContributorSnapshot Snapshot() => new(available,
-        windows.Values.Select(item => new ConversationShellActiveItem(SourceId, Kind,
-            new(new(item.Id), item.Name, [], [new(Resume, "Open", "open_in_new"), new(Close, "End session", "close")]))).ToArray(),
-        windows.Values.Select(item => item.Descriptor).ToArray(), [new($"{available.Count} available", PresentationTone.Default)],
-        failure, RefreshAsync);
+    public ConversationShellContributorSnapshot Snapshot() {
+        var focused = shell.Snapshot().FocusedWindow;
+        return new(available,
+            active.Snapshot().Select(chat => new ConversationShellActiveItem(SourceId, Kind,
+                AgentActiveChatPresentationMapper.Map(chat, new(chat.HandleId.ToString()), focused == new ConversationShellWindowKey(SourceId, chat.HandleId.ToString())))).ToArray(),
+            windows.Values.Select(item => item.Descriptor).ToArray(), [new($"{available.Count} available", PresentationTone.Default)],
+            failure, RefreshAsync);
+    }
 
-    public Task HandleParticipantActionAsync(ParticipantActionRequest request, CancellationToken cancellationToken = default) =>
-        request.ActionKey == Start ? OpenAsync(request.ParticipantKey, ProjectId, cancellationToken) : Task.CompletedTask;
+    public async Task HandleParticipantActionAsync(ParticipantActionRequest request, CancellationToken cancellationToken = default) {
+        if (request.ActionKey == AgentConversationShellUi.NewChat) {
+            await OpenAsync(request.ParticipantKey, ProjectId, cancellationToken);
+            return;
+        }
+        if (request.ActionKey != AgentConversationShellUi.History ||
+            !agents.TryGetValue(request.ParticipantKey, out var agent) || selecting.ContainsKey(request.ParticipantKey)) {
+            return;
+        }
+        using var owner = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var picker = new HistoryPicker(agent.Id, owner);
+        selecting.Add(request.ParticipantKey, picker);
+        try {
+            var sessions = await history.ListAsync(agent.Id, owner.Token);
+            var focused = shell.Snapshot().FocusedWindow;
+            var current = windows.Values.FirstOrDefault(item => item.Participant == request.ParticipantKey && item.Descriptor.Key == focused);
+            picker.Visible = sessions.Take(AgentThreadHistoryDialog.MaxThreadCount).Select(item => item.Id).ToHashSet();
+            var selected = await AgentConversationShellUi.SelectThreadAsync(dialogs, agent, sessions, current?.SessionId, owner.Token);
+            picker.Visible = null;
+            if (selected is not Guid sessionId || owner.IsCancellationRequested) {
+                return;
+            }
+            var thread = await history.ReadAsync(agent.Id, sessionId, owner.Token);
+            if (owner.IsCancellationRequested || !agents.ContainsKey(request.ParticipantKey)) {
+                return;
+            }
+            var opened = windows.Values.FirstOrDefault(item => item.Participant == request.ParticipantKey && item.SessionId == sessionId);
+            if (opened is not null) {
+                active.Show(opened.Handle);
+                shell.FocusWindow(SourceId, opened.Id);
+            } else {
+                OpenWindow(request.ParticipantKey, agent, thread.ProjectId, thread);
+            }
+        } catch (OperationCanceledException) when (owner.IsCancellationRequested) {
+        } catch (Exception error) {
+            logger.LogWarning("Cannot open assigned agent history for {AgentId} ({Failure}).", agent.Id, error.GetType().Name);
+            failure = "This history could not be opened. Check your current access and refresh the catalog.";
+            Changed?.Invoke(this, EventArgs.Empty);
+        } finally {
+            selecting.Remove(request.ParticipantKey);
+        }
+    }
 
     public async Task OpenAsync(ConversationPresentationKey participant, Guid? project, CancellationToken token) {
         await RefreshAsync(token);
@@ -91,44 +172,166 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
             shell.ShowCatalog();
             return;
         }
-        var id = Guid.NewGuid().ToString("N");
-        var descriptor = new ConversationShellWindowDescriptor(new(SourceId, id), Kind, "floating-agent-chat-window",
-            $"Chat with {agent.Name}", "Active agent chat", agent.Name, agent.RoleTitle, typeof(SharedAgentWindowContent),
+        OpenWindow(participant, agent, project, null);
+    }
+
+    private void Prune(FloatingAgentChatSettings policy) {
+        if (active.PruneExpired(policy) > 0) {
+            RemoveExpiredWindows();
+        }
+    }
+
+    private void RemoveExpiredWindows() {
+        var retained = active.Snapshot().Select(item => item.HandleId).ToHashSet();
+        foreach (var window in windows.Values.Where(item => !retained.Contains(item.Handle)).ToArray()) {
+            CloseWindow(window.Id);
+        }
+    }
+
+    private void OpenWindow(ConversationPresentationKey participant, AgentDefinition agent, Guid? project, SharedAgentThread? thread) {
+        var policy = settings ?? throw new InvalidOperationException("Agent chat settings have not been loaded.");
+        Prune(policy);
+        if (windows.Count >= policy.MaximumActiveChats) {
+            notifications.Warning("Chat limit reached", $"Stop an inactive chat before opening another. You can keep {policy.MaximumActiveChats} chats active.");
+            return;
+        }
+        var chat = active.Open(new(agent.Id, agent.Name, agent.RoleTitle, agent.AvatarImageUrl), null, policy);
+        var handle = chat.HandleId;
+        var id = handle.ToString();
+        var descriptor = AgentConversationShellUi.Window<SharedAgentWindowContent>(new(SourceId, id), chat.Agent,
             new Dictionary<string, object> {
                 [nameof(SharedAgentWindowContent.Agent)] = agent,
-                [nameof(SharedAgentWindowContent.WindowId)] = id,
+                [nameof(SharedAgentWindowContent.Handle)] = handle,
                 [nameof(SharedAgentWindowContent.InitialProject)] = project!
-            }, keepContentMounted: true) {
-            Avatar = AgentParticipantPresentationMapper.MapAvatar(agent)
-        };
-        windows.Add(id, new(id, agent.Name, participant, descriptor));
-        shell.HideCatalog();
+            });
+        windows.Add(id, new(participant, descriptor, handle) {
+            Restored = thread, SessionId = thread?.SessionId, Persisted = thread?.Revision is not null
+        });
+        RemoveExpiredWindows();
         shell.FocusWindow(SourceId, id);
     }
 
+    public SharedAgentThread? TakeRestoredThread(AgentChatHandleId handle) {
+        var window = windows[handle.ToString()];
+        var restored = window.Restored;
+        window.Restored = null;
+        return restored;
+    }
+
+    public void Update(AgentChatHandleId handle, Guid sessionId, bool persisted, bool busy, bool draft) {
+        if (!windows.TryGetValue(handle.ToString(), out var window)) {
+            return;
+        }
+        var state = busy ? ActiveAgentChatRunState.Running : ActiveAgentChatRunState.Idle;
+        var chat = active.Snapshot().Single(item => item.HandleId == handle);
+        window.Persisted = persisted;
+        if (window.SessionId == sessionId && chat.HasUnsentDraft == draft && chat.RunState == state) {
+            return;
+        }
+        window.SessionId = sessionId;
+        active.SetDraftPending(handle, draft);
+        active.SetRunState(handle, state);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     public Task HandleActiveActionAsync(ConversationActionRequest request, CancellationToken cancellationToken = default) {
-        if (windows.ContainsKey(request.ItemKey.Value)) {
-            if (request.ActionKey == Resume) {
-                shell.HideCatalog();
-                shell.FocusWindow(SourceId, request.ItemKey.Value);
-            } else if (request.ActionKey == Close) {
-                CloseWindow(request.ItemKey.Value);
+        if (windows.TryGetValue(request.ItemKey.Value, out var window)) {
+            if (AgentActiveChatPresentationMapper.ResolveAction(request.ActionKey) == AgentActiveChatPresentationAction.Stop) {
+                return HandleWindowCloseAsync(request.ItemKey.Value, cancellationToken);
             }
+            return RevealAsync(window, cancellationToken);
         }
         return Task.CompletedTask;
     }
 
-    public Task HandleWindowCloseAsync(string windowId, CancellationToken cancellationToken = default) {
-        CloseWindow(windowId);
-        return Task.CompletedTask;
+    private async Task RevealAsync(Window window, CancellationToken token) {
+        var focus = shell.Snapshot().FocusGeneration;
+        var session = window.SessionId;
+        var agentId = active.Snapshot().Single(item => item.HandleId == window.Handle).Agent.AgentId;
+        try {
+            if (window.Persisted && session is { } id) {
+                await history.ReadAsync(agentId, id, token);
+            } else {
+                await assistant.RequireAgentAsync(agentId, token);
+            }
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+            return;
+        } catch (Exception error) {
+            logger.LogWarning("Cannot revalidate active chat for {AgentId} ({Failure}).", agentId, error.GetType().Name);
+            if (window.SessionId == session) {
+                Revoke(window.Handle);
+            }
+            return;
+        }
+        if (!token.IsCancellationRequested && shell.Snapshot().FocusGeneration == focus &&
+            windows.ContainsKey(window.Id) && window.SessionId == session) {
+            active.Show(window.Handle);
+            shell.FocusWindow(SourceId, window.Id);
+        }
     }
 
-    public void CloseWindow(string id) {
-        if (windows.Remove(id)) {
+    public async Task HandleWindowCloseAsync(string windowId, CancellationToken cancellationToken = default) {
+        if (!windows.TryGetValue(windowId, out var window) || window.Closing is not null) {
+            return;
+        }
+        using var owner = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        window.Closing = owner;
+        ActiveAgentChat Snapshot() => active.Snapshot().Single(item => item.HandleId == window.Handle) with { ChatSessionId = window.SessionId };
+        var presented = Snapshot();
+        try {
+            var decision = await AgentConversationShellUi.ConfirmCloseAsync(dialogs, presented, owner.Token);
+            if (owner.IsCancellationRequested) {
+                return;
+            }
+            if (decision == FloatingAgentChatCloseDecision.KeepActive) {
+                active.KeepActive(window.Handle);
+                shell.ClearFocusedWindow(SourceId, windowId);
+            } else if (decision == FloatingAgentChatCloseDecision.Stop && presented.CanStop && Snapshot() == presented) {
+                CloseWindow(windowId);
+            } else if (shell.Snapshot().FocusedWindow != window.Descriptor.Key) {
+                await RevealAsync(window, owner.Token);
+            } else {
+                shell.FocusWindow(SourceId, windowId);
+            }
+        } catch (OperationCanceledException) when (owner.IsCancellationRequested) {
+        } finally {
+            window.Closing = null;
+        }
+    }
+
+    public void Revoke(AgentChatHandleId handle) {
+        if (windows.ContainsKey(handle.ToString())) {
+            CloseWindow(handle.ToString());
+            notifications.Warning("Conversation closed", "Access could not be verified. Reopen the chat to check current permissions.");
+        }
+    }
+
+    private void CloseWindow(string id) {
+        if (windows.Remove(id, out var window)) {
+            window.Closing?.Cancel();
+            if (active.Snapshot().Any(chat => chat.HandleId == window.Handle && !chat.CanStop)) {
+                active.SetRunState(window.Handle, ActiveAgentChatRunState.Idle);
+            }
+            active.Stop(window.Handle);
             shell.ClearFocusedWindow(SourceId, id);
             Changed?.Invoke(this, EventArgs.Empty);
         }
     }
 
-    private sealed record Window(string Id, string Name, ConversationPresentationKey Participant, ConversationShellWindowDescriptor Descriptor);
+    private sealed class HistoryPicker(Guid agentId, CancellationTokenSource owner) {
+        public Guid AgentId => agentId;
+        public CancellationTokenSource Owner => owner;
+        public HashSet<Guid>? Visible { get; set; }
+    }
+
+    private sealed class Window(ConversationPresentationKey participant, ConversationShellWindowDescriptor descriptor, AgentChatHandleId handle) {
+        public string Id => descriptor.Key.WindowId;
+        public ConversationPresentationKey Participant => participant;
+        public ConversationShellWindowDescriptor Descriptor => descriptor;
+        public AgentChatHandleId Handle => handle;
+        public Guid? SessionId { get; set; }
+        public bool Persisted { get; set; }
+        public SharedAgentThread? Restored { get; set; }
+        public CancellationTokenSource? Closing { get; set; }
+    }
 }

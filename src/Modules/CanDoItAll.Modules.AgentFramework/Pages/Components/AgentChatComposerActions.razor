@@ -1,0 +1,24 @@
+@using CanDoItAll.Modules.Prompts.Components
+
+<Button Text="@(Focused ? "Plan tasks" : "Plan project tasks")" Icon="playlist_add"
+        aria-label="Plan project tasks" Tone="@(Focused ? ButtonTone.Default : ButtonTone.Secondary)"
+        Variant="@(Focused ? Variant.Outlined : Variant.Solid)" Size="ButtonSize.Small"
+        Disabled="@(PlanningBlocked || PlanningUnavailable is not null || !PlanTasks.HasDelegate)"
+        title="@(PlanningUnavailable ?? "Send this prompt to draft project tasks for review.")"
+        Click="@(() => PlanTasks.InvokeAsync())" data-testid="agents-chat-plan-tasks" />
+<PromptGalleryChatComposerButton Provider="@Provider" Model="@Model" TargetKey="@TargetKey"
+                                 Disabled="@GalleryDisabled" AllowEdit="@AllowEdit"
+                                 ContentSelected="@ContentSelected" />
+
+@code {
+    [Parameter] public bool Focused { get; set; }
+    [Parameter] public bool PlanningBlocked { get; set; }
+    [Parameter] public string? PlanningUnavailable { get; set; }
+    [Parameter] public EventCallback PlanTasks { get; set; }
+    [Parameter] public string? Provider { get; set; }
+    [Parameter] public string? Model { get; set; }
+    [Parameter] public object? TargetKey { get; set; }
+    [Parameter] public bool GalleryDisabled { get; set; }
+    [Parameter] public bool AllowEdit { get; set; } = true;
+    [Parameter, EditorRequired] public EventCallback<string> ContentSelected { get; set; }
+}

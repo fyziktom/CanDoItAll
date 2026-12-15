@@ -40,6 +40,32 @@ public sealed class ConversationShellHostTests
     }
 
     [Fact]
+    public async Task Refresh_reaches_the_second_source_after_a_failure_and_clears_the_warning_on_success() {
+        var agent = RecordingContributor.Create("agents", ConversationParticipantKind.Agent, "agent:a", "Agent A", "agent-action");
+        var chat = RecordingContributor.Create("simple-chats", ConversationParticipantKind.Chat, "chat:b", "Chat B", "chat-action");
+        var refreshes = 0;
+        agent.Refresh = _ => Task.FromException(new InvalidOperationException("Private model details"));
+        chat.Refresh = _ => {
+            refreshes++;
+            return Task.CompletedTask;
+        };
+        await using var context = CreateContext(agent, chat);
+        context.Services.GetRequiredService<IConversationShellCoordinator>().ShowCatalog();
+        var cut = context.Render<ConversationShellHost>();
+        const string selector = "[data-testid='floating-agent-chat-agents-tab'] [data-testid='conversation-shell-refresh']";
+        await cut.WaitForElement(selector).ClickAsync();
+        Assert.Equal(1, refreshes);
+        Assert.Contains("Some conversations could not be refreshed", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Private model details", cut.Markup, StringComparison.Ordinal);
+
+        agent.Refresh = _ => Task.CompletedTask;
+        await cut.InvokeAsync(agent.PublishChanged);
+        await cut.Find(selector).ClickAsync();
+        Assert.Equal(2, refreshes);
+        Assert.DoesNotContain("Some conversations could not be refreshed", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Focusing_a_minimized_window_reveals_its_guard_without_replacing_the_editor_or_geometry() {
         var chat = RecordingContributor.Create("simple-chats", ConversationParticipantKind.Chat, "chat:beta", "Chat Beta",
             "chat-action", windowId: "chat-window", keepContentMounted: true);
