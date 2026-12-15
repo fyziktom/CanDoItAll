@@ -30,6 +30,22 @@ public partial class ProjectStructurePage
         RetireFileBrowserOpening();
         await DisposeRetiredNodeSessionsAsync();
         var context = CaptureActionContext();
+        if (MemberAccess is { } member) {
+            if (member.OpenFiles is null || request is not ProjectStructureProjectFileCollectionRequest ||
+                member.Project != context.Admission || request.ProjectId != ProjectId) {
+                throw new UnauthorizedAccessException("This file collection is not available for the assigned project.");
+            }
+            async Task RequireMemberAsync(CancellationToken token) {
+                await member.RequireAsync(false, token);
+                if (!IsCurrentAction(context) || !ReferenceEquals(MemberAccess, member) || !ReferenceEquals(fileBrowserContext, context)) {
+                    throw new UnauthorizedAccessException("Reopen files in the current project.");
+                }
+            }
+            fileBrowserContext = context;
+            await RequireMemberAsync(deferredCompletionCts.Token);
+            fileBrowserOpening = new(request, RequireMemberAsync) { Member = member };
+            return;
+        }
         var node = CurrentFileBrowserNode;
         var access = ObserveActionAccess();
         fileBrowserContext = context;

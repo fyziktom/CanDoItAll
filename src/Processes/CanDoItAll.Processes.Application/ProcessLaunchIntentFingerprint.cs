@@ -39,6 +39,9 @@ public static class ProcessLaunchIntentFingerprint {
         if (request.StaffingMode != Abstractions.ProcessStaffingMode.Algorithmic) {
             requestHash = Hash($"process-launch-staffing/v1\n{requestHash}\n{request.StaffingMode}");
         }
+        if (request.Authority?.OperatorSession is { } browser) {
+            requestHash = Hash(JsonSerializer.Serialize(new { Request = requestHash, OperatorSession = browser }));
+        }
         if (request.Authority?.Account is { } account) {
             requestHash = Hash(JsonSerializer.Serialize(new { Request = requestHash, Account = account }));
         }
@@ -57,7 +60,8 @@ public static class ProcessLaunchIntentFingerprint {
             : requestHash;
     }
 
-    public static string CallerFingerprint(ProcessLaunchAuthority? authority) => authority?.Account is { } account
+    public static string CallerFingerprint(ProcessLaunchAuthority? authority) => authority?.OperatorSession is { } browser
+        ? Hash(JsonSerializer.Serialize(new { Caller = Caller(authority), OperatorSession = browser })) : authority?.Account is { } account
         ? Hash(JsonSerializer.Serialize(new { Caller = Caller(authority), Account = account })) : authority?.Schedule is { } schedule
         ? Hash(JsonSerializer.Serialize(new { Caller = Caller(authority), Schedule = schedule }))
         : Hash(JsonSerializer.Serialize(Caller(authority)));

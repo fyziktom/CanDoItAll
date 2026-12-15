@@ -12,7 +12,7 @@
 </Stack>
 
 @code {
-    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public ConversationAvatarPresentation Avatar { get; set; } = default!;
     [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
     [Parameter, EditorRequired] public Func<string, IReadOnlyList<SharedAssistantTurn>, CancellationToken, Task<string>> Ask { get; set; } = default!;
 
@@ -25,7 +25,7 @@
     private bool busy;
 
     private ChatWorkspacePresentation Presentation => new() {
-        Header = new(new(Name, null, "AI", Name), []),
+        Header = new(Avatar, []),
         Session = new(session, title ?? Title),
         Messages = [.. messages],
         IsBusy = busy,
@@ -60,7 +60,7 @@
             var answer = await Ask(question, thread, lifetime.Token);
             if (!lifetime.IsCancellationRequested) {
                 thread.Add(new(question, answer));
-                messages.Add(Message(ConversationMessageRole.Assistant, Name, answer));
+                messages.Add(Message(ConversationMessageRole.Assistant, Avatar.Alt, answer));
             }
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (Exception failure) {
@@ -77,8 +77,9 @@
         }
     }
 
-    private static ConversationMessagePresentation Message(ConversationMessageRole role, string label, string text) =>
-        new(new(Guid.NewGuid().ToString("N")), role, label, PresentationTone.Default, text, DateTimeOffset.Now.ToString("t"));
+    private ConversationMessagePresentation Message(ConversationMessageRole role, string label, string text) =>
+        new(new(Guid.NewGuid().ToString("N")), role, label, PresentationTone.Default, text, DateTimeOffset.Now.ToString("t"),
+            avatar: role == ConversationMessageRole.Assistant ? Avatar : null);
 
     public async ValueTask DisposeAsync() {
         await lifetime.CancelAsync();

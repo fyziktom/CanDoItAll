@@ -105,7 +105,7 @@ public sealed class ApiUserAdministrationService(
         }
         var requiresEditor = workforce is not null && query.Filter == ApiAccountFilter.ProjectEditors;
         (HashSet<Guid> Accounts, bool Exists)? members = query.Project.Length != 0 || requiresEditor ? await ReadMembersAsync(query.Project, requiresEditor, cancellationToken) : null;
-        var users = (await store.ReadAsync(cancellationToken)).Where(user => (members is null || members.Value.Accounts.Contains(user.Id) || members.Value.Exists && HasAllProjects(user)) &&
+        var users = (await store.ReadAsync(cancellationToken)).Where(user => (members is null || members.Value.Accounts.Contains(user.Id) || members.Value.Exists && AccountResourceAccess.CanManageAllProjects(user.AllowedScopes)) &&
             MatchesFilter(user, query.Filter) && (query.Search.Length == 0 || user.UserName.Contains(query.Search, StringComparison.OrdinalIgnoreCase) ||
             user.DisplayName.Contains(query.Search, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(user => user.NormalizedUserName, StringComparer.Ordinal).ToArray();
@@ -126,20 +126,18 @@ public sealed class ApiUserAdministrationService(
         return (accounts, accounts.Count > 0 || await projects.AnyAsync(token));
     }
 
-    private static bool HasAllProjects(ApiUserRecord user) => user.CanSignIn && user.AllowedScopes.Contains(ApiAccessScopeNames.OperateAcrossProjects) &&
-        user.AllowedScopes.Contains(ApiAccessScopeNames.ReadProjects) && user.AllowedScopes.Contains(ApiAccessScopeNames.WriteProjects);
     private bool MatchesFilter(ApiUserRecord user, ApiAccountFilter filter) {
         bool HasBoth(string read, string write) => user.CanSignIn && user.AllowedScopes.Contains(read) && user.AllowedScopes.Contains(write);
-        bool Edits(AccountResourceKind kind, string read, string write, string execute) => HasBoth(read, write) &&
-            (workforce is null || (kind != AccountResourceKind.Agent && HasAllProjects(user) && user.AllowedScopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace) && user.AllowedScopes.Contains(execute)) ||
+        bool Edits(AccountResourceKind kind) => user.CanSignIn && AccountResourceAccess.ModuleRights(user.AllowedScopes, kind).HasFlag(AccountResourceRights.Edit) &&
+            (workforce is null || AccountResourceAccess.CanOperateAcrossProjects(user.AllowedScopes, kind) ||
             user.ResourceGrants.Any(grant => grant.ProfileId == database?.Profile.Profile.Id && grant.Kind == kind && grant.Rights.HasFlag(AccountResourceRights.Edit)));
         return filter switch {
             ApiAccountFilter.All => true,
-            ApiAccountFilter.WorkflowEditors => Edits(AccountResourceKind.Workflow, ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.WriteWorkflows, ApiAccessScopeNames.ExecuteWorkflows),
-            ApiAccountFilter.ProcessEditors => Edits(AccountResourceKind.Process, ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.WriteProcesses, ApiAccessScopeNames.ExecuteProcesses),
+            ApiAccountFilter.WorkflowEditors => Edits(AccountResourceKind.Workflow),
+            ApiAccountFilter.ProcessEditors => Edits(AccountResourceKind.Process),
             ApiAccountFilter.ProjectEditors => HasBoth(ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects) ||
                 HasBoth(ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjectStructure),
-            ApiAccountFilter.AgentEditors => Edits(AccountResourceKind.Agent, ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents),
+            ApiAccountFilter.AgentEditors => Edits(AccountResourceKind.Agent),
             ApiAccountFilter.PasswordRequests => user.Enabled && user.PasswordResetRequestedAtUtc.HasValue,
             _ => throw new ArgumentOutOfRangeException(nameof(filter))
         };

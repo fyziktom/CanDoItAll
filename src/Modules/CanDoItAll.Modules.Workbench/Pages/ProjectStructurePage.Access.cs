@@ -44,9 +44,12 @@ public partial class ProjectStructurePage {
         if (MemberAccess is null) {
             return true;
         }
-        if (id is OpenNodeAction or "tool-mode:select" or ProjectStructureActionCatalogAdapter.CopyIdentifierActionId or
+        if (id is OpenNodeAction or InspectorOpenAction or "tool-mode:select" or ProjectStructureActionCatalogAdapter.CopyIdentifierActionId or
                 ProjectStructureActionCatalogAdapter.CopyInformationActionId) {
             return true;
+        }
+        if (id == ProjectStructureActionCatalogAdapter.SummaryActionId) {
+            return node is not null && CanUse(ProjectWorkspaceFeatures.ManagerSummary);
         }
         if (!MayEditStructure) {
             return false;
@@ -62,7 +65,8 @@ public partial class ProjectStructurePage {
         return id switch {
             "connect" or "disconnect" or "reconnect" or "dependency:create" or CanvasWorkbenchContextActionRequest.CreateVisualLink
                 or "delete-link" or "group-frame" or "group-clear-frame" or ProjectStructureActionCatalogAdapter.CopySubtreeIdentifiersActionId => true,
-            _ when node is { IsSystemManaged: true } => false,
+            _ when node is { IsSystemManaged: true } or { ObjectType: ProjectObjectType.WorkflowDefinition or ProjectObjectType.ProcessDefinition } => false,
+            _ when node is { ObjectType: ProjectObjectType.File } && !CanUse(ProjectWorkspaceFeatures.Files) => false,
             ProjectStructureActionCatalogAdapter.EditActionId or ProjectStructureActionCatalogAdapter.DeleteActionId
                 or "note:convert-to-block" or "block:change-type" or "priority" or "marker" or "progress" => true,
             _ => actionCatalog.TryResolveProgressAction(id, out _, out _) || actionCatalog.TryResolvePriorityAction(id, out _) ||
@@ -76,6 +80,7 @@ public partial class ProjectStructurePage {
     }
 
     private const string OpenNodeAction = "open";
+    private const string InspectorOpenAction = "command:open";
 
     private async Task OpenMemberNodeAsync(ProjectStructureNode node) {
         if (node.ObjectType == ProjectObjectType.File && node.RecordId.HasValue && CanUse(ProjectWorkspaceFeatures.Files)) {

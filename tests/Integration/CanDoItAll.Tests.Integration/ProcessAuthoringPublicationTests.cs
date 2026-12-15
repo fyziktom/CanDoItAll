@@ -79,6 +79,29 @@ public sealed class ProcessAuthoringPublicationTests {
     }
 
     [Fact]
+    public async Task Immediate_global_launch_requires_the_publication_seen_by_the_editor() {
+        await using var app = await TestApplication.CreateAsync(new());
+        var key = await SeedAsync(app.Services);
+        await ChangeAsync(app.Services, key, ProcessDefinitionEditorCommandKind.Publish, "Viewed publication");
+        await using var scope = app.Services.CreateAsyncScope();
+        var resolver = scope.ServiceProvider.GetRequiredService<ProcessExecutableDefinitionResolver>();
+        var steps = scope.ServiceProvider.GetRequiredService<ProcessStepAuthoringAdapter>();
+        var editor = await steps.ReadAsync(ProcessWorkspaceShellScope.Global, new(key), default);
+        var observed = Assert.IsType<ProcessAuthoringObservation>(editor.Observation);
+        Assert.NotNull(observed.PublishedId);
+        await ChangeAsync(app.Services, key, ProcessDefinitionEditorCommandKind.SaveDraft, "Unpublished change");
+        var retained = await resolver.ResolveObservedGlobalAsync(observed, default);
+        Assert.NotNull(retained);
+        Assert.Equal(observed.PublishedId, retained.Definitions[key].PublicationId);
+        Assert.Null(await resolver.ResolveObservedGlobalAsync(observed with { DatabaseProfileId = Guid.NewGuid() }, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => resolver.ResolveObservedGlobalAsync(observed with {
+            ProjectId = Guid.NewGuid(), ProjectLifetimeId = Guid.NewGuid()
+        }, default));
+        await ChangeAsync(app.Services, key, ProcessDefinitionEditorCommandKind.Publish, "Next publication");
+        Assert.Null(await resolver.ResolveObservedGlobalAsync(observed, default));
+    }
+
+    [Fact]
     public async Task Prepared_review_accepts_original_publication_after_draft_and_republish_and_survives_archive() {
         await using var app = await TestApplication.CreateAsync(new());
         var key = await SeedAsync(app.Services);

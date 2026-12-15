@@ -7,6 +7,7 @@ using CanDoItAll.Infrastructure.Editing;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.Modules.Projects;
 using CanDoItAll.Tests.Support;
 using CanDoItAll.Web.Api;
 using CanDoItAll.Web.Collaboration;
@@ -257,6 +258,44 @@ public sealed class EditingUiAccessTests {
         Assert.True(editor.Lifetime.IsCancellationRequested);
     }
 
+    [Fact]
+    public void Every_editor_has_an_explicit_policy_or_uses_the_dedicated_gallery_access() {
+        foreach (var owner in Enum.GetValues<EditingOwner>()) {
+            Assert.Equal(owner != EditingOwner.PromptGallery, WebEditingUiAccess.RuleFor(owner).HasValue);
+        }
+        Assert.Null(WebEditingUiAccess.RuleFor((EditingOwner)int.MaxValue));
+    }
+
+    [Fact]
+    public async Task Two_structure_openings_keep_independent_grants_and_reject_a_replaced_project_lifetime() {
+        await using var host = await ApiTestHost.CreateAsync(true, useInMemoryDatabase: true);
+        using var scope = host.App.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        var source = new PrincipalSource();
+        var options = services.GetRequiredService<IOptions<ApiAccessOptions>>().Value;
+        source.Set(new(new ClaimsIdentity([
+            new Claim("sub", "structure-editor"), new Claim("iss", options.Authorization.Issuer),
+            new Claim("exp", DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)),
+            new Claim("scope", ApiAccessScopeNames.ReadProjects), new Claim("scope", ApiAccessScopeNames.WriteProjects)
+        ], "Bearer")));
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var lifetimes = new Dictionary<Guid, Guid> { [first] = Guid.NewGuid(), [second] = Guid.NewGuid() };
+        using var access = Create(services, source, (id, _) => Task.FromResult(new SharedProjectSummary {
+            Id = id, LifetimeId = lifetimes[id], Name = "Scoped project", Role = ProjectMemberRole.Editor
+        }));
+        var topic = Topic(services) with { Owner = EditingOwner.ProjectStructure };
+        using var a = await access.OpenAsync(topic with { ResourceId = first }, default);
+        using var b = await access.OpenAsync(topic with { ResourceId = second }, default);
+        await access.ValidateAsync(a, true, default);
+        await access.ValidateAsync(b, true, default);
+        lifetimes[first] = Guid.NewGuid();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => access.ValidateAsync(a, true, default).AsTask());
+        Assert.True(a.Lifetime.IsCancellationRequested);
+        await access.ValidateAsync(b, true, default);
+        Assert.False(b.Lifetime.IsCancellationRequested);
+    }
+
     private static EditingTopic Topic(IServiceProvider services) {
         var database = services.GetRequiredService<ICanonicalRuntimeDatabase>();
         return new(new(EditingScopeKind.Dataset, database.Profile.Profile.Id, database.Generation), EditingOwner.CrmHrParty);
@@ -314,7 +353,7 @@ public sealed class EditingUiAccessTests {
         ], "Bearer")));
         using var access = Create(scope.ServiceProvider, source);
         var topic = Topic(scope.ServiceProvider) with { Owner = EditingOwner.ProjectStructure };
-        using var shared = Create(scope.ServiceProvider, source, new SharedStructureScope());
+        using var shared = Create(scope.ServiceProvider, source, (_, _) => throw new InvalidOperationException("An unbound request must not read a project."));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => shared.OpenAsync(topic, default));
         using var grant = await access.OpenAsync(topic, default);
 

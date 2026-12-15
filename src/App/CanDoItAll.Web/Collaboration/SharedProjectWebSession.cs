@@ -71,9 +71,13 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
         return current.Account;
     }
 
-    internal async Task<(Guid AccountId, Guid SessionId)> RequireBrowserBindingAsync(CancellationToken token) {
+    internal async Task<(ApiTokenRecord Credential, ApiSessionIdentity Account)> RequireBrowserSessionAsync(CancellationToken token) {
         var state = await authentication.GetAuthenticationStateAsync();
-        var current = await resolver.ResolveAsync(state.User, token) ?? throw new UnauthorizedAccessException();
+        return await resolver.ResolveAsync(state.User, token) ?? throw new UnauthorizedAccessException();
+    }
+
+    internal async Task<(Guid AccountId, Guid SessionId)> RequireBrowserBindingAsync(CancellationToken token) {
+        var current = await RequireBrowserSessionAsync(token);
         return (current.Account.UserId ?? throw new UnauthorizedAccessException(), current.Credential.Id);
     }
 

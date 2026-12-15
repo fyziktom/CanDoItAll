@@ -16,6 +16,7 @@ public sealed class ApplicationDescendantTests : BunitContext {
 
     [Fact]
     public async Task Actual_dashboard_readiness_and_open_profile_shell_children_are_light() {
+        this.SetRendererInfo(new RendererInfo("Server", true));
         var dashboard = Render<DashboardPage>();
         var runtime = Render<RuntimePage>();
         var profiles = Render<ProfilePage>();

@@ -57,7 +57,7 @@ public partial class ProjectStructurePage {
 
     private EditingObservation ObserveActionAccess()
         => new(ProjectCreateChanges, ProjectCreateUiAccess,
-            new(ProjectCreateProjectChanges.Scope, EditingOwner.ProjectStructure), ProjectCreateObservationLogger);
+            new(ProjectCreateProjectChanges.Scope, EditingOwner.ProjectStructure), ProjectCreateObservationLogger, ProjectId);
 
     private async ValueTask AuthorizeActionAsync(ProjectStructureActionContext context, EditingObservation access,
         bool write, CancellationToken cancellationToken) {
@@ -65,6 +65,9 @@ public partial class ProjectStructurePage {
             throw new UnauthorizedAccessException("The original Structure action is no longer current.");
         }
         await access.AuthorizeAsync(write, cancellationToken);
+        if (write && MemberAccess is { } member) {
+            await member.RequireAttachmentsAsync(cancellationToken);
+        }
         await InsightsAdmissions.RequireCurrentAsync(context.Admission, cancellationToken);
         if (!IsCurrentAction(context)) {
             throw new UnauthorizedAccessException("The original Structure action changed while access was checked.");
@@ -269,7 +272,7 @@ public partial class ProjectStructurePage {
     }
 
     private ProjectStructureActionContext? CaptureActionContext(string actionId, ProjectStructureNode? node) {
-        var retainsTarget = actionId is "summary" or "export-image" or "transcript:create" or "transcript:summarize"
+        var retainsTarget = actionId is ProjectStructureActionCatalogAdapter.SummaryActionId or "export-image" or "transcript:create" or "transcript:summarize"
             or "transcript:find-my-tasks" or "transcript:find-others-deliveries" ||
             (actionId == ProjectStructureActionCatalogAdapter.EditActionId && node?.ObjectType == ProjectObjectType.SecretReference);
         return retainsTarget ? CaptureActionContext() : null;

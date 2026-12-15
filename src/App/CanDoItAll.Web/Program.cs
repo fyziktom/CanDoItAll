@@ -133,10 +133,28 @@ if (sharedHosting) {
     builder.Services.AddScoped<CanDoItAll.Modules.Prompts.IPromptGalleryUiAccess, WebPromptGalleryUiAccess>();
     builder.Services.AddScoped<IAccountUiPreferences, SharedAccountUiPreferences>();
     builder.Services.AddScoped<SharedProjectWebSession>();
+    builder.Services.AddScoped<CanDoItAll.Modules.SchedulerPlanner.ISchedulerMandatePolicy, SharedSchedulerMandates>();
+    builder.Services.AddScoped<CanDoItAll.Processes.Application.ResolveProcessOperatorSession>(services => {
+        var session = services.GetRequiredService<SharedProjectWebSession>();
+        return async token => {
+            var current = await session.RequireBrowserSessionAsync(token);
+            return (new(hosting.InstanceId, hosting.ProfileId, current.Account.UserId, current.Credential.Id), current.Credential.ExpiresAtUtc);
+        };
+    });
+    builder.Services.AddAccountCollaborationWorkspace(services => {
+        var session = services.GetRequiredService<SharedProjectWebSession>();
+        return async token => {
+            var account = await session.RequireAccountAsync(token);
+            if (!AccountResourceAccess.CanUseOrganizationThreads(account)) {
+                throw new UnauthorizedAccessException("Organization-wide collaboration access is required.");
+            }
+            return new(account.UserId, account.IsAdministrator, account.DisplayName);
+        };
+    });
     builder.Services.AddScoped<IAccountWorkforceProvisioning, SharedAccountWorkforce>();
     builder.Services.AddSingleton<IFederatedAccountPolicy, FederatedAccountPolicy>();
     builder.Services.AddScoped<SharedProjectStructure>();
-    builder.Services.AddScoped<SharedStructureScope>();
+    builder.Services.AddScoped<SharedStructureScope>(services => services.GetRequiredService<SharedProjectPortfolio>().RequireProjectAsync);
     builder.Services.AddScoped<SharedStructureReader>();
     builder.Services.AddScoped<SharedProjectUploads>();
     builder.Services.AddSingleton<ISharedTransferScanner, SharedTransferScanner>();
@@ -158,6 +176,10 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedProjectPortfolio>();
     builder.Services.AddScoped<SharedProjectRoster>();
     builder.Services.AddScoped<ISharedProjectAttachments, SharedProjectAttachments>();
+    builder.Services.AddScoped<ScanSharedAttachment>(services => {
+        var scanner = services.GetRequiredService<ISharedTransferScanner>();
+        return (bytes, token) => SharedProjectUploads.ScanAsync(scanner, bytes, token);
+    });
     builder.Services.AddScoped<SharedProjectFileAccess>();
     if (transferSettings.Enabled) {
         builder.Services.AddScoped<ISharedTransferSession>(services => services.GetRequiredService<SharedProjectWebSession>());

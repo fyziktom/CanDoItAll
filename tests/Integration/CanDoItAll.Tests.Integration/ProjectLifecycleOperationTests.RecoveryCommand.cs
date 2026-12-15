@@ -28,6 +28,8 @@ public sealed partial class ProjectLifecycleOperationTests {
             Assert.Equal("Refused", refused.GetProperty("status").GetString());
             var wrong = await RestoreAsync(Guid.NewGuid(), expectedExitCode: 2);
             Assert.Equal("Refused", wrong.GetProperty("status").GetString());
+            var wrongHost = await RestoreAsync(reactivation.PlanId, expectedExitCode: 2, sharedInstance: Guid.NewGuid());
+            Assert.Equal("Refused", wrongHost.GetProperty("status").GetString());
             Assert.Equal(pending, await files.ObserveExistingRecordAsync(address.DatabaseProfileId));
             var restored = await RestoreAsync(reactivation.PlanId);
             Assert.Equal("Restored", restored.GetProperty("status").GetString());
@@ -51,11 +53,11 @@ public sealed partial class ProjectLifecycleOperationTests {
             state.RequireEqual(await fixture.StateAsync());
             Assert.Equal(before, (await RecoveryImmutableStateAsync(fixture)).Where(value => !value.StartsWith(activationPath, StringComparison.Ordinal)).ToArray());
 
-            Task<System.Text.Json.JsonElement> RestoreAsync(Guid plan, int expectedExitCode = 0)
+            Task<System.Text.Json.JsonElement> RestoreAsync(Guid plan, int expectedExitCode = 0, Guid? sharedInstance = null)
                 => OfflineMaintenanceCommandFixture.RunAsync(fixture.Application, address.DatabaseProfileId,
                     ["dataset-activation", "restore-previous", "--profile-id", address.DatabaseProfileId.ToString("D"),
                      "--expected-namespace", active.Plan.Binding.Namespace.Value.ToString("D"), "--expected-plan-id", plan.ToString("D"), "--writers-stopped"],
-                    expectedExitCode);
+                    expectedExitCode, sharedInstance);
         }, new() { Failure = FailurePoint.OwnerDisposal }, nativeParticipants: true);
 
     [Fact]

@@ -105,7 +105,8 @@ public sealed class CrmHrCrmWorkspaceJourneyTests
             await Assertions.Expect(dialog).ToContainTextAsync($"{seed.ManagerName} (Person)");
             await page.GetByTestId("crmhr-connection-role-1").SelectOptionAsync(new[] { CrmAccountConnectionRole.AccountManager.ToString() });
             await page.GetByTestId("crmhr-connection-save-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Company connections and related projects saved.");
+            await Assertions.Expect(page.GetByTestId("crmhr-connections-outcome")).ToHaveTextAsync(
+                "Connected records saved.", new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
 
             var connected = (await ReadAccountAsync(owner, seed.AccountId)).ConnectedRecords;
             Assert.Equal(2, connected.Count);

@@ -2,6 +2,7 @@ using CanDoItAll.Composition;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Modules.SchedulerPlanner;
 using CanDoItAll.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -45,6 +46,30 @@ public sealed class SharedTransferTicketMigrationTests {
         Assert.Equal((projectId, lifetimeId, accountId, nodeId), (grant.ProjectId, grant.LifetimeId, grant.AccountId, grant.NodeId));
         Assert.Equal(ProjectFileDecision.PinnedContent, grant.Decision);
         Assert.Equal((contentHash, bindingHash), (grant.ContentHash, grant.BindingHash));
+    }
+
+    [Fact]
+    public async Task Upgrade_never_grants_background_execution_to_an_existing_enabled_plan() {
+        await using var lease = PostgresTestDatabaseLease.Create("scheduler-mandate-upgrade");
+        AppDbContextModelRegistry.ConfigureAssemblies(ModuleAssemblies.All);
+        await using var db = new AppDbContext(lease.CreateAppDbContextOptions());
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261215212734_AddSchedulerMandate");
+        var plan = new SchedulerPlan {
+            Name = "Existing plan", IsEnabled = true, DefinitionRevision = Guid.NewGuid(),
+            SchedulerTriggerId = Guid.NewGuid(), SchedulerTriggerKey = "migration-check", TargetId = Guid.NewGuid(),
+            TargetKind = SchedulerPlanTargetKind.Workflow, TargetVersionId = Guid.NewGuid()
+        };
+        db.Add(plan);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await migrator.MigrateAsync("20261214121434_AddSimpleChatConversationOwner");
+        await migrator.MigrateAsync();
+        var observed = await db.Set<SchedulerPlan>().AsNoTracking().SingleAsync();
+        Assert.Equal((plan.Id, plan.DefinitionRevision, plan.TargetId, plan.TargetVersionId),
+            (observed.Id, observed.DefinitionRevision, observed.TargetId, observed.TargetVersionId));
+        Assert.True(observed.IsEnabled);
+        Assert.Null(observed.Mandate);
     }
 
     [Fact]

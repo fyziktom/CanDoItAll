@@ -81,9 +81,9 @@ public partial class ProjectStructurePage {
         if (form is not null) {
             var session = new ProjectStructureNodeEditingSession(opening.OpeningId, context.Admission, node, form,
                 new EditingObservation(ProjectCreateChanges, ProjectCreateUiAccess,
-                    new(ProjectCreateProjectChanges.Scope, EditingOwner.ProjectStructure), ProjectCreateObservationLogger),
+                    new(ProjectCreateProjectChanges.Scope, EditingOwner.ProjectStructure), ProjectCreateObservationLogger, context.Admission.ProjectId),
                 token => NodeSnapshots.ReadAsync(context.Admission, node.Id, token),
-                () => ReferenceEquals(composerOpening, captured) && IsCurrentAction(context));
+                () => ReferenceEquals(composerOpening, captured) && IsCurrentAction(context), MemberAccess);
             captured.Session = session;
             if (!form.MatchesOpening(opening, node)) {
                 session.ReportFailure("The displayed node changed while this editor was opening. Copy its retained text, then reopen the current node.");

@@ -35,8 +35,10 @@ public sealed class ProjectCatalogObservation(IEditingChangeObserver changes, IE
     }
 
     public async ValueTask AuthorizeReadAsync(CancellationToken cancellationToken) {
+        cancellationToken.ThrowIfCancellationRequested();
         try {
             await observation.AuthorizeAsync(write: false, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
         } catch (UnauthorizedAccessException) {
             Retire();
             throw;
@@ -112,7 +114,8 @@ public sealed class ProjectCatalogObservation(IEditingChangeObserver changes, IE
         }
         disposed = true;
         pending = false;
-        await observation.DisposeAsync();
+        observation.Stop();
         await refresh;
+        await observation.DisposeAsync();
     }
 }

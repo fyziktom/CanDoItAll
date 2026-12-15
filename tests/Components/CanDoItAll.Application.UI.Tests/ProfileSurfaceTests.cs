@@ -103,6 +103,7 @@ public sealed class ProfileSurfaceTests : BunitContext {
 
     [Fact]
     public async Task Complete_independent_shell_scenario_uses_actual_dialog_and_status_children() {
+        this.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         var cut = Render<ProfilePage>();
         Assert.Single(cut.FindComponents<ShellUtilitiesSurface>());
         Assert.Single(cut.FindComponents<ShellStatusBar>());

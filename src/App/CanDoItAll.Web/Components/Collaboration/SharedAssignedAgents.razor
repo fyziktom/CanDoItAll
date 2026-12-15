@@ -5,6 +5,7 @@
 @using CanDoItAll.Modules.AgentFramework
 @using CanDoItAll.Modules.AgentFramework.Pages
 @using CanDoItAll.Modules.AgentFramework.Pages.Navigation
+@using CanDoItAll.Modules.AgentFramework.Pages.Components
 @using CanDoItAll.Modules.Workspace.ApiAccess
 @using static CanDoItAll.Modules.Workspace.ApiAccess.ApiAccessScopeNames
 @inject DialogService Dialogs
@@ -43,7 +44,23 @@
 
 @code {
     [Parameter, EditorRequired] public ApiSessionIdentity Account { get; set; } = default!;
+    [CascadingParameter] private SharedShellSession ShellSession { get; set; } = default!;
     private AgentsUrlState route = new();
+    private long catalogRevision;
+
+    protected override void OnInitialized() {
+        ShellSession.Reviewing += ReviewCatalogAsync;
+    }
+
+    private async Task ReviewCatalogAsync(CancellationToken token) {
+        if (token.IsCancellationRequested || showChats || busy || lifetime.IsCancellationRequested || !Has(ReadAgents)) {
+            return;
+        }
+        await ActAsync(LoadCatalogAsync);
+        if (!lifetime.IsCancellationRequested) {
+            StateHasChanged();
+        }
+    }
     private bool showChats;
     private bool loaded;
     private readonly HashSet<AgentsShellCommand> commands = [];
@@ -127,8 +144,11 @@
             return;
         }
         selection = selection with { AgentId = id };
-        var result = await Dialogs.OpenAsync<SharedAgentEditor>(snapshot.Agents.Single(agent => agent.Id == id).Name,
-            new Dictionary<string, object?> { [nameof(SharedAgentEditor.AgentId)] = id },
+        var result = await Dialogs.OpenAsync<AgentDetailsDialog>(snapshot.Agents.Single(agent => agent.Id == id).Name,
+            new Dictionary<string, object?> {
+                [nameof(AgentDetailsDialog.AgentId)] = id,
+                [nameof(AgentDetailsDialog.IdentityAccess)] = Assistant.Identity
+            },
             AgentEditorCoreSurface.CreateDialogOptions(), lifetime.Token);
         if (!lifetime.IsCancellationRequested) {
             await LoadCatalogAsync();
@@ -142,7 +162,14 @@
     });
 
     private async Task LoadCatalogAsync() {
+        var revision = ++catalogRevision;
         var catalog = await Assistant.ListAsync(lifetime.Token);
+        if (revision != catalogRevision || lifetime.IsCancellationRequested) {
+            return;
+        }
+        if (selection.AgentId is { } selected && !catalog.Agents.Any(item => item.Id == selected)) {
+            selection = new(null, null);
+        }
         editable = catalog.Editable;
         executable = catalog.Executable;
         snapshot = new(catalog.Agents, catalog.Teams, new Dictionary<Guid, bool>());
@@ -179,6 +206,8 @@
             loaded = false;
             error = "This project or agent is no longer available.";
         } catch (Exception ex) {
+            snapshot = AgentCatalogSnapshot.Empty;
+            loaded = false;
             Log.LogWarning("Shared project assistance failed with {Failure}.", ex.GetType().Name);
             error = "The agent could not complete this request. Check its provider and project assignment.";
         } finally {
@@ -187,6 +216,7 @@
     }
 
     public async ValueTask DisposeAsync() {
+        ShellSession.Reviewing -= ReviewCatalogAsync;
         await lifetime.CancelAsync();
         lifetime.Dispose();
     }

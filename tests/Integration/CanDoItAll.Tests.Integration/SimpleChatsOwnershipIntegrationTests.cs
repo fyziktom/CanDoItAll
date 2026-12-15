@@ -6,7 +6,9 @@ using CanDoItAll.AgentFramework.Llm.SimpleChats.Persistence.Entities;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Persistence.Repositories;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using CanDoItAll.Infrastructure.Persistence;
+using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Tests.Support;
+using CanDoItAll.Web.Collaboration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -98,7 +100,13 @@ public sealed class SimpleChatsOwnershipIntegrationTests {
         var conversation = new LlmChatConversation(new(document.ConversationId), new(definitionId), new(1),
             document.Title, LlmChatConversationStatus.Active, LlmChatConversationOrigin.Api,
             document.CreatedAtUtc, document.UpdatedAtUtc, 0);
-        var account = Guid.NewGuid();
+        var member = new ApiSessionIdentity(Guid.NewGuid(), "member", "Member", false, [ApiAccessScopeNames.ReadLlmChats]);
+        var account = SharedConversationScope.OwnerOf(member);
+        var administrator = SharedConversationScope.OwnerOf(new(null, "admin", "Administrator", true, []));
+        Assert.NotEqual(Guid.Empty, administrator);
+        Assert.NotEqual(account, administrator);
+        Assert.Throws<UnauthorizedAccessException>(() => SharedConversationScope.OwnerOf(member with { UserId = administrator }));
+        Assert.Throws<UnauthorizedAccessException>(() => SharedConversationScope.OwnerOf(member with { Scopes = [] }));
         var callbackObservedCommit = false;
 
         async Task<bool> WriteAsync(CancellationToken token) {
@@ -139,6 +147,19 @@ public sealed class SimpleChatsOwnershipIntegrationTests {
         var foreign = await reader.ListPageAsync(1, null, new(definitionId), ownerAccountId: peer);
         Assert.Empty(foreign.Items);
         Assert.Null(foreign.NextCursor);
+        Assert.False(await ownership.ContainsAsync(administrator, document.ConversationId, null, default));
+        Assert.Empty((await reader.ListPageAsync(1, null, new(definitionId), ownerAccountId: administrator)).Items);
+        if (!rollback) {
+            await using var legacy = await factory.CreateDbContextAsync();
+            var row = await legacy.Set<LlmChatConversationRow>().SingleAsync(item => item.Id == document.ConversationId);
+            row.OwnerAccountId = null;
+            await legacy.SaveChangesAsync();
+            foreach (var viewer in new[] { account, administrator }) {
+                Assert.False(await ownership.ContainsAsync(viewer, document.ConversationId, null, default));
+                Assert.Empty((await reader.ListPageAsync(1, null, new(definitionId), ownerAccountId: viewer)).Items);
+            }
+            Assert.Null((await legacy.Set<LlmChatConversationRow>().AsNoTracking().SingleAsync(item => item.Id == document.ConversationId)).OwnerAccountId);
+        }
         await using var verification = await factory.CreateDbContextAsync();
         Assert.Equal(!rollback, await verification.Set<LlmChatConversationRow>().AnyAsync(row => row.Id == document.ConversationId));
         Assert.Equal(!rollback, await verification.Set<LlmChatTranscriptRow>().AnyAsync(row => row.ConversationId == document.ConversationId));

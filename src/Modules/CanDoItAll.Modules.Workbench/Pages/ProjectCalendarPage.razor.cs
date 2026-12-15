@@ -372,7 +372,7 @@ public partial class ProjectCalendarPage : IDisposable {
     }
 
     private EditingObservation ObserveAccess()
-        => new(EditingChanges, UiAccess, new(ProjectChanges.Scope, EditingOwner.ProjectStructure), EditingLogger);
+        => new(EditingChanges, UiAccess, new(ProjectChanges.Scope, EditingOwner.ProjectStructure), EditingLogger, ProjectId);
 
     private void RequireReadOwner(long generation, Task<AuthenticationState>? actor) {
         if (generation != Database.Generation || !ReferenceEquals(actor, Authentication)) {

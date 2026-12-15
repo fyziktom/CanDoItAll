@@ -33,10 +33,9 @@ public sealed partial class CollaborationService
 
         var now = clock.GetUtcNow();
         logger.LogInformation(
-            "Creating collaboration thread for context {ContextKind}/{ContextId}. Subject={Subject}.",
+            "Creating collaboration thread for context {ContextKind}/{ContextId}.",
             request.ContextKind,
-            request.ContextId,
-            request.Subject);
+            request.ContextId);
         var thread = new CollaborationThreadRecord
         {
             Id = id,
@@ -162,10 +161,10 @@ public sealed partial class CollaborationService
         var normalizedAuthorKey = request.AuthorKey.Trim();
         var normalizedAuthorName = request.AuthorName.Trim();
         logger.LogInformation(
-            "Appending collaboration message to thread {ThreadId}. Kind={MessageKind}. Author={AuthorName}.",
+            "Appending collaboration message to thread {ThreadId}. Kind={MessageKind}. Author kind={AuthorKind}.",
             request.ThreadId,
             request.MessageKind,
-            normalizedAuthorName);
+            request.AuthorKind);
 
         if (!await dbContext.Set<CollaborationParticipantRecord>()
                 .AnyAsync(item => item.ThreadId == request.ThreadId && item.ParticipantKey == normalizedAuthorKey, cancellationToken))

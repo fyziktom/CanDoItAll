@@ -142,7 +142,8 @@ public sealed class SchedulerPlannerService(
     IWorkflowScheduledSourceAuthorityPolicy? sourceAuthority = null,
     IWorkflowStructureLaunchPreparation? structurePreparation = null,
     CoordinatedDatabaseTransaction? transactions = null,
-    Func<SchedulerProcessTargets>? processes = null) : ISchedulerPlannerService
+    Func<SchedulerProcessTargets>? processes = null,
+    ISchedulerMandatePolicy? mandates = null) : ISchedulerPlannerService
 {
     public async Task<SchedulerPlannerWorkspace> GetWorkspaceAsync(
         SchedulerWorkspaceQuery? query = null,
@@ -152,9 +153,11 @@ public sealed class SchedulerPlannerService(
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var requested = query?.Plans ?? new();
-        var plansQuery = FilterPlans(dbContext.Set<SchedulerPlan>().AsNoTracking(), requested);
+        var shared = mandates is not null;
+        var plansQuery = FilterPlans(dbContext.Set<SchedulerPlan>().AsNoTracking(), requested, shared);
         var count = await plansQuery.CountAsync(cancellationToken);
-        var ordered = plansQuery.OrderByDescending(item => item.IsEnabled);
+        var ordered = shared ? plansQuery.OrderByDescending(item => item.IsEnabled && item.Mandate != null)
+            : plansQuery.OrderByDescending(item => item.IsEnabled);
         if (requested.OrderByNextFire) {
             ordered = ordered.ThenBy(item => item.NextPlannedFireAtUtc == null).ThenBy(item => item.NextPlannedFireAtUtc);
         }
@@ -172,12 +175,13 @@ public sealed class SchedulerPlannerService(
             BuildCalendarSurface(summaries, history)) { PlanCount = count };
     }
 
-    private static IQueryable<SchedulerPlan> FilterPlans(IQueryable<SchedulerPlan> plans, SchedulerPlanQuery query) {
+    private static IQueryable<SchedulerPlan> FilterPlans(IQueryable<SchedulerPlan> plans, SchedulerPlanQuery query, bool shared) {
         if (query.TargetKind is { } kind) {
             plans = plans.Where(plan => plan.TargetKind == kind);
         }
         if (query.IsEnabled is { } enabled) {
-            plans = plans.Where(plan => plan.IsEnabled == enabled);
+            plans = shared ? plans.Where(plan => (plan.IsEnabled && plan.Mandate != null) == enabled)
+                : plans.Where(plan => plan.IsEnabled == enabled);
         }
         if (!string.IsNullOrWhiteSpace(query.Search)) {
             var text = query.Search.Trim().ToLowerInvariant();
@@ -202,7 +206,7 @@ public sealed class SchedulerPlannerService(
             CronExpression = "0 0 9 ? * MON-FRI",
             MisfirePolicy = SchedulerPlanMisfirePolicy.FireOnceNow,
             InputJson = "{}",
-            IsEnabled = true
+            IsEnabled = mandates is null
         };
     }
 
@@ -287,7 +291,8 @@ public sealed class SchedulerPlannerService(
             plan.CronDescription = cronDescription;
             plan.TimeZoneId = editor.TimeZoneId.Trim();
             plan.MisfirePolicy = editor.MisfirePolicy;
-            plan.IsEnabled = editor.IsEnabled;
+            plan.IsEnabled = mandates is null && editor.IsEnabled;
+            plan.Mandate = null;
             plan.StartAtUtc = editor.StartAtUtc;
             plan.EndAtUtc = editor.EndAtUtc;
             plan.InputJson = normalizedInputJson;
@@ -306,6 +311,9 @@ public sealed class SchedulerPlannerService(
                     ? (transactions ?? throw new InvalidOperationException("Scoped schedule writes require the shared transaction coordinator.")).Enter(dbContext) : null;
                 if (source is not null) {
                     await source.RequireForMutationAsync(cancellationToken);
+                }
+                if (mandates is not null) {
+                    await mandates.RequireOperatorAsync(cancellationToken);
                 }
                 await dbContext.SaveChangesAsync(cancellationToken);
                 if (transaction is null) {
@@ -360,12 +368,17 @@ public sealed class SchedulerPlannerService(
                 await dbContext.Set<SchedulerPlan>().SingleOrDefaultAsync(item => item.Id == planId, cancellationToken),
                 expected.DefinitionRevision);
 
-            if (plan.IsEnabled == isEnabled) {
+            if (plan.IsEnabled == isEnabled && (mandates is null || !isEnabled || plan.Mandate is not null)) {
                 return;
             }
 
             plan.IsEnabled = isEnabled;
             plan.DefinitionRevision = Guid.NewGuid();
+            if (mandates is not null && !isEnabled) {
+                await mandates.RequireOperatorAsync(cancellationToken);
+            }
+            plan.Mandate = mandates is not null && isEnabled
+                ? await mandates.AuthorizeAsync(plan, cancellationToken) : null;
             plan.UpdatedAtUtc = clock.GetUtcNow();
             await dbContext.SaveChangesAsync(cancellationToken);
             committed = new(isEnabled ? SchedulerMutationKind.Enable : SchedulerMutationKind.Disable, plan.Id, SchedulerMutationStage.Persisted, MapPlan(plan) with { NextPlannedFireAtUtc = null }, SchedulerProcessInput.EditorInput(plan));
@@ -391,6 +404,9 @@ public sealed class SchedulerPlannerService(
                 await dbContext.Set<SchedulerPlan>().SingleOrDefaultAsync(item => item.Id == planId, cancellationToken),
                 expected.DefinitionRevision);
 
+            if (mandates is not null) {
+                await mandates.RequireOperatorAsync(cancellationToken);
+            }
             dbContext.Set<SchedulerPlan>().Remove(plan);
             await dbContext.SaveChangesAsync(cancellationToken);
             committed = new(SchedulerMutationKind.Delete, plan.Id, SchedulerMutationStage.Persisted, MapPlan(plan) with { NextPlannedFireAtUtc = null }, SchedulerProcessInput.EditorInput(plan));
@@ -694,7 +710,7 @@ public sealed class SchedulerPlannerService(
         }
     }
 
-    private static SchedulerPlanSummary MapPlan(SchedulerPlan plan)
+    private SchedulerPlanSummary MapPlan(SchedulerPlan plan)
     {
         return new SchedulerPlanSummary(
             plan.Id,
@@ -708,7 +724,7 @@ public sealed class SchedulerPlannerService(
             plan.CronDescription,
             plan.TimeZoneId,
             plan.MisfirePolicy,
-            plan.IsEnabled,
+            plan.IsEnabled && (mandates is null || plan.Mandate is not null),
             plan.StartAtUtc,
             plan.EndAtUtc,
             plan.NextPlannedFireAtUtc,
@@ -717,7 +733,7 @@ public sealed class SchedulerPlannerService(
             plan.UpdatedAtUtc) { DefinitionRevision = plan.DefinitionRevision, ProcessOptions = plan.TargetKind == SchedulerPlanTargetKind.Process ? SchedulerProcessInput.Read(plan.InputJson)?.Options : null };
     }
 
-    private static SchedulerPlanEditorModel MapEditor(SchedulerPlan plan)
+    private SchedulerPlanEditorModel MapEditor(SchedulerPlan plan)
     {
         return new SchedulerPlanEditorModel
         {
@@ -732,7 +748,7 @@ public sealed class SchedulerPlannerService(
             CronExpression = plan.CronExpression,
             TimeZoneId = plan.TimeZoneId,
             MisfirePolicy = plan.MisfirePolicy,
-            IsEnabled = plan.IsEnabled,
+            IsEnabled = mandates is null && plan.IsEnabled,
             StartAtUtc = plan.StartAtUtc,
             EndAtUtc = plan.EndAtUtc,
             InputJson = string.IsNullOrWhiteSpace(plan.InputJson) ? "{}" : SchedulerProcessInput.EditorInput(plan)
@@ -982,7 +998,9 @@ public sealed class QuartzCronDescriptionService : ICronDescriptionService
 public sealed class SchedulerTargetLauncher(
     IWorkflowLaunchService workflowLaunchService,
     IWorkflowRuntimeManager workflowRuntimeManager,
-    Func<SchedulerProcessTargets>? processes = null) : ISchedulerTargetLauncher
+    Func<SchedulerProcessTargets>? processes = null,
+    ISchedulerMandatePolicy? mandates = null,
+    IWorkflowScheduledAuthorityPolicy? schedules = null) : ISchedulerTargetLauncher
 {
     private const string WorkflowEventInlineJsonPropertyName = "inlineJson";
     private const string WorkflowNoMessagesPropertyName = "noMessages";
@@ -1003,6 +1021,13 @@ public sealed class SchedulerTargetLauncher(
                 nameof(context));
         }
 
+        if (mandates is not null && context.MayLaunch) {
+            if (context.StructureAuthority?.SchedulerAuthority is not { } source || schedules is null ||
+                source.PlanId != plan.Id || source.FireAdmissionId != context.PlanRunId) {
+                throw new UnauthorizedAccessException("A shared background launch requires its authorized schedule occurrence.");
+            }
+            await schedules.RequireCurrentAsync(source, cancellationToken);
+        }
         return plan.TargetKind switch
         {
             SchedulerPlanTargetKind.Process => await (processes?.Invoke() ?? throw new SchedulerPlanValidationException("The process scheduler is unavailable.")).LaunchAsync(plan, context, cancellationToken),

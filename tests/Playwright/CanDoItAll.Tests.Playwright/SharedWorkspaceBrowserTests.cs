@@ -7,8 +7,10 @@ using CanDoItAll.Infrastructure.Storage;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.AgentFramework;
+using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.CrmHr;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.SchedulerPlanner;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
@@ -113,11 +115,15 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await OpenPageAsync(reader, "Projects");
         await Assertions.Expect(reader.GetByRole(AriaRole.Heading, new() { Name = "No projects match the current filters", Exact = true })).ToBeVisibleAsync();
         var (project, assignee) = await SeedTaskAsync(shared);
-        var attachment = await SeedAttachmentAsync(shared, project.Id);
-        var privateAttachment = await SeedAttachmentAsync(shared, project.Id, "PRIVATE-budget.txt");
         await using var assetHost = await TestApplicationBootstrap.BuildServiceProviderAsync(shared.OwnedDatabaseProfile,
             "CanDoItAll.Tests.SharedOwnedFiles", TestSchemaBootstrapModules.Full, settings);
         await using var assetScope = assetHost.CreateAsyncScope();
+        var files = ActivatorUtilities.CreateInstance<SharedProjectAttachments>(assetScope.ServiceProvider);
+        var attachment = await SeedAttachmentAsync(shared, project.Id, assetScope.ServiceProvider);
+        var privateAttachment = await SeedAttachmentAsync(shared, project.Id, assetScope.ServiceProvider, "PRIVATE-budget.txt");
+        var unbound = await WriteAttachmentAsync(shared, project.Id, null, "unbound.txt");
+        Assert.Empty((await files.ListAsync(project.Id, [unbound.Id], 0, CancellationToken.None)).Items);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => files.ReadAsync(project.Id, unbound.Id, CancellationToken.None));
         var workspace = assetScope.ServiceProvider.GetRequiredService<ProjectWorkbenchService>();
         var savedAsset = await workspace.CreateObjectAsync(project.Id, new(ProjectObjectType.File, "Project brief", "", "", null,
             Media: new("project-brief.txt", "text/plain", Convert.ToBase64String("Shared project brief"u8.ToArray()))));
@@ -281,7 +287,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var admin = await SignInAsync(administration, shared, "admin", adminPassword);
         await OpenPageAsync(admin, "Project access");
         const string project = "Joint review";
-        foreach (var name in new[] { "Management only", project }) {
+        foreach (var name in new[] { project, "Management only", "Hidden 2", "Hidden 3", "Hidden 4", "Hidden 5", "Hidden 6" }) {
             await CreateFromProjectAccessAsync(admin, name);
             await Assertions.Expect(admin.GetByRole(AriaRole.Button, new() { Name = name, Exact = true })).ToBeVisibleAsync();
         }
@@ -375,6 +381,15 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await open.ClickAsync();
         await Assertions.Expect(editor.GetByRole(AriaRole.Region, new() { Name = "Project overview" }).GetByText("Agreed second revision", new() { Exact = true })).ToBeVisibleAsync();
         await Assertions.Expect(editor.GetByRole(AriaRole.Button, new() { Name = "Save description" })).ToHaveCountAsync(0);
+
+        var dashboard = await second.NewPageAsync();
+        await dashboard.GotoAsync(shared.HttpsUrl + "/dashboard");
+        var visibleProjects = dashboard.GetByTestId("dashboard-project-grid");
+        await Assertions.Expect(visibleProjects).ToContainTextAsync(project);
+        await manager.GetByTestId($"project-member-{peer.Id:D}").GetByRole(AriaRole.Button, new() { Name = "Remove member" }).ClickAsync();
+        await Assertions.Expect(manager.GetByText("Project membership removed.")).ToBeVisibleAsync();
+        await Assertions.Expect(dashboard.GetByText("Projects appear here when you are added as a member.")).ToBeVisibleAsync(new() { Timeout = 20000 });
+        await Assertions.Expect(dashboard.GetByRole(AriaRole.Link, new() { Name = project, Exact = true })).ToHaveCountAsync(0);
 
         async Task<(Guid Id, string Password)> CreateMemberAsync(string name) {
             var password = ApiAccessProductionHost.Secret();
@@ -503,11 +518,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
         shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         await CreateAsync("directory", [ApiAccessScopeNames.ReadCrmHr]);
         var author = await CreateAsync("author", [ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.BrowsePublishedDefinitions]);
-        await CreateAsync("manager", [ApiAccessScopeNames.OperateSharedWorkspace, ApiAccessScopeNames.OperateAcrossProjects, ApiAccessScopeNames.ReadProjects,
+        var managerAccount = await CreateAsync("manager", [ApiAccessScopeNames.OperateSharedWorkspace, ApiAccessScopeNames.OperateAcrossProjects, ApiAccessScopeNames.ReadProjects,
             ApiAccessScopeNames.WriteProjects, ApiAccessScopeNames.ReadWorkflows,
             ApiAccessScopeNames.WriteWorkflows, ApiAccessScopeNames.ExecuteWorkflows, ApiAccessScopeNames.ReadProcesses,
             ApiAccessScopeNames.WriteProcesses, ApiAccessScopeNames.ExecuteProcesses, ApiAccessScopeNames.ReadAgents,
-            ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents]);
+            ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents, ApiAccessScopeNames.ReadCrmHr, ApiAccessScopeNames.WriteCrmHr]);
         var visible = await SeedWorkflowAsync(shared, WorkflowId.New(), "Published review", "Ready for the team", WorkflowLifecycleStatus.Active);
         var draft = await SeedWorkflowAsync(shared, WorkflowId.New(), "Unpublished review", "Private draft");
 
@@ -542,6 +557,51 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Contains("Scheduler", await MenuAsync(manager));
         Assert.DoesNotContain("Settings", await MenuAsync(manager));
         await NativeAutomationPagesAsync(manager, "Manager workflow draft");
+        var liveProject = new Project { Name = "Live operations", Slug = "live-operations" };
+        await using (var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options)) {
+            db.Add(liveProject);
+            await db.SaveChangesAsync();
+        }
+        foreach (var account in new[] { admin, manager }) {
+            await account.GotoAsync(shared.HttpsUrl + $"/projects/{liveProject.Id:D}/processes/live");
+            await Assertions.Expect(account.GetByTestId("live-processes-refresh-button")).ToBeVisibleAsync(new() { Timeout = 15000 });
+            await Assertions.Expect(account.GetByTestId("live-processes-error")).ToHaveCountAsync(0);
+        }
+        var thread = await CreateThreadAsync(manager, managerAccount.DisplayName);
+        await admin.GotoAsync(shared.HttpsUrl + $"/collaboration?threadId={thread:D}");
+        await Assertions.Expect(admin.GetByTestId("collaboration-workspace")).ToHaveAttributeAsync("data-interactive", "true");
+        await Assertions.Expect(admin.GetByTestId("collaboration-thread-message-item")).ToContainTextAsync(managerAccount.DisplayName);
+        await admin.GetByTestId("collaboration-reply-message").FillAsync("Reviewed by the administrator.");
+        await admin.GetByTestId("collaboration-reply-submit").ClickAsync();
+        await Assertions.Expect(admin.GetByTestId("collaboration-thread-message-item")).ToHaveCountAsync(2);
+        await using (var messages = new CollaborationDbContext(new DbContextOptionsBuilder<CollaborationDbContext>()
+            .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options)) {
+            var stored = await messages.Set<CollaborationMessageRecord>().Where(item => item.ThreadId == thread).ToListAsync();
+            Assert.Equal(2, stored.Count);
+            Assert.All(stored, row => Assert.Equal(CollaborationMessageAuthorKind.User, row.AuthorKind));
+            Assert.Contains(stored, row => row.AuthorKey == $"account:{managerAccount.Id:D}" && row.AuthorName == managerAccount.DisplayName);
+            Assert.Contains(stored, row => row.AuthorKey == "configured-administrator" && row.Body == "Reviewed by the administrator.");
+        }
+        await manager.ReloadAsync();
+        await Assertions.Expect(manager.GetByTestId("collaboration-thread-message-item").Last).ToContainTextAsync("Reviewed by the administrator.");
+        await CreateThreadAsync(local, "Local operator");
+        foreach (var page in new[] { local, admin, manager }) {
+            await VerifyBusinessAreasAsync(page, page == manager, page == local);
+        }
+        foreach (var page in new[] { local, admin }) {
+            await page.EvaluateAsync("() => Blazor.navigateTo('/memory')");
+            await Assertions.Expect(page.GetByTestId("memory-ui-page")).ToBeVisibleAsync();
+            await page.EvaluateAsync("() => Blazor.navigateTo('/plugins')");
+            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Available plugins", Exact = true })).ToBeVisibleAsync();
+            await page.EvaluateAsync("() => Blazor.navigateTo('/settings/runtime-capabilities')");
+            await Assertions.Expect(page.GetByTestId("runtime-readiness-summary")).ToContainTextAsync("Mandatory runtime capabilities are ready.");
+            await page.EvaluateAsync("() => Blazor.navigateTo('/not-found')");
+            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Not Found" })).ToBeVisibleAsync();
+            await page.EvaluateAsync("() => Blazor.navigateTo('/Error')");
+            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Error.", Exact = true })).ToBeVisibleAsync();
+            await page.EvaluateAsync("() => Blazor.navigateTo('/dashboard')");
+            await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync();
+        }
         Assert.Equal(404, (await managerContext.APIRequest.GetAsync(shared.HttpsUrl + "/team/accounts")).Status);
         Assert.Equal(404, (await managerContext.APIRequest.GetAsync(shared.HttpsUrl + "/authorized-files/download")).Status);
 
@@ -569,7 +629,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(catalog).ToContainTextAsync(visible.Name);
         await Assertions.Expect(catalog).Not.ToContainTextAsync(draft.Name);
         await Assertions.Expect(member.GetByTestId("workflows-new")).ToHaveCountAsync(0);
-        await member.GotoAsync(shared.HttpsUrl + $"/agents/workflows/{visible.WorkflowId:D}");
+        var published = member.GetByTestId($"workflows-catalog-card-{visible.WorkflowId:D}");
+        await published.GetByTestId("workflows-catalog-card-details").ClickAsync();
+        var details = member.GetByTestId("workflows-detail");
+        await Assertions.Expect(details).ToContainTextAsync(visible.VersionId.ToString("D"));
+        await Assertions.Expect(details).ToContainTextAsync("Validation has not been run");
+        await details.GetByTestId("workflows-open-editor").ClickAsync();
+        await member.WaitForURLAsync(shared.HttpsUrl + $"/agents/workflows/{visible.WorkflowId:D}?version={visible.VersionId:D}");
         await Assertions.Expect(catalog).ToContainTextAsync("Ready for the team");
         await Assertions.Expect(catalog.Locator(".cw-workbench").First).ToBeVisibleAsync();
         await catalog.GetByTestId("shared-workflow-node-details").ClickAsync();
@@ -585,7 +651,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var processCard = catalog.GetByTestId("processes-definition-cards").GetByRole(AriaRole.Button, new() { Name = "Open workspace" }).First;
         await processCard.ClickAsync();
         await Assertions.Expect(member.GetByTestId("processes-definition-canvas")).ToBeVisibleAsync();
-        foreach (var path in new[] { "/settings", "/crm-hr", "/agents/workflows/new", "/processes/live" }) {
+        foreach (var path in new[] {
+            "/team/unavailable", "/settings", "/settings/runtime-capabilities", "/plugins", "/memory", "/team/projects", "/team/accounts",
+            "/crm-hr", "/crm-hr/workforce", "/crm-hr/agents", "/crm-hr/assignments", "/crm-hr/crm", "/crm-hr/recruiting",
+            "/agents/workflows/new", "/processes/live", $"/projects/{liveProject.Id:D}/processes/live", "/scheduler", "/test-lab", "/collaboration"
+        }) {
             Assert.Equal(404, (await authorContext.APIRequest.GetAsync(shared.HttpsUrl + path)).Status);
             await member.EvaluateAsync("route => Blazor.navigateTo(route)", path);
             await Assertions.Expect(member.GetByText("This page is unavailable in your workspace.")).ToBeVisibleAsync();
@@ -605,6 +675,82 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
         static Task<string[]> MenuAsync(IPage page) => page.GetByRole(AriaRole.Navigation, new() { Name = "Primary navigation" })
             .Locator("button[aria-label]:not([aria-haspopup])").EvaluateAllAsync<string[]>("buttons => buttons.map(button => button.getAttribute('aria-label'))");
+
+        static async Task<Guid> CreateThreadAsync(IPage page, string authorName) {
+            await page.GotoAsync(new Uri(new Uri(page.Url), "/collaboration").AbsoluteUri);
+            await Assertions.Expect(page.GetByTestId("collaboration-workspace")).ToHaveAttributeAsync("data-interactive", "true");
+            await page.GetByTestId("collaboration-create-toggle").ClickAsync();
+            var subject = $"Schedule review {Guid.NewGuid():N}";
+            await page.GetByTestId("collaboration-thread-subject").FillAsync(subject);
+            await page.GetByTestId("collaboration-thread-context-label").FillAsync("Planning");
+            await page.GetByTestId("collaboration-thread-message").FillAsync("Please review our schedule.");
+            await page.GetByTestId("collaboration-thread-create").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToHaveTextAsync(subject);
+            await Assertions.Expect(page.GetByTestId("collaboration-thread-message-item")).ToContainTextAsync(authorName);
+            return Guid.Parse((await page.GetByTestId("collaboration-workspace").GetAttributeAsync("data-selected-thread-id"))!);
+        }
+
+        async Task VerifyBusinessAreasAsync(IPage page, bool verifyGrant, bool personalHost) {
+            var home = page.GetByTestId("crmhr-home");
+            await OpenAsync("/crm-hr", "crmhr-home");
+            await Assertions.Expect(home).ToHaveAttributeAsync("data-interactive", "true");
+            await Assertions.Expect(home).ToHaveAttributeAsync("data-phase", "ready");
+            await OpenAsync("/crm-hr/directory", "crmhr-directory-search");
+            await OpenAsync("/crm-hr/crm", "crmhr-account-search");
+            await OpenAsync("/crm-hr/recruiting", "crmhr-recruiting-applications-search");
+            await OpenAsync("/crm-hr/workforce", "crmhr-workforce-search");
+            await OpenAsync("/crm-hr/agents", "crmhr-agent-search");
+            await OpenAsync("/crm-hr/assignments", "crmhr-assignments-workspace-tabs");
+            await OpenAsync("/collaboration", "collaboration-create-toggle");
+            await Assertions.Expect(page.GetByTestId("collaboration-thread-message-item").First).ToBeVisibleAsync();
+            await page.WaitForURLAsync(new System.Text.RegularExpressions.Regex("[?&]threadId="));
+            await OpenAsync("/scheduler", "scheduler-tab-new");
+            await page.GetByTestId("scheduler-tab-new").ClickAsync();
+            await Assertions.Expect(page.GetByText("Enabled after save")).ToHaveCountAsync(personalHost ? 1 : 0);
+            if (verifyGrant) {
+                await page.GetByTestId("scheduler-target-open").ClickAsync();
+                await page.GetByRole(AriaRole.Button, new() { Name = "Select Published review", Exact = true }).ClickAsync();
+                await Assertions.Expect(page.GetByTestId("scheduler-target-dialog")).ToHaveCountAsync(0);
+                const string name = "Explicit background authorization";
+                await page.GetByTestId("scheduler-name").FillAsync(name);
+                await page.GetByTestId("scheduler-save").ClickAsync();
+                await Assertions.Expect(page.GetByTestId("scheduler-draft-receipt")).ToContainTextAsync("Committed");
+                await page.GetByTestId("scheduler-tab-schedules").ClickAsync();
+                var schedule = page.GetByTestId("scheduler-plan-card").Filter(new() { HasText = name });
+                var authorize = schedule.GetByRole(AriaRole.Button, new() { Name = "Authorize runs after sign-out" });
+                var revoke = schedule.GetByRole(AriaRole.Button, new() { Name = "Revoke background runs" });
+                await using var schedules = new SchedulerPlannerDbContext(new DbContextOptionsBuilder<SchedulerPlannerDbContext>()
+                    .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
+                var saved = schedules.Set<SchedulerPlan>().AsNoTracking().Where(item => item.Name == name);
+                var paused = await saved.SingleAsync();
+                Assert.False(paused.IsEnabled);
+                Assert.Null(paused.Mandate);
+                await authorize.ClickAsync(new() { Timeout = 10000 });
+                await Assertions.Expect(revoke).ToBeVisibleAsync();
+                var approved = await saved.SingleAsync();
+                Assert.True(approved.IsEnabled);
+                Assert.Equal(managerAccount.Id, approved.Mandate?.AccountId);
+                Assert.Equal(approved.DefinitionRevision, approved.Mandate?.DefinitionRevision);
+                await page.ReloadAsync();
+                await page.GetByTestId("scheduler-tab-schedules").ClickAsync();
+                await revoke.ClickAsync(new() { Timeout = 10000 });
+                await Assertions.Expect(authorize).ToBeVisibleAsync();
+                var revoked = await saved.SingleAsync();
+                Assert.False(revoked.IsEnabled);
+                Assert.Null(revoked.Mandate);
+                Assert.NotEqual(approved.DefinitionRevision, revoked.DefinitionRevision);
+            }
+            await OpenAsync("/test-lab", "testlab-search");
+            await OpenAsync("/processes/live", "live-processes-refresh-button");
+            await Assertions.Expect(page.GetByTestId("live-processes-error")).ToHaveCountAsync(0);
+
+            async Task OpenAsync(string path, string testId) {
+                await page.EvaluateAsync("path => Blazor.navigateTo(path)", path);
+                await Assertions.Expect(page.GetByTestId(testId)).ToBeVisibleAsync(new() { Timeout = 15000 });
+                await Assertions.Expect(page.GetByTestId(testId)).ToBeEnabledAsync();
+                await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Retry", Exact = true })).ToHaveCountAsync(0);
+            }
+        }
 
         async Task NativeAutomationPagesAsync(IPage page, string draftName) {
             await OpenPageAsync(page, "Workflows");
@@ -860,7 +1006,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
             CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow };
         projects.Add(project);
         await projects.SaveChangesAsync();
-        var file = await SeedAttachmentAsync(local, project.Id);
+        await using var localServices = await TestApplicationBootstrap.BuildServiceProviderAsync(local.OwnedDatabaseProfile,
+            "CanDoItAll.Tests.PersonalTransfer", TestSchemaBootstrapModules.Full, HostServiceSettings(local, []));
+        await using var localScope = localServices.CreateAsyncScope();
+        var file = await SeedAttachmentAsync(local, project.Id, localScope.ServiceProvider);
         var person = await SeedProposedPersonAsync(local, "Origin company");
         await using (var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(local.OwnedDatabaseProfile.ConnectionString).Options)) {
             work.Add(new ProjectObjectRecord { ProjectId = project.Id, NodeKey = "prepare", ObjectType = ProjectObjectType.WorkItem,
@@ -946,11 +1095,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await db.SaveChangesAsync();
     }
 
-    private static async Task<(Guid Id, string Path)> SeedAttachmentAsync(ApiAccessProductionHost host, Guid project, string name = "budget.txt") {
+    private static async Task<(Guid Id, string Path)> SeedAttachmentAsync(ApiAccessProductionHost host, Guid project, IServiceProvider services,
+        string name = "budget.txt") {
+        var storage = await services.GetRequiredService<IStorageCatalogService>().EnsureBootstrapFileSystemStorageAsync();
+        return await WriteAttachmentAsync(host, project, storage.Id, name);
+    }
+
+    private static async Task<(Guid Id, string Path)> WriteAttachmentAsync(ApiAccessProductionHost host, Guid project, Guid? storageId, string name) {
         var folder = Directory.CreateDirectory(host.OwnedDatabaseProfile.ManagedFilesRootPath);
         var path = Path.Combine(folder.FullName, name);
         await File.WriteAllTextAsync(path, "Project budget");
-        var reference = new StorageObjectReference(null, StorageProviderKind.FileSystem, StorageLocatorKind.RelativePath, "managed-files/" + name, name);
+        var reference = new StorageObjectReference(storageId, StorageProviderKind.FileSystem, StorageLocatorKind.RelativePath, "managed-files/" + name, name);
         await using var db = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
         var node = new ProjectObjectRecord { ProjectId = project, NodeKey = Path.GetFileNameWithoutExtension(name), Title = "Budget", ObjectType = ProjectObjectType.File };
         db.Add(node);

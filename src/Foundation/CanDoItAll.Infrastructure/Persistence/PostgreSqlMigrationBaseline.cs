@@ -5,7 +5,10 @@ namespace CanDoItAll.Infrastructure.Persistence;
 public static class PostgreSqlMigrationBaseline {
     public const string CurrentMigrationId = "20261201150509_InitialPostgreSqlBaseline";
 
-    public static async Task ValidateHistoryAsync(AppDbContext context, CancellationToken cancellationToken) {
+    public static Task ValidateHistoryAsync(AppDbContext context, CancellationToken cancellationToken)
+        => InspectHistoryAsync(context, cancellationToken);
+
+    internal static async Task<(bool IsCurrent, string[] Applied)> InspectHistoryAsync(AppDbContext context, CancellationToken cancellationToken) {
         var migrations = context.Database.GetMigrations().ToArray();
         if (migrations.FirstOrDefault() != CurrentMigrationId) {
             throw new InvalidOperationException($"The PostgreSQL migrations assembly must start with '{CurrentMigrationId}'.");
@@ -23,7 +26,7 @@ public static class PostgreSqlMigrationBaseline {
                 ) AS "Value"
                 """).SingleAsync(cancellationToken);
             if (!populated) {
-                return;
+                return (false, applied);
             }
 
             applied = (await context.Database.GetAppliedMigrationsAsync(cancellationToken)).ToArray();
@@ -34,5 +37,6 @@ public static class PostgreSqlMigrationBaseline {
                 $"This PostgreSQL database requires a verified migration history starting at '{CurrentMigrationId}'. " +
                 "Follow docs/operations/postgresql-beta-baseline.md before starting the application.");
         }
+        return (applied.Length == migrations.Length, applied);
     }
 }

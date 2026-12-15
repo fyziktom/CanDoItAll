@@ -74,7 +74,7 @@
         openingState = retained;
         unavailable = null;
         var originalAccess = new EditingObservation(Changes, UiAccess,
-            new(ProjectChanges.Scope, EditingOwner.ProjectStructure), ObservationLogger);
+            new(ProjectChanges.Scope, EditingOwner.ProjectStructure), ObservationLogger, ProjectId);
         access = originalAccess;
         try {
             if (ProjectAccess is null) {

@@ -10,7 +10,7 @@ public sealed class ProjectStructureNodeStateTests {
     [InlineData("review.pdf", "pdf")]
     [InlineData("estimates.xlsx", "excel")]
     [InlineData("plan.md", "markdown")]
-    public void Legacy_file_uses_the_native_visual_profile_without_changing_its_edit_identity(string name, string subtype) {
+    public void Uploaded_file_keeps_the_beta_profile_and_edit_identity_of_its_stored_kind(string name, string subtype) {
         var row = new ProjectObjectRecord {
             ProjectId = Guid.NewGuid(),
             NodeKey = "custom:attachment",
@@ -22,10 +22,15 @@ public sealed class ProjectStructureNodeStateTests {
             new ProjectWriteAdmission(Guid.NewGuid(), row.ProjectId, Guid.NewGuid()));
         ProjectStructureNodeStateGuard.EnsureCurrent(expected, row);
         Assert.Equal(string.Empty, legacy.ObjectSubtype);
+        Assert.Equal(new ProjectObjectVisualProfile("rect", "#14b8a6", "FI", "File", ProjectObjectPaletteKeys.Info), legacy.VisualProfile);
+        Assert.Equal(["Uploaded"], legacy.Badges);
+
         row.ObjectSubtype = subtype;
+        Assert.Throws<ProjectStructureEditConflictException>(() => ProjectStructureNodeStateGuard.EnsureCurrent(expected, row));
         var native = ProjectWorkbenchNodeMapper.MapStructureNode(row);
-        Assert.Equal(native.VisualProfile, legacy.VisualProfile);
-        Assert.Equal(native.Badges, legacy.Badges);
+        Assert.Equal(subtype, native.ObjectSubtype);
+        Assert.Equal(ProjectNodeKindRegistry.ResolveVisualProfile(ProjectObjectType.File, subtype, row.Status), native.VisualProfile);
+        Assert.Equal([ProjectNodeKindRegistry.ResolveSubtypeBadge(ProjectObjectType.File, subtype), "Uploaded"], native.Badges);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+@using CanDoItAll.AgentFramework.Components
 @using CanDoItAll.AppComponents
 @using CanDoItAll.Infrastructure.ControlPlane
 @using CanDoItAll.Web.Collaboration
@@ -22,13 +23,15 @@
                 } else if (managers.Count == 0) {
                     <EmptyState Title="No available manager" Description="An active, executable agent with observation permission and access to this definition is required." />
                 } else {
+                    var participant = managers.Single(item => item.Id == agent);
+                    var avatar = AgentParticipantPresentationMapper.MapAvatar(participant.Name, participant.AvatarImageUrl, participant.RoleTitle);
                     <SelectInput TValue="Guid" Value="agent" ValueChanged="SelectAgent" aria-label="Run manager">
                         @foreach (var choice in managers) {
                             <option value="@choice.Id">@choice.Name</option>
                         }
                     </SelectInput>
                     <TextBlock TextStyle="TextStyle.Note" Value="@($"{run.State} · {run.RunId:D} · Only the run summary and this conversation are shared with the agent.")" />
-                    <SharedAgentConversation @key="agent" Name="@managers.Single(item => item.Id == agent).Name" Title="@run.Name"
+                    <SharedAgentConversation @key="agent" Avatar="@avatar" Title="@run.Name"
                                              Ask="@((question, thread, token) => Assistant.AskManagerAsync(Kind, run.DefinitionId, run.RunId, agent, question, thread, token))" />
                 }
             </Stack>

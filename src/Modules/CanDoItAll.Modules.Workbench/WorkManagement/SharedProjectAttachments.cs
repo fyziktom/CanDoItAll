@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using CanDoItAll.Infrastructure.Storage;
+using CanDoItAll.FileTools.Integration;
 using CanDoItAll.Modules.Projects;
 using Microsoft.EntityFrameworkCore;
 
@@ -59,19 +60,31 @@ public sealed class SharedProjectAttachments(IDbContextFactory<WorkbenchDbContex
         return result;
     }
 
-    public async Task<SharedAttachmentContent> ReadAsync(Guid projectId, Guid nodeId, CancellationToken token) {
+    private async Task<(SharedAttachment File, StorageDriverInput Storage, StorageObjectReference Reference)> ResolveAsync(
+        Guid projectId, Guid nodeId, CancellationToken token) {
         await using var db = await contexts.CreateDbContextAsync(token);
         var row = await Files(db, projectId).SingleOrDefaultAsync(row => row.NodeId == nodeId, token);
-        var file = row?.Describe(projectId) ?? throw new UnauthorizedAccessException();
-        var reference = row!.Reference()!;
-        var storage = reference.StorageId is { } id ? await catalog.GetDriverAsync(id, token) : await catalog.EnsureBootstrapFileSystemStorageAsync(token);
+        if (row?.Describe(projectId, out var reference) is not { StorageId: { } storageId } file || reference is null) {
+            throw new UnauthorizedAccessException();
+        }
+        var storage = await catalog.GetDriverAsync(storageId, token);
         if (storage is not { IsEnabled: true, IsSystemDefault: true, ProviderKind: StorageProviderKind.FileSystem } ||
                 !storage.CapabilityMask.HasFlag(StorageCapability.Read | StorageCapability.Download) ||
                 ProjectManagedStorageProvenancePolicy.HasManagedMarker(reference) && (!ProjectManagedStorageProvenancePolicy.TryValidate(
                     reference, row.RelativePath, out _) || !ProjectManagedStorageProvenancePolicy.TryValidateCurrentStorage(reference, storage, physicalIdentity, out _))) {
             throw new UnauthorizedAccessException();
         }
-        await using var stream = await drivers.Resolve(storage.ProviderKind).OpenReadAsync(storage, reference, token);
+        return (file, storage, reference);
+    }
+
+    private static bool SupportsTextChange(SharedAttachment file, StorageDriverInput storage, IStorageDriver driver) =>
+        file.ProjectOwned && SharedAttachmentContent.IsText(file.Name) &&
+        ProjectStructureFileInteractionPolicy.ResolveIntent(file.Name, null, storage, driver) == FileToolsKnownFileIntent.Edit;
+
+    public async Task<SharedAttachmentContent> ReadAsync(Guid projectId, Guid nodeId, CancellationToken token) {
+        var (file, storage, reference) = await ResolveAsync(projectId, nodeId, token);
+        var driver = drivers.Resolve(storage.ProviderKind);
+        await using var stream = await driver.OpenReadAsync(storage, reference, token);
         if (!stream.CanSeek || stream.Length > MaximumContentBytes) {
             throw new InvalidOperationException("The content exceeds the shared attachment limit.");
         }
@@ -80,7 +93,26 @@ public sealed class SharedProjectAttachments(IDbContextFactory<WorkbenchDbContex
         if (stream.Length != content.Length) {
             throw new IOException("The attachment changed during the read.");
         }
-        return new(file, content) { StorageId = storage.Id };
+        return new(file, content) { StorageId = storage.Id, SupportsTextChange = SupportsTextChange(file, storage, driver) };
+    }
+
+    public async Task ReplaceTextAsync(Guid project, SharedAttachment expected, string expectedHash, byte[] bytes,
+        Func<CancellationToken, ValueTask> authorizeCommit, CancellationToken token) {
+        var (file, storage, reference) = await ResolveAsync(project, expected.NodeId, token);
+        var driver = drivers.Resolve(storage.ProviderKind);
+        var revision = new StorageContentRevision(expectedHash);
+        if (file != expected || !revision.IsContentHash || !SupportsTextChange(file, storage, driver) ||
+            driver is not IStorageRevisionedContentDriver writer) {
+            throw new UnauthorizedAccessException();
+        }
+        async ValueTask VerifyAsync(CancellationToken ct) {
+            await authorizeCommit(ct);
+            var current = await ResolveAsync(project, file.NodeId, ct);
+            if (current.File != file || !SupportsTextChange(current.File, current.Storage, driver)) {
+                throw new UnauthorizedAccessException();
+            }
+        }
+        await writer.ReplaceAsync(storage, new(reference, bytes, revision, allowOverwrite: false, authorizeCommit: VerifyAsync), token);
     }
 
     private static IQueryable<BoundFile> Files(WorkbenchDbContext db, Guid projectId) =>
@@ -97,11 +129,12 @@ public sealed class SharedProjectAttachments(IDbContextFactory<WorkbenchDbContex
         public required string Title { get; init; }
         public required string RelativePath { get; init; }
         public required string ReferenceJson { get; init; }
-        public StorageObjectReference? Reference() => StorageJson.TryParseReference(ReferenceJson, out var reference) &&
-            reference is { ProviderKind: StorageProviderKind.FileSystem, LocatorKind: StorageLocatorKind.RelativePath } ? reference : null;
+        public SharedAttachment? Describe(Guid projectId) => Describe(projectId, out _);
 
-        public SharedAttachment? Describe(Guid projectId) {
-            if (Reference() is not { } reference) {
+        public SharedAttachment? Describe(Guid projectId, out StorageObjectReference? reference) {
+            if (!StorageJson.TryParseReference(ReferenceJson, out reference) ||
+                    reference is not { ProviderKind: StorageProviderKind.FileSystem, LocatorKind: StorageLocatorKind.RelativePath, StorageId: { } id } ||
+                    id == Guid.Empty) {
                 return null;
             }
             var name = string.IsNullOrWhiteSpace(Name) ? reference.DisplayName : Name;

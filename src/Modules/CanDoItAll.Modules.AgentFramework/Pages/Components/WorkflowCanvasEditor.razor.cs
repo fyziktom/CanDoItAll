@@ -10,6 +10,13 @@ using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.Modules.AgentFramework.Pages.Components;
 
+public sealed record WorkflowEditorScope(
+    WorkflowDocumentOperations Documents,
+    Func<bool, CancellationToken, ValueTask> Authorize,
+    WorkflowPromptBindingOwner? Prompts,
+    bool CanEditPrompts,
+    IReadOnlyList<WorkflowProviderOption> Providers);
+
 public partial class WorkflowCanvasEditor : IDisposable {
     [CascadingParameter] public CanDoItAll.AppComponents.WorkbenchDraftSlot? DraftSlot { get; set; }
     [Inject] public IWorkflowCatalogService CatalogService { get; set; } = default!;
@@ -23,6 +30,7 @@ public partial class WorkflowCanvasEditor : IDisposable {
     [Inject] public SecretService SecretService { get; set; } = default!;
     [Inject] public IPromptGalleryService PromptGallery { get; set; } = default!;
     [Inject] public ILogger<WorkflowCanvasEditor> Logger { get; set; } = default!;
+    [Parameter] public WorkflowEditorScope? Access { get; set; }
     [Parameter] public string? PrincipalStamp { get; set; }
     [Parameter] public Guid? ProjectId { get; set; }
     [Parameter] public WorkflowDefinition? Definition { get; set; }
@@ -50,6 +58,15 @@ public partial class WorkflowCanvasEditor : IDisposable {
     private IReadOnlyList<SecretListItem> secrets = [];
     private IReadOnlyList<WorkflowSecretOption> secretOptions = [];
     private string secretLoadError = string.Empty;
+    private Func<WorkflowPromptBindingRequest, CancellationToken, Task<WorkflowPromptBindingOutcome>>? BindPrompt {
+        get {
+            if (Access is null) {
+                return BindingOwner.BindAsync;
+            }
+            return Access.Prompts is { } prompts ? prompts.BindAsync : null;
+        }
+    }
+
     private bool ready;
     private bool disposed;
 
@@ -74,6 +91,10 @@ public partial class WorkflowCanvasEditor : IDisposable {
 
     protected override async Task OnInitializedAsync() {
         lifetime = CancellationTokenSource.CreateLinkedTokenSource(OwnerToken);
+        if (Access is not null) {
+            ready = true;
+            return;
+        }
         DocumentOwner = new(CatalogService, Logger, Changes, Authorize);
         BindingOwner = new(PromptGallery, ComponentLibrary, Logger, Changes, Authorize);
         PreviewOwner = new(TestRunner, StructureAuthority, ProjectStructureGateway, ExecutorCatalog, Logger);

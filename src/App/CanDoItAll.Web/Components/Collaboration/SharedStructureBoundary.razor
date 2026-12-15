@@ -32,7 +32,12 @@
 
     private async Task RefreshAsync() {
         try {
-            access = await Reader.ObserveAsync(ProjectId, lifetime.Token);
+            var candidate = await Reader.ObserveAsync(ProjectId, access, lifetime.Token);
+            if (lifetime.IsCancellationRequested) {
+                candidate.Retire();
+                return;
+            }
+            access = candidate;
             unavailable = false;
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (Exception failure) {

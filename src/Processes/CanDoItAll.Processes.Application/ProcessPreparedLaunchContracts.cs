@@ -141,6 +141,7 @@ public sealed record ProcessLaunchObservation(
 }
 
 public interface IProcessAccountExecutionPolicy {
+    Task RequireCurrentOperatorAsync(ProcessOperatorSession session, CancellationToken token);
     Task RequireCurrentAsync(ProcessLaunchAccountBinding account, CancellationToken token);
 }
 

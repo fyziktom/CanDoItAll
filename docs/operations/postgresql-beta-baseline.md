@@ -28,6 +28,38 @@ The only write replaces the 70 history rows with one baseline row in a locked tr
 5. Query `SELECT "MigrationId", "ProductVersion" FROM public."__EFMigrationsHistory" ORDER BY "MigrationId"`. Immediately after adoption, expect the single baseline and version `10.0.14`. Compare business row counts and retained identifiers or data-only dumps from before and after adoption. Start the matching beta twice, verify health and a retained workspace, project and credential-backed operation. Later binaries can now apply ordinary pending migrations.
 6. Repeat the verified procedure for the real stopped instance after taking its own fresh backup. Keep the old recovery set and binary until acceptance. To roll back, stop the beta and restore the complete matching backup and binary. Preserve and reconcile writes made after the cutover before restoring. The beta baseline refuses EF downgrade to zero.
 
+## Upgrade a registered workspace
+
+For profiles already on the beta migration chain, keep the original hosting mode.
+The web bootstrap and the offline `dataset-activation` command both read
+`WebHost:Collaboration`. For Shared, use the same Mode, InstanceId, ProfileId and
+workspace root as the original host. Stop other writers before offline activation.
+Check these values in the environment of the command itself.
+
+The application checks migration history and the existing hosting registration
+before applying pending migrations. A beta dataset with an active lifecycle and
+no hosting registration is personal. Starting it as Shared cannot convert it.
+
+On normal startup and offline bootstrap, the activation record and the SQL
+dataset must both be absent or identify the same active dataset before an
+upgrade. Explicit attachment, reactivation and resumption instead check the
+selection required by that operation. The offline `restore-previous` command
+also checks the hosting identity before publishing the restored selection.
+It does not apply migrations.
+
+On a matching personal upgrade, normal readiness registers the mode in the
+transaction that validates the existing installation. A fresh bootstrap registers
+the mode in the activation transaction. Installed-host verification requires an
+existing registration and performs no adoption.
+
+If the host reports a conflicting identity, check the selected database, activation
+record, storage root and configuration before retrying. Do not delete the hosting
+row or edit migration history to bypass the check. If the registration is absent
+on an installed profile, run the supported setup or migration procedure on a
+restored copy first. Keep the matching application, database, workspace and
+control-plane backup together. A failed activation after a successful schema
+upgrade does not undo migrations.
+
 ## Start an empty developer instance
 
 For disposable data, select a new, explicitly empty database and a new matching instance/data root. Normal installer or application bootstrap creates the baseline and initializes the instance. Keep existing database and files until the owner has verified the new instance and decided whether to retire them.

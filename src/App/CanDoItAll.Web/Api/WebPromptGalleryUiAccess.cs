@@ -50,6 +50,11 @@ internal sealed class WebPromptGalleryUiAccess : IPromptGalleryUiAccess, IDispos
     public async ValueTask ValidateAsync(PromptGalleryUiGrant grant, bool write, CancellationToken cancellationToken) {
         try {
             grant.Lifetime.ThrowIfCancellationRequested();
+            lock (sync) {
+                if (!grants.ContainsKey(grant)) {
+                    throw new UnauthorizedAccessException("This Gallery belongs to a different session.");
+                }
+            }
             if (grant.Scope != changes.Scope) {
                 throw new UnauthorizedAccessException("The Gallery dataset has changed.");
             }
@@ -59,6 +64,8 @@ internal sealed class WebPromptGalleryUiAccess : IPromptGalleryUiAccess, IDispos
             }
             await DemandAsync(principal, write, cancellationToken);
             grant.Lifetime.ThrowIfCancellationRequested();
+        } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
+            throw;
         } catch (Exception exception) {
             grant.Revoke();
             throw new UnauthorizedAccessException("Gallery access changed. Reopen with current access.", exception);

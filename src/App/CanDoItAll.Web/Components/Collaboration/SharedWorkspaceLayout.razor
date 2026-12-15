@@ -15,6 +15,7 @@
 @using CanDoItAll.Web.Infrastructure
 @implements IAsyncDisposable
 @inject SharedProjectWebSession Session
+@inject CanDoItAll.Modules.Projects.SharedProjectPortfolio Portfolio
 @inject IConversationShellCoordinator Conversations
 @inject IEnumerable<IConversationShellContributor> ChatSources
 @inject SharedAgentConversations AgentChats
@@ -45,7 +46,6 @@
             <MainLayout @key="shell" ConversationSources="sources">
                 <Body>
                     @switch (page) {
-                        case SharedWorkspacePage.Dashboard:
                         case SharedWorkspacePage.Native:
                             <CascadingValue Value="@(new PromptGalleryPage.Access(shell.Account.Scopes.Contains(ApiAccessScopeNames.WritePrompts)))">
                                 <RouteView RouteData="RouteData" />
@@ -137,6 +137,7 @@
             }
             if (shell is null || shell.Account.UserId != account.UserId || shell.Account.IsAdministrator != account.IsAdministrator ||
                 shell.Account.DisplayName != account.DisplayName || !shell.Account.Scopes.SequenceEqual(account.Scopes)) {
+                AgentChats.Reset();
                 sources = [];
                 if (!account.IsAdministrator && account.Scopes.Contains(ApiAccessScopeNames.ReadAgents)) {
                     sources.Add(AgentChats);
@@ -144,16 +145,23 @@
                 if (!account.IsAdministrator && account.Scopes.Contains(ApiAccessScopeNames.ReadLlmChats)) {
                     sources.Add(ChatSources.OfType<LlmChatConversationShellContributor>().Single());
                 }
-                shell = new(account, SharedWorkspaceNavigation.Items(account, Transfers.Value.Enabled, Contributors));
+                shell = new(account, SharedWorkspaceNavigation.Items(account, Transfers.Value.Enabled, Contributors), Portfolio);
                 accessUnavailable = false;
                 StateHasChanged();
+            } else if (!account.IsAdministrator) {
+                await shell.ReviewAsync(lifetime.Token);
+                if (sources.Contains(AgentChats) && AgentChats.HasParticipants) {
+                    await AgentChats.RefreshAsync(lifetime.Token);
+                }
             }
         } catch (UnauthorizedAccessException) {
+            AgentChats.Reset();
             shell = null;
             Navigation.NavigateTo(SharedWebAuthentication.LoginPath, forceLoad: true);
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (Exception error) {
             Logger.LogWarning(error, "Unable to verify the shared workspace session. The protected page was closed.");
+            AgentChats.Reset();
             accessUnavailable = true;
             shell = null;
             StateHasChanged();

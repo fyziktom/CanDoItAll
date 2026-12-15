@@ -15,6 +15,38 @@ namespace CanDoItAll.Tests.Integration;
 
 public sealed partial class DatasetActivationCoordinatorTests {
     [Fact]
+    public async Task Verification_does_not_adopt_an_unregistered_dataset_but_readiness_can_adopt_a_matching_personal_binding() {
+        await using var fixture = await Fixture.CreateAsync();
+        var binding = await fixture.Coordinator.EnsureReadyAsync(fixture.Profile);
+        await using var database = fixture.Projects();
+        var registrations = database.Set<WorkspaceHostingRegistration>();
+        Assert.Equal(1, await registrations.ExecuteDeleteAsync());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fixture.Coordinator.VerifyExistingAsync(fixture.Profile, CancellationToken.None));
+        Assert.False(await registrations.AnyAsync());
+        Assert.Equal(binding, await fixture.Coordinator.EnsureReadyAsync(fixture.Profile));
+        Assert.Equal(WorkspaceHostingMode.Personal, (await registrations.SingleAsync()).Mode);
+        Assert.Equal(binding, await fixture.Coordinator.VerifyExistingAsync(fixture.Profile, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Rejected_attachment_and_mismatched_local_state_cannot_claim_hosting() {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var database = fixture.Projects();
+        var registrations = database.Set<WorkspaceHostingRegistration>();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Coordinator.AttachAsync(fixture.Profile));
+        Assert.False(await registrations.AnyAsync());
+
+        var binding = await fixture.Coordinator.EnsureReadyAsync(fixture.Profile);
+        Assert.Equal(1, await registrations.ExecuteDeleteAsync());
+        await using var other = CanDoItAllTestEnvironment.Create("unexpected-activation-host");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.CoordinatorFor(other).EnsureReadyAsync(fixture.Profile));
+        Assert.False(await registrations.AnyAsync());
+        Assert.Equal(binding, (await fixture.Lifecycle.ReadAsync())!.Binding);
+    }
+
+    [Fact]
     public async Task Bootstrap_restart_and_explicit_alias_preserve_SQL_identity_and_existing_epoch_deadline() {
         await using var fixture = await Fixture.CreateAsync();
         var initial = await fixture.Coordinator.EnsureReadyAsync(fixture.Profile);
@@ -60,6 +92,7 @@ public sealed partial class DatasetActivationCoordinatorTests {
         await using (var context = fixture.Projects()) {
             Assert.Empty(await context.Set<FiniteOperationEpochRecord>().ToArrayAsync());
             Assert.Empty(await context.Set<FiniteOperationStateRecord>().ToArrayAsync());
+            Assert.False(await context.Set<WorkspaceHostingRegistration>().AnyAsync());
             await context.Database.ExecuteSqlRawAsync("DROP TRIGGER activation_test_reject_epoch ON \"Infrastructure_FiniteOperationEpochs\"");
         }
         await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Coordinator.EnsureReadyAsync(fixture.Profile));

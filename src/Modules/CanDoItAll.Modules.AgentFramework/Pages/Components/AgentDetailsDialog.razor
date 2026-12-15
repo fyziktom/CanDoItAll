@@ -6,7 +6,9 @@
 }
 <AgentEditorCoreSurface State="@CreateCoreState(renderedSession)">
     <AvatarActions Context="slot">
-        @if (IsCurrent(renderedSession) && slot.Origin == renderedSession.Origin) {
+        @if (IdentityAccess is not null) {
+            <TextBlock Value="You can edit this agent’s name, role and summary." />
+        } else if (IsCurrent(renderedSession) && slot.Origin == renderedSession.Origin) {
             <AvatarPicker @key="renderedSession.Origin" OwnerLifetime="renderedSession.CancellationToken" Value="@slot.Draft.AvatarImageUrl"
                           ValueChanged="value => HandleAvatarChangedAsync(renderedSession, value)"
                           EntityName="@slot.Draft.Name"
@@ -17,6 +19,26 @@
                           TestIdPrefix="agents-catalog-avatar" />
         }
     </AvatarActions>
+    <IdentityDetails>
+        @if (identity is { } current) {
+            <SectionCard Title="Project access">
+                @if (!current.CanReadStructure) {
+                    <TextBlock Value="This agent cannot read project structure." />
+                } else if (current.CommonProjects.Count == 0) {
+                    <Alert AlertStyle="AlertStyle.Info">No project is available to both you and this agent.</Alert>
+                } else {
+                    <Cluster>
+                        @foreach (var name in current.CommonProjects) {
+                            <StatusBadge Text="@name" Tone="neutral" />
+                        }
+                    </Cluster>
+                }
+            </SectionCard>
+        }
+        @if (identityError is not null) {
+            <Alert AlertStyle="AlertStyle.Warning">@identityError</Alert>
+        }
+    </IdentityDetails>
     <ProviderRefresh Context="slot">
         @if (IsCurrent(renderedSession) && slot.Origin == renderedSession.Origin && renderedProvider is { IsSourceManaged: true } sharedProvider) {
             <SharedProviderRefreshButton @key="sharedProvider.Id" ProviderId="sharedProvider.Id"
@@ -24,7 +46,7 @@
         }
     </ProviderRefresh>
     <DeferredSection Context="slot">
-        @if (IsCurrent(renderedSession) && slot.Origin == renderedSession.Origin) {
+        @if (IdentityAccess is null && IsCurrent(renderedSession) && slot.Origin == renderedSession.Origin) {
             <AgentEditorAccessSurface State="@CreateAccessState(renderedSession)" Section="slot.Section">
                 <Memory><AgentMemorySettingsPanel Value="@slot.Draft.MemoryAccess" State="renderedSession.Memory" OwnerLifetime="renderedSession.CancellationToken" EntryFormId="@renderedSession.EntryFormId" /></Memory>
                 <ExternalRoots>

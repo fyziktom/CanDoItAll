@@ -41,7 +41,7 @@ internal static class OfflineMaintenanceCommandFixture {
     }
 
     internal static async Task<JsonElement> RunAsync(TestApplication application,
-        Guid profileId, IReadOnlyList<string> arguments, int expectedExitCode = 0) {
+        Guid profileId, IReadOnlyList<string> arguments, int expectedExitCode = 0, Guid? sharedInstance = null) {
         string action = string.Join(' ', arguments.Take(2));
         using var blockedPort = new TcpListener(IPAddress.Loopback, 0);
         blockedPort.Start();
@@ -51,12 +51,17 @@ internal static class OfflineMaintenanceCommandFixture {
             WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
-        string[] prefixes = ["Database__", "ControlPlane__", "Storage__", "SecretVault__", "DataProtection__", "Kestrel__"];
+        string[] prefixes = ["Database__", "ControlPlane__", "Storage__", "SecretVault__", "DataProtection__", "Kestrel__", "WebHost__Collaboration__"];
         foreach (string key in start.Environment.Keys.Where(key => prefixes.Any(prefix => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))).ToArray()) {
             start.Environment.Remove(key);
         }
         foreach (var pair in application.ActiveProfile.CreateEnvironmentVariables()) {
             start.Environment[pair.Key] = pair.Value;
+        }
+        if (sharedInstance is { } instance) {
+            start.Environment["WebHost__Collaboration__Mode"] = nameof(WorkspaceHostingMode.Shared);
+            start.Environment["WebHost__Collaboration__ProfileId"] = profileId.ToString("D");
+            start.Environment["WebHost__Collaboration__InstanceId"] = instance.ToString("D");
         }
         start.Environment["Database__ConnectionString"] = "Invalid ordinary runtime configuration must not select recovery's profile";
         start.Environment["Database__PasswordFile"] = string.Empty;

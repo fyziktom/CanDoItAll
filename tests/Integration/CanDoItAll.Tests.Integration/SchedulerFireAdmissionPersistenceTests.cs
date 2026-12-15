@@ -148,6 +148,57 @@ public sealed class SchedulerFireAdmissionPersistenceTests {
     }
 
     [Fact]
+    public async Task Shared_fires_require_a_current_mandate_even_after_restart_and_on_recovery() {
+        await using var application = await TestApplication.CreateAsync();
+        var plan = await SeedAsync(application);
+        var request = Fire(plan);
+        var factory = Factory(application);
+        var policy = new TestMandatePolicy();
+        SchedulerFireAdmissionStore Admissions(IServiceProvider services) => new(factory,
+            services.GetRequiredService<IWorkflowCatalogService>(), services.GetRequiredService<IWorkflowRuntimeManager>(),
+            services.GetRequiredService<IClock>(), policy);
+        await using (var setup = application.Services.CreateAsyncScope()) {
+            Assert.Null(await Admissions(setup.ServiceProvider).AcquireAsync(request));
+            await using var db = await factory.CreateDbContextAsync();
+            var current = await db.Set<SchedulerPlan>().SingleAsync(row => row.Id == plan.Id);
+            current.DefinitionRevision = Guid.NewGuid();
+            current.Mandate = await policy.AuthorizeAsync(current, default);
+            await db.SaveChangesAsync();
+        }
+        await using var worker = application.Services.CreateAsyncScope();
+        var services = worker.ServiceProvider;
+        var admissions = Admissions(services);
+        var claim = Assert.IsType<SchedulerFireClaim>(await admissions.AcquireAsync(request));
+        Assert.True(claim.MayLaunch);
+        var binding = claim.Snapshot.ToContext(claim.PreparedRunId, true).StructureAuthority!.SchedulerAuthority!;
+        var effects = new SchedulerWorkflowAuthorityPolicy(factory, services.GetRequiredService<DbContextOptions<SchedulerPlannerDbContext>>(),
+            services.GetRequiredService<CoordinatedDatabaseTransaction>(), policy);
+        await effects.RequireCurrentAsync(binding);
+        await admissions.CompleteAsync(claim, null, new IOException("Interrupted before launch"));
+        policy.Revoked = true;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => effects.RequireCurrentAsync(binding));
+        Assert.Null(await admissions.AcquireAsync(request with { FiredAtUtc = request.FiredAtUtc.AddHours(1) }));
+        var retry = Assert.IsType<SchedulerFireClaim>(await admissions.AcquireAsync(request));
+        Assert.False(retry.MayLaunch);
+        policy.Revoked = false;
+        await using var replaced = await factory.CreateDbContextAsync();
+        var edited = await replaced.Set<SchedulerPlan>().SingleAsync(row => row.Id == plan.Id);
+        edited.DefinitionRevision = Guid.NewGuid();
+        edited.Mandate = await policy.AuthorizeAsync(edited, default);
+        await replaced.SaveChangesAsync();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => effects.RequireCurrentAsync(binding));
+    }
+
+    private sealed class TestMandatePolicy : ISchedulerMandatePolicy {
+        public bool Revoked { get; set; }
+        public Task RequireOperatorAsync(CancellationToken token) => Task.CompletedTask;
+        public Task<SchedulerMandate> AuthorizeAsync(SchedulerPlan plan, CancellationToken token) =>
+            Task.FromResult(new SchedulerMandate(Guid.NewGuid(), Guid.NewGuid(), plan.Id, plan.DefinitionRevision,
+                Guid.NewGuid(), 1, null, DateTimeOffset.UnixEpoch));
+        public Task<bool> IsCurrentAsync(SchedulerMandate mandate, CancellationToken token) => Task.FromResult(!Revoked);
+    }
+
+    [Fact]
     public async Task Current_disabled_or_replaced_authority_denies_effects_without_changing_saved_ceiling() {
         await using var application = await TestApplication.CreateAsync();
         var plan = await SeedAsync(application);

@@ -1,4 +1,5 @@
-using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Modules.Projects;
+using static CanDoItAll.Modules.Workspace.ApiAccess.ApiAccessScopeNames;
 using CanDoItAll.Web.Collaboration;
 using CanDoItAll.Editing;
 using CanDoItAll.Infrastructure.ControlPlane;
@@ -18,7 +19,9 @@ internal sealed class WebEditingUiAccess : IEditingUiAccess, IDisposable {
     private readonly Dictionary<EditingUiGrant, ITimer?> grants = [];
     private readonly object sync = new();
     private readonly SharedStructureScope? structure;
-    private readonly Dictionary<EditingUiGrant, ProjectStructureMemberAccess> pages = [];
+    private readonly record struct StructureGrant(Guid LifetimeId, ProjectWorkspaceFeatures Features);
+    private readonly Dictionary<EditingUiGrant, StructureGrant> projects = [];
+    private bool disposed;
 
     public WebEditingUiAccess(WebCurrentPrincipalResolver principals, ICanonicalRuntimeDatabase database,
         AuthenticationStateProvider authentication, TimeProvider clock, IDatabaseRuntimeState runtimeState,
@@ -39,30 +42,33 @@ internal sealed class WebEditingUiAccess : IEditingUiAccess, IDisposable {
             throw new UnauthorizedAccessException("The editing dataset or owner has changed.");
         }
         var principal = await ResolveAsync(cancellationToken);
-        var page = topic.Owner == EditingOwner.ProjectStructure && structure is not null &&
-            !principal.Principal.IsInRole(SharedWebAuthentication.AdminRole) ? structure.Current : null;
-        await DemandAsync(principal, topic, write: false, page, cancellationToken);
+        var project = await DemandAsync(principal, topic, write: false, null, cancellationToken);
         var grant = new EditingUiGrant(topic, principal.Stamp, principal.Subject);
         ITimer? expiry = null;
         if (long.TryParse(principal.Principal.FindFirst("exp")?.Value, out var seconds)) {
             var remaining = DateTimeOffset.FromUnixTimeSeconds(seconds) - clock.GetUtcNow();
             expiry = clock.CreateTimer(_ => grant.Revoke(), null, remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         }
-        lock (sync) {
-            grants.Add(grant, expiry);
-            if (page is not null) {
-                pages.Add(grant, page);
-            }
-        }
         grant.Disposed += () => {
             lock (sync) {
-                pages.Remove(grant);
+                projects.Remove(grant);
                 if (grants.Remove(grant, out var timer)) {
                     timer?.Dispose();
                 }
             }
         };
         try {
+            lock (sync) {
+                if (disposed) {
+                    expiry?.Dispose();
+                    throw new ObjectDisposedException(nameof(WebEditingUiAccess));
+                }
+                grants.Add(grant, expiry);
+                if (project is { } opening) {
+                    projects.Add(grant, opening);
+                }
+            }
+            cancellationToken.ThrowIfCancellationRequested();
             if (topic.Scope != CurrentScope) {
                 throw new UnauthorizedAccessException("The editing dataset changed while opening access.");
             }
@@ -83,11 +89,17 @@ internal sealed class WebEditingUiAccess : IEditingUiAccess, IDisposable {
             if (principal.Stamp != grant.PrincipalStamp) {
                 throw new UnauthorizedAccessException("Editing access has changed. Reopen this editor.");
             }
-            ProjectStructureMemberAccess? page;
+            StructureGrant? project;
             lock (sync) {
-                pages.TryGetValue(grant, out page);
+                if (!grants.ContainsKey(grant)) {
+                    throw new UnauthorizedAccessException("This editor belongs to a different session.");
+                }
+                project = projects.TryGetValue(grant, out var original) ? original : null;
             }
-            await DemandAsync(principal, grant.Topic, write, page, cancellationToken);
+            var current = await DemandAsync(principal, grant.Topic, write, project, cancellationToken);
+            if (current != project || grant.Topic.Scope != CurrentScope) {
+                throw new UnauthorizedAccessException("The original editing target is no longer available.");
+            }
             grant.Lifetime.ThrowIfCancellationRequested();
         } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
             throw;
@@ -97,38 +109,56 @@ internal sealed class WebEditingUiAccess : IEditingUiAccess, IDisposable {
         }
     }
 
-    private async Task DemandAsync(WebCurrentPrincipal principal, EditingTopic topic, bool write, ProjectStructureMemberAccess? page, CancellationToken cancellationToken) {
+    private async Task<StructureGrant?> DemandAsync(WebCurrentPrincipal principal, EditingTopic topic, bool write,
+        StructureGrant? opening, CancellationToken cancellationToken) {
         if (principal.IsLocalOperator) {
-            return;
+            return null;
         }
         try {
-            var project = topic.Owner is EditingOwner.Project or EditingOwner.ProjectStructure;
-            var (readScope, writeScope) = topic.Owner switch {
-                EditingOwner.Project => (ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects),
-                EditingOwner.ProjectStructure => (ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjectStructure),
-                EditingOwner.WorkflowDefinition or EditingOwner.WorkflowComponent => (ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.WriteWorkflows),
-                EditingOwner.ProcessAuthoring => (ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.WriteProcesses),
-                EditingOwner.AgentDefinition or EditingOwner.AgentTeam or EditingOwner.AgentCapability or EditingOwner.ProviderProfile or EditingOwner.SharedProviderSource or EditingOwner.AgentVoiceSettings or EditingOwner.FloatingChatSettings => (ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.WriteAgents),
-                EditingOwner.AgentVoicePreview => (ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.ExecuteAgents),
-                EditingOwner.SimpleChatDefinition or EditingOwner.SimpleChatConversation => (ApiAccessScopeNames.ReadLlmChats, ApiAccessScopeNames.ManageLlmChats),
-                _ => (ApiAccessScopeNames.ReadCrmHr, ApiAccessScopeNames.WriteCrmHr)
-            };
-            await principals.RequireScopeAsync(principal, readScope, readScope, cancellationToken);
+            var rule = RuleFor(topic.Owner) ?? throw new UnauthorizedAccessException("Unsupported editor.");
+            await principals.RequireScopeAsync(principal, rule.Read, rule.Read, cancellationToken);
             if (structure is not null && topic.Owner == EditingOwner.ProjectStructure &&
                 !principal.Principal.IsInRole(SharedWebAuthentication.AdminRole)) {
-                if (page is null || page != structure.Current || page.Project.DatabaseProfileId != topic.Scope.Id) {
+                if (topic.ResourceId is not { } id || id == Guid.Empty) {
                     throw new UnauthorizedAccessException("Open the project before editing its structure.");
                 }
-                await page.RequireAsync(write, cancellationToken);
-                return;
+                var project = await structure(id, cancellationToken);
+                var current = new StructureGrant(project.LifetimeId, project.EffectiveFeatures);
+                if (project.Id != id || project.LifetimeId == Guid.Empty || opening is { } previous && previous != current ||
+                    write && !current.Features.HasFlag(ProjectWorkspaceFeatures.EditStructure)) {
+                    throw new UnauthorizedAccessException("Project access changed. Reopen the project.");
+                }
+                return current;
             }
-            if (write || (!project && topic.Owner is not (EditingOwner.WorkflowDefinition or EditingOwner.WorkflowComponent or EditingOwner.ProcessAuthoring or EditingOwner.AgentDefinition or EditingOwner.AgentTeam or EditingOwner.AgentCapability or EditingOwner.ProviderProfile or EditingOwner.SharedProviderSource or EditingOwner.SimpleChatConversation or EditingOwner.AgentVoiceSettings or EditingOwner.FloatingChatSettings or EditingOwner.AgentVoicePreview) && topic.ResourceId.HasValue)) {
-                await principals.RequireScopeAsync(principal, writeScope, writeScope, cancellationToken);
+            if (write || rule.RequireWriteOnOpen && topic.ResourceId.HasValue) {
+                await principals.RequireScopeAsync(principal, rule.Write, rule.Write, cancellationToken);
             }
+            return null;
         } catch (WebCurrentPrincipalDeniedException exception) {
             throw new UnauthorizedAccessException("Current native editing access is required.", exception);
         }
     }
+
+    internal readonly record struct EditingRule(string Read, string Write, bool RequireWriteOnOpen = false);
+
+    internal static EditingRule? RuleFor(EditingOwner owner) => owner switch {
+        EditingOwner.Project => new(ReadProjects, WriteProjects),
+        EditingOwner.ProjectStructure => new(ReadProjects, WriteProjectStructure),
+        EditingOwner.WorkflowDefinition or EditingOwner.WorkflowComponent => new(ReadWorkflows, WriteWorkflows),
+        EditingOwner.ProcessAuthoring => new(ReadProcesses, WriteProcesses),
+        EditingOwner.AgentDefinition or EditingOwner.AgentTeam or EditingOwner.AgentCapability or EditingOwner.ProviderProfile or
+            EditingOwner.SharedProviderSource or EditingOwner.AgentVoiceSettings or EditingOwner.FloatingChatSettings => new(ReadAgents, WriteAgents),
+        EditingOwner.AgentVoicePreview => new(ReadAgents, ExecuteAgents),
+        EditingOwner.SimpleChatDefinition => new(ReadLlmChats, ManageLlmChats, true),
+        EditingOwner.SimpleChatConversation => new(ReadLlmChats, ManageLlmChats),
+        EditingOwner.CrmHrParty or EditingOwner.CrmAccountProfile or EditingOwner.CrmHrAffiliations or
+            EditingOwner.CrmHrRelationships or EditingOwner.CrmOpportunity or EditingOwner.CrmAccountRecords or
+            EditingOwner.CrmWorkforceProfile or EditingOwner.CrmWorkforceRecords or EditingOwner.CrmSkillCatalog or
+            EditingOwner.CrmRecruitmentApplication or EditingOwner.CrmRecruitmentInterviews or EditingOwner.CrmRecruitmentTasks or
+            EditingOwner.CrmAiStewardProfile or EditingOwner.CrmStaffingRequest or EditingOwner.CrmStaffingRecords or
+            EditingOwner.ProjectAssignment or EditingOwner.ProjectAssignmentRecords => new(ReadCrmHr, WriteCrmHr, true),
+        _ => null
+    };
 
     private async Task<WebCurrentPrincipal> ResolveAsync(CancellationToken cancellationToken) {
         try {
@@ -148,7 +178,7 @@ internal sealed class WebEditingUiAccess : IEditingUiAccess, IDisposable {
             return new(EditingScopeKind.Dataset, database.Profile.Profile.Id, database.Generation);
         }
     }
-    private static bool IsSupported(EditingOwner owner) => owner is EditingOwner.AgentVoiceSettings or EditingOwner.FloatingChatSettings or EditingOwner.AgentVoicePreview or EditingOwner.SimpleChatConversation or EditingOwner.SimpleChatDefinition or EditingOwner.ProviderProfile or EditingOwner.SharedProviderSource or EditingOwner.AgentDefinition or EditingOwner.AgentTeam or EditingOwner.AgentCapability or EditingOwner.ProcessAuthoring or EditingOwner.WorkflowDefinition or EditingOwner.WorkflowComponent or EditingOwner.Project or EditingOwner.ProjectStructure or EditingOwner.CrmHrParty or EditingOwner.CrmAccountProfile or EditingOwner.CrmHrAffiliations or EditingOwner.CrmHrRelationships or EditingOwner.CrmOpportunity or EditingOwner.CrmAccountRecords or EditingOwner.CrmWorkforceProfile or EditingOwner.CrmWorkforceRecords or EditingOwner.CrmSkillCatalog or EditingOwner.CrmRecruitmentApplication or EditingOwner.CrmRecruitmentInterviews or EditingOwner.CrmRecruitmentTasks or EditingOwner.CrmAiStewardProfile or EditingOwner.CrmStaffingRequest or EditingOwner.CrmStaffingRecords or EditingOwner.ProjectAssignment or EditingOwner.ProjectAssignmentRecords;
+    private static bool IsSupported(EditingOwner owner) => RuleFor(owner).HasValue;
 
     private void OnAuthenticationChanged(Task<AuthenticationState> state) {
         EditingUiGrant[] current;
@@ -186,7 +216,8 @@ internal sealed class WebEditingUiAccess : IEditingUiAccess, IDisposable {
         lock (sync) {
             current = [.. grants];
             grants.Clear();
-            pages.Clear();
+            disposed = true;
+            projects.Clear();
         }
         foreach (var (grant, timer) in current) {
             timer?.Dispose();

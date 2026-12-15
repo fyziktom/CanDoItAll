@@ -158,7 +158,7 @@ public sealed class CrmHrDirectoryEditJourneyTests
             await summaryInput.FillAsync(draftSummary);
             await page.GetByTestId("crmhr-directory-tab-contacts").ClickAsync();
             await Assertions.Expect(page.GetByTestId("crmhr-contact-add")).ToBeVisibleAsync(new() { Timeout = 30_000 });
-            await Assertions.Expect(nameInput).ToHaveCountAsync(0);
+            await Assertions.Expect(nameInput).ToBeHiddenAsync();
             await page.GetByTestId("crmhr-directory-tab-profile").ClickAsync();
             await Assertions.Expect(nameInput).ToHaveValueAsync(draftName, new() { Timeout = 30_000 });
             await Assertions.Expect(summaryInput).ToHaveValueAsync(draftSummary);
@@ -173,6 +173,7 @@ public sealed class CrmHrDirectoryEditJourneyTests
 
             // Cancel: closing the dialog discards the draft; the owner and the reopened record keep the saved values.
             await page.GetByTestId("crmhr-directory-record-close").ClickAsync();
+            await page.GetByTestId("crmhr-party-dirty-discard").ClickAsync();
             await Assertions.Expect(dialog).ToHaveCountAsync(0, new() { Timeout = 30_000 });
             await Assertions.Expect(page).ToHaveURLAsync(CrmHrDirectoryJourneySupport.RouteUrl("/crm-hr/directory"));
             var afterCancel = await CrmHrDirectoryJourneySupport.ReadPartyAsync(owner, partyId);

@@ -2,7 +2,10 @@ using CanDoItAll.Processes.Runtime;
 
 namespace CanDoItAll.Processes.Application;
 
+public delegate Task<(ProcessOperatorSession Session, DateTimeOffset ExpiresAtUtc)> ResolveProcessOperatorSession(CancellationToken token);
+
 public interface IProcessLaunchOperatorAuthoritySource {
+    Task<ProcessLaunchAuthority> CaptureInteractiveLaunchAsync(Guid? projectId, CancellationToken cancellationToken = default);
     Task<ProcessLaunchAuthority> CaptureLocalAsync(Guid? projectId, ProcessLaunchOperatorSurface surface,
         CancellationToken cancellationToken = default);
     Task<ProcessLaunchAuthority> CaptureAuthenticatedAsync(Guid? projectId, string subjectId, DateTimeOffset expiresAtUtc,

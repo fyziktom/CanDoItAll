@@ -33,6 +33,20 @@ public sealed class ProcessExecutableDefinitionResolver(IProcessAuthoringStore s
                 admission.LifetimeId == address.ProjectLifetimeId;
     }
 
+    public async Task<ProcessExecutableDefinitionClosure?> ResolveObservedGlobalAsync(ProcessAuthoringObservation observed, CancellationToken token) {
+        if (observed.ProjectId != Guid.Empty || observed.ProjectLifetimeId != Guid.Empty) {
+            throw new ArgumentException("A project observation cannot start a global process.", nameof(observed));
+        }
+        var key = observed.DefinitionKey.Value;
+        var closure = await ResolveAsync(ProcessWorkspaceShellScope.Global, key, cancellationToken: token);
+        var root = closure.Definitions[key];
+        if (root.DatabaseProfileId != observed.DatabaseProfileId || root.PublicationId != observed.PublishedId ||
+            root.PublicationId is null && root.ContentHash != observed.ContentHash) {
+            return null;
+        }
+        return closure;
+    }
+
     public async Task<ProcessExecutableDefinitionClosure> ResolveAsync(ProcessWorkspaceShellScope scope, string key,
         ProcessProjectAdmission? admission = null, CancellationToken cancellationToken = default) {
         var address = await context.CaptureReadAddressAsync(scope, new(key), cancellationToken);

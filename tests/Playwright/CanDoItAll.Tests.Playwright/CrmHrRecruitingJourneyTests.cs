@@ -44,7 +44,13 @@ public sealed class CrmHrRecruitingJourneyTests
             await page.GetByTestId("crmhr-recruiting-candidate-name").FillAsync(seed.CancelledCandidateName);
             await page.GetByTestId("crmhr-recruiting-candidate-name").PressAsync("Tab");
             await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(artifactsDir, "01-cancelled-draft-1600.png") });
-            await page.GetByTestId("crmhr-recruiting-record-close").ClickAsync();
+            var close = page.GetByTestId("crmhr-recruiting-record-close");
+            await close.ClickAsync();
+            await page.GetByTestId("crmhr-recruiting-dirty-continue").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("crmhr-recruiting-role")).ToHaveValueAsync(seed.CancelledRole);
+            await Assertions.Expect(page.GetByTestId("crmhr-recruiting-candidate-name")).ToHaveValueAsync(seed.CancelledCandidateName);
+            await close.ClickAsync();
+            await page.GetByTestId("crmhr-recruiting-dirty-discard").ClickAsync();
             await Assertions.Expect(dialog).ToHaveCountAsync(0);
             Assert.Equal(0, await CountApplicationsAsync(owner, seed.CancelledRole));
             Assert.Equal(0, await CountPartiesAsync(owner, seed.CancelledCandidateName));
@@ -96,7 +102,7 @@ public sealed class CrmHrRecruitingJourneyTests
             await CrmHrWorkspaceJourneySupport.PickPartyAsync(page, "crmhr-recruiting-interviewer-dialog", seed.InterviewerName, seed.InterviewerId);
             await Assertions.Expect(page.GetByTestId("crmhr-recruiting-interviewer-summary")).ToContainTextAsync(seed.InterviewerName);
             await page.GetByTestId("crmhr-recruiting-interview-save-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Interview saved.");
+            await Assertions.Expect(page.GetByTestId("crmhr-recruiting-interview-item")).ToHaveCountAsync(1, new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
 
             var interview = Assert.Single((await ReadAsync(owner, applicationId)).Interviews);
             Assert.Equal(applicationId, interview.ApplicationId);
@@ -119,7 +125,7 @@ public sealed class CrmHrRecruitingJourneyTests
             await page.GetByTestId("crmhr-recruiting-support-mentor-select").ClickAsync();
             await CrmHrWorkspaceJourneySupport.PickPartyAsync(page, "crmhr-recruiting-support-mentor-dialog", seed.InterviewerName, seed.InterviewerId);
             await page.GetByTestId("crmhr-recruiting-support-save-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Support assignments saved.");
+            await Assertions.Expect(dialog).ToContainTextAsync($"Manager: {seed.ManagerName}", new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
 
             var support = (await ReadAsync(owner, applicationId)).SupportAssignments;
             Assert.Equal(seed.CandidateId, support.PartyId);
@@ -140,7 +146,7 @@ public sealed class CrmHrRecruitingJourneyTests
             await CrmHrWorkspaceJourneySupport.PickPartyAsync(page, "crmhr-recruiting-task-owner-dialog", seed.BuddyName, seed.BuddyId);
             await Assertions.Expect(page.GetByTestId("crmhr-recruiting-task-owner-summary")).ToContainTextAsync(seed.BuddyName);
             await page.GetByTestId("crmhr-recruiting-task-save-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Lifecycle task saved.");
+            await Assertions.Expect(page.GetByTestId("crmhr-recruiting-task-item")).ToContainTextAsync(seed.TaskTitle, new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
 
             var task = Assert.Single((await ReadAsync(owner, applicationId)).LifecycleTasks);
             Assert.Equal(seed.CandidateId, task.PartyId);
@@ -169,7 +175,8 @@ public sealed class CrmHrRecruitingJourneyTests
             await page.GetByTestId("crmhr-recruiting-stage").SelectOptionAsync(new[] { RecruitmentStage.Offer.ToString() });
             await page.GetByTestId("crmhr-recruiting-decision").SelectOptionAsync(new[] { RecruitmentDecision.Approved.ToString() });
             await page.GetByTestId("crmhr-recruiting-save-button").ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Recruitment application saved.");
+            await Assertions.Expect(page.GetByTestId("crmhr-recruiting-application-outcome").GetByText("Application saved.", new() { Exact = true }))
+                .ToBeVisibleAsync(new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
             var approved = await ReadAsync(owner, applicationId);
             Assert.Equal(RecruitmentStage.Offer, approved.Application.Stage);
             Assert.Equal(RecruitmentDecision.Approved, approved.Application.Decision);
@@ -177,8 +184,14 @@ public sealed class CrmHrRecruitingJourneyTests
             await ReenterTabAsync(page, "crmhr-recruiting-tab-interviews", "crmhr-recruiting-tab-application");
             await Assertions.Expect(page.GetByTestId("crmhr-recruiting-stage-history-item").Filter(new() { HasText = $"Moved {seed.CandidateName} to Offer" })).ToHaveCountAsync(1, new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
 
-            // Conversion to workforce on the same party: one click.
             await page.GetByTestId("crmhr-recruiting-tab-conversion").ClickAsync();
+            await Assertions.Expect(convertButton).ToBeDisabledAsync();
+            await page.GetByTestId("crmhr-recruiting-conversion-review-open").ClickAsync();
+            var review = page.GetByTestId("crmhr-recruiting-conversion-review-dialog");
+            await Assertions.Expect(review).ToContainTextAsync($"current {RecruitmentStage.Offer} / {RecruitmentDecision.Approved}");
+            await review.GetByTestId("crmhr-recruiting-conversion-review-apply").ClickAsync();
+            await Assertions.Expect(review).ToHaveCountAsync(0);
+            Assert.False((await ReadAsync(owner, applicationId)).HasWorkforceProfile);
             await Assertions.Expect(convertButton).ToBeEnabledAsync();
             await page.GetByTestId("crmhr-recruiting-convert-kind").SelectOptionAsync(new[] { WorkforceKind.Employee.ToString() });
             await page.GetByTestId("crmhr-recruiting-convert-job-title").FillAsync(seed.JobTitle);
@@ -187,7 +200,7 @@ public sealed class CrmHrRecruitingJourneyTests
             await page.GetByTestId("crmhr-recruiting-convert-capacity").PressAsync("Tab");
             await Assertions.Expect(page.GetByTestId("crmhr-recruiting-convert-manager-summary")).ToContainTextAsync(seed.ManagerName);
             await convertButton.ClickAsync();
-            await CrmHrWorkspaceJourneySupport.ExpectToastAsync(page, "Candidate converted to workforce.");
+            await Assertions.Expect(page.GetByTestId("crmhr-recruiting-convert-existing-callout")).ToBeVisibleAsync(new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
 
             var workforce = await ReadWorkforceAsync(owner, seed.CandidateId);
             Assert.NotNull(workforce.Profile.Id);

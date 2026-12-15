@@ -11,6 +11,83 @@ namespace CanDoItAll.Tests.Integration.Persistence;
 
 public sealed class MigrationBootstrapIntegrationTests
 {
+    internal const string BetaMigration = "20261203185040_AddProcessStaffingReviewReceipts";
+
+    [Fact]
+    public async Task Personal_upgrade_from_beta_preserves_the_existing_dataset_and_workspace() {
+        await using var environment = CanDoItAllTestEnvironment.Create("personal-beta-upgrade");
+        var profile = environment.CreatePostgreSqlProfile("retained");
+        await using var provider = await TestApplicationBootstrap.BuildServiceProviderAsync(
+            profile, "CanDoItAll.Tests.Integration", TestSchemaBootstrapModules.Full);
+        var activation = provider.GetRequiredService<DatasetActivationCoordinator>();
+        var active = provider.GetRequiredService<IActiveDatabaseProfileResolver>().ResolveCurrentProfile();
+        var original = await activation.VerifyExistingAsync(active, CancellationToken.None);
+        await using var database = await provider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await database.GetService<IMigrator>().MigrateAsync(BetaMigration);
+        var sentinel = Guid.NewGuid();
+        await database.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Workspace_Settings" ("Id", "WorkspaceName", "DefaultPromptOutputFormat", "Notes", "UpdatedAtUtc", "IsCurrent")
+            VALUES ({sentinel}, 'Personal workspace', 'JSON', 'Before upgrade', NOW(), FALSE)
+            """);
+
+        var bootstrap = provider.GetRequiredService<IAppDatabaseBootstrapper>();
+        await bootstrap.EnsureCurrentProfileReadyAsync();
+        await bootstrap.EnsureCurrentProfileReadyAsync();
+        await AssertCurrentMigrationChainAsync(database);
+        Assert.Equal(original, await activation.VerifyExistingAsync(active, CancellationToken.None));
+        Assert.Equal(WorkspaceHostingMode.Personal, (await database.Set<WorkspaceHostingRegistration>().SingleAsync()).Mode);
+        Assert.Equal("Before upgrade", await database.Database.SqlQuery<string>($"""
+            SELECT "Notes" AS "Value" FROM "Workspace_Settings" WHERE "Id" = {sentinel}
+            """).SingleAsync());
+    }
+
+    [Fact]
+    public async Task Personal_upgrade_rejects_a_different_dataset_before_changing_the_beta_schema() {
+        await using var environment = CanDoItAllTestEnvironment.Create("personal-mismatched-upgrade");
+        var profile = environment.CreatePostgreSqlProfile("mismatched");
+        await using var provider = await TestApplicationBootstrap.BuildServiceProviderAsync(
+            profile, "CanDoItAll.Tests.Integration", TestSchemaBootstrapModules.Full);
+        await using var database = await provider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await database.GetService<IMigrator>().MigrateAsync(BetaMigration);
+        var before = (await database.Database.GetAppliedMigrationsAsync()).ToArray();
+        var other = Guid.NewGuid();
+        var lifecycle = database.Set<DatasetLifecycleRecord>();
+        Assert.Equal(1, await lifecycle.ExecuteUpdateAsync(update => update.SetProperty(row => row.NamespaceId, other)));
+
+        var bootstrap = provider.GetRequiredService<IAppDatabaseBootstrapper>();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => bootstrap.EnsureCurrentProfileReadyAsync());
+        Assert.Contains("matching active file and SQL bindings", error.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await database.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(other, (await lifecycle.AsNoTracking().SingleAsync()).NamespaceId);
+    }
+
+    [Fact]
+    public async Task Conflicting_registration_blocks_the_web_bootstrap_before_schema_changes() {
+        await using var environment = CanDoItAllTestEnvironment.Create("workspace-conflict-upgrade");
+        var profile = environment.CreatePostgreSqlProfile("conflict");
+        await using var provider = await TestApplicationBootstrap.BuildServiceProviderAsync(
+            profile, "CanDoItAll.Tests.Integration", TestSchemaBootstrapModules.Full);
+        await using var database = await provider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await database.GetService<IMigrator>().MigrateAsync(database.Database.GetMigrations().SkipLast(1).Last());
+        var before = (await database.Database.GetAppliedMigrationsAsync()).ToArray();
+        var instance = Guid.NewGuid();
+        var registrations = database.Set<WorkspaceHostingRegistration>();
+        Assert.Equal(1, await registrations.ExecuteDeleteAsync());
+        registrations.Add(new() {
+            Mode = WorkspaceHostingMode.Shared,
+            InstanceId = instance,
+            ProfileId = Guid.NewGuid(),
+            WorkspaceRoot = profile.WorkspaceRootPath
+        });
+        await database.SaveChangesAsync();
+
+        var bootstrap = provider.GetRequiredService<IAppDatabaseBootstrapper>();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => bootstrap.EnsureCurrentProfileReadyAsync());
+        Assert.Contains("registered workspace mode", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(before, await database.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(instance, (await registrations.AsNoTracking().SingleAsync()).InstanceId);
+    }
+
     [Fact]
     public async Task Bootstrap_migrates_a_new_postgresql_database()
     {

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using CanDoItAll.Components.CanvasLib;
 using CanDoItAll.AgentFramework.Models;
@@ -43,6 +44,8 @@ public sealed class SchedulerPlan
 
     public string? StructureAuthorityJson { get; set; }
 
+    public SchedulerMandate? Mandate { get; set; }
+
     public Guid SchedulerTriggerId { get; set; }
 
     public string SchedulerTriggerKey { get; set; } = string.Empty;
@@ -73,6 +76,9 @@ internal sealed class SchedulerPlanConfiguration : IEntityTypeConfiguration<Sche
         builder.Property(item => item.TimeZoneId).HasMaxLength(120).IsRequired();
         builder.Property(item => item.InputJson).HasColumnType("TEXT");
         builder.Property(item => item.StructureAuthorityJson).HasColumnType("TEXT");
+        builder.Property(item => item.Mandate).HasColumnType("TEXT").HasConversion(
+            grant => JsonSerializer.Serialize(grant, JsonSerializerOptions.Default),
+            json => JsonSerializer.Deserialize<SchedulerMandate>(json, JsonSerializerOptions.Default));
         builder.Property(item => item.SchedulerTriggerId).HasColumnName("AutomationTriggerId");
         builder.Property(item => item.SchedulerTriggerKey).HasColumnName("AutomationTriggerKey").HasMaxLength(180).IsRequired();
         builder.Property(item => item.LastError).HasColumnType("TEXT");

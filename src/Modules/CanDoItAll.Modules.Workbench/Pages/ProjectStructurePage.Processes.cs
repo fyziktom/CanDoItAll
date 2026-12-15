@@ -354,17 +354,20 @@ public partial class ProjectStructurePage
         };
         processStartDialog = dialog;
         try {
-            var caller = await ProcessLaunchAuthorities.CaptureUserInterfaceAsync(null);
+            var caller = await ProcessLaunchAuthorities.CaptureInteractiveLaunchAsync(null);
             if (!IsCurrentProcessStart(dialog)) {
                 return;
             }
             var storageKey = $"candoitall.process-launch.structure:{caller.DatabaseProfileId:D}:{dialog.ProjectId:D}:{dialog.TargetNodeId}:{dialog.ProcessDefinitionId:D}";
+            if (caller.OperatorSession is not null) {
+                storageKey += $":{ProcessLaunchIntentFingerprint.CallerFingerprint(caller)}";
+            }
             var restore = await TryRestoreProcessStartAsync(dialog, caller, storageKey);
             if (restore.Restored) {
                 return;
             }
             dialog = dialog with { PreviousLaunchNotice = restore.PreviousLaunchNotice };
-            var authority = await ProcessLaunchAuthorities.CaptureUserInterfaceAsync(dialog.ProjectId);
+            var authority = await ProcessLaunchAuthorities.CaptureInteractiveLaunchAsync(dialog.ProjectId);
             if (!IsCurrentProcessStart(dialog)) {
                 return;
             }

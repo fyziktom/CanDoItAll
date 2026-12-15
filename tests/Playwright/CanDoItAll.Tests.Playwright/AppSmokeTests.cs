@@ -25,6 +25,50 @@ public sealed partial class AppSmokeTests
     }
 
     [Fact]
+    public async Task Desktop_sidebar_accepts_click_and_keyboard_before_the_first_layout_measurement() {
+        await using var context = await fixture.Browser.NewContextAsync(new() {
+            ViewportSize = new() { Width = 1600, Height = 1000 }
+        });
+        var page = await context.NewPageAsync();
+        await page.RouteAsync("**/appShellNavigation*.js*", async route => {
+            await using var script = await route.FetchAsync();
+            Assert.True(script.Ok);
+            const string deferMeasurement = """
+
+                const shellNavigation = window.CanDoItAll.appShellNavigation;
+                const observeSidebar = shellNavigation.observe;
+                shellNavigation.observe = async (...args) => {
+                    await new Promise(resolve => window.releaseSidebarMeasurement = resolve);
+                    observeSidebar(...args);
+                };
+                """;
+            await route.FulfillAsync(new() { ContentType = "text/javascript", Body = await script.TextAsync() + deferMeasurement });
+        });
+        await page.GotoAsync(fixture.BaseUrl);
+        await page.WaitForFunctionAsync("() => !!window.releaseSidebarMeasurement");
+        var sidebar = page.GetByTestId("app-shell-sidebar");
+        var shortcuts = sidebar.Locator("nav button[data-testid^='shell-nav-']:not([role='menuitem'])");
+        int initialCount;
+        try {
+            await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+            await Assertions.Expect(sidebar).Not.ToHaveAttributeAsync("inert", "");
+            await sidebar.GetByTestId("shell-nav-projects").ClickAsync();
+            await page.WaitForURLAsync("**/projects");
+            await sidebar.GetByTestId("shell-nav-dashboard").PressAsync("Enter");
+            await page.WaitForURLAsync(fixture.BaseUrl.TrimEnd('/') + "/");
+            Assert.Null(await sidebar.GetAttributeAsync("data-navigation-rows"));
+            initialCount = await shortcuts.CountAsync();
+            Assert.True(initialCount > 1);
+            await page.SetViewportSizeAsync(1600, 440);
+        } finally {
+            await page.EvaluateAsync("() => window.releaseSidebarMeasurement()");
+        }
+        await Assertions.Expect(shortcuts.Nth(initialCount - 1)).ToHaveCountAsync(0);
+        await Assertions.Expect(sidebar.GetByTestId("shell-nav-more")).ToBeVisibleAsync();
+        await Assertions.Expect(sidebar.GetByTestId("shell-nav-projects")).ToBeVisibleAsync();
+    }
+
+    [Fact]
     public async Task Dashboard_and_project_creation_flow_work()
     {
         await using var context = await fixture.Browser.NewContextAsync();

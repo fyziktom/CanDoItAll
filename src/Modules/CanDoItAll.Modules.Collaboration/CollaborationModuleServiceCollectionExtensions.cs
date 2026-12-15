@@ -7,6 +7,12 @@ namespace CanDoItAll.Modules.Collaboration;
 
 public static class CollaborationModuleServiceCollectionExtensions
 {
+    public static IServiceCollection AddAccountCollaborationWorkspace(this IServiceCollection services, Func<IServiceProvider, RequireCollaborationAccount> resolve) {
+        services.AddScoped(resolve);
+        services.Replace(ServiceDescriptor.Scoped<ICollaborationWorkspaceOwner, AccountCollaborationWorkspace>());
+        return services;
+    }
+
     public static IServiceCollection AddCollaborationModule(this IServiceCollection services)
     {
         services.AddPooledDbContextFactory<CollaborationDbContext>((serviceProvider, optionsBuilder) => {

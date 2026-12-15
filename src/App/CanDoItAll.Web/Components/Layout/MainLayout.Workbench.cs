@@ -181,7 +181,8 @@ public partial class MainLayout
         var query = QueryHelpers.ParseQuery(uri.Query);
         var route = $"{path}{uri.Query}";
 
-        if (IsMember) {
+        if (IsMember && !TryReadProjectSurface(path, "structure", out _) &&
+            !TryReadProjectSurface(path, "calendar", out _) && !TryReadProjectProcessesSurface(path, out _, out _)) {
             return CurrentDefinitionTab ?? BuildPageDescriptor(path, route);
         }
         if (CurrentDefinitionTab is { } definition) {
@@ -414,11 +415,45 @@ public partial class MainLayout
         return isLive;
     }
 
-    private async Task<ProjectEditorModel?> LoadExistingProjectForWorkbenchAsync(Guid projectId, NavigationRead read)
-    {
+    private readonly Dictionary<Guid, Guid> projectLifetimes = [];
+
+    private async Task ReviewProjectTabsAsync(CancellationToken token) {
+        if (!IsLayoutCurrent || !workbenchInitialized || SharedSession is not { Account.IsAdministrator: false } shell) {
+            return;
+        }
+        var candidates = Workbench.Tabs.Concat(Workbench.RecentTabs).Where(IsProjectScopedWorkbenchTab).ToArray();
+        if (candidates.Length == 0) {
+            return;
+        }
+        var ids = candidates.Select(tab => tab.ProjectId!.Value).Distinct().ToArray();
+        var lifetimes = await shell.Projects.ReadVisibleLifetimesAsync(token, ids);
+        if (!IsLayoutCurrent || SharedSession != shell) {
+            return;
+        }
+        var unavailable = candidates.Where(tab => tab.ProjectId is { } id &&
+            (!lifetimes.TryGetValue(id, out var lifetime) || projectLifetimes.GetValueOrDefault(id) != lifetime))
+            .Select(tab => tab.TabId).ToArray();
+        await Workbench.CloseTabsAsync(unavailable, rememberRecent: false, cancellationToken: token);
+    }
+
+    private sealed record ProjectTabInfo(string Name, string CurrentPhase);
+
+    private async Task<ProjectTabInfo?> LoadExistingProjectForWorkbenchAsync(Guid projectId, NavigationRead read) {
+        if (SharedSession is { Account.IsAdministrator: false } shell) {
+            try {
+                var memberProject = await shell.Projects.RequireProjectAsync(projectId, read.Cancellation.Token);
+                EnsureCurrent(read);
+                projectLifetimes[projectId] = memberProject.LifetimeId;
+                return new(memberProject.Name, memberProject.CurrentPhase);
+            } catch (UnauthorizedAccessException) {
+                EnsureCurrent(read);
+                return null;
+            }
+        }
+
         var project = await ProjectsService.GetAsync(projectId, read.Cancellation.Token);
         EnsureCurrent(read);
-        return project.Id.HasValue ? project : null;
+        return project.Id.HasValue ? new(project.Name, project.CurrentPhase) : null;
     }
 
     internal WorkbenchTabDescriptor BuildPageDescriptor(string path, string route)

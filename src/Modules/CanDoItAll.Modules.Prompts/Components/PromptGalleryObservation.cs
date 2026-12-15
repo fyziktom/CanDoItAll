@@ -9,10 +9,20 @@ public sealed class PromptGalleryObservation(PromptGalleryChanges changes, IProm
     private PromptGalleryUiGrant? grant;
     private IEditingChangeSubscription? subscription;
     private Task? pump;
+    internal bool IsActive => !lifetime.IsCancellationRequested && grant is not null && !grant.Lifetime.IsCancellationRequested;
 
     public async Task StartAsync(Guid? target, Func<EditingChangeBatch, Task> deliver, Func<Task> retired, bool catalog = false) {
-        grant = await access.OpenAsync(changes.Scope, lifetime.Token);
-        await access.ValidateAsync(grant, write: false, lifetime.Token);
+        var token = lifetime.Token;
+        var opening = await access.OpenAsync(changes.Scope, token);
+        try {
+            token.ThrowIfCancellationRequested();
+            await access.ValidateAsync(opening, write: false, token);
+            token.ThrowIfCancellationRequested();
+            grant = opening;
+        } catch {
+            opening.Dispose();
+            throw;
+        }
         if (target.HasValue || catalog) {
             subscription = changes.Subscribe(target);
         }

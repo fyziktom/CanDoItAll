@@ -635,7 +635,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             ProjectId,
             Interlocked.Increment(ref surfaceReloadGeneration), canPublish);
         await using var readAccess = new EditingObservation(ProjectCreateChanges, ProjectCreateUiAccess,
-            new(ProjectCreateProjectChanges.Scope, EditingOwner.ProjectStructure), ProjectCreateObservationLogger);
+            new(ProjectCreateProjectChanges.Scope, EditingOwner.ProjectStructure), ProjectCreateObservationLogger, request.ProjectId);
         if (authorizeRead is not null) {
             await authorizeRead(deferredCompletionCts.Token);
         }
@@ -839,7 +839,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             RefreshCanvasSurface();
             InvalidateClipboardStateForCurrentSurface();
             await LoadPartyEditorAsync();
-            if (FileBrowserWindowState.IsVisible) {
+            if (FileBrowserWindowState.IsVisible && CanUse(ProjectWorkspaceFeatures.Files)) {
                 await PrepareFileBrowserOpeningAsync();
             }
             if (IsCurrentSurfaceReload(request))
@@ -909,7 +909,8 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
         var updatedById = updatedNodes
             .Where(node => !string.IsNullOrWhiteSpace(node.Id))
             .GroupBy(node => node.Id, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
+            .ToDictionary(group => group.Key, group => MemberAccess is { } member && group.Last() is { ObjectType: ProjectObjectType.File } file
+                ? member.ProjectAttachment(file) : group.Last(), StringComparer.Ordinal);
         if (updatedById.Count == 0)
         {
             return;
@@ -1272,7 +1273,8 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             return;
         }
 
-        if (MemberAccess is not null && (node.IsSystemManaged || !MayEditStructure)) {
+        if (MemberAccess is not null && (node.IsSystemManaged || !MayEditStructure ||
+            node.ObjectType is ProjectObjectType.File or ProjectObjectType.WorkflowDefinition or ProjectObjectType.ProcessDefinition)) {
             await OpenMemberNodeAsync(node);
             return;
         }
@@ -1549,7 +1551,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                     await OpenEditDialogAsync(editNode, actionContext);
                 }
                 break;
-            case "summary":
+            case ProjectStructureActionCatalogAdapter.SummaryActionId:
                 await OpenSummaryAsync(nodeId, actionContext);
                 break;
             case "add-process":

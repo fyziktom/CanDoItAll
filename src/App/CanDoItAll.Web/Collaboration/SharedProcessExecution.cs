@@ -13,6 +13,16 @@ namespace CanDoItAll.Web.Collaboration;
 
 internal sealed class SharedProcessAccountPolicy(IApiTokenRegistry registry, ApiSessionService sessions, IApiUserStore accounts,
     IOptions<WorkspaceHostingOptions> hosting) : IProcessAccountExecutionPolicy {
+    public async Task RequireCurrentOperatorAsync(ProcessOperatorSession session, CancellationToken token) {
+        var credential = await registry.FindAsync(session.SessionId, token);
+        var account = credential is null ? null : await sessions.ResolveWebIdentityAsync(credential, token);
+        if (session.InstanceId != hosting.Value.InstanceId || session.ProfileId != hosting.Value.ProfileId ||
+                account is null || account.UserId != session.UserId || account.IsAdministrator != (session.UserId is null) ||
+                !account.IsAdministrator && !AccountResourceAccess.CanOperateAcrossProjects(account.Scopes, AccountResourceKind.Process)) {
+            throw new ProcessLaunchAuthorityRejectedException("The process operator session is no longer authorized.");
+        }
+    }
+
     public async Task RequireCurrentAsync(ProcessLaunchAccountBinding account, CancellationToken token) {
         var credential = await registry.FindAsync(account.SessionId, token);
         if (account.InstanceId != hosting.Value.InstanceId || account.ProfileId != hosting.Value.ProfileId || credential is null ||
@@ -21,7 +31,7 @@ internal sealed class SharedProcessAccountPolicy(IApiTokenRegistry registry, Api
         }
         var user = (await accounts.ReadAsync(token)).SingleOrDefault(row => row.Id == account.UserId && row.CanSignIn);
         if (user is null || user.AuthenticationRevision != credential.AuthenticationRevision ||
-                !SharedAccountGrants.Rights(user, account.ProfileId, AccountResourceKind.Process, account.DefinitionId).HasFlag(AccountResourceRights.Execute)) {
+                !AccountResourceAccess.Rights(user, account.ProfileId, AccountResourceKind.Process, account.DefinitionId).HasFlag(AccountResourceRights.Execute)) {
             throw new ProcessLaunchAuthorityRejectedException("The account cannot execute this process.");
         }
     }
@@ -32,12 +42,15 @@ internal sealed class SharedProcessExecution(SharedProjectWebSession session, Sh
     ProcessLaunchApplicationService launcher, IWorkflowCatalogService workflows, IWorkflowAccountExecutionPolicy workflowAccess, IOptions<WorkspaceHostingOptions> hosting) {
     internal sealed class UnsupportedDefinitionException : InvalidOperationException;
 
-    public async Task<ProcessLaunchResult> StartAsync(string key, Guid intent, CancellationToken token) {
+    internal sealed class PublicationChangedException : InvalidOperationException;
+
+    public async Task<ProcessLaunchResult> StartAsync(ProcessAuthoringObservation observed, Guid intent, CancellationToken token) {
+        var key = observed.DefinitionKey.Value;
         var (user, sessionId) = await session.RequireBrowserBindingAsync(token);
         var id = ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new(key));
         var binding = new ProcessLaunchAccountBinding(hosting.Value.InstanceId, grants.ProfileId, user, sessionId, id.Value);
         await policy.RequireCurrentAsync(binding, token);
-        var closure = await definitions.ResolveAsync(ProcessWorkspaceShellScope.Global, key, cancellationToken: token);
+        var closure = await definitions.ResolveObservedGlobalAsync(observed, token) ?? throw new PublicationChangedException();
         var definition = ProcessExecutableDefinitionResolver.Decode(closure, key).Definition;
         var roles = definition.RoleUsages.ToDictionary(role => role.Key, StringComparer.OrdinalIgnoreCase);
         if (closure.Definitions.Count != 1 || definition.LaunchDriverActivations.Count != 0 || definition.Steps.Count == 0 ||

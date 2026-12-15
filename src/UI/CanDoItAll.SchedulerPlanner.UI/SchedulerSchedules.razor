@@ -105,7 +105,9 @@
                         }
 
                         <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" Class="scheduler-plan-card__actions">
-                            <Button Text="@(plan.IsEnabled ? "Pause" : "Resume")"
+                            <Button Text="@(Workspace.Data?.RequiresMandate == true
+                                        ? plan.IsEnabled ? "Revoke background runs" : "Authorize runs after sign-out"
+                                        : plan.IsEnabled ? "Pause" : "Resume")"
                                     Icon="@(plan.IsEnabled ? "pause" : "play_arrow")"
                                     Tone="ButtonTone.Default"
                                     Size="ButtonSize.Small"

@@ -127,7 +127,7 @@ public sealed class LlmChatConversationUiGateway(
             return LlmChatUiResultMapper.Invalid<LlmChatConversationView>("Select a valid Simple Chat definition.");
         }
 
-        var owner = scope is null ? null : await scope.CurrentOwnerAsync(cancellationToken);
+        Guid? owner = scope is null ? null : await scope.CurrentOwnerAsync(cancellationToken);
         return await WriteAsync(() => conversations.CreateAsync(
             new(new(definitionId), title, LlmChatConversationOrigin.Application) { OwnerAccountId = owner },
             cancellationToken));

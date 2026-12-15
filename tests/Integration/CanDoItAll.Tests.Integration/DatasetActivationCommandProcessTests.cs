@@ -10,6 +10,8 @@ using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CanDoItAll.Tests.Integration;
@@ -17,6 +19,44 @@ namespace CanDoItAll.Tests.Integration;
 [Trait("Category", "LiveProcess")]
 [Trait("Category", "HostPlatform")]
 public sealed class DatasetActivationCommandProcessTests {
+    [Fact]
+    public async Task Offline_bootstrap_and_resume_bind_the_shared_identity_and_reject_another_instance() {
+        await using var fixture = await Fixture.CreateAsync();
+        var instance = Guid.NewGuid();
+        await fixture.RunAsync("bootstrap", sharedInstance: instance);
+        await using var database = fixture.Projects();
+        var registration = await database.Set<WorkspaceHostingRegistration>().AsNoTracking().SingleAsync();
+        Assert.Equal(WorkspaceHostingMode.Shared, registration.Mode);
+        Assert.Equal(instance, registration.InstanceId);
+        Assert.Equal(fixture.ProfileId, registration.ProfileId);
+        var before = await fixture.ReadSqlAsync();
+        await fixture.RunAsync("resume", sharedInstance: instance);
+        await fixture.RunAsync("resume", succeeds: false, sharedInstance: Guid.NewGuid());
+        await fixture.RunAsync("resume", succeeds: false);
+        AssertSqlEqual(before, await fixture.ReadSqlAsync());
+    }
+
+    [Fact]
+    public async Task Shared_bootstrap_refuses_an_active_beta_dataset_before_applying_pending_migrations() {
+        await using var fixture = await Fixture.CreateAsync();
+        await using var database = fixture.Projects();
+        await database.GetService<IMigrator>().MigrateAsync(Persistence.MigrationBootstrapIntegrationTests.BetaMigration);
+        var before = (await database.Database.GetAppliedMigrationsAsync()).ToArray();
+        var existing = new DatasetLifecycleRecord {
+            NamespaceId = Guid.NewGuid(),
+            MaintenanceId = Guid.NewGuid(),
+            State = DatasetLifecycleState.Active,
+            GuardProtocol = DatasetGuardProtocol.SharedRows
+        };
+        database.Add(existing);
+        await database.SaveChangesAsync();
+
+        await fixture.RunAsync("bootstrap", succeeds: false, sharedInstance: Guid.NewGuid());
+        Assert.Equal(before, await database.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(existing.NamespaceId, (await database.Set<DatasetLifecycleRecord>().AsNoTracking().SingleAsync()).NamespaceId);
+        Assert.Null(await fixture.ReadFileAsync());
+    }
+
     [Fact]
     public async Task Offline_command_processes_bootstrap_resume_and_reactivate_only_the_owned_profile_without_starting_the_web_host() {
         await using var fixture = await Fixture.CreateAsync();
@@ -141,6 +181,7 @@ public sealed class DatasetActivationCommandProcessTests {
     private sealed class Fixture(CanDoItAllTestEnvironment environment, TestDatabaseProfile profile,
         ServiceProvider services, ResolvedDatabaseProfile resolved, TcpListener blockedPort) : IAsyncDisposable {
         internal ServiceProvider Services => services;
+        internal Guid ProfileId => resolved.Profile.Id;
         private string ResourceRecord => Path.Combine(environment.RootPath, "owned-dataset-activation-process.json");
         private int sequence;
 
@@ -202,14 +243,14 @@ public sealed class DatasetActivationCommandProcessTests {
         }
 
         internal async Task<string> RunAsync(string action, bool succeeds = true, string[]? extra = null,
-            TimeSpan? taskPlanAdmissionWindow = null) {
+            TimeSpan? taskPlanAdmissionWindow = null, Guid? sharedInstance = null) {
             var assembly = IntegrationTestPaths.ResolveProjectOutputAssembly(Path.Combine("App", "CanDoItAll.Web"), "CanDoItAll.Web.dll");
             var endpoint = $"http://127.0.0.1:{((IPEndPoint)blockedPort.LocalEndpoint).Port}";
             var start = new ProcessStartInfo("dotnet") {
                 WorkingDirectory = environment.RootPath, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true
             };
-            foreach (var key in start.Environment.Keys.Where(key => new[] { "Database__", "ControlPlane__", "Storage__", "SecretVault__", "DataProtection__", "Kestrel__", "Projects__DefinitionOperations__", "Workbench__TaskPlanOperations__" }
+            foreach (var key in start.Environment.Keys.Where(key => new[] { "Database__", "ControlPlane__", "Storage__", "SecretVault__", "DataProtection__", "Kestrel__", "Projects__DefinitionOperations__", "Workbench__TaskPlanOperations__", "WebHost__Collaboration__" }
                     .Any(prefix => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))).ToArray()) {
                 start.Environment.Remove(key);
             }
@@ -222,6 +263,11 @@ public sealed class DatasetActivationCommandProcessTests {
             start.Environment["ASPNETCORE_URLS"] = endpoint;
             start.Environment["ASPNETCORE_HTTP_PORTS"] = string.Empty;
             start.Environment["ASPNETCORE_HTTPS_PORTS"] = string.Empty;
+            if (sharedInstance is { } instance) {
+                start.Environment["WebHost__Collaboration__Mode"] = nameof(WorkspaceHostingMode.Shared);
+                start.Environment["WebHost__Collaboration__ProfileId"] = ProfileId.ToString("D");
+                start.Environment["WebHost__Collaboration__InstanceId"] = instance.ToString("D");
+            }
             if (taskPlanAdmissionWindow is { } admissionWindow) {
                 start.Environment["Workbench__TaskPlanOperations__AdmissionWindow"] = admissionWindow.ToString("c", System.Globalization.CultureInfo.InvariantCulture);
             }

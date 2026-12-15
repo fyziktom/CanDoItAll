@@ -4,8 +4,6 @@
 @using CanDoItAll.Web.Dashboard
 @using CanDoItAll.Application.UI.Dashboard
 @using CanDoItAll.Web.Collaboration
-@using CanDoItAll.Modules.Projects
-@inject IServiceProvider Services
 
 <PageTitle>Dashboard</PageTitle>
 <DashboardSurface View="@Presentation" Refresh="RefreshAsync" ActivityChanged="SelectActivity" QuickActions="@QuickActions" MemberProjects="memberProjects" ProjectLink="@(memberProjects is null ? null : MemberLink)" />
@@ -81,16 +79,14 @@
 
         try {
             if (SharedSession is { Account.IsAdministrator: false } shell) {
-                var projects = await Services.GetRequiredService<SharedProjectPortfolio>().DashboardProjectsAsync(cancellationToken);
+                var projects = await shell.Projects.DashboardProjectsAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 lifetimes = projects.ToDictionary(p => p.Id, p => p.LifetimeId);
                 memberProjects = projects.Select(p => new DashboardProjectItem(p.Id, p.Name, p.CurrentPhase,
                     DashboardSnapshotLoader.MapProjectStatus(p.Status), p.UpdatedAtUtc)).ToArray();
-                if (SharedWorkspaceNavigation.Resolve(SharedWorkspaceNavigation.HomePath, shell.Account, false) == SharedWorkspacePage.Dashboard) {
-                    nextAutomaticRefreshAtUtc = TimeProvider.GetUtcNow().AddMinutes(5);
-                    loadErrorMessage = null;
-                    return;
-                }
+                nextAutomaticRefreshAtUtc = TimeProvider.GetUtcNow().AddSeconds(10);
+                loadErrorMessage = null;
+                return;
             }
             var read = await DashboardSnapshots.GetAsync(refreshMode, cancellationToken);
             if (isDisposed || cancellationToken.IsCancellationRequested) {
@@ -110,6 +106,7 @@
         } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
         } catch (Exception exception) {
             if (SharedSession is { Account.IsAdministrator: false }) {
+                lifetimes = new Dictionary<Guid, Guid>();
                 memberProjects = null;
                 snapshotRead = null;
                 nextAutomaticRefreshAtUtc = TimeProvider.GetUtcNow().AddMinutes(1);

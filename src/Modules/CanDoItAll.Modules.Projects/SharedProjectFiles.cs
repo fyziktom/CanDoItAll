@@ -48,7 +48,11 @@ public sealed record SharedFileAssignment(SharedAttachment File, SharedFileDecis
 }
 public sealed record SharedFileAssignments(IReadOnlyList<SharedFileAssignment> Items, int? NextOffset);
 
+public delegate Task ScanSharedAttachment(byte[] content, CancellationToken token);
+
 public sealed record SharedAttachmentContent(SharedAttachment File, byte[] Content) {
+    [System.Text.Json.Serialization.JsonIgnore] public bool SupportsTextChange { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public Func<string, byte[], CancellationToken, Task>? SaveText { get; internal init; }
     public static bool IsText(string name) => Path.GetExtension(name).ToLowerInvariant() is ".txt" or ".md" or ".csv" or ".json" or ".log";
     [System.Text.Json.Serialization.JsonIgnore] public Guid StorageId { get; init; }
     public string ContentHash => Convert.ToHexString(SHA256.HashData(Content));
@@ -60,10 +64,12 @@ public interface ISharedProjectAttachments {
     Task<IReadOnlyDictionary<Guid, string>> ReadNodeNamesAsync(Guid projectId, IReadOnlyList<Guid> nodeIds,
         IReadOnlyDictionary<Guid, ProjectMemberFileGrant>? decisions, CancellationToken token);
     Task<SharedAttachmentContent> ReadAsync(Guid projectId, Guid nodeId, CancellationToken token);
+    Task ReplaceTextAsync(Guid project, SharedAttachment expected, string expectedHash, byte[] bytes,
+        Func<CancellationToken, ValueTask> authorizeCommit, CancellationToken token);
 }
 
 public sealed class SharedProjectFileAccess(IDbContextFactory<ProjectsDbContext> contexts, ISharedProjectSession session,
-    ISharedProjectAttachments attachments) {
+    ISharedProjectAttachments attachments, ScanSharedAttachment scan) {
     public async Task<SharedAttachmentPage> ListAsync(Guid project, Guid lifetime, int offset, CancellationToken token, int size = SharedAttachmentPage.Size) {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
@@ -84,6 +90,21 @@ public sealed class SharedProjectFileAccess(IDbContextFactory<ProjectsDbContext>
         await using var db = await contexts.CreateDbContextAsync(token);
         await using var transaction = await LockAsync(db, project, token);
         if (!await CanReadFilesAsync(db, actor, project, lifetime, token)) { return new Dictionary<Guid, string>(); }
+        return await ReadVisibleNamesAsync(db, actor, project, lifetime, nodes, token);
+    }
+
+    public async ValueTask RequireVisibleForMutationAsync(Guid project, Guid lifetime, IReadOnlyList<Guid> nodes, CancellationToken token) {
+        var actor = await session.RequireCurrentAsync(token);
+        await using var db = await contexts.CreateDbContextAsync(token);
+        // A committing writer already holds the project lock on its own connection.
+        if (!await CanReadFilesAsync(db, actor, project, lifetime, token) ||
+            (await ReadVisibleNamesAsync(db, actor, project, lifetime, nodes, token)).Count != nodes.Count) {
+            throw new UnauthorizedAccessException("Access to a project attachment changed.");
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, string>> ReadVisibleNamesAsync(ProjectsDbContext db,
+        SharedProjectActor actor, Guid project, Guid lifetime, IReadOnlyList<Guid> nodes, CancellationToken token) {
         var decisions = actor is SharedProjectActor.Member member ? await ForMember(db, project, lifetime, member.AccountId)
             .Where(row => nodes.Contains(row.NodeId)).AsNoTracking().ToDictionaryAsync(row => row.NodeId, token) : null;
         return await attachments.ReadNodeNamesAsync(project, nodes, decisions, token);
@@ -143,11 +164,19 @@ public sealed class SharedProjectFileAccess(IDbContextFactory<ProjectsDbContext>
         await transaction.CommitAsync(token);
     }
 
-    public async Task<SharedAttachmentContent> DownloadAsync(Guid project, Guid lifetime, Guid node, CancellationToken token) {
+    public Task<SharedAttachmentContent> DownloadAsync(Guid project, Guid lifetime, Guid node, CancellationToken token) =>
+        ReadAsync(project, lifetime, node, ProjectWorkspaceFeatures.Files, token);
+
+    public Task<SharedAttachmentContent> ReadForModelAsync(Guid project, Guid lifetime, Guid node, CancellationToken token) =>
+        ReadAsync(project, lifetime, node, ProjectWorkspaceAccess.ModelFileAccess, token);
+
+    private async Task<SharedAttachmentContent> ReadAsync(Guid project, Guid lifetime, Guid node, ProjectWorkspaceFeatures required, CancellationToken token) {
         var actor = await session.RequireCurrentAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
         async Task<ProjectMemberFileGrant?> AuthorizeAsync() {
-            if (!await CanReadFilesAsync(db, actor, project, lifetime, token)) { throw new UnauthorizedAccessException(); }
+            if (!await CanReadFilesAsync(db, actor, project, lifetime, token, required)) {
+                throw new UnauthorizedAccessException();
+            }
             if (actor is not SharedProjectActor.Member member) { return null; }
             var decision = await ForMember(db, project, lifetime, member.AccountId).AsNoTracking().SingleOrDefaultAsync(row => row.NodeId == node, token);
             if (decision is { Decision: ProjectFileDecision.PinnedContent }) { return decision; }
@@ -166,7 +195,30 @@ public sealed class SharedProjectFileAccess(IDbContextFactory<ProjectsDbContext>
                 current is not null && (current.ContentHash != content.ContentHash || current.BindingHash != content.File.BindingHash)) {
             throw new UnauthorizedAccessException();
         }
+        if (required == ProjectWorkspaceFeatures.Files && current is null && content.SupportsTextChange &&
+            await CanReadFilesAsync(db, actor, project, lifetime, token, ProjectWorkspaceAccess.ChangeFileContent)) {
+            var attachment = content.File;
+            return content with { SaveText = (hash, bytes, ct) => SaveTextAsync(actor, project, lifetime, attachment, hash, bytes, ct) };
+        }
         return content;
+    }
+
+    private async Task SaveTextAsync(SharedProjectActor actor, Guid project, Guid lifetime, SharedAttachment file,
+        string expectedHash, byte[] content, CancellationToken token) {
+        await using var db = await contexts.CreateDbContextAsync(token);
+        async ValueTask AuthorizeAsync(CancellationToken ct) {
+            if (!await CanReadFilesAsync(db, actor, project, lifetime, ct, ProjectWorkspaceAccess.ChangeFileContent) ||
+                actor is SharedProjectActor.Member member && await ForMember(db, project, lifetime, member.AccountId)
+                    .AnyAsync(grant => grant.NodeId == file.NodeId, ct)) {
+                throw new UnauthorizedAccessException();
+            }
+        }
+        await AuthorizeAsync(token);
+        var bytes = content.ToArray();
+        await scan(bytes, token);
+        await using var transaction = await LockAsync(db, project, token);
+        await AuthorizeAsync(token);
+        await attachments.ReplaceTextAsync(project, file, expectedHash, bytes, AuthorizeAsync, token);
     }
 
     public async Task<SharedAttachment?> FindAsync(Guid project, Guid lifetime, Guid node, CancellationToken token) {
@@ -193,7 +245,8 @@ public sealed class SharedProjectFileAccess(IDbContextFactory<ProjectsDbContext>
         }
     }
 
-    private async Task<bool> CanReadFilesAsync(ProjectsDbContext db, SharedProjectActor actor, Guid project, Guid lifetime, CancellationToken token) {
+    private async Task<bool> CanReadFilesAsync(ProjectsDbContext db, SharedProjectActor actor, Guid project, Guid lifetime,
+        CancellationToken token, ProjectWorkspaceFeatures required = ProjectWorkspaceFeatures.Files) {
         if (actor is SharedProjectActor.Member { CanReadProjects: false } || actor != await session.RequireCurrentAsync(token) ||
                 !await db.Set<Project>().AsNoTracking().AnyAsync(row => row.Id == project && row.LifetimeId == lifetime, token)) {
             throw new UnauthorizedAccessException();
@@ -202,7 +255,8 @@ public sealed class SharedProjectFileAccess(IDbContextFactory<ProjectsDbContext>
         var membership = await db.Set<ProjectMembership>().AsNoTracking().SingleOrDefaultAsync(row =>
             row.ProjectId == project && row.LifetimeId == lifetime && row.AccountId == member.AccountId, token);
         if (membership is null && !(member.AllProjects && member.CanEditMetadata)) { throw new UnauthorizedAccessException(); }
-        return (membership?.Features ?? ProjectWorkspaceFeatures.Files).HasFlag(ProjectWorkspaceFeatures.Files);
+        var ceiling = ProjectWorkspaceAccess.AccountCeiling(member.CanEditStructure, member.CanEditMetadata);
+        return ProjectWorkspaceAccess.Effective(membership?.Role ?? ProjectMemberRole.Editor, membership?.Features, ceiling).HasFlag(required);
     }
 
     private static IQueryable<ProjectMemberFileGrant> ForMember(ProjectsDbContext db, Guid project, Guid lifetime, Guid account) =>

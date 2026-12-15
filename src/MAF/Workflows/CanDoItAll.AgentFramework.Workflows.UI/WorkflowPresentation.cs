@@ -19,7 +19,10 @@ public sealed record WorkflowBadge(string Text, string Tone);
 public sealed record WorkflowCatalogOption(int Id, string Label);
 public sealed record WorkflowCatalogFacet(int? Selected, ImmutableArray<WorkflowCatalogOption> Options);
 public sealed record WorkflowCatalogCard(Guid Id, string Name, string Description, WorkflowBadge Status,
-    string Backend, string UpdatedAt, ImmutableArray<string> Tags);
+    string Backend, string UpdatedAt, ImmutableArray<string> Tags) {
+    public WorkflowCatalogTarget? Target { get; init; }
+}
+public sealed record WorkflowCatalogTarget(Guid VersionId, bool CanEditCurrent);
 public sealed record WorkflowMetric(string Label, string Value, string TestId);
 public sealed record WorkflowTreeEntry(WorkflowTreeKey Key, string Text, string Icon, bool Expanded, bool Selected,
     ImmutableArray<WorkflowTreeEntry> Children, string Tooltip = "", bool Disabled = false, bool Selectable = true,
@@ -59,6 +62,7 @@ public sealed record WorkflowCatalogPresentation {
     public WorkflowDefinitionView? Definition { get; init; }
     public bool DetailLoading { get; init; }
     public bool DetailUnavailable { get; init; }
+    public bool HasValidation { get; init; } = true;
     public string ValidationText { get; init; } = "Deferred";
     public string ValidationTone { get; init; } = "neutral";
     public ImmutableArray<WorkflowValidationView> Issues { get; init; } = [];

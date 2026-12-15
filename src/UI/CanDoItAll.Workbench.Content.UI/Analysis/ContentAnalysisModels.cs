@@ -1,11 +1,16 @@
 namespace CanDoItAll.Workbench.Content.UI.Analysis;
 
 public sealed record ContentProgressRow(string NodeId, string Title, string KindLabel, string Status,
-    string ProgressLabel, int Depth, string StartLabel, string EndLabel);
+    string ProgressLabel, int Depth, string StartLabel, string EndLabel) {
+    public bool CanChangeStatus { get; init; } = true;
+}
 
 public sealed record ContentProgressSummary(Guid OpeningId, string Title, IReadOnlyList<ContentProgressRow> Rows,
     IReadOnlyList<string> Statuses, int Completed, int Active, int Blocked, int Review, int Undated,
-    bool IsBusy = false, bool RequiresObservation = false, string Message = "");
+    bool IsBusy = false, bool RequiresObservation = false, string Message = "") {
+    public bool CanExportWorkbook { get; init; } = true;
+    public bool CanExportGantt { get; init; } = true;
+}
 
 public sealed record ContentSummaryActions(Func<string, string, Task> ChangeStatus,
     Func<Task> ExportWorkbook, Func<Task> ExportGantt, Func<Task> Close);

@@ -13,24 +13,30 @@ public enum ProjectWorkspaceFeatures {
     Files = 4,
     Gantt = 8,
     EditSchedule = 16,
-    ManagerSummary = 32
+    ManagerSummary = 32,
+    SendFilesToModel = 64
 }
 
 public static class ProjectWorkspaceAccess {
     public const ProjectWorkspaceFeatures Read = ProjectWorkspaceFeatures.Files | ProjectWorkspaceFeatures.Gantt | ProjectWorkspaceFeatures.ManagerSummary;
-    public const ProjectWorkspaceFeatures All = Read | ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.EditMetadata | ProjectWorkspaceFeatures.EditSchedule;
+    public const ProjectWorkspaceFeatures ChangeFileContent = ProjectWorkspaceFeatures.Files | ProjectWorkspaceFeatures.EditStructure;
+    public const ProjectWorkspaceFeatures ModelFileAccess = ProjectWorkspaceFeatures.Files | ProjectWorkspaceFeatures.SendFilesToModel;
+    private const ProjectWorkspaceFeatures ReaderCeiling = Read | ProjectWorkspaceFeatures.SendFilesToModel;
+    public const ProjectWorkspaceFeatures All = ReaderCeiling | ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.EditMetadata | ProjectWorkspaceFeatures.EditSchedule;
 
     public static ProjectWorkspaceFeatures Defaults(ProjectMemberRole role) => ProjectWorkspaceFeatures.Files |
         (role >= ProjectMemberRole.Editor ? ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.EditMetadata : 0);
 
-    public static ProjectWorkspaceFeatures Ceiling(ProjectMemberRole role) => role >= ProjectMemberRole.Editor ? All : Read;
+    public static ProjectWorkspaceFeatures Ceiling(ProjectMemberRole role) => role >= ProjectMemberRole.Editor ? All : ReaderCeiling;
 
-    public static ProjectWorkspaceFeatures AccountCeiling(bool structure, bool metadata) => Read |
+    public static ProjectWorkspaceFeatures AccountCeiling(bool structure, bool metadata) => ReaderCeiling |
         (structure ? ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.EditSchedule : 0) |
         (metadata ? ProjectWorkspaceFeatures.EditMetadata : 0);
 
-    public static ProjectWorkspaceFeatures Effective(ProjectMemberRole role, ProjectWorkspaceFeatures? features, ProjectWorkspaceFeatures account) =>
-        (features ?? Defaults(role)) & Ceiling(role) & account;
+    public static ProjectWorkspaceFeatures Effective(ProjectMemberRole role, ProjectWorkspaceFeatures? features, ProjectWorkspaceFeatures account) {
+        var effective = (features ?? Defaults(role)) & Ceiling(role) & account;
+        return effective.HasFlag(ProjectWorkspaceFeatures.Files) ? effective : effective & ~ProjectWorkspaceFeatures.SendFilesToModel;
+    }
 }
 
 public sealed class SharedProjectAccessConflictException(string message) : InvalidOperationException(message) { }

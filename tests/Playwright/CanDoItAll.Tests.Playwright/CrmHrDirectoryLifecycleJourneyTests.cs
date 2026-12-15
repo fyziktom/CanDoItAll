@@ -106,8 +106,11 @@ public sealed class CrmHrDirectoryLifecycleJourneyTests
             await page.GetByTestId("crmhr-merge-reason").FillAsync(mergeReason);
             await evidence.ScreenshotAsync(page, "03-merge-dialog-1600.png");
             await page.GetByTestId("crmhr-merge-confirm").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("crmhr-merge-status")).ToContainTextAsync(
+                $"Merged '{seed.DuplicateName}' into '{seed.RetainedName}'.", new() { Timeout = 30_000 });
+            await Assertions.Expect(page.GetByTestId("crmhr-merge-confirm")).ToHaveCountAsync(0);
+            await page.GetByTestId("crmhr-merge-close").ClickAsync();
             await Assertions.Expect(mergeDialog).ToHaveCountAsync(0, new() { Timeout = 30_000 });
-            await Assertions.Expect(CrmHrDirectoryJourneySupport.Toast(page, $"Merged '{seed.DuplicateName}' into '{seed.RetainedName}'.")).ToBeVisibleAsync(new() { Timeout = 30_000 });
 
             // The owner's merge semantics: the duplicate is gone, the retained identity stays, the shared email is kept
             // once, the duplicate's own contact and its relationship now belong to the retained party.
@@ -196,6 +199,9 @@ public sealed class CrmHrDirectoryLifecycleJourneyTests
             await evidence.ScreenshotAsync(page, "06-csv-preview-1600.png");
             await Assertions.Expect(page.GetByTestId("crmhr-import-apply-button")).ToBeEnabledAsync();
             await page.GetByTestId("crmhr-import-apply-button").ClickAsync();
+            await Assertions.Expect(csvDialog).ToContainTextAsync("Imported 1 party row(s).", new() { Timeout = 30_000 });
+            await Assertions.Expect(page.GetByTestId("crmhr-import-apply-button")).ToBeDisabledAsync();
+            await csvDialog.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync();
             await Assertions.Expect(csvDialog).ToHaveCountAsync(0, new() { Timeout = 30_000 });
 
             var directoryAfterImport = await CrmHrDirectoryJourneySupport.ListDirectoryAsync(owner);

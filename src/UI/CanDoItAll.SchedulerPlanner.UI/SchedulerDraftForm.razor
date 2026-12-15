@@ -101,7 +101,11 @@
                     <span class="cda-text-block cda-text-block--eyebrow-caption">Advanced input JSON</span>
                     <textarea value="@Draft.Values.InputJson" @oninput="args => Workspace.SetRawInputAsync(Draft, Text(args))" class="form-input ui-input ui-input--outlined ui-input--textarea mt-1 font-mono" data-testid="@Id("input-json")"></textarea>
                 </label>
-                <label><input type="checkbox" checked="@Draft.Values.IsEnabled" @onchange="args => Set(Draft.Values with { IsEnabled = args.Value is true })" /> Enabled after save</label>
+                @if (Workspace.Data?.RequiresMandate == true) {
+                    <TextBlock Value="Saving pauses the schedule and revokes any previous authorization. Review the saved schedule and authorize background runs from Schedules." />
+                } else {
+                    <label><input type="checkbox" checked="@Draft.Values.IsEnabled" @onchange="args => Set(Draft.Values with { IsEnabled = args.Value is true })" /> Enabled after save</label>
+                }
                 <Cluster Gap="LayoutGap.Small">
                     <Button Text="@(Editing ? "Save changes" : "Save schedule")" Icon="save" Disabled="@Locked" IsBusy="@(Draft.Receipt?.Status == SchedulerMutationStatus.Pending)" Click="@(() => Workspace.SaveAsync(Draft))" data-testid="@Id("save")" />
                     @if (!Editing) {

@@ -1,5 +1,7 @@
 @using CanDoItAll.FileTools.FileBrowser
 @using CanDoItAll.FileTools.FileBrowser.Components
+@using CanDoItAll.FileTools.FileInteraction
+@using CanDoItAll.FileTools.FileInteraction.Components
 @using CanDoItAll.Modules.Projects
 @using CanDoItAll.Modules.Workbench
 @inject SharedProjectUploads Uploads
@@ -30,8 +32,17 @@
                         }
                     </Cluster>
                 }
+                @{ var opened = preview; }
                 <ResourceFileContent Browser="browser" BrowserLabel="Resources files from shared projects"
-                                     Preview="preview?.Request" Content="preview" DownloadUrl="@download"
+                                     Preview="opened?.Request" Content="opened" DownloadUrl="@download"
+                                     ModeChanged="@(opened?.CanEdit == true ? EventCallback.Factory.Create<FileInteractionMode>(this, mode => {
+                                         if (ReferenceEquals(preview, opened)) {
+                                             opened.ChangeMode(mode);
+                                         }
+                                     }) : default)"
+                                     SaveRequested="@(opened?.CanEdit == true ? EventCallback.Factory.Create<FileInteractionSaveRequestedEventArgs>(this, args =>
+                                         ReferenceEquals(preview, opened) ? opened.SaveAsync(args)
+                                             : Task.FromException(new InvalidOperationException("Reopen the project file."))) : default)"
                                      Activate="PreviewAsync" Back="ClosePreview" />
             </Stack>
         } else if (ready && message is null) {
@@ -171,7 +182,8 @@
             if (browser is { } current && filtered.Select(row => (row.Id, row.LifetimeId, row.Name)).SequenceEqual(
                     sources.Select(source => (source.ProjectId, source.LifetimeId, source.Descriptor.DisplayName)))) {
                 if (preview?.Attachment is { } item && previewSource is { } source &&
-                    (await Files.FindAsync(source.ProjectId, source.LifetimeId, item.NodeId, lifetime.Token))?.BindingHash != item.BindingHash &&
+                    (preview.CanEdit && !updatedTargets.Any(target => target.Id == source.ProjectId && target.LifetimeId == source.LifetimeId) ||
+                        (await Files.FindAsync(source.ProjectId, source.LifetimeId, item.NodeId, lifetime.Token))?.BindingHash != item.BindingHash) &&
                     read == refreshVersion && preview?.Attachment == item) {
                     ClosePreview();
                 }
@@ -188,8 +200,7 @@
                 ClosePreview();
                 var previous = browser;
                 sources = filtered.Select(project => new SharedResourceFileProvider(project, Portfolio, Files)).ToArray();
-                browser = sources.Length == 0 ? null : new(new FileBrowserSourceSet(Guid.NewGuid().ToString("N"), sources),
-                    options: new(pageSize: SharedAttachmentPage.Size, retentionMode: FileBrowserStateRetentionMode.Disabled));
+                browser = sources.Length == 0 ? null : SharedResourceFileProvider.OpenSession(sources);
                 if (previous is not null) {
                     await previous.DisposeAsync();
                 }

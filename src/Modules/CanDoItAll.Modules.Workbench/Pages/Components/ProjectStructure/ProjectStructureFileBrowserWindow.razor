@@ -22,6 +22,8 @@
     private readonly HashSet<(Guid Opening, FileBrowserItemKey Item, FileToolsHostAction Action)> unconfirmedActions = [];
     private ProjectStructureFileCollectionOpening? activeOpening;
     private ProjectStructureFileBrowserWorkspace? workspace;
+    private IFileBrowserSession? assignedFiles;
+    private ProjectAttachmentSource? assignedPreview;
     private ProjectStructureKnownFileInteraction? interaction;
     private FileBrowserItemKey? interactionItemKey;
     private IFileBrowserHostActionCatalog? hostActionCatalog;
@@ -71,29 +73,45 @@
         var currentInteraction = interaction;
         var itemKey = interactionItemKey;
         var openRoot = OpenRootInExplorer;
+        var assigned = assignedFiles;
+        var attachment = assignedPreview;
+        var previewing = currentInteraction is not null || attachment is not null;
         return new() {
             OpeningId = origin.Id,
             Title = origin.Request.DisplayName,
-            Summary = currentInteraction is not null ? "Authorized read-only file" : currentWorkspace is null
+            Summary = attachment?.CanEdit == true ? "Revision guarded" : previewing ? "Authorized read-only file" : currentWorkspace is null
                 ? "Compact collection browser" : $"{currentWorkspace.SourceCount} source(s) · revision {currentWorkspace.Revision[..12]}",
-            SourceStatus = currentInteraction is not null ? "File open" : snapshot?.Search is { } search
+            SourceStatus = previewing ? "File open" : snapshot?.Search is { } search
                 ? $"{snapshot.Items.Count} visible · {search.ScannedItems} inspected"
-                : currentWorkspace is null ? "Resolving" : $"{currentWorkspace.SourceCount} source(s)",
-            IsProjectCollection = origin.Request is ProjectStructureProjectFileCollectionRequest,
+                : assigned is not null ? "Project files" : currentWorkspace is null ? "Resolving" : $"{currentWorkspace.SourceCount} source(s)",
+            IsProjectCollection = origin.Member is null && origin.Request is ProjectStructureProjectFileCollectionRequest,
             IncludeSubprojects = includeSubprojects,
             IsLoading = isLoading,
             OpenError = openError,
             ActivationError = activationError,
             ActionFeedback = actionFeedback,
             Retry = EventCallback.Factory.Create(this, () => OpenAsync(origin)),
-            Back = EventCallback.Factory.Create(this, () => CloseInteractionAsync(origin, currentInteraction)),
+            Back = EventCallback.Factory.Create(this, () => CloseInteractionAsync(origin, currentInteraction, attachment)),
             IncludeSubprojectsChanged = EventCallback.Factory.Create<bool>(this, value => ChangeSubprojectsAsync(origin, value)),
             OpenRoot = CanOpenRootInExplorer ? EventCallback.Factory.Create(this, () => OpenRootAsync(origin, openRoot)) : default,
-            Browse = currentWorkspace is null || hostActionCatalog is null ? null : new(currentWorkspace.Browser, hostActionCatalog,
+            Browse = assigned is not null ? new(assigned, null, default,
+                EventCallback.Factory.Create<FileBrowserItemInvokedEventArgs>(this, args => PreviewAttachmentAsync(origin, assigned, args)), default)
+                : currentWorkspace is null || hostActionCatalog is null ? null : new(currentWorkspace.Browser, hostActionCatalog,
                 EventCallback.Factory.Create<FileBrowserSnapshot>(this, value => SnapshotChanged(origin, currentWorkspace, value)),
                 EventCallback.Factory.Create<FileBrowserItemInvokedEventArgs>(this, value => ActivateAsync(origin, currentWorkspace, value)),
                 EventCallback.Factory.Create<FileBrowserItemActionEventArgs>(this, value => ActionRequestedAsync(origin, currentWorkspace, value))),
-            Preview = currentInteraction is null ? null : new(currentInteraction.Request, currentInteraction.Session.ContentSource,
+            Preview = attachment is not null ? new(attachment.Request, attachment, InteractionComposition,
+                SharedProjectAttachments.MaximumContentBytes, default) {
+                    ModeChanged = attachment.CanEdit ? EventCallback.Factory.Create<FileInteractionMode>(this, mode => {
+                        if (IsCurrent(origin) && ReferenceEquals(attachment, assignedPreview)) {
+                            attachment.ChangeMode(mode);
+                        }
+                    }) : default,
+                    SaveRequested = attachment.CanEdit ? EventCallback.Factory.Create<FileInteractionSaveRequestedEventArgs>(this, args =>
+                        IsCurrent(origin) && ReferenceEquals(attachment, assignedPreview) ? attachment.SaveAsync(args)
+                            : Task.FromException(new InvalidOperationException("Reopen the project file."))) : default
+                }
+                : currentInteraction is null ? null : new(currentInteraction.Request, currentInteraction.Session.ContentSource,
                 InteractionComposition, ProjectStructureFileInteractionPolicy.MaximumContentBytes,
                 currentWorkspace is not null && itemKey is { } key && SupportsLocalOpen(currentWorkspace, key.SourceId)
                     ? EventCallback.Factory.Create<FileInteractionRequest>(this, value =>
@@ -137,6 +155,10 @@
             await DisposeRuntimeAsync();
             await origin.EnsureCurrentAsync(current.Token);
             if (!IsCurrent(current)) {
+                return;
+            }
+            if (origin.Member is { } member) {
+                assignedFiles = member.OpenFiles?.Invoke() ?? throw new UnauthorizedAccessException();
                 return;
             }
             opened = await Coordinator.OpenAsync(origin.Request, requestedSubprojects, current.Token,
@@ -225,12 +247,37 @@
         }
     }
 
-    private async Task CloseInteractionAsync(ProjectStructureFileCollectionOpening origin, ProjectStructureKnownFileInteraction? expected) {
-        if (!IsCurrent(origin) || !ReferenceEquals(interaction, expected)) {
+    private async Task PreviewAttachmentAsync(ProjectStructureFileCollectionOpening origin, IFileBrowserSession session, FileBrowserItemInvokedEventArgs args) {
+        if (!IsCurrent(origin) || !ReferenceEquals(session, assignedFiles) || args.Item.IsContainer || origin.Member is not { } member) {
+            return;
+        }
+        var current = BeginOperation(origin);
+        activationError = null;
+        try {
+            await origin.EnsureCurrentAsync(current.Token);
+            var attachment = await member.OpenAttachmentAsync(args.Item.Key, current.Token);
+            await origin.EnsureCurrentAsync(current.Token);
+            if (IsCurrent(current) && ReferenceEquals(session, assignedFiles)) {
+                assignedPreview = attachment;
+            }
+        } catch (OperationCanceledException) when (current.Token.IsCancellationRequested) {
+        } catch (Exception error) {
+            Logger.LogWarning("Assigned file preview rejected. OpeningId={OpeningId} FailureType={FailureType}.", origin.Id, error.GetType().Name);
+            if (IsCurrent(current)) {
+                activationError = "The file or your access changed. Reopen the collection.";
+            }
+        } finally {
+            Complete(current);
+        }
+    }
+
+    private async Task CloseInteractionAsync(ProjectStructureFileCollectionOpening origin, ProjectStructureKnownFileInteraction? expected, ProjectAttachmentSource? attachment) {
+        if (!IsCurrent(origin) || !ReferenceEquals(interaction, expected) || !ReferenceEquals(assignedPreview, attachment)) {
             return;
         }
         operation?.Cancel();
         operation = null;
+        assignedPreview = null;
         var previous = DetachInteraction();
         if (previous is not null) {
             await previous.DisposeAsync();
@@ -340,6 +387,11 @@
     }
 
     private async ValueTask DisposeRuntimeAsync() {
+        assignedPreview = null;
+        if (assignedFiles is { } previousFiles) {
+            assignedFiles = null;
+            await previousFiles.DisposeAsync();
+        }
         var previousInteraction = DetachInteraction();
         var previousWorkspace = workspace;
         workspace = null;

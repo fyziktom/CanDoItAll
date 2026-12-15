@@ -668,7 +668,7 @@ public sealed partial class PersistentWorkflowCatalogService(
         var providerIssues = ValidateProviderCompatibility(componentCandidate, providerResolution);
         var issues = validation.Issues.Concat(providerIssues).ToArray();
         if (issues.Length > 0) {
-            throw new InvalidOperationException(string.Join(" ", issues.Select(issue => issue.Message)));
+            throw new WorkflowComponentValidationException(issues);
         }
 
         var existingPromptArtifactId = request.PromptArtifactId ?? currentComponent?.PromptArtifactId;
@@ -3495,3 +3495,8 @@ internal sealed class WorkflowArtifactRecordEntityConfiguration : IEntityTypeCon
 
 /// <summary>A workflow definition the store rejected because it failed validation; nothing was saved.</summary>
 public sealed class WorkflowDefinitionValidationException(string message) : InvalidOperationException(message);
+
+internal sealed class WorkflowComponentValidationException(IReadOnlyList<WorkflowValidationIssue> issues)
+    : InvalidOperationException(string.Join(" ", issues.Select(issue => issue.Message))) {
+    public IReadOnlyList<WorkflowValidationIssueCode> Reasons { get; } = issues.Select(issue => issue.Code).Distinct().ToArray();
+}

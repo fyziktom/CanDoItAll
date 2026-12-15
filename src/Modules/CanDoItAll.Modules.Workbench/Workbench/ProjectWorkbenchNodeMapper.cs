@@ -49,29 +49,18 @@ internal static class ProjectWorkbenchNodeMapper
             .ToList();
     }
 
-    internal static string FileSubtype(string subtype, string name, string contentType) {
-        if (!string.IsNullOrWhiteSpace(subtype) || string.IsNullOrWhiteSpace(name)) {
-            return subtype;
-        }
-        var kind = ProjectObjectMetadataSerializer.InferFileSubtype(subtype, name, contentType);
-        return kind == ProjectFileSubtype.Unknown ? subtype : kind.ToString().ToLowerInvariant();
-    }
-
     internal static ProjectStructureNode MapStructureNode(
         ProjectObjectRecord record,
         ProjectStructureProjectRole projectRole = ProjectStructureProjectRole.None,
         Guid? relatedProjectId = null,
         int parentProjectCount = 0)
     {
-        var visualSubtype = record.ObjectType == ProjectObjectType.File
-            ? FileSubtype(record.ObjectSubtype, record.Binding.MediaOriginalFileName, record.Binding.MediaContentType)
-            : record.ObjectSubtype;
         var profile = projectRole switch
         {
             ProjectStructureProjectRole.Subproject => new ProjectObjectVisualProfile("hex", "#1d4ed8", "PR", "Project"),
             ProjectStructureProjectRole.ParentProject => new ProjectObjectVisualProfile("hex", "#334155", "PR", "Parent"),
             ProjectStructureProjectRole.AdditionalParentProject => new ProjectObjectVisualProfile("hex", "#94a3b8", "PR", "Parent"),
-            _ => ProjectNodeKindRegistry.ResolveVisualProfile(record.ObjectType, visualSubtype, record.Status)
+            _ => ProjectNodeKindRegistry.ResolveVisualProfile(record.ObjectType, record.ObjectSubtype, record.Status)
         };
         var badges = new List<string>();
         if (record.IsSystemManaged)
@@ -84,9 +73,9 @@ internal static class ProjectWorkbenchNodeMapper
             badges.Add("Scheduled");
         }
 
-        if (!string.IsNullOrWhiteSpace(visualSubtype))
+        if (!string.IsNullOrWhiteSpace(record.ObjectSubtype))
         {
-            badges.Add(ProjectNodeKindRegistry.ResolveSubtypeBadge(record.ObjectType, visualSubtype));
+            badges.Add(ProjectNodeKindRegistry.ResolveSubtypeBadge(record.ObjectType, record.ObjectSubtype));
         }
 
         if (!string.IsNullOrWhiteSpace(record.Binding.MediaOriginalFileName))

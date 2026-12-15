@@ -186,6 +186,43 @@ public sealed class ProjectStructureFileScopeResolverTests
     }
 
     [Fact]
+    public async Task A_file_without_a_binding_is_no_longer_available() {
+        await using var fixture = await ResolverFixture.CreateAsync(ProjectObjectType.File, null);
+
+        var failure = await Assert.ThrowsAsync<FileBrowserProviderException>(
+            () => fixture.Sut.ResolveKnownFileAsync(fixture.ProjectId, fixture.NodeKey).AsTask());
+
+        Assert.Equal(FileBrowserErrorCode.NotFound, failure.Error.Code);
+    }
+
+    [Fact]
+    public async Task A_file_binding_without_a_storage_reference_reports_an_invalid_location() {
+        await using var fixture = await ResolverFixture.CreateUnlinkedFileAsync("brief.txt");
+
+        var failure = await Assert.ThrowsAsync<FileBrowserProviderException>(
+            () => fixture.Sut.ResolveKnownFileAsync(fixture.ProjectId, fixture.NodeKey).AsTask());
+
+        Assert.Equal(FileBrowserErrorCode.InvalidLocation, failure.Error.Code);
+        Assert.Contains("storage reference", failure.Error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_relative_file_without_storage_identity_does_not_open_against_the_default_store() {
+        const string locator = "managed-files/project-media/notes/brief.txt";
+        await using var fixture = await ResolverFixture.CreateLegacyPersistedReferenceAsync(
+            ProjectObjectType.File,
+            new StorageObjectReference(null, StorageProviderKind.FileSystem, StorageLocatorKind.RelativePath,
+                locator, "brief.txt", "text/plain", 53));
+
+        var failure = await Assert.ThrowsAsync<FileBrowserProviderException>(
+            () => fixture.Sut.ResolveKnownFileAsync(fixture.ProjectId, fixture.NodeKey).AsTask());
+
+        Assert.Equal(FileBrowserErrorCode.InvalidLocation, failure.Error.Code);
+        Assert.Contains("storage ID", failure.Error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(locator, failure.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ResolveKnownFileAsync_returns_a_typed_exact_file_scope()
     {
         await using var fixture = await ResolverFixture.CreateAsync(
@@ -529,10 +566,14 @@ public sealed class ProjectStructureFileScopeResolverTests
             return await CreateAsync(objectType, reference, preserveUnvalidatedReference: true);
         }
 
+        public static Task<ResolverFixture> CreateUnlinkedFileAsync(string fileName) =>
+            CreateAsync(ProjectObjectType.File, null, preserveUnvalidatedReference: false, unlinkedFileName: fileName);
+
         private static async Task<ResolverFixture> CreateAsync(
             ProjectObjectType objectType,
             StorageObjectReference? reference,
-            bool preserveUnvalidatedReference)
+            bool preserveUnvalidatedReference,
+            string? unlinkedFileName = null)
         {
             AppDbContextModelRegistry.ConfigureAssemblies([typeof(WorkbenchModuleAssemblyMarker).Assembly]);
             var databaseName = $"project-structure-file-scope-{Guid.NewGuid():N}";
@@ -562,6 +603,11 @@ public sealed class ProjectStructureFileScopeResolverTests
                     StorageObjectReferenceJson = preserveUnvalidatedReference
                         ? JsonSerializer.Serialize(reference, new JsonSerializerOptions(JsonSerializerDefaults.Web))
                         : StorageJson.SerializeReference(reference)
+                });
+            } else if (unlinkedFileName is not null) {
+                dbContext.Set<ProjectNodeBindingRecord>().Add(new ProjectNodeBindingRecord {
+                    ProjectObjectId = node.Id,
+                    MediaOriginalFileName = unlinkedFileName
                 });
             }
 

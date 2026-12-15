@@ -47,6 +47,11 @@ namespace CanDoItAll.Composition;
 
 public static class RuntimeHostServiceCollectionExtensions
 {
+    public static void AddWorkspaceHostingOptions(this IServiceCollection services, IConfiguration configuration) {
+        services.AddOptions<WorkspaceHostingOptions>().Bind(configuration.GetSection(WorkspaceHostingOptions.SectionName))
+            .Validate(options => options.IsValid(), "Shared hosting requires explicit instance and profile identities.").ValidateOnStart();
+    }
+
     public static IServiceCollection AddCanDoItAllRuntimeModules(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -73,8 +78,7 @@ public static class RuntimeHostServiceCollectionExtensions
         services.AddFiniteOperationPools();
         services.AddHostedService<FiniteOperationMaintenance>();
         services.Configure<ProjectDefinitionOperationOptions>(configuration.GetSection(ProjectDefinitionOperationOptions.SectionName));
-        services.AddOptions<WorkspaceHostingOptions>().Bind(configuration.GetSection(WorkspaceHostingOptions.SectionName))
-            .Validate(options => options.IsValid(), "Shared hosting requires explicit instance and profile identities.").ValidateOnStart();
+        services.AddWorkspaceHostingOptions(configuration);
         services.AddCanDoItAllMemory(configuration);
         services.AddWorkbenchModule(configuration);
         services.AddResourcesModule();
@@ -281,6 +285,9 @@ public sealed class AppDatabaseBootstrapper(
 
     public async Task EnsureProfileReadyAsync(ResolvedDatabaseProfile profile, CancellationToken cancellationToken = default)
     {
+        if (profile.Profile.ProviderKind == DatabaseProviderKind.PostgreSql) {
+            _ = datasetActivation.HostingFor(profile);
+        }
         await driverRegistry.Resolve(profile.Profile.ProviderKind).EnsureDatabaseAsync(profile, cancellationToken);
         await PrepareExistingProfileAsync(profile, cancellationToken);
     }
@@ -317,9 +324,7 @@ public sealed class AppDatabaseBootstrapper(
         logger.LogInformation(
             "Applying EF migrations for profile {ProfileId}.",
             profile.Profile.Id);
-        await PostgreSqlMigrationBaseline.ValidateHistoryAsync(dbContext, cancellationToken);
-        await dbContext.Database.MigrateAsync(cancellationToken);
-        await datasetActivation.EnsureReadyAsync(profile, cancellationToken);
+        await datasetActivation.EnsureReadyAsync(profile, dbContext, cancellationToken);
         logger.LogInformation(
             "Ensuring CRM/HR schema for profile {ProfileId}.",
             profile.Profile.Id);

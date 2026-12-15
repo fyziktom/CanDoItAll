@@ -53,6 +53,7 @@ public sealed class SchedulerBrowserTests(PlaywrightAppFixture fixture) {
         await Assertions.Expect(page.GetByTestId("scheduler-plan-list")).ToContainTextAsync(name);
         var card = page.GetByTestId("scheduler-plan-card").Filter(new() { HasText = name });
         await card.GetByTestId("scheduler-plan-edit").ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/scheduler\\?tab=schedules&planId={id:D}$"));
         await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         await Assertions.Expect(page.GetByTestId("scheduler-edit-name")).ToHaveValueAsync(name);
         await Assertions.Expect(page.GetByTestId("scheduler-process-staffing")).ToHaveValueAsync("HrReviewed");

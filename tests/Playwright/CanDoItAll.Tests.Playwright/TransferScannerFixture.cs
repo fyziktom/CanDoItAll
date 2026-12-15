@@ -12,7 +12,12 @@ internal sealed class TransferScannerFixture : IDisposable {
     internal TransferScannerFixture() => listener.Start();
     internal int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
 
-    internal async Task VerifyScanAsync(string expectedDigest, bool clean, CancellationToken token) {
+    internal Task VerifyScanAsync(string expectedDigest, bool clean, CancellationToken token) =>
+        ScanAsync(expectedDigest, clean, token);
+
+    internal Task<string> ScanGeneratedFileAsync(CancellationToken token) => ScanAsync(null, true, token);
+
+    private async Task<string> ScanAsync(string? expectedDigest, bool clean, CancellationToken token) {
         using var client = await listener.AcceptTcpClientAsync(token);
         using var stream = client.GetStream();
         var command = new byte[10];
@@ -50,10 +55,14 @@ internal sealed class TransferScannerFixture : IDisposable {
             content.AppendData(block);
             total += length;
         }
-        Assert.Equal(expectedDigest, Convert.ToHexString(content.GetHashAndReset()));
+        Assert.True(total > 0);
+        var digest = Convert.ToHexString(content.GetHashAndReset());
+        if (expectedDigest is not null) {
+            Assert.Equal(expectedDigest, digest);
+        }
         if (upstream is null) {
             await stream.WriteAsync(Encoding.ASCII.GetBytes(clean ? "stream: OK\0" : "stream: SyntheticMarker FOUND\0"), token);
-            return;
+            return digest;
         }
         var reply = new byte[1024];
         var offset = 0;
@@ -68,7 +77,7 @@ internal sealed class TransferScannerFixture : IDisposable {
                     Assert.EndsWith(" FOUND", verdict, StringComparison.Ordinal);
                 }
                 await stream.WriteAsync(reply.AsMemory(0, offset), token);
-                return;
+                return digest;
             }
         }
         throw new InvalidDataException("Unexpected ClamAV response.");

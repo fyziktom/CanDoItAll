@@ -14,6 +14,10 @@ public sealed class DatasetLifecycleStore(
 
     public async Task<DatasetLifecycleSnapshot?> ReadAsync(CancellationToken cancellationToken = default) {
         await using var context = new DatasetLifecycleDbContext(options);
+        return await ReadAsync(context, cancellationToken);
+    }
+
+    internal static async Task<DatasetLifecycleSnapshot?> ReadAsync(DbContext context, CancellationToken cancellationToken) {
         var record = await context.Set<DatasetLifecycleRecord>().AsNoTracking()
             .SingleOrDefaultAsync(cancellationToken);
         return record is null ? null : Snapshot(record);
@@ -68,16 +72,23 @@ public sealed class DatasetLifecycleStore(
         return await ReadGuardedAsync(owner, exclusive: true, cancellationToken);
     }
 
-    public async Task<DatasetActivationStageResult> StageActivationAsync(DatasetActivationPlan plan, CancellationToken cancellationToken = default) {
-        ArgumentNullException.ThrowIfNull(plan);
-        await using var context = await CreateEnlistedAsync(cancellationToken);
-        var current = await ReadForActivationAsync(context, cancellationToken);
+    public static void RequireMatchingPlan(DatasetActivationPlan plan, DatasetLifecycleSnapshot? current) {
         if (current is { State: DatasetLifecycleState.Active } && current.Binding == plan.Binding) {
-            return DatasetActivationStageResult.AlreadyApplied;
+            return;
         }
         if (plan.Kind == DatasetActivationKind.Attach || current?.Binding != plan.ExpectedPreviousSqlBinding ||
                 current is { State: not DatasetLifecycleState.Active }) {
             throw new InvalidOperationException("The SQL dataset activation no longer matches the prepared plan.");
+        }
+    }
+
+    public async Task<DatasetActivationStageResult> StageActivationAsync(DatasetActivationPlan plan, CancellationToken cancellationToken = default) {
+        ArgumentNullException.ThrowIfNull(plan);
+        await using var context = await CreateEnlistedAsync(cancellationToken);
+        var current = await ReadForActivationAsync(context, cancellationToken);
+        RequireMatchingPlan(plan, current);
+        if (current?.Binding == plan.Binding) {
+            return DatasetActivationStageResult.AlreadyApplied;
         }
         var record = await context.Set<DatasetLifecycleRecord>().SingleOrDefaultAsync(cancellationToken);
         if (record is null) {

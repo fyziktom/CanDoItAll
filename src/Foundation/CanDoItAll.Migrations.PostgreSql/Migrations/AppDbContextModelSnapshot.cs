@@ -7128,6 +7128,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<DateTimeOffset?>("LastFiredAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Mandate")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("MisfirePolicy")
                         .HasColumnType("integer");
 

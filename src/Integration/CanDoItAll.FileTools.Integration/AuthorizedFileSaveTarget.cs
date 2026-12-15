@@ -2,7 +2,6 @@ using CanDoItAll.FileTools.FileInteraction;
 using CanDoItAll.Infrastructure.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using System.Buffers;
 
 namespace CanDoItAll.FileTools.Integration;
 
@@ -70,7 +69,7 @@ internal sealed class AuthorizedFileSaveTarget(
             }
         }
 
-        byte[] content = await ReadAllBoundedAsync(request.Content, _options.MaximumContentBytes, cancellationToken);
+        byte[] content = await FileSaveContentReader.ReadAllBoundedAsync(request.Content, _options.MaximumContentBytes, cancellationToken);
         await AuthorizeCommitAsync(cancellationToken);
         try
         {
@@ -117,51 +116,9 @@ internal sealed class AuthorizedFileSaveTarget(
         }
     }
 
-    private static async Task<byte[]> ReadAllBoundedAsync(
-        IFileSaveContent content,
-        long maximumBytes,
-        CancellationToken cancellationToken)
-    {
-        if (content.Length > maximumBytes)
-        {
-            throw TooLarge();
-        }
-
-        await using Stream source = await content.OpenReadAsync(cancellationToken);
-        using var destination = content.Length is > 0 and <= int.MaxValue
-            ? new MemoryStream((int)content.Length.Value)
-            : new MemoryStream();
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(80 * 1024);
-        try
-        {
-            while (true)
-            {
-                int read = await source.ReadAsync(buffer, cancellationToken);
-                if (read == 0)
-                {
-                    return destination.ToArray();
-                }
-
-                if (destination.Length + read > maximumBytes)
-                {
-                    throw TooLarge();
-                }
-
-                await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-            }
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-    }
-
     private static FileAccessHandleOptions ValidateOptions(FileAccessHandleOptions options)
     {
         FileAccessHandleOptions.Validate(options);
         return options;
     }
-
-    private static FileAccessDeniedException TooLarge()
-        => new(FileAccessFailureCode.ContentTooLarge, "The file exceeds the configured interaction content limit.");
 }

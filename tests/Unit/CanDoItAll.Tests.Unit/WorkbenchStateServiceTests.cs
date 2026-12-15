@@ -387,6 +387,25 @@ public sealed class WorkbenchStateServiceTests
     }
 
     [Fact]
+    public async Task Revoked_project_is_forgotten_even_when_it_only_exists_in_recent_tabs() {
+        var store = new TestWorkbenchStateStore();
+        var clock = new TestClock(new DateTimeOffset(2026, 3, 19, 12, 0, 0, TimeSpan.Zero));
+        var service = new WorkbenchStateService(store, Options.Create(new WorkbenchOptions()), clock);
+        await service.InitializeAsync([
+            new WorkbenchTabState("dashboard", "Dashboard", "/"),
+            new WorkbenchTabState("project", "Restricted", "/projects", ProjectId: Guid.NewGuid(), Order: 1)
+        ]);
+        await service.CloseAsync("project");
+        Assert.Single(service.RecentTabs);
+        var notifications = 0;
+        service.Changed += () => notifications++;
+        await service.CloseTabsAsync(["project"], rememberRecent: false);
+        Assert.Empty(service.RecentTabs);
+        Assert.Empty(store.SavedSnapshot!.RecentTabs ?? []);
+        Assert.Equal(1, notifications);
+    }
+
+    [Fact]
     public async Task CloseTabsAsync_removes_requested_tabs_and_repairs_active_tab()
     {
         var clock = new TestClock(new DateTimeOffset(2026, 3, 19, 12, 0, 0, TimeSpan.Zero));

@@ -49,9 +49,14 @@
         => new(state.OpeningId, state.RootTitle, state.Summary.Rows.Select(row => new ContentProgressRow(row.NodeId,
             row.Title, row.KindLabel, row.Status, row.ProgressLabel, row.Depth,
             row.StartUtc is { } start ? TimeZoneInfo.ConvertTime(start, state.DisplayTimeZone).ToString("g") : "Undated",
-            row.EndUtc is { } end ? TimeZoneInfo.ConvertTime(end, state.DisplayTimeZone).ToString("g") : string.Empty)).ToArray(),
+            row.EndUtc is { } end ? TimeZoneInfo.ConvertTime(end, state.DisplayTimeZone).ToString("g") : string.Empty) {
+                CanChangeStatus = state.EditableNodeIds?.Contains(row.NodeId) ?? true
+            }).ToArray(),
             SummaryStatuses, state.Summary.CompletedCount, state.Summary.ActiveCount, state.Summary.BlockedCount,
-            state.Summary.ReviewCount, state.Summary.UndatedCount, state.IsBusy, state.RequiresObservation, state.Message);
+            state.Summary.ReviewCount, state.Summary.UndatedCount, state.IsBusy, state.RequiresObservation, state.Message) {
+                CanExportWorkbook = state.CanExportWorkbook,
+                CanExportGantt = state.CanExportGantt
+            };
 
     private static ContentTranscriptConfirmation ProjectTranscript(ProjectStructureTranscriptActionDialogState state)
         => new(state.OpeningId, state.NodeTitle, state.ActionKind switch {

@@ -117,6 +117,7 @@ public sealed record SchedulerWorkspaceData(
     IReadOnlyList<SchedulerPlanSummary> Plans, IReadOnlyList<SchedulerPlanRunSummary> History,
     IReadOnlyList<SchedulerTargetOption> TargetOptions, CanvasCalendarSurface CalendarSurface) {
     public int? PlanCount { get; init; }
+    public bool RequiresMandate { get; init; }
 }
 
 public interface ISchedulerWorkspace {

@@ -163,6 +163,7 @@ public partial class MainLayout
         originalProfile = LayoutProfileResolver.ResolveCurrentProfile();
         if (IsMember) {
             memberWorkbench = BrowserWorkbench.CreateTransientSession();
+            SharedSession!.Reviewing += ReviewProjectTabsAsync;
         } else {
             DatabaseSwitchNotificationService.Changed += HandleDatabaseSwitchChanged;
             CollaborationService.Changed += HandleCollaborationChanged;
@@ -254,6 +255,9 @@ public partial class MainLayout
         navigationCancellation?.Cancel();
         ++collaborationReadGeneration;
         Navigation.LocationChanged -= HandleLocationChanged;
+        if (SharedSession is not null) {
+            SharedSession.Reviewing -= ReviewProjectTabsAsync;
+        }
         Workbench.Changed -= HandleWorkbenchChanged;
         DatabaseSwitchNotificationService.Changed -= HandleDatabaseSwitchChanged;
         CollaborationService.Changed -= HandleCollaborationChanged;

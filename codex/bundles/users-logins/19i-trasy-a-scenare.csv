@@ -1,0 +1,40 @@
+trasa;deklarace_razor;faze;opora;overit_v_povolenem_rozsahu;mezni_pripad_a_pozadavek
+/;Home;3 a 9;19d;První vstup i obnovené karty, statistiky a poslední objekty;Dva účty ve stejném profilu nesmí dostat vzájemné počty ani návrat k cizímu výběru
+/dashboard;Home;3 a 9;19d;Alias domovské stránky, obnova a přechod na detail;Výpadek jedné sekce nesmí vytvořit nulu ani smazat ostatní
+/projects;ProjectsPage;3 a 4;19d;Strom, filtr, všech pět kroků, vytvoření, členství, Dashboard a návrat;Chyba po zápisu nezaloží druhý projekt ani další startovní objekty
+/projects/{id}/structure;ProjectStructurePage;4;18a;Myš, klávesnice, panel a lišta provedou nad stejným cílem stejnou změnu, ověřit i Gantt a Summary;Odvolání mezi otevřením a uložením, skrytá hrana zůstane beze změny
+/projects/{id}/calendar;ProjectCalendarPage;4;18a;Přejít na úkol, změnit termín a ověřit Gantt i návrat;Právo zobrazit plán bez editace neumožní uložit změnu přetažením
+/projects/{id}/processes;ProjectProcessesPage;7;19b;Seznam publikací s historií a náklady v rozsahu projektu;Vazba na starou verzi neotevře novější koncept
+/projects/{id}/processes/workspace;ProcessDefinitionWorkspacePage;7;19b;Stejný editor a příprava jako z globálního vstupu se zachováním projektu;Po změně účtu nelze obnovit předchozí podání ani jej připravit lokálně
+/projects/{id}/processes/live;LiveProcessesPage;7;19b;Živé běhy a jejich stav v projektu, opětovné připojení;Odebrání členství zastaví další výstup a ovládání
+/resources;ResourcesPage;4;19d;Odkaz project a file, běžný prohlížeč zdrojů a FileInteraction, otevření z jiné karty;Stejné jméno s jiným obsahem nebo stará životnost neobnoví dřívější souhlas
+/agents;AgentsHomePage;5;19a;Tým, detail po dvojkliku, editace oddílů, explicitní chat a Simple Chats;Přepsání viditelné části týmu nesmaže skryté členy
+/chats;LlmChatsCompatibilityRedirect;5;19a;Historický odkaz obnoví určenou konverzaci a sekci bez smyčky v historii;Cizí vlastník ani jeho průběžné události nejsou dostupné
+/agents/workflows;WorkflowsPage;6 a 7;19b;Katalog, šablona, publikace, historie a cena napříč dostupnými běhy;Filtr platí i před stránkováním a před výpočtem součtu
+/agents/workflows/{id};WorkflowsPage;6;19b;Editor, nastavení Executor, prompt, náhled, spuštění vybrané verze;Publikování novější verze nezmění už potvrzený výběr
+/agents/workflows/new;WorkflowsPage;6;19b;Nový návrh, vložená komponenta, první uložení, návrat a obnovení;Pouhé čtení vydané definice nezaloží koncept
+/processes;ProcessesPage;7;19b;Historie a analýza i bez otevření konkrétní definice;Odebrání oprávnění se projeví také v detailu a chatu manažera
+/processes/workspace;ProcessDefinitionWorkspacePage;7;19b;Role, ovladače, validace, publikace a zahájení z připraveného stavu;Výpadek potvrzení nebo chybějící závislost nespustí druhý běh
+/processes/live;LiveProcessesPage;7;19b;Průběžný přehled, návrat k vybranému běhu, ovládání povoleného běhu;Čtení není povolení ke zrušení cizí práce
+/prompt-gallery;PromptGalleryPage;3 a 6;19c;Přímé načtení bez Retry, editace, výběr pro chat a workflow;Změna práv před vložením nebo přepnutí profilu nevrátí starou hodnotu
+/crm-hr;CrmHrHomePage;3 a 8;19c;Přehled vrací součty a odkazy k přístupným částem;Čtenář adresáře nezíská obchodní částky
+/crm-hr/directory;CrmHrDirectoryPage;8;19c;Hledání, otevření, archiv a sloučení s obnovou vybraného záznamu;Pozdní detail A nepřepíše B a skryté údaje neslouží jako vyhledávací klíč
+/crm-hr/crm;CrmHrCrmPage;4 a 8;19c;Převod příležitosti na projekt a nové otevření výsledku;Odmítnutí zakládání projektu zachová příležitost, výpadek obnovy nezdvojí projekt
+/crm-hr/workforce;CrmHrWorkforcePage;3 a 8;19c;Profil, kapacita, dovednosti, výběr příjemce, týmu, tagu i celé množiny;Po zúžení na jeden řádek se přidání nezmění na nahrazení
+/crm-hr/recruiting;CrmHrRecruitingPage;8;19c;Výběr uchazeče a dokončení povolené změny se správným návratem;Pouhé povolení adresáře neodhalí náborové údaje
+/crm-hr/agents;CrmHrAgentsPage;5 a 8;19c;Vazba technického agenta a záznamu CRM z obou směrů;Odebraná možnost propojení nezpůsobí chybné přepsání profilu
+/crm-hr/assignments;CrmHrAssignmentsPage;4 a 8;19c;Přiřazení povolené osoby k povolené práci a opětovné čtení;Ani přímý výběr přes ID nezpřístupní neschválený projekt
+/collaboration;CollaborationHomePage;8;19d;Odpověď, příjemci, stav vyřízení a přečtení včetně počtu v menu;Dva příjemci se stejným jménem, správné ID autora i po obnovení
+/scheduler;SchedulerPlannerPage;7;19b;Naplánování, další výskyt a obnova s kontrolovaným vykonavatelem;Odvolaná delegace nedovolí nový účinek po restartu
+/test-lab;TestLabPage;8;19b;Výběr plánu, úprava případu, provedení a důkazy;Čtenář plánu bez zápisu v projektu stále uvidí povolený plán, nedostane cizí důkaz
+/memory;MemoryProvidersPage;8;19c;Konfigurace, dotaz, vložení a stav konkrétní operace;Přepnutí poskytovatele či odvolání nedá přístup k jinému výsledku
+/plugins;PluginsPage;8;19c;Ověřit konfiguraci, návrat OAuth, připojení a oznámení restartu;Nedostupný návrat nezanechá klamný úspěch ani duplicitní připojení
+/settings;SettingsPage;3 a 8;19c;Přímá sekce, návrat, uživatelská volba, poskytovatel, token a účty;Omezená volba nezahájí přístup k Secrets ani nesouvisejícímu úložišti
+/settings/runtime-capabilities;RuntimeCapabilities;8;19c;Správce zjistí podporu služby na vybraném hostiteli;Dostupnost zařízení nedává účtu oprávnění jej použít
+/team;SharedWorkspaceEntry;8;19e;Osobní vystavení návrhu při zapnuté funkci a správný stav při vypnutí;Nepřesměrovat na nesprávné prostředí ani nepřenášet členská oprávnění
+/team/accounts;SharedWorkspaceAccounts;3;19c;Správa účtu, propojení osoby a obnovení nedokončené vazby;Delegování jednoho zdroje neotevře správu účtů
+/team/projects;SharedProjectAccess;3 a 4;19c;Stejná změna členství a výjimky přílohy jako ve Workforce;Souběžná úprava z druhého okna skončí konfliktem
+/team/requests;SharedTransferPanel;8;19e;Povolené vydání, příjem, kontrola a další stav přenosu;Přerušené nebo odmítnuté podání neuvolní obsah k běžnému použití
+/team/unavailable;SharedWorkspaceUnavailable;2;19d;Vysvětlení nedostupnosti, návrat na povolenou stránku;Žádný zbylý název, obsah ani smyčka přesměrování
+/not-found;NotFound;2;19d;Neznámá cesta dovolí návrat do povoleného prostoru;Chování nesmí umožnit rozlišit chráněné objekty
+/Error;Error;2;19d;Řízená chyba má bezpečný popis a možnost další práce;Bez chráněného obsahu a bez opakování posledního zápisu

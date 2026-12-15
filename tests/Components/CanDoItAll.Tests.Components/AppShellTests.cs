@@ -11,18 +11,34 @@ namespace CanDoItAll.Tests.Components.Shell;
 public sealed class AppShellTests : BunitContext
 {
     [Fact]
-    public async Task Sidebar_accepts_navigation_after_the_browser_attaches_to_it() {
-        var attach = JSInterop.SetupVoid("CanDoItAll.appShellNavigation.observe", _ => true);
+    public void Prerendered_sidebar_does_not_offer_inactive_controls() {
+        this.SetRendererInfo(new RendererInfo("Static", false));
         var shell = Render<AppShell>();
         Assert.True(shell.Find("aside").HasAttribute("inert"));
-        attach.SetVoidResult();
-        await shell.WaitForAssertionAsync(() => Assert.False(shell.Find("aside").HasAttribute("inert")));
+    }
+
+    [Fact]
+    public async Task Interactive_sidebar_accepts_the_first_action_while_layout_measurement_is_pending() {
+        var attach = JSInterop.SetupVoid("CanDoItAll.appShellNavigation.observe", _ => true);
+        List<string> destinations = [];
+        var shell = Render<AppShell>(parameters => parameters
+            .Add(component => component.NavigationItems, ShellNavigation.Items)
+            .Add(component => component.Navigate, destinations.Add));
+        try {
+            Assert.Single(attach.Invocations);
+            Assert.False(shell.Find("aside").HasAttribute("inert"));
+            await shell.InvokeAsync(() => shell.Find("[data-testid='shell-nav-projects']").ClickAsync());
+            Assert.Equal(["/projects"], destinations);
+        } finally {
+            attach.SetVoidResult();
+        }
     }
 
     public AppShellTests()
     {
         Services.AddSingleton<TooltipService>();
         JSInterop.Mode = JSRuntimeMode.Loose;
+        this.SetRendererInfo(new RendererInfo("Server", true));
     }
 
     [Fact]

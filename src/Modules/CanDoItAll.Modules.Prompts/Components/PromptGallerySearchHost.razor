@@ -16,6 +16,8 @@
     private PromptGallerySearchSession session = default!;
     private PromptGalleryObservation observation = default!;
     private PromptGallerySearchRequest? appliedRequest;
+    private bool authorized;
+    private bool disposed;
 
     [Parameter]
     public PromptGalleryConsumer? Consumer { get; set; }
@@ -76,15 +78,21 @@
             Committed = HandleCommittedAsync
         };
         try {
-            await observation.StartAsync(null, batch => InvokeAsync(() => session.InvalidateAsync()),
-                () => InvokeAsync(() => session.RetireAccessAsync()), catalog: true);
+            await observation.StartAsync(null, batch => InvokeAsync(RefreshAsync),
+                () => InvokeAsync(RetireAsync), catalog: true);
+            authorized = !disposed && observation.IsActive;
+        } catch (OperationCanceledException) when (disposed) {
         } catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidOperationException) {
-            await session.RetireAccessAsync();
+            await RetireAsync();
         }
     }
 
     protected override Task OnParametersSetAsync()
     {
+        // A parent can supply new parameters while the first authorization is still pending.
+        if (!authorized) {
+            return Task.CompletedTask;
+        }
         var context = new PromptGallerySearchContext(
             Consumer,
             Provider,
@@ -103,7 +111,12 @@
     }
 
     // Reloads the current page and clamps to the last page when the list shrank; filters and paging survive.
-    public Task RefreshAsync() => session.InvalidateAsync();
+    public Task RefreshAsync() => authorized ? session.InvalidateAsync() : Task.CompletedTask;
+
+    private Task RetireAsync() {
+        authorized = false;
+        return disposed ? Task.CompletedTask : session.RetireAccessAsync();
+    }
 
     private Task HandleCommittedAsync(PromptGallerySearchCommit commit)
     {
@@ -112,7 +125,7 @@
     }
 
     private async Task HandleIntentAsync(PromptGallerySearchIntent intent) {
-        if (!AllowEdit && intent is PromptGallerySearchIntent.Edit || !AllowFavorites && intent is PromptGallerySearchIntent.ToggleFavorite) {
+        if (!authorized || !AllowEdit && intent is PromptGallerySearchIntent.Edit || !AllowFavorites && intent is PromptGallerySearchIntent.ToggleFavorite) {
             return;
         }
         using var admission = Changes.EnterUiWrite(token => observation.AuthorizeAsync(write: true, token));
@@ -124,6 +137,8 @@
     }
 
     public async ValueTask DisposeAsync() {
+        disposed = true;
+        authorized = false;
         await session.DisposeAsync();
         await observation.DisposeAsync();
     }

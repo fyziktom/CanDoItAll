@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-14T12:32:15.387789+00:00",
+  "generated_utc": "2026-12-15T21:36:33.534504+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16300,
+  "allowance_count": 16317,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -5648,24 +5648,6 @@
       "count": 1
     },
     {
-      "path": "src/App/CanDoItAll.Composition/DatasetActivationCoordinator.cs",
-      "category": "absolute-path-field",
-      "source_fingerprint": "a45df0e461356edc87eed433f2cc4087f4deef14fe98532bcff94783c97cc00e",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Composition/DatasetActivationCoordinator.cs",
-      "category": "absolute-path-field",
-      "source_fingerprint": "aaa9f231efb918e5477b8fc3ff7481802a61f5a87f8f58b98049d568e5e9b1a3",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Composition/DatasetActivationCoordinator.cs",
-      "category": "absolute-path-field",
-      "source_fingerprint": "d0b20ac4d94444a1ee16ce03e9511af96837276fd57006491b24dbc5eee9643e",
-      "count": 1
-    },
-    {
       "path": "src/App/CanDoItAll.Composition/ExistingDatabaseProfileSession.cs",
       "category": "dataprotection",
       "source_fingerprint": "0bc760a5a538dfc474312bf5e8d1cf50b75604259b0032daab178b3a49d19b04",
@@ -7865,6 +7847,18 @@
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
       "category": "external-tool",
       "source_fingerprint": "0e6fed7c29a66504dc317b9b8d17613d1cbdacc04a915a1b50825a558ff78e32",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
+      "category": "external-tool",
+      "source_fingerprint": "4d3483ad201111ea2f14a77b07842d165365fb584d0f16e91d06593ec5721613",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
+      "category": "external-tool",
+      "source_fingerprint": "cca3f5e00de647bd3c6b7963671a46ad14ebb50207baf39d9f800c16aa0f3bbe",
       "count": 1
     },
     {
@@ -11390,6 +11384,24 @@
       "count": 1
     },
     {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/WorkspaceHostingAdmission.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "02a446d6b7686a2cf77db43e47f5bb69d0f6792d62a98cd06d43afd6f3b740b3",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/WorkspaceHostingAdmission.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "bcc49cdaca6fb74f7f711850a88d85ad2e283707eeada743beca1861eeca9cda",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/WorkspaceHostingAdmission.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "bedd9cafa1bf8c633688613d3d08828f6421767c451215fb07b317e06d9f1581",
+      "count": 1
+    },
+    {
       "path": "src/Foundation/CanDoItAll.Infrastructure/DependencyInjection/InfrastructureServiceCollectionExtensions.cs",
       "category": "dataprotection",
       "source_fingerprint": "fbfc2218531da5fac0dc49324eca5a8a589c34df166003928c9d9016f65db204",
@@ -14132,6 +14144,54 @@
       "count": 1
     },
     {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215212734_AddSchedulerMandate.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "049237592bd8d6cbdc24e0157c620f33c56a5ae9388b5ed9b5644dc3098334e9",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215212734_AddSchedulerMandate.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "6d52391ac11c3dcf7ee2678ee9e567346357a8faf754d8df4211bf448d8e2095",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215212734_AddSchedulerMandate.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "7f318dff7fe49beb92ac732a6e122a98460da044e9b699e7f4665a1024afcc0a",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215212734_AddSchedulerMandate.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "af5b372cd84583af17e1c4e9a0403b063160447d1eb055aa50d467df385dd513",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215212734_AddSchedulerMandate.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "b9cf74122adf0712380dc94c6e6581c3616954a186425bcec28ed837c1aaf49f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215212734_AddSchedulerMandate.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "c07aaa7a12d6051b2780d7a1f231e1173e757c808ac052ad8a4005f4f096f9bc",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215212734_AddSchedulerMandate.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "d65bc7bea62fd36ee3f882e6c0213a80342e0ed0c4f8f2b8b9b7223d215a015f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215212734_AddSchedulerMandate.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "d898751c3ec27c13a87bfc2f92416cb04a115a8452f8541a85892bdd73ac6dec",
+      "count": 1
+    },
+    {
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/AppDbContextModelSnapshot.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "1d5feafa2928571bff08a24af049991a2b7bf3d2728ce05c200e4543eeae8bae",
@@ -16721,6 +16781,18 @@
       "path": "src/Integration/CanDoItAll.FileTools.Integration.Abstractions/FileCatalogRevisionContracts.cs",
       "category": "external-tool",
       "source_fingerprint": "e476ce7050edf8b39e76429d162303c3e601775d5de3bcae309eab899f677abf",
+      "count": 1
+    },
+    {
+      "path": "src/Integration/CanDoItAll.FileTools.Integration.Abstractions/FileSaveContentReader.cs",
+      "category": "external-tool",
+      "source_fingerprint": "1e0db4af74323ad6bd4ea50e0a476c0d7173d1320deb85e7d0e9628e288b9fbf",
+      "count": 1
+    },
+    {
+      "path": "src/Integration/CanDoItAll.FileTools.Integration.Abstractions/FileSaveContentReader.cs",
+      "category": "external-tool",
+      "source_fingerprint": "62616a561e6df00c433a6d160b132ef3930da3689dc021293f094858a97f8ca3",
       "count": 1
     },
     {
@@ -69824,9 +69896,39 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/ProjectAttachmentSource.cs",
+      "category": "external-tool",
+      "source_fingerprint": "785dc3b748b284b7f4887edbe22f10a536ea8fa338b230581f87a316c477b609",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/ProjectAttachmentSource.cs",
+      "category": "external-tool",
+      "source_fingerprint": "99fb1f76a6bbaa86e86d8c8460576c8e0bae2541dc41a31b88047e76f4635bc7",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/ProjectStructureMemberAccess.cs",
+      "category": "external-tool",
+      "source_fingerprint": "93ee55497726f09c680a0bd957bc28d170dafcd4972e57ebf8169221d43a6879",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/ProjectStructureMemberAccess.cs",
       "category": "manager-discovery",
-      "source_fingerprint": "1605ac1b4c81d7efd3e50b56088dc580a259988db1335dec73c31610d70fde7b",
+      "source_fingerprint": "43ec49eb2fd2b3e7bc69e806c9f4b55f579654f5f523c3d644c6c265b3e8748b",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/SharedProjectAttachments.cs",
+      "category": "external-tool",
+      "source_fingerprint": "0d0d8c6a259e859be3b719137b3b140bfff1f33f9c01ca1c6bd808bdca228ddf",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/SharedProjectAttachments.cs",
+      "category": "external-tool",
+      "source_fingerprint": "b3a4e70690ef8b78b1a4128f8eb30d4f5b4583263170807c38a387632f7e8b95",
       "count": 1
     },
     {

@@ -333,6 +333,7 @@ public sealed class WorkbenchStateService(
             if (!rememberRecent && requestedTabIds.Contains(recentTab.TabId))
             {
                 _recentTabs.Remove(recentTab);
+                removedAny = true;
             }
         }
 

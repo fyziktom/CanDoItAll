@@ -4,25 +4,31 @@
 
 @if (ready && !lifetime.IsCancellationRequested) {
     <WorkflowCanvasSurface RetainedDraft="@RestoreDraft()" RetainDraft="RetainDraft"
-                           Definition="Definition" HeadObservation="HeadObservation" Components="Components" ProviderOptions="ProviderOptions"
+                           Definition="Definition" HeadObservation="HeadObservation" Components="Components" ProviderOptions="@(Access?.Providers ?? ProviderOptions)"
                            LibraryReady="LibraryReady" LibraryRefreshRequired="LibraryRefreshRequired" LibraryRefreshRequested="LibraryRefreshRequested"
                            Executors="@ExecutorCatalog.ListExecutors()" Backends="@RuntimeBackendCatalog.ListBackends()"
                            Secrets="secretOptions" SecretLoadError="@secretLoadError" OwnerToken="lifetime.Token"
-                           ShowNewDraft="NewDraftRequested.HasDelegate" NewDraftRequested="NewDraftRequested" DocumentOperations="DocumentOwner.Operations" BindPrompt="BindingOwner.BindAsync"
-                           PreviewOperations="PreviewOwner.Operations" DefinitionSaved="DefinitionSaved" DefinitionPulled="DefinitionPulled"
+                           ShowNewDraft="NewDraftRequested.HasDelegate" NewDraftRequested="NewDraftRequested" DocumentOperations="@(Access?.Documents ?? DocumentOwner.Operations)" BindPrompt="BindPrompt"
+                           PreviewOperations="@(Access is null ? PreviewOwner.Operations : null)" DefinitionSaved="DefinitionSaved" DefinitionPulled="DefinitionPulled"
                            PreviewRunCompleted="PreviewRunCompleted" ComponentLibraryChanged="ComponentLibraryChanged"
                            SelectedNodeChanged="HandleSelectedNodeChangedAsync">
         <PromptPicker Context="picker">
             <PromptGalleryPickerButton Text="@picker.Text" Icon="library_books" Size="ButtonSize.Small"
                                        Consumer="PromptGalleryConsumer.Workflow" Provider="@picker.Provider" Model="@picker.Model"
-                                       AllowEdit="true" TargetKey="picker.TargetKey" Disabled="picker.Disabled" Selected="picker.Selected" />
+                                       AllowEdit="@(Access?.CanEditPrompts ?? true)" TargetKey="picker.TargetKey" Disabled="picker.Disabled" Selected="picker.Selected" />
         </PromptPicker>
         <SettingsRenderer Context="settings">
-            <WorkflowNativeSettingsSlot Context="settings" Executors="@ExecutorCatalog.ListExecutors()" Secrets="secrets" />
+            @if (Access is not null && settings.Descriptor.SettingsPresentationMode == WorkflowExecutorSettingsPresentationMode.CustomRenderer) {
+                <Alert AlertStyle="AlertStyle.Info">The custom executor editor requires workspace administration access.</Alert>
+            } else {
+                <WorkflowNativeSettingsSlot Context="settings" Executors="@ExecutorCatalog.ListExecutors()" Secrets="secrets" />
+            }
         </SettingsRenderer>
         <SharingRenderer Context="saved">
-            <WorkflowSharingSettings @key="saved?.VersionId" Id="saved?.Id" Version="saved?.VersionId"
-                                     OwnerToken="lifetime.Token" Authorize="Authorize" Saved="SharingSaved" />
+            @if (Access is null) {
+                <WorkflowSharingSettings @key="saved?.VersionId" Id="saved?.Id" Version="saved?.VersionId"
+                                         OwnerToken="lifetime.Token" Authorize="Authorize" Saved="SharingSaved" />
+            }
         </SharingRenderer>
     </WorkflowCanvasSurface>
 }

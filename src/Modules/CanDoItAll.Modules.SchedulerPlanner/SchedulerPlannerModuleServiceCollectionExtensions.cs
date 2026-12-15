@@ -24,6 +24,9 @@ public static class SchedulerPlannerModuleServiceCollectionExtensions
         IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        if (configuration.GetSection(WorkspaceHostingOptions.SectionName).Get<WorkspaceHostingOptions>()?.Mode == WorkspaceHostingMode.Shared) {
+            services.TryAddScoped<ISchedulerMandatePolicy, UnavailableSchedulerMandates>();
+        }
         services.AddPooledDbContextFactory<SchedulerPlannerDbContext>((provider, options) => {
             AppDbContextOptionsConfigurator.Configure(options, provider.GetRequiredService<ICanonicalRuntimeDatabase>().Profile);
         });

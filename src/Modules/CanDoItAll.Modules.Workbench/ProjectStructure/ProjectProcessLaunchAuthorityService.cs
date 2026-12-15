@@ -17,7 +17,23 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
     ProjectWriteAdmissionService projectAdmissions,
     ProjectProcessLaunchTargetQuery targets,
     IOptionsMonitor<ApiAccessOptions> apiOptions,
-    TimeProvider clock, IWorkflowScheduledAuthorityPolicy? schedules = null, IProcessAccountExecutionPolicy? accountPolicy = null) : IProcessLaunchAuthorityPolicy, IProcessLaunchOperatorAuthoritySource, IProcessSourceAuthorityObservationPolicy {
+    TimeProvider clock, IWorkflowScheduledAuthorityPolicy? schedules = null, IProcessAccountExecutionPolicy? accountPolicy = null,
+    ResolveProcessOperatorSession? browserSession = null) : IProcessLaunchAuthorityPolicy, IProcessLaunchOperatorAuthoritySource, IProcessSourceAuthorityObservationPolicy {
+    public async Task<ProcessLaunchAuthority> CaptureInteractiveLaunchAsync(Guid? projectId, CancellationToken cancellationToken = default) {
+        if (accountPolicy is null && browserSession is null) {
+            return await CaptureLocalAsync(projectId, ProcessLaunchOperatorSurface.UserInterface, cancellationToken);
+        }
+        var (session, expires) = await (browserSession ?? throw Denied("The process operator session is unavailable."))(cancellationToken);
+        if (projectId is not null) {
+            await (accountPolicy ?? throw Denied("The operator session policy is unavailable.")).RequireCurrentOperatorAsync(session, cancellationToken);
+        }
+        var authority = new ProcessLaunchAuthority(new ProcessLaunchPrincipal.AuthenticatedOperator(session.SubjectId, expires.ToUniversalTime()),
+            database.Profile.Profile.Id, await CaptureProjectAsync(projectId, cancellationToken), true, true,
+            OperatorFingerprint(ProcessLaunchOperatorSurface.Api), new(true, true, true, true)) { OperatorSession = session };
+        await RequireCurrentAsync(authority, cancellationToken);
+        return authority;
+    }
+
     public async Task<ProcessLaunchAuthority> CaptureLocalAsync(Guid? projectId, ProcessLaunchOperatorSurface surface,
         CancellationToken cancellationToken = default) {
         var authority = new ProcessLaunchAuthority(new ProcessLaunchPrincipal.LocalOperator(surface), database.Profile.Profile.Id,
@@ -247,8 +263,13 @@ public sealed partial class ProjectProcessLaunchAuthorityService(
         }
     }
 
-    private Task RequireAccountAsync(ProcessLaunchAuthority authority, CancellationToken token) => authority.Account is { } binding
-        ? (accountPolicy ?? throw Denied("The account execution policy is unavailable.")).RequireCurrentAsync(binding, token) : Task.CompletedTask;
+    private Task RequireAccountAsync(ProcessLaunchAuthority authority, CancellationToken token) {
+        if (authority.OperatorSession is { } session) {
+            return (accountPolicy ?? throw Denied("The operator session policy is unavailable.")).RequireCurrentOperatorAsync(session, token);
+        }
+        return authority.Account is { } binding
+            ? (accountPolicy ?? throw Denied("The account execution policy is unavailable.")).RequireCurrentAsync(binding, token) : Task.CompletedTask;
+    }
 
     private async Task RequireScheduleAsync(ProcessLaunchScheduleBinding occurrence, bool forMutation, CancellationToken token) {
         var policy = schedules ?? throw new InvalidOperationException("Scheduled process admission requires an occurrence authority policy.");

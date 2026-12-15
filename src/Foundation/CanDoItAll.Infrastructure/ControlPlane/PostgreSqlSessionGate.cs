@@ -3,14 +3,14 @@ using Npgsql;
 
 namespace CanDoItAll.Infrastructure.ControlPlane;
 
-internal static class DatabaseTransferSessionGate {
+internal static class PostgreSqlSessionGate {
     internal static async Task<TResult> RunAsync<TResult>(DbContext context, IReadOnlyList<long> keys,
         Func<Func<CancellationToken, Task>, Task<TResult>> operation, CancellationToken cancellationToken) {
         if (keys.Count == 0) {
             return await operation(static _ => Task.CompletedTask);
         }
         if (context.Database.CurrentTransaction is not null) {
-            throw new InvalidOperationException("Transfer entry gates must precede the target transaction.");
+            throw new InvalidOperationException("Session locks must precede the target transaction.");
         }
         var connection = (NpgsqlConnection)context.Database.GetDbConnection();
         var pending = new List<long>();
@@ -38,7 +38,7 @@ internal static class DatabaseTransferSessionGate {
                     var released = await context.Database.SqlQuery<bool>($"SELECT pg_advisory_unlock({key}) AS \"Value\"")
                         .SingleAsync(CancellationToken.None);
                     if (!released && acquired.Contains(key)) {
-                        throw new InvalidOperationException("The transfer entry gate was no longer held by its original connection.");
+                        throw new InvalidOperationException("The session lock was no longer held by its original connection.");
                     }
                 } catch (Exception exception) {
                     cleanupFailures.Add(exception);
@@ -63,7 +63,7 @@ internal static class DatabaseTransferSessionGate {
                 if (failure is not null) {
                     cleanupFailures.Insert(0, failure);
                 }
-                throw new AggregateException("Transfer entry-gate cleanup could not be confirmed; the original failure is retained first when present.", cleanupFailures);
+                throw new AggregateException("Session lock cleanup could not be confirmed. The original failure is retained first when present.", cleanupFailures);
             }
 
             void ClearPool() {
@@ -77,7 +77,7 @@ internal static class DatabaseTransferSessionGate {
 
         async Task TransferToTransactionAsync(CancellationToken token) {
             if (context.Database.CurrentTransaction is null) {
-                throw new InvalidOperationException("Transfer entry gates require their target transaction before handoff.");
+                throw new InvalidOperationException("Session locks require their target transaction before handoff.");
             }
             foreach (var key in keys) {
                 await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", token);
@@ -87,7 +87,7 @@ internal static class DatabaseTransferSessionGate {
                 var released = await context.Database.SqlQuery<bool>($"SELECT pg_advisory_unlock({key}) AS \"Value\"")
                     .SingleAsync(CancellationToken.None);
                 if (!released) {
-                    throw new InvalidOperationException("The transfer entry gate was not held during transaction handoff.");
+                    throw new InvalidOperationException("The session lock was not held during transaction handoff.");
                 }
                 pending.RemoveAt(pending.Count - 1);
             }

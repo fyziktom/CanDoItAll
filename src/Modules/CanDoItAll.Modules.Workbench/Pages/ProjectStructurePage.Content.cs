@@ -20,9 +20,27 @@ public partial class ProjectStructurePage {
         if (!IsCurrentAction(context) || node is null) {
             return;
         }
+        var member = MemberAccess;
+        if (member is not null) {
+            try {
+                await member.RequireSummaryAsync(context.Admission, deferredCompletionCts.Token);
+                await member.RequireAttachmentsAsync(deferredCompletionCts.Token);
+            } catch (Exception failure) when (failure is UnauthorizedAccessException or ProjectWriteAdmissionRejectedException) {
+                ReportActionResult(context, "Access to this summary changed. Reopen the project.", "warn");
+                return;
+            }
+            if (!IsCurrentAction(context) || !ReferenceEquals(member, MemberAccess) || !member.Active) {
+                return;
+            }
+        }
         summaryOpening = new(context, node);
         summaryDialog = new(node.Id, node.Title, ProjectStructureSummaryBuilder.Build(context.Surface, node)) {
-            OpeningId = summaryOpening.Id
+            OpeningId = summaryOpening.Id,
+            EditableNodeIds = member is null ? null : context.Surface.Nodes
+                .Where(item => member.AllowsSummaryChange(ProjectStructureAuthoringOperation.SummaryStatus, item))
+                .Select(item => item.Id).ToHashSet(StringComparer.Ordinal),
+            CanExportWorkbook = member?.AllowsSummaryChange(ProjectStructureAuthoringOperation.ExportWorkbook) ?? true,
+            CanExportGantt = member?.AllowsSummaryChange(ProjectStructureAuthoringOperation.ExportGantt) ?? true
         };
         await InvokeAsync(StateHasChanged);
     }
@@ -46,17 +64,32 @@ public partial class ProjectStructurePage {
         var invoked = false;
         summaryDialog = summaryDialog! with { IsBusy = true, Message = string.Empty };
         await using var access = ObserveActionAccess();
+        var member = MemberAccess;
+        var row = action == ProjectStructureAuthoringOperation.SummaryStatus
+            ? context.Surface.Nodes.FirstOrDefault(node => node.Id == nodeId)
+            : null;
+        async ValueTask AuthorizeSummaryAsync(CancellationToken token) {
+            if (member is not null) {
+                await member.RequireSummaryChangeAsync(context.Admission, action, row, token);
+            }
+            if (!ReferenceEquals(member, MemberAccess)) {
+                throw new UnauthorizedAccessException();
+            }
+            await AuthorizeActionAsync(context, access, write: true, token);
+        }
         try {
             await access.StartAsync(_ => Task.CompletedTask, () => Task.CompletedTask);
-            await AuthorizeActionAsync(context, access, write: true, deferredCompletionCts.Token);
+            await AuthorizeSummaryAsync(deferredCompletionCts.Token);
             if (action == ProjectStructureAuthoringOperation.SummaryStatus) {
-                var row = context.Surface.Nodes.FirstOrDefault(node => node.Id == nodeId);
                 if (row is null || !snapshot.Summary.Rows.Any(item => item.NodeId == row.Id) || !SummaryStatusOptions.Contains(status)) {
                     throw new ArgumentException("The original summary row or status is unavailable.");
                 }
+                if (snapshot.EditableNodeIds?.Contains(row.Id) == false) {
+                    throw new UnauthorizedAccessException();
+                }
                 invoked = true;
-                var accepted = await ProjectWorkbenchService.UpdateContentStatusesAsync(context.Admission, [row], status!, deferredCompletionCts.Token,
-                    token => AuthorizeActionAsync(context, access, write: true, token));
+                var accepted = await ProjectWorkbenchService.UpdateContentStatusesAsync(context.Admission, [row], status!,
+                    deferredCompletionCts.Token, AuthorizeSummaryAsync);
                 if (accepted.Count == 0) {
                     throw new ProjectStructureEditConflictException();
                 }
@@ -68,6 +101,10 @@ public partial class ProjectStructurePage {
                     await ApplySurfaceNodeUpdatesAsync(accepted);
                 }
             } else {
+                if (action == ProjectStructureAuthoringOperation.ExportWorkbook && !snapshot.CanExportWorkbook ||
+                    action == ProjectStructureAuthoringOperation.ExportGantt && !snapshot.CanExportGantt) {
+                    throw new UnauthorizedAccessException();
+                }
                 ProjectObjectMediaPayload media;
                 string subtype;
                 string title;
@@ -91,13 +128,18 @@ public partial class ProjectStructurePage {
                 } else {
                     throw new ArgumentException("Unknown summary export.");
                 }
-                await AuthorizeActionAsync(context, access, write: true, deferredCompletionCts.Token);
+                var request = new ProjectObjectCreateRequest(ProjectObjectType.File, title, "Progress summary export",
+                    "Generated from the structure progress summary modal.", snapshot.RootNodeId, ObjectSubtype: subtype, Media: media,
+                    MetadataJson: metadata) {
+                    ExpectedProjectAdmission = context.Admission, ExpectedParticipants = [opening.Node]
+                };
+                if (member is not null) {
+                    request = await member.Uploads.PrepareAsync(context.Admission, request, deferredCompletionCts.Token);
+                }
+                await AuthorizeSummaryAsync(deferredCompletionCts.Token);
                 invoked = true;
-                var created = await ProjectWorkbenchService.CreateObjectAsync(context.Surface.ProjectId,
-                    new(ProjectObjectType.File, title, "Progress summary export", "Generated from the structure progress summary modal.",
-                        snapshot.RootNodeId, ObjectSubtype: subtype, Media: media, MetadataJson: metadata) {
-                        ExpectedProjectAdmission = context.Admission, ExpectedParticipants = [opening.Node]
-                    }, deferredCompletionCts.Token, token => AuthorizeActionAsync(context, access, write: true, token));
+                var created = await ProjectWorkbenchService.CreateObjectAsync(context.Surface.ProjectId, request,
+                    deferredCompletionCts.Token, AuthorizeSummaryAsync);
                 outcome = outcome with { Kind = ProjectStructureAuthoringResultKind.Committed, Node = created,
                     Message = $"{created.Title} was saved ({created.Id})." };
                 RecordCurrentAuthoringOutcome(opening, outcome);

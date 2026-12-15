@@ -7,6 +7,7 @@ using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.AgentFramework;
+using CanDoItAll.Modules.AgentFramework.Pages.Components;
 using CanDoItAll.Modules.Workbench;
 
 namespace CanDoItAll.Web.Collaboration;
@@ -16,9 +17,6 @@ public sealed record SharedAssistantTurn(string Question, string Answer);
 internal sealed record SharedAssistantAnswer(string Text);
 internal sealed record SharedAssistantCatalog(IReadOnlyList<AgentDefinition> Agents, IReadOnlyList<AgentTeamDefinition> Teams,
     IReadOnlySet<Guid> Executable, IReadOnlySet<Guid> Editable);
-
-internal sealed record SharedAgentIdentity(Guid AgentId, DateTimeOffset Version, Guid Profile, string Name, string Role, string Summary,
-    IReadOnlyList<string> CommonProjects, bool CanReadStructure);
 
 internal sealed class SharedProjectAssistant(SharedResourceAuthorization resources, SharedProjectPortfolio projects, SharedProjectStructure structure,
     SharedProjectFileAccess files, SharedAutomationActivity activity, IAgentFrameworkWorkspaceService catalog, IProviderRuntimeProfileSource providers, ILlmInvocationPort model,
@@ -44,30 +42,34 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         return new(agents, teams, executable, editable);
     }
 
-    public async Task<SharedAgentIdentity> ReadIdentityAsync(Guid id, CancellationToken token) {
+    public AgentIdentityAccess Identity => new(ReadIdentityAsync, SaveIdentityAsync);
+
+    private async Task<AgentIdentitySnapshot> ReadIdentityAsync(Guid id, CancellationToken token) {
         var profile = resources.ProfileId;
-        await RequireEditAsync(id, profile, token);
+        var viewer = await RequireEditAsync(id, profile, token);
         var agent = (await catalog.ListAgentsAsync(false, token)).SingleOrDefault(row => row.Id == id && !row.IsTemplate)
             ?? throw new UnauthorizedAccessException();
         var policy = AgentProjectStructureAccessMetadata.Read(agent.ConfigurationJson);
         var common = (await projects.ListAsync(token)).Where(p => Permits(agent, policy, p.Id, p.LifetimeId, profile))
             .Select(p => p.Name).ToArray();
-        await RequireEditAsync(id, profile, token);
-        return new(id, agent.UpdatedAtUtc, profile, agent.Name, agent.RoleTitle, agent.Summary, common, agent.Permissions.CanUseTools && policy.CanRead);
+        await RequireEditAsync(id, profile, token, viewer);
+        return new(id, agent.UpdatedAtUtc, profile, viewer, agent.Name, agent.RoleTitle, agent.Summary, common, agent.Permissions.CanUseTools && policy.CanRead);
     }
 
-    private async ValueTask RequireEditAsync(Guid id, Guid profile, CancellationToken token) {
+    private async ValueTask<Guid> RequireEditAsync(Guid id, Guid profile, CancellationToken token, Guid? viewer = null) {
         var access = await resources.ReadAsync(AccountResourceKind.Agent, token);
-        if (resources.ProfileId != profile || !access.Has(id, AccountResourceRights.Read | AccountResourceRights.Edit)) {
+        if (resources.ProfileId != profile || viewer.HasValue && viewer != access.AccountId ||
+            !access.Has(id, AccountResourceRights.Read | AccountResourceRights.Edit)) {
             throw new UnauthorizedAccessException();
         }
+        return access.AccountId;
     }
 
-    public async Task<(bool Committed, string? Message)> SaveIdentityAsync(SharedAgentIdentity identity, CancellationToken token) {
+    private async Task<(bool Committed, string? Message)> SaveIdentityAsync(AgentIdentitySnapshot identity, CancellationToken token) {
         if (string.IsNullOrWhiteSpace(identity.Name) || identity.Name.Length > 200 || identity.Role.Length > 200 || identity.Summary.Length > 4000) {
             throw new ArgumentException("Check the agent name, role and summary.");
         }
-        await RequireEditAsync(identity.AgentId, identity.Profile, token);
+        await RequireEditAsync(identity.AgentId, identity.Profile, token, identity.Viewer);
         var draft = await catalog.GetAgentEditorAsync(identity.AgentId, token);
         if (draft.IsTemplate || draft.Id != identity.AgentId) {
             throw new UnauthorizedAccessException();
@@ -79,7 +81,9 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         draft.RoleTitle = identity.Role.Trim();
         draft.Summary = identity.Summary.Trim();
         using var admission = writes.Enter(changes.Scope, new(Guid.NewGuid(), Guid.NewGuid()),
-            current => RequireEditAsync(identity.AgentId, identity.Profile, current));
+            async current => {
+                await RequireEditAsync(identity.AgentId, identity.Profile, current, identity.Viewer);
+            });
         try {
             await catalog.SaveAgentDefinitionAsync(draft, token);
         } catch (AgentCatalogConcurrencyException) {
@@ -105,6 +109,10 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
             !access.CanReadStorage || !access.AllowAllStorageCatalogs && access.AllowedStorageCatalogIds.Count == 0) {
             return null;
         }
+        var selected = await projects.RequireProjectAsync(project, token);
+        if (selected.LifetimeId != lifetime || !selected.EffectiveFeatures.HasFlag(ProjectWorkspaceAccess.ModelFileAccess)) {
+            return null;
+        }
         var page = await files.ListAsync(project, lifetime, offset, token);
         return page with { Items = page.Items.Where(item => SharedAttachmentContent.IsText(item.Name) &&
             (access.AllowAllStorageCatalogs || item.StorageId is { } id && access.AllowedStorageCatalogIds.Contains(id))).ToArray() };
@@ -117,7 +125,7 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
             !(access.AllowAllStorageCatalogs || requested.StorageId is { } storage && access.AllowedStorageCatalogIds.Contains(storage))) {
             throw new UnauthorizedAccessException();
         }
-        var result = await files.DownloadAsync(project.ProjectId, project.LifetimeId, requested.NodeId, token);
+        var result = await files.ReadForModelAsync(project.ProjectId, project.LifetimeId, requested.NodeId, token);
         if (result.File != requested || !(access.AllowAllStorageCatalogs || access.AllowedStorageCatalogIds.Contains(result.StorageId))) {
             throw new UnauthorizedAccessException();
         }
@@ -209,7 +217,7 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         return answer.ResponseText;
     }
 
-    internal sealed record Manager(Guid Id, string Name);
+    internal sealed record Manager(Guid Id, string Name, string? AvatarImageUrl, string RoleTitle);
 
 
     private static bool CanReview(AgentDefinition agent, AccountResourceKind kind, Guid definition) {
@@ -230,7 +238,7 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         var access = await resources.ReadAsync(AccountResourceKind.Agent, token);
         return (await catalog.ListAgentsAsync(includeTemplates: false, token))
             .Where(agent => access.Has(agent.Id, AccountResourceRights.Read | AccountResourceRights.Execute) && CanReview(agent, kind, definition))
-            .OrderBy(agent => agent.Name).Select(agent => new Manager(agent.Id, agent.Name)).ToArray();
+            .OrderBy(agent => agent.Name).Select(agent => new Manager(agent.Id, agent.Name, agent.AvatarImageUrl, agent.RoleTitle)).ToArray();
     }
 
     internal async Task<string> AskManagerAsync(AccountResourceKind kind, Guid definition, Guid run, Guid agentId,

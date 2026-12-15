@@ -18,8 +18,8 @@ internal sealed class SharedWorkflowAccountPolicy(IApiTokenRegistry credentials,
         }
         var user = (await accounts.ReadAsync(token)).SingleOrDefault(row => row.Id == account.AccountId && row.CanSignIn);
         if (user is null || user.AuthenticationRevision != credential.AuthenticationRevision ||
-                !SharedAccountGrants.Rights(user, account.ProfileId, AccountResourceKind.Workflow, definition.Id.Value).HasFlag(AccountResourceRights.Execute) ||
-                account.ProcessDefinitionId is { } process && !SharedAccountGrants.Rights(user, account.ProfileId, AccountResourceKind.Process, process).HasFlag(AccountResourceRights.Execute)) {
+                !AccountResourceAccess.Rights(user, account.ProfileId, AccountResourceKind.Workflow, definition.Id.Value).HasFlag(AccountResourceRights.Execute) ||
+                account.ProcessDefinitionId is { } process && !AccountResourceAccess.Rights(user, account.ProfileId, AccountResourceKind.Process, process).HasFlag(AccountResourceRights.Execute)) {
             throw new UnauthorizedAccessException();
         }
     }

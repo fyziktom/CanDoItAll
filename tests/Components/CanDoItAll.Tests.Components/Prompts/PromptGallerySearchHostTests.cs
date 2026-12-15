@@ -186,6 +186,35 @@ public sealed class PromptGallerySearchHostTests
         Assert.Equal(PromptArtifactStatus.Final, cut.Instance.Presentation.Filters.Status);
     }
 
+    [Fact]
+    public async Task Changing_parameters_during_access_check_loads_the_latest_request_once_without_retry() {
+        var gallery = new ScriptedPromptGalleryService();
+        using var context = CreateContext(gallery);
+        var delayed = new DelayedAccess();
+        context.Services.AddSingleton<IPromptGalleryUiAccess>(delayed);
+        var cut = context.Render<PromptGallerySearchHost>(p => p.Add(host => host.PageSize, 10));
+        cut.Render(p => p.Add(host => host.PageSize, 20));
+        Assert.Empty(gallery.Queries);
+        Assert.DoesNotContain("Retry", cut.Markup, StringComparison.Ordinal);
+        await cut.InvokeAsync(() => delayed.Ready.SetResult());
+        cut.WaitForAssertion(() => Assert.Equal(20, Assert.Single(gallery.Queries).PageSize));
+        Assert.DoesNotContain("Retry", cut.Markup, StringComparison.Ordinal);
+    }
+
+    private sealed class DelayedAccess : IPromptGalleryUiAccess {
+        internal TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<PromptGalleryUiGrant> OpenAsync(CanDoItAll.Editing.EditingScope scope, CancellationToken cancellationToken) {
+            await Ready.Task.WaitAsync(cancellationToken);
+            return new(scope, "gallery-reader");
+        }
+
+        public ValueTask ValidateAsync(PromptGalleryUiGrant grant, bool write, CancellationToken cancellationToken) {
+            grant.Lifetime.ThrowIfCancellationRequested();
+            return ValueTask.CompletedTask;
+        }
+    }
+
     private static BunitContext CreateContext(ScriptedPromptGalleryService gallery)
     {
         var context = new BunitContext();

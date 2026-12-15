@@ -7,6 +7,7 @@ using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Projections;
 using static CanDoItAll.Modules.Workspace.ApiAccess.ApiAccessScopeNames;
+using static CanDoItAll.Modules.Workspace.ApiAccess.AccountResourceAccess;
 
 namespace CanDoItAll.Web.Collaboration;
 
@@ -14,7 +15,7 @@ internal sealed record WorkforceAccountChoice(Guid Person, string Name, string U
 internal sealed record AccountGrantTarget(Guid Id, string Name, AccountResourceRights Ceiling, AccountResourceRights Assigned,
     string? Description = null, string? Advisory = null);
 internal sealed record AgentGrantGroup(Guid? TeamId, string Name, IReadOnlySet<Guid> Members, IReadOnlySet<Guid> Snapshot);
-internal sealed record AccountGrantEditor(Guid AccountId, string DisplayName, long Version, ApiUserAuthorityGeneration Generation, bool Administrator,
+internal sealed record AccountGrantEditor(Guid? ActorId, Guid AccountId, string DisplayName, long Version, ApiUserAuthorityGeneration Generation, bool Administrator,
     Guid Profile, AccountResourceKind? Kind, ProjectWorkspaceFeatures ProjectCeiling, IReadOnlyList<SharedProjectSummary> Projects,
     IReadOnlyDictionary<Guid, ProjectMemberRole> Memberships, IReadOnlyList<AccountGrantTarget> Targets, IReadOnlyList<AgentGrantGroup> Groups, AccountResourceRights RecipientRights);
 
@@ -23,22 +24,6 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
     IAgentFrameworkWorkspaceService agents, TimeProvider clock, ILogger<SharedAccountGrants> log) {
     private const AccountResourceRights All = AccountResourceRights.Read | AccountResourceRights.Edit | AccountResourceRights.Execute | AccountResourceRights.Delegate;
     internal Guid Profile => database.Profile.Profile.Id;
-
-    internal static AccountResourceRights ModuleRights(IReadOnlyList<string> scopes, AccountResourceKind kind) {
-        var (read, write, execute) = kind switch {
-            AccountResourceKind.Agent => (ReadAgents, WriteAgents, ExecuteAgents),
-            AccountResourceKind.Process => (ReadProcesses, WriteProcesses, ExecuteProcesses),
-            AccountResourceKind.Workflow => (ReadWorkflows, WriteWorkflows, ExecuteWorkflows),
-            _ => throw new ArgumentOutOfRangeException(nameof(kind))
-        };
-        return !scopes.Contains(read) ? AccountResourceRights.None : AccountResourceRights.Read |
-            (scopes.Contains(write) ? AccountResourceRights.Edit : 0) | (scopes.Contains(execute) ? AccountResourceRights.Execute : 0) |
-            (scopes.Contains(DelegateWorkspaceAccess) ? AccountResourceRights.Delegate : 0);
-    }
-
-    internal static AccountResourceRights Rights(ApiUserRecord user, Guid profile, AccountResourceKind kind, Guid id) =>
-        (user.ResourceGrants.SingleOrDefault(row => row.ProfileId == profile && row.Kind == kind && row.ResourceId == id)?.Rights ?? 0) &
-        ModuleRights(user.AllowedScopes, kind);
 
     internal async Task<IReadOnlyList<WorkforceAccountChoice>> FindWorkforceAsync(string search, int offset, CancellationToken token) {
         var actor = await session.RequireAccountAsync(token);
@@ -89,7 +74,7 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         switch (kind) {
             case AccountResourceKind.Agent:
                 var readable = user.AllowedScopes.Contains(ReadProjects);
-                var global = user.AllowedScopes.Contains(OperateAcrossProjects) && user.AllowedScopes.Contains(WriteProjects);
+                var global = AccountResourceAccess.CanManageAllProjects(user.AllowedScopes);
                 var shared = portfolio.Where(project => readable && (global || memberships.ContainsKey(project.Id))).ToArray();
                 var catalog = await agents.ListAgentsAsync(includeTemplates: false, token);
                 foreach (var agent in catalog) {
@@ -143,7 +128,7 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         if (profile != Profile || await session.RequireAccountAsync(token) is not { } currentActor || currentActor.UserId != actor.UserId) {
             throw new UnauthorizedAccessException();
         }
-        return new(user.Id, user.DisplayName, user.Version, snapshot.Generation, actor.IsAdministrator, profile, kind,
+        return new(actor.UserId, user.Id, user.DisplayName, user.Version, snapshot.Generation, actor.IsAdministrator, profile, kind,
             SharedProjectWebSession.ProjectFeatures(user.AllowedScopes), portfolio, memberships,
             targets.OrderBy(row => row.Name).ThenBy(row => row.Id).ToArray(), groups.OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase).ToArray(), ceiling);
     }
@@ -177,11 +162,13 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         return notes.Count > 0 ? string.Join(" ", notes) : null;
     }
 
-    internal async Task SetAsync(AccountGrantEditor loaded, IReadOnlySet<Guid> selection, AgentGrantGroup? group, AccountResourceRights rights, CancellationToken token) {
+    internal async Task SetAsync(AccountGrantEditor loaded, IReadOnlySet<Guid> selection, AgentGrantGroup? group,
+        ResourceGrantOperation operation, AccountResourceRights rights, CancellationToken token) {
         var actor = await session.RequireAccountAsync(token);
         var snapshot = await accounts.ReadSnapshotAsync(token);
-        if (snapshot.Generation != loaded.Generation || Profile != loaded.Profile || loaded.Kind is not { } kind ||
-            selection.Count == 0 || selection.Count > AccountResourceGrant.MaximumPerAccount) {
+        if (actor.UserId != loaded.ActorId || actor.IsAdministrator != loaded.Administrator || snapshot.Generation != loaded.Generation || Profile != loaded.Profile || loaded.Kind is not { } kind ||
+            selection.Count == 0 || selection.Count > AccountResourceGrant.MaximumPerAccount ||
+            operation == ResourceGrantOperation.Replace && selection.Count != 1) {
             throw new ApiUserConflictException("Access changed. Refresh the assignments.");
         }
         var recipient = snapshot.Users.SingleOrDefault(row => row.Id == loaded.AccountId && row.CanSignIn) ?? throw new KeyNotFoundException();
@@ -206,21 +193,14 @@ internal sealed class SharedAccountGrants(IApiUserStore accounts, SharedProjectW
         foreach (var target in selection) {
             var key = (loaded.Profile, kind, target);
             var prior = grants.GetValueOrDefault(key)?.Rights ?? AccountResourceRights.None;
-            var next = selection.Count > 1 ? prior | rights : rights;
-            var grant = new AccountResourceGrant(loaded.Profile, kind, target, next);
-            if (recipient.Version != loaded.Version || !targets.TryGetValue(target, out var row) || row.Assigned != prior ||
-                next != 0 && !grant.IsValid || selection.Count > 1 && rights == 0) {
+            if (recipient.Version != loaded.Version || !targets.TryGetValue(target, out var row) || row.Assigned != prior) {
                 throw new ApiUserConflictException("Refresh the assigned account and resource.");
             }
-            if ((next & ~ModuleRights(recipient.AllowedScopes, kind)) != 0) {
-                throw new UnauthorizedAccessException();
-            }
-            if (manager is not null) {
-                var ceiling = Rights(manager, loaded.Profile, kind, target);
-                if (!ceiling.HasFlag(AccountResourceRights.Delegate) || (next | prior).HasFlag(AccountResourceRights.Delegate) ||
-                    ((next | prior) & ~ceiling) != 0) {
-                    throw new UnauthorizedAccessException();
-                }
+            var next = AccountResourceAccess.Apply(operation, prior, rights, ModuleRights(recipient.AllowedScopes, kind),
+                manager is null ? null : Rights(manager, loaded.Profile, kind, target));
+            var grant = new AccountResourceGrant(loaded.Profile, kind, target, next);
+            if (next != 0 && !grant.IsValid) {
+                throw new ApiUserConflictException("Refresh the assigned account and resource.");
             }
             if (next != prior) {
                 changed++;

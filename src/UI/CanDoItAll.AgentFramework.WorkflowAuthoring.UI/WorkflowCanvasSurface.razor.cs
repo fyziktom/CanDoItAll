@@ -474,6 +474,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         var targetRevision = node?.Changes.Revision;
         isBinding = true;
         isBusy = true;
+        errorMessage = string.Empty;
         try {
             var outcome = await BindPrompt(new(selection, pair.Provider, pair.Model, current), OwnerToken);
             isBinding = false;

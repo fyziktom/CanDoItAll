@@ -238,7 +238,8 @@ internal sealed class ProjectStructureFileScopeResolver(
     {
         if (string.IsNullOrWhiteSpace(binding.StorageObjectReferenceJson))
         {
-            throw ProviderError(FileBrowserErrorCode.Unsupported, "The node does not identify a supported stored file.");
+            throw ProviderError(FileBrowserErrorCode.InvalidLocation,
+                "This attachment has no storage reference. Reattach the original file to the project.");
         }
 
         if (!StorageJson.TryParseReference(binding.StorageObjectReferenceJson, out StorageObjectReference? reference) ||
@@ -357,8 +358,8 @@ internal sealed class ProjectStructureFileScopeResolver(
                 occurrenceId))
         {
             throw ProviderError(
-                FileBrowserErrorCode.Unsupported,
-                "The node does not identify a supported stored file.");
+                FileBrowserErrorCode.InvalidLocation,
+                "This attachment has no storage ID. Verify the source and reattach the original file to the project.");
         }
 
         return await ResolveWorkspaceStorageIdAsync(cancellationToken);

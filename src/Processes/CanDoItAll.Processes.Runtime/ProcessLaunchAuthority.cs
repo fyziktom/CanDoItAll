@@ -108,6 +108,11 @@ public sealed record ProcessProjectMutationCeiling(bool CanCreateProjects, bool 
             (!CanChangeHierarchy || current.CanChangeHierarchy) && (!CanMoveNodesToSubproject || current.CanMoveNodesToSubproject);
 }
 
+public sealed record ProcessOperatorSession(Guid InstanceId, Guid ProfileId, Guid? UserId, Guid SessionId) {
+    [JsonIgnore]
+    public string SubjectId => UserId is { } id ? $"account:{id:D}" : "configured-administrator";
+}
+
 public sealed record ProcessLaunchAccountBinding(Guid InstanceId, Guid ProfileId, Guid UserId, Guid SessionId, Guid DefinitionId);
 
 public sealed record ProcessLaunchScheduleBinding(Guid PlanId, Guid FireAdmissionId, string AuthorityFingerprint);
@@ -126,7 +131,15 @@ public sealed record ProcessLaunchAuthority(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProcessLaunchAccountBinding? Account { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessOperatorSession? OperatorSession { get; init; }
+
     public void Validate() {
+        if (OperatorSession is { } browser && (Principal is not ProcessLaunchPrincipal.AuthenticatedOperator actor ||
+                browser.InstanceId == Guid.Empty || browser.SessionId == Guid.Empty || browser.UserId == Guid.Empty ||
+                browser.ProfileId != DatabaseProfileId || actor.SubjectId != browser.SubjectId || Account is not null || Schedule is not null)) {
+            throw new InvalidOperationException("The interactive process operator must retain its original session and profile.");
+        }
         if (Account is { } account && (Principal is not ProcessLaunchPrincipal.AuthenticatedOperator human ||
                 human.SubjectId != account.UserId.ToString("D") || account.ProfileId != DatabaseProfileId || account.SessionId == Guid.Empty ||
                 account.InstanceId == Guid.Empty || account.UserId == Guid.Empty || account.DefinitionId == Guid.Empty ||

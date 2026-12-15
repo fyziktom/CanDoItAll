@@ -183,6 +183,9 @@ public sealed partial class ProcessWorkspaceShellTests {
 
     private sealed class LaunchOperatorSource(ProcessLaunchAuthority authority) : IProcessLaunchOperatorAuthoritySource {
         public List<Guid?> ProjectCaptures { get; } = [];
+        public Task<ProcessLaunchAuthority> CaptureInteractiveLaunchAsync(Guid? projectId, CancellationToken cancellationToken = default) =>
+            CaptureLocalAsync(projectId, ProcessLaunchOperatorSurface.UserInterface, cancellationToken);
+
         public Task<ProcessLaunchAuthority> CaptureLocalAsync(Guid? projectId, ProcessLaunchOperatorSurface surface,
             CancellationToken cancellationToken = default) {
             ProjectCaptures.Add(projectId);

@@ -31,16 +31,56 @@ public sealed record SharedProjectSummary {
     public string CurrentPhase { get; init; } = string.Empty;
     public DateTimeOffset UpdatedAtUtc { get; init; }
     public int PhaseCount { get; init; }
+    public int ParentCount { get; init; }
+    public int ChildCount { get; init; }
 }
+
+public sealed record RecentProject(Guid Id, Guid LifetimeId, string Name, ProjectStatus Status, string CurrentPhase, DateTimeOffset UpdatedAtUtc);
 
 public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> contexts, ISharedProjectSession session,
     ICanonicalRuntimeDatabase database, ProjectDefinitionReader reader, ProjectDefinitionOperationProtocol protocol, ProjectDefinitionWriter writer,
     ISharedProjectContextReader work, IProjectAssigneeDisclosure disclosure, CoordinatedDatabaseTransaction transactions) {
-    public Task<IReadOnlyList<SharedProjectSummary>> ListAsync(CancellationToken cancellationToken = default) =>
-        ReadListAsync(null, cancellationToken);
+    public async Task<IReadOnlyList<SharedProjectSummary>> ListAsync(CancellationToken cancellationToken = default) {
+        var actor = await session.RequireCurrentAsync(cancellationToken);
+        await using var context = await contexts.CreateDbContextAsync(cancellationToken);
+        return await Visible(context, actor).OrderBy(row => row.Name).ThenBy(row => row.Id).ToListAsync(cancellationToken);
+    }
 
-    public Task<IReadOnlyList<SharedProjectSummary>> DashboardProjectsAsync(CancellationToken cancellationToken) =>
-        ReadListAsync(6, cancellationToken);
+    public async Task<(IReadOnlyList<SharedProjectSummary> Projects, IReadOnlyList<ProjectHierarchyLinkSummary> Links)> ReadBoardAsync(
+        CancellationToken token) {
+        var actor = await session.RequireCurrentAsync(token);
+        await using var context = await contexts.CreateDbContextAsync(token);
+        await using var read = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
+        var visible = Visible(context, actor);
+        var projects = await visible.OrderBy(row => row.Name).ThenBy(row => row.Id).ToListAsync(token);
+        var ids = visible.Select(row => row.Id);
+        var links = await context.Set<ProjectHierarchyLink>().AsNoTracking()
+            .Where(link => ids.Contains(link.ParentProjectId) && ids.Contains(link.ChildProjectId))
+            .OrderBy(link => link.ParentProjectId).ThenBy(link => link.ChildProjectId)
+            .Select(link => new ProjectHierarchyLinkSummary(link.ParentProjectId, link.ChildProjectId, link.CreatedAtUtc))
+            .ToListAsync(token);
+        await read.CommitAsync(token);
+        if (actor != await session.RequireCurrentAsync(token)) {
+            throw new UnauthorizedAccessException();
+        }
+        var parents = links.CountBy(link => link.ChildProjectId).ToDictionary();
+        var children = links.CountBy(link => link.ParentProjectId).ToDictionary();
+        return (projects.Select(project => project with {
+            ParentCount = parents.GetValueOrDefault(project.Id),
+            ChildCount = children.GetValueOrDefault(project.Id)
+        }).ToArray(), links);
+    }
+
+    public async Task<IReadOnlyList<RecentProject>> DashboardProjectsAsync(CancellationToken cancellationToken) {
+        var actor = await session.RequireCurrentAsync(cancellationToken);
+        if (actor is SharedProjectActor.Member { CanReadProjects: false }) {
+            return [];
+        }
+        await using var context = await contexts.CreateDbContextAsync(cancellationToken);
+        return await Visible(context, actor).OrderByDescending(row => row.UpdatedAtUtc).ThenBy(row => row.Id)
+            .Take(6).Select(row => new RecentProject(row.Id, row.LifetimeId, row.Name, row.Status, row.CurrentPhase, row.UpdatedAtUtc))
+            .ToListAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<SharedProjectSummary>> FindManageableAsync(string name, CancellationToken token) {
         var actor = await session.RequireCurrentAsync(token);
@@ -65,10 +105,14 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         return await query.ToDictionaryAsync(row => row.Id, row => row.Role, token);
     }
 
-    public async Task<Dictionary<Guid, Guid>> ReadVisibleLifetimesAsync(CancellationToken token) {
+    public async Task<Dictionary<Guid, Guid>> ReadVisibleLifetimesAsync(CancellationToken token, Guid[]? only = null) {
         var actor = await session.RequireCurrentAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
-        return await Visible(db, actor).Select(project => new { project.Id, project.LifetimeId })
+        var visible = Visible(db, actor);
+        if (only is not null) {
+            visible = visible.Where(project => only.Contains(project.Id));
+        }
+        return await visible.Select(project => new { project.Id, project.LifetimeId })
             .ToDictionaryAsync(project => project.Id, project => project.LifetimeId, token);
     }
 
@@ -92,15 +136,6 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         if (database.Profile.Profile.Id != project.DatabaseProfileId || current.LifetimeId != project.LifetimeId || !current.EffectiveFeatures.HasFlag(feature)) {
             throw new UnauthorizedAccessException();
         }
-    }
-
-    private async Task<IReadOnlyList<SharedProjectSummary>> ReadListAsync(int? limit, CancellationToken cancellationToken) {
-        var actor = await session.RequireCurrentAsync(cancellationToken);
-        await using var context = await contexts.CreateDbContextAsync(cancellationToken);
-        var visible = Visible(context, actor);
-        var projects = limit.HasValue ? visible.OrderByDescending(row => row.UpdatedAtUtc).ThenBy(row => row.Id)
-            : visible.OrderBy(row => row.Name).ThenBy(row => row.Id);
-        return await (limit is { } count ? projects.Take(count) : projects).ToListAsync(cancellationToken);
     }
 
     public sealed record TransferCandidate(Guid Id, string Name, Guid Revision);
@@ -213,7 +248,8 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
             if (features is null) {
                 assigned = flags & ProjectWorkspaceAccess.Ceiling(nextRole);
             } else if ((flags & ~(ProjectWorkspaceAccess.Ceiling(nextRole) & await session.GetAccountFeaturesAsync(accountId, cancellationToken))) != 0 ||
-                    flags.HasFlag(ProjectWorkspaceFeatures.EditSchedule) && !flags.HasFlag(ProjectWorkspaceFeatures.Gantt)) {
+                    flags.HasFlag(ProjectWorkspaceFeatures.EditSchedule) && !flags.HasFlag(ProjectWorkspaceFeatures.Gantt) ||
+                    flags.HasFlag(ProjectWorkspaceFeatures.SendFilesToModel) && !flags.HasFlag(ProjectWorkspaceFeatures.Files)) {
                 throw new UnauthorizedAccessException();
             }
         }

@@ -105,10 +105,11 @@
                                  Composition="preview.Composition"
                                  OpenExternallyRequested="preview.OpenExternally"
                                  OpenExternallyLabel="Open in preferred app"
-                                 AllowModeSwitch="false"
+                                 AllowModeSwitch="@preview.SaveRequested.HasDelegate" RequireConflictReview="true"
+                                 ModeChanged="@preview.ModeChanged" SaveRequested="@preview.SaveRequested"
                                  FillAvailableHeight="true"
                                  MaximumContentBytes="preview.MaximumContentBytes"
-                                 AriaLabel="@($"Read-only project structure file {preview.Request.FileName}")" />
+                                 AriaLabel="@(preview.SaveRequested.HasDelegate ? $"Project structure file {preview.Request.FileName}" : $"Read-only project structure file {preview.Request.FileName}")" />
             </Stack>
         } else if (view.Browse is { } browse) {
             @if (!string.IsNullOrWhiteSpace(view.ActivationError)) {

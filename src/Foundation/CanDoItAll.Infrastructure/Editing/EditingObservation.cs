@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace CanDoItAll.Infrastructure.Editing;
 
 public sealed class EditingObservation(IEditingChangeObserver observer, IEditingUiAccess access,
-    EditingTopic topic, ILogger<EditingObservation> logger) : IAsyncDisposable {
+    EditingTopic topic, ILogger<EditingObservation> logger, Guid? accessResourceId = null) : IAsyncDisposable {
     private readonly CancellationTokenSource lifetime = new();
     private EditingUiGrant? grant;
     private CancellationTokenSource? authorizedLifetime;
@@ -25,7 +25,9 @@ public sealed class EditingObservation(IEditingChangeObserver observer, IEditing
             throw new InvalidOperationException("This editing observation was already opened.");
         }
         try {
-            grant = await access.OpenAsync(topic, lifetime.Token);
+            // An operation can require a specific target without subscribing to a per-resource change feed.
+            var target = accessResourceId.HasValue ? topic with { ResourceId = accessResourceId } : topic;
+            grant = await access.OpenAsync(target, lifetime.Token);
             await access.ValidateAsync(grant, write: false, lifetime.Token);
             ObjectDisposedException.ThrowIf(disposed, this);
             RequireCurrentGrant();

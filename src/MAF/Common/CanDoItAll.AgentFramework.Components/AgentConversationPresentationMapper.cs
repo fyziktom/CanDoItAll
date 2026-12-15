@@ -11,7 +11,7 @@ internal static class AgentConversationPresentationMapper
     public static ConversationHeaderPresentation MapHeader(
         AgentDefinition? agent,
         IReadOnlyList<PresentationBadge> badges)
-        => new(MapAvatar(agent), badges);
+        => new(AgentParticipantPresentationMapper.MapAvatar(agent), badges);
 
     public static IReadOnlyList<ConversationMessagePresentation> MapMessages(
         AgentDefinition? agent,
@@ -35,7 +35,7 @@ internal static class AgentConversationPresentationMapper
             content: display.VisibleContent,
             createdAtDisplay: ChatPresentationTime.Format(createdAt),
             hiddenContext: display.HiddenContext,
-            avatar: MapAvatar(agent),
+            avatar: AgentParticipantPresentationMapper.MapAvatar(agent),
             state: ConversationMessageState.Pending);
     }
 
@@ -82,40 +82,7 @@ internal static class AgentConversationPresentationMapper
             copyValue: message.Content,
             copyAriaLabel: isUser ? "Copy user message" : "Copy assistant message",
             tokenEstimate: message.TokenEstimate,
-            avatar: isUser ? null : MapAvatar(agent));
-    }
-
-    private static ConversationAvatarPresentation MapAvatar(AgentDefinition? agent)
-    {
-        var seed = ResolveAvatarSeed(agent);
-        return new(
-            agent?.Name ?? "Selected agent",
-            agent?.AvatarImageUrl,
-            BuildInitials(seed),
-            seed);
-    }
-
-    private static string ResolveAvatarSeed(AgentDefinition? agent)
-    {
-        if (!string.IsNullOrWhiteSpace(agent?.Name))
-        {
-            return agent.Name;
-        }
-
-        return string.IsNullOrWhiteSpace(agent?.RoleTitle)
-            ? "Sandbox Agent"
-            : agent.RoleTitle;
-    }
-
-    private static string BuildInitials(string value)
-    {
-        var segments = value
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Take(2)
-            .ToArray();
-        return segments.Length == 0
-            ? "AG"
-            : string.Concat(segments.Select(segment => char.ToUpperInvariant(segment[0])));
+            avatar: isUser ? null : AgentParticipantPresentationMapper.MapAvatar(agent));
     }
 
     private static UserMessageDisplay ResolveUserMessageDisplay(string? content)

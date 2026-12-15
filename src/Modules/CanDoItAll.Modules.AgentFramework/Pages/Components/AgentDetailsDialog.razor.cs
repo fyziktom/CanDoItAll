@@ -232,6 +232,10 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         loadState = AgentEditorLoadState.Loading;
         coreLoadError = null;
         try {
+            if (IdentityAccess is { } access) {
+                await LoadIdentityAsync(owner, access, revision);
+                return;
+            }
             var opening = await EnsureConfigurationOpeningAsync(owner);
             var loaded = await opening.ReadAsync(token => EditorReads.LoadAsync(owner.Target, InitialProviders, token), request.Token);
             if (!IsCurrent(owner) || revision != editorLoadRevision) {
@@ -325,7 +329,8 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
 
     private AgentEditorCoreState CreateCoreState(AgentEditorSession owner) => new(owner.Origin, owner.Context) {
         LoadState = loadState,
-        Section = Section,
+        Section = IdentityAccess is null ? Section : AgentEditorSection.Identity,
+        IdentityOnly = IdentityAccess is not null,
         LoadError = coreLoadError,
         CommitWarning = owner.CommitWarning,
         PendingRefreshMessage = owner.PendingRefresh is { } pending
@@ -342,7 +347,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         LinkedPartyId = linkedPartyId,
         IsBusy = isBusy,
         IsMutationBlocked = IsMutationBlocked,
-        CanDelete = owner.Draft.Id.HasValue && !IsManagedSeedAgent,
+        CanDelete = IdentityAccess is null && owner.Draft.Id.HasValue && !IsManagedSeedAgent,
         IsConfirmingDelete = isConfirmingDelete,
         IsConfirmingAutoApproval = isConfirmingAutoApproval,
         AutoApprovalInputVersion = autoApprovalInputVersion,
@@ -370,7 +375,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         }),
         SectionChanged = EventCallback.Factory.Create<AgentEditorSection>(this, section => RunFor(owner, () => HandleSelectedTabIndexChanged(AgentEditorSections.IndexOf(section)))),
         Save = EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Forms.EditContext>(this, _ => RunFor(owner, SaveAgentAsync)),
-        Clear = EventCallback.Factory.Create(this, () => RunFor(owner, ResetAgentAsync)),
+        Clear = IdentityAccess is null ? EventCallback.Factory.Create(this, () => RunFor(owner, ResetAgentAsync)) : default,
         Delete = EventCallback.Factory.Create(this, () => RunFor(owner, DeleteAgentAsync)),
         RetryLoad = EventCallback.Factory.Create(this, () => RunFor(owner, LoadAsync)),
         RetryRefresh = EventCallback.Factory.Create(this, () => RunFor(owner, RetrySavedRefreshAsync)),
@@ -379,6 +384,9 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
 
     private Task HandleCoreIntentAsync(AgentEditorSession owner, AgentEditorCoreIntent intent) {
         if (!IsCurrent(owner)) {
+            return Task.CompletedTask;
+        }
+        if (IdentityAccess is not null && intent is not (AgentEditorCoreIntent.Name or AgentEditorCoreIntent.Role or AgentEditorCoreIntent.Summary)) {
             return Task.CompletedTask;
         }
         owner.NoteInput();
@@ -493,6 +501,8 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
 
     private async Task ReplaceSessionAsync(AgentEditorTarget target) {
         session.Dispose();
+        identity = null;
+        identityError = null;
         if (configurationOpening is { } opening) {
             configurationOpening = null;
             await opening.DisposeAsync();
@@ -525,6 +535,9 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         }
         isDisposed = true;
         session.Dispose();
+        if (identityMonitor is not null) {
+            await identityMonitor;
+        }
         if (configurationOpening is { } opening) {
             await opening.DisposeAsync();
         }
@@ -579,11 +592,13 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         }
     }
 
-    private bool IsMutationBlocked => loadState != AgentEditorLoadState.Ready || configurationOpening?.IsReady != true ||
+    private bool IsMutationBlocked => loadState != AgentEditorLoadState.Ready ||
+        (IdentityAccess is null ? configurationOpening?.IsReady != true : identity is null) ||
         hasExternalChanges || isComparing || isBusy || !session.CanWrite;
 
     private Task SaveAgentAsync()
-        => SaveCurrentDraftAsync("Agent saved", "Technical agent saved.", "Agent save failed");
+        => IdentityAccess is { } access ? SaveIdentityAsync(session, access)
+            : SaveCurrentDraftAsync("Agent saved", "Technical agent saved.", "Agent save failed");
 
     private async Task<bool> SaveCurrentDraftAsync(string successTitle, string successDetail, string failureTitle) {
         if (IsMutationBlocked) {

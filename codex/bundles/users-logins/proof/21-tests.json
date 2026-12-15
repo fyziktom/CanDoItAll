@@ -1,0 +1,121 @@
+{
+  "candidate": "development + working tree",
+  "date": "2026-12-15",
+  "configuration": "Release",
+  "focused": {
+    "Unit": 59,
+    "Components": 348,
+    "Content": 14,
+    "Integration": 171,
+    "CrmHrComponents": 19
+  },
+  "additionalStableProjects": {
+    "CanDoItAll.AgentFramework.CapabilityAuthoring.UI.Tests": 79,
+    "CanDoItAll.AgentFramework.Editor.UI.Tests": 28,
+    "CanDoItAll.AgentFramework.Providers.UI.Tests": 34,
+    "CanDoItAll.AgentFramework.SharedProviders.UI.Tests": 69,
+    "CanDoItAll.AgentFramework.UI.Tests": 172,
+    "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.Tests": 72,
+    "CanDoItAll.AppComponents.Navigation.Tests": 55,
+    "CanDoItAll.Application.UI.Tests": 28,
+    "CanDoItAll.Collaboration.Tests": 47,
+    "CanDoItAll.Collaboration.UI.Tests": 25,
+    "CanDoItAll.Editing.Tests": 19,
+    "CanDoItAll.Memory.UI.Tests": 43,
+    "CanDoItAll.Plugins.UI.Tests": 57,
+    "CanDoItAll.Processes.UI.Tests": 27,
+    "CanDoItAll.Projects.Files.UI.Tests": 17,
+    "CanDoItAll.Projects.UI.Tests": 105,
+    "CanDoItAll.Resources.UI.Tests": 79,
+    "CanDoItAll.SchedulerPlanner.UI.Tests": 66,
+    "CanDoItAll.TestLab.Tests": 52,
+    "CanDoItAll.TestLab.UI.Tests": 38,
+    "CanDoItAll.Workbench.Content.UI.Tests": 47,
+    "CanDoItAll.Workbench.Execution.UI.Tests": 18,
+    "CanDoItAll.Workbench.Insights.UI.Tests": 23,
+    "CanDoItAll.Workbench.Operators.UI.Tests": 17,
+    "CanDoItAll.Workbench.Planning.UI.Tests": 75,
+    "CanDoItAll.Workbench.Structure.UI.Tests": 36,
+    "CanDoItAll.Workspace.ApiAccess.UI.Tests": 85,
+    "CanDoItAll.Workspace.DataSources.UI.Tests": 28,
+    "CanDoItAll.Workspace.StorageCatalog.UI.Tests": 43,
+    "CanDoItAll.Workspace.StorageRecovery.UI.Tests": 20,
+    "CanDoItAll.Workspace.StorageSelection.UI.Tests": 30,
+    "CanDoItAll.Workspace.UI.Tests": 72
+  },
+  "playwright": {
+    "broadPass": [
+      "CanDoItAll.Tests.Playwright.ConfigurationWorkflowBrowserTests.Production_workflow_saves_generic_and_real_trusted_renderer_settings_without_execution",
+      "CanDoItAll.Tests.Playwright.NodeSettingsDesktopTests.Two_canvas_nodes_can_be_compared_and_edited_without_retargeting(workflow: True)",
+      "CanDoItAll.Tests.Playwright.NodeSettingsDesktopTests.Two_canvas_nodes_can_be_compared_and_edited_without_retargeting(workflow: False)",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Simple_chats_use_the_native_workspace_and_shell_without_agent_access",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Project_creation_requires_a_separate_grant_and_assigns_only_the_creator",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Delegated_manager_assigns_one_workflow_from_CRM_and_the_author_can_run_and_edit_only_that_definition",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Scoped_process_opens_the_native_canvas_and_launches_an_assigned_publication",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Workforce_manager_delegates_only_own_project_sections_and_approved_files",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Project_features_control_real_context_actions_native_schedule_summary_and_attachment_access",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Accounts_see_only_their_projects_and_revocation_reaches_an_open_editor",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Two_members_resolve_a_stale_edit_and_a_downgrade_removes_the_open_editor",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Administrator_provisions_a_member_in_Blazor_and_the_member_cannot_open_account_management",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Local_password_request_is_private_repeatable_and_reset_expires_the_old_browser_session",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Standard_modules_follow_the_signed_in_account_across_navigation_direct_links_and_revocation",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Reviewed_workflow_creates_a_separate_private_draft_and_preserves_the_company_template",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Registered_workspace_cannot_reopen_as_personal_or_as_a_different_shared_identity",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Entra_v2_code_flow_maps_the_registered_subject_and_denies_a_different_subject_with_the_same_login_name",
+      "CanDoItAll.Tests.Playwright.Smoke.SchedulerBrowserTests.Production_route_uses_real_owner_and_exact_persisted_workflow_identity",
+      "CanDoItAll.Tests.Playwright.Smoke.SharedHostLifetimeBrowserTests.Shared_host_retires_held_catalog_read_then_repeats_routes_overlays_history_and_independent_circuits"
+    ],
+    "beforeWaitingForNavigationFailed": [
+      "CanDoItAll.Tests.Playwright.Smoke.SchedulerBrowserTests.Process_schedule_editor_persists_review_mode_and_restores_it_after_reload"
+    ],
+    "afterWaitingPlusBackgroundWorkerPass": [
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Shared_schedule_runs_after_logout_and_stops_on_operator_revocation_while_other_schedules_continue",
+      "CanDoItAll.Tests.Playwright.Smoke.SchedulerBrowserTests.Process_schedule_editor_persists_review_mode_and_restores_it_after_reload"
+    ],
+    "controlledProjectAndAgentPass": [
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Assigned_agent_observes_only_the_callers_selected_project"
+    ],
+    "syntheticLiveModelPass": [
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Assigned_agent_observes_only_the_callers_selected_project_with_live_OpenAI"
+    ],
+    "externalFixturesPassEarlierBuild": [
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Playwright_MCP_measures_the_native_header_and_compact_account_cards",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Keycloak_realm_authenticates_a_project_member_through_the_production_callback",
+      "CanDoItAll.Tests.Playwright.SharedWorkspaceBrowserTests.Keycloak_recovers_a_company_password_through_the_real_mailbox_and_returns_to_the_shared_workspace"
+    ],
+    "personalJourneysPass": [
+      "CanDoItAll.Tests.Playwright.AgentsUsageWindowBrowserTests.Real_overview_periods_pending_switch_dialogs_and_history_use_one_bounded_query",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrAgentProjectionJourneyTests.Projected_technical_agents_open_read_only_with_their_technical_identity_and_keep_human_owned_party_fields",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrAssignmentsJourneyTests.Assignments_workspace_records_participation_staffing_and_allocations_per_project_without_stale_data",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrDirectoryRelationshipsPrivacyJourneyTests.Person_gains_contact_address_role_tag_and_affiliation_and_a_confidential_note_stays_inside_the_trusted_dialog",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrHomeBrowserTests.Home_shows_the_seeded_overview_handles_sensitive_records_and_opens_a_persisted_opportunity",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrWorkforceJourneyTests.Workforce_profile_skills_capacity_and_history_are_saved_through_the_record_dialog_and_survive_a_reload",
+      "CanDoItAll.Tests.Playwright.Smoke.TestLabBrowserTests.Production_all_sections_save_reopen_filters_global_and_historical_references_use_real_owners",
+      "CanDoItAll.Tests.Playwright.Smoke.TestLabBrowserTests.Production_controlled_readback_and_activity_failure_preserve_real_commits_and_unblurred_input"
+    ],
+    "personalJourneysOldExpectationsFailed": [
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrCrmWorkspaceJourneyTests.Crm_account_profile_connections_and_an_overdue_follow_up_are_saved_for_the_selected_account_only",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrDirectoryEditJourneyTests.Party_is_validated_created_reopened_edited_and_a_cancelled_draft_is_never_persisted",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrDirectoryLifecycleJourneyTests.Party_is_archived_and_reactivated_a_duplicate_is_merged_and_a_csv_row_is_imported_without_losing_records",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrRecruitingJourneyTests.Recruiting_application_interview_support_task_and_conversion_stay_on_the_candidate_party"
+    ],
+    "personalJourneysUpdatedExpectationsPass": [
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrCrmWorkspaceJourneyTests.Crm_account_profile_connections_and_an_overdue_follow_up_are_saved_for_the_selected_account_only",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrDirectoryEditJourneyTests.Party_is_validated_created_reopened_edited_and_a_cancelled_draft_is_never_persisted",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrDirectoryLifecycleJourneyTests.Party_is_archived_and_reactivated_a_duplicate_is_merged_and_a_csv_row_is_imported_without_losing_records",
+      "CanDoItAll.Tests.Playwright.Smoke.CrmHrRecruitingJourneyTests.Recruiting_application_interview_support_task_and_conversion_stay_on_the_candidate_party"
+    ],
+    "personalJourneysFinalCombinedRunPassed": 12
+  },
+  "windowsPersonalOnUpgradedCopy": "Generic_text_attachment_opens_the_same_file_interaction_by_double_click_and_context_menu",
+  "limitations": [
+    "Selected tests only. Full Stable suite not completed.",
+    "Counts by invocation. Overlapping cases are not independent."
+  ],
+  "treeHashes": {
+    "src": "ed0e9b6c62c83c74579e75f108278141f6a8ff39",
+    "tests": "fd4d1e6b7ad79c7eb838010ca0a1f17307177de2",
+    "tools": "c454e460bb5f6d2818a144f68792a384c3264acc"
+  },
+  "hostSha256": "EDE330A1658B84ABDFAE49B439B9C7D2C5C1F020909A633A91DDC6881EC7DBCF"
+}

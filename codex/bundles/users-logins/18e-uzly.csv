@@ -1,0 +1,36 @@
+profil;uzel;typ;paleta;akcent;jen_cteni;pocet_vrcholu;pocet_listu;nabidka
+beta;project;Project;primary;#0f172a;false;26;130;M1
+beta;ukazka;File;info;#14b8a6;false;26;95;M2
+beta;zadani;File;info;#14b8a6;false;26;95;M2
+beta;bound-ukazka;File;info;#14b8a6;false;26;95;M2
+beta;bound-zadani;File;info;#14b8a6;false;26;95;M2
+dev;project;Project;primary;#0f172a;false;26;130;M1
+dev;ukazka;File;info;#14b8a6;false;26;95;M2
+dev;zadani;File;neutral;#64748b;false;26;95;M2
+dev;bound-ukazka;File;info;#14b8a6;false;26;95;M2
+dev;bound-zadani;File;neutral;#64748b;false;26;95;M2
+local;priprava;Task;warning;#d97706;false;25;116;M3
+local;zadani;File;neutral;#64748b;false;26;95;M2
+local;project;Project;primary;#0f172a;false;26;130;M1
+local;ukazka;File;info;#14b8a6;false;26;95;M2
+admin;sdilena-1;Backlog block;secondary;#7c3aed;false;32;136;M4
+admin;sdilena-2;Task;warning;#d97706;false;27;118;M5
+admin;sdilena-3;Project;primary;#0f172a;false;26;130;M1
+admin;sdilena-4;Note;warning;#d97706;false;32;136;M6
+admin;sdilena-5;Note;warning;#d97706;false;32;136;M6
+admin;sdilena-6;Text;neutral;#64748b;false;28;97;M7
+admin;sdilena-7;File;neutral;#64748b;false;28;97;M7
+vedouci;sdilena-1;Backlog block;secondary;#7c3aed;false;27;99;M8
+vedouci;sdilena-2;Task;warning;#d97706;false;23;91;M9
+vedouci;sdilena-3;Project;primary;#0f172a;false;17;61;M10
+vedouci;sdilena-4;Note;warning;#d97706;false;27;99;M11
+vedouci;sdilena-5;Note;warning;#d97706;false;27;99;M11
+vedouci;sdilena-6;Text;neutral;#64748b;true;17;33;M12
+vedouci;sdilena-7;File;neutral;#64748b;true;17;33;M12
+autor;sdilena-1;Backlog block;secondary;#7c3aed;false;27;99;M8
+autor;sdilena-2;Task;warning;#d97706;false;23;91;M9
+autor;sdilena-3;Project;primary;#0f172a;false;17;61;M10
+autor;sdilena-4;Note;warning;#d97706;false;27;99;M11
+autor;sdilena-5;Note;warning;#d97706;false;27;99;M11
+autor;sdilena-6;Text;neutral;#64748b;true;17;33;M12
+autor;sdilena-7;File;neutral;#64748b;true;17;33;M12

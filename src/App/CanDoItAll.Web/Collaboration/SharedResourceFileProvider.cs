@@ -5,6 +5,10 @@ using CanDoItAll.Modules.Projects;
 namespace CanDoItAll.Web.Collaboration;
 
 internal sealed class SharedResourceFileProvider(SharedProjectSummary project, SharedProjectPortfolio projects, SharedProjectFileAccess files) : IFileBrowserProvider {
+    internal static FileBrowserSession OpenSession(IReadOnlyList<SharedResourceFileProvider> sources) =>
+        new(new FileBrowserSourceSet(Guid.NewGuid().ToString("N"), sources),
+            options: new(pageSize: SharedAttachmentPage.Size, retentionMode: FileBrowserStateRetentionMode.Disabled));
+
     public FileBrowserSourceDescriptor Descriptor { get; } = new(new(project.Id.ToString("D")), project.Name,
         supportedSearchScopes: [FileBrowserSearchScope.Progressive]);
     internal Guid ProjectId => project.Id;

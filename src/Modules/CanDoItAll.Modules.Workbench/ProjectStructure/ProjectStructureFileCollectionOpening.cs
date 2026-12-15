@@ -8,6 +8,7 @@ public sealed record ProjectStructureFileCollectionOpening(
     ProjectStructureFileCollectionRequest Request,
     Func<CancellationToken, Task> EnsureCurrentAsync) {
     public Guid Id { get; } = Guid.NewGuid();
+    internal ProjectStructureMemberAccess? Member { get; init; }
 }
 
 public enum ProjectStructureFileActionOutcomeKind { Accepted, Rejected, Unconfirmed }

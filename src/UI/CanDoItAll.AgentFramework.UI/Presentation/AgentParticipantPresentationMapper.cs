@@ -5,6 +5,14 @@ namespace CanDoItAll.AgentFramework.Components;
 
 public static class AgentParticipantPresentationMapper
 {
+    public static ConversationAvatarPresentation MapAvatar(AgentDefinition? agent) =>
+        MapAvatar(agent?.Name, agent?.AvatarImageUrl, agent?.RoleTitle);
+
+    public static ConversationAvatarPresentation MapAvatar(string? name, string? imageUrl, string? roleTitle) {
+        var seed = ResolveAvatarSeed(name, roleTitle, "Sandbox Agent");
+        return new(name ?? "Selected agent", imageUrl, BuildInitials(seed), seed);
+    }
+
     public static ConversationParticipantPresentation MapCard(
         AgentDefinition agent,
         AgentParticipantCardProjectionOptions options)
@@ -173,14 +181,14 @@ public static class AgentParticipantPresentationMapper
     private static string ResolveSummary(AgentDefinition agent)
         => string.IsNullOrWhiteSpace(agent.Summary) ? "No short summary is configured yet." : agent.Summary.Trim();
 
-    private static string ResolveAvatarSeed(AgentDefinition agent, string fallback)
-    {
-        if (!string.IsNullOrWhiteSpace(agent.Name))
-        {
-            return agent.Name;
-        }
+    private static string ResolveAvatarSeed(AgentDefinition agent, string fallback) =>
+        ResolveAvatarSeed(agent.Name, agent.RoleTitle, fallback);
 
-        return string.IsNullOrWhiteSpace(agent.RoleTitle) ? fallback : agent.RoleTitle;
+    private static string ResolveAvatarSeed(string? name, string? roleTitle, string fallback) {
+        if (!string.IsNullOrWhiteSpace(name)) {
+            return name;
+        }
+        return string.IsNullOrWhiteSpace(roleTitle) ? fallback : roleTitle;
     }
 
     private static string FormatCapabilityCount(AgentDefinition agent)

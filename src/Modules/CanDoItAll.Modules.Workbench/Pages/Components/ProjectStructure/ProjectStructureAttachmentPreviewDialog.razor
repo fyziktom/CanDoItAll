@@ -31,6 +31,7 @@
         }
         var node = Node;
         var interaction = Interaction;
+        var memberFile = MemberFile;
         var closed = Close;
         var edit = EditNode;
         var local = OpenLocally;
@@ -43,20 +44,24 @@
         receiver = new() {
             Title = ProjectStructureNodeHelpers.ResolveAttachmentDisplayName(node),
             Notice = MemberFile is null ? interaction?.HostNotice ?? ProjectStructureNodeHelpers.ResolveAttachmentLeadCopy(node)
-                : ProjectStructureFileInteractionPolicy.ResolveHostNotice(MemberFile.Request, false),
+                : ProjectStructureFileInteractionPolicy.ResolveHostNotice(MemberFile.Request, MemberFile.CanEdit),
             DownloadUrl = MemberFile is null ? null : Member?.AttachmentDownload?.Invoke(MemberFile.Attachment.NodeId),
             Request = MemberFile?.Request ?? interaction?.Request,
             ContentSource = MemberFile ?? interaction?.Session.ContentSource,
             Composition = InteractionComposition,
             MaximumContentBytes = ProjectStructureFileInteractionPolicy.MaximumContentBytes,
-            ChangeMode = interaction is null ? null : mode => {
+            ChangeMode = interaction is null && memberFile?.CanEdit != true ? null : mode => {
                 if (!IsCurrent()) {
                     throw new InvalidOperationException("The original file interaction has retired.");
                 }
-                return interaction.WithMode(mode);
+                return memberFile is not null ? memberFile.ChangeMode(mode) : interaction!.WithMode(mode);
             },
-            Save = interaction?.CanEdit != true ? null : args => IsCurrent()
-                ? interaction.SaveAsync(args) : Task.FromException(new InvalidOperationException("The original file interaction has retired.")),
+            Save = interaction?.CanEdit != true && memberFile?.CanEdit != true ? null : args => {
+                if (!IsCurrent()) {
+                    throw new InvalidOperationException("The original file interaction has retired.");
+                }
+                return memberFile is not null ? memberFile.SaveAsync(args) : interaction!.SaveAsync(args);
+            },
             ReadNotes = async cancellationToken => interaction is null ? null
                 : await ProjectStructureAttachmentNotesResolver.ResolveSupplementalNotesAsync(node, interaction, cancellationToken),
             Close = EventCallback.Factory.Create(this, () => IsCurrent() ? closed.InvokeAsync() : Task.CompletedTask),

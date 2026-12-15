@@ -1,13 +1,16 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.CrmHr;
 using CanDoItAll.Modules.Projects;
-using CanDoItAll.Processes.Application;
 using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Processes.Application;
 using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 
 namespace CanDoItAll.Tests.Playwright;
@@ -15,14 +18,17 @@ namespace CanDoItAll.Tests.Playwright;
 public sealed partial class SharedWorkspaceBrowserTests {
     private static async Task RightClickCanvasNodeAsync(IPage page, string? nodeId = null) {
         const string findPoint = """
-            id => {
+            probe => {
                 const host = document.querySelector('.cw-canvas-host');
                 const state = host?.__canvasWorkbenchState;
                 if (!state?.surface?.nodes?.length) return null;
-                const key = id || state.surface.nodes[0].id;
+                const key = probe.id || state.surface.nodes[0].id;
                 const point = key && window.CanDoItAll?.canvasWorkbenchModule?.findSceneHotZoneCenter(state, {nodeId: key, zone: 'node-body'});
                 if (!point || !host.getClientRects().length) return null;
                 const bounds = host.getBoundingClientRect();
+                const last = probe.last;
+                probe.last = { state, key, x: point.x, y: point.y, width: point.width, left: bounds.left, top: bounds.top };
+                if (!last || Object.keys(last).some(k => last[k] !== probe.last[k])) return null;
                 for (const fraction of [0, -0.25, 0.25]) {
                     const sceneX = point.x + fraction * point.width;
                     const x = bounds.left + sceneX, y = bounds.top + point.y;
@@ -32,7 +38,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 return null;
             }
             """;
-        await using var position = await page.WaitForFunctionAsync(findPoint, nodeId);
+        await using var probe = await page.EvaluateHandleAsync("id => ({ id })", nodeId);
+        await using var position = await page.WaitForFunctionAsync(findPoint, probe);
         var point = await position.JsonValueAsync<float[]>();
         await page.Mouse.ClickAsync(point[0], point[1], new() { Button = MouseButton.Right });
     }
@@ -41,7 +48,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
     public async Task Workforce_manager_delegates_only_own_project_sections_and_approved_files() {
         await using var host = new ApiAccessProductionHost();
         var password = ApiAccessProductionHost.Secret();
-        await host.StartAsync(password, overrides: SharedSettings(host), readinessPath: "/health");
+        var settings = SharedServiceSettings(host);
+        await host.StartAsync(password, overrides: settings, readinessPath: "/health");
+        await using var fixture = await TestApplicationBootstrap.BuildServiceProviderAsync(host.OwnedDatabaseProfile,
+            "CanDoItAll.Tests.SharedFeatures", TestSchemaBootstrapModules.Full, settings);
+        await using var scope = fixture.CreateAsyncScope();
         using var auth = await host.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
         auth.EnsureSuccessStatusCode();
         var token = (await auth.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
@@ -65,8 +76,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await Assertions.Expect(admin.GetByTestId("projects-editor-modal")).ToHaveCountAsync(0);
         }
         var (project, _) = await SeedTaskAsync(host);
-        await SeedAttachmentAsync(host, project.Id, "lead-view.txt");
-        await SeedAttachmentAsync(host, project.Id, "private-file.txt");
+        await SeedAttachmentAsync(host, project.Id, scope.ServiceProvider, "lead-view.txt");
+        await SeedAttachmentAsync(host, project.Id, scope.ServiceProvider, "private-file.txt");
         await admin.GotoAsync(host.HttpsUrl + "/settings?tab=api-access");
         await admin.GetByTestId("api-user-card").Filter(new() { HasText = "lead" }).GetByTestId("open-account-access").ClickAsync();
         var grant = admin.GetByTestId("account-access-dialog");
@@ -124,7 +135,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
     public async Task Project_features_control_real_context_actions_native_schedule_summary_and_attachment_access() {
         await using var host = new ApiAccessProductionHost();
         var password = ApiAccessProductionHost.Secret();
-        await host.StartAsync(password, overrides: SharedSettings(host), readinessPath: "/health");
+        using var scanner = new TransferScannerFixture();
+        var settings = SharedServiceSettings(host);
+        settings[SharedTransferOptions.SectionName + ":LocalClamAvPort"] = scanner.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await host.StartAsync(password, overrides: settings, readinessPath: "/health");
+        await using var fixture = await TestApplicationBootstrap.BuildServiceProviderAsync(host.OwnedDatabaseProfile,
+            "CanDoItAll.Tests.SharedFeatures", TestSchemaBootstrapModules.Full, settings);
+        await using var scope = fixture.CreateAsyncScope();
         using var login = await host.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
         login.EnsureSuccessStatusCode();
         var token = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
@@ -154,7 +171,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var sharedFlow = await SeedWorkflowAsync(host, WorkflowId.New(), "Visible procedure", "Available to the planner", WorkflowLifecycleStatus.Active);
         await SeedWorkflowAsync(host, WorkflowId.New(), "Hidden procedure", "Unassigned", WorkflowLifecycleStatus.Active);
         var processId = ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new("architecture-decision-governance")).Value;
-        var file = await SeedAttachmentAsync(host, project.Id);
+        var file = await SeedAttachmentAsync(host, project.Id, scope.ServiceProvider);
         var grant = admin.GetByTestId("account-access-dialog");
         await admin.GotoAsync(host.HttpsUrl + "/settings?tab=api-access");
         await admin.GetByTestId("api-user-card").Filter(new() { HasText = "planner" }).GetByTestId("open-account-access").ClickAsync();
@@ -176,11 +193,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await GrantAndWaitAsync(grant);
 
         var author = await SignInAsync(authors, host, "planner", password);
+        Assert.Equal(404, (await authors.APIRequest.GetAsync(host.HttpsUrl + $"/projects/{project.Id:D}/processes/live")).Status);
         await author.GotoAsync(host.HttpsUrl + "/projects");
         var card = author.GetByTestId("project-card").Filter(new() { HasText = "Shared engineering" });
         await Assertions.Expect(card).ToBeVisibleAsync();
         await Assertions.Expect(card.GetByRole(AriaRole.Button, new() { Name = "Open Gantt tab" })).ToHaveCountAsync(0);
         await card.GetByTestId("project-card-structure-button").ClickAsync();
+        await author.GetByTestId("project-structure-canvas-loaded").WaitForAsync();
         var ganttTab = author.GetByRole(AriaRole.Tab, new() { Name = "Gantt" });
         var summaryTab = author.GetByRole(AriaRole.Tab, new() { Name = "Manager Summary" });
         var canvasTab = author.GetByRole(AriaRole.Tab, new() { Name = "Canvas" });
@@ -208,6 +227,37 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("manager-summary-metrics")).ToBeVisibleAsync(new() { Timeout = 20000 });
         await canvasTab.ClickAsync();
         await RightClickCanvasNodeAsync(author, "review");
+        var progressSummary = author.Locator(".cw-context-menu__action[data-action-id='summary']");
+        await progressSummary.ClickAsync();
+        var progressDialog = author.GetByTestId("content-progress-summary");
+        await Assertions.Expect(progressDialog).ToContainTextAsync("Review proposal");
+        await Assertions.Expect(progressDialog.GetByRole(AriaRole.Button, new() { Name = "Export XLSX" })).ToBeEnabledAsync();
+        await Assertions.Expect(progressDialog.GetByRole(AriaRole.Button, new() { Name = "Export Gantt" })).ToBeDisabledAsync();
+        var rowStatus = progressDialog.Locator("select").First;
+        await rowStatus.SelectOptionAsync("Review");
+        await Assertions.Expect(progressDialog).ToContainTextAsync("The original summary status was saved.", new() { Timeout = 15000 });
+        await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
+        var updated = await work.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(row => row.ProjectId == project.Id && row.NodeKey == "review");
+        Assert.Equal("Review", updated.Status);
+        Assert.Equal("PRIVATE node notes", updated.Notes);
+        await progressDialog.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync();
+        await author.ReloadAsync();
+        await RightClickCanvasNodeAsync(author, "review");
+        await progressSummary.ClickAsync();
+        await Assertions.Expect(rowStatus).ToHaveValueAsync("Review");
+        using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25))) {
+            var scan = scanner.ScanGeneratedFileAsync(deadline.Token);
+            await progressDialog.GetByRole(AriaRole.Button, new() { Name = "Export XLSX" }).ClickAsync();
+            await Assertions.Expect(progressDialog).ToContainTextAsync("Review proposal progress workbook was saved (", new() { Timeout = 20000 });
+            var workbook = await work.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(row => row.ProjectId == project.Id &&
+                row.Title == "Review proposal progress workbook" && row.ObjectType == ProjectObjectType.File);
+            var download = await authors.APIRequest.GetAsync($"{host.HttpsUrl}/team/attachments/{project.Id:D}/{project.LifetimeId:D}/{workbook.Id:D}");
+            Assert.Equal(200, download.Status);
+            Assert.Equal(await scan, Convert.ToHexString(SHA256.HashData(await download.BodyAsync())));
+        }
+        await progressDialog.GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync();
+        await Assertions.Expect(progressDialog).ToHaveCountAsync(0);
+        await RightClickCanvasNodeAsync(author, "review");
         await Assertions.Expect(author.GetByText("Selection 1", new() { Exact = true })).ToBeVisibleAsync();
         await author.Locator(".cw-context-menu__action[data-action-id='priority']").HoverAsync();
         await Assertions.Expect(author.Locator(".cw-context-menu__action[data-action-id='priority:1']")).ToBeVisibleAsync();
@@ -224,7 +274,6 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(taskEditor).ToHaveCountAsync(0);
         await Assertions.Expect(author.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
 
-        await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
         await author.GetByTestId("project-structure-toolbox-toggle").ClickAsync();
         await author.GetByTestId("project-structure-toolbox-group-work").ClickAsync();
         await author.GetByTestId("project-structure-toolbox-add-work-task").ClickAsync();
@@ -322,6 +371,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("project-structure-toolbox-toggle")).ToHaveCountAsync(0);
         await RightClickCanvasNodeAsync(author, "review");
         await Assertions.Expect(author.Locator(".cw-context-menu__action[data-action-id='edit']")).ToHaveCountAsync(0);
+        await Assertions.Expect(progressSummary).ToHaveCountAsync(0);
         await author.Keyboard.PressAsync("Escape");
         await Assertions.Expect(author.GetByTestId("project-structure-task-create-submit")).ToHaveCountAsync(0);
         await author.GetByTestId("project-structure-object-index-toggle").ClickAsync();
@@ -360,6 +410,15 @@ public sealed partial class SharedWorkspaceBrowserTests {
             .UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
         Assert.True(await work.Set<ProjectNodeBindingRecord>().AnyAsync(binding => binding.ExternalArtifactId == workflow));
         var definitions = await page.Context.NewPageAsync();
+        await definitions.GotoAsync(host.HttpsUrl + $"/projects/{projectId:D}/structure");
+        await definitions.GetByTestId("project-structure-canvas-loaded").WaitForAsync();
+        await definitions.GetByTestId("project-structure-object-index-toggle").ClickAsync();
+        var index = definitions.GetByTestId("project-structure-object-index-window");
+        await index.GetByTestId($"project-structure-outline-node-process-definition-{process:D}").ClickAsync(new() { Button = MouseButton.Right });
+        await definitions.GetByTestId("project-structure-outline-context-action-command-open").ClickAsync();
+        await definitions.WaitForURLAsync(host.HttpsUrl + $"/projects/{projectId:D}/processes/workspace?definitionId={process:D}");
+        await Assertions.Expect(definitions.GetByTestId("processes-definition-canvas")).ToBeVisibleAsync();
+        await Assertions.Expect(definitions.GetByTestId("process-current-definition")).ToBeVisibleAsync();
         await definitions.GotoAsync(host.HttpsUrl + $"/projects/{projectId:D}/processes");
         var cards = definitions.GetByTestId("processes-definition-cards");
         await Assertions.Expect(cards.GetByRole(AriaRole.Button, new() { Name = "Open workspace" })).ToHaveCountAsync(1);

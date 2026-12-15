@@ -95,7 +95,7 @@ public partial class ProjectStructurePage
         }
 
         actions.AddRange(ProjectStructureNodeHelpers.ResolveInspectorCommands(node).Select(MapCommandAction));
-        actions.Add(new ProjectStructureInspectorAction("summary", "Summary", "summary", "sky"));
+        actions.Add(new ProjectStructureInspectorAction(ProjectStructureActionCatalogAdapter.SummaryActionId, "Summary", "summary", "sky"));
 
         if (node.ObjectType == ProjectObjectType.ProcessDefinition)
         {
@@ -185,7 +185,7 @@ public partial class ProjectStructurePage
         var actions = new List<ProjectStructureInspectorAction>
         {
             new(ProjectStructureActionCatalogAdapter.EditActionId, "Edit", "draw", "accent"),
-            new("command:open", "Open", "open", "primary"),
+            new(InspectorOpenAction, "Open", "open", "primary"),
             new(
                 ProjectStructureFileActions.BrowseFilesId,
                 ProjectStructureFileActions.BrowseFilesLabel,
@@ -194,7 +194,7 @@ public partial class ProjectStructurePage
             new("copy-id", "Copy id", "copy", "ghost"),
             new("copy-info", "Copy info", "copy", "primary"),
             new("copy-subtree-ids", "Copy tree ids", "copy", "sky"),
-            new("summary", "Summary", "summary", "sky"),
+            new(ProjectStructureActionCatalogAdapter.SummaryActionId, "Summary", "summary", "sky"),
             new("connect", "Connect selected", "link", "ghost"),
             new("export-image", "Export image", "image", "accent")
         };
@@ -222,7 +222,7 @@ public partial class ProjectStructurePage
     private static ProjectStructureInspectorAction MapCommandAction(ProjectStructureCommandKind command)
         => command switch
         {
-            ProjectStructureCommandKind.Open => new ProjectStructureInspectorAction("command:open", ProjectStructureNodeHelpers.ResolveCommandLabel(command), "open", "primary"),
+            ProjectStructureCommandKind.Open => new ProjectStructureInspectorAction(InspectorOpenAction, ProjectStructureNodeHelpers.ResolveCommandLabel(command), "open", "primary"),
             ProjectStructureCommandKind.Wizard => new ProjectStructureInspectorAction("command:wizard", ProjectStructureNodeHelpers.ResolveCommandLabel(command), "prompt", "accent"),
             ProjectStructureCommandKind.Branch => new ProjectStructureInspectorAction("command:branch", ProjectStructureNodeHelpers.ResolveCommandLabel(command), "fork", "accent"),
             ProjectStructureCommandKind.MarkUsed => new ProjectStructureInspectorAction("command:mark-used", ProjectStructureNodeHelpers.ResolveCommandLabel(command), "use", "mint"),
@@ -255,7 +255,7 @@ public partial class ProjectStructurePage
 
         switch (actionId)
         {
-            case OpenNodeAction when MemberAccess is not null:
+            case OpenNodeAction or InspectorOpenAction when MemberAccess is not null:
                 await OpenMemberNodeAsync(node);
                 break;
             case ProjectStructureActionCatalogAdapter.EditActionId:
@@ -290,7 +290,7 @@ public partial class ProjectStructurePage
             case "open-new-tab":
                 await OpenArtifactInNewTabAsync(node.Route);
                 break;
-            case "command:open":
+            case InspectorOpenAction:
                 await ExecuteCommandAsync(ProjectStructureCommandKind.Open, node.Id, capturedContext: actionContext);
                 break;
             case "command:wizard":
@@ -313,7 +313,7 @@ public partial class ProjectStructurePage
             case "copy-subtree-ids":
                 await TryHandleCopyActionAsync(actionId, node.Id);
                 break;
-            case "summary":
+            case ProjectStructureActionCatalogAdapter.SummaryActionId:
                 await OpenSummaryAsync(node.Id, actionContext);
                 break;
             case "add-process":
@@ -530,7 +530,7 @@ public partial class ProjectStructurePage
             AcceptedFileTypes = string.Empty,
             FilePrompt = "File replacement is not supported from the edit flow.",
             SupportsDragDrop = false,
-            InputFields = baseAction.InputFields
+            InputFields = node is { SourceFingerprint: not null, ObjectType: ProjectObjectType.File } ? [] : baseAction.InputFields
                 .Where(field => ProjectStructureNodeEditor.SupportsEditingField(field.Key))
                 .ToList(),
             DefaultInputValues = [],
@@ -552,7 +552,7 @@ public partial class ProjectStructurePage
                 "dialog",
                 node.ObjectSubtype,
                 null,
-                ProjectStructureNodeEditor.BuildInputValues(definition, node)));
+                node is { SourceFingerprint: not null, ObjectType: ProjectObjectType.File } ? [] : ProjectStructureNodeEditor.BuildInputValues(definition, node)));
         return true;
     }
 

@@ -1,3 +1,4 @@
+using CanDoItAll.FileTools.FileBrowser;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.SharedKernel;
 
@@ -15,6 +16,7 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
     public bool Active { get; private set; } = true;
     private sealed record AttachmentScope(Guid[] NodeIds, IReadOnlyDictionary<Guid, string> Names);
     private AttachmentScope? attachments;
+    public Func<IFileBrowserSession>? OpenFiles { get; init; }
     public Func<Guid, string>? AttachmentDownload { get; init; }
 
     internal async Task<ProjectAttachmentSource> OpenAttachmentAsync(Guid id, CancellationToken token) {
@@ -25,6 +27,15 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
         var source = await structure.OpenFileAsync(project, id, token);
         await RequireAsync(false, token);
         return source;
+    }
+
+    internal async Task<ProjectAttachmentSource> OpenAttachmentAsync(FileBrowserItemKey item, CancellationToken token) {
+        if (OpenFiles is null || item.SourceId != new FileBrowserSourceId(project.ProjectId.ToString("D")) ||
+            !Guid.TryParseExact(item.Value, "D", out var id)) {
+            throw new UnauthorizedAccessException();
+        }
+        var content = await OpenAttachmentAsync(id, token);
+        return content.Attachment.BindingHash == item.Revision ? content : throw new UnauthorizedAccessException();
     }
 
     public void Retire() => Active = false;
@@ -59,6 +70,28 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
             throw new UnauthorizedAccessException();
         }
         await structure.RequireSummaryAsync(scope, token);
+    }
+
+    internal bool AllowsSummaryChange(ProjectStructureAuthoringOperation operation, ProjectStructureNode? row = null) {
+        if (!Active || !Editable || !features.HasFlag(ProjectWorkspaceFeatures.ManagerSummary)) {
+            return false;
+        }
+        return operation switch {
+            ProjectStructureAuthoringOperation.ExportWorkbook => features.HasFlag(ProjectWorkspaceFeatures.Files),
+            ProjectStructureAuthoringOperation.SummaryStatus when row is { IsSystemManaged: false } && row.ProjectId == project.ProjectId =>
+                row.ObjectType == ProjectObjectType.File
+                    ? features.HasFlag(ProjectWorkspaceFeatures.Files) && row.RecordId.HasValue && attachments?.Names.ContainsKey(row.RecordId.Value) == true
+                    : OwnsContent(row.ObjectType, row.ObjectSubtype),
+            _ => false
+        };
+    }
+
+    internal async ValueTask RequireSummaryChangeAsync(ProjectWriteAdmission scope, ProjectStructureAuthoringOperation operation,
+        ProjectStructureNode? row, CancellationToken token) {
+        if (!AllowsSummaryChange(operation, row)) {
+            throw new UnauthorizedAccessException();
+        }
+        await RequireSummaryAsync(scope, token);
     }
 
     internal static bool Contains(IReadOnlyList<ProjectStructureTaskResourceOption> options, ProjectStructureTaskResourceSelection target) =>
@@ -104,6 +137,32 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
         return calendar with { Events = events, ViewStateJson = null };
     }
 
+    internal async ValueTask RequireAttachmentsAsync(CancellationToken token) {
+        if (!Active) {
+            throw new UnauthorizedAccessException();
+        }
+        if (attachments is { Names.Count: > 0 } visible) {
+            await structure.RequireFilesForMutationAsync(project, visible.Names.Keys.ToArray(), token);
+            if (!Active) {
+                throw new UnauthorizedAccessException();
+            }
+        }
+    }
+
+    internal ProjectStructureNode ProjectAttachment(ProjectStructureNode node) {
+        if (!Active || node.ProjectId != project.ProjectId || node.RecordId is not { } id ||
+            attachments is null || !attachments.Names.TryGetValue(id, out var name)) {
+            throw new UnauthorizedAccessException();
+        }
+        return ProjectAttachment(node, name);
+    }
+
+    private static ProjectStructureNode ProjectAttachment(ProjectStructureNode node, string name) => node with {
+        SourceFingerprint = ProjectStructureNodeStateGuard.Fingerprint(node),
+        MediaOriginalFileName = name, Route = string.Empty, MediaRelativePath = string.Empty,
+        StorageObjectReferenceJson = string.Empty, MetadataJson = "{}", NodeReferences = null, ArtifactId = null
+    };
+
     internal async Task<ProjectStructureSurface> ProjectAsync(ProjectStructureSurface source, CancellationToken token) {
         if (!Active || source.ExpectedProjectAdmission != project) {
             throw new UnauthorizedAccessException();
@@ -122,15 +181,18 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
             if (!visible.TryGetValue(node.Id, out var item) || item.RecordId != Guid.Empty && item.RecordId != node.RecordId) {
                 continue;
             }
-            if (node.ObjectType is ProjectObjectType.File or ProjectObjectType.WorkflowDefinition or ProjectObjectType.ProcessDefinition) {
+            if (node.ObjectType == ProjectObjectType.File) {
+                nodes.Add(ProjectAttachment(node, item.Title));
+            } else if (node.ObjectType is ProjectObjectType.WorkflowDefinition or ProjectObjectType.ProcessDefinition) {
                 nodes.Add(node with { Title = item.Title, Subtitle = string.Empty, Notes = string.Empty, Route = item.Definition switch {
                         { Kind: ProjectAutomationKind.Workflow, Version: { } pin } link => $"/agents/workflows/{link.Definition:D}?version={pin:D}",
-                        { Kind: ProjectAutomationKind.Process } link => $"/processes/workspace?definitionId={link.Definition:D}",
+                        { Kind: ProjectAutomationKind.Process } link => $"/projects/{source.ProjectId:D}/processes/workspace?definitionId={link.Definition:D}",
                         _ => string.Empty
                     },
-                    MediaOriginalFileName = node.ObjectType == ProjectObjectType.File ? item.Title : string.Empty,
+                    MediaOriginalFileName = string.Empty,
                     MediaRelativePath = string.Empty, StorageObjectReferenceJson = string.Empty,
-                    MetadataJson = "{}", NodeReferences = null, ArtifactId = item.Definition?.Definition, IsSystemManaged = true });
+                    MetadataJson = "{}", NodeReferences = null, ArtifactId = item.Definition?.Definition,
+                    SourceFingerprint = ProjectStructureNodeStateGuard.Fingerprint(node) });
             } else if (OwnsContent(node.ObjectType, node.ObjectSubtype)) {
                 // The server-side reference collection is part of the optimistic concurrency fingerprint.
                 nodes.Add(node);

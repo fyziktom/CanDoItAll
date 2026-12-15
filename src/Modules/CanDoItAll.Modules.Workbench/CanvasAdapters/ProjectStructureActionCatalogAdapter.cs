@@ -6,6 +6,7 @@ namespace CanDoItAll.Modules.Workbench.CanvasAdapters;
 
 public sealed class ProjectStructureActionCatalogAdapter
 {
+    public const string SummaryActionId = "summary";
     public const string EditActionId = "edit";
     public const string CopyIdentifierActionId = "copy-id";
     public const string CopyInformationActionId = "copy-info";
@@ -63,7 +64,7 @@ public sealed class ProjectStructureActionCatalogAdapter
             new() { ActionId = CopyIdentifierActionId, KeyboardCommand = CanvasWorkbenchKeyboardCommand.CopyIdentifier, Label = "Copy id", MenuLabel = "Copy id", Description = "Copy this node id to the clipboard.", Icon = "copy", Tone = "ghost" },
             new() { ActionId = CopyInformationActionId, Label = "Copy info", MenuLabel = "Copy info", Description = "Copy this node as type_title:id-hash.", Icon = "copy", Tone = "primary" },
             new() { ActionId = CopySubtreeIdentifiersActionId, Label = "Copy tree ids", MenuLabel = "Copy tree", Description = "Copy this node and descendants as type_title:id-hash entries.", Icon = "copy", Tone = "sky" },
-            new() { ActionId = "summary", Label = "Summary", MenuLabel = "Summary", Description = "Open the hierarchical progress summary and export tools.", Icon = "summary", Tone = "sky" },
+            new() { ActionId = SummaryActionId, Label = "Summary", MenuLabel = "Summary", Description = "Open the hierarchical progress summary and export tools.", Icon = "summary", Tone = "sky" },
             new() { ActionId = "connect", Label = "Connect", MenuLabel = "Connect", Description = "Use the selected node as the source for a dependency link.", Icon = "link", Tone = "neutral" },
             new() { ActionId = "reconnect", Label = "Reconnect", MenuLabel = "Reconnect", Description = "Pick a new parent node for this branch explicitly.", Icon = "relink", Tone = "primary" },
             new() { ActionId = "disconnect", Label = "Disconnect", MenuLabel = "Disconnect", Description = "Move this node back to the project root without deleting it.", Icon = "unlink", Tone = "ghost" },
@@ -496,7 +497,7 @@ public sealed class ProjectStructureActionCatalogAdapter
             },
             new()
             {
-                ActionId = "summary",
+                ActionId = SummaryActionId,
                 Label = "Summary",
                 MenuLabel = "Summary",
                 Description = "Review the project summary and exported hierarchy details.",

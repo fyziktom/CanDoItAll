@@ -7,10 +7,21 @@ namespace CanDoItAll.Modules.Workbench;
 
 public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICanonicalRuntimeDatabase database,
     IStorageCatalogService storage, ISharedTransferScanner scanner, ProjectWorkbenchService workbench) {
-    public const ProjectWorkspaceFeatures Required = ProjectWorkspaceFeatures.Files | ProjectWorkspaceFeatures.EditStructure;
+    public const ProjectWorkspaceFeatures Required = ProjectWorkspaceAccess.ChangeFileContent;
     public const string AcceptedExtensions = ".txt,.md,.csv,.json,.log,.pdf,.xlsx,.docx,.png,.jpg,.jpeg,.webp";
 
     public sealed class RejectedException(string message) : InvalidOperationException(message);
+
+    public static async Task ScanAsync(ISharedTransferScanner scanner, byte[] bytes, CancellationToken token) {
+        if (bytes.Length is 0 or > SharedProjectAttachments.MaximumContentBytes) {
+            throw new RejectedException("Choose a nonempty file up to 8 MiB.");
+        }
+        var verdict = await scanner.ScanAsync(bytes, token);
+        if (verdict != TransferScanVerdict.Clean) {
+            throw new RejectedException(verdict == TransferScanVerdict.Threat
+                ? "The scanner rejected this file." : "File scanning is unavailable. Ask the administrator to check the scanner.");
+        }
+    }
 
     internal static bool CanAttach(string? subtype) => subtype is null or "" or "pdf" or "excel" or "docx" or "text" or "json" or "markdown" or "screenshot" or "log";
 
@@ -42,14 +53,7 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
             throw new RejectedException("The attachment exceeds the 8 MiB limit.");
         }
         var bytes = Convert.FromBase64String(media.Base64Data);
-        if (bytes.Length is 0 or > maximum) {
-            throw new RejectedException("Choose a nonempty file up to 8 MiB.");
-        }
-        var verdict = await scanner.ScanAsync(bytes, token);
-        if (verdict != TransferScanVerdict.Clean) {
-            throw new RejectedException(verdict == TransferScanVerdict.Threat
-                ? "The scanner rejected this file." : "File scanning is unavailable. Ask the administrator to check the scanner.");
-        }
+        await ScanAsync(scanner, bytes, token);
         var catalog = await storage.EnsureBootstrapFileSystemStorageAsync(token);
         if (catalog is not { IsEnabled: true, IsSystemDefault: true, ProviderKind: StorageProviderKind.FileSystem } ||
             !catalog.CapabilityMask.HasFlag(StorageCapability.Write | StorageCapability.Read | StorageCapability.Download)) {
@@ -64,8 +68,16 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
             _ => throw new RejectedException("Unsupported file type.")
         };
         return request with {
-            ObjectSubtype = ProjectWorkbenchNodeMapper.FileSubtype(request.ObjectSubtype ?? string.Empty, media.FileName, contentType),
+            ObjectSubtype = ResolveUploadSubtype(request.ObjectSubtype ?? string.Empty, media.FileName, contentType),
             Media = media with { SharedStorageId = catalog.Id, ContentType = contentType }
         };
+    }
+
+    private static string ResolveUploadSubtype(string subtype, string name, string contentType) {
+        if (!string.IsNullOrWhiteSpace(subtype) || string.IsNullOrWhiteSpace(name)) {
+            return subtype;
+        }
+        var kind = ProjectObjectMetadataSerializer.InferFileSubtype(subtype, name, contentType);
+        return kind == ProjectFileSubtype.Unknown ? subtype : kind.ToString().ToLowerInvariant();
     }
 }

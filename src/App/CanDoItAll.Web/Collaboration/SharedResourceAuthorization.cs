@@ -7,6 +7,7 @@ namespace CanDoItAll.Web.Collaboration;
 
 internal sealed record SharedResourceAccess(bool PublishedCatalog, IReadOnlyDictionary<Guid, AccountResourceRights> Direct,
     IReadOnlySet<SharedAutomationDependency> Dependencies) {
+    public required Guid AccountId { get; init; }
     public IReadOnlyDictionary<Guid, AccountResourceRights>? LinkedGrants { get; init; }
 
     public bool Has(Guid id, AccountResourceRights rights) => (Direct.GetValueOrDefault(id) & rights) == rights;
@@ -22,11 +23,11 @@ internal sealed class SharedResourceAuthorization(SharedProjectWebSession sessio
         var actor = await session.RequireAccountAsync(token);
         var profile = database.Profile.Profile.Id;
         var user = (await accounts.ReadAsync(token)).SingleOrDefault(row => row.Id == actor.UserId && row.CanSignIn) ?? throw new UnauthorizedAccessException();
-        var ceiling = SharedAccountGrants.ModuleRights(actor.Scopes, kind);
+        var ceiling = AccountResourceAccess.ModuleRights(actor.Scopes, kind);
         var direct = user.ResourceGrants.Where(row => row.ProfileId == profile && row.Kind == kind && (row.Rights & ceiling) != 0)
             .ToDictionary(row => row.ResourceId, row => row.Rights & ceiling);
         if (directOnly) {
-            return new(false, direct, new HashSet<SharedAutomationDependency>());
+            return new(false, direct, new HashSet<SharedAutomationDependency>()) { AccountId = user.Id };
         }
         if (projectId is { } project) {
             if (kind != AccountResourceKind.Process) {
@@ -38,6 +39,7 @@ internal sealed class SharedResourceAuthorization(SharedProjectWebSession sessio
             // The project always opens its published dependency. A direct grant also permits a separate visit to the current definition.
             var definitions = linked.Select(link => link.Definition).ToHashSet();
             return new(false, new Dictionary<Guid, AccountResourceRights>(), linked) {
+                AccountId = user.Id,
                 LinkedGrants = direct.Where(pair => definitions.Contains(pair.Key)).ToDictionary()
             };
         }
@@ -47,6 +49,6 @@ internal sealed class SharedResourceAuthorization(SharedProjectWebSession sessio
             var dependencyKind = kind == AccountResourceKind.Workflow ? ProjectAutomationKind.Workflow : ProjectAutomationKind.Process;
             dependencies = await structure.DependenciesAsync(dependencyKind, token);
         }
-        return new(browse, direct, dependencies);
+        return new(browse, direct, dependencies) { AccountId = user.Id };
     }
 }

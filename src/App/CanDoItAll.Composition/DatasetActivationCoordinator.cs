@@ -14,24 +14,35 @@ public sealed class DatasetActivationCoordinator(DatasetActivationService files,
     IEnumerable<FiniteOperationPoolRegistration> registrations, IOptions<WorkspaceHostingOptions>? hosting = null) {
     private readonly ImmutableArray<FiniteOperationPoolRegistration> pools = CaptureRegistrations(registrations);
 
+    public Task<DatasetActivationBinding> EnsureReadyAsync(ResolvedDatabaseProfile profile,
+        CancellationToken cancellationToken = default) => EnsureReadyAsync(profile, null, cancellationToken);
+
     public async Task<DatasetActivationBinding> EnsureReadyAsync(ResolvedDatabaseProfile profile,
-        CancellationToken cancellationToken = default) {
+        AppDbContext? migrationTarget, CancellationToken cancellationToken) {
         RequirePostgreSql(profile);
         using var lease = files.Acquire(profile.Profile.Id, cancellationToken);
         var local = await lease.ReadAsync(cancellationToken);
-        var stores = CreateStores(profile);
-        await VerifyHostingAsync(profile, stores, cancellationToken);
+        void CheckSelection(DatasetLifecycleSnapshot? current) {
+            if (local is null && current is null) {
+                return;
+            }
+            if (local is not { State: DatasetActivationFileState.Active } || current is not { State: DatasetLifecycleState.Active } ||
+                    local.Plan.Binding != current.Binding) {
+                throw new InvalidOperationException("Dataset readiness requires matching active file and SQL bindings. Use explicit offline attach or activation recovery.");
+            }
+        }
+        if (migrationTarget is not null) {
+            await HostingFor(profile).MigrateAsync(migrationTarget, CheckSelection, cancellationToken);
+        }
+        var stores = await OpenStoresAsync(profile, cancellationToken);
         var sql = await stores.Lifecycle.ReadAsync(cancellationToken);
-        if (local is null && sql is null) {
+        CheckSelection(sql);
+        if (sql is null) {
             var binding = NewBinding(Guid.NewGuid());
             var plan = new DatasetActivationPlan(Guid.NewGuid(), DatasetActivationKind.Bootstrap, binding, null);
             await lease.WritePreparedAsync(plan, cancellationToken);
             await ApplyAsync(stores, lease, plan, cancellationToken);
             return binding;
-        }
-        if (local is not { State: DatasetActivationFileState.Active } || sql is not { State: DatasetLifecycleState.Active } ||
-                local.Plan.Binding != sql.Binding) {
-            throw new InvalidOperationException("Dataset readiness requires matching active file and SQL bindings. Use explicit offline attach or activation recovery.");
         }
         await RequireReadyAsync(stores, sql.Binding, cancellationToken);
         return sql.Binding;
@@ -40,8 +51,7 @@ public sealed class DatasetActivationCoordinator(DatasetActivationService files,
     public async Task<DatasetActivationBinding> VerifyExistingAsync(ResolvedDatabaseProfile profile, CancellationToken cancellationToken) {
         RequirePostgreSql(profile);
         var local = await files.ObserveActiveBindingAsync(profile.Profile.Id, cancellationToken);
-        var stores = CreateStores(profile);
-        await VerifyHostingAsync(profile, stores, cancellationToken);
+        var stores = await OpenStoresAsync(profile, cancellationToken, requireRegistration: true);
         var sql = await stores.Lifecycle.ReadAsync(cancellationToken);
         if (sql is not { State: DatasetLifecycleState.Active } || sql.Binding != local.Record.Plan.Binding) {
             throw new InvalidOperationException("The file and database activation identities differ.");
@@ -50,32 +60,40 @@ public sealed class DatasetActivationCoordinator(DatasetActivationService files,
         return sql.Binding;
     }
 
+    public Task<DatasetActivationBinding> AttachAsync(ResolvedDatabaseProfile profile,
+        CancellationToken cancellationToken = default) => AttachAsync(profile, null, cancellationToken);
+
     public async Task<DatasetActivationBinding> AttachAsync(ResolvedDatabaseProfile profile,
-        CancellationToken cancellationToken = default) {
+        AppDbContext? migrationTarget, CancellationToken cancellationToken) {
         RequirePostgreSql(profile);
         using var lease = files.Acquire(profile.Profile.Id, cancellationToken);
         var local = await lease.ReadAsync(cancellationToken);
-        var stores = CreateStores(profile);
-        await VerifyHostingAsync(profile, stores, cancellationToken);
-        var sql = await stores.Lifecycle.ReadAsync(cancellationToken);
-        if (sql is not { State: DatasetLifecycleState.Active }) {
-            throw new InvalidOperationException("Attachment requires an existing active SQL dataset.");
-        }
-        if (local is not null) {
-            if (local.State == DatasetActivationFileState.Active && local.Plan.Binding == sql.Binding) {
-                await RequireReadyAsync(stores, sql.Binding, cancellationToken);
-                return sql.Binding;
+        DatasetActivationBinding CheckSelection(DatasetLifecycleSnapshot? current) {
+            if (current is not { State: DatasetLifecycleState.Active }) {
+                throw new InvalidOperationException("Attachment requires an existing active SQL dataset.");
             }
-            throw new InvalidOperationException("This profile already has an activation record. Resume its exact plan or resolve the mismatch before attachment.");
+            if (local is not null && (local.State != DatasetActivationFileState.Active || local.Plan.Binding != current.Binding)) {
+                throw new InvalidOperationException("This profile already has an activation record. Resume its exact plan or resolve the mismatch before attachment.");
+            }
+            return current.Binding;
         }
-        var plan = new DatasetActivationPlan(Guid.NewGuid(), DatasetActivationKind.Attach, sql.Binding, sql.Binding);
+        var (stores, binding) = await OpenActiveAsync(profile, migrationTarget, CheckSelection, cancellationToken);
+        if (local is not null) {
+            await RequireReadyAsync(stores, binding, cancellationToken);
+            return binding;
+        }
+        var plan = new DatasetActivationPlan(Guid.NewGuid(), DatasetActivationKind.Attach, binding, binding);
         await lease.WritePreparedAsync(plan, cancellationToken);
         await ApplyAsync(stores, lease, plan, cancellationToken);
         return plan.Binding;
     }
 
+    public Task<DatasetActivationBinding> ReactivateAsync(ResolvedDatabaseProfile profile,
+        DatasetNamespaceId expectedNamespace, Guid maintenanceId, CancellationToken cancellationToken = default)
+        => ReactivateAsync(profile, expectedNamespace, maintenanceId, null, cancellationToken);
+
     public async Task<DatasetActivationBinding> ReactivateAsync(ResolvedDatabaseProfile profile,
-        DatasetNamespaceId expectedNamespace, Guid maintenanceId, CancellationToken cancellationToken = default) {
+        DatasetNamespaceId expectedNamespace, Guid maintenanceId, AppDbContext? migrationTarget, CancellationToken cancellationToken) {
         RequirePostgreSql(profile);
         ArgumentNullException.ThrowIfNull(expectedNamespace);
         if (maintenanceId == Guid.Empty) {
@@ -86,21 +104,23 @@ public sealed class DatasetActivationCoordinator(DatasetActivationService files,
         if (local is { State: DatasetActivationFileState.Prepared }) {
             throw new InvalidOperationException("An activation is already prepared. Resume that exact plan before starting another.");
         }
-        var stores = CreateStores(profile);
-        await VerifyHostingAsync(profile, stores, cancellationToken);
-        var sql = await stores.Lifecycle.ReadAsync(cancellationToken);
-        if (sql is not { State: DatasetLifecycleState.Active } || sql.Binding.Namespace != expectedNamespace) {
-            throw new InvalidOperationException("The restored SQL dataset does not match the explicitly expected previous namespace.");
-        }
-        await RequireRotationAllowedAsync(stores, sql.Binding, cancellationToken);
-        var plan = new DatasetActivationPlan(Guid.NewGuid(), DatasetActivationKind.Reactivate, NewBinding(maintenanceId), sql.Binding);
+        var (stores, previous) = await OpenActiveAsync(profile, migrationTarget, sql =>
+            sql is { State: DatasetLifecycleState.Active } && sql.Binding.Namespace == expectedNamespace
+                ? sql.Binding
+                : throw new InvalidOperationException("The restored SQL dataset does not match the explicitly expected previous namespace."), cancellationToken);
+        await RequireRotationAllowedAsync(stores, previous, cancellationToken);
+        var plan = new DatasetActivationPlan(Guid.NewGuid(), DatasetActivationKind.Reactivate, NewBinding(maintenanceId), previous);
         await lease.WritePreparedAsync(plan, cancellationToken);
         await ApplyAsync(stores, lease, plan, cancellationToken);
         return plan.Binding;
     }
 
+    public Task<DatasetActivationBinding> AttachAfterSupersededBootstrapAsync(ResolvedDatabaseProfile profile,
+        Guid expectedPlanId, DatasetNamespaceId expectedSqlNamespace, CancellationToken cancellationToken = default)
+        => AttachAfterSupersededBootstrapAsync(profile, expectedPlanId, expectedSqlNamespace, null, cancellationToken);
+
     public async Task<DatasetActivationBinding> AttachAfterSupersededBootstrapAsync(ResolvedDatabaseProfile profile,
-        Guid expectedPlanId, DatasetNamespaceId expectedSqlNamespace, CancellationToken cancellationToken = default) {
+        Guid expectedPlanId, DatasetNamespaceId expectedSqlNamespace, AppDbContext? migrationTarget, CancellationToken cancellationToken) {
         RequirePostgreSql(profile);
         ArgumentNullException.ThrowIfNull(expectedSqlNamespace);
         if (expectedPlanId == Guid.Empty) {
@@ -112,35 +132,38 @@ public sealed class DatasetActivationCoordinator(DatasetActivationService files,
                 local.Plan.Kind != DatasetActivationKind.Bootstrap || local.Plan.ExpectedPreviousSqlBinding is not null) {
             throw new InvalidOperationException("Explicit superseded-bootstrap attachment requires the exact Prepared bootstrap plan.");
         }
-        var stores = CreateStores(profile);
-        await VerifyHostingAsync(profile, stores, cancellationToken);
-        var sql = await stores.Lifecycle.ReadAsync(cancellationToken);
-        if (sql is not { State: DatasetLifecycleState.Active } || sql.Binding.Namespace != expectedSqlNamespace ||
-                sql.Binding.Namespace == local.Plan.Binding.Namespace) {
-            throw new InvalidOperationException("The active SQL dataset must match the expected namespace and differ from the superseded bootstrap.");
-        }
-        var attachment = new DatasetActivationPlan(Guid.NewGuid(), DatasetActivationKind.Attach, sql.Binding, sql.Binding);
+        var (stores, binding) = await OpenActiveAsync(profile, migrationTarget, sql =>
+            sql is { State: DatasetLifecycleState.Active } && sql.Binding.Namespace == expectedSqlNamespace &&
+                    sql.Binding.Namespace != local.Plan.Binding.Namespace
+                ? sql.Binding
+                : throw new InvalidOperationException("The active SQL dataset must match the expected namespace and differ from the superseded bootstrap."), cancellationToken);
+        var attachment = new DatasetActivationPlan(Guid.NewGuid(), DatasetActivationKind.Attach, binding, binding);
         await lease.ReplaceSupersededBootstrapAsync(expectedPlanId, attachment, cancellationToken);
         await ApplyAsync(stores, lease, attachment, cancellationToken);
         return attachment.Binding;
     }
 
+    public Task<DatasetActivationBinding> ResumeAsync(ResolvedDatabaseProfile profile,
+        CancellationToken cancellationToken = default) => ResumeAsync(profile, null, cancellationToken);
+
     public async Task<DatasetActivationBinding> ResumeAsync(ResolvedDatabaseProfile profile,
-        CancellationToken cancellationToken = default) {
+        AppDbContext? migrationTarget, CancellationToken cancellationToken) {
         RequirePostgreSql(profile);
         using var lease = files.Acquire(profile.Profile.Id, cancellationToken);
         var local = await lease.ReadAsync(cancellationToken)
             ?? throw new InvalidOperationException("There is no saved activation plan to resume.");
-        var stores = CreateStores(profile);
-        await VerifyHostingAsync(profile, stores, cancellationToken);
         if (local.State == DatasetActivationFileState.Active) {
-            var sql = await stores.Lifecycle.ReadAsync(cancellationToken);
-            if (sql is not { State: DatasetLifecycleState.Active } || sql.Binding != local.Plan.Binding) {
-                throw new InvalidOperationException("The completed activation no longer matches SQL. Resume cannot mint a replacement identity.");
-            }
-            await RequireReadyAsync(stores, sql.Binding, cancellationToken);
-            return sql.Binding;
+            var (active, binding) = await OpenActiveAsync(profile, migrationTarget, sql =>
+                sql is { State: DatasetLifecycleState.Active } && sql.Binding == local.Plan.Binding
+                    ? sql.Binding
+                    : throw new InvalidOperationException("The completed activation no longer matches SQL. Resume cannot mint a replacement identity."), cancellationToken);
+            await RequireReadyAsync(active, binding, cancellationToken);
+            return binding;
         }
+        if (migrationTarget is not null) {
+            await HostingFor(profile).MigrateAsync(migrationTarget, sql => DatasetLifecycleStore.RequireMatchingPlan(local.Plan, sql), cancellationToken);
+        }
+        var stores = await OpenStoresAsync(profile, cancellationToken);
         await ApplyAsync(stores, lease, local.Plan, cancellationToken);
         return local.Plan.Binding;
     }
@@ -150,6 +173,9 @@ public sealed class DatasetActivationCoordinator(DatasetActivationService files,
         await using (var owner = new DatasetLifecycleDbContext(stores.LifecycleOptions)) {
             await using var transaction = await owner.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
             using (stores.Transactions.Enter(owner)) {
+                if (stores.PendingRegistration is { } registration) {
+                    await registration.RegisterEnlistedAsync(owner, cancellationToken);
+                }
                 if (plan.Kind == DatasetActivationKind.Reactivate) {
                     var current = await DatasetLifecycleStore.ReadForActivationAsync(owner, cancellationToken);
                     if (current is not { State: DatasetLifecycleState.Active } ||
@@ -180,54 +206,46 @@ public sealed class DatasetActivationCoordinator(DatasetActivationService files,
             await transaction.CommitAsync(cancellationToken);
         }
         await lease.MarkActiveAsync(plan, cancellationToken);
-        await RequireReadyAsync(stores, plan.Binding, cancellationToken);
+        await RequireReadyAsync(stores with { PendingRegistration = null }, plan.Binding, cancellationToken);
     }
 
-    private async Task VerifyHostingAsync(ResolvedDatabaseProfile profile, ActivationStores stores, CancellationToken cancellationToken) {
-        const string registrationLock = "infrastructure:workspace-hosting";
-        var options = hosting?.Value ?? new WorkspaceHostingOptions();
-        if (!options.IsValid() || options.Mode == WorkspaceHostingMode.Shared && options.ProfileId != profile.Profile.Id) {
-            throw new InvalidOperationException("The configured workspace identity does not match the active database profile.");
+    public WorkspaceHostingAdmission HostingFor(ResolvedDatabaseProfile profile)
+        => new(profile, hosting?.Value ?? new WorkspaceHostingOptions());
+
+    private async Task<(ActivationStores Stores, DatasetActivationBinding Binding)> OpenActiveAsync(
+        ResolvedDatabaseProfile profile, AppDbContext? migrationTarget,
+        Func<DatasetLifecycleSnapshot?, DatasetActivationBinding> validate, CancellationToken token) {
+        if (migrationTarget is not null) {
+            await HostingFor(profile).MigrateAsync(migrationTarget, sql => validate(sql), token);
         }
-        await using var database = new DatasetLifecycleDbContext(stores.LifecycleOptions);
-        var registrations = database.Set<WorkspaceHostingRegistration>();
-        var current = await registrations.AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-        var storage = options.Mode == WorkspaceHostingMode.Shared
-            ? new PhysicalFileSystemPathPolicyFactory().Create(profile.Profile.Storage.WorkspaceRoot) : null;
-        if (current is null) {
-            await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
-            await SerializableMutationScope.AcquireRelationalScopeLocksAsync(database, [registrationLock], cancellationToken);
-            current = await registrations.AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-            if (current is null) {
-                if (options.Mode == WorkspaceHostingMode.Shared && await database.Set<DatasetLifecycleRecord>().AnyAsync(cancellationToken)) {
-                    throw new InvalidOperationException("An existing personal dataset cannot be activated as a new shared workspace.");
-                }
-                current = new() { Mode = options.Mode, InstanceId = storage is null ? null : options.InstanceId,
-                    ProfileId = storage is null ? null : options.ProfileId, WorkspaceRoot = storage?.RootPath };
-                registrations.Add(current);
-                await database.SaveChangesAsync(cancellationToken);
-            }
-            await transaction.CommitAsync(cancellationToken);
-        }
-        if (current.Mode != options.Mode || storage is not null && (current.InstanceId != options.InstanceId ||
-                current.ProfileId != options.ProfileId || !storage.PathComparer.Equals(current.WorkspaceRoot, storage.RootPath))) {
-            throw new InvalidOperationException("The registered workspace mode, profile or storage root does not match this host.");
-        }
+        var stores = await OpenStoresAsync(profile, token);
+        return (stores, validate(await stores.Lifecycle.ReadAsync(token)));
     }
-    private ActivationStores CreateStores(ResolvedDatabaseProfile profile) {
+
+    private async Task<ActivationStores> OpenStoresAsync(ResolvedDatabaseProfile profile, CancellationToken token,
+        bool requireRegistration = false) {
+        var admission = HostingFor(profile);
         var lifecycleOptions = new DbContextOptionsBuilder<DatasetLifecycleDbContext>();
         AppDbContextOptionsConfigurator.Configure(lifecycleOptions, profile);
         var metadataOptions = new DbContextOptionsBuilder<FiniteOperationDbContext>();
         AppDbContextOptionsConfigurator.Configure(metadataOptions, profile);
+        await using var owner = new DatasetLifecycleDbContext(lifecycleOptions.Options);
+        var registered = await admission.IsRegisteredAsync(owner, token);
+        if (!registered && requireRegistration) {
+            throw new InvalidOperationException("The workspace has no hosting registration. Complete setup or migration before verification.");
+        }
         var transactions = CoordinatedDatabaseTransaction.ForProfile(profile);
         return new(lifecycleOptions.Options, transactions, new(lifecycleOptions.Options, transactions),
-            new(metadataOptions.Options, transactions), ProjectDeletionDatasetGuardComposition.Create(profile, transactions));
+            new(metadataOptions.Options, transactions), ProjectDeletionDatasetGuardComposition.Create(profile, transactions), registered ? null : admission);
     }
 
     private async Task RequireReadyAsync(ActivationStores stores, DatasetActivationBinding binding, CancellationToken cancellationToken) {
         await using var owner = new DatasetLifecycleDbContext(stores.LifecycleOptions);
         await using var transaction = await owner.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
         using (stores.Transactions.Enter(owner)) {
+            if (stores.PendingRegistration is { } registration) {
+                await registration.RegisterEnlistedAsync(owner, cancellationToken);
+            }
             await RequireReadyEnlistedAsync(stores, binding, cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
@@ -268,5 +286,5 @@ public sealed class DatasetActivationCoordinator(DatasetActivationService files,
 
     private sealed record ActivationStores(DbContextOptions<DatasetLifecycleDbContext> LifecycleOptions,
         CoordinatedDatabaseTransaction Transactions, DatasetLifecycleStore Lifecycle, FiniteOperationEpochStore Epochs,
-        ProjectDeletionDatasetGuard Deletions);
+        ProjectDeletionDatasetGuard Deletions, WorkspaceHostingAdmission? PendingRegistration);
 }

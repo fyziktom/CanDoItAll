@@ -11,14 +11,17 @@ public sealed class SchedulerWorkspaceSession(
     ISchedulerPlannerService service, ISchedulerWorkflowInputSchemaService schemas,
     ISchedulerWorkflowInputOptionService options, ICronDescriptionService descriptions,
     IWorkflowStructureAuthorityFactory authority, ICanonicalRuntimeDatabase database,
-    ILogger<SchedulerWorkspaceSession> logger, SchedulerProcessTargets? processes = null) : ISchedulerWorkspaceOwner {
+    ILogger<SchedulerWorkspaceSession> logger, SchedulerProcessTargets? processes = null,
+    ISchedulerMandatePolicy? mandates = null) : ISchedulerWorkspaceOwner {
     private readonly Guid profileId = database.Profile.Profile.Id;
     private readonly long profileGeneration = database.Generation;
 
     public async Task<SchedulerWorkspaceData> ReadAsync(SchedulerWorkspaceQuery query, CancellationToken token) {
         RequireProfile();
         var workspace = await service.GetWorkspaceAsync(query, token);
-        return new(workspace.Plans, workspace.History, workspace.TargetOptions, workspace.CalendarSurface) { PlanCount = workspace.PlanCount };
+        return new(workspace.Plans, workspace.History, workspace.TargetOptions, workspace.CalendarSurface) {
+            PlanCount = workspace.PlanCount, RequiresMandate = mandates is not null
+        };
     }
     public async Task<SchedulerDraftValues> DefaultAsync(CancellationToken token) {
         RequireProfile();

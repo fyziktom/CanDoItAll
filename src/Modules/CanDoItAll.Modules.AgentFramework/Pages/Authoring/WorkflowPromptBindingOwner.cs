@@ -64,6 +64,12 @@ public sealed class WorkflowPromptBindingOwner(IPromptGalleryService prompts,
             return new WorkflowPromptBindingOutcome.Accepted(component);
         } catch (UnauthorizedAccessException) {
             return new WorkflowPromptBindingOutcome.Rejected("Current workflow editing access is required. No component was saved.");
+        } catch (WorkflowComponentValidationException error) {
+            logger.LogWarning("Workflow component {ComponentId} for provider {ProviderId} rejected during validation: {Issues}",
+                componentId.Value, request.Provider.ProviderProfileId, string.Join(", ", error.Reasons));
+            return new WorkflowPromptBindingOutcome.Rejected(error.Reasons.Contains(WorkflowValidationIssueCode.InvalidProviderModel)
+                ? "The selected model is unavailable for this provider. Check its model and pricing configuration. No component was saved."
+                : "The selected prompt and component settings failed validation. No component was saved.");
         } catch (WorkflowComponentConcurrencyException) {
             return new WorkflowPromptBindingOutcome.Rejected("The component or its Prompt changed. Check the current library before binding again.");
         } catch (Exception error) {

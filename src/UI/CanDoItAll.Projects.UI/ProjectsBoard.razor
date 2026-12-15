@@ -76,7 +76,7 @@
                 }
             </SelectInput>
         </PrefixedField>
-        @if (RelatedPartyCategoryFilterChanged.HasDelegate || HierarchyFilterModeChanged.HasDelegate) {
+        @if (RelatedPartyCategoryFilterChanged.HasDelegate) {
         <PrefixedField PrefixPaddingRem="3.1"
                        SuffixPaddingRem="2.25"
                        StackOnMobile="true"
@@ -106,6 +106,8 @@
                 }
             </SelectInput>
         </PrefixedField>
+        }
+        @if (HierarchyFilterModeChanged.HasDelegate) {
         <PrefixedField PrefixPaddingRem="4.9"
                        SuffixPaddingRem="2.25"
                        StackOnMobile="true"

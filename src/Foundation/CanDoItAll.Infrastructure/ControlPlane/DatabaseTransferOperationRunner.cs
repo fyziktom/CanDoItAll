@@ -139,7 +139,7 @@ public sealed class DatabaseTransferOperationRunner(
             var binding = await activation.ReadActiveBindingAsync(transfer.TargetProfile.Profile.Id, cancellationToken);
             var names = ResolveTableNames(target, targetPlan.EntityTypes);
             var admittedTables = targetPlan.EntityTypes.Select(type => DatabaseTransferTable.From(target.Model.FindEntityType(type)!)).ToHashSet();
-            return await DatabaseTransferSessionGate.RunAsync(target, targetPlan.SessionAdvisoryKeys, async handoff => {
+            return await PostgreSqlSessionGate.RunAsync(target, targetPlan.SessionAdvisoryKeys, async handoff => {
                 await using var sourceTransaction = await source.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
                 await using var targetTransaction = await target.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
                 await DatabaseTransferLifecycleGuard.AcquireExclusionBeforeSnapshotAsync(target, cancellationToken);

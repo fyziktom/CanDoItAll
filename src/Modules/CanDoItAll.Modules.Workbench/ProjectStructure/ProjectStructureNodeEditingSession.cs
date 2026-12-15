@@ -1,13 +1,15 @@
 using CanDoItAll.Components.CanvasLib;
 using CanDoItAll.Infrastructure.Editing;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.Workbench.Structure.UI;
 
 namespace CanDoItAll.Modules.Workbench;
 
 internal sealed class ProjectStructureNodeEditingSession(Guid openingId, ProjectWriteAdmission project,
     ProjectStructureNode original, ProjectStructureNodeForm form, EditingObservation access,
-    Func<CancellationToken, Task<ProjectStructureNode>> readCurrent, Func<bool> isCurrent) : IAsyncDisposable {
+    Func<CancellationToken, Task<ProjectStructureNode>> readCurrent, Func<bool> isCurrent,
+    ProjectStructureMemberAccess? member = null) : IAsyncDisposable {
     private readonly CancellationTokenSource lifetime = new();
     private ProjectStructureChangeCursor? hinted;
     private ProjectStructureChangeCursor? comparedHint;
@@ -58,6 +60,9 @@ internal sealed class ProjectStructureNodeEditingSession(Guid openingId, Project
                 throw new UnauthorizedAccessException("The original Structure editor is no longer current.");
             }
             await access.AuthorizeAsync(write, cancellationToken);
+            if (member is not null && Baseline.ObjectType == ProjectObjectType.File) {
+                await member.RequireAttachmentsAsync(cancellationToken);
+            }
             if (!IsActive) {
                 throw new UnauthorizedAccessException("Structure editing access changed. Reopen with current access.");
             }
@@ -75,7 +80,7 @@ internal sealed class ProjectStructureNodeEditingSession(Guid openingId, Project
             result.ObjectSubtype != Baseline.ObjectSubtype || result.ProjectId != project.ProjectId) {
             throw new ProjectStructureEditConflictException("The original node occurrence or kind changed. Your draft is retained.");
         }
-        return result;
+        return member is not null && result.ObjectType == ProjectObjectType.File ? member.ProjectAttachment(result) : result;
     }
 
     public async Task CompareAsync(CanvasWorkbenchComposerDraft draft, Func<Task<CanvasWorkbenchComposerDraft?>> readDraft) {

@@ -365,6 +365,9 @@ public sealed record ProjectStructureSummaryDialogState(
     string RootNodeId,
     string RootTitle,
     ProjectStructureSummary Summary) {
+    public IReadOnlySet<string>? EditableNodeIds { get; init; }
+    public bool CanExportWorkbook { get; init; } = true;
+    public bool CanExportGantt { get; init; } = true;
     public Guid OpeningId { get; init; }
     public bool IsBusy { get; init; }
     public bool RequiresObservation { get; init; }

@@ -1,4 +1,6 @@
+using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.AgentFramework.Pages.Navigation;
+using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
 using CanDoItAll.Web.Composition;
@@ -6,9 +8,21 @@ using static CanDoItAll.Modules.Workspace.ApiAccess.ApiAccessScopeNames;
 
 namespace CanDoItAll.Web.Collaboration;
 
-internal enum SharedWorkspacePage { Unavailable, Native, Dashboard, Projects, ProjectStructure, ProjectCalendar, Resources, Directory, WorkforceAssignments, AssignedAgents, WorkflowCatalog, ProcessCatalog }
+internal enum SharedWorkspacePage { Unavailable, Native, Projects, ProjectStructure, ProjectCalendar, Resources, Directory, WorkforceAssignments, AssignedAgents, WorkflowCatalog, ProcessCatalog }
 
-internal sealed record SharedShellSession(ApiSessionIdentity Account, IReadOnlyList<ShellNavigationItem> Items);
+internal sealed record SharedShellSession(ApiSessionIdentity Account, IReadOnlyList<ShellNavigationItem> Items,
+    SharedProjectPortfolio Projects) {
+    public event Func<CancellationToken, Task>? Reviewing;
+
+    public async Task ReviewAsync(CancellationToken token) {
+        if (Reviewing is { } handler) {
+            foreach (Func<CancellationToken, Task> review in handler.GetInvocationList()) {
+                token.ThrowIfCancellationRequested();
+                await review(token);
+            }
+        }
+    }
+}
 
 internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
     internal const string HomePath = "/";
@@ -43,6 +57,7 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
             return SharedWorkspacePage.Native;
         }
         bool Has(string scope) => account.Scopes.Contains(scope, StringComparer.Ordinal);
+        bool CanOperate(AccountResourceKind kind) => AccountResourceAccess.CanOperateAcrossProjects(account.Scopes, kind);
         if (route == ProjectsPath) {
             return Has(ReadProjects) ? SharedWorkspacePage.Projects : SharedWorkspacePage.Unavailable;
         }
@@ -54,9 +69,13 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
                 _ => SharedWorkspacePage.Unavailable
             };
         }
-        if (route.Split('/') is ["", "projects", var owner, "processes", "workspace"] &&
-            Guid.TryParseExact(owner, "D", out _) && Has(ReadProjects)) {
-            return SharedWorkspacePage.ProcessCatalog;
+        if (route.Split('/') is ["", "projects", var owner, "processes", var section] &&
+            Guid.TryParseExact(owner, "D", out var projectId) && projectId != Guid.Empty && Has(ReadProjects)) {
+            return section switch {
+                "workspace" => SharedWorkspacePage.ProcessCatalog,
+                "live" when CanOperate(AccountResourceKind.Process) => SharedWorkspacePage.Native,
+                _ => SharedWorkspacePage.Unavailable
+            };
         }
         if (route == "/prompt-gallery") {
             return Has(ReadPrompts) ? SharedWorkspacePage.Native : SharedWorkspacePage.Unavailable;
@@ -68,21 +87,21 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
             return Has(ReadAgents) || Has(ReadLlmChats) ? SharedWorkspacePage.AssignedAgents : SharedWorkspacePage.Unavailable;
         }
         var operations = Has(OperateSharedWorkspace);
-        var crossProject = operations && Has(OperateAcrossProjects) && Has(ReadProjects) && Has(WriteProjects);
-        bool CanOperate(string read, string write, string execute) => crossProject && Has(read) && Has(write) && Has(execute);
+        if (route == "/collaboration") {
+            return AccountResourceAccess.CanUseOrganizationThreads(account) ? SharedWorkspacePage.Native : SharedWorkspacePage.Unavailable;
+        }
         if (route is "" or "/dashboard") {
-            return CanOperate(ReadWorkflows, WriteWorkflows, ExecuteWorkflows) && CanOperate(ReadProcesses, WriteProcesses, ExecuteProcesses) &&
-                CanOperate(ReadAgents, WriteAgents, ExecuteAgents) ? SharedWorkspacePage.Native : SharedWorkspacePage.Dashboard;
+            return SharedWorkspacePage.Native;
         }
         if (WorkflowsUrlCodec.ForPath(route) is { } workflow) {
-            if (CanOperate(ReadWorkflows, WriteWorkflows, ExecuteWorkflows)) {
+            if (CanOperate(AccountResourceKind.Workflow)) {
                 return SharedWorkspacePage.Native;
             }
             return (Has(ReadWorkflows) || Has(ReadProjects)) && !workflow.IsNewDraft
                 ? SharedWorkspacePage.WorkflowCatalog : SharedWorkspacePage.Unavailable;
         }
         if (route is ProcessesPath or "/processes/workspace" or "/processes/live") {
-            if (CanOperate(ReadProcesses, WriteProcesses, ExecuteProcesses)) {
+            if (CanOperate(AccountResourceKind.Process)) {
                 return SharedWorkspacePage.Native;
             }
             return route is ProcessesPath or "/processes/workspace" && (Has(ReadProcesses) || Has(ReadProjects)) ? SharedWorkspacePage.ProcessCatalog : SharedWorkspacePage.Unavailable;
@@ -94,8 +113,7 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
             return SharedWorkspacePage.Directory;
         }
         var businessPage = route switch {
-            "/collaboration" => crossProject,
-            "/scheduler" or "/test-lab" => CanOperate(ReadWorkflows, WriteWorkflows, ExecuteWorkflows) && CanOperate(ReadProcesses, WriteProcesses, ExecuteProcesses),
+            "/scheduler" or "/test-lab" => CanOperate(AccountResourceKind.Workflow) && CanOperate(AccountResourceKind.Process),
             "/crm-hr" or "/crm-hr/directory" or "/crm-hr/crm" or "/crm-hr/workforce" or "/crm-hr/recruiting" or
                 "/crm-hr/agents" or "/crm-hr/assignments" => Has(ReadCrmHr) && Has(WriteCrmHr),
             _ => false

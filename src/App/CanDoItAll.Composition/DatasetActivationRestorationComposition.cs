@@ -29,6 +29,13 @@ public static class DatasetActivationRestorationComposition {
         Guid profileId, ILogger<DatasetActivationRestorationCoordinator> logger, CancellationToken cancellationToken = default) {
         var session = await ExistingDatabaseProfileSession.OpenAsync(configuration, host, profileId, cancellationToken);
         try {
+            var options = configuration.GetSection(WorkspaceHostingOptions.SectionName).Get<WorkspaceHostingOptions>() ?? new();
+            var hosting = new WorkspaceHostingAdmission(session.Profile, options);
+            var schema = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(session.ConnectionString,
+                postgres => postgres.MigrationsAssembly(AppDbContextMigrationsAssemblyNames.PostgreSql));
+            await using (var database = new AppDbContext(schema.Options)) {
+                await hosting.RequireCompatibleHistoryAsync(database, cancellationToken);
+            }
             var projects = configuration.GetSection(ProjectDefinitionOperationOptions.SectionName).Get<ProjectDefinitionOperationOptions>() ?? new();
             var workbench = configuration.GetSection(ProjectTaskPlanOperationOptions.SectionName).Get<ProjectTaskPlanOperationOptions>() ?? new();
             var transactions = CoordinatedDatabaseTransaction.ForProfile(session.Profile);

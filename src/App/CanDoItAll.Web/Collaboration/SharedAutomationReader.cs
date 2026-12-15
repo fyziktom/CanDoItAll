@@ -1,6 +1,9 @@
 using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.Processes;
 using CanDoItAll.Modules.AgentFramework.Pages.Authoring;
+using CanDoItAll.Modules.AgentFramework.Pages.Components;
+using CanDoItAll.Modules.Prompts;
+using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.UI;
 using CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
@@ -22,7 +25,9 @@ internal sealed record SharedWorkflowPort(string Name, WorkflowPortDirection Dir
 internal enum SharedWorkflowCommand { Inspect }
 
 internal sealed record SharedWorkflowGraph(WorkflowCatalogItem Item, CanvasWorkbenchSurface Canvas,
-    IReadOnlyDictionary<string, SharedWorkflowPort[]> Ports, bool Editable, bool Executable, WorkflowDefinition? AuthoringDefinition);
+    IReadOnlyDictionary<string, SharedWorkflowPort[]> Ports, bool Editable, bool Executable, WorkflowDefinition? AuthoringDefinition, WorkflowEditorScope? Editor) {
+    public bool CanEditCurrent { get; init; }
+}
 internal sealed record SharedProcessGraph(ProcessDefinitionCanvasEditorProjection Canvas, ProcessDefinitionEditorProjection? Editor, bool Executable) {
     public bool Editable => Editor is not null;
     public AccountResourceRights DefinitionRights { get; init; }
@@ -30,6 +35,7 @@ internal sealed record SharedProcessGraph(ProcessDefinitionCanvasEditorProjectio
 
 internal sealed class SharedAutomationReader(SharedResourceAuthorization authorization, IWorkflowCatalogSearchService workflows,
     IWorkflowCatalogLookupService lookup, ProcessDefinitionCatalogProjectionService processes, IWorkflowCatalogService definitions, ProcessCanvasAuthoringAdapter processCanvas, ProcessExecutableDefinitionResolver processKeys, WorkflowChanges changes, ILogger<SharedAutomationReader> logger,
+    IWorkflowComponentLibraryService components, IPromptGalleryService gallery,
     SharedProjectWebSession session, IProcessWorkspaceProjectionClient processClient,
     ProcessDefinitionAuthoringAdapter processEditor, ProcessStepAuthoringAdapter steps, ProcessRoleAuthoringAdapter roles) {
     private const int PageSize = 25;
@@ -44,7 +50,9 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
             throw new UnauthorizedAccessException();
         }
         var cards = result.Items.Select(item => new WorkflowCatalogCard(item.Id.Value, item.Name, item.Description,
-            new(item.Status.ToString(), item.Status == WorkflowLifecycleStatus.Active ? "success" : "warning"), item.PreferredBackend.ToString(), item.UpdatedAtUtc.ToString("u"), [..item.Tags])).ToArray();
+            new(item.Status.ToString(), item.Status == WorkflowLifecycleStatus.Active ? "success" : "warning"), item.PreferredBackend.ToString(), item.UpdatedAtUtc.ToString("u"), [..item.Tags]) {
+                Target = new(item.VersionId.Value, current.Has(item.Id.Value, AccountResourceRights.Edit))
+            }).ToArray();
         return new() {
             Search = search, Cards = [..cards], DefinitionCount = result.TotalCount,
             Status = new((int?)status, [..Enum.GetValues<WorkflowLifecycleStatus>().Select(value => new WorkflowCatalogOption((int)value, value.ToString()))]),
@@ -64,21 +72,15 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
         WorkflowDefinitionDetail? detail = null;
         if (selected is { } exact && (allowed.Has(id, AccountResourceRights.Read) || allowed.CanReadPublication(id, exact))) {
             detail = await definitions.GetDefinitionAsync(head.Id, new(exact), token);
-        } else if (selected is null) {
-            foreach (var pin in pins.Order()) {
-                var candidate = await definitions.GetDefinitionAsync(head.Id, new(pin), token);
-                if (candidate?.Definition is { Status: WorkflowLifecycleStatus.Active } pinned && candidate.Tags.Contains(DefinitionSharingTags.Api) &&
-                        (detail is null || pinned.UpdatedAtUtc > detail.Definition.UpdatedAtUtc)) {
-                    detail = candidate;
-                }
-            }
+        } else if (selected is null && pins.Count == 1) {
+            detail = await definitions.GetDefinitionAsync(head.Id, new(pins.Single()), token);
         }
         if (detail?.Definition is not { } definition) { return null; }
         var item = new WorkflowCatalogItem(definition.Id, definition.VersionId, definition.Name, definition.Description, definition.Status,
             definition.RuntimePolicy.PreferredBackend, definition.UpdatedAtUtc) { Tags = detail.Tags };
         var current = await authorization.ReadAsync(AccountResourceKind.Workflow, token);
         if (!Visible(current, item)) { return null; }
-        var editable = head.VersionId == item.VersionId && current.Has(id, AccountResourceRights.Edit);
+        var editable = version is null && head.VersionId == item.VersionId && current.Has(id, AccountResourceRights.Edit);
         var document = WorkflowCanvasDefinitionMapper.FromDefinition(definition, []);
         var full = WorkflowCanvasDefinitionMapper.BuildSurface(document, [], [], [], [], new(), null);
         var canvas = new CanvasWorkbenchSurface {
@@ -92,7 +94,10 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
         var ports = definition.Graph.Nodes.ToDictionary(node => node.Id.Value, node => node.Ports.Select(port =>
             new SharedWorkflowPort(port.Name, port.Direction, port.Shape.Kind, port.Required)).ToArray(), StringComparer.Ordinal);
         return new(item, canvas, ports, editable,
-            current.Has(id, AccountResourceRights.Execute) && SharedWorkflowExecution.IsSupported(definition), editable ? definition : null);
+            current.Has(id, AccountResourceRights.Execute) && SharedWorkflowExecution.IsSupported(definition), editable ? definition : null,
+            editable ? await OpenEditorAsync(definition, token) : null) {
+                CanEditCurrent = current.Has(id, AccountResourceRights.Edit)
+            };
     }
 
     internal async Task<WorkflowHeadObservation?> ObserveEditAsync(WorkflowId id, CancellationToken token) {
@@ -105,41 +110,67 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
         access.Has(item.Id.Value, AccountResourceRights.Read) || item.Status == WorkflowLifecycleStatus.Active && item.Tags.Contains(DefinitionSharingTags.Api) &&
         access.CanReadPublication(item.Id.Value, item.VersionId.Value);
 
-    internal WorkflowDocumentOperations OpenEditor(WorkflowDefinition opened) {
+    private async Task<WorkflowEditorScope> OpenEditorAsync(WorkflowDefinition opened, CancellationToken cancellationToken) {
+        var account = await session.RequireAccountAsync(cancellationToken);
+        var scope = changes.Scope;
+        var allowPrompts = account.Scopes.Contains(ApiAccessScopeNames.ReadPrompts);
+        var providers = allowPrompts ? (await components.ListProviderOptionsAsync(cancellationToken)).Where(item => item.IsEnabled).ToArray() : Array.Empty<WorkflowProviderOption>();
         async ValueTask Authorize(bool write, CancellationToken token) {
             var access = await authorization.ReadAsync(AccountResourceKind.Workflow, token);
-            if (!access.Has(opened.Id.Value, write ? AccountResourceRights.Edit : AccountResourceRights.Read)) {
+            var current = await session.RequireAccountAsync(token);
+            if (current.UserId != account.UserId || scope != changes.Scope ||
+                !access.Has(opened.Id.Value, write ? AccountResourceRights.Edit : AccountResourceRights.Read)) {
                 throw new UnauthorizedAccessException();
             }
         }
-        var owner = new WorkflowDocumentOwner(definitions, logger, changes, Authorize).Operations;
-        return new(async (request, token) => {
+        var document = new WorkflowDocumentOwner(definitions, logger, changes, Authorize);
+        async ValueTask AuthorizePrompt(bool write, CancellationToken token) {
+            await Authorize(write, token);
+            if (!(await session.RequireAccountAsync(token)).Scopes.Contains(ApiAccessScopeNames.ReadPrompts) ||
+                (await ObserveEditAsync(opened.Id, token))?.VersionId != (document.Accepted ?? opened).VersionId) {
+                throw new UnauthorizedAccessException();
+            }
+        }
+        await Authorize(true, cancellationToken);
+        WorkflowPromptBindingOwner? bindings = allowPrompts ? new(gallery, components, logger, changes, AuthorizePrompt) : null;
+        var owner = document.Operations;
+        var operations = new WorkflowDocumentOperations(async (request, token) => {
             if (request.Id != opened.Id || request.ExpectedVersionId is not { } version) {
                 return new WorkflowDefinitionSaveOutcome.Rejected(WorkflowSaveRejection.Access);
             }
             await Authorize(true, token);
             var original = (await definitions.GetDefinitionAsync(opened.Id, version, token))?.Definition;
             if (original is null) { return new WorkflowDefinitionSaveOutcome.Rejected(WorkflowSaveRejection.Conflict); }
-            if (!KeepsAuthorizedBindings(original.Graph, request.Graph)) {
+            if (request.Graph.Nodes.Any(node => IsAcceptedPrompt(node, bindings))) {
+                await AuthorizePrompt(true, token);
+            }
+            if (!KeepsAuthorizedBindings(original.Graph, request.Graph, bindings)) {
                 return new WorkflowDefinitionSaveOutcome.Rejected(WorkflowSaveRejection.Access);
             }
             return await owner.Save(request with { Status = WorkflowLifecycleStatus.Draft, RuntimePolicy = original.RuntimePolicy,
                 ExternalKey = original.ExternalKey, ExternalNamespace = original.ExternalNamespace }, token);
         }, async (definition, token) => {
             await Authorize(false, token);
-            if (definition.Id != opened.Id || !KeepsAuthorizedBindings(opened.Graph, definition.Graph)) { throw new UnauthorizedAccessException(); }
+            if (definition.Id != opened.Id || !KeepsAuthorizedBindings((document.Accepted ?? opened).Graph, definition.Graph, bindings)) { throw new UnauthorizedAccessException(); }
             return await owner.Validate(definition, token);
         }) {
             ReadCurrent = async (id, token) => id == opened.Id ? await owner.ReadCurrent!(id, token) : throw new UnauthorizedAccessException()
         };
+        return new(operations, Authorize, bindings, account.Scopes.Contains(ApiAccessScopeNames.WritePrompts), providers);
     }
 
-    private static bool KeepsAuthorizedBindings(WorkflowGraph original, WorkflowGraph proposed) {
+    private static bool KeepsAuthorizedBindings(WorkflowGraph original, WorkflowGraph proposed, WorkflowPromptBindingOwner? bindings) {
         var previous = original.Nodes.ToDictionary(node => node.Id);
         return proposed.Nodes.Where(HasBinding).All(node =>
-            previous.TryGetValue(node.Id, out var before) && before.Kind == node.Kind &&
+            IsAcceptedPrompt(node, bindings) || previous.TryGetValue(node.Id, out var before) && before.Kind == node.Kind &&
             JsonNode.DeepEquals(JsonSerializer.SerializeToNode(before.Settings), JsonSerializer.SerializeToNode(node.Settings)));
     }
+
+    private static bool IsAcceptedPrompt(WorkflowNode node, WorkflowPromptBindingOwner? bindings) =>
+        node.Kind == WorkflowNodeKind.LlmCall && node.Settings is { ComponentId: { } id, AgentId: null, SubworkflowId: null,
+            ExternalRequestKind: null, ExecutorId: null, ExecutorSettingsJson.Length: 0, ExecutionPolicy: null } &&
+        bindings?.Accepted.Any(component => component.Id == id && component.ProviderProfileId == node.Settings.ProviderProfileId &&
+            component.Model == node.Settings.Model && component.Instructions == node.Settings.Instructions) == true;
 
     private static bool HasBinding(WorkflowNode node) => node.Settings is not { AgentId: null, ComponentId: null, ProviderProfileId: null,
         SubworkflowId: null, ExecutorId: null, ExternalRequestKind: null } || node.Settings.ExecutorSettingsJson.Length != 0 ||

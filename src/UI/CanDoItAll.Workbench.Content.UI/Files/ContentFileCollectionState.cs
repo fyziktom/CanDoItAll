@@ -27,7 +27,7 @@ public sealed record ContentFileCollectionState {
 
 public sealed record ContentFileBrowseView(
     IFileBrowserSession Session,
-    IFileBrowserHostActionCatalog Actions,
+    IFileBrowserHostActionCatalog? Actions,
     EventCallback<FileBrowserSnapshot> SnapshotChanged,
     EventCallback<FileBrowserItemInvokedEventArgs> ItemInvoked,
     EventCallback<FileBrowserItemActionEventArgs> ActionRequested);
@@ -37,4 +37,7 @@ public sealed record ContentFilePreviewView(
     IFileContentSource ContentSource,
     FileInteractionComponentComposition Composition,
     int MaximumContentBytes,
-    EventCallback<FileInteractionRequest> OpenExternally);
+    EventCallback<FileInteractionRequest> OpenExternally) {
+    public EventCallback<FileInteractionMode> ModeChanged { get; init; }
+    public EventCallback<FileInteractionSaveRequestedEventArgs> SaveRequested { get; init; }
+}

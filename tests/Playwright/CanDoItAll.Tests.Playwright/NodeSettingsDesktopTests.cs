@@ -39,6 +39,7 @@ public sealed class NodeSettingsDesktopTests : IClassFixture<PlaywrightAppFixtur
         var input = workflow ? "workflow-canvas-node-name" : "processes-step-title";
         var a = source.GetByTestId(input);
         var b = target.GetByTestId(input);
+        await CheckSettingsTabsAsync(target);
         var original = await a.InputValueAsync();
         Assert.NotEqual(original, await b.InputValueAsync());
         await a.FocusAsync();
@@ -76,6 +77,32 @@ public sealed class NodeSettingsDesktopTests : IClassFixture<PlaywrightAppFixtur
         await pinned.GetByRole(AriaRole.Button, new() { NameRegex = new("^Close ") }).ClickAsync();
         await Assertions.Expect(windows).ToHaveCountAsync(1);
         await Assertions.Expect(a).ToHaveValueAsync(original);
+    }
+
+    internal static async Task CheckSettingsTabsAsync(ILocator settings) {
+        var list = settings.GetByRole(AriaRole.Tablist).First;
+        await Assertions.Expect(list).ToBeVisibleAsync();
+        Assert.True(await list.EvaluateAsync<bool>("""
+            list => {
+                const bounds = list.getBoundingClientRect();
+                const frame = list.closest('[data-cda-overlay-window]').getBoundingClientRect();
+                const tabs = [...list.querySelectorAll('[role=tab]')];
+                return Math.abs(frame.width - 440) <= 1 && list.scrollWidth <= list.clientWidth + 1 &&
+                    tabs.length > 1 && tabs.every(tab => {
+                        const button = tab.getBoundingClientRect();
+                        return button.left >= Math.max(bounds.left, frame.left) - 1 &&
+                            button.right <= Math.min(bounds.right, frame.right) + 1 &&
+                            button.top >= bounds.top - 1 && button.bottom <= bounds.bottom + 1;
+                    });
+            }
+            """), "Every settings tab must fit inside the 440 px window without horizontal scrolling.");
+        var tabs = list.GetByRole(AriaRole.Tab);
+        await tabs.First.PressAsync("End");
+        await Assertions.Expect(tabs.Last).ToBeFocusedAsync();
+        await tabs.Last.PressAsync("Enter");
+        await Assertions.Expect(tabs.Last).ToHaveAttributeAsync("aria-selected", "true");
+        await tabs.First.ClickAsync();
+        await Assertions.Expect(tabs.First).ToHaveAttributeAsync("aria-selected", "true");
     }
 
     private static async Task<string> OpenVisibleNodeAsync(IPage page, bool workflow, string? exclude) {

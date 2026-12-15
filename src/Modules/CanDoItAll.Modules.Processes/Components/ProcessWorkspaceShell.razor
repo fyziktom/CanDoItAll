@@ -1155,11 +1155,14 @@
             var launchService = Services.GetRequiredService<ProcessLaunchApplicationService>();
             var authorities = Services.GetRequiredService<IProcessLaunchOperatorAuthoritySource>();
             var preparations = Services.GetRequiredService<IProcessPreparedLaunchStore>();
-            var caller = await authorities.CaptureLocalAsync(null, ProcessLaunchOperatorSurface.UserInterface);
+            var caller = await authorities.CaptureInteractiveLaunchAsync(null);
             if (!OwnsWorkspaceOperation(generation)) {
                 return;
             }
             var storageKey = $"candoitall.process-launch.workspace:{caller.DatabaseProfileId:D}:{projectId?.ToString("D") ?? "global"}:{definitionKey}";
+            if (caller.OperatorSession is not null) {
+                storageKey += $":{ProcessLaunchIntentFingerprint.CallerFingerprint(caller)}";
+            }
             if (pendingLaunchStorageKey != storageKey) {
                 pendingLaunchRequest = null;
                 pendingLaunchAccepted = false;
@@ -1188,7 +1191,7 @@
                     }
                 } else {
                     var authority = projectId is null ? caller
-                        : await authorities.CaptureLocalAsync(projectId, ProcessLaunchOperatorSurface.UserInterface);
+                        : await authorities.CaptureInteractiveLaunchAsync(projectId);
                     if (reviewed is not null && (reviewed.ProjectAdmission != authority.ProjectAdmission || reviewed.DefinitionKey != definitionKey)) {
                         throw new InvalidOperationException("The project or definition changed. Open the team review again before launching.");
                     }

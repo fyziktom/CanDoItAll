@@ -7,6 +7,28 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace CanDoItAll.Tests.Unit;
 
 public sealed class ProjectCatalogObservationTests {
+    [Fact]
+    public async Task Leaving_the_page_cancels_the_late_read_without_retiring_current_access() {
+        var feed = new EditingChangeFeed();
+        var scope = new EditingScope(EditingScopeKind.Dataset, Guid.NewGuid(), 1);
+        using var leaving = new CancellationTokenSource();
+        var retired = 0;
+        await using var session = new ProjectCatalogObservation(feed, new EditingUiTestAccess(), scope, NullLogger<EditingObservation>.Instance);
+        await session.StartAsync(() => Task.CompletedTask, () => retired++, work => work());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.ReadAsync(_ => {
+            leaving.Cancel();
+            return Task.FromResult("late result");
+        }, leaving.Token));
+
+        Assert.Equal(0, retired);
+        Assert.False(session.IsRetired);
+        Assert.Equal("next", await session.ReadAsync(_ => Task.FromResult("next"), default));
+        await session.DisposeAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.AuthorizeReadAsync(leaving.Token).AsTask());
+        Assert.Equal(0, feed.ActiveSubscriptions);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

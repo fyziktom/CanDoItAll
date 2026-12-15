@@ -170,6 +170,8 @@ public sealed class ApiSessionService(
             ? new(user.Id, user.UserName, user.DisplayName, false, record.Scopes) : null;
     }
 
+    public string AdministratorGeneration => Convert.ToHexString(SHA256.HashData(Convert.FromHexString(AdministratorBinding())));
+
     private string AdministratorBinding() => Convert.ToHexString(HMACSHA256.HashData(
         Encoding.UTF8.GetBytes(options.Value.Authorization.SigningKey),
         Encoding.UTF8.GetBytes(ApiIdentityRules.NormalizeUserName(options.Value.BootstrapAdmin.UserName) + "\0" + options.Value.BootstrapAdmin.PasswordHash)));

@@ -176,7 +176,6 @@ public partial class ProjectStructurePage
         StructureToolbarCommand.Health => ToggleHealthWindowAsync(),
         StructureToolbarCommand.Toolbox => ToggleToolboxWindowAsync(),
         StructureToolbarCommand.ObjectIndex => ToggleObjectIndexWindowAsync(),
-        StructureToolbarCommand.Files when MemberAccess is not null => NavigateToAssigned($"/resources?project={ProjectId:D}"),
         StructureToolbarCommand.Files => OpenProjectFileBrowserAsync(),
         StructureToolbarCommand.Signals => ToggleSignalsWindowAsync(),
         StructureToolbarCommand.Agents => ToggleAgentWindowAsync(),

@@ -1,5 +1,6 @@
 @using CanDoItAll.Infrastructure.ControlPlane
 @using CanDoItAll.Modules.Projects
+@using CanDoItAll.Modules.Workspace.ApiAccess
 @using CanDoItAll.Web.Collaboration
 @implements IDisposable
 @inject SharedAccountGrants Grants
@@ -155,7 +156,7 @@
                                         <SectionCard Title="Project attachments">
                                             @foreach (var entry in filePage.Items) {
                                                 <FormField Text="@entry.File.Name" @key="entry.File.NodeId">
-                                                    <CheckBox TValue="bool" Value="entry.Allowed" aria-label="@entry.File.Name" Disabled="@(busy || Changed)"
+                                                    <CheckBox TValue="bool" Value="entry.Allowed" aria-label="@entry.File.Name" Disabled="@(busy || Changed || requiresReload)"
                                                         ValueChanged="@((bool allow) => SetFileAsync(entry, allow))" />
                                                 </FormField>
                                             }
@@ -169,9 +170,12 @@
                                 }
                             }
                             } else {
-                                <SectionCard Title="@(selection.Count == 1 ? Target!.Name : $"Add access to {selection.Count} resources")">
-                                    @if (selection.Count > 1) {
+                                <SectionCard Title="@(operation == ResourceGrantOperation.Replace ? Target!.Name :
+                                    selection.Count == 1 ? $"Add access to {Target!.Name}" : $"Add access to {selection.Count} resources")">
+                                    @if (operation == ResourceGrantOperation.Add) {
                                         <TextBlock Value="Existing access is preserved. Only the selected items are affected, including those on other pages. Future items are excluded." />
+                                    } else {
+                                        <TextBlock Value="Save replaces the assigned permissions for this resource. Clear Read to remove access." />
                                     }
                                     @if (!available.HasFlag(AccountResourceRights.Read)) {
                                         <Alert AlertStyle="AlertStyle.Info">This account needs module read access before a resource can be assigned.</Alert>
@@ -239,6 +243,7 @@
     private IReadOnlyList<string> advisories = [];
     private bool Selected(Guid id) => ResourceKind is null ? selected == id : selection.Contains(id);
     private ProjectMemberRole? role, observedRole;
+    private ResourceGrantOperation operation;
     private AccountResourceRights rights;
     private ProjectWorkspaceFeatures? observedFeatures;
     private ProjectWorkspaceFeatures projectRights;
@@ -247,13 +252,14 @@
     private static readonly (ProjectWorkspaceFeatures Feature, string Label)[] ProjectOptions = [
         (ProjectWorkspaceFeatures.EditStructure, "Edit project structure"), (ProjectWorkspaceFeatures.EditMetadata, "Edit project details"),
         (ProjectWorkspaceFeatures.Gantt, "View Gantt schedule"), (ProjectWorkspaceFeatures.EditSchedule, "Edit Gantt schedule"),
-        (ProjectWorkspaceFeatures.ManagerSummary, "View manager summary"), (ProjectWorkspaceFeatures.Files, "Browse and download project files")
+        (ProjectWorkspaceFeatures.ManagerSummary, "View manager summary"), (ProjectWorkspaceFeatures.Files, "Browse and download project files"),
+        (ProjectWorkspaceFeatures.SendFilesToModel, "Allow sending selected project files to an agent’s model")
     ];
     private SharedProjectSummary? ManagingProject => editor?.Projects.SingleOrDefault(row => row.Id == selected);
     private ProjectWorkspaceFeatures RecipientFeatures => role is { } current && editor is { } loaded ? ProjectWorkspaceAccess.Ceiling(current) & loaded.ProjectCeiling : 0;
     private ProjectWorkspaceFeatures EditableFeatures => RecipientFeatures & (ManagingProject?.EffectiveFeatures ?? 0);
     private AccountGrantTarget? Target => editor?.Targets.SingleOrDefault(row => row.Id == selected);
-    private bool Changed => kind == AssignmentKind.Project ? role != observedRole || role is { } r && projectRights != ProjectWorkspaceAccess.Effective(r, observedFeatures, editor!.ProjectCeiling) : selection.Count > 1 ? rights != 0 : rights != Target?.Assigned;
+    private bool Changed => kind == AssignmentKind.Project ? role != observedRole || role is { } r && projectRights != ProjectWorkspaceAccess.Effective(r, observedFeatures, editor!.ProjectCeiling) : operation == ResourceGrantOperation.Add ? rights != 0 : rights != Target?.Assigned;
     private AccountResourceKind? ResourceKind => kind switch {
         AssignmentKind.Project => null, AssignmentKind.Workflow => AccountResourceKind.Workflow,
         AssignmentKind.Process => AccountResourceKind.Process, AssignmentKind.Agent => AccountResourceKind.Agent,
@@ -265,6 +271,7 @@
         return ReloadAsync();
     }
     private void Close() {
+        if (busy) { return; }
         open = false;
         editor = null;
         filePage = null;
@@ -316,7 +323,7 @@
         if (ResourceKind is null) {
             return SelectProjectAsync(id);
         }
-        SetSelection([id]);
+        SetSelection([id], ResourceGrantOperation.Replace);
         return Task.CompletedTask;
     }
     private void Include(Guid id, bool include) {
@@ -330,19 +337,20 @@
             ids.Remove(id);
         }
         if (ids.Count > 0) {
-            SetSelection(ids);
+            SetSelection(ids, ResourceGrantOperation.Add);
         } else {
             selection.Clear();
             selected = Guid.Empty;
             saved = false;
         }
     }
-    private void SelectAll() => SetSelection(choices.Select(item => item.Id).ToHashSet());
-    private void SetSelection(HashSet<Guid> ids) {
+    private void SelectAll() => SetSelection(choices.Select(item => item.Id).ToHashSet(), ResourceGrantOperation.Add);
+    private void SetSelection(HashSet<Guid> ids, ResourceGrantOperation intent) {
+        operation = intent;
         var rows = editor!.Targets.Where(row => ids.Contains(row.Id)).ToList();
         selection = ids;
         selected = rows[0].Id;
-        rights = ids.Count == 1 ? rows[0].Assigned : 0;
+        rights = operation == ResourceGrantOperation.Replace ? rows[0].Assigned : 0;
         available = rows.Select(row => row.Ceiling).Aggregate((left, right) => left & right);
         advisories = rows.Where(row => row.Advisory is not null).GroupBy(row => row.Advisory!)
             .Select(group => {
@@ -374,7 +382,7 @@
                 await ReadFilesAsync(fileOffset);
             }
         } else if (editor.Targets.Any(row => row.Id == previous)) {
-            SetSelection([previous]);
+            SetSelection([previous], ResourceGrantOperation.Replace);
         }
     }
     private Task SelectProjectAsync(Guid id) => ActAsync(() => ReadProjectAsync(id));
@@ -403,6 +411,12 @@
         projectRights = allow ? projectRights | feature : projectRights & ~feature;
         if (feature == ProjectWorkspaceFeatures.Gantt && !allow) { projectRights &= ~ProjectWorkspaceFeatures.EditSchedule; }
         if (feature == ProjectWorkspaceFeatures.EditSchedule && allow) { projectRights |= ProjectWorkspaceFeatures.Gantt; }
+        if (feature == ProjectWorkspaceFeatures.Files && !allow) {
+            projectRights &= ~ProjectWorkspaceFeatures.SendFilesToModel;
+        }
+        if (feature == ProjectWorkspaceFeatures.SendFilesToModel && allow) {
+            projectRights |= ProjectWorkspaceFeatures.Files;
+        }
         saved = false;
     }
 
@@ -417,8 +431,7 @@
     private Task SetFileAsync(SharedFileAssignment entry, bool allow) => ActAsync(async () => {
         if (ManagingProject is not { } project || editor is null) { return; }
         await FileAccess.SetAsync(project.Id, project.LifetimeId, editor.AccountId, entry.File.NodeId, allow, lifetime.Token, entry);
-        await ReadFilesAsync(fileOffset);
-        saved = true;
+        await ConfirmAndRefreshAsync(() => ReadFilesAsync(fileOffset));
     });
 
     private void ChangeRight(AccountResourceRights right, bool add) {
@@ -428,7 +441,7 @@
     private Task SaveAsync() => ActAsync(async () => {
         if (editor is not { } loaded || selected == Guid.Empty || PendingSearch || requiresReload) { return; }
         if (ResourceKind is not null) {
-            await Grants.SetAsync(loaded, selection, filter, rights, lifetime.Token);
+            await Grants.SetAsync(loaded, selection, filter, operation, rights, lifetime.Token);
         } else {
             var project = loaded.Projects.Single(row => row.Id == selected);
             await Portfolio.SetMembershipAsync(selected, project.LifetimeId, loaded.AccountId, observedRole, role, lifetime.Token,
@@ -436,6 +449,10 @@
             observedRole = role;
             observedFeatures = role is null ? null : projectRights;
         }
+        await ConfirmAndRefreshAsync(RefreshSelectionAsync);
+    });
+
+    private async Task RefreshSelectionAsync() {
         var previous = selected;
         var previousFilter = filter;
         appliedSearch = search;
@@ -444,14 +461,27 @@
             (row.TeamId.HasValue || string.Equals(row.Name, previousFilter.Name, StringComparison.OrdinalIgnoreCase))));
         if (choices.Any(row => row.Id == previous)) {
             if (ResourceKind is null) {
-                selected = previous;
+                await ReadProjectAsync(previous);
             } else {
-                SetSelection([previous]);
+                SetSelection([previous], ResourceGrantOperation.Replace);
             }
             offset = choices.TakeWhile(row => row.Id != previous).Count() / PageSize * PageSize;
         }
+    }
+
+    private async Task ConfirmAndRefreshAsync(Func<Task> refresh) {
+        try {
+            await refresh();
+        } catch (Exception failure) when (!lifetime.IsCancellationRequested) {
+            Logger.LogWarning(failure, "Saved access for {SubjectId} but could not refresh the account.", SubjectId);
+            editor = null;
+            filePage = null;
+            requiresReload = true;
+            error = "The change was saved. Reload access to see the current permissions.";
+        }
         saved = true;
-    });
+    }
+
     private async Task ActAsync(Func<Task> action) {
         if (busy) { return; }
         busy = true;

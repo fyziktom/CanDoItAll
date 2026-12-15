@@ -212,6 +212,8 @@ public sealed record ProjectStructureNode(
     Guid ProjectId = default) {
     [JsonIgnore]
     public Guid? RecordId { get; init; }
+
+    internal ProjectStructureContentFingerprint? SourceFingerprint { get; init; }
 }
 
 [System.ComponentModel.Description("Relationship between project structure nodes, with its stored endpoints and occurrence identity when available. RelatesTo works in either direction.")]
@@ -1431,25 +1433,19 @@ public sealed partial class ProjectWorkbenchService(
         node.Title = string.IsNullOrWhiteSpace(request.Title) ? node.Title : request.Title.Trim();
         node.Subtitle = request.Subtitle?.Trim() ?? string.Empty;
         node.Notes = request.Notes?.Trim() ?? string.Empty;
-        node.StartUtc = request.StartUtc;
-        node.EndUtc = ProjectWorkbenchObjectModeling.ResolveEndUtc(request.StartUtc, request.EndUtc, request.DurationSeconds);
-        node.DurationSeconds = ProjectWorkbenchObjectModeling.NormalizeDurationSeconds(request.DurationSeconds, node.StartUtc, node.EndUtc);
-        var runtimeMetadataInput = ProjectWorkbenchObjectModeling.HasMeaningfulMetadata(request.MetadataJson)
-            ? request.MetadataJson
-            : node.MetadataJson;
-        var runtimeMetadataJson = runtimeMetadataBoundary.ValidateAndCanonicalize(
-            node.ObjectType,
-            node.ObjectSubtype,
-            node.Notes,
-            runtimeMetadataInput);
-        node.MetadataJson = ProjectWorkbenchObjectModeling.ResolveMetadataJson(
-            node.ObjectType,
-            node.ObjectSubtype,
-            runtimeMetadataJson,
-            null,
-            node.Notes,
-            null);
-        node.NodeReferences = request.NodeReferences ?? node.NodeReferences;
+        if (request.ExpectedNode is not { SourceFingerprint: not null, ObjectType: ProjectObjectType.File }) {
+            node.StartUtc = request.StartUtc;
+            node.EndUtc = ProjectWorkbenchObjectModeling.ResolveEndUtc(request.StartUtc, request.EndUtc, request.DurationSeconds);
+            node.DurationSeconds = ProjectWorkbenchObjectModeling.NormalizeDurationSeconds(request.DurationSeconds, node.StartUtc, node.EndUtc);
+            var runtimeMetadataInput = ProjectWorkbenchObjectModeling.HasMeaningfulMetadata(request.MetadataJson)
+                ? request.MetadataJson
+                : node.MetadataJson;
+            var runtimeMetadataJson = runtimeMetadataBoundary.ValidateAndCanonicalize(
+                node.ObjectType, node.ObjectSubtype, node.Notes, runtimeMetadataInput);
+            node.MetadataJson = ProjectWorkbenchObjectModeling.ResolveMetadataJson(
+                node.ObjectType, node.ObjectSubtype, runtimeMetadataJson, null, node.Notes, null);
+            node.NodeReferences = request.NodeReferences ?? node.NodeReferences;
+        }
         node.UpdatedAtUtc = clock.GetUtcNow();
         var bindingPlan = await ProjectNodeBindingStorage.PersistAsync(dbContext, node, cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);

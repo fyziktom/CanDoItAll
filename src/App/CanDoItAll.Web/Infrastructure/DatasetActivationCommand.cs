@@ -7,7 +7,6 @@ using CanDoItAll.Infrastructure.Storage;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.SharedKernel;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace CanDoItAll.Web.Infrastructure;
@@ -90,6 +89,7 @@ public sealed record DatasetActivationCommand(DatasetActivationCommandKind Kind,
             .Bind(builder.Configuration.GetSection(ProjectTaskPlanOperationOptions.SectionName))
             .Validate(options => options.IsValid(), "Workbench task plan operation deadlines must remain within supported bounds.");
         CanDoItAll.Composition.FiniteOperationComposition.AddFiniteOperationPools(builder.Services);
+        builder.Services.AddWorkspaceHostingOptions(builder.Configuration);
         builder.Services.AddSingleton<DatasetActivationCoordinator>();
         await using var host = builder.Build();
         _ = host.Services.GetRequiredService<IOptions<ProjectDefinitionOperationOptions>>().Value;
@@ -98,22 +98,21 @@ public sealed record DatasetActivationCommand(DatasetActivationCommandKind Kind,
         if (profile.Profile.ProviderKind != DatabaseProviderKind.PostgreSql) {
             throw new NotSupportedException("Offline dataset activation requires an explicit PostgreSQL profile.");
         }
+        var coordinator = host.Services.GetRequiredService<DatasetActivationCoordinator>();
         if (Kind == DatasetActivationCommandKind.Bootstrap) {
+            _ = coordinator.HostingFor(profile);
             await host.Services.GetRequiredService<IDatabaseDriverRegistry>().Resolve(profile.Profile.ProviderKind)
                 .EnsureDatabaseAsync(profile, cancellationToken);
         }
-        await using (var context = await host.Services.GetRequiredService<IProfileAppDbContextFactory>()
-                .CreateDbContextForProfileAsync(profile, cancellationToken)) {
-            await context.Database.MigrateAsync(cancellationToken);
-        }
-        var coordinator = host.Services.GetRequiredService<DatasetActivationCoordinator>();
+        await using var context = await host.Services.GetRequiredService<IProfileAppDbContextFactory>()
+            .CreateDbContextForProfileAsync(profile, cancellationToken);
         var binding = Kind switch {
-            DatasetActivationCommandKind.Bootstrap => await coordinator.EnsureReadyAsync(profile, cancellationToken),
-            DatasetActivationCommandKind.Attach => await coordinator.AttachAsync(profile, cancellationToken),
-            DatasetActivationCommandKind.Reactivate => await coordinator.ReactivateAsync(profile, ExpectedNamespace!, MaintenanceId!.Value, cancellationToken),
-            DatasetActivationCommandKind.Resume => await coordinator.ResumeAsync(profile, cancellationToken),
+            DatasetActivationCommandKind.Bootstrap => await coordinator.EnsureReadyAsync(profile, context, cancellationToken),
+            DatasetActivationCommandKind.Attach => await coordinator.AttachAsync(profile, context, cancellationToken),
+            DatasetActivationCommandKind.Reactivate => await coordinator.ReactivateAsync(profile, ExpectedNamespace!, MaintenanceId!.Value, context, cancellationToken),
+            DatasetActivationCommandKind.Resume => await coordinator.ResumeAsync(profile, context, cancellationToken),
             DatasetActivationCommandKind.AttachSupersededBootstrap => await coordinator.AttachAfterSupersededBootstrapAsync(profile,
-                ExpectedPlanId!.Value, ExpectedNamespace!, cancellationToken),
+                ExpectedPlanId!.Value, ExpectedNamespace!, context, cancellationToken),
             _ => throw new InvalidOperationException("The dataset activation action is unsupported.")
         };
         Console.WriteLine($"Dataset activation complete. Profile={ProfileId:D}; Namespace={binding.Namespace.Value:D}; Maintenance={binding.MaintenanceId:D}.");

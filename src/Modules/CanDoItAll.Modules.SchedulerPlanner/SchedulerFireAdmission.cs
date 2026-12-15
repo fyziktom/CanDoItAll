@@ -72,6 +72,16 @@ public sealed record SchedulerFireSnapshot(
 
     public bool LegacyObservationOnly { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? MandateRevision { get; init; }
+
+    internal bool MatchesMandate(SchedulerPlan plan) =>
+        plan.Mandate is { } mandate && mandate.PlanId == PlanId && mandate.DefinitionRevision == MandateRevision &&
+        plan.DefinitionRevision == MandateRevision && plan.TargetKind == TargetKind &&
+        plan.TargetId == TargetId && plan.TargetVersionId == TargetVersionId &&
+        plan.StructureAuthorityJson == SerializeAuthority(Authority) &&
+        WorkflowLaunchIdempotencyRequestFactory.CanonicalizeInputJson(plan.InputJson) == InputJson;
+
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
     public string Fingerprint() => Hash(ToJson());
     public static SchedulerFireSnapshot Parse(string json) => JsonSerializer.Deserialize<SchedulerFireSnapshot>(json, JsonOptions)
@@ -118,7 +128,7 @@ public sealed class SchedulerFireAdmissionStore(
     IDbContextFactory<SchedulerPlannerDbContext> factory,
     IWorkflowCatalogService catalog,
     IWorkflowRuntimeManager runtimeManager,
-    IClock clock) {
+    IClock clock, ISchedulerMandatePolicy? mandates = null) {
     private static readonly TimeSpan ClaimDuration = TimeSpan.FromMinutes(5);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly IReadOnlySet<string> AdmissionConstraints = new HashSet<string>(StringComparer.Ordinal) {
@@ -181,6 +191,12 @@ public sealed class SchedulerFireAdmissionStore(
                 if (!plan.IsEnabled) {
                     return null;
                 }
+                if (mandates is not null && (plan.Mandate is not { } mandate || mandate.DefinitionRevision != plan.DefinitionRevision ||
+                    mandate.PlanId != plan.Id || plan.StructureAuthorityJson is null ||
+                    plan.TargetKind == SchedulerPlanTargetKind.Workflow && plan.TargetVersionId is null ||
+                    !await mandates.IsCurrentAsync(mandate, cancellationToken))) {
+                    return null;
+                }
                 var versionId = plan.TargetVersionId;
                 if (plan.TargetKind == SchedulerPlanTargetKind.Workflow && versionId is null) {
                     var definition = await catalog.GetLatestDefinitionByStatusAsync(new(plan.TargetId), WorkflowLifecycleStatus.Active, cancellationToken)
@@ -191,7 +207,7 @@ public sealed class SchedulerFireAdmissionStore(
                 var snapshot = new SchedulerFireSnapshot(plan.Id, id, request.SchedulerFireId, request.CorrelationId ?? request.SchedulerFireId,
                     request.FiredAtUtc.ToUniversalTime(), request.NextPlannedFireAtUtc?.ToUniversalTime(), plan.Name, plan.TargetKind,
                     plan.TargetId, versionId, plan.TargetNameSnapshot, WorkflowLaunchIdempotencyRequestFactory.CanonicalizeInputJson(plan.InputJson),
-                    SchedulerFireSnapshot.ParseAuthority(plan.StructureAuthorityJson));
+                    SchedulerFireSnapshot.ParseAuthority(plan.StructureAuthorityJson)) { MandateRevision = plan.Mandate?.DefinitionRevision };
                 admission = new() {
                     Id = id, PlanId = plan.Id, DedupeKey = dedupeKey, SnapshotJson = snapshot.ToJson(),
                     SnapshotFingerprint = snapshot.Fingerprint(), PreparedWorkflowRunId = Guid.NewGuid(), CreatedAtUtc = now
@@ -205,6 +221,8 @@ public sealed class SchedulerFireAdmissionStore(
             }
         }
         var prepared = ReadSnapshot(admission);
+        var mayLaunch = !prepared.LegacyObservationOnly && plan is { IsEnabled: true } &&
+            (mandates is null || prepared.MatchesMandate(plan) && await mandates.IsCurrentAsync(plan.Mandate!, cancellationToken));
         admission.Generation++;
         admission.LeaseOwner = Guid.NewGuid();
         admission.LeaseExpiresAtUtc = now.Add(ClaimDuration);
@@ -217,7 +235,7 @@ public sealed class SchedulerFireAdmissionStore(
         }
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(prepared, admission.PreparedWorkflowRunId, admission.LeaseOwner.Value, admission.Generation, !prepared.LegacyObservationOnly && plan?.IsEnabled == true);
+        return new(prepared, admission.PreparedWorkflowRunId, admission.LeaseOwner.Value, admission.Generation, mayLaunch);
     }
 
     public Task CompleteAsync(SchedulerFireClaim claim, SchedulerTargetLaunchResult? result, Exception? failure,
@@ -315,7 +333,7 @@ public sealed class SchedulerFireAdmissionStore(
 public sealed class SchedulerWorkflowAuthorityPolicy(
     IDbContextFactory<SchedulerPlannerDbContext> factory,
     DbContextOptions<SchedulerPlannerDbContext> options,
-    CoordinatedDatabaseTransaction transactions) : IWorkflowScheduledAuthorityPolicy {
+    CoordinatedDatabaseTransaction transactions, ISchedulerMandatePolicy? mandates = null) : IWorkflowScheduledAuthorityPolicy {
     public bool AllowsScheduling(AgentExecutionGovernanceSnapshot authority)
         => authority.AllowedOperations.Count == 0 ||
             authority.AllowedOperations.Contains(SchedulerToolPolicy.SchedulerWorkflowScheduleCreate);
@@ -330,7 +348,7 @@ public sealed class SchedulerWorkflowAuthorityPolicy(
         await RequireAsync(database, authority, true, cancellationToken);
     }
 
-    private static async Task RequireAsync(SchedulerPlannerDbContext database, WorkflowStructureSchedulerAuthority authority,
+    private async Task RequireAsync(SchedulerPlannerDbContext database, WorkflowStructureSchedulerAuthority authority,
         bool forMutation, CancellationToken cancellationToken) {
         var admission = await database.Set<SchedulerFireAdmissionRecord>().AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == authority.FireAdmissionId && row.PlanId == authority.PlanId, cancellationToken);
@@ -338,9 +356,9 @@ public sealed class SchedulerWorkflowAuthorityPolicy(
         var plans = forMutation && database.Database.IsRelational()
             ? database.Set<SchedulerPlan>().FromSqlInterpolated($"SELECT * FROM \"SchedulerPlanner_Plans\" WHERE \"Id\" = {authority.PlanId} FOR SHARE")
             : database.Set<SchedulerPlan>();
-        var current = await plans.AsNoTracking().Where(row => row.Id == authority.PlanId)
-            .Select(row => new { row.IsEnabled, row.StructureAuthorityJson, row.TargetKind, row.TargetId, row.InputJson }).SingleOrDefaultAsync(cancellationToken);
+        var current = await plans.AsNoTracking().SingleOrDefaultAsync(row => row.Id == authority.PlanId, cancellationToken);
         if (snapshot?.Authority is not { } savedAuthority || current is not { IsEnabled: true, StructureAuthorityJson: not null } ||
+            mandates is not null && (!snapshot.MatchesMandate(current) || !await mandates.IsCurrentAsync(current.Mandate!, cancellationToken)) ||
             snapshot.TargetKind == SchedulerPlanTargetKind.Process && (current.TargetKind != snapshot.TargetKind ||
                 current.TargetId != snapshot.TargetId || WorkflowLaunchIdempotencyRequestFactory.CanonicalizeInputJson(current.InputJson) != snapshot.InputJson) ||
             SchedulerFireSnapshot.Hash(current.StructureAuthorityJson) != authority.AuthorityFingerprint ||

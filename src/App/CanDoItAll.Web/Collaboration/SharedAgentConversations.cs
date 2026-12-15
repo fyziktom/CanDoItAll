@@ -17,6 +17,19 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
     private string? failure;
     private long generation;
 
+    public bool HasParticipants => windows.Count > 0 || available.Count > 0;
+
+    public void Reset() {
+        generation++;
+        ProjectId = null;
+        failure = null;
+        agents = new Dictionary<ConversationPresentationKey, AgentDefinition>();
+        available = [];
+        foreach (var id in windows.Keys.ToArray()) {
+            CloseWindow(id);
+        }
+    }
+
     public string SourceId => nameof(SharedAgentConversations);
     public ConversationParticipantKind Kind => ConversationParticipantKind.Agent;
     public event EventHandler? Changed;
@@ -86,7 +99,7 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
                 [nameof(SharedAgentWindowContent.WindowId)] = id,
                 [nameof(SharedAgentWindowContent.InitialProject)] = project!
             }, keepContentMounted: true) {
-            Avatar = new(agent.Name, agent.AvatarImageUrl, string.Empty, agent.Name)
+            Avatar = AgentParticipantPresentationMapper.MapAvatar(agent)
         };
         windows.Add(id, new(id, agent.Name, participant, descriptor));
         shell.HideCatalog();

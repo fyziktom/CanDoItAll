@@ -18,6 +18,11 @@ output/
 outputs/
 evidence/
 proof/
+!codex/bundles/users-logins/proof/
+codex/bundles/users-logins/proof/*
+!codex/bundles/users-logins/proof/21-menu.json
+!codex/bundles/users-logins/proof/21-personal-times.json
+!codex/bundles/users-logins/proof/21-tests.json
 !codex/bundles/shared-providers/evidence/
 !codex/bundles/shared-providers/evidence/**
 !codex/bundles/shared-providers/subbundles/**/proof/

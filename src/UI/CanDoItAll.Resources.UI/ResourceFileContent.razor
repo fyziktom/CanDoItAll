@@ -16,8 +16,9 @@
     }
     @if (Preview is not null && Content is not null) {
         <FileInteraction @key="Preview.File" Request="Preview" ContentSource="Content" OpenExternallyRequested="OpenExternally"
-                         OpenExternallyLabel="Open in preferred app" AllowModeSwitch="false"
-                         MaximumContentBytes="@(16 * 1024 * 1024)" AriaLabel="@($"Read-only storage object {Preview.FileName}")" />
+                         OpenExternallyLabel="Open in preferred app" AllowModeSwitch="@SaveRequested.HasDelegate"
+                         ModeChanged="ModeChanged" SaveRequested="SaveRequested" RequireConflictReview="true"
+                         MaximumContentBytes="@(16 * 1024 * 1024)" AriaLabel="@(SaveRequested.HasDelegate ? $"Storage object {Preview.FileName}" : $"Read-only storage object {Preview.FileName}")" />
     } else if (Browser is not null) {
         <FileBrowser @key="Browser" Session="Browser" HostActionCatalog="HostActions" Class="w-full flex-1 min-h-0"
                      AriaLabel="@BrowserLabel" DisplayMode="FileBrowserDisplayMode.Standard" InitialViewMode="FileBrowserViewMode.List"
@@ -33,6 +34,8 @@
     [Parameter] public EventCallback<FileBrowserItemActionEventArgs> Action { get; set; }
     [Parameter] public FileInteractionRequest? Preview { get; set; }
     [Parameter] public IFileContentSource? Content { get; set; }
+    [Parameter] public EventCallback<FileInteractionMode> ModeChanged { get; set; }
+    [Parameter] public EventCallback<FileInteractionSaveRequestedEventArgs> SaveRequested { get; set; }
     [Parameter] public EventCallback Back { get; set; }
     [Parameter] public EventCallback<FileInteractionRequest> OpenExternally { get; set; }
     [Parameter] public string? Error { get; set; }
