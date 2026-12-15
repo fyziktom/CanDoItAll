@@ -1,0 +1,102 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.SharedKernel;
+using CanDoItAll.Tests.Playwright.Smoke;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Playwright;
+
+namespace CanDoItAll.Tests.Playwright;
+
+public sealed partial class SharedWorkspaceBrowserTests {
+    [Fact]
+    public async Task Manager_can_open_a_new_pdf_on_the_canvas_without_reloading() {
+        await using var host = new ApiAccessProductionHost();
+        var password = ApiAccessProductionHost.Secret();
+        using var scanner = new TransferScannerFixture();
+        var settings = SharedServiceSettings(host);
+        settings[SharedTransferOptions.SectionName + ":LocalClamAvPort"] = scanner.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await host.StartAsync(password, overrides: settings, readinessPath: "/health");
+        using var login = await host.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
+        login.EnsureSuccessStatusCode();
+        var token = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
+        host.ProtectSecrets(token);
+        host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var creation = await host.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("manager", "Owner", password, true,
+            [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects]));
+        creation.EnsureSuccessStatusCode();
+        var manager = (await creation.Content.ReadFromJsonAsync<ApiUserDetails>())!;
+        host.Client.DefaultRequestHeaders.Authorization = null;
+        var project = new Project { Name = "Document review", Slug = "review" };
+        await using var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
+        db.Add(project);
+        await db.SaveChangesAsync();
+        db.Add(new ProjectMembership { AccountId = manager.Id, ProjectId = project.Id, LifetimeId = project.LifetimeId,
+            Role = ProjectMemberRole.Manager, Features = ProjectWorkspaceAccess.ChangeFileContent });
+        await db.SaveChangesAsync();
+
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "chromium" });
+        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } });
+        var page = await SignInAsync(context, host, manager.UserName, password);
+        await page.GotoAsync(host.HttpsUrl + $"/projects/{project.Id:D}/structure");
+        var canvas = page.GetByTestId("project-structure-canvas-loaded");
+        await Assertions.Expect(canvas).ToBeVisibleAsync();
+        var toolbox = page.GetByTestId("project-structure-toolbox-window");
+        var toggle = page.GetByTestId("project-structure-toolbox-toggle");
+        await toggle.ClickAsync();
+        await toolbox.GetByTestId("project-structure-toolbox-group-assets").ClickAsync();
+        await toolbox.GetByTestId("project-structure-toolbox-add-file-pdf").ClickAsync();
+        var composer = page.Locator(".cw-canvas-composer.is-dialog");
+        await CanvasComposerUi.ShowFieldAsync(composer, composer.Locator(".cw-canvas-composer__dropzone"));
+        var upload = AppSmokeTests.BuildValidPreviewPdf("minutes.pdf");
+        await composer.Locator(".cw-canvas-composer__file-input").SetInputFilesAsync(upload);
+        await Assertions.Expect(composer.Locator(".cw-canvas-composer__upload-summary")).ToContainTextAsync(upload.Name);
+        var title = composer.Locator(".cw-canvas-composer__input").First;
+        await CanvasComposerUi.ShowFieldAsync(composer, title);
+        await title.FillAsync("Meeting minutes");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var scan = scanner.VerifyScanAsync(Convert.ToHexString(SHA256.HashData(upload.Buffer)), true, deadline.Token);
+        await composer.Locator(".cw-canvas-composer__actions .cw-button[data-tone='accent']").ClickAsync();
+        await scan;
+        await Assertions.Expect(composer).ToHaveCountAsync(0);
+        await Assertions.Expect(canvas).ToContainTextAsync("Nodes 2");
+        await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
+        var file = await work.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(row => row.ProjectId == project.Id && row.ObjectType == ProjectObjectType.File);
+        Assert.Equal("Meeting minutes", file.Title);
+        if (await toolbox.IsVisibleAsync()) {
+            await toggle.ClickAsync();
+            await Assertions.Expect(toolbox).ToBeHiddenAsync();
+        }
+        var inspector = page.GetByTestId("project-structure-selection-window");
+        await inspector.GetByRole(AriaRole.Button, new() { Name = "Hide window", Exact = true }).ClickAsync();
+        await Assertions.Expect(inspector).ToBeHiddenAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Fit canvas", Exact = true }).ClickAsync();
+        await AppSmokeTests.PhysicalDoubleClickCanvasNodeAsync(page, $".cw-node[data-node-id='{file.NodeKey}']");
+        var preview = page.GetByTestId("project-structure-direct-file-interaction");
+        await Assertions.Expect(preview.GetByTestId("file-interaction")).ToHaveAttributeAsync("data-state", "loaded");
+        await AppSmokeTests.WaitForRenderedPdfAsync(page, preview.GetByTestId("interaction-pdf-view"));
+        Assert.Equal($"/projects/{project.Id:D}/structure", new Uri(page.Url).AbsolutePath);
+        var link = $"{host.HttpsUrl}/team/attachments/{project.Id:D}/{project.LifetimeId:D}/{file.Id:D}";
+        var download = await context.APIRequest.GetAsync(link);
+        Assert.Equal(200, download.Status);
+        Assert.Equal(upload.Buffer, await download.BodyAsync());
+
+        var exclusion = new ProjectMemberFileGrant {
+            ProjectId = project.Id, LifetimeId = project.LifetimeId, NodeId = file.Id, AccountId = manager.Id,
+            Decision = ProjectFileDecision.Excluded, ContentHash = string.Empty, BindingHash = string.Empty
+        };
+        db.Add(exclusion);
+        await db.SaveChangesAsync();
+        Assert.Equal(404, (await context.APIRequest.GetAsync(link)).Status);
+        await Assertions.Expect(preview).ToHaveCountAsync(0, new() { Timeout = 20000 });
+        await Assertions.Expect(canvas).ToContainTextAsync("Nodes 1");
+        db.Remove(exclusion);
+        await db.SaveChangesAsync();
+        await Assertions.Expect(canvas).ToContainTextAsync("Nodes 2", new() { Timeout = 20000 });
+        Assert.Equal(200, (await context.APIRequest.GetAsync(link)).Status);
+    }
+}

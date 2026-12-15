@@ -158,7 +158,7 @@ public sealed partial class AppSmokeTests
         }
     }
 
-    private static async Task WaitForRenderedPdfAsync(IPage page, ILocator pdfView) {
+    internal static async Task WaitForRenderedPdfAsync(IPage page, ILocator pdfView) {
         var marker = new SKColor(17, 203, 61);
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         while (elapsed.Elapsed < TimeSpan.FromSeconds(30)) {
@@ -329,7 +329,7 @@ public sealed partial class AppSmokeTests
         await page.WaitForFunctionAsync("() => !document.querySelector('.cw-canvas-composer.is-dialog')");
     }
 
-    private static FilePayload BuildValidPreviewPdf(string fileName) {
+    internal static FilePayload BuildValidPreviewPdf(string fileName) {
         const string previewResourceName = "CanDoItAll.Tests.Playwright.Fixtures.storage-preview.pdf";
         using var resource = typeof(AppSmokeTests).Assembly.GetManifestResourceStream(previewResourceName)
             ?? throw new InvalidOperationException($"Embedded PDF fixture '{previewResourceName}' is missing.");

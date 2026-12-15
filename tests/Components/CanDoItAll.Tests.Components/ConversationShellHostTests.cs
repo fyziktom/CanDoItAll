@@ -12,6 +12,34 @@ namespace CanDoItAll.Tests.Components.Conversations;
 public sealed class ConversationShellHostTests
 {
     [Fact]
+    public void Refresh_is_a_single_action_for_the_current_catalog_filter() {
+        var agent = RecordingContributor.Create("agents", ConversationParticipantKind.Agent, "agent:a", "Agent A", "agent-action");
+        var chat = RecordingContributor.Create("simple-chats", ConversationParticipantKind.Chat, "chat:b", "Chat B", "chat-action");
+        var refreshed = new List<string>();
+        Task Refresh(RecordingContributor source) {
+            refreshed.Add(source.SourceId);
+            return Task.CompletedTask;
+        }
+        agent.Refresh = _ => Refresh(agent);
+        chat.Refresh = _ => Refresh(chat);
+        using var context = CreateContext(agent, chat);
+        context.Services.GetRequiredService<IConversationShellCoordinator>().ShowCatalog();
+        var cut = context.Render<ConversationShellHost>();
+        cut.WaitForElement("[data-testid='agent-action']");
+        const string selector = "[data-testid='floating-agent-chat-agents-tab'] [data-testid^='conversation-shell-refresh']";
+
+        Assert.Single(cut.FindAll(selector)).Click();
+        Assert.Equal(2, refreshed.Count);
+        Assert.Contains(agent.SourceId, refreshed);
+        Assert.Contains(chat.SourceId, refreshed);
+        refreshed.Clear();
+
+        cut.Find("[data-testid='conversation-shell-filter-agents']").Click();
+        Assert.Single(cut.FindAll(selector)).Click();
+        Assert.Equal(agent.SourceId, Assert.Single(refreshed));
+    }
+
+    [Fact]
     public async Task Focusing_a_minimized_window_reveals_its_guard_without_replacing_the_editor_or_geometry() {
         var chat = RecordingContributor.Create("simple-chats", ConversationParticipantKind.Chat, "chat:beta", "Chat Beta",
             "chat-action", windowId: "chat-window", keepContentMounted: true);
@@ -337,8 +365,10 @@ public sealed class ConversationShellHostTests
             return Initialize(cancellationToken);
         }
 
+        public Func<CancellationToken, Task>? Refresh { get; set; }
+
         public ConversationShellContributorSnapshot Snapshot()
-            => snapshot;
+            => snapshot with { Refresh = Refresh };
 
         public Task HandleParticipantActionAsync(
             ParticipantActionRequest request,
