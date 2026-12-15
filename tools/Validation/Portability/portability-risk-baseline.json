@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-15T21:36:33.534504+00:00",
+  "generated_utc": "2026-12-15T23:18:07.789395+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16317,
+  "allowance_count": 16325,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7708,13 +7708,13 @@
     {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAccountGrants.cs",
       "category": "case-policy",
-      "source_fingerprint": "0e4412ca8329a1edb961b65fd8409bfde4bba2d2df5cacad0438844a7185b920",
+      "source_fingerprint": "3700baccf89476cf6ae5d0bace2b34707cb97c685f0299b35f192ccd22010e23",
       "count": 1
     },
     {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAccountGrants.cs",
       "category": "case-policy",
-      "source_fingerprint": "3700baccf89476cf6ae5d0bace2b34707cb97c685f0299b35f192ccd22010e23",
+      "source_fingerprint": "550fd58fee7e05a665ea60dfde5d5959a21986479caaf4b8f97fbed568b48e7d",
       "count": 1
     },
     {
@@ -14189,6 +14189,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215212734_AddSchedulerMandate.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "d898751c3ec27c13a87bfc2f92416cb04a115a8452f8541a85892bdd73ac6dec",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215230107_AccountAgentConversations.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "3c57de4ffe8e336f4d3c5aeaf8cffc29f3c7e34cf24d6ed5b0bd49bff8192470",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215230107_AccountAgentConversations.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "5e176b1d36e0c104d7330111432c853357b4373addbe1d8f7926a433582b80cd",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215230107_AccountAgentConversations.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "e97f2f63871ea64e46c2db1b3202ca56ac70b50102c965c76cf824323c4c5496",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215230107_AccountAgentConversations.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "eb9d4aab51386dfecbf7467d67bb9c18d3816c035b906677fb1069d4ba1d4f64",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215230107_AccountAgentConversations.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "012d3ea6f5fff421b46d9a79c3b1722181ed56d3aa4f8f46b559453f78041aba",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215230107_AccountAgentConversations.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "1b63e9b2312e9950f065ccbdab9f0270dce345502311b4c0035c40e061368d62",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215230107_AccountAgentConversations.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "35e10aa1979b79c6934e2f00b6bcc5649f36eb9034a0575982bf4d52e02c188e",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215230107_AccountAgentConversations.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "9d0f318704dfab58968da107edb863c45e7899ef01db2236d19b22a8e8699eba",
       "count": 1
     },
     {

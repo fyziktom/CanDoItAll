@@ -136,8 +136,22 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(window).ToContainTextAsync(assignedName);
         await Assertions.Expect(window).Not.ToContainTextAsync(excludedName);
         await window.GetByTestId("assigned-open-chat").ClickAsync();
-        await Assertions.Expect(author.GetByTestId("floating-agent-chat-window").GetByTestId("chat-prompt-input")).ToBeVisibleAsync();
+        var allChats = author.GetByTestId("floating-agent-chat-window");
+        var visibleChat = allChats.Filter(new() { Visible = true });
+        var prompt = visibleChat.GetByTestId("chat-prompt-input");
+        await Assertions.Expect(prompt).ToBeVisibleAsync();
         await Assertions.Expect(window).ToBeVisibleAsync();
+        await prompt.FillAsync("Private draft");
+        await visibleChat.GetByTestId("agents-chat-focused-new-thread").ClickAsync();
+        await Assertions.Expect(allChats).ToHaveCountAsync(2);
+        await Assertions.Expect(visibleChat).ToHaveCountAsync(1);
+        await Assertions.Expect(prompt).ToHaveValueAsync(string.Empty);
+        await visibleChat.GetByRole(AriaRole.Button, new() { Name = "Hide window", Exact = true }).ClickAsync();
+        await author.GetByTestId("floating-agent-chat-stop").ClickAsync();
+        await Assertions.Expect(allChats).ToHaveCountAsync(1);
+        await window.GetByRole(AriaRole.Tab, new() { Name = "Active", Exact = true }).ClickAsync();
+        await window.GetByRole(AriaRole.Button, new() { Name = "Open", Exact = true }).ClickAsync();
+        await Assertions.Expect(prompt).ToHaveValueAsync("Private draft");
 
         await read.UncheckAsync();
         await Assertions.Expect(execute).Not.ToBeCheckedAsync();
