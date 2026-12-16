@@ -23,7 +23,7 @@ internal static class ProviderDriverProtocol
             .OrderBy(message => message.CreatedAtUtc)
             .Where(message => !string.IsNullOrWhiteSpace(message.Content))
             .Select(message => new { role = MapRole(message.Role), content = message.Content.Trim() }));
-        var attachments = NormalizeImageAttachments(request.Attachments);
+        var attachments = OpenAiAttachments(request.Attachments);
         if (!string.IsNullOrWhiteSpace(request.Prompt) || attachments.Count > 0)
         {
             messages.Add(new
@@ -50,7 +50,7 @@ internal static class ProviderDriverProtocol
             .OrderBy(message => message.CreatedAtUtc)
             .Where(message => !string.IsNullOrWhiteSpace(message.Content))
             .Select(message => new { role = MapRole(message.Role), content = message.Content.Trim() }));
-        var attachments = NormalizeImageAttachments(request.Attachments);
+        var attachments = OpenAiAttachments(request.Attachments);
         if (!string.IsNullOrWhiteSpace(request.Prompt) || attachments.Count > 0)
         {
             messages.Add(new
@@ -542,14 +542,15 @@ internal static class ProviderDriverProtocol
             });
         }
 
-        parts.AddRange(attachments.Select(attachment => new
-        {
-            type = "image_url",
-            image_url = new
-            {
-                url = BuildDataUrl(attachment)
+        foreach (var attachment in attachments) {
+            if (attachment.ContentType == AgentPromptFile.Pdf) {
+                parts.Add(new { type = "file", file = new { filename = attachment.Name, file_data = BuildDataUrl(attachment) } });
+            } else if (attachment.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) {
+                parts.Add(new { type = "image_url", image_url = new { url = BuildDataUrl(attachment) } });
+            } else {
+                throw new InvalidOperationException("This document requires the OpenAI Responses transport.");
             }
-        }));
+        }
         return parts;
     }
 
@@ -572,12 +573,32 @@ internal static class ProviderDriverProtocol
             });
         }
 
-        parts.AddRange(attachments.Select(attachment => new
-        {
-            type = "input_image",
-            image_url = BuildDataUrl(attachment)
-        }));
+        foreach (var attachment in attachments) {
+            if (attachment.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) {
+                parts.Add(new { type = "input_image", image_url = BuildDataUrl(attachment) });
+            } else {
+                parts.Add(new { type = "input_file", filename = attachment.Name, file_data = BuildDataUrl(attachment) });
+            }
+        }
         return parts;
+    }
+
+    private static IReadOnlyList<ProviderChatAttachment> OpenAiAttachments(IReadOnlyList<ProviderChatAttachment>? attachments) {
+        if (attachments is null || attachments.Count == 0) {
+            return [];
+        }
+        var result = new List<ProviderChatAttachment>(attachments.Count);
+        foreach (var file in attachments) {
+            if (file.ContentType is AgentPromptFile.Pdf or AgentPromptFile.Word or AgentPromptFile.Sheet or AgentPromptFile.Presentation) {
+                if (AgentPromptFile.Detect(file.Name, file.Bytes) != file.ContentType) {
+                    throw new InvalidOperationException(AgentPromptFile.Guidance);
+                }
+                result.Add(file);
+            } else {
+                result.AddRange(NormalizeImageAttachments([file]));
+            }
+        }
+        return result;
     }
 
     private static IReadOnlyList<ProviderChatAttachment> NormalizeImageAttachments(

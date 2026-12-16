@@ -1328,7 +1328,10 @@ public partial class AgentChatPanel : IAsyncDisposable {
         }
     }
 
-    private async Task StageUploadedAttachmentFilesAsync(InputFileChangeEventArgs args) {
+    private Task StageUploadedAttachmentFilesAsync(InputFileChangeEventArgs args) => StageFilesAsync(args, false);
+    private Task StageDocumentsAsync(InputFileChangeEventArgs args) => StageFilesAsync(args, true);
+
+    private async Task StageFilesAsync(InputFileChangeEventArgs args, bool document) {
         if (selectedAgentId is not { } agentId || isBusy) {
             return;
         }
@@ -1342,7 +1345,9 @@ public partial class AgentChatPanel : IAsyncDisposable {
             var stagedPaths = new List<string>(draftAttachmentPaths);
             foreach (var file in args.GetMultipleFiles(8)) {
                 await using var stream = file.OpenReadStream(AgentChatAttachmentStagingService.MaxImageAttachmentBytes, request.Token);
-                var staged = await AttachmentStagingService.StageImageAsync(file.Name, file.ContentType, file.Size, stream, request.Token);
+                var staged = document
+                    ? await AttachmentStagingService.StageDocumentAsync(file.Name, file.Size, stream, request.Token)
+                    : await AttachmentStagingService.StageImageAsync(file.Name, file.ContentType, file.Size, stream, request.Token);
                 if (!chatSession.IsCurrent(generation) || composer != composerGeneration || request.IsCancellationRequested) {
                     return;
                 }
@@ -1357,7 +1362,7 @@ public partial class AgentChatPanel : IAsyncDisposable {
         } catch (Exception exception) {
             if (chatSession.IsCurrent(generation) && !request.IsCancellationRequested) {
                 LogOperationFailure(exception, agentId, sessionId, ActiveChatHandleId, "upload attachment", false);
-                SetMessage("Attachment failed", "danger", "The image could not be staged. Check its type and size before trying again.");
+                SetMessage("Attachment failed", "danger", document ? AgentPromptFile.Guidance : "The image could not be staged. Check its type and size before trying again.");
             }
         } finally {
             if (owner == effectOwner) {

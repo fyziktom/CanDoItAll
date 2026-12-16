@@ -197,6 +197,12 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
                     projectId, lifetimeId, expected.DatabaseProfileId)) {
                 throw new UnauthorizedAccessException();
             }
+            if (images?.Any(file => !file.ContentType.StartsWith("image/", StringComparison.Ordinal)) == true) {
+                var selected = await projects.RequireProjectAsync(projectId, token);
+                if (selected.LifetimeId != lifetimeId || !selected.EffectiveFeatures.HasFlag(ProjectWorkspaceAccess.ModelFileAccess)) {
+                    throw new UnauthorizedAccessException();
+                }
+            }
             if (attachment is not null) {
                 var content = await RequireFileAsync(current, expected, attachment, token);
                 if (observedHash is not null && content.ContentHash != observedHash ||
@@ -261,6 +267,17 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         }
         if (data is not null) {
             messages.Add(new(LlmMessageRole.User, data));
+        }
+        if (images is { Count: > 0 }) {
+            foreach (var file in images.Where(item => !item.ContentType.StartsWith("image/", StringComparison.Ordinal))) {
+                if (AgentPromptFile.Detect(file.Name, file.Bytes.AsSpan()) != file.ContentType) {
+                    throw new ArgumentException(AgentPromptFile.Guidance);
+                }
+                if (file.ContentType == AgentPromptFile.Text) {
+                    messages.Add(new(LlmMessageRole.User, AgentPromptFile.TextPart(file.Name, file.Bytes.AsSpan())));
+                }
+            }
+            images = images.Where(item => item.ContentType != AgentPromptFile.Text).ToArray();
         }
         messages.Add(new(LlmMessageRole.User, question.Trim()));
         var request = new LlmInvocationRequest(provider, agent.Model, messages, attachments: images, timeout: TimeSpan.FromSeconds(60));

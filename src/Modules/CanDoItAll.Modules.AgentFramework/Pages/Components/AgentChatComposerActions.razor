@@ -6,11 +6,17 @@
         Disabled="@(PlanningBlocked || PlanningUnavailable is not null || !PlanTasks.HasDelegate)"
         title="@(PlanningUnavailable ?? "Send this prompt to draft project tasks for review.")"
         Click="@(() => PlanTasks.InvokeAsync())" data-testid="agents-chat-plan-tasks" />
-<PromptGalleryChatComposerButton Provider="@Provider" Model="@Model" TargetKey="@TargetKey"
+@if (!CanReadGallery) {
+    <Button Icon="library_books" Size="ButtonSize.Small" Disabled="true" aria-label="Insert from prompt gallery"
+            title="Prompt Gallery requires Prompts read access. Ask your workspace administrator." data-testid="chat-gallery-access-required" />
+} else {
+    <PromptGalleryChatComposerButton Provider="@Provider" Model="@Model" TargetKey="@TargetKey"
                                  Disabled="@GalleryDisabled" AllowEdit="@AllowEdit"
                                  ContentSelected="@ContentSelected" />
+}
 
 @code {
+    [Parameter] public bool CanReadGallery { get; set; } = true;
     [Parameter] public bool Focused { get; set; }
     [Parameter] public bool PlanningBlocked { get; set; }
     [Parameter] public string? PlanningUnavailable { get; set; }

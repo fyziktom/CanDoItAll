@@ -42,7 +42,8 @@ public sealed class AgentPlanningNativeBrowserTests {
         await send.ClickAsync();
         await Assertions.Expect(page.GetByText("Enter a prompt before sending it.", new() { Exact = true }).First).ToBeVisibleAsync();
         await Assertions.Expect(plan.GetByText("Plan tasks", new() { Exact = true })).ToBeVisibleAsync();
-        await Assertions.Expect(chat.GetByTestId("chat-attachment-button")).ToBeDisabledAsync();
+        await Assertions.Expect(chat.GetByTestId("chat-file-attachment-input")).ToBeEnabledAsync();
+        await Assertions.Expect(chat.GetByTestId("chat-attachment-button")).ToHaveCountAsync(0);
         await draft.FillAsync(question);
         await Assertions.Expect(send).ToBeEnabledAsync();
         var inputBox = (await draft.BoundingBoxAsync())!;

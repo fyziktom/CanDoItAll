@@ -1,15 +1,17 @@
+@using CanDoItAll.AgentFramework.Models
 @{
     var generation = Generation;
+    var label = Document ? "Attach file to next message" : "Attach image file";
     var unavailable = Disabled || readyGeneration != generation;
 }
 
 <label class="@(unavailable ? "chat-attachment-upload-button chat-attachment-upload-button--disabled" : "chat-attachment-upload-button")"
-       aria-disabled="@unavailable" title="Attach image file" data-testid="chat-image-attachment-button">
-    <Icon Name="image" />
-    <InputFile @key="generation" class="chat-attachment-file-input" aria-label="Attach image file"
+       aria-disabled="@unavailable" title="@(Document ? AgentPromptFile.Guidance : label)" data-testid="@(Document ? "chat-file-attachment-button" : "chat-image-attachment-button")">
+    <Icon Name="@(Document ? "attach_file" : "image")" />
+    <InputFile @key="generation" class="chat-attachment-file-input" aria-label="@label"
                OnChange="@(args => Selected.InvokeAsync(new(generation, args)))"
-               accept="image/png,image/jpeg,image/gif,image/webp" multiple disabled="@unavailable"
-               data-testid="chat-image-attachment-input" />
+               accept="@(Document ? null : "image/png,image/jpeg,image/gif,image/webp")" multiple disabled="@unavailable"
+               data-testid="@(Document ? "chat-file-attachment-input" : "chat-image-attachment-input")" />
 </label>
 
 @code {
@@ -28,6 +30,7 @@
         }
     }
 
+    [Parameter] public bool Document { get; set; }
     [Parameter] public long Generation { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public EventCallback<AgentImageSelection> Selected { get; set; }

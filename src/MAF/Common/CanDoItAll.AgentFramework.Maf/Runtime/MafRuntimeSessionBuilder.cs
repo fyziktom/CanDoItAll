@@ -440,10 +440,14 @@ internal static class MafRuntimeSessionBuilder
             contents.Add(new TextContent(normalizedPrompt));
         }
 
-        contents.AddRange(attachments.Select(attachment => new DataContent(attachment.Bytes.AsMemory(), attachment.ContentType)
-        {
-            Name = string.IsNullOrWhiteSpace(attachment.Name) ? Path.GetFileName(attachment.SourcePath) : attachment.Name
-        }));
+        foreach (var attachment in attachments) {
+            var name = string.IsNullOrWhiteSpace(attachment.Name) ? Path.GetFileName(attachment.SourcePath) : attachment.Name;
+            if (attachment.ContentType == AgentPromptFile.Text) {
+                contents.Add(new TextContent(AgentPromptFile.TextPart(name, attachment.Bytes.AsSpan())));
+            } else {
+                contents.Add(new DataContent(attachment.Bytes.AsMemory(), attachment.ContentType) { Name = name });
+            }
+        }
         return new ChatMessage(ChatRole.User, contents);
     }
 

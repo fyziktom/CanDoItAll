@@ -26,6 +26,10 @@
         @if (AttachmentFilesSelected.HasDelegate || Navigation?.Focused == true) {
             <AgentImageAttachmentPicker Generation="SelectionGeneration" Disabled="@(IsBusy || !AttachmentFilesSelected.HasDelegate)" Selected="HandleAttachmentFilesSelectedAsync" />
         }
+        @if (PromptFilesSelected.HasDelegate) {
+            <AgentImageAttachmentPicker Document="true" Generation="SelectionGeneration" Disabled="@(IsBusy || PromptFilesDisabled)"
+                                        Selected="HandlePromptFilesAsync" />
+        }
     </AttachmentPicker>
 </AgentChatSurface>
 }
@@ -132,6 +136,13 @@
 
     [Parameter]
     public EventCallback<InputFileChangeEventArgs> AttachmentFilesSelected { get; set; }
+
+    [Parameter] public EventCallback<InputFileChangeEventArgs> PromptFilesSelected { get; set; }
+    [Parameter] public bool PromptFilesDisabled { get; set; }
+
+    private Task HandlePromptFilesAsync(AgentImageSelection selection) =>
+        selection.Generation != SelectionGeneration || IsBusy || PromptFilesDisabled
+            ? Task.CompletedTask : PromptFilesSelected.InvokeAsync(selection.Files);
 
     [Parameter]
     public EventCallback<string> SessionTitleChanged { get; set; }
@@ -531,6 +542,7 @@
             AutoApproval = IsAutoApprovalActive(),
             ComposerGuidance = ResolveComposerGuidance(),
             Attachments = DraftAttachmentPaths.Select(RelativeAttachmentPath.NormalizeOrNull).OfType<string>().ToImmutableArray(),
+            HasPromptFilePicker = PromptFilesSelected.HasDelegate,
             CanAttachRunArtifacts = ActiveRun is { } run && Session is { } session && run.AgentId == Agent?.Id && run.ChatSessionId == session.Id,
             CanUseVoiceMode = CanUseVoiceMode,
             IsVoiceModeEnabled = IsVoiceModeEnabled,

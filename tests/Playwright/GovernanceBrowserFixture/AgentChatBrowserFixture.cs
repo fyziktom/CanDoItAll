@@ -187,6 +187,9 @@ internal sealed class AgentChatBrowserFixture : IAgentChatExecutionOrchestrator,
                     new(Guid.NewGuid(), run.Id, "text", "Internal artifact", "../PRIVATE_BROWSER_PATH_482", "text/plain", "fixture", "Synthetic artifact", DateTimeOffset.UtcNow)]
             };
 
+    public Task<AgentChatAttachmentStagingResult> StageDocumentAsync(string fileName, long sizeBytes, Stream content, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This fixture only stages images.");
+
     public Task<AgentChatAttachmentStagingResult> StageImageAsync(string fileName, string? contentType, long sizeBytes, Stream content, CancellationToken cancellationToken = default) {
         uploads++;
         return Task.FromResult(new AgentChatAttachmentStagingResult("  uploads\\fixture.png  ", "image/png", sizeBytes));

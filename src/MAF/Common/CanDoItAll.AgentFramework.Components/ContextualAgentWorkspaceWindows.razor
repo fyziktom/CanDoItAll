@@ -233,7 +233,7 @@
                                 ApprovalDecisionsRequested="HandleApprovalDecisionsAsync"
                                 ApprovalDecisionForConversationRequested="ApproveConversationAsync"
                                 AttachmentRequested="StageAttachmentsAsync"
-                                AttachmentFilesSelected="StageUploadedAttachmentFilesAsync"
+                                AttachmentFilesSelected="StageUploadedAttachmentFilesAsync" PromptFilesSelected="StageDocumentsAsync"
                                 SessionTitleChanged="HandleSessionTitleChangedAsync"
                                 VoiceModeChanged="HandleVoiceModeChangedAsync"
                                 VoiceRecordingToggled="ToggleVoiceRecordingAsync"
@@ -1208,7 +1208,10 @@
         }
     }
 
-    private async Task StageUploadedAttachmentFilesAsync(InputFileChangeEventArgs args)
+    private Task StageUploadedAttachmentFilesAsync(InputFileChangeEventArgs args) => StageFilesAsync(args, false);
+    private Task StageDocumentsAsync(InputFileChangeEventArgs args) => StageFilesAsync(args, true);
+
+    private async Task StageFilesAsync(InputFileChangeEventArgs args, bool document)
     {
         if (disposed || isChatBusy) {
             return;
@@ -1223,7 +1226,9 @@
             foreach (var file in args.GetMultipleFiles(maxFiles))
             {
                 await using var stream = file.OpenReadStream(AgentChatAttachmentStagingService.MaxImageAttachmentBytes, request.Token);
-                var staged = await AttachmentStagingService.StageImageAsync(
+                var staged = document
+                    ? await AttachmentStagingService.StageDocumentAsync(file.Name, file.Size, stream, request.Token)
+                    : await AttachmentStagingService.StageImageAsync(
                     file.Name,
                     file.ContentType,
                     file.Size,
@@ -1246,7 +1251,7 @@
         }
         catch (Exception)
         {
-            Notify("Attachment failed", "danger", "The image could not be staged. Check its type and size before trying again.");
+            Notify("Attachment failed", "danger", document ? AgentPromptFile.Guidance : "The image could not be staged. Check its type and size before trying again.");
         }
         finally
         {

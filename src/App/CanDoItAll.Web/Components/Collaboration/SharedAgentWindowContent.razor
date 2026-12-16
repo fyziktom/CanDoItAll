@@ -15,17 +15,20 @@
     @if (error is not null) {
         <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
     }
+    @if (session is not null && !CanSendDocument) {
+        <TextBlock TextStyle="TextStyle.Note" Value="Attaching a document in this project requires Files and Send files to model." />
+    }
     @if (draft.Length > MaximumPromptLength) {
         <Alert AlertStyle="AlertStyle.Warning">Use at most @MaximumPromptLength characters.</Alert>
     }
     @if (session is not null && thread.Turns.Count > 0) {
         <TextBlock TextStyle="TextStyle.Body2" Value="@ThreadUsage" data-testid="assigned-thread-usage" />
     }
-    @if (images.Count > 0) {
+    @if (attachments.Count > 0) {
         <Cluster Gap="LayoutGap.Small" data-testid="assigned-images">
-            <TextBlock Value="Only the next message sends these images to the model." />
-            @foreach (var image in images) {
-                <Button Icon="close" Text="@image.Name" Title="Remove image" Disabled="busy" Click="@(() => RemoveImage(image))" />
+            <TextBlock Value="Only the next message sends these attachments to the model." />
+            @foreach (var image in attachments) {
+                <Button Icon="close" Text="@image.Name" Title="@(image.ContentType.StartsWith("image/", StringComparison.Ordinal) ? "Remove image" : "Remove document")" Disabled="busy" Click="@(() => RemoveAttachment(image))" />
             }
         </Cluster>
     }
@@ -34,7 +37,8 @@
                             DraftPrompt="@draft" DraftPromptChanged="SetDraft" PendingUserPrompt="@pending"
                             IsBusy="busy" IsSendBlocked="SendBlocked" ComposerKey="composerKey"
                             RunStateText="@(busy ? "Working" : "Ready")" RunStateTone="@(busy ? "info" : "neutral")"
-                            AttachmentFilesSelected="SelectImagesAsync" CanUseVoiceMode="canUseVoice"
+                            AttachmentFilesSelected="SelectImagesAsync" PromptFilesSelected="SelectDocumentsAsync"
+                            PromptFilesDisabled="@(!CanSendDocument)" CanUseVoiceMode="canUseVoice"
                             IsVoiceRecording="recording" IsVoiceTranscribing="transcribing" IsVoiceSpeaking="speaking"
                             IsVoiceModeEnabled="voiceEnabled" VoiceModeChanged="SetVoiceModeAsync"
                             VoiceRecordingToggled="ToggleRecordingAsync" SpeakLatestAssistantMessageRequested="SpeakAsync"
@@ -52,7 +56,7 @@
             </HeaderActions>
             <ComposerActions>
                 <AgentChatComposerActions Focused="true" PlanningUnavailable="Task planning requires a project planning session."
-                    TargetKey="current.Id" GalleryDisabled="@(busy || !CanReadGallery)" AllowEdit="false"
+                    TargetKey="current.Id" GalleryDisabled="@busy" CanReadGallery="@CanReadGallery" AllowEdit="false"
                     ContentSelected="@(EventCallback.Factory.Create<string>(this, value => InsertPrompt(current.Id, value)))" />
             </ComposerActions>
         </ChatWorkspacePanel>
@@ -89,8 +93,9 @@
         thread.Turns.Sum(item => item.Usage?.Tokens ?? 0), thread.Turns.Sum(item => item.Usage?.CostUsd ?? 0),
         thread.Turns.Count(item => item.Usage?.CostUsd is null));
 
+    private bool CanSendDocument => thread.ProjectId is null || Project?.EffectiveFeatures.HasFlag(ProjectWorkspaceAccess.ModelFileAccess) == true;
     private bool CanReadGallery => Shell?.Account.Scopes.Contains(ApiAccessScopeNames.ReadPrompts) == true;
-    private bool HasDraft => !string.IsNullOrWhiteSpace(draft) || images.Count > 0 || recording;
+    private bool HasDraft => !string.IsNullOrWhiteSpace(draft) || attachments.Count > 0 || recording;
     private bool SendBlocked => busy || recording || string.IsNullOrWhiteSpace(draft) || draft.Length > MaximumPromptLength || unsaved;
     private bool CannotSwitch => busy || HasDraft || unsaved;
     private SharedProjectSummary? Project => projects.SingleOrDefault(row => row.Id == thread.ProjectId);
@@ -173,7 +178,7 @@
     }
 
     private void StartThread(SharedProjectSummary? project, SharedAttachment? file = null, SharedAgentThread? restored = null) {
-        images.Clear();
+        attachments.Clear();
         generation++;
         composerKey++;
         thread = restored ?? new(Agent.Id, Guid.NewGuid(), NewTitle, project?.Id, project?.LifetimeId, file, []);
@@ -251,12 +256,12 @@
             composerKey++;
             try {
                 var reply = thread.ProjectId is Guid project && thread.LifetimeId is Guid version
-                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash, images, thread.SessionId)
-                    : await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token, images, thread.SessionId);
+                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash, attachments, thread.SessionId)
+                    : await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token, attachments, thread.SessionId);
                 lifetime.Token.ThrowIfCancellationRequested();
                 var now = DateTimeOffset.UtcNow;
-                var turn = new SharedAssistantTurn(question, reply.Answer, now, images.Count == 0 ? null : images.Select(item => item.Name).ToArray(), reply.Usage);
-                images.Clear();
+                var turn = new SharedAssistantTurn(question, reply.Answer, now, attachments.Count == 0 ? null : attachments.Select(item => item.Name).ToArray(), reply.Usage);
+                attachments.Clear();
                 var title = thread.Turns.Count == 0 && thread.Title == NewTitle
                     ? InitialTitle(question.Trim()) : thread.Title;
                 thread = thread with { Title = title, Turns = [.. thread.Turns, turn], ContentHash = reply.ContentHash };
@@ -386,7 +391,9 @@
             error = "Choose a UTF-8 text file up to 32 KiB.";
         } catch (Exception failure) {
             Log.LogWarning("Assigned chat operation failed for {AgentId} ({Failure}).", Agent.Id, failure.GetType().Name);
-            error = "The chat operation could not be completed. Check the provider, history and selected context.";
+            error = attachments.Any(item => !item.ContentType.StartsWith("image/", StringComparison.Ordinal))
+                ? "The message was not confirmed. Check whether this provider and model accept the selected documents."
+                : "The chat operation could not be completed. Check the provider, history and selected context.";
         } finally {
             busy = false;
             NotifyWindow();

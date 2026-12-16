@@ -134,6 +134,16 @@ public sealed partial class SharedWorkspaceBrowserTests {
     private static async Task CheckFirstImageSelectionAsync(IPage page, ILocator chat) {
         await ChooseImageAsync(page, chat, new FilePayload { Name = "invalid.png", MimeType = "image/png", Buffer = [1, 2, 3] });
         await Assertions.Expect(chat).ToContainTextAsync("matching media type");
+        var file = chat.GetByTestId("chat-file-attachment-input");
+        await Assertions.Expect(file).ToBeEnabledAsync();
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => chat.GetByTestId("chat-file-attachment-button").ClickAsync());
+        await chooser.SetFilesAsync(new FilePayload { Name = "invalid.pdf", MimeType = "application/pdf", Buffer = [0, 1, 2] });
+        await Assertions.Expect(chat).ToContainTextAsync("Choose UTF-8 text");
+        await file.SetInputFilesAsync(new FilePayload { Name = "brief.md", MimeType = "text/markdown", Buffer = "Synthetic draft"u8.ToArray() });
+        var pending = chat.GetByTestId("assigned-images");
+        await Assertions.Expect(pending).ToContainTextAsync("brief.md");
+        await pending.GetByTitle("Remove document").ClickAsync();
+        await Assertions.Expect(pending).ToHaveCountAsync(0);
     }
 
     private static async Task ExerciseMediaAsync(IPage page, ApiAccessProductionHost shared, Guid agent, Guid account, bool speechFixture) {
@@ -161,11 +171,15 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(staged).ToHaveCountAsync(0);
         await ChooseImageAsync(page, chat, file);
         await Assertions.Expect(staged).ToContainTextAsync("sample.png");
-        await chat.GetByTestId("chat-prompt-input").FillAsync("Which color fills this image? Answer in one English word.");
+        var document = new FilePayload { Name = "reference.txt", MimeType = "text/plain", Buffer = "Confirmation code = APRICOT77"u8.ToArray() };
+        await chat.GetByTestId("chat-file-attachment-input").SetInputFilesAsync(document);
+        await Assertions.Expect(staged).ToContainTextAsync(document.Name);
+        await chat.GetByTestId("chat-prompt-input").FillAsync("Which color fills this image? Return its English name and the confirmation code from the attached text.");
         await CaptureChatAsync(page, "image-staged");
         await chat.GetByTestId("chat-send-button").ClickAsync();
         var messages = chat.GetByTestId("conversation-message");
         await Assertions.Expect(messages.Last).ToContainTextAsync("blue", new() { IgnoreCase = true, Timeout = 90000 });
+        await Assertions.Expect(messages.Last).ToContainTextAsync("APRICOT77");
         await Assertions.Expect(staged).ToHaveCountAsync(0);
         await page.EvaluateAsync("""
             () => {

@@ -22,7 +22,9 @@ internal sealed class InputAttachmentPreparer(
         Func<ExecutionState, string, string, Task> progressCallback,
         CancellationToken cancellationToken)
     {
-        var attachments = runtimeOptions.InputAttachments ?? [];
+        var input = runtimeOptions.InputAttachments ?? [];
+        var documents = input.Where(item => !item.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var attachments = documents.Length == 0 ? input : input.Except(documents).ToList();
         if (attachments.Count == 0)
         {
             return new PreparedInputAttachments(prompt, runtimeOptions);
@@ -88,7 +90,7 @@ internal sealed class InputAttachmentPreparer(
 
         return new PreparedInputAttachments(
             AppendInputAttachmentAnalysis(prompt, analyses),
-            runtimeOptions with { InputAttachments = [] },
+            runtimeOptions with { InputAttachments = documents },
             analyses.Select(analysis => CreateInputAttachmentUsageObservation(effectiveProvider, analysis)).ToList());
     }
 

@@ -3336,8 +3336,8 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
         var attachments = new List<AgentRuntimeInputAttachment>();
         foreach (var requestedPath in requestedPaths)
         {
-            if (!TryResolveImageContentType(requestedPath, out var contentType))
-            {
+            var document = requestedPath.StartsWith(AgentChatAttachmentStagingService.DocumentFolder, StringComparison.Ordinal);
+            if (!TryResolveImageContentType(requestedPath, out var contentType) && !document) {
                 throw new InvalidOperationException(
                     $"Attachment '{requestedPath}' is not a supported PNG, JPEG, GIF, or WebP image.");
             }
@@ -3350,15 +3350,16 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
             }
 
             var resolved = workspacePathResolutionService.ResolveFilePath(requestedPath, allowMissing: false);
-            attachments.Add(new AgentRuntimeInputAttachment(
-                Name: Path.GetFileName(resolved.FullPath),
-                ContentType: contentType,
-                Bytes: await AgentRuntimeInputAttachmentPolicy.ReadFileAsync(
-                        resolved.FullPath,
-                        resolved.RelativePath,
-                        cancellationToken)
-                    .ConfigureAwait(false),
-                SourcePath: resolved.RelativePath));
+            if (document && (!resolved.IsWorkspacePath || resolved.RelativePath != requestedPath ||
+                requestedPath[AgentChatAttachmentStagingService.DocumentFolder.Length..].IndexOfAny(['/', '\\']) >= 0)) {
+                throw new InvalidOperationException("Invalid staged document reference.");
+            }
+            var bytes = await AgentRuntimeInputAttachmentPolicy.ReadFileAsync(resolved.FullPath, resolved.RelativePath, cancellationToken);
+            var name = Path.GetFileName(resolved.FullPath);
+            if (document) {
+                contentType = AgentPromptFile.Detect(name, bytes.AsSpan()) ?? throw new InvalidOperationException(AgentPromptFile.Guidance);
+            }
+            attachments.Add(new AgentRuntimeInputAttachment(name, contentType, bytes, resolved.RelativePath));
         }
 
         return attachments.AsReadOnly();

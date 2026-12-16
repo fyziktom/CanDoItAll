@@ -164,15 +164,17 @@
             <LeadingActions>
                     @ComposerActions
                     @AttachmentPicker
-                    <Button Icon="attach_file"
-                            Tone="ButtonTone.Default"
-                            Size="ButtonSize.Small"
-                            Disabled="@(IsBusy || !Presentation.CanAttachRunArtifacts)"
-                            Class="chat-composer__icon-button"
-                            Click="@(async () => await EmitAsync(ChatWorkspaceAction.AttachArtifacts))"
-                            aria-label="Attach files from the last run"
-                            title="@(Presentation.CanAttachRunArtifacts ? "Attach files from the last run" : "Files can be attached after this conversation has a run.")"
-                            data-testid="chat-attachment-button" />
+                    @if (Presentation.CanAttachRunArtifacts || !Presentation.HasPromptFilePicker) {
+                        <Button Icon="folder_open"
+                                Tone="ButtonTone.Default"
+                                Size="ButtonSize.Small"
+                                Disabled="@(IsBusy || !Presentation.CanAttachRunArtifacts)"
+                                Class="chat-composer__icon-button"
+                                Click="@(async () => await EmitAsync(ChatWorkspaceAction.AttachArtifacts))"
+                                aria-label="Attach files from the last run"
+                                title="@(Presentation.CanAttachRunArtifacts ? "Attach files from the last run" : "Run outputs are available after the first run.")"
+                                data-testid="chat-attachment-button" />
+                    }
             </LeadingActions>
             <TrailingActions>
                     <Button Icon="@(IsVoiceRecording ? "stop" : "mic")"

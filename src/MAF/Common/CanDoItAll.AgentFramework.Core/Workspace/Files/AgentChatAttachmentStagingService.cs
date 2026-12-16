@@ -1,9 +1,12 @@
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.AgentFramework.Core;
 
 public interface IAgentChatAttachmentStagingService
 {
+    Task<AgentChatAttachmentStagingResult> StageDocumentAsync(string fileName, long sizeBytes, Stream content, CancellationToken cancellationToken);
+
     Task<AgentChatAttachmentStagingResult> StageImageAsync(
         string fileName,
         string? contentType,
@@ -47,6 +50,28 @@ public sealed class AgentChatAttachmentStagingService(IWorkspacePathResolutionSe
             [".webp"] = "image/webp"
         };
 
+    internal const string DocumentFolder = "artifacts/chat-attachments/documents/";
+
+    public async Task<AgentChatAttachmentStagingResult> StageDocumentAsync(string fileName, long sizeBytes, Stream content, CancellationToken cancellationToken) {
+        if (sizeBytes is <= 0 or > AgentPromptFile.MaximumBytes) {
+            throw new InvalidOperationException(AgentPromptFile.Guidance);
+        }
+        var bytes = new byte[(int)sizeBytes];
+        await content.ReadExactlyAsync(bytes, cancellationToken);
+        if (await content.ReadAsync(new byte[1], cancellationToken) != 0) {
+            throw new InvalidDataException("Attachment length changed during upload.");
+        }
+        var type = AgentPromptFile.Detect(fileName, bytes) ?? throw new InvalidOperationException(AgentPromptFile.Guidance);
+        var safeName = PortablePhysicalFileNamePolicy.Encode(fileName, maximumUtf8Bytes: 120).PhysicalName;
+        var suffix = type == AgentPromptFile.Text ? ".txt" : Path.GetExtension(fileName);
+        if (!safeName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) {
+            safeName += suffix;
+        }
+        var relative = $"{DocumentFolder}{Guid.NewGuid():N}-{safeName}";
+        using var source = new MemoryStream(bytes, writable: false);
+        return await StoreAsync(relative, safeName, type, sizeBytes, source, cancellationToken);
+    }
+
     public async Task<AgentChatAttachmentStagingResult> StageImageAsync(
         string fileName,
         string? contentType,
@@ -84,7 +109,11 @@ public sealed class AgentChatAttachmentStagingService(IWorkspacePathResolutionSe
                 $"Attachment content type '{normalizedContentType}' does not match supported image type '{expectedContentType}'.");
         }
 
-        var relativePath = BuildAttachmentRelativePath(safeFileName);
+        return await StoreAsync(BuildAttachmentRelativePath(safeFileName), safeFileName, expectedContentType, sizeBytes, content, cancellationToken);
+    }
+
+    private async Task<AgentChatAttachmentStagingResult> StoreAsync(string relativePath, string safeFileName, string expectedContentType,
+        long sizeBytes, Stream content, CancellationToken cancellationToken) {
         var resolved = pathResolutionService.ResolveFilePath(relativePath, allowMissing: true);
         if (!resolved.IsWorkspacePath)
         {
