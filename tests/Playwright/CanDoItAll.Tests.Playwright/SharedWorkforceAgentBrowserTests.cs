@@ -167,6 +167,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("agents-catalog-new")).ToHaveCountAsync(0);
         await allowed.DblClickAsync();
         var editor = author.GetByTestId("agents-details-dialog");
+        await Assertions.Expect(editor.GetByTestId("agents-catalog-voice-enabled")).ToHaveCountAsync(0);
         await editor.GetByTestId("agents-catalog-summary").FillAsync("Revised brief");
         await editor.GetByTestId("agents-catalog-save").ClickAsync();
         await Assertions.Expect(editor).ToHaveCountAsync(0);
@@ -182,6 +183,16 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var prompt = visibleChat.GetByTestId("chat-prompt-input");
         await Assertions.Expect(prompt).ToBeVisibleAsync();
         await Assertions.Expect(window).ToBeVisibleAsync();
+        await Assertions.Expect(visibleChat.GetByTestId("chat-voice-mode-button")).ToBeDisabledAsync();
+        var managerAgent = await managers.NewPageAsync();
+        await managerAgent.GotoAsync(shared.HttpsUrl + "/agents");
+        var managerCard = managerAgent.GetByTestId("agents-catalog-card").Filter(new() { HasText = assignedName });
+        await managerCard.DblClickAsync();
+        var managerEditor = managerAgent.GetByTestId("agents-details-dialog");
+        await managerEditor.GetByTestId("agents-catalog-voice-enabled").CheckAsync();
+        await managerEditor.GetByTestId("agents-catalog-save").ClickAsync();
+        await Assertions.Expect(managerEditor).ToHaveCountAsync(0);
+        await Assertions.Expect(visibleChat.GetByTestId("chat-voice-mode-button")).ToBeEnabledAsync(new() { Timeout = 15000 });
         await prompt.FillAsync("Private draft");
         await visibleChat.GetByTestId("agents-chat-focused-new-thread").ClickAsync();
         await Assertions.Expect(allChats).ToHaveCountAsync(2);

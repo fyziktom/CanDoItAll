@@ -331,6 +331,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         LoadState = loadState,
         Section = IdentityAccess is null ? Section : AgentEditorSection.Identity,
         IdentityOnly = IdentityAccess is not null,
+        CanEditAssignedVoice = identity?.VoiceEnabled.HasValue == true,
         LoadError = coreLoadError,
         CommitWarning = owner.CommitWarning,
         PendingRefreshMessage = owner.PendingRefresh is { } pending
@@ -386,7 +387,8 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         if (!IsCurrent(owner)) {
             return Task.CompletedTask;
         }
-        if (IdentityAccess is not null && intent is not (AgentEditorCoreIntent.Name or AgentEditorCoreIntent.Role or AgentEditorCoreIntent.Summary)) {
+        if (IdentityAccess is not null && intent is not (AgentEditorCoreIntent.Name or AgentEditorCoreIntent.Role or AgentEditorCoreIntent.Summary) &&
+            !(intent is AgentEditorCoreIntent.Voice && identity?.VoiceEnabled.HasValue == true)) {
             return Task.CompletedTask;
         }
         owner.NoteInput();

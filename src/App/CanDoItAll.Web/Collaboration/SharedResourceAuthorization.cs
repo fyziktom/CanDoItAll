@@ -22,6 +22,9 @@ internal sealed class SharedResourceAuthorization(SharedProjectWebSession sessio
     internal static bool CanInspectCapabilities(ApiSessionIdentity account) =>
         account.Scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace) && account.Scopes.Contains(ApiAccessScopeNames.ReadAgents);
 
+    internal async Task<bool> CanEditVoiceAsync(CancellationToken token) =>
+        (await session.RequireAccountAsync(token)).Scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace);
+
     internal async Task RequireCapabilityInspectionAsync(CancellationToken token) {
         if (!CanInspectCapabilities(await session.RequireAccountAsync(token))) {
             throw new UnauthorizedAccessException();

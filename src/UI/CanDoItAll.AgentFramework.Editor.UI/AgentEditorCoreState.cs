@@ -28,6 +28,7 @@ public sealed record AgentEditorCoreState(AgentEditorOrigin Origin, EditContext 
     public bool IsBusy { get; init; }
     public bool IsMutationBlocked { get; init; }
     public bool CanDelete { get; init; }
+    public bool CanEditAssignedVoice { get; init; }
     public bool IdentityOnly { get; init; }
     public bool IsConfirmingDelete { get; init; }
     public bool IsConfirmingAutoApproval { get; init; }

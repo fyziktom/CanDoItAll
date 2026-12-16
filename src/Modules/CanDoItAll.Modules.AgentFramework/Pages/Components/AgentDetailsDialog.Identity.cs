@@ -5,7 +5,9 @@ using Microsoft.Extensions.Logging;
 namespace CanDoItAll.Modules.AgentFramework.Pages.Components;
 
 public sealed record AgentIdentitySnapshot(Guid AgentId, DateTimeOffset Version, Guid Profile, Guid Viewer, string Name,
-    string Role, string Summary, IReadOnlyList<string> CommonProjects, bool CanReadStructure);
+    string Role, string Summary, IReadOnlyList<string> CommonProjects, bool CanReadStructure) {
+    public bool? VoiceEnabled { get; init; }
+}
 
 public sealed record AgentIdentityAccess(
     Func<Guid, CancellationToken, Task<AgentIdentitySnapshot>> Read,
@@ -32,7 +34,8 @@ public partial class AgentDetailsDialog {
         }
         identity = current;
         identityError = null;
-        owner.Load(new() { Id = id, Name = current.Name, RoleTitle = current.Role, Summary = current.Summary });
+        owner.Load(new() { Id = id, Name = current.Name, RoleTitle = current.Role, Summary = current.Summary,
+            VoiceAccess = new() { CanUseVoiceMode = current.VoiceEnabled == true } });
         loadState = AgentEditorLoadState.Ready;
         identityMonitor = ObserveIdentityAsync(owner, access, current, revision);
     }
@@ -49,7 +52,8 @@ public partial class AgentDetailsDialog {
                 if (!IsCurrent(owner) || revision != editorLoadRevision || identity is null) {
                     return;
                 }
-                if (current.AgentId != opened.AgentId || current.Viewer != opened.Viewer || current.Profile != opened.Profile) {
+                if (current.AgentId != opened.AgentId || current.Viewer != opened.Viewer || current.Profile != opened.Profile ||
+                    current.VoiceEnabled.HasValue != opened.VoiceEnabled.HasValue) {
                     throw new UnauthorizedAccessException();
                 }
                 if (!isBusy) {
@@ -83,7 +87,8 @@ public partial class AgentDetailsDialog {
         isBusy = true;
         try {
             var result = await access.Save(current with {
-                Name = owner.Draft.Name, Role = owner.Draft.RoleTitle, Summary = owner.Draft.Summary
+                Name = owner.Draft.Name, Role = owner.Draft.RoleTitle, Summary = owner.Draft.Summary,
+                VoiceEnabled = current.VoiceEnabled.HasValue ? owner.Draft.VoiceAccess.CanUseVoiceMode : null
             }, owner.CancellationToken);
             if (!IsCurrent(owner)) {
                 return;

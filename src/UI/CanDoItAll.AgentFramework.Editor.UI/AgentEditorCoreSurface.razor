@@ -135,6 +135,11 @@ else {
                                                 }
                                             </AdditionalFields>
                                         </ConversationIdentityFields>
+                                        @if (sectionState.CanEditAssignedVoice) {
+                                            <FormSection Title="Voice" Description="Allow voice input and playback for users who can chat with this agent. The workspace must have a voice provider.">
+                                                @VoiceOption(sectionState)
+                                            </FormSection>
+                                        }
                                         @IdentityDetails
                                     </FormSection>
                                     break;
@@ -330,12 +335,7 @@ else {
                                             <div class="app-admin-subpanel">
                                                 <TextBlock TextStyle="TextStyle.EyebrowCaption" Class="mb-2">Voice access</TextBlock>
                                                 <Stack GapScale="LayoutGap.Small">
-                                                    <CheckboxOption TValue="bool"
-                                                                    Value="@sectionDraft.VoiceAccess.CanUseVoiceMode"
-                                                                    ValueChanged="value => sectionState.Changed.InvokeAsync(new AgentEditorCoreIntent.Voice(value))"
-                                                                    data-testid="agents-catalog-voice-enabled">
-                                                        Can use audio mode
-                                                    </CheckboxOption>
+                                                    @VoiceOption(sectionState)
                                                 </Stack>
                                             </div>
                                             <div class="app-admin-subpanel">
@@ -395,6 +395,13 @@ else {
 }
 
 @code {
+    private RenderFragment VoiceOption(AgentEditorCoreState sectionState) => @<CheckboxOption TValue="bool"
+                Value="@sectionState.Draft.VoiceAccess.CanUseVoiceMode"
+                ValueChanged="value => sectionState.Changed.InvokeAsync(new AgentEditorCoreIntent.Voice(value))"
+                data-testid="agents-catalog-voice-enabled">
+    Can use audio mode
+</CheckboxOption>;
+
     public static DialogOptions CreateDialogOptions() => new() {
         Eyebrow = "Technical editor",
         Subtitle = "Edit identity, runtime, access policy, and capabilities for this technical agent.",
