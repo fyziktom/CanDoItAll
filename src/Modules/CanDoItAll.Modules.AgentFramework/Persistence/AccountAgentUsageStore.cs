@@ -40,6 +40,30 @@ public sealed class AccountAgentUsageStore(IDbContextFactory<AgentHistoryDbConte
             .ToArrayAsync(token);
     }
 
+    public async Task<IReadOnlyList<ProjectUsageDay>> ProjectTotalsAsync(Guid instance, Guid profile, IReadOnlyDictionary<Guid, Guid> lifetimes,
+        DateTimeOffset? from, DateTimeOffset through, CancellationToken token) {
+        await using var db = await factory.CreateDbContextAsync(token);
+        var projects = lifetimes.Keys.ToArray();
+        var versions = lifetimes.Values.ToArray();
+        var query = db.Set<AccountAgentUsage>().Where(row => row.InstanceId == instance && row.ProfileId == profile &&
+            row.Activity == AccountAgentActivity.Project && row.CompletedAtUtc <= through && row.ResourceId.HasValue &&
+            projects.Contains(row.ResourceId.Value) && row.LifetimeOrRunId.HasValue && versions.Contains(row.LifetimeOrRunId.Value));
+        if (from.HasValue) {
+            query = query.Where(row => row.CompletedAtUtc >= from.Value);
+        }
+        var groups = await query.GroupBy(row => new { row.ResourceId, row.LifetimeOrRunId,
+                row.CompletedAtUtc.Year, row.CompletedAtUtc.Month, row.CompletedAtUtc.Day })
+            .Select(group => new {
+                group.Key, Requests = group.Count(), Tokens = group.Sum(row => (long)row.InputTokens + row.OutputTokens),
+                Cost = group.Sum(row => row.CostUsd ?? 0), Unpriced = group.Count(row => row.CostUsd == null)
+            }).ToArrayAsync(token);
+        return groups.Where(group => lifetimes[group.Key.ResourceId!.Value] == group.Key.LifetimeOrRunId)
+            .GroupBy(group => new DateTime(group.Key.Year, group.Key.Month, group.Key.Day, 0, 0, 0, DateTimeKind.Utc))
+            .OrderByDescending(day => day.Key)
+            .Select(day => new ProjectUsageDay(day.Key, day.Sum(row => row.Requests), day.Sum(row => row.Tokens),
+                day.Sum(row => row.Cost), day.Sum(row => row.Unpriced))).ToArray();
+    }
+
     private static IQueryable<AccountAgentUsage> Query(AgentHistoryDbContext db, Guid instance, Guid profile, Guid? account, DateTimeOffset since) {
         var rows = db.Set<AccountAgentUsage>().Where(row =>
             row.InstanceId == instance && row.ProfileId == profile && row.CompletedAtUtc >= since);

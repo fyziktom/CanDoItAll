@@ -288,7 +288,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             WorkflowValueShape.Text, result, AgentPermissionsPolicy.Default));
     }
 
-    private static async Task VerifyWorkflowPriceAsync(ApiAccessProductionHost shared, IPage page, Guid workflow, ILocator history) {
+    private static async Task VerifyWorkflowPriceAsync(ApiAccessProductionHost shared, IPage page, Guid workflow, ILocator history, (Project First, Project Other) charges) {
         await using var db = new WorkflowDbContext(new DbContextOptionsBuilder<WorkflowDbContext>()
             .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
         var record = await db.Set<WorkflowUsageObservationRecordEntity>().SingleAsync(item => item.WorkflowId == workflow);
@@ -306,6 +306,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(history).ToContainTextAsync($"{record.TotalTokens} tokens");
         await Assertions.Expect(history).ToContainTextAsync($"{amount} USD");
         await CaptureChatAsync(page, "workflow-history");
+        await CheckCostSummaryAsync(page, shared, charges.First, "Workflows", record.TotalTokens, expected);
+        await CheckCostSummaryAsync(page, shared, charges.Other, "Workflows");
         await page.GotoAsync(shared.HttpsUrl + "/");
         var dashboard = page.GetByTestId("dashboard-chat-usage");
         await Assertions.Expect(dashboard).ToContainTextAsync("Workflow runs");
@@ -338,7 +340,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
             return (await result.Content.ReadFromJsonAsync<ApiUserDetails>())!;
         }
         var manager = await CreateAsync("lead", false, [..scopes, ApiAccessScopeNames.DelegateWorkspaceAccess]);
-        var author = await CreateAsync("contributor", true, [..scopes, ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.WritePrompts]);
+        var projectScopes = live ? new[] { ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects } : [];
+        var author = await CreateAsync("contributor", true, [..scopes, ..projectScopes, ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.WritePrompts]);
+        var charges = live ? await CreateCostProjectsAsync(shared, author.Id) : default;
         await using var crm = new CrmHrDbContext(new DbContextOptionsBuilder<CrmHrDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
         var personnel = await crm.Set<WorkforceProfile>().Where(row => row.PartyId == manager.WorkforcePartyId || row.PartyId == author.WorkforcePartyId)
             .ToDictionaryAsync(row => row.PartyId, row => row.WorkforceKind);
@@ -443,6 +447,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(person.GetByTestId("workflow-canvas-editor")).ToBeVisibleAsync();
         await person.GetByTestId("shared-workflow-run").ClickAsync();
         await person.GetByLabel("Workflow input").FillAsync("Synthetic review");
+        if (live) {
+            await person.GetByTestId("run-cost-project").SelectOptionAsync(charges.First.Id.ToString("D"));
+        }
         await person.GetByRole(AriaRole.Button, new() { Name = "Start run" }).ClickAsync();
         await Assertions.Expect(person.GetByTestId("shared-workflow-result")).ToContainTextAsync("Completed", new() { Timeout = 30000 });
         await Assertions.Expect(person.GetByTestId("workflows-tab-editor")).ToBeVisibleAsync();
@@ -454,7 +461,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await person.GetByTestId("workflows-tab-analytics").ClickAsync();
         await Assertions.Expect(history).ToContainTextAsync("Known cost (USD)");
         if (live) {
-            await VerifyWorkflowPriceAsync(shared, person, own.WorkflowId, history);
+            await VerifyWorkflowPriceAsync(shared, person, own.WorkflowId, history, charges);
             return;
         }
         await Assertions.Expect(history).ToContainTextAsync("Unavailable");
@@ -554,9 +561,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var credential = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
         shared.ProtectSecrets(credential);
         shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        var projectScopes = live ? new[] { ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects } : [];
         using var created = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("process-owner", "Process owner", password, true,
-            [ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.WriteProcesses, ApiAccessScopeNames.ExecuteProcesses, ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ExecuteWorkflows]));
+            [..projectScopes, ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.WriteProcesses, ApiAccessScopeNames.ExecuteProcesses, ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ExecuteWorkflows]));
         created.EnsureSuccessStatusCode();
+        var owner = (await created.Content.ReadFromJsonAsync<ApiUserDetails>())!;
+        var charges = live ? await CreateCostProjectsAsync(shared, owner.Id) : default;
         await using var host = await TestApplicationBootstrap.BuildServiceProviderAsync(shared.OwnedDatabaseProfile,
             "CanDoItAll.Tests.SharedProcess", TestSchemaBootstrapModules.Full, settings);
         await using var scope = host.CreateAsyncScope();
@@ -649,6 +659,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(actor.GetByTestId("shared-process-result")).ToHaveCountAsync(0);
         await actor.ReloadAsync();
         await Assertions.Expect(publication).ToContainTextAsync(replacement.Snapshot.PublishedId!.Value.ToString("D"));
+        if (live) {
+            await actor.GetByTestId("run-cost-project").SelectOptionAsync(charges.First.Id.ToString("D"));
+        }
         await startProcess.ClickAsync();
         await Assertions.Expect(actor.GetByTestId("shared-process-result")).ToContainTextAsync("Run ", new() { Timeout = 30000 });
         await actor.GetByTestId("processes-catalog-runs").ClickAsync();
@@ -657,6 +670,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await actor.GetByTestId("processes-catalog-analytics").ClickAsync();
         await Assertions.Expect(activity).ToContainTextAsync("Usage by definition");
         string? amount = null;
+        decimal? combined = null;
         if (live) {
             await using var observations = new WorkflowDbContext(new DbContextOptionsBuilder<WorkflowDbContext>()
                 .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
@@ -673,6 +687,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await Assertions.Expect(actor.GetByTestId("shared-process-result")).ToContainTextAsync(memberRun.ToString("D"));
             Assert.All(rows, row => Assert.True(row.CostUsd > 0));
             var tokens = rows.Sum(row => row.TotalTokens);
+            await CheckCostSummaryAsync(actor, shared, charges.First, "Processes", tokens, rows.Sum(row => row.CostUsd!.Value));
+            await CheckCostSummaryAsync(actor, shared, charges.Other, "Processes");
             amount = rows.Sum(row => row.CostUsd!.Value).ToString("0.00######", System.Globalization.CultureInfo.InvariantCulture);
             var tokenCount = string.Join(@"[\s,.]?", tokens.ToString(System.Globalization.CultureInfo.InvariantCulture).ToCharArray());
             await Assertions.Expect(activity).ToContainTextAsync(new System.Text.RegularExpressions.Regex($@"\b{tokenCount} tokens"));
@@ -685,6 +701,23 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await Assertions.Expect(activity).ToContainTextAsync($"{amount} USD");
             await Assertions.Expect(activity).ToContainTextAsync("Completed");
             await CaptureChatAsync(actor, "process-priced-history");
+            var standalone = await actor.Context.NewPageAsync();
+            await standalone.GotoAsync($"{shared.HttpsUrl}/agents/workflows/{child.WorkflowId:D}");
+            await standalone.GetByTestId("shared-workflow-run").ClickAsync();
+            await standalone.GetByLabel("Workflow input").FillAsync("Separate review for Boreal");
+            var selector = standalone.GetByTestId("run-cost-project");
+            await Assertions.Expect(selector).ToHaveValueAsync(Guid.Empty.ToString("D"));
+            await selector.SelectOptionAsync(charges.Other.Id.ToString("D"));
+            await CaptureChatAsync(standalone, "select-cost-project");
+            await standalone.GetByRole(AriaRole.Button, new() { Name = "Start run" }).ClickAsync();
+            await Assertions.Expect(standalone.GetByTestId("shared-workflow-result")).ToContainTextAsync("Completed", new() { Timeout = 60000 });
+            await standalone.CloseAsync();
+            var extra = await observations.Set<WorkflowUsageObservationRecordEntity>().SingleAsync(row =>
+                row.WorkflowId == child.WorkflowId && row.OriginProcessRunId == null);
+            Assert.True(extra.CostUsd > 0);
+            combined = rows.Sum(row => row.CostUsd!.Value) + extra.CostUsd.Value;
+            await CheckCostSummaryAsync(actor, shared, charges.Other, "Workflows", extra.TotalTokens, extra.CostUsd.Value);
+            await CheckCostSummaryAsync(actor, shared, charges.First, "Processes", tokens, rows.Sum(row => row.CostUsd!.Value));
         } else {
             await Assertions.Expect(activity).ToContainTextAsync("Unavailable");
             await CaptureChatAsync(actor, "process-history");
@@ -696,6 +729,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
             var totals = dashboard.GetByTestId("dashboard-chat-usage");
             var processTotal = totals.GetByText("Process runs", new() { Exact = true }).Locator("..");
             await Assertions.Expect(processTotal).ToContainTextAsync($"USD {amount}");
+            var sum = totals.GetByText("Chats and runs", new() { Exact = true }).Locator("..");
+            await Assertions.Expect(sum).ToContainTextAsync($"USD {combined!.Value.ToString("0.00########", System.Globalization.CultureInfo.InvariantCulture)}");
             await CaptureChatAsync(dashboard, "process-priced-dashboard");
             return;
         }
@@ -817,7 +852,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         db.AddRange(mine, other);
         await db.SaveChangesAsync();
         db.Add(new ProjectMembership { ProjectId = mine.Id, LifetimeId = mine.LifetimeId, AccountId = user.Id, Role = ProjectMemberRole.Editor,
-            Features = ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.Files | ProjectWorkspaceFeatures.Gantt });
+            Features = ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.Files | ProjectWorkspaceFeatures.Gantt | ProjectWorkspaceFeatures.ManagerSummary });
         await db.SaveChangesAsync();
         await using var owner = await TestApplicationBootstrap.BuildServiceProviderAsync(shared.OwnedDatabaseProfile,
             "CanDoItAll.Tests.SharedProjectAssistant", TestSchemaBootstrapModules.Full, settings);
@@ -1147,6 +1182,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var floatingChat = page.GetByTestId("floating-agent-chat-window");
         await Assertions.Expect(floatingChat.GetByTestId("chat-prompt-input")).ToBeVisibleAsync();
         await CheckFirstImageSelectionAsync(page, floatingChat.GetByTestId("assigned-agent-thread"));
+        await Assertions.Expect(floatingChat.GetByTestId("chat-gallery-access-required")).ToBeDisabledAsync();
         var portraits = floatingChat.GetByAltText("Portfolio assistant", new() { Exact = true });
         await Assertions.Expect(portraits).ToHaveCountAsync(1);
         await Assertions.Expect(portraits.First).ToHaveAttributeAsync("src", AgentAvatarImageCatalog.BundledAvatarUrls[4]);
@@ -1222,6 +1258,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await CheckUsageAsync(projectPage.GetByTestId("project-chat-usage"), entries);
             await Assertions.Expect(projectPage.GetByTestId("project-chat-usage")).ToBeInViewportAsync();
             await CaptureChatAsync(projectPage, "project-usage");
+            await CheckCostSummaryAsync(projectPage, shared, mine, "ChatsAndAgents", entries.Sum(entry => entry.InputTokens + entry.OutputTokens),
+                entries.Sum(entry => entry.CostUsd!.Value));
             await projectPage.CloseAsync();
         }
         db.Remove(await db.Set<ProjectMembership>().SingleAsync(member => member.ProjectId == mine.Id));

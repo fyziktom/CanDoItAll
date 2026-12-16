@@ -15,7 +15,9 @@
     private bool usageUnavailable;
     private RenderFragment? Breakdown => usageUnavailable ? @<Alert AlertStyle="AlertStyle.Warning">Usage could not be loaded. Refresh to try again.</Alert> :
         usageLines.Count == 0 ? null : @<SectionCard Title="Model usage · Last 7 days"
-            Description="@(SharedSession is { Account.IsAdministrator: false } ? "Your chats and visible global runs. Process costs can include workflow runs. Chat prices exclude audio services." : "Workspace chat requests. Agent executions are shown above. Token prices exclude audio services.")">
+            Description="@(SharedSession is null ? "Workspace chat requests. Agent executions are shown above. Token prices exclude audio services." :
+                SharedSession.Account.IsAdministrator ? "Workspace chats and account runs across all projects, including unassigned runs. Child workflows count under processes. Audio services excluded." :
+                "Your chats and visible runs across all projects, including unassigned runs. Child workflows count under processes. Audio services excluded.")">
             <Cluster Gap="LayoutGap.Large" data-testid="dashboard-chat-usage">
                 @foreach (var line in usageLines) {
                     <Stack GapScale="LayoutGap.Tiny">

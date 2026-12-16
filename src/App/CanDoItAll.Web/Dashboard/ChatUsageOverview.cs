@@ -47,22 +47,29 @@ internal sealed class ChatUsageOverview(ILlmChatUsage simple, IOptions<Workspace
             }
         }
         if (chats.Count > 1) {
-            lines.Insert(0, new("All chats", Format(new(chats.Sum(item => item.Requests), chats.Sum(item => item.Tokens),
-                chats.Sum(item => item.KnownUsd), chats.Sum(item => item.Unpriced)))));
+            lines.Insert(0, new("All chats", Format(Total(chats))));
         }
-        if (member && activity is not null) {
+        if (account is not null && activity is not null) {
+            var combined = new List<LlmChatUsage>(chats);
             foreach (var kind in new[] { AccountResourceKind.Workflow, AccountResourceKind.Process }) {
-                if (await activity.VisibleAsync(kind, null, token)) {
-                    var page = await activity.ReadAsync(kind, null, new(string.Empty, Days, 1, false), token);
-                    if (page.Total > 0) {
-                        lines.Add(new(kind == AccountResourceKind.Workflow ? "Workflow runs" : "Process runs",
-                            ChatUsageText.Summary(page.Total, page.Tokens, page.Cost, page.MissingCost)));
-                    }
+                var page = await activity.DashboardAsync(kind, Days, token);
+                if (page.Total == 0) {
+                    continue;
                 }
+                lines.Add(new(kind == AccountResourceKind.Workflow ? "Workflow runs" : "Process runs",
+                    ChatUsageText.Summary(page.Total, page.Tokens, page.Cost, page.MissingCost)));
+                combined.Add(new(page.Total, page.Tokens ?? 0, page.Cost ?? 0, page.MissingCost));
+            }
+            if (combined.Count > chats.Count) {
+                lines.Insert(0, new("Chats and runs", Format(Total(combined))));
             }
         }
-        if (session is not null && (await session.RequireAccountAsync(token)).UserId != account?.UserId) {
-            throw new UnauthorizedAccessException();
+        if (session is not null) {
+            var current = await session.RequireAccountAsync(token);
+            if (account is null || current.UserId != account.UserId || current.IsAdministrator != account.IsAdministrator ||
+                !current.Scopes.SequenceEqual(account.Scopes)) {
+                throw new UnauthorizedAccessException();
+            }
         }
         return lines;
     }
@@ -88,6 +95,9 @@ internal sealed class ChatUsageOverview(ILlmChatUsage simple, IOptions<Workspace
         return days.Select(day => new UsageLine(day.DateUtc.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
             ChatUsageText.Summary(day.Requests, day.Tokens, day.KnownUsd, day.Unpriced))).ToArray();
     }
+
+    private static LlmChatUsage Total(IReadOnlyList<LlmChatUsage> rows) =>
+        new(rows.Sum(item => item.Requests), rows.Sum(item => item.Tokens), rows.Sum(item => item.KnownUsd), rows.Sum(item => item.Unpriced));
 
     private static string Format(LlmChatUsage usage) =>
         ChatUsageText.Summary(usage.Requests, usage.Tokens, usage.KnownUsd, usage.Unpriced);

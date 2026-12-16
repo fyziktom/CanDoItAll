@@ -1,3 +1,4 @@
+using CanDoItAll.SharedKernel;
 using CanDoItAll.AgentFramework.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,7 +8,9 @@ public sealed record WorkflowActivityEntry(Guid Id, Guid Workflow, string Name, 
     DateTimeOffset Updated, long? Tokens, decimal? Cost, bool Incomplete);
 
 public sealed record WorkflowActivityAudience(Guid Instance, Guid Profile, Guid User, bool Operator,
-    IReadOnlySet<Guid> Workflows, IReadOnlySet<Guid> Processes);
+    IReadOnlySet<Guid> Workflows, IReadOnlySet<Guid> Processes) {
+    public bool StandaloneOnly { get; init; }
+}
 
 public sealed class WorkflowActivityReader(IDbContextFactory<WorkflowDbContext> contexts) {
     public Task<IReadOnlyList<WorkflowActivityEntry>> ReadWorkspaceAsync(DateTimeOffset since, CancellationToken token) =>
@@ -16,14 +19,26 @@ public sealed class WorkflowActivityReader(IDbContextFactory<WorkflowDbContext> 
     public Task<IReadOnlyList<WorkflowActivityEntry>> ReadAssignedAsync(DateTimeOffset since, WorkflowActivityAudience audience,
         Guid? runId, CancellationToken token) => ReadAsync(since, audience ?? throw new ArgumentNullException(nameof(audience)), runId, token);
 
+    public Task<IReadOnlyList<WorkflowActivityEntry>> ReadWorkspaceAccountChargesAsync(Guid instance, Guid profile,
+        DateTimeOffset since, DateTimeOffset through, CancellationToken token) =>
+        ReadAsync(since, new(instance, profile, Guid.Empty, true, new HashSet<Guid>(), new HashSet<Guid>()) { StandaloneOnly = true },
+            null, token, through: through);
+
+    public Task<IReadOnlyList<WorkflowActivityEntry>> ReadProjectChargesAsync(Guid instance, Guid profile, IReadOnlySet<ProjectCostScope> scopes,
+        DateTimeOffset since, DateTimeOffset through, CancellationToken token) =>
+        ReadAsync(since, new(instance, profile, Guid.Empty, true, new HashSet<Guid>(), new HashSet<Guid>()), null, token, scopes, through);
+
     private async Task<IReadOnlyList<WorkflowActivityEntry>> ReadAsync(DateTimeOffset since, WorkflowActivityAudience? audience,
-        Guid? runId, CancellationToken token) {
+        Guid? runId, CancellationToken token, IReadOnlySet<ProjectCostScope>? scopes = null, DateTimeOffset? through = null) {
         await using var db = await contexts.CreateDbContextAsync(token);
         var runs = db.Set<WorkflowRunRecordEntity>().AsNoTracking().Where(row => row.UpdatedAtUtc >= since);
         if (runId is { } id) {
             runs = runs.Where(run => run.RunId == id);
         }
-        if (audience is not null) {
+        if (through is not null) {
+            runs = runs.Where(run => run.OriginProjectId == null && run.OriginKind == WorkflowLaunchOriginKind.Api &&
+                run.UpdatedAtUtc <= through);
+        } else if (audience is not null) {
             var ids = audience.Workflows.ToArray();
             runs = runs.Where(run => run.OriginProjectId == null && ids.Contains(run.WorkflowId));
         }
@@ -50,7 +65,9 @@ public sealed class WorkflowActivityReader(IDbContextFactory<WorkflowDbContext> 
                 var source = WorkflowRunRecordEntity.ReadOrigin(row.Origin ?? string.Empty);
                 if (source?.AccountAuthority is not { } account || account.InstanceId != audience.Instance ||
                     account.ProfileId != audience.Profile || !audience.Operator && account.AccountId != audience.User ||
-                    account.ProcessDefinitionId is { } parent && !audience.Processes.Contains(parent) ||
+                    through.HasValue && source is not WorkflowLaunchOrigin.Api ||
+                    scopes is not null && (account.CostScope is null || !scopes.Contains(account.CostScope)) ||
+                    account.ProcessDefinitionId is { } parent && (audience.StandaloneOnly || !audience.Processes.Contains(parent)) ||
                     source.StructureAuthority?.ProjectScope is not null) {
                     continue;
                 }

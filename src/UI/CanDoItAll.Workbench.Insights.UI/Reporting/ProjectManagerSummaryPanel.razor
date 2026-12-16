@@ -195,6 +195,30 @@
                         Value="@FormatUsd(snapshot.Costs.CommittedUsd)" />
         </Grid>
 
+        @if (snapshot.AccountExpenses.Count > 0) {
+            <SurfaceCard Soft="true" data-testid="manager-summary-account-usage">
+                <Stack GapScale="LayoutGap.Small">
+                    <TextBlock TextStyle="TextStyle.Eyebrow" Value="Account usage included in historical costs" />
+                    @foreach (var group in snapshot.AccountExpenses.GroupBy(item => item.Category)) {
+                        var label = group.Key switch {
+                            ProjectManagerCostCategory.ChatsAndAgents => "Assigned agent chats",
+                            ProjectManagerCostCategory.Workflows => "Standalone workflows",
+                            ProjectManagerCostCategory.Processes => "Processes including child workflows",
+                            _ => throw new InvalidOperationException("Unexpected account cost category.")
+                        };
+                        <Cluster Gap="LayoutGap.Small" data-testid="@($"project-account-usage-{group.Key}")">
+                            <TextBlock TextStyle="TextStyle.Body2" Value="@label" />
+                            <StatusBadge Tone="neutral" Text="@(group.Sum(item => item.Requests) == 1 ? "1 request" : $"{group.Sum(item => item.Requests):N0} requests")" />
+                            <StatusBadge Tone="neutral" Text="@($"{group.Sum(item => item.Tokens):N0} tokens")" />
+                            <StatusBadge Tone="neutral" Text="@FormatUsd(group.Sum(item => item.KnownUsd))" />
+                            @if (group.Sum(item => item.Unpriced) is > 0 and var unpriced) {
+                                <StatusBadge Tone="warning" Text="@($"{unpriced:N0} unpriced")" />
+                            }
+                        </Cluster>
+                    }
+                </Stack>
+            </SurfaceCard>
+        }
         <Grid Gap="LayoutGap.Large"
               ColumnTemplateXl="minmax(12rem,0.68fr) minmax(18rem,0.92fr) minmax(24rem,1.7fr)"
               AlignItems="AlignItems.Stretch"
@@ -229,8 +253,8 @@
                     @if (snapshot.LatestActivities.Count == 0)
                     {
                         <EmptyState Eyebrow="Activity"
-                                    Title="No matching activity"
-                                    Description="No project-attributed activity was recorded in this window." />
+                                    Title="@(snapshot.AccountExpenses.Count > 0 ? "Account totals only" : "No matching activity")"
+                                    Description="@(snapshot.AccountExpenses.Count > 0 ? "Private activity is included in the totals above. Individual details stay private." : "No project-attributed activity was recorded in this window.")" />
                     }
                     else
                     {
@@ -539,7 +563,7 @@
             : "Not scheduled";
 
     private static string FormatUsd(decimal value)
-        => value.ToString("C4", CultureInfo.GetCultureInfo("en-US"));
+        => value.ToString(decimal.Round(value, 4) == value ? "C4" : "C6", CultureInfo.GetCultureInfo("en-US"));
 
     private static string FormatActivityMeta(ProjectManagerActivity activity)
     {

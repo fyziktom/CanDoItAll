@@ -20,7 +20,8 @@ public sealed class ProjectManagerSummaryQueryService(
     IWorkflowProjectStructureReportStore workflowProjectStructureReportStore,
     IProcessRunRecordStore processRunRecordStore,
     ProcessDefinitionCatalogProjectionService processDefinitionCatalog,
-    IClock clock)
+    IClock clock,
+    IProjectManagerAccountUsage? assignedUsage = null)
 {
     internal const int MaximumChartDayCount =
         ProjectManagerSummarySnapshotCalculator.MaximumChartDayCount;
@@ -78,6 +79,9 @@ public sealed class ProjectManagerSummaryQueryService(
                 : "Reading lightweight conversations, Simple Chats, standalone workflows, and root process projections in parallel.",
             1,
             4);
+        var assignedTask = assignedUsage is null || uncategorizedOnly
+            ? Task.FromResult<IReadOnlyList<ProjectAccountExpense>>([])
+            : assignedUsage.ReadAsync(scope.ProjectIds, historyFromUtc, asOfUtc, cancellationToken);
         var agentReportTask = agentWorkspace.QueryExecutionReportAsync(
             BuildAgentQuery(
                 scope,
@@ -121,10 +125,12 @@ public sealed class ProjectManagerSummaryQueryService(
                 ProjectManagerActivityStatusFilter.All,
                 cancellationToken);
         await Task.WhenAll(
+            assignedTask,
             agentReportTask,
             simpleChatReportTask,
             workflowReportTask,
             processSummaryTask);
+        var assigned = await assignedTask;
         var agentReport = await agentReportTask;
         var simpleChatReport = await simpleChatReportTask;
         var workflowReport = await workflowReportTask;
@@ -144,7 +150,7 @@ public sealed class ProjectManagerSummaryQueryService(
                 processSummary.Report with
                 {
                     Activities = processSummary.Page.Items
-                }));
+                }) { AccountExpenses = assigned });
         await ReportProgressAsync(
             reportProgress,
             "Manager summary ready",

@@ -157,5 +157,5 @@ internal sealed class ProjectManagerSummarySource(
     private static ManagerReportPresentation Present(ManagerReportId id, ProjectManagerSummarySnapshot report) => new(id,
         report.ProjectId, report.ProjectName, report.Options, report.HistoryFromUtc, report.AsOfUtc, report.GeneratedAtUtc,
         report.Schedule, report.Costs, report.CostBreakdown.ToArray(), report.OtherCurrencyFutureCosts.ToArray(),
-        report.ExpenseTrend.ToArray(), report.LatestActivities.Select(item => item with { Tags = item.Tags.ToArray() }).ToArray(), report.Warnings.ToArray());
+        report.ExpenseTrend.ToArray(), report.LatestActivities.Select(item => item with { Tags = item.Tags.ToArray() }).ToArray(), report.Warnings.ToArray()) { AccountExpenses = report.AccountExpenses.ToArray() };
 }

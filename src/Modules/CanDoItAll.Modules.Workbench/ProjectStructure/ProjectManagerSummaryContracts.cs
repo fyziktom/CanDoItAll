@@ -20,6 +20,10 @@ public sealed record ProjectManagerSummaryScopeResolution(
     public ProjectPlanAnalyticsPreflight? PlanPreflight { get; init; }
 }
 
+public interface IProjectManagerAccountUsage {
+    Task<IReadOnlyList<ProjectAccountExpense>> ReadAsync(IReadOnlyList<Guid> projectIds, DateTimeOffset? from, DateTimeOffset through, CancellationToken token);
+}
+
 public sealed record ProjectManagerSummarySnapshot(
     Guid ProjectId,
     string ProjectName,
@@ -34,7 +38,9 @@ public sealed record ProjectManagerSummarySnapshot(
     IReadOnlyList<ProjectManagerCurrencyCostTotal> OtherCurrencyFutureCosts,
     IReadOnlyList<ProjectManagerExpensePoint> ExpenseTrend,
     IReadOnlyList<ProjectManagerActivity> LatestActivities,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings) {
+    public IReadOnlyList<ProjectAccountExpense> AccountExpenses { get; init; } = [];
+}
 
 public sealed record ProjectManagerActivityPageRequest(
     ProjectManagerSummarySnapshot Summary,

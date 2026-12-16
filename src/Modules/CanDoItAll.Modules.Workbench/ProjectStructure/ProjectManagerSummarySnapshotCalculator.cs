@@ -10,7 +10,9 @@ internal sealed record ProjectManagerSummaryCompositionInput(
     ProjectManagerAgentSummaryInput Agent,
     ProjectManagerSimpleChatSummaryInput SimpleChat,
     ProjectManagerWorkflowSummaryInput Workflow,
-    ProjectManagerProcessSummaryInput Process);
+    ProjectManagerProcessSummaryInput Process) {
+    public IReadOnlyList<ProjectAccountExpense> AccountExpenses { get; init; } = [];
+}
 
 internal sealed record ProjectManagerAgentSummaryInput(
     decimal KnownCostUsd,
@@ -102,6 +104,10 @@ internal static class ProjectManagerSummarySnapshotCalculator
         AddSimpleChatCosts(costs, expense, input.SimpleChat);
         AddWorkflowCosts(costs, expense, input.Workflow);
         AddProcessCosts(costs, expense, input.Process);
+        foreach (var row in input.AccountExpenses) {
+            costs[row.Category].AddHistory(row.KnownUsd, 0m, row.Unpriced);
+            GetExpense(expense, row.DayUtc).HistoricalKnownUsd += row.KnownUsd;
+        }
 
         var otherCurrencyCosts = new Dictionary<string, CurrencyCostAccumulator>(
             StringComparer.OrdinalIgnoreCase);
@@ -158,7 +164,7 @@ internal static class ProjectManagerSummarySnapshotCalculator
                 input.Plans,
                 costTotals,
                 otherCurrencyCosts.Count,
-                input.Agent));
+                input.Agent)) { AccountExpenses = input.AccountExpenses };
     }
 
     private static void AddAgentCosts(

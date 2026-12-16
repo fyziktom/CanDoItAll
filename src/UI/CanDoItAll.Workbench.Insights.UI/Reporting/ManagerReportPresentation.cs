@@ -13,7 +13,9 @@ public sealed record ManagerReportPresentation(ManagerReportId Id, Guid ProjectI
     DateTimeOffset GeneratedAtUtc, ProjectManagerTaskSchedule Schedule, ProjectManagerCostTotals Costs,
     IReadOnlyList<ProjectManagerCostBreakdown> CostBreakdown, IReadOnlyList<ProjectManagerCurrencyCostTotal> OtherCurrencyFutureCosts,
     IReadOnlyList<ProjectManagerExpensePoint> ExpenseTrend, IReadOnlyList<ProjectManagerActivity> LatestActivities,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings) {
+    public IReadOnlyList<ProjectAccountExpense> AccountExpenses { get; init; } = [];
+}
 
 public sealed record ManagerActivityQuery(ProjectManagerActivityKind Kind, ProjectManagerActivityStatusFilter Status, int PageIndex);
 

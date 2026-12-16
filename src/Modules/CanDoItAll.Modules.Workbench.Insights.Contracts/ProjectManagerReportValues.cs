@@ -104,6 +104,8 @@ public sealed record ProjectManagerCostTotals(
     public decimal CommittedUsd => HistoricalKnownUsd + FuturePlannedUsd;
 }
 
+public sealed record ProjectAccountExpense(ProjectManagerCostCategory Category, DateOnly DayUtc, int Requests, long Tokens, decimal KnownUsd, int Unpriced);
+
 public sealed record ProjectManagerExpensePoint(
     DateOnly Date,
     decimal HistoricalKnownUsd,

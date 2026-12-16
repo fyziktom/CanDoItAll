@@ -226,7 +226,7 @@
         => value.ToString("N0", CultureInfo.CurrentCulture);
 
     private static string FormatUsd(decimal value)
-        => value.ToString("C4", CultureInfo.GetCultureInfo("en-US"));
+        => value.ToString(decimal.Round(value, 4) == value ? "C4" : "C6", CultureInfo.GetCultureInfo("en-US"));
 
     private static string FormatDuration(long milliseconds)
     {

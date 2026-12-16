@@ -163,6 +163,7 @@ if (sharedHosting) {
     builder.Services.AddKeyedSingleton<ApiLoginThrottle>(SharedWebAuthentication.RecoveryPath);
     builder.Services.AddScoped<SharedAutomationReader>();
     builder.Services.AddScoped<SharedAutomationActivity>();
+    builder.Services.AddScoped<SharedRunCosts>();
     builder.Services.AddScoped<CanDoItAll.Processes.Persistence.ProcessAccountActivityReader>();
     builder.Services.AddScoped<SharedWorkflowExecution>();
     builder.Services.AddScoped<SharedProcessExecution>();
@@ -171,6 +172,7 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedAccountGrants>();
     builder.Services.AddScoped<SharedResourceAuthorization>();
     builder.Services.AddScoped<AccountAgentUsageStore>();
+    builder.Services.AddScoped<IProjectManagerAccountUsage, SharedManagerAccountUsage>();
     builder.Services.AddScoped<CanDoItAll.AgentFramework.Usage.IProviderUsageProjectionSource>(services =>
         services.GetRequiredService<AccountAgentUsageStore>());
     builder.Services.AddScoped<SharedProjectAssistant>();
