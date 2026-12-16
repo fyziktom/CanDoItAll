@@ -1,3 +1,4 @@
+using System.Globalization;
 using CanDoItAll.Modules.Workbench;
 
 namespace CanDoItAll.Workbench.Insights.UI;
@@ -34,4 +35,11 @@ public interface IManagerSummarySource {
 public interface IManagerActivitySource : IDisposable {
     Task<ManagerActivityPresentation> ReadAsync(ManagerActivityQuery query, CancellationToken cancellationToken);
     string DescribeFailure(Exception exception);
+}
+
+internal static class ManagerReportAmounts {
+    internal static string FormatUsd(decimal value) {
+        var format = decimal.Round(value, 4) == value ? "C4" : "$#,##0.000000####;($#,##0.000000####)";
+        return value.ToString(format, CultureInfo.GetCultureInfo("en-US"));
+    }
 }

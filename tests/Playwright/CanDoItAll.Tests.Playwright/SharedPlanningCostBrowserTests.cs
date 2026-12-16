@@ -63,7 +63,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await db.SaveChangesAsync();
             await using var history = new AgentHistoryDbContext(new DbContextOptionsBuilder<AgentHistoryDbContext>()
                 .UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
-            foreach (var (target, amount) in new[] { (project, 2.75m), (other, 8.25m) }) {
+            foreach (var (target, amount) in new[] { (project, 2.75m), (other, 8.2500001m) }) {
                 history.Add(new AccountAgentUsage {
                     InstanceId = Guid.Parse(settings[$"{WorkspaceHostingOptions.SectionName}:InstanceId"]!),
                     ProfileId = Guid.Parse(settings[$"{WorkspaceHostingOptions.SectionName}:ProfileId"]!),
@@ -169,8 +169,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 Assert.NotEqual(await dates.First.TextContentAsync(), await dates.Last.TextContentAsync());
             }
             await CaptureChatAsync(page, $"{prefix}-summary-{stage}");
-            static string Money(decimal amount) => amount.ToString("C4", CultureInfo.GetCultureInfo("en-US"));
-            var history = !shared ? 0m : target == project ? 2.75m : 8.25m;
+            static string Money(decimal amount) => amount.ToString(decimal.Round(amount, 4) == amount ? "C4" : "C7", CultureInfo.GetCultureInfo("en-US"));
+            var history = !shared ? 0m : target == project ? 2.75m : 8.2500001m;
             await Assertions.Expect(metrics).ToContainTextAsync($"Historical known{Money(history)} Historical estimated$0.0000 Future plan remaining{Money(expected)} Known + future{Money(history + expected)}");
         }
     }

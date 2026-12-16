@@ -1,5 +1,6 @@
 @namespace CanDoItAll.Workbench.Insights.UI
 @using System.Globalization
+@using static CanDoItAll.Workbench.Insights.UI.ManagerReportAmounts
 @using CanDoItAll.Modules.Workbench.Pages.Components.ProjectStructure
 @implements IDisposable
 
@@ -579,9 +580,6 @@
         => hours.HasValue
             ? FormatDuration((long)(hours.Value * 60m * 60m * 1000m))
             : "Not scheduled";
-
-    private static string FormatUsd(decimal value)
-        => value.ToString(decimal.Round(value, 4) == value ? "C4" : "C6", CultureInfo.GetCultureInfo("en-US"));
 
     private static string FormatActivityMeta(ProjectManagerActivity activity)
     {
