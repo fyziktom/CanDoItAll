@@ -64,11 +64,14 @@ public sealed class LlmChatConversationShellContributorTests
         }
 
         await contributor.Snapshot().Refresh!(CancellationToken.None);
+        await contributor.InitializeAsync();
+        await contributor.Snapshot().Refresh!(CancellationToken.None);
 
         Assert.Empty(contributor.Snapshot().Available);
         Assert.Empty(contributor.Snapshot().Active);
         Assert.Empty(contributor.Snapshot().Windows);
         Assert.Contains("Original conversation access changed", contributor.Snapshot().FailureMessage, StringComparison.Ordinal);
+        Assert.Equal(expiredOnOpen ? 0 : 1, access.Openings.Count);
         Assert.Equal(expiredOnOpen ? 0 : 1, definitions.ListCalls);
         Assert.Equal(expiredOnOpen ? 0 : 1, conversations.ListCalls);
     }

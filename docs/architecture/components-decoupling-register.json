@@ -9591,7 +9591,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationShellContributor.cs",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationShellContributor.cs",
-      "sha256_lf": "6d73dc2758a2b1a321ad05ce6ba2db53f3bbc08484bcc2106ba195dce15eeedf",
+      "sha256_lf": "2eb0040984333d67249f969892e4f5f5d00101ab5401c409793b6ac95ff514f5",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components.LlmChatConversationShellContributor, CanDoItAll.AgentFramework.Llm.SimpleChats.Components.FloatingConversationState",

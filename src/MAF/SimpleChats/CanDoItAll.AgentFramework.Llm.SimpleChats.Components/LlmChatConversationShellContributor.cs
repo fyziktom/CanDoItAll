@@ -30,6 +30,7 @@ public sealed class LlmChatConversationShellContributor(
     private Task initializationTask = Task.CompletedTask;
     private string failureMessage = string.Empty;
     private bool initialized;
+    private bool accessRetired;
     private bool attached;
     private LlmChatFloatingCatalogCommands? commands;
     private long changeRevision;
@@ -48,7 +49,7 @@ public sealed class LlmChatConversationShellContributor(
     public Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(IsRetired, this);
-        if (initialized || !initializationTask.IsCompleted)
+        if (initialized || accessRetired || !initializationTask.IsCompleted)
         {
             return initializationTask;
         }
@@ -84,7 +85,7 @@ public sealed class LlmChatConversationShellContributor(
             windows,
             badges,
             string.IsNullOrWhiteSpace(failureMessage) ? null : failureMessage,
-            RefreshAsync, changeRevision != refreshedRevision);
+            RefreshAsync, !accessRetired && changeRevision != refreshedRevision);
     }
 
     public async Task HandleParticipantActionAsync(
@@ -231,17 +232,23 @@ public sealed class LlmChatConversationShellContributor(
 
     private async Task<bool> ReloadCatalogsAsync(CancellationToken cancellationToken)
     {
-        await commands!.AuthorizeReadAsync(cancellationToken);
+        if (!await AuthorizeReadAsync(cancellationToken)) {
+            return false;
+        }
         var definitionResult = await definitions.ListPageAsync(
             new(take: LlmChatConversationWorkspaceController.MaximumDefinitionCount, status: LlmChatDefinitionStatus.Active),
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        await commands.AuthorizeReadAsync(cancellationToken);
+        if (!await AuthorizeReadAsync(cancellationToken)) {
+            return false;
+        }
         var conversationResult = await conversations.ListPageAsync(
             new(take: LlmChatConversationWorkspaceController.MaximumConversationCount),
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        await commands.AuthorizeReadAsync(cancellationToken);
+        if (!await AuthorizeReadAsync(cancellationToken)) {
+            return false;
+        }
         if (!definitionResult.IsSuccess || definitionResult.Value is null)
         {
             SetFailure(definitionResult.Failures);
@@ -268,7 +275,7 @@ public sealed class LlmChatConversationShellContributor(
     }
 
     private async Task RefreshAsync(CancellationToken cancellationToken) {
-        if (refreshing || IsRetired || !await AuthorizeReadAsync(cancellationToken)) {
+        if (refreshing || IsRetired || accessRetired) {
             return;
         }
         refreshing = true;
@@ -287,11 +294,11 @@ public sealed class LlmChatConversationShellContributor(
 
     private async Task<bool> AuthorizeReadAsync(CancellationToken token) {
         try {
-            if (commands is null) {
+            if (IsRetired || accessRetired || commands is null) {
                 return false;
             }
             await commands.AuthorizeReadAsync(token);
-            return true;
+            return !IsRetired && !accessRetired;
         } catch (UnauthorizedAccessException) {
             await RetireAccessAsync();
             return false;
@@ -305,6 +312,7 @@ public sealed class LlmChatConversationShellContributor(
     }
 
     private Task RetireAccessAsync() {
+        accessRetired = true;
         commands?.Stop();
         activeDefinitions = [];
         conversationHistory = [];
