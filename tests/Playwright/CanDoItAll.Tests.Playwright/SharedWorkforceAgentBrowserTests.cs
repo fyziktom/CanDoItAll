@@ -159,7 +159,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
         var author = await SignInAsync(authors, shared, "author", password);
         await Assertions.Expect(author.GetByTestId("shell-agent-chats-action")).ToBeVisibleAsync();
-        await author.GotoAsync(shared.HttpsUrl + "/agents");
+        await author.GotoAsync(shared.HttpsUrl + "/chats");
+        await author.WaitForURLAsync(shared.HttpsUrl + "/agents");
+        await Assertions.Expect(author.GetByRole(AriaRole.Tab, new() { Name = "Dashboard" })).ToHaveCountAsync(1);
         var allowed = author.GetByTestId("agents-catalog-card");
         await Assertions.Expect(allowed).ToHaveCountAsync(1);
         await Assertions.Expect(allowed).ToContainTextAsync(assignedName);

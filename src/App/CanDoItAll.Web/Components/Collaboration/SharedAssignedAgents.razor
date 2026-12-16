@@ -35,7 +35,9 @@
         } else {
             <Button Text="Retry" Click="@(() => ActAsync(LoadCatalogAsync))" />
         }
-    } else if (Account.CanReadAssignedAgents) {
+    } else if (busy && !loaded) {
+        <LoadingState Title="Loading agents" Description="Checking access to assigned agents." />
+    } else if (Account.CanReadAssignedAgents && loaded) {
         <AgentCatalogPanel Snapshot="snapshot" Selection="selection" Intent="HandleIntentAsync">
             <AssignedActions Context="agent">
                 @if (editable.Contains(agent.Id)) {
@@ -105,8 +107,8 @@
 
     protected override async Task OnParametersSetAsync() {
         var location = Navigation.ToAbsoluteUri(Navigation.Uri);
-        if (location.AbsolutePath.TrimEnd('/').Equals("/chats", StringComparison.OrdinalIgnoreCase) && Has(ReadLlmChats)) {
-            Navigation.NavigateTo(AgentsUrlCodec.BuildChatsCompatibilityRedirect(location), replace: true);
+        if (location.AbsolutePath.TrimEnd('/').Equals("/chats", StringComparison.OrdinalIgnoreCase)) {
+            Navigation.NavigateTo(Has(ReadLlmChats) ? AgentsUrlCodec.BuildChatsCompatibilityRedirect(location) : AgentsUrlCodec.Path, replace: true);
             return;
         }
         var next = AgentsUrlCodec.Instance.Read(UrlQuery.Parse(location.Query));
