@@ -155,6 +155,13 @@ public sealed partial class MigrationAuthorityIntegrationTests {
             Assert.Equal("0", Assert.Single(legacySchema.Columns, column => column.Table == "SchedulerPlanner_Runs" && column.Name == "RetryCategory").DefaultSql);
         }
 
+        var migratedSchema = legacySchema with {
+            Columns = legacySchema.Columns
+                .Append(new ColumnDefinition("SchedulerPlanner_Plans", nameof(SchedulerPlan.Mandate), "text", true, null, string.Empty, string.Empty))
+                .OrderBy(column => column.Table, StringComparer.Ordinal)
+                .ThenBy(column => column.Name, StringComparer.Ordinal)
+                .ToArray()
+        };
         Guid? projectLifetime = null;
         Guid? projectRevision = null;
         for (var restart = 0; restart < 2; restart++) {
@@ -163,7 +170,9 @@ public sealed partial class MigrationAuthorityIntegrationTests {
             await using var context = await provider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
             await AssertCurrentMigrationsAsync(context);
             Assert.Equal(savedRecords, await ReadRecordsAsync(context, ids));
-            AssertSchemaEqual(legacySchema, await ReadSchemaAsync(context));
+            var plan = await context.Set<SchedulerPlan>().AsNoTracking().SingleAsync(row => row.Id == ids.Plan);
+            Assert.Null(plan.Mandate);
+            AssertSchemaEqual(migratedSchema, await ReadSchemaAsync(context));
             Assert.Equal(savedGraphRows, await ReadRetainedGraphRowsAsync(context, graph));
             var revision = await context.Set<Project>().Where(row => row.Id == graph.ProjectId)
                 .Select(row => row.ConcurrencyToken).SingleAsync();
@@ -373,7 +382,7 @@ public sealed partial class MigrationAuthorityIntegrationTests {
         JsonSerializer.Serialize(await context.Set<PluginOAuthSessionRecord>().AsNoTracking().SingleAsync(row => row.Id == ids.OAuthSession)),
         JsonSerializer.Serialize(await context.Set<PluginLogRecord>().AsNoTracking().SingleAsync(row => row.Id == ids.Log)),
         await context.Database.SqlQuery<string>($"""
-            SELECT (to_jsonb(row) - ARRAY['StructureAuthorityJson', 'DefinitionRevision'])::text AS "Value"
+            SELECT (to_jsonb(row) - 'Mandate')::text AS "Value"
             FROM "SchedulerPlanner_Plans" row WHERE "Id" = {ids.Plan}
             """).SingleAsync(),
         JsonSerializer.Serialize(await context.Set<SchedulerPlanRun>().AsNoTracking().SingleAsync(row => row.Id == ids.Run))

@@ -15,7 +15,8 @@ internal static class CurrentDatabaseModelAssertions {
     internal const int CrmHrEntityCount = 31;
 
     internal static void Canonical(IModel model) {
-        Assert.Equal(194, model.GetEntityTypes().Count());
+        Assert.Equal(195, model.GetEntityTypes().Count());
+        Assert.Equal("AgentFramework_AccountUsage", model.FindEntityType(typeof(AccountAgentUsage))?.GetTableName());
         Assert.Equal("AgentFramework_AccountConversations", model.FindEntityType(typeof(AccountAgentConversation))?.GetTableName());
         Assert.Equal("Infrastructure_WorkspaceHosting", model.FindEntityType(typeof(WorkspaceHostingRegistration))?.GetTableName());
         Assert.Equal("Projects_Memberships", model.FindEntityType(typeof(ProjectMembership))?.GetTableName());
