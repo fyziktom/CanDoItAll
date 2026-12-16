@@ -10,11 +10,14 @@ internal static class ProjectManagerSummaryChartOptions
     private static readonly CdaChartOptions Quarter = Create("dd MMM", "Day");
     private static readonly CdaChartOptions Year = Create("MMM", "Month");
     private static readonly CdaChartOptions All = Create("MMM yyyy", "Month");
+    private static readonly CdaChartOptions ReportedDates = Create("yyyy-MM-dd", "Expense date", CdaChartAxisType.Category);
 
     public static CdaChartOptions ResolveExpenseOptions(
-        ProjectManagerSummaryTimeRange range)
+        ProjectManagerSummaryTimeRange range,
+        IReadOnlyList<ProjectManagerExpensePoint>? points = null)
         => range switch
         {
+            _ when points is { Count: >= 2 } && points[^1].Date.DayNumber - points[0].Date.DayNumber < 7 => ReportedDates,
             ProjectManagerSummaryTimeRange.Day => Day,
             ProjectManagerSummaryTimeRange.Week => Week,
             ProjectManagerSummaryTimeRange.Month => Month,
@@ -29,11 +32,12 @@ internal static class ProjectManagerSummaryChartOptions
 
     private static CdaChartOptions Create(
         string dateTimeLabelFormat,
-        string xAxisTitle)
+        string xAxisTitle,
+        CdaChartAxisType axisType = CdaChartAxisType.DateTime)
         => new()
         {
             Type = CdaChartType.Line,
-            XAxisType = CdaChartAxisType.DateTime,
+            XAxisType = axisType,
             Unit = "USD",
             XAxisTitle = xAxisTitle,
             YAxisTitle = "USD",

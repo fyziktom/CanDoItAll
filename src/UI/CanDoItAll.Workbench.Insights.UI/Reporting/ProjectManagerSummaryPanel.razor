@@ -394,7 +394,8 @@
     private ProjectManagerSummaryTimeRange TimeRange => Session.Options.TimeRange;
 
     private CdaChartOptions ExpenseOptions
-        => ProjectManagerSummaryChartOptions.ResolveExpenseOptions(Session.Snapshot?.Options.TimeRange ?? TimeRange);
+        => ProjectManagerSummaryChartOptions.ResolveExpenseOptions(
+            Session.Snapshot?.Options.TimeRange ?? TimeRange, Session.Snapshot?.ExpenseTrend);
 
     private bool HasPendingOptionChanges => Session.Snapshot?.Options != Session.Options;
 
@@ -440,7 +441,7 @@
 
         chartSeriesSnapshot = snapshot;
         cachedCostDistributionSeries = BuildCostDistributionSeries(snapshot);
-        cachedExpenseSeries = BuildExpenseSeries(snapshot);
+        cachedExpenseSeries = BuildExpenseSeries(snapshot, ExpenseOptions);
     }
 
     private static IReadOnlyList<CdaChartSeries> BuildCostDistributionSeries(
@@ -478,7 +479,8 @@
     }
 
     private static IReadOnlyList<CdaChartSeries> BuildExpenseSeries(
-        ManagerReportPresentation? snapshot)
+        ManagerReportPresentation? snapshot,
+        CdaChartOptions options)
     {
         if (snapshot is not { ExpenseTrend.Count: > 0 })
         {
@@ -486,11 +488,11 @@
         }
 
         var result = new List<CdaChartSeries>(3);
-        AddExpenseSeries(result, snapshot.ExpenseTrend, "Known history", "#2563eb", static point => point.HistoricalKnownUsd);
-        AddExpenseSeries(result, snapshot.ExpenseTrend, "Estimated history", "#f59e0b", static point => point.HistoricalEstimatedUsd);
+        AddExpenseSeries(result, snapshot.ExpenseTrend, options, "Known history", "#2563eb", static point => point.HistoricalKnownUsd);
+        AddExpenseSeries(result, snapshot.ExpenseTrend, options, "Estimated history", "#f59e0b", static point => point.HistoricalEstimatedUsd);
         if (snapshot.Options.ContentMode == ProjectManagerSummaryContentMode.HistoryAndFuture)
         {
-            AddExpenseSeries(result, snapshot.ExpenseTrend, "Remaining plan estimate", "#7c3aed", static point => point.FuturePlannedUsd);
+            AddExpenseSeries(result, snapshot.ExpenseTrend, options, "Remaining plan estimate", "#7c3aed", static point => point.FuturePlannedUsd);
         }
 
         return result;
@@ -523,6 +525,7 @@
     private static void AddExpenseSeries(
         ICollection<CdaChartSeries> target,
         IReadOnlyList<ProjectManagerExpensePoint> points,
+        CdaChartOptions options,
         string name,
         string color,
         Func<ProjectManagerExpensePoint, decimal> selectValue)
@@ -538,9 +541,9 @@
             Type = CdaChartType.Line,
             Color = color,
             Points = points
-                .Select(point => new CdaChartPoint(
-                    DateTime.SpecifyKind(point.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc),
-                    selectValue(point)))
+                .Select(point => options.XAxisType == CdaChartAxisType.Category
+                    ? new CdaChartPoint(point.Date.ToString(options.DateTimeLabelFormat, CultureInfo.InvariantCulture), selectValue(point))
+                    : new CdaChartPoint(DateTime.SpecifyKind(point.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc), selectValue(point)))
                 .ToArray()
         });
     }

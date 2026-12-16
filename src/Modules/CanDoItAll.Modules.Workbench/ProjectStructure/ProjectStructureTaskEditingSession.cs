@@ -19,6 +19,16 @@ internal sealed class ProjectStructureTaskEditingSession(ProjectWriteAdmission p
     public ProjectWriteAdmission Project => project;
     public string NodeId => original.Id;
     public ProjectStructureTaskSnapshot Baseline { get; private set; } = default!;
+    internal IReadOnlyList<ProjectStructureTaskResourceOption>? VisibleResources { get; set; }
+    internal ProjectStructureGanttTaskEditModel GanttModel {
+        get {
+            var model = ProjectStructureTaskForm.GanttModel(Baseline);
+            return CanShowAssignee(Baseline) ? model : model with { Assignee = null, CanChangeDirectAssignee = false };
+        }
+    }
+    private bool CanShowAssignee(ProjectStructureTaskSnapshot snapshot) =>
+        VisibleResources is null || snapshot.Assignees.Representative is not { } assignee ||
+        ProjectStructureMemberAccess.Contains(VisibleResources, assignee);
     public bool IsActive => !retired && access.IsActive;
     public PlanningTaskUnavailableReason? UnavailableReason => unavailableReason ?? access.UnavailableReason ?? (IsActive ? null : PlanningTaskUnavailableReason.OpeningRetired);
     public long ChangeRevision { get; private set; }
@@ -60,8 +70,11 @@ internal sealed class ProjectStructureTaskEditingSession(ProjectWriteAdmission p
         current = (witness, snapshot);
         verified = null;
         var model = schedule is null ? null : ProjectStructureTaskForm.GanttModel(snapshot);
-        return new(witness, ProjectStructureTaskForm.Input(snapshot, schedule is not null, defaultCurrency),
-            snapshot.Assignees.CanChangeDirectAssignee, model?.ScheduleReadOnly == true);
+        var input = ProjectStructureTaskForm.Input(snapshot, schedule is not null, defaultCurrency);
+        if (input is PlanningTaskEditorInput.Gantt gantt && !CanShowAssignee(snapshot)) {
+            return new(witness, gantt with { Assignee = null, SelectedResource = null }, false, model!.ScheduleReadOnly);
+        }
+        return new(witness, input, snapshot.Assignees.CanChangeDirectAssignee, model?.ScheduleReadOnly == true);
     }
 
     public async Task<bool> VerifyCurrentAsync(Guid witness, CancellationToken cancellationToken) {
@@ -138,9 +151,10 @@ public sealed class ProjectStructureTaskEditingSessions(ProjectStructureTaskSnap
     private readonly HashSet<ProjectStructureTaskEditingSession> openings = [];
 
     internal ProjectStructureTaskEditingSession Create(ProjectWriteAdmission project, ProjectStructureNode task, Func<bool> isCurrent,
-        string defaultCurrency, ProjectStructureGanttProjectionOptions? schedule = null) {
+        string defaultCurrency, ProjectStructureGanttProjectionOptions? schedule = null,
+        Func<ProjectWriteAdmission, bool, CancellationToken, ValueTask>? projectAccess = null) {
         var opening = new ProjectStructureTaskEditingSession(project, task, snapshots,
-            CreateAccess(project, isCurrent), schedule, defaultCurrency);
+            CreateAccess(project, isCurrent, projectAccess), schedule, defaultCurrency);
         openings.Add(opening);
         opening.Disposed = () => openings.Remove(opening);
         return opening;

@@ -15,6 +15,7 @@ public sealed record ProjectStructureGanttTaskEditContext(
     IReadOnlyList<ProjectPartyAssignmentDetail> Assignments,
     ProjectStructureAgentContext MutationOwner) {
     public Func<bool> IsCurrent { get; init; } = static () => true;
+    internal ProjectStructureMemberAccess? Member { get; init; }
 }
 
 public sealed class ProjectStructureGanttTaskEditCoordinator(
@@ -53,7 +54,8 @@ public sealed class ProjectStructureGanttTaskEditCoordinator(
 
         var options = new ProjectStructureGanttProjectionOptions(projectedTask.Start, TimeSpan.FromHours(8),
             context.Projection.Tasks.Select(task => task.Id.Value).ToArray());
-        await using var editing = editingSessions.Create(admission, taskNode, context.IsCurrent, currencyFormatter.CurrencyCode, options);
+        await using var editing = editingSessions.Create(admission, taskNode, context.IsCurrent, currencyFormatter.CurrencyCode, options,
+            context.Member is { } member ? member.RequireScheduleAsync : null);
         try {
             await editing.OpenAsync(cancellationToken);
         } catch (Exception failure) when (failure is InvalidOperationException or UnauthorizedAccessException or FormatException) {
@@ -64,16 +66,17 @@ public sealed class ProjectStructureGanttTaskEditCoordinator(
             return;
         }
         var assigneeResolution = editing.Baseline.Assignees;
-        await editing.AuthorizeReadAsync(cancellationToken);
+        await editing.AuthorizeWriteAsync(cancellationToken);
         var (resourceOptions, resourceWarnings) = await LoadResourceOptionsAsync(
             context,
             assigneeResolution,
             cancellationToken);
-        await editing.AuthorizeReadAsync(cancellationToken);
+        await editing.AuthorizeWriteAsync(cancellationToken);
         if (!context.IsCurrent()) {
             return;
         }
-        var editModel = ProjectStructureTaskForm.GanttModel(editing.Baseline);
+        editing.VisibleResources = context.Member is null ? null : resourceOptions;
+        var editModel = editing.GanttModel;
         var session = new ProjectTaskDialogSession(context.IsCurrent, () => reloadAuthoritativeProject(editing.AuthorizeReadAsync), logger, [taskId.Value]);
         editing.CanAccept = () => session.CanAcceptComparison;
         editing.Accepted = session.AcceptComparison;
@@ -98,7 +101,7 @@ public sealed class ProjectStructureGanttTaskEditCoordinator(
                 [nameof(ProjectStructureGanttTaskDialog.ResourceOptions)] = resourceOptions,
                 [nameof(ProjectStructureGanttTaskDialog.ResourceWarnings)] = resourceWarnings,
                 [nameof(ProjectStructureGanttTaskDialog.QuoteResolver)] =
-                    new Func<ProjectStructureTaskResourceCostRequest, CancellationToken, Task<ProjectStructureTaskResourceCostQuote>>(
+                    context.Member is not null ? null : new Func<ProjectStructureTaskResourceCostRequest, CancellationToken, Task<ProjectStructureTaskResourceCostQuote>>(
                         (request, token) => editing.ReadPrivateAsync(current => taskResourceCostService.GetQuoteAsync(request, current), token))
             },
             new DialogOptions
@@ -117,8 +120,20 @@ public sealed class ProjectStructureGanttTaskEditCoordinator(
 
     private async Task SaveAsync(ProjectStructureGanttTaskEditContext context,
         ProjectStructureTaskEditingSession editing, ProjectStructureTaskEditDialogResult proposed, ProjectTaskDialogSession session) {
-        await editing.AuthorizeWriteAsync(CancellationToken.None);
-        var current = ProjectStructureTaskForm.GanttModel(editing.Baseline);
+        var current = editing.GanttModel;
+        async ValueTask AuthorizeAsync(CancellationToken token) {
+            await editing.AuthorizeWriteAsync(token);
+            if (context.Member is null) {
+                return;
+            }
+            var options = editing.VisibleResources ?? throw new UnauthorizedAccessException();
+            await ProjectStructureMemberAccess.RequireTargetsAsync(context.Member, options,
+                proposed.AssigneeChanged ? proposed.Assignee : null, proposed.ResourceToAttach, token);
+            if (proposed.AssigneeChanged && current.Assignee is not null) {
+                await ProjectStructureMemberAccess.RequireTargetsAsync(context.Member, options, current.Assignee, null, token);
+            }
+        }
+        await AuthorizeAsync(CancellationToken.None);
         if (proposed.TaskId != current.TaskId) {
             session.Reject("The task submission does not belong to this editor.");
             return;
@@ -151,11 +166,11 @@ public sealed class ProjectStructureGanttTaskEditCoordinator(
             current.ExpectedCostBasis, current.DirectAssignmentRevision) {
             ExpectedProjectAdmission = context.MutationOwner.ExpectedProjectAdmission, MutationOwner = context.MutationOwner
         };
-        var update = await taskDetailsService.UpdateWithPricingAsync(context.ProjectId, request, CancellationToken.None, editing.AuthorizeWriteAsync, editing.Baseline.Task.RecordId);
+        var update = await taskDetailsService.UpdateWithPricingAsync(context.ProjectId, request, CancellationToken.None, AuthorizeAsync, editing.Baseline.Task.RecordId);
         session.TaskCommitted(update.Mutation.AffectedTaskIds.Select(id => id.Value).ToArray(), update.Pricing, proposed.AssigneeChanged);
         if (proposed.ResourceToAttach is not null && context.IsCurrent()) {
             var attachment = await taskResourceAttachmentService.AttachAfterTransitionAsync(context.ProjectId, current.TaskId.Value,
-                proposed.ResourceToAttach, currentExecution, proposed.Execution ?? currentExecution, context.MutationOwner, CancellationToken.None, editing.AuthorizeWriteAsync);
+                proposed.ResourceToAttach, currentExecution, proposed.Execution ?? currentExecution, context.MutationOwner, CancellationToken.None, AuthorizeAsync);
             session.AttachmentCommitted(attachment);
         } else if (proposed.ResourceToAttach is not null) {
             throw new InvalidOperationException("The task committed, but the original view retired before attachment began.");
@@ -173,14 +188,20 @@ public sealed class ProjectStructureGanttTaskEditCoordinator(
     {
         try
         {
-            var options = await taskResourceService.ListOptionsAsync(context.ProjectId, cancellationToken);
+            if (context.Member is { Editable: false }) {
+                return ([], []);
+            }
+            var options = await taskResourceService.ListOptionsAsync(context.ProjectId, cancellationToken, context.Member);
             return (
-                ProjectStructureTaskAssigneeSelectionPolicy
+                context.Member is not null ? options : ProjectStructureTaskAssigneeSelectionPolicy
                     .IncludeRepresentativeOption(options, assigneeResolution),
                 []);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            throw;
+        }
+        catch (UnauthorizedAccessException) {
             throw;
         }
         catch (Exception exception)
@@ -190,7 +211,7 @@ public sealed class ProjectStructureGanttTaskEditCoordinator(
                 Mask(context.ProjectId),
                 exception.GetType().Name);
             return (
-                ProjectStructureTaskAssigneeSelectionPolicy
+                context.Member is not null ? [] : ProjectStructureTaskAssigneeSelectionPolicy
                     .IncludeRepresentativeOption([], assigneeResolution),
                 ["Task resources could not be loaded. Existing task details can still be saved without changing the assignee."]);
         }

@@ -89,7 +89,6 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
     [Parameter] public ProjectStructureMemberAccess? Member { get; set; }
     [Parameter] public Func<ProjectWriteAdmission, bool, CancellationToken, ValueTask>? ProjectAccess { get; set; }
     [Parameter] public bool ScheduleReadOnly { get; set; }
-    [Parameter] public EventCallback<string> OpenProjectTask { get; set; }
     [Parameter] public RenderFragment? ToolbarSupplement { get; set; }
     [Parameter] public RenderFragment? OverlayContent { get; set; }
     [Parameter] public IReadOnlyList<GanttTaskId> ChangedTaskIds { get; set; } = [];
@@ -430,11 +429,8 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
 
     private async Task OpenTaskDetailsDialogAsync(GanttTaskId taskId)
     {
-        if (ProjectAccess is not null) {
-            if (loadedSurface?.ExpectedProjectAdmission is { } scope && projection?.Tasks.Any(task => task.Id == taskId) == true) {
-                await ProjectAccess(scope, false, lifetimeCancellation.Token);
-                await OpenProjectTask.InvokeAsync(taskId.Value);
-            }
+        if (ScheduleReadOnly) {
+            NotificationService.Warning("Read-only schedule", "Editing a task requires permission to edit this project's schedule.");
             return;
         }
         if (!EnsureMutationHostAvailable() || projection is null || loadedSurface is null)
@@ -446,7 +442,12 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         var operation = Guid.NewGuid();
         var editorProject = ProjectId;
         var editorAdmission = loadedSurface.ExpectedProjectAdmission;
-        bool IsEditorCurrent() => !disposed && ProjectId == editorProject && editorAdmission is not null &&
+        var member = Member;
+        if (ProjectAccess is not null && (member is null || member.Project != editorAdmission)) {
+            NotificationService.Error("Task details unavailable", "Reopen the schedule with current project access.");
+            return;
+        }
+        bool IsEditorCurrent() => !disposed && !ScheduleReadOnly && member == Member && ProjectId == editorProject && editorAdmission is not null &&
             loadedSurface?.ExpectedProjectAdmission == editorAdmission && Surface?.ExpectedProjectAdmission == editorAdmission;
         mutationOperation = operation;
         mutationInFlight = true;
@@ -458,7 +459,8 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
                     loadedSurface,
                     projection,
                     loadedAssignments,
-                    uiMutationOwner with { ExpectedProjectAdmission = loadedSurface.ExpectedProjectAdmission }) {
+                    uiMutationOwner with { ExpectedProjectAdmission = editorAdmission, RestrictResourcePricing = member is not null }) {
+                        Member = member,
                         IsCurrent = IsEditorCurrent
                     },
                 taskId,
@@ -467,6 +469,13 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         }
         catch (OperationCanceledException) when (lifetimeCancellation.IsCancellationRequested)
         {
+        }
+        catch (Exception failure) when (failure is UnauthorizedAccessException or ProjectWriteAdmissionRejectedException) {
+            if (IsEditorCurrent()) {
+                NotificationService.Error("Task details unavailable", "Reopen the schedule with current project access.");
+            }
+            Logger.LogWarning("Task editor access changed for project {ProjectId}; failure type {FailureType}.",
+                Mask(editorProject), failure.GetType().Name);
         }
         finally
         {

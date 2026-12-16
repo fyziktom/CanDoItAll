@@ -40,6 +40,9 @@ internal static class CrmHrAssignmentsJourneySupport
             const rows = Array.from(root.querySelectorAll('.cda-gantt__table-row:not(.cda-gantt__table-row--header)'));
             const cssWidth = parseFloat(canvas.style.width);
             const cssHeight = parseFloat(canvas.style.height);
+            if (!(cssWidth > 0 && cssHeight > 0 && canvas.width > 0 && canvas.height > 0)) {
+                return { present: false, rows: [] };
+            }
             const scaleX = canvas.width / cssWidth;
             const scaleY = canvas.height / cssHeight;
             const context = canvas.getContext('2d');
@@ -100,12 +103,14 @@ internal static class CrmHrAssignmentsJourneySupport
 
     // A full-page load issued by the journey. The startup prompt of a fresh browser context needs the circuit to appear
     // and to close; later loads of the same tab prove the circuit through the per-instance ids of the page's tabs.
-    public static async Task OpenAsync(IPage page, CrmHrBrowserOracle oracle, string url, string tabSelector)
+    public static async Task OpenAsync(IPage page, CrmHrBrowserOracle oracle, string url, string tabSelector, bool databasePrompt = true)
     {
         var response = await oracle.NavigateAsync(url);
         Assert.NotNull(response);
         Assert.True(response!.Ok, $"Expected {url} to return 2xx, got {response.Status}.");
-        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        if (databasePrompt) {
+            await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        }
         var prerendered = PrerenderedTabId.Matches(await response.TextAsync()).Select(match => match.Groups["id"].Value).ToArray();
         await page.WaitForFunctionAsync(InteractiveTabsProbe, new { selector = tabSelector, prerendered }, new() { Timeout = 60_000 });
     }
