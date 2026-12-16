@@ -12,7 +12,7 @@ public sealed class ToolCapabilityOperationEffectsTests {
     public void Every_installed_metadata_field_matches_the_independent_pre_cut_catalog() {
         var expected = Rows(ExpectedMetadata);
         var actual = ProductToolPolicies.Capabilities.OrderBy(policy => policy.Name, StringComparer.Ordinal).Select(Describe).ToArray();
-        Assert.Equal(219, actual.Length);
+        Assert.Equal(221, actual.Length);
         Assert.Equal(expected, actual);
     }
 
@@ -22,7 +22,7 @@ public sealed class ToolCapabilityOperationEffectsTests {
             .Select(policy => RuntimeToolCapabilityDescriptorFactory.CreateRuntimeToolCapabilityDescriptor(
                 policy.Name, policy.Name, "Descriptor parity", [], toolPolicies: ProductToolPolicies))
             .Select(Describe).ToArray();
-        Assert.Equal(219, actual.Length);
+        Assert.Equal(221, actual.Length);
         Assert.Equal(Rows(ExpectedDescriptors), actual);
     }
 
@@ -40,7 +40,7 @@ public sealed class ToolCapabilityOperationEffectsTests {
             values[2] = "maf.tool." + values[1];
             return string.Join('|', values);
         }).ToArray();
-        Assert.Equal(219, actual.Length);
+        Assert.Equal(221, actual.Length);
         Assert.Equal(expected, actual);
     }
 
@@ -323,6 +323,7 @@ workspace_git_switch|Mutation|true|true|WorkspaceWrite|WorkspaceFileMutation||Ex
 workspace_git_unstage|Mutation|true|true|WorkspaceWrite|WorkspaceFileMutation||ExternalArtifactDestination,ExternalProductTargetMutable,ManagedOutputProduct,ManagedProcessArtifactsOnly|true|false|true|true|None|StateChanging||false|
 workspace_hash_path|Read|false|false|WorkspaceRead|None|||false|false|true|false|None|Idempotent||false|
 workspace_inspect_image|Read|false|false|RuntimeProofCapture|Static|CaptureRuntimeProof,ReadProjectStructure|ExternalProductTargetReadOnly|false|false|true|false|None|Idempotent||false|Validation,BrowserAccess,ResourceCleanup,Read,ProjectStructure
+workspace_inspect_presentation|Read|false|false|WorkspaceRead|None|||false|false|true|false|None|Idempotent||false|
 workspace_inspect_spreadsheet|Read|false|false|WorkspaceRead|None|||false|false|true|false|None|Idempotent||false|
 workspace_list_directory|Read|false|false|WorkspaceRead|None|||false|false|true|false|None|Idempotent||false|
 workspace_list_files|Read|false|false|WorkspaceRead|None|||false|false|true|false|None|Idempotent||false|
@@ -339,6 +340,7 @@ workspace_stat_path|Read|false|false|WorkspaceRead|None|||false|false|true|false
 workspace_static_serve|Validation|false|false|RuntimeLaunch|Static|LaunchRuntime|ExternalProductTargetReadOnly|false|false|true|false|None|RuntimeStateDependent||false|Validation,RuntimeLaunch,ScriptExecution
 workspace_unzip_archive|Mutation|true|true|WorkspaceWrite|WorkspaceFileMutation||ExternalArtifactDestination,ExternalProductTargetMutable,ManagedOutputProduct,ManagedProcessArtifactsOnly|true|false|true|true|None|StateChanging||false|
 workspace_write_file|Mutation|true|true|WorkspaceWrite|WorkspaceFileMutation||ExternalArtifactDestination,ExternalProductTargetMutable,ManagedOutputProduct,ManagedProcessArtifactsOnly|true|false|true|true|None|StateChanging||false|
+workspace_write_presentation|Mutation|true|true|WorkspaceWrite|WorkspaceFileMutation||ExternalArtifactDestination,ExternalProductTargetMutable,ManagedOutputProduct,ManagedProcessArtifactsOnly|true|false|true|true|None|StateChanging||false|
 workspace_write_spreadsheet|Mutation|true|true|WorkspaceWrite|WorkspaceFileMutation||ExternalArtifactDestination,ExternalProductTargetMutable,ManagedOutputProduct,ManagedProcessArtifactsOnly|true|false|true|true|None|StateChanging||false|
 workspace_zip_path|Mutation|true|true|WorkspaceWrite|WorkspaceFileMutation||ExternalArtifactDestination,ExternalProductTargetMutable,ManagedOutputProduct,ManagedProcessArtifactsOnly|true|false|true|true|None|StateChanging||false|
 """;
@@ -545,6 +547,7 @@ workspace_git_switch|workspace-git-switch|maf.workspace_git_switch|Mutation,Writ
 workspace_git_unstage|workspace-git-unstage|maf.workspace_git_unstage|Mutation,Write|WorkspaceWrite|true|true
 workspace_hash_path|workspace-hash-path|maf.workspace_hash_path|Read|WorkspaceRead|false|false
 workspace_inspect_image|workspace-inspect-image|maf.workspace_inspect_image|Read|RuntimeProofCapture|false|false
+workspace_inspect_presentation|workspace-inspect-presentation|maf.workspace_inspect_presentation|Read|WorkspaceRead|false|false
 workspace_inspect_spreadsheet|workspace-inspect-spreadsheet|maf.workspace_inspect_spreadsheet|Read|WorkspaceRead|false|false
 workspace_list_directory|workspace-list-directory|maf.workspace_list_directory|Read|WorkspaceRead|false|false
 workspace_list_files|workspace-list-files|maf.workspace_list_files|Read|WorkspaceRead|false|false
@@ -561,6 +564,7 @@ workspace_stat_path|workspace-stat-path|maf.workspace_stat_path|Read|WorkspaceRe
 workspace_static_serve|workspace-static-serve|maf.workspace_static_serve|RuntimeLaunch,ScriptExecution,Validation|RuntimeLaunch|false|false
 workspace_unzip_archive|workspace-unzip-archive|maf.workspace_unzip_archive|Mutation,Write|WorkspaceWrite|true|true
 workspace_write_file|workspace-write-file|maf.workspace_write_file|Write|WorkspaceWrite|true|true
+workspace_write_presentation|workspace-write-presentation|maf.workspace_write_presentation|Write|WorkspaceWrite|true|true
 workspace_write_spreadsheet|workspace-write-spreadsheet|maf.workspace_write_spreadsheet|Write|WorkspaceWrite|true|true
 workspace_zip_path|workspace-zip-path|maf.workspace_zip_path|Mutation,Write|WorkspaceWrite|true|true
 """;

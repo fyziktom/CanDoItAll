@@ -30,6 +30,8 @@ public static class ToolContractCatalog
     public const string WorkspaceInspectImage = "workspace_inspect_image";
     public const string WorkspaceAnalyzeImage = "workspace_analyze_image";
     public const string WorkspaceAnalyzeImages = "workspace_analyze_images";
+    public const string WorkspaceInspectPresentation = "workspace_inspect_presentation";
+    public const string WorkspaceWritePresentation = "workspace_write_presentation";
     public const string WorkspaceInspectSpreadsheet = "workspace_inspect_spreadsheet";
     public const string WorkspaceSpreadsheetSummary = "workspace_spreadsheet_summary";
     public const string WorkspaceReadSpreadsheetCell = "workspace_read_spreadsheet_cell";
@@ -99,6 +101,8 @@ public static class ToolContractCatalog
         WorkspaceInspectImage,
         WorkspaceAnalyzeImage,
         WorkspaceAnalyzeImages,
+        WorkspaceInspectPresentation,
+        WorkspaceWritePresentation,
         WorkspaceInspectSpreadsheet,
         WorkspaceSpreadsheetSummary,
         WorkspaceReadSpreadsheetCell,

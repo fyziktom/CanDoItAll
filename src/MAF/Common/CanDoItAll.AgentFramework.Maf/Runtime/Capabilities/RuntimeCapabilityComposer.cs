@@ -472,6 +472,12 @@ internal sealed class RuntimeCapabilityComposer : IRuntimeCapabilityComposer
             provider,
             model,
             imageAnalysisService);
+        var presentationPlugin = new WorkspacePresentationRuntimePlugin(
+            workspaceRoot,
+            physicalPathPolicyFactory,
+            effectiveWorkspaceScope,
+            workspaceToolAccess,
+            workspaceRuntimeServices.ExternalTargetPathRegistry);
         var spreadsheetPlugin = new WorkspaceSpreadsheetRuntimePlugin(
             spreadsheetDocumentService,
             workspaceRoot,
@@ -517,6 +523,7 @@ internal sealed class RuntimeCapabilityComposer : IRuntimeCapabilityComposer
             filesystemPlugin,
             workspacePlugin,
             spreadsheetPlugin,
+            presentationPlugin,
             workspaceRuntimeServices.CommandExecutionService,
             workspaceToolAccess,
             fileSkillExecutionPolicies,

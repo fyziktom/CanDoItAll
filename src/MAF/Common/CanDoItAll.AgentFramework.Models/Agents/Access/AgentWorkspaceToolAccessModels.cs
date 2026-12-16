@@ -677,6 +677,7 @@ public static class AgentWorkspaceToolAccessMetadata
             case "workspace_git_diff":
             case "workspace_git_log":
             case "workspace_git_show":
+            case "workspace_inspect_presentation":
             case "workspace_inspect_spreadsheet":
             case "workspace_spreadsheet_summary":
             case "workspace_read_spreadsheet_cell":
@@ -690,6 +691,7 @@ public static class AgentWorkspaceToolAccessMetadata
             case "workspace_append_file":
             case "workspace_zip_path":
             case "workspace_unzip_archive":
+            case "workspace_write_presentation":
             case "workspace_write_spreadsheet":
                 permission = AgentWorkspaceToolPermissionKind.WriteFiles;
                 return true;

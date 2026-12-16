@@ -99,6 +99,7 @@ public static class RuntimeToolProcessIntentPolicy {
     private static bool IsWorkspaceManagedArtifactWriteTool(string runtimeToolName) {
         return string.Equals(runtimeToolName, ToolContractCatalog.WorkspaceWriteFile, StringComparison.OrdinalIgnoreCase) ||
                string.Equals(runtimeToolName, ToolContractCatalog.WorkspaceAppendFile, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(runtimeToolName, ToolContractCatalog.WorkspaceWritePresentation, StringComparison.OrdinalIgnoreCase) ||
                string.Equals(runtimeToolName, ToolContractCatalog.WorkspaceWriteSpreadsheet, StringComparison.OrdinalIgnoreCase);
     }
 }

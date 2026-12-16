@@ -28,7 +28,7 @@ internal sealed class WorkspaceSpreadsheetRuntimePlugin(
         physicalPathPolicyFactory,
         workspaceScope,
         accessSettings);
-    private readonly WorkspaceSpreadsheetReceiptWriter receiptWriter = new(workspaceRoot, workspaceScope);
+    private readonly WorkspaceDocumentReceiptWriter receiptWriter = new(workspaceRoot, workspaceScope);
 
     public WorkspaceSpreadsheetSummaryToolResult InspectWorkbook(string workbookPath)
     {
@@ -202,7 +202,7 @@ internal sealed class WorkspaceSpreadsheetRuntimePlugin(
             message: $"Wrote workbook '{output.RelativePath}' worksheet '{result.WorksheetName}'.",
             requestSummary: $"{output.RelativePath}, worksheet={result.WorksheetName}, cellWrites={result.CellWriteCount}, rangeWrites={result.RangeWriteCount}",
             targetPaths: [output.RelativePath],
-            artifactReferences: [WorkspaceSpreadsheetReceiptWriter.CreateWorkbookArtifact(output.RelativePath, "workspace_write_spreadsheet target")],
+            artifactReferences: [WorkspaceDocumentReceiptWriter.CreateWorkbookArtifact(output.RelativePath, "workspace_write_spreadsheet target")],
             startedAtUtc);
 
         return new WorkspaceSpreadsheetWriteToolResult(
@@ -639,68 +639,3 @@ internal sealed record WorkspaceSpreadsheetFunctionCatalogResult(
     IReadOnlyList<SpreadsheetFunctionDescriptor> Functions,
     string Diagnostics,
     WorkspaceToolReceipt Receipt);
-
-internal sealed class WorkspaceSpreadsheetReceiptWriter(
-    string workspaceRoot,
-    WorkspaceScopeDescriptor workspaceScope)
-{
-    private const string BoundaryDescription = "Workspace spreadsheet service backed by the document tool boundary. No host process execution.";
-    private const string WorkbookContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
-    private readonly string workspaceRoot = Path.GetFullPath(workspaceRoot);
-    private readonly WorkspaceScopeDescriptor workspaceScope = workspaceScope;
-
-    public WorkspaceToolReceipt Persist(
-        string operation,
-        bool mutatesWorkspace,
-        string message,
-        string requestSummary,
-        IReadOnlyList<string> targetPaths,
-        IReadOnlyList<WorkspaceArtifactReference> artifactReferences,
-        DateTimeOffset startedAtUtc)
-    {
-        var receipt = new WorkspaceToolReceipt(
-            Operation: operation,
-            MutatesWorkspace: mutatesWorkspace,
-            Boundary: BoundaryDescription,
-            Outcome: "Succeeded",
-            Message: message,
-            ReceiptRelativePath: BuildReceiptRelativePath(operation),
-            TargetPaths: targetPaths,
-            ArtifactReferences: artifactReferences,
-            StartedAtUtc: startedAtUtc,
-            CompletedAtUtc: DateTimeOffset.UtcNow)
-        {
-            ExecutionRunId = WorkspaceExecutionAuditContext.Current?.ExecutionRunId
-        };
-
-        WorkspaceExecutionAuditTrailWriter.PersistReceipt(
-            workspaceRoot,
-            workspaceScope,
-            receipt,
-            toolFamily: "workspace-file",
-            toolName: operation,
-            riskClass: mutatesWorkspace ? "MutatingWorkspace" : "ReadOnlyWorkspace",
-            approvalMode: "NotRequired",
-            isolationGuarantee: BoundaryDescription,
-            requestSummary: requestSummary,
-            workingDirectory: ".",
-            exitSummary: $"Succeeded: {message}");
-
-        return receipt;
-    }
-
-    public static WorkspaceArtifactReference CreateWorkbookArtifact(string relativePath, string summary)
-        => new(
-            Zone: "workspace-file",
-            RelativePath: relativePath,
-            DisplayName: Path.GetFileName(relativePath),
-            ContentType: WorkbookContentType,
-            Summary: summary);
-
-    private string BuildReceiptRelativePath(string operation)
-        => workspaceScope.CombineArtifactPath(
-            "tool-receipts",
-            DateTime.UtcNow.ToString("yyyyMMdd"),
-            $"{DateTime.UtcNow:HHmmssfff}-{operation}-{Guid.NewGuid():N}.json");
-}

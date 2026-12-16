@@ -1455,6 +1455,7 @@ public sealed class MafAgentRuntimeToolProviderCompositionTests
         Assert.Contains("workspace_write_file", toolNames);
         Assert.Contains("workspace_append_file", toolNames);
         Assert.Contains("workspace_write_spreadsheet", toolNames);
+        Assert.Contains(ToolContractCatalog.WorkspaceWritePresentation, toolNames);
         Assert.Contains("workspace_read_file", toolNames);
         Assert.DoesNotContain("workspace_dotnet_new", toolNames);
         Assert.DoesNotContain("workspace_create_directory", toolNames);
@@ -1493,6 +1494,9 @@ public sealed class MafAgentRuntimeToolProviderCompositionTests
             contextWorkspaceScope: projectScope);
 
         Assert.Contains(ReadTools(state), tool => tool.Name == "workspace_write_spreadsheet");
+        var writer = Assert.IsAssignableFrom<AIFunction>(Assert.Single(ReadTools(state), tool => tool.Name == ToolContractCatalog.WorkspaceWritePresentation));
+        Assert.Contains("imagePath", writer.JsonSchema.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains(ReadTools(state), tool => tool.Name == ToolContractCatalog.WorkspaceInspectPresentation);
         Assert.Contains(ReadEffectiveCapabilities(state).AllowedCapabilities, capability =>
             capability.RuntimeToolName?.Value == "workspace_write_spreadsheet");
     }
@@ -1507,6 +1511,8 @@ public sealed class MafAgentRuntimeToolProviderCompositionTests
         var state = await InvokeCreateCapabilityStateAsync(runtime, agent, CreateProviderProfile(), []);
 
         var toolNames = ReadTools(state).Select(tool => tool.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.Contains(ToolContractCatalog.WorkspaceInspectPresentation, toolNames);
+        Assert.DoesNotContain(ToolContractCatalog.WorkspaceWritePresentation, toolNames);
         Assert.Contains(ToolContractCatalog.WorkspaceListDirectory, toolNames);
         Assert.Contains(ToolContractCatalog.WorkspaceListFiles, toolNames);
         Assert.Contains(ToolContractCatalog.WorkspaceSearch, toolNames);

@@ -112,6 +112,7 @@ internal static class RuntimeToolCapabilityDescriptorFactory
 
     public static bool IsWorkspaceManagedArtifactWriteTool(string runtimeToolName)
         => IsWorkspaceTextWriteTool(runtimeToolName) ||
+           string.Equals(runtimeToolName, ToolContractCatalog.WorkspaceWritePresentation, StringComparison.OrdinalIgnoreCase) ||
            string.Equals(runtimeToolName, ToolContractCatalog.WorkspaceWriteSpreadsheet, StringComparison.OrdinalIgnoreCase);
 
     public static IReadOnlySet<CapabilityOperationClassification> ToClassificationSet(

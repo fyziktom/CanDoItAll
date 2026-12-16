@@ -15,6 +15,7 @@ internal sealed class ToolCapabilityBuilder(
     WorkspaceFilesystemRuntimePlugin filesystemPlugin,
     WorkspaceRuntimePlugin workspacePlugin,
     WorkspaceSpreadsheetRuntimePlugin spreadsheetPlugin,
+    WorkspacePresentationRuntimePlugin presentationPlugin,
     IWorkspaceCommandExecutionService workspaceCommandExecutionService,
     AgentWorkspaceToolAccessSettings workspaceToolAccess,
     IReadOnlyList<FileSkillExecutionPolicy> fileSkillExecutionPolicies,
@@ -28,11 +29,12 @@ internal sealed class ToolCapabilityBuilder(
         filesystemPlugin,
         workspacePlugin,
         spreadsheetPlugin,
+        presentationPlugin,
         capabilityAccessPlan);
 
     internal IReadOnlyList<AITool> CreateWorkspaceToolsForDisclosure(AgentWorkspaceToolAccessSettings currentAccess,
         RuntimeCapabilityAccessPlan currentPlan, IReadOnlyList<CapabilityCatalogItem> currentCapabilities)
-        => new WorkspaceToolSet(currentAccess, filesystemPlugin, workspacePlugin, spreadsheetPlugin, currentPlan)
+        => new WorkspaceToolSet(currentAccess, filesystemPlugin, workspacePlugin, spreadsheetPlugin, presentationPlugin, currentPlan)
             .CreateTools(currentCapabilities);
 
         public IReadOnlyList<AITool> CreateTools(

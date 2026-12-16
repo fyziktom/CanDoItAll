@@ -237,6 +237,8 @@ public static class ToolCapabilityRegistry
                 StaticRequirement(
                     ProcessOperationContractNames.CaptureRuntimeProof,
                     ProcessOperationContractNames.ReadProjectStructure), effects: ExternalReadEffects) with { OperationClassifications = Classifications(CapabilityOperationClassification.Validation, CapabilityOperationClassification.BrowserAccess, CapabilityOperationClassification.ResourceCleanup, CapabilityOperationClassification.Read, CapabilityOperationClassification.ProjectStructure) },
+            Read(ToolContractCatalog.WorkspaceInspectPresentation, ToolCapabilitySideEffectKind.WorkspaceRead),
+            Mutation(ToolContractCatalog.WorkspaceWritePresentation, ToolCapabilitySideEffectKind.WorkspaceWrite, ToolCapabilityOperationRequirementKind.WorkspaceFileMutation, effects: WorkspaceMutationEffects),
             Read(ToolContractCatalog.WorkspaceInspectSpreadsheet, ToolCapabilitySideEffectKind.WorkspaceRead),
             Read(ToolContractCatalog.WorkspaceSpreadsheetSummary, ToolCapabilitySideEffectKind.WorkspaceRead),
             Read(ToolContractCatalog.WorkspaceReadSpreadsheetCell, ToolCapabilitySideEffectKind.WorkspaceRead),
