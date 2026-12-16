@@ -2729,6 +2729,8 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             return agent is null
                 ? (null, $"The managed agent '{WorkflowCuratorAgentIdentity.AgentId:D}' is not available.")
                 : (agent, null);
+        } catch (OperationCanceledException) when (disposed && request.IsCancellationRequested) {
+            return (null, null);
         } catch (Exception exception) {
             return (null, FormatWorkflowException(exception));
         }

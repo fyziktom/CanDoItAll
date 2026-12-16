@@ -68,6 +68,8 @@ public sealed class AssignmentWorkspaceSession(ProjectPartyIntegrationService as
             if (Current(opening)) {
                 ready = true;
             }
+        } catch (OperationCanceledException) when (!Current(opening)) {
+            return;
         } catch (Exception exception) {
             logger.LogWarning(exception, "Assignment access could not open for project {ProjectId}.", target.ProjectId);
             if (Current(opening)) {

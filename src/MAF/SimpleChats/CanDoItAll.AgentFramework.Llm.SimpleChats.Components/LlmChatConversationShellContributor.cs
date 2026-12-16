@@ -212,6 +212,9 @@ public sealed class LlmChatConversationShellContributor(
         {
             throw new OperationCanceledException("The Simple Chat opening was retired.", exception, cancellationToken);
         }
+        catch (UnauthorizedAccessException) {
+            await RetireAccessAsync();
+        }
         catch (Exception exception)
         {
             logger.LogError(

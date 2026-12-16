@@ -43,8 +43,10 @@ public sealed class LlmChatConversationShellContributorTests
         }
     }
 
-    [Fact]
-    public async Task Original_catalog_access_retirement_hides_cached_content_without_rebinding_or_reading_another_dataset() {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Original_catalog_access_retirement_hides_cached_content_without_rebinding_or_reading_another_dataset(bool expiredOnOpen) {
         var definition = new LlmChatDefinitionListItem(Guid.NewGuid(), "Protected definition", "", "",
             LlmChatDefinitionStatus.Active, 1, 1, DateTimeOffset.UnixEpoch, []);
         var definitions = new StubDefinitionGateway(definition);
@@ -53,11 +55,13 @@ public sealed class LlmChatConversationShellContributorTests
         var access = (LlmChatConversationWorkspaceTests.StubConversationEditorAccess)context.Services.GetRequiredService<ILlmChatConversationEditorAccess>();
         await using var contributor = new LlmChatConversationShellContributor(definitions, conversations, new AllowAllAuthorization(),
             new LlmChatDefinitionCatalogInvalidationHub(), context.Services.GetRequiredService<IConversationShellCoordinator>(),
-            context.Services.GetRequiredService<DialogService>(), context.Services.GetRequiredService<NotificationService>(), access,
-            NullLogger<LlmChatConversationShellContributor>.Instance);
+            context.Services.GetRequiredService<DialogService>(), context.Services.GetRequiredService<NotificationService>(),
+            expiredOnOpen ? new UnavailableLlmChatConversationEditorAccess() : access, NullLogger<LlmChatConversationShellContributor>.Instance);
         await contributor.InitializeAsync();
-        Assert.Single(contributor.Snapshot().Available);
-        access.Epoch++;
+        if (!expiredOnOpen) {
+            Assert.Single(contributor.Snapshot().Available);
+            access.Epoch++;
+        }
 
         await contributor.Snapshot().Refresh!(CancellationToken.None);
 
@@ -65,8 +69,8 @@ public sealed class LlmChatConversationShellContributorTests
         Assert.Empty(contributor.Snapshot().Active);
         Assert.Empty(contributor.Snapshot().Windows);
         Assert.Contains("Original conversation access changed", contributor.Snapshot().FailureMessage, StringComparison.Ordinal);
-        Assert.Equal(1, definitions.ListCalls);
-        Assert.Equal(1, conversations.ListCalls);
+        Assert.Equal(expiredOnOpen ? 0 : 1, definitions.ListCalls);
+        Assert.Equal(expiredOnOpen ? 0 : 1, conversations.ListCalls);
     }
 
     [Theory]
