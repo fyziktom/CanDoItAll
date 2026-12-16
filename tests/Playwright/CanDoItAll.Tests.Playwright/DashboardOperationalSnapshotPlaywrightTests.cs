@@ -38,7 +38,10 @@ public sealed class DashboardOperationalSnapshotPlaywrightTests : IAsyncLifetime
         await page.GetByTestId("database-startup-continue").ClickAsync();
         await page.GetByText("No projects yet", new PageGetByTextOptions { Exact = true }).WaitForAsync();
         await page.GetByText("No recent workflow runs", new PageGetByTextOptions { Exact = true }).WaitForAsync();
+        await page.GetByTestId("dashboard-processes-tab").ClickAsync();
         await page.GetByText("No recent process runs", new PageGetByTextOptions { Exact = true }).WaitForAsync();
+        await page.GetByTestId("dashboard-workflows-tab").ClickAsync();
+        await Assertions.Expect(page.GetByText("No recent workflow runs", new() { Exact = true })).ToBeVisibleAsync();
 
         Assert.Equal(0, await page.Locator("[data-testid^='dashboard-project-']").CountAsync());
         Assert.Equal(0, await page.Locator("[data-testid^='dashboard-workflow-']").CountAsync());
@@ -65,11 +68,9 @@ public sealed class DashboardOperationalSnapshotPlaywrightTests : IAsyncLifetime
     {
         var evidenceDirectory = Path.Combine(
             PlaywrightTestHostPaths.RepositoryRoot,
-            "codex",
-            "bundles",
-            "candoitall-main-dashboard-operational-snapshot",
-            "evidence",
-            "Dashboard acceptance");
+            "output",
+            "playwright",
+            "dashboard-snapshot");
         Directory.CreateDirectory(evidenceDirectory);
         await page.ScreenshotAsync(new PageScreenshotOptions
         {
