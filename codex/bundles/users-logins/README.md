@@ -4,6 +4,9 @@ Větev `users-logins`, 8. prosince 2026. Výchozí revize návrhu je `42e826806b
 
 ## Podklady pro implementaci
 
+- [Oprávnění, historie a náklady v obou režimech včetně ručního ověření](23-chaty-opravneni-a-spotreba.md)
+- [Ruční nálezy ve struktuře projektu, Workforce a konverzacích](22-rucni-nalezy.md)
+
 - [Pořadí prací, předpoklady a výstup každé etapy](plan/architecture-checkpoints.md)
 - [Cílová architektura, datový model a transakce](architecture/01-csharp-boundary-map.md)
 - [Dnešní vlastníci kódu a místa prvních změn](architecture/00-csharp-current-state-inventory.md) a [směr závislostí](architecture/02-csharp-dependency-direction.md)
