@@ -28126,7 +28126,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Chat/AgentImageAttachmentPicker.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Chat/AgentImageAttachmentPicker.razor",
-      "sha256_lf": "1f09a7c9d3445b580077b63d58d040714ccbbf3360a6fcebf28196e474717715",
+      "sha256_lf": "a053065c457b90d0c9a32eb0813b2ca9711a857cc99d93500049b4ca7f9809db",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Chat.AgentImageAttachmentPicker",
@@ -31618,7 +31618,7 @@
     {
       "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationTranscript.razor.css",
       "path": "src/UI/CanDoItAll.Conversations.Components/ConversationTranscript.razor.css",
-      "sha256_lf": "e8a5c36d7c2178928c0738126776873e1f61f0208f0d699cf1a6ad2b8bdcd714",
+      "sha256_lf": "16c45e5b4d73b71533231e97424bcc698819be7981abcd5fc343e6ac4d97d936",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",

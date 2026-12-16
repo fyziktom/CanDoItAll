@@ -1143,6 +1143,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByRole(AriaRole.Button, new() { Name = "Open chat", Exact = true }).ClickAsync();
         var floatingChat = page.GetByTestId("floating-agent-chat-window");
         await Assertions.Expect(floatingChat.GetByTestId("chat-prompt-input")).ToBeVisibleAsync();
+        await CheckFirstImageSelectionAsync(page, floatingChat.GetByTestId("assigned-agent-thread"));
         var portraits = floatingChat.GetByAltText("Portfolio assistant", new() { Exact = true });
         await Assertions.Expect(portraits).ToHaveCountAsync(1);
         await Assertions.Expect(portraits.First).ToHaveAttributeAsync("src", AgentAvatarImageCatalog.BundledAvatarUrls[4]);

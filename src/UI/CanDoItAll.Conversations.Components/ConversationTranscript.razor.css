@@ -1,7 +1,14 @@
 .chat-conversation-flow {
+    display: flex;
     flex: 1 1 auto;
+    flex-direction: column-reverse;
     margin-top: 0.45rem;
     min-height: 0;
     overflow-y: auto;
     padding-right: 0.25rem;
+}
+
+.chat-conversation-flow ::deep > * {
+    flex-shrink: 0;
+    margin-block-end: auto;
 }

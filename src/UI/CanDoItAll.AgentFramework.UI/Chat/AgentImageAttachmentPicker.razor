@@ -1,15 +1,33 @@
-@{ var generation = Generation; }
+@{
+    var generation = Generation;
+    var unavailable = Disabled || readyGeneration != generation;
+}
 
-<label class="@(Disabled ? "chat-attachment-upload-button chat-attachment-upload-button--disabled" : "chat-attachment-upload-button")"
-       aria-disabled="@Disabled" title="Attach image file" data-testid="chat-image-attachment-button">
+<label class="@(unavailable ? "chat-attachment-upload-button chat-attachment-upload-button--disabled" : "chat-attachment-upload-button")"
+       aria-disabled="@unavailable" title="Attach image file" data-testid="chat-image-attachment-button">
     <Icon Name="image" />
     <InputFile @key="generation" class="chat-attachment-file-input" aria-label="Attach image file"
                OnChange="@(args => Selected.InvokeAsync(new(generation, args)))"
-               accept="image/png,image/jpeg,image/gif,image/webp" multiple disabled="@Disabled"
+               accept="image/png,image/jpeg,image/gif,image/webp" multiple disabled="@unavailable"
                data-testid="chat-image-attachment-input" />
 </label>
 
 @code {
+    private long? readyGeneration;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (readyGeneration == Generation) {
+            return;
+        }
+        var rendered = Generation;
+        // InputFile registers its change listener in the child after-render callback.
+        await Task.Yield();
+        if (rendered == Generation && readyGeneration != rendered) {
+            readyGeneration = rendered;
+            StateHasChanged();
+        }
+    }
+
     [Parameter] public long Generation { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public EventCallback<AgentImageSelection> Selected { get; set; }

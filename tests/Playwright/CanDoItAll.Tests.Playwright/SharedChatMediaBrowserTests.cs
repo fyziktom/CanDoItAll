@@ -44,6 +44,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await Assertions.Expect(response).ToContainTextAsync(answer, new() { Timeout = 90000 });
             await page.ReloadAsync();
             await Assertions.Expect(response).ToContainTextAsync(answer);
+            await Assertions.Expect(response).ToBeInViewportAsync(new() { Ratio = 0.8f });
             await Assertions.Expect(page.Locator("body")).ToContainTextAsync(title);
             var cost = page.GetByTestId("simple-thread-usage");
             await Assertions.Expect(cost).ToBeVisibleAsync();
@@ -119,6 +120,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
             digits + @" tokens\s*·\s*USD " + System.Text.RegularExpressions.Regex.Escape(amount) + @"(?!\d)"));
     }
 
+    private static async Task ChooseImageAsync(IPage page, ILocator chat, FilePayload payload) {
+        await Assertions.Expect(chat.GetByTestId("chat-image-attachment-input")).ToBeEnabledAsync();
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => chat.GetByTestId("chat-image-attachment-button").ClickAsync());
+        await chooser.SetFilesAsync(payload);
+    }
+
+    private static async Task CheckFirstImageSelectionAsync(IPage page, ILocator chat) {
+        await ChooseImageAsync(page, chat, new FilePayload { Name = "invalid.png", MimeType = "image/png", Buffer = [1, 2, 3] });
+        await Assertions.Expect(chat).ToContainTextAsync("matching media type");
+    }
+
     private static async Task ExerciseMediaAsync(IPage page, ApiAccessProductionHost shared, Guid agent, Guid account, bool speechFixture) {
         await page.GotoAsync(shared.HttpsUrl + "/");
         await page.GetByTestId("shell-agent-chats-action").ClickAsync();
@@ -126,14 +138,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await window.GetByTestId("floating-agent-chat-search").FillAsync("portfolio");
         await window.GetByTestId("assigned-open-chat").ClickAsync();
         var chat = page.GetByTestId("assigned-agent-thread");
-        var upload = chat.GetByTestId("chat-image-attachment-input");
-        await Assertions.Expect(upload).ToBeEnabledAsync();
-        async Task ChooseAsync(FilePayload payload) {
-            var chooser = await page.RunAndWaitForFileChooserAsync(() => chat.GetByTestId("chat-image-attachment-button").ClickAsync());
-            await chooser.SetFilesAsync(payload);
-        }
-        await ChooseAsync(new FilePayload { Name = "invalid.png", MimeType = "image/png", Buffer = [1, 2, 3] });
-        await Assertions.Expect(chat).ToContainTextAsync("matching media type");
+        await CheckFirstImageSelectionAsync(page, chat);
         var png = await page.EvaluateAsync<string>("""
             () => {
                 const canvas = document.createElement('canvas');
@@ -145,11 +150,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
             }
             """);
         var file = new FilePayload { Name = "sample.png", MimeType = "image/png", Buffer = Convert.FromBase64String(png) };
-        await ChooseAsync(file);
+        await ChooseImageAsync(page, chat, file);
         var staged = chat.GetByTestId("assigned-images");
         await staged.GetByText("sample.png").ClickAsync();
         await Assertions.Expect(staged).ToHaveCountAsync(0);
-        await ChooseAsync(file);
+        await ChooseImageAsync(page, chat, file);
         await Assertions.Expect(staged).ToContainTextAsync("sample.png");
         await chat.GetByTestId("chat-prompt-input").FillAsync("Which color fills this image? Answer in one English word.");
         await CaptureChatAsync(page, "image-staged");
@@ -200,7 +205,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var conversation = entries.Where(row => row.Activity == AccountAgentActivity.Conversation).ToArray();
         Assert.Equal(speechFixture ? 2 : 1, conversation.Length);
         await CheckUsageAsync(chat.GetByTestId("assigned-thread-usage"), conversation);
+        await Assertions.Expect(messages.Last).ToBeInViewportAsync(new() { Ratio = 0.15f });
         await CaptureChatAsync(page, "agent-reopened");
+        await messages.First.ScrollIntoViewIfNeededAsync();
+        await Assertions.Expect(messages.First).ToBeInViewportAsync();
+        await CaptureChatAsync(page, "agent-first-message");
+        await messages.Last.ScrollIntoViewIfNeededAsync();
+        await Assertions.Expect(messages.Last).ToBeInViewportAsync();
         await page.GotoAsync(shared.HttpsUrl + "/");
         var usage = page.GetByTestId("dashboard-chat-usage");
         await Assertions.Expect(usage).ToContainTextAsync("Project chats");
