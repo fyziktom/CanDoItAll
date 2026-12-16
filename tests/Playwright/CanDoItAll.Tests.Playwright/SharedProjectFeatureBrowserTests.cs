@@ -16,6 +16,30 @@ using Microsoft.Playwright;
 namespace CanDoItAll.Tests.Playwright;
 
 public sealed partial class SharedWorkspaceBrowserTests {
+    [Fact]
+    public async Task Shared_admin_opening_an_unpinned_process_editor_can_use_the_resolved_definition() {
+        await using var host = new ApiAccessProductionHost();
+        var password = ApiAccessProductionHost.Secret();
+        await host.StartAsync(password, overrides: SharedServiceSettings(host), readinessPath: "/health");
+        await using var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>()
+            .UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
+        var project = new Project { Name = "Process test", Slug = "process-test", CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow };
+        db.Add(project);
+        await db.SaveChangesAsync();
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync();
+        await using var admins = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        var admin = await SignInAsync(admins, host, "admin", password);
+        foreach (var path in new[] { $"/projects/{project.Id:D}/processes/workspace", "/processes/workspace" }) {
+            await admin.GotoAsync(host.HttpsUrl + path);
+            await admin.WaitForURLAsync("**/processes/workspace?definitionKey=*");
+            await Assertions.Expect(admin.GetByTestId("processes-definition-canvas")).ToBeVisibleAsync(new() { Timeout = 30000 });
+            await admin.GetByTestId("processes-detail-tab-roles").ClickAsync();
+            await admin.GetByTestId("processes-detail-panel-roles").WaitForAsync();
+            await Assertions.Expect(admin.Locator("#blazor-error-ui")).Not.ToBeVisibleAsync();
+        }
+    }
+
     private static async Task RightClickCanvasNodeAsync(IPage page, string? nodeId = null) {
         const string findPoint = """
             probe => {

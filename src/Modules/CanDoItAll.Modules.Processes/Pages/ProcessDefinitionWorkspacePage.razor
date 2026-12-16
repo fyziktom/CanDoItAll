@@ -2,10 +2,21 @@
 @page "/projects/{ProjectId:guid}/processes/workspace"
 
 <PageTitle>Process workspace</PageTitle>
-<ProcessWorkspaceShell @key="(ProjectId, DefinitionKey)" ProjectId="@ProjectId" WorkspaceKey="@DefinitionKey" IsDedicatedWorkspace="true" />
+<ProcessWorkspaceShell @key="(ProjectId, activeKey)" ProjectId="@ProjectId" WorkspaceKey="@activeKey" IsDedicatedWorkspace="true" />
 
 @code {
     [Parameter] public Guid? ProjectId { get; set; }
     [SupplyParameterFromQuery(Name = ProcessWorkspaceUrlCodec.DefinitionKey)]
     public string? DefinitionKey { get; set; }
+
+    private string? activeKey;
+    protected override void OnInitialized() => activeKey = DefinitionKey;
+
+    protected override async Task OnParametersSetAsync() {
+        if (DefinitionKey != activeKey) {
+            // The outgoing shell also observes the query. Replace it after Blazor finishes notifying subscribers.
+            await Task.Yield();
+            activeKey = DefinitionKey;
+        }
+    }
 }
