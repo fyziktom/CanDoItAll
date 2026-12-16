@@ -25,7 +25,8 @@ internal static class ProjectStructureAssetMediaTypePolicy
             ".txt" => "text/plain",
             ".csv" => "text/csv",
             ".xls" => "application/vnd.ms-excel",
-            ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".xlsx" => ProjectStructureFileInteractionPolicy.XlsxMediaType,
+            ".pptx" => ProjectStructureFileInteractionPolicy.PptxMediaType,
             ".doc" => "application/msword",
             ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             _ => "application/octet-stream"

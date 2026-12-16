@@ -89,6 +89,7 @@ public sealed class ProjectStructureFileInteractionPolicyTests
     [InlineData("notes.md", "text/plain", "text/markdown")]
     [InlineData("report.pdf", "text/html", "application/pdf")]
     [InlineData("forecast.xlsx", "text/plain", ProjectStructureFileInteractionPolicy.XlsxMediaType)]
+    [InlineData("garden.PPTX", "text/plain", ProjectStructureFileInteractionPolicy.PptxMediaType)]
     public void Known_extension_normalizes_renderer_evidence_fail_closed(
         string fileName,
         string suppliedMediaType,
@@ -112,6 +113,17 @@ public sealed class ProjectStructureFileInteractionPolicyTests
         Assert.Equal(
             FileInteractionContentRequirement.FullContent,
             resolution.Renderer?.ContentRequirement);
+    }
+
+    [Theory]
+    [InlineData("garden.PPTX")]
+    [InlineData("forecast.xlsx")]
+    [InlineData("quote.pdf")]
+    public void Mislabeled_binary_attachment_cannot_enter_the_text_editor(string fileName) {
+        var driver = new PolicyDriver(StorageCapability.Read | StorageCapability.Write | StorageCapability.MutableUpdate);
+        var storage = CreateStorage(isReadOnly: false).ToSnapshot();
+        Assert.Equal(FileToolsKnownFileIntent.ReadOnly,
+            ProjectStructureFileInteractionPolicy.ResolveIntent(fileName, "text/plain", storage, driver));
     }
 
     [Fact]

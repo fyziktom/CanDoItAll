@@ -150,10 +150,10 @@ internal static class ProjectStructureNodeHelpers
             ".log" => "text/plain",
             ".yaml" or ".yml" => "text/yaml",
             ".wav" => "audio/wav",
-            ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".xlsx" => ProjectStructureFileInteractionPolicy.XlsxMediaType,
             ".xls" => "application/vnd.ms-excel",
             ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ".pptx" => ProjectStructureFileInteractionPolicy.PptxMediaType,
             _ => node.MediaContentType?.Trim() ?? string.Empty
         };
     }

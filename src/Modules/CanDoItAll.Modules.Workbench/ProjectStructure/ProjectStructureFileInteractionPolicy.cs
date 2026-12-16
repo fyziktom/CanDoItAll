@@ -8,6 +8,7 @@ internal static class ProjectStructureFileInteractionPolicy
 {
     public const string MermaidMediaType = "text/vnd.mermaid";
     public const string XlsxMediaType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    public const string PptxMediaType = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
     public const int MaximumContentBytes = 16 * 1024 * 1024;
 
     private static readonly HashSet<string> EditableExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -45,6 +46,7 @@ internal static class ProjectStructureFileInteractionPolicy
             ".mmd" or ".mermaid" => MermaidMediaType,
             ".md" or ".markdown" => "text/markdown",
             ".xlsx" => XlsxMediaType,
+            ".pptx" => PptxMediaType,
             ".svg" => "image/svg+xml",
             ".pdf" => "application/pdf",
             ".png" => "image/png",
@@ -87,7 +89,7 @@ internal static class ProjectStructureFileInteractionPolicy
             return true;
         }
 
-        string? normalized = string.IsNullOrWhiteSpace(mediaType) ? null : mediaType.Trim();
+        string? normalized = NormalizeMediaType(fileName, mediaType);
         return normalized?.StartsWith("text/", StringComparison.OrdinalIgnoreCase) == true ||
                normalized?.Equals("application/json", StringComparison.OrdinalIgnoreCase) == true ||
                normalized?.Equals("application/xml", StringComparison.OrdinalIgnoreCase) == true;

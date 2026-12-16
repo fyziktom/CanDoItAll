@@ -34,6 +34,7 @@ internal static class ProjectStructureNodeDescriptor
         ".mp4",
         ".pdf",
         ".png",
+        ".pptx",
         ".ps1",
         ".py",
         ".razor",

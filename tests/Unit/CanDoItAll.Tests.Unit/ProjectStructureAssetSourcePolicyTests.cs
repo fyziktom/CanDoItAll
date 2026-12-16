@@ -25,6 +25,7 @@ public sealed class ProjectStructureAssetSourcePolicyTests
 
     [Theory]
     [InlineData("report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    [InlineData("garden.PPTX", "application/vnd.openxmlformats-officedocument.presentationml.presentation")]
     [InlineData("legacy.xls", "application/vnd.ms-excel")]
     [InlineData("table.csv", "text/csv")]
     [InlineData("brief.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
