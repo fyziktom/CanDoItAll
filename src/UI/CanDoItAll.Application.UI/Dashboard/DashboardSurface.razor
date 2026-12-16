@@ -39,6 +39,7 @@
     </Header>
 
     <ChildContent>
+        @UsageBreakdown
         <Grid Gap="LayoutGap.XLarge"
               ColumnTemplateXl="minmax(0,0.9fr) minmax(0,1.1fr)"
               data-testid="dashboard-top-grid">
@@ -239,6 +240,7 @@
 </PageScaffold>
 
 @code {
+    [Parameter] public RenderFragment? UsageBreakdown { get; set; }
     [Parameter] public RenderFragment? QuickActions { get; set; }
     [Parameter] public IReadOnlyList<DashboardProjectItem>? MemberProjects { get; set; }
     [Parameter] public Func<Guid, string>? ProjectLink { get; set; }

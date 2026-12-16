@@ -113,6 +113,9 @@
                             }
                         </Actions>
                     </ConversationHeader>
+                    @if (selected.Usage is { } usage) {
+                        <TextBlock TextStyle="TextStyle.Body2" Value="@usage" data-testid="simple-thread-usage" />
+                    }
                 } else {
                     <SurfaceCard Soft="true">
                         <TextBlock TextStyle="TextStyle.Body1" Value="Choose a Simple Chat conversation" />
@@ -189,6 +192,7 @@
                 }
             </MiddleContent>
             <Composer>
+                @if (Presentation.Selected is not null) {
                 <ConversationComposer @key="Presentation.Generation" DraftPrompt="@Presentation.DraftPrompt"
                                       DraftPromptChanged="value => Emit(rendered, ConversationWorkspaceAction.DraftChanged, text: value ?? string.Empty)"
                                       SendRequested="@(() => Emit(rendered, ConversationWorkspaceAction.Send))"
@@ -203,6 +207,7 @@
                         @ComposerActions
                     </LeadingActions>
                 </ConversationComposer>
+                }
             </Composer>
         </ConversationWorkspacePanel>
         </Grid>

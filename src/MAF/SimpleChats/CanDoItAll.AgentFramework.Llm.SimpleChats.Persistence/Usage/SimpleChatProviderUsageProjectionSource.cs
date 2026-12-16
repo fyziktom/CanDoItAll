@@ -1,4 +1,5 @@
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Operations;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Persistence.Entities;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Usage;
@@ -10,11 +11,29 @@ namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Persistence.Usage;
 
 public sealed class SimpleChatProviderUsageProjectionSource(
     IDbContextFactory<SimpleChatsDbContext> dbContextFactory,
-    ILogger<SimpleChatProviderUsageProjectionSource> logger) : IBoundedProviderUsageProjectionSource
+    ILogger<SimpleChatProviderUsageProjectionSource> logger) : IBoundedProviderUsageProjectionSource, ILlmChatUsage
 {
     public const string SourceIdentity = "simple-chats-ef";
 
     public string SourceName => SourceIdentity;
+
+    public async Task<LlmChatUsage> SummarizeAsync(Guid? owner, Guid? conversationId, DateTimeOffset since, CancellationToken token) {
+        await using var db = await dbContextFactory.CreateDbContextAsync(token);
+        var conversations = db.Set<LlmChatConversationRow>().AsNoTracking();
+        if (owner.HasValue) {
+            conversations = conversations.Where(row => row.OwnerAccountId == owner);
+        }
+        if (conversationId.HasValue) {
+            conversations = conversations.Where(row => row.Id == conversationId);
+        }
+        var prices = from chat in conversations
+                     join operation in db.Set<LlmChatOperationRow>() on chat.Id equals operation.ConversationId
+                     join call in db.Set<LlmChatInvocationRecordRow>() on operation.Id equals call.OperationId
+                     where call.CompletedAtUtc >= since
+                     select new { Tokens = (long)call.InputTokens + call.OutputTokens, Cost = call.ProviderCostUsd ?? call.CalculatedCostUsd };
+        return await prices.GroupBy(_ => 1).Select(group => new LlmChatUsage(group.Count(), group.Sum(item => item.Tokens),
+            group.Sum(item => item.Cost ?? 0), group.Count(item => item.Cost == null))).SingleOrDefaultAsync(token);
+    }
 
     public ProviderUsageWorkloadKind WorkloadKind => ProviderUsageWorkloadKind.SimpleChat;
 

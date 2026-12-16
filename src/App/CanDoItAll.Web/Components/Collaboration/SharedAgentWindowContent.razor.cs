@@ -19,7 +19,7 @@ public partial class SharedAgentWindowContent {
     private bool speaking;
     private bool voiceStarted;
     private string Owner => activation.ToString("N");
-    private string VoiceStatus => recording ? "Recording" : transcribing ? "Transcribing" :
+    private string VoiceStatus => !canUseVoice ? "Voice disabled for this agent" : recording ? "Recording" : transcribing ? "Transcribing" :
         speaking ? "Speaking" : voiceEnabled ? "Audio mode on" : string.Empty;
 
     [Inject] private IJSRuntime Js { get; set; } = default!;

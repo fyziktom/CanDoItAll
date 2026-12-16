@@ -29,14 +29,14 @@
                 <MetricCard Label="Known cost (USD)" Value="@Price(result.Cost)" />
             </Grid>
             @if (result.MissingCost > 0) {
-                <TextBlock TextStyle="TextStyle.Note" Value="@($"Incomplete or unavailable pricing for {result.MissingCost} runs. Only known charges are included.")" />
+                <TextBlock TextStyle="TextStyle.Note" Value="@($"Incomplete or unavailable pricing for {RunCount(result.MissingCost)}. Only known charges are included.")" />
             }
             @if (Analytics) {
                 <SectionCard Title="Usage by definition">
                     @foreach (var group in result.Items.GroupBy(item => item.DefinitionId)) {
                         <Split @key="group.Key" AlignItems="AlignItems.Center">
                             <TextBlock Value="@group.First().Name" />
-                            <TextBlock Value="@($"{group.Count()} runs · {Count(group.Any(row => row.Tokens.HasValue) ? group.Sum(row => row.Tokens) : null)} tokens · {Price(group.Any(row => row.Cost.HasValue) ? group.Sum(row => row.Cost) : null)} USD")" />
+                            <TextBlock Value="@($"{RunCount(group.Count())} · {Usage(group.Any(row => row.Tokens.HasValue) ? group.Sum(row => row.Tokens) : null, group.Any(row => row.Cost.HasValue) ? group.Sum(row => row.Cost) : null)}")" />
                         </Split>
                     }
                 </SectionCard>
@@ -46,7 +46,7 @@
                         <Split AlignItems="AlignItems.Center">
                             <Cluster Gap="LayoutGap.Small">
                                 <StatusBadge Text="@run.State" />
-                                <TextBlock Value="@($"{Count(run.Tokens)} tokens · {Price(run.Cost)} USD")" />
+                                <TextBlock Value="@Usage(run.Tokens, run.Cost)" />
                             </Cluster>
                             <Cluster Gap="LayoutGap.Small">
                                 @if (run.Href is not null) { <Button Text="Open run" Icon="open_in_new" Href="@run.Href" /> }
@@ -79,7 +79,13 @@
     private int days = 7;
     private RunActivityPage? accepted;
     private bool busy, failed;
-    private static string Price(decimal? amount) => amount?.ToString("0.00######", CultureInfo.InvariantCulture) ?? "Unavailable";
+    private static string RunCount(int value) => value == 1 ? "1 run" : $"{value} runs";
+    private static string Usage(long? tokens, decimal? cost) {
+        var count = tokens.HasValue ? $"{Count(tokens)} tokens" : "Tokens unavailable";
+        var price = cost.HasValue ? $"{Price(cost)} USD" : "Price unavailable";
+        return $"{count} · {price}";
+    }
+    private static string Price(decimal? amount) => amount?.ToString("0.00########", CultureInfo.InvariantCulture) ?? "Unavailable";
     private static string Count(long? value) => value?.ToString("N0", CultureInfo.CurrentCulture) ?? "Unavailable";
     protected override Task OnInitializedAsync() => RefreshAsync(1);
     private Task ChangeWindowAsync(int next) {

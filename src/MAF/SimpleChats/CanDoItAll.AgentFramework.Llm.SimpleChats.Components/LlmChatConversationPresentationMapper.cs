@@ -1,4 +1,5 @@
 using CanDoItAll.AgentFramework.Llm.Abstractions;
+using CanDoItAll.AgentFramework.Components;
 using CanDoItAll.Conversations.Components.Presentation;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Conversations;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.UI;
@@ -35,7 +36,9 @@ internal static class LlmChatConversationPresentationMapper
             DraftPrompt = draft, ComposerKey = composerKey, ErrorMessage = controller.ErrorMessage,
             OperationStatus = controller.ActiveOperation is null ? null : controller.OperationStatusText,
             ActiveOperationId = controller.ActiveOperation?.OperationId,
-            Selected = selected is null ? null : new(selected.ConversationId, selected.Title, selected.DefinitionName, ToHeader(selected)),
+            Selected = selected is null ? null : new(selected.ConversationId, selected.Title, selected.DefinitionName, ToHeader(selected)) {
+                Usage = selected.Usage is { } usage ? ChatUsageText.Summary(usage.Requests, usage.Tokens, usage.KnownUsd, usage.Unpriced) : null
+            },
             Threads = controller.Conversations.Select(item => ToThread(item, selected?.ConversationId, controller.IsLoading || controller.IsMutating)).ToImmutableArray(),
             Messages = messages, TransientMessages = transient.ToImmutable(),
             EmptyState = messages.IsEmpty && transient.Count == 0 ? ToEmptyState(selected is not null) : null

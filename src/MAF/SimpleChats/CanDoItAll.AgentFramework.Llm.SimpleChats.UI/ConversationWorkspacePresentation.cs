@@ -10,7 +10,9 @@ public enum ConversationWorkspaceAction {
 public sealed record ConversationWorkspaceIntent(long Generation, ConversationWorkspaceAction Action,
     Guid? ConversationId = null, string? Text = null, Guid? OperationId = null);
 public sealed record ConversationWorkspaceSelection(Guid ConversationId, string Title, string DefinitionName,
-    ConversationHeaderPresentation Header);
+    ConversationHeaderPresentation Header) {
+    public string? Usage { get; init; }
+}
 public sealed record ConversationWorkspacePresentation {
     public long Generation { get; init; }
     public bool IsAuthorizing { get; init; } = true;

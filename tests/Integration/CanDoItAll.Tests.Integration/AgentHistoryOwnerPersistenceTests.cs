@@ -49,12 +49,48 @@ public sealed class AgentHistoryOwnerPersistenceTests {
     }
 
     [Fact]
+    public async Task Project_usage_groups_utc_days_and_preserves_account_lifetime_and_price_boundaries() {
+        await using var application = await TestApplication.CreateAsync();
+        var factory = application.Services.GetRequiredService<IDbContextFactory<AgentHistoryDbContext>>();
+        var store = new AccountAgentUsageStore(factory, TimeProvider.System);
+        var instance = Guid.NewGuid();
+        var profile = Guid.NewGuid();
+        var account = Guid.NewGuid();
+        var project = Guid.NewGuid();
+        var lifetime = Guid.NewGuid();
+        var start = new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero);
+        Task AddAsync(DateTimeOffset date, decimal? price, Guid? actor = null, Guid? version = null, Guid? host = null, Guid? database = null) =>
+            store.AppendAsync(new() {
+                InstanceId = host ?? instance, ProfileId = database ?? profile, AccountId = actor ?? account,
+                AgentId = Guid.NewGuid(), ProviderId = Guid.NewGuid(), ProviderName = "Test", Model = "Fixture",
+                ProviderKind = ProviderKind.OpenAi, ResourceId = project, LifetimeOrRunId = version ?? lifetime,
+                Activity = AccountAgentActivity.Project, CompletedAtUtc = date, CostUsd = price,
+                InputTokens = 4, CachedInputTokens = 1, OutputTokens = 2
+            }, default);
+        await AddAsync(start.AddSeconds(-1), 1);
+        await AddAsync(start, 0.00001234m);
+        await AddAsync(start.AddHours(23), null);
+        await AddAsync(start.AddDays(1), 0m);
+        await AddAsync(start, 2, actor: Guid.NewGuid());
+        await AddAsync(start, 3, version: Guid.NewGuid());
+        await AddAsync(start, 4, host: Guid.NewGuid());
+        await AddAsync(start, 5, database: Guid.NewGuid());
+        var days = await store.ProjectHistoryAsync(instance, profile, account, project, lifetime, start, default);
+        Assert.Collection(days,
+            day => Assert.Equal(new ProjectUsageDay(start.UtcDateTime.AddDays(1), 1, 6, 0, 0), day),
+            day => Assert.Equal(new ProjectUsageDay(start.UtcDateTime, 2, 12, 0.00001234m, 1), day));
+        var summary = Assert.Single(await store.SummarizeAsync(instance, profile, account, start, default));
+        Assert.Equal(new AccountUsageGroup(AccountAgentActivity.Project, 4, 24, 3.00001234m, 1), summary);
+    }
+
+    [Fact]
     public async Task Locator_model_matches_the_complete_mapping_and_excludes_foreign_writers() {
         await using var application = await TestApplication.CreateAsync();
         await using var canonical = await application.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         await using var owner = await application.Services.GetRequiredService<IDbContextFactory<AgentHistoryDbContext>>().CreateDbContextAsync();
-        Assert.Equal(2, owner.Model.GetEntityTypes().Count());
-        foreach (var type in new[] { typeof(AgentHistoryLocator), typeof(AccountAgentConversation) }) {
+        Type[] owned = [typeof(AgentHistoryLocator), typeof(AccountAgentConversation), typeof(AccountAgentUsage)];
+        Assert.Equal(owned.Length, owner.Model.GetEntityTypes().Count());
+        foreach (var type in owned) {
             Assert.Equal(canonical.Model.FindEntityType(type)!.ToDebugString(MetadataDebugStringOptions.LongDefault),
                 owner.Model.FindEntityType(type)!.ToDebugString(MetadataDebugStringOptions.LongDefault));
         }

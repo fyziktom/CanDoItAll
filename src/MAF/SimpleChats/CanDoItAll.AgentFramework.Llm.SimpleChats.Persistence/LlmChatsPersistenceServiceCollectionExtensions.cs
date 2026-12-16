@@ -37,6 +37,7 @@ public static class LlmChatsPersistenceServiceCollectionExtensions
         services.AddScoped<ILlmChatTemplateSummaryReader>(provider => provider.GetRequiredService<EfLlmChatDefinitionReadStore>());
         services.AddScoped<ILlmChatConversationRepository, EfLlmChatConversationRepository>();
         services.AddScoped<ILlmChatConversationReadStore, EfLlmChatConversationReadStore>();
+        services.AddScoped<ILlmChatUsage, SimpleChatProviderUsageProjectionSource>();
         services.AddScoped<ILlmChatConversationOwnership, LlmChatConversationOwnership>();
         services.AddScoped<ILlmChatOperationRepository, EfLlmChatOperationRepository>();
         services.AddScoped<ILlmChatOperationReadStore, EfLlmChatOperationReadStore>();

@@ -115,6 +115,7 @@ var hosting = builder.Configuration.GetSection(WorkspaceHostingOptions.SectionNa
 if (!hosting.IsValid()) {
     throw new InvalidOperationException("Invalid workspace hosting configuration.");
 }
+builder.Services.AddScoped<CanDoItAll.Web.Dashboard.ChatUsageOverview>();
 var sharedHosting = hosting.Mode == WorkspaceHostingMode.Shared;
 var transferSettings = builder.Configuration.GetSection(SharedTransferOptions.SectionName).Get<SharedTransferOptions>() ?? new();
 if (sharedHosting || transferSettings.Enabled) {
@@ -169,6 +170,9 @@ if (sharedHosting) {
     builder.Services.AddSingleton<CanDoItAll.AgentFramework.Workflows.Abstractions.IWorkflowAccountExecutionPolicy, SharedWorkflowAccountPolicy>();
     builder.Services.AddScoped<SharedAccountGrants>();
     builder.Services.AddScoped<SharedResourceAuthorization>();
+    builder.Services.AddScoped<AccountAgentUsageStore>();
+    builder.Services.AddScoped<CanDoItAll.AgentFramework.Usage.IProviderUsageProjectionSource>(services =>
+        services.GetRequiredService<AccountAgentUsageStore>());
     builder.Services.AddScoped<SharedProjectAssistant>();
     builder.Services.AddScoped<SharedAgentHistory>();
     builder.Services.AddScoped<SharedAgentConversations>();

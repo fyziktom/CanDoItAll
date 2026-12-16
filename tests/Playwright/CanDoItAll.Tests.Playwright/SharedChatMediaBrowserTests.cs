@@ -1,15 +1,91 @@
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Usage;
 using Microsoft.Playwright;
 
 namespace CanDoItAll.Tests.Playwright;
 
 public sealed partial class SharedWorkspaceBrowserTests {
-    private static List<ProviderModelTokenPriceEditorModel> TestPrices() => [
-        new() {
-            Model = "gpt-4.1-mini", TariffKind = ProviderTariffKind.Configured,
-            InputPerMillionTokensUsd = 1, CachedInputPerMillionTokensUsd = 0.5m, OutputPerMillionTokensUsd = 2
+    private static async Task VerifySimpleHistoryAsync(IPage a, IPage b, string host, IProviderUsageProjectionSource usage) {
+        var url = host + "/agents?tab=simple-chats&simpleChatView=conversations";
+        const string definition = "Shared pilot chat";
+        const string left = "Lemon notebook";
+        const string right = "Peach notebook";
+        await a.GotoAsync(host + "/agents?tab=simple-chats&simpleChatView=definitions");
+        await a.GetByTestId("llm-chat-definition-create").ClickAsync();
+        var editor = a.GetByTestId("llm-chat-definition-editor-dialog");
+        await editor.GetByTestId("llm-chat-definition-name").FillAsync(definition);
+        await editor.GetByTestId("llm-chat-definition-tab-runtime").ClickAsync();
+        await editor.GetByTestId("llm-chat-definition-provider").SelectOptionAsync(new SelectOptionValue { Label = "Shared assistant" });
+        await editor.GetByTestId("llm-chat-definition-system-prompt").FillAsync("Answer with the number only.");
+        await editor.GetByTestId("llm-chat-definition-editor-save").ClickAsync();
+        await Assertions.Expect(editor).ToHaveCountAsync(0);
+        await a.Locator("article[data-testid^='llm-chat-definition-']").Filter(new() { HasTextString = definition })
+            .GetByRole(AriaRole.Button, new() { Name = "Edit", Exact = true }).ClickAsync();
+        await editor.GetByTestId("llm-chat-definition-tab-runtime").ClickAsync();
+        await editor.GetByTestId("llm-chat-definition-status-active").ClickAsync();
+        await Assertions.Expect(editor).ToHaveCountAsync(0);
+        async Task<string> ConverseAsync(IPage page, string title, string prompt, string answer) {
+            await page.GotoAsync(url);
+            await page.GetByTestId("llm-chat-new").ClickAsync();
+            var start = page.GetByTestId("llm-chat-start-dialog");
+            await start.GetByTestId("llm-chat-start-definition-search").FillAsync(definition);
+            await start.Locator("[data-testid^='llm-chat-start-definition-']").Filter(new() { HasTextString = definition }).Last.ClickAsync();
+            await start.GetByTestId("llm-chat-start-title").FillAsync(title);
+            await start.GetByTestId("llm-chat-start-confirm").ClickAsync();
+            await Assertions.Expect(start).ToHaveCountAsync(0);
+            await Assertions.Expect(page.GetByTestId("llm-chat-conversation-workspace")).ToContainTextAsync(title);
+            var composer = page.GetByTestId("llm-chat-prompt");
+            await composer.FillAsync(prompt);
+            await Assertions.Expect(composer).ToHaveValueAsync(prompt);
+            await page.GetByTestId("llm-chat-send").ClickAsync();
+            var response = page.GetByTestId("llm-chat-conversation-workspace").Locator("[data-testid='conversation-message'].justify-start .chat-markdown").Last;
+            await Assertions.Expect(response).ToContainTextAsync(answer, new() { Timeout = 90000 });
+            await page.ReloadAsync();
+            await Assertions.Expect(response).ToContainTextAsync(answer);
+            await Assertions.Expect(page.Locator("body")).ToContainTextAsync(title);
+            var cost = page.GetByTestId("simple-thread-usage");
+            await Assertions.Expect(cost).ToBeVisibleAsync();
+            var records = await usage.ReadAsync();
+            Assert.Equal(ProviderUsageSourceState.Complete, records.State);
+            Assert.Equal(title == left ? 1 : 2, records.Contributions.Count);
+            var record = records.Contributions.MaxBy(row => row.OccurredAtUtc)!;
+            var tokens = record.Tokens;
+            var expected = (tokens.InputTokens - 0.5m * tokens.CachedInputTokens + 2m * tokens.OutputTokens) / 1_000_000m;
+            Assert.True(expected > 0 && expected == record.CostUsd,
+                $"Pricing for {record.Model} ({record.UsageCompleteness}, {record.PricingCompleteness}) expected {expected}, recorded {record.CostUsd}.");
+            var amount = expected.ToString("0.00########", System.Globalization.CultureInfo.InvariantCulture);
+            await Assertions.Expect(cost).ToHaveTextAsync($"{tokens.TotalTokens} tokens \u00b7 USD {amount}");
+            var details = await cost.InnerTextAsync();
+            await CaptureChatAsync(page, "simple-" + title.Split(' ')[0]);
+            var link = page.Url;
+            await page.GotoAsync(host + "/");
+            var stats = page.GetByTestId("dashboard-chat-usage");
+            await Assertions.Expect(stats).ToContainTextAsync(details);
+            await CaptureChatAsync(page, "dashboard-" + title.Split(' ')[0]);
+            await page.GotoAsync(link);
+            await Assertions.Expect(response).ToContainTextAsync(answer);
+            return page.Url;
         }
-    ];
+        var firstUrl = await ConverseAsync(a, left, "What is 31 + 22?", "53");
+        var secondUrl = await ConverseAsync(b, right, "What is 41 + 26?", "67");
+        Assert.NotEqual(firstUrl, secondUrl);
+        await Assertions.Expect(b.Locator("body")).Not.ToContainTextAsync(left);
+        await CaptureChatAsync(b, "simple-peach");
+        await a.GotoAsync(secondUrl);
+        await Assertions.Expect(a.GetByTestId("llm-chat-conversation-workspace")).ToBeVisibleAsync();
+        await Assertions.Expect(a.Locator("body")).Not.ToContainTextAsync(right);
+        await Assertions.Expect(a.Locator("body")).Not.ToContainTextAsync("41 + 26");
+        await a.GotoAsync(firstUrl);
+        await Assertions.Expect(a.GetByTestId("llm-chat-conversation-workspace")).ToContainTextAsync("31 + 22");
+        await Assertions.Expect(a.Locator("body")).Not.ToContainTextAsync(right);
+        await CaptureChatAsync(a, "simple-lemon");
+    }
+
+    private static List<ProviderModelTokenPriceEditorModel> TestPrices() =>
+        new[] { "gpt-4.1-mini", "gpt-4.1-mini-2025-04-14" }.Select(model => new ProviderModelTokenPriceEditorModel {
+            Model = model, TariffKind = ProviderTariffKind.Configured,
+            InputPerMillionTokensUsd = 1, CachedInputPerMillionTokensUsd = 0.5m, OutputPerMillionTokensUsd = 2
+        }).ToList();
 
     private static async Task CaptureChatAsync(IPage page, string name) {
         if (Environment.GetEnvironmentVariable("CANDOITALL_REAL_UI_EVIDENCE") is { Length: > 0 } path) {
@@ -26,7 +102,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var chat = page.GetByTestId("assigned-agent-thread");
         var upload = chat.GetByTestId("chat-image-attachment-input");
         await Assertions.Expect(upload).ToBeEnabledAsync();
-        await upload.SetInputFilesAsync(new FilePayload { Name = "invalid.png", MimeType = "image/png", Buffer = [1, 2, 3] });
+        async Task ChooseAsync(FilePayload payload) {
+            var chooser = await page.RunAndWaitForFileChooserAsync(() => chat.GetByTestId("chat-image-attachment-button").ClickAsync());
+            await chooser.SetFilesAsync(payload);
+        }
+        await ChooseAsync(new FilePayload { Name = "invalid.png", MimeType = "image/png", Buffer = [1, 2, 3] });
         await Assertions.Expect(chat).ToContainTextAsync("matching media type");
         var png = await page.EvaluateAsync<string>("""
             () => {
@@ -39,11 +119,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
             }
             """);
         var file = new FilePayload { Name = "sample.png", MimeType = "image/png", Buffer = Convert.FromBase64String(png) };
-        await upload.SetInputFilesAsync(file);
+        await ChooseAsync(file);
         var staged = chat.GetByTestId("assigned-images");
         await staged.GetByText("sample.png").ClickAsync();
         await Assertions.Expect(staged).ToHaveCountAsync(0);
-        await upload.SetInputFilesAsync(file);
+        await ChooseAsync(file);
         await Assertions.Expect(staged).ToContainTextAsync("sample.png");
         await chat.GetByTestId("chat-prompt-input").FillAsync("Which color fills this image? Answer in one English word.");
         await CaptureChatAsync(page, "image-staged");
@@ -90,6 +170,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await row.ClickAsync();
         await Assertions.Expect(messages.Nth(1)).ToContainTextAsync("blue", new() { IgnoreCase = true });
         await Assertions.Expect(chat).ToContainTextAsync("sample.png");
+        await Assertions.Expect(chat.GetByTestId("assigned-thread-usage")).ToContainTextAsync("USD 0.00");
         await CaptureChatAsync(page, "agent-reopened");
+        await page.GotoAsync(shared.HttpsUrl + "/");
+        var usage = page.GetByTestId("dashboard-chat-usage");
+        await Assertions.Expect(usage).ToContainTextAsync("Project chats");
+        await Assertions.Expect(usage).ToContainTextAsync("Agent chats");
+        await Assertions.Expect(usage).ToContainTextAsync("All chats");
+        await CaptureChatAsync(page, "dashboard-agent");
     }
 }

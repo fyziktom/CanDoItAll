@@ -6,10 +6,37 @@
 @using CanDoItAll.Web.Collaboration
 
 <PageTitle>Dashboard</PageTitle>
-<DashboardSurface View="@Presentation" Refresh="RefreshAsync" ActivityChanged="SelectActivity" QuickActions="@QuickActions" MemberProjects="memberProjects" ProjectLink="@(memberProjects is null ? null : MemberLink)" />
+<DashboardSurface View="@Presentation" Refresh="RefreshAsync" ActivityChanged="SelectActivity" QuickActions="@QuickActions" UsageBreakdown="@Breakdown" MemberProjects="memberProjects" ProjectLink="@(memberProjects is null ? null : MemberLink)" />
 
 @code {
     [CascadingParameter] private SharedShellSession? SharedSession { get; set; }
+    [Inject] private ChatUsageOverview Usage { get; set; } = null!;
+    private IReadOnlyList<UsageLine> usageLines = [];
+    private bool usageUnavailable;
+    private RenderFragment? Breakdown => usageUnavailable ? @<Alert AlertStyle="AlertStyle.Warning">Usage could not be loaded. Refresh to try again.</Alert> :
+        usageLines.Count == 0 ? null : @<SectionCard Title="Model usage · Last 7 days"
+            Description="@(SharedSession is { Account.IsAdministrator: false } ? "Your chats and visible global runs. Process costs can include workflow runs. Chat prices exclude audio services." : "Workspace chat requests. Agent executions are shown above. Token prices exclude audio services.")">
+            <Cluster Gap="LayoutGap.Large" data-testid="dashboard-chat-usage">
+                @foreach (var line in usageLines) {
+                    <Stack GapScale="LayoutGap.Tiny">
+                        <TextBlock TextStyle="TextStyle.Subtitle2" Value="@line.Label" />
+                        <TextBlock TextStyle="TextStyle.Body2" Value="@line.Summary" />
+                    </Stack>
+                }
+            </Cluster>
+        </SectionCard>;
+
+    private async Task LoadUsageAsync(CancellationToken token) {
+        try {
+            usageLines = await Usage.ReadAsync(token);
+            usageUnavailable = false;
+        } catch (Exception failure) when (!token.IsCancellationRequested && failure is not UnauthorizedAccessException) {
+            Logger.LogWarning("Dashboard usage unavailable ({Failure}).", failure.GetType().Name);
+            usageLines = [];
+            usageUnavailable = true;
+        }
+    }
+
     private DashboardProjectItem[]? memberProjects;
     private IReadOnlyDictionary<Guid, Guid> lifetimes = new Dictionary<Guid, Guid>();
     private string MemberLink(Guid id) => $"{SharedWorkspaceNavigation.ProjectsPath}?project={id:D}&lifetime={lifetimes[id]:D}";
@@ -81,6 +108,7 @@
             if (SharedSession is { Account.IsAdministrator: false } shell) {
                 var projects = await shell.Projects.DashboardProjectsAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
+                await LoadUsageAsync(cancellationToken);
                 lifetimes = projects.ToDictionary(p => p.Id, p => p.LifetimeId);
                 memberProjects = projects.Select(p => new DashboardProjectItem(p.Id, p.Name, p.CurrentPhase,
                     DashboardSnapshotLoader.MapProjectStatus(p.Status), p.UpdatedAtUtc)).ToArray();
@@ -93,6 +121,7 @@
                 return;
             }
             snapshotRead = read;
+            await LoadUsageAsync(cancellationToken);
             nextAutomaticRefreshAtUtc = read.NextAutomaticRefreshAtUtc;
             loadErrorMessage = null;
         } catch (DashboardSnapshotUnavailableException exception) {
@@ -108,6 +137,7 @@
             if (SharedSession is { Account.IsAdministrator: false }) {
                 lifetimes = new Dictionary<Guid, Guid>();
                 memberProjects = null;
+                usageLines = [];
                 snapshotRead = null;
                 nextAutomaticRefreshAtUtc = TimeProvider.GetUtcNow().AddMinutes(1);
             }

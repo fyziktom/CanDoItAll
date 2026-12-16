@@ -6,6 +6,8 @@
 @using CanDoItAll.Components.Common
 @implements IAsyncDisposable
 @inject SharedProjectPortfolio Portfolio
+@using CanDoItAll.Web.Dashboard
+@inject ChatUsageOverview Usage
 @inject IAdmittedProjectWorkbenchSeedService SeedService
 @inject SharedProjectRoster Roster
 @inject SharedProjectFileAccess Files
@@ -69,6 +71,24 @@
             <Cluster><Button Text="Save description" Icon="save" Size="ButtonSize.Small" Click="SaveAsync" Disabled="@busy" /></Cluster>
         </Stack>;
     }
+    RenderFragment usageDetails = @<Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+        <Cluster>
+            <Button Size="ButtonSize.Small" Icon="bar_chart" Text="@(chatUsage is null ? "Project chat costs" : "Refresh chat costs")" Click="LoadChatUsageAsync"
+                    Disabled="@busy" data-testid="load-project-chat-usage" />
+        </Cluster>
+        @if (chatUsage is { } history) {
+            <SectionCard Title="Project chats · last 30 days (UTC)">
+                <Stack GapScale="LayoutGap.Small" data-testid="project-chat-usage">
+                    @if (history.Count == 0) {
+                        <TextBlock Value="No recorded usage" />
+                    }
+                    @foreach (var day in history) {
+                        <TextBlock Value="@($"{day.Label} · {day.Summary}")" />
+                    }
+                </Stack>
+            </SectionCard>
+        }
+    </Stack>;
     RenderFragment context = @<Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
         @if (taskPage is { Assignments.Count: > 0 }) {
             <SectionCard Title="Tasks and assignees">
@@ -189,6 +209,7 @@
                     </Cluster>
                 </Alert>
             }
+            @usageDetails
         </Stack>;
         overviewDetails = context;
         quickDescription = descriptionEditor;
@@ -199,6 +220,7 @@
             } else {
                 <TextBlock Value="@model.Description" />
             }
+            @usageDetails
             @context
         </SectionCard>
     }
@@ -256,6 +278,7 @@
     private SharedProjectSummary? selected;
     private ProjectDefinitionSnapshot? snapshot;
     private SharedProjectTaskPage? taskPage;
+    private IReadOnlyList<UsageLine>? chatUsage;
     private ProjectAutomationPage? automations;
     private int automationOffset;
     private int taskOffset;
@@ -424,6 +447,7 @@
         selected = null;
         snapshot = null;
         taskPage = null;
+        chatUsage = null;
         automations = null;
         automationOffset = 0;
         taskOffset = 0;
@@ -445,6 +469,7 @@
         var tasks = await Portfolio.ReadTasksAsync(project.Id, project.LifetimeId, 0, lifetime.Token);
         var sameProject = selected?.Id == project.Id && selected.LifetimeId == project.LifetimeId;
         if (!sameProject) {
+            chatUsage = null;
             automations = null;
             automationOffset = 0;
         }
@@ -467,6 +492,16 @@
         taskOffset = 0;
         taskPage = tasks;
     }
+
+    private Task LoadChatUsageAsync() => ExecuteAsync(async () => {
+        chatUsage = null;
+        if (selected is { } project) {
+            var history = await Usage.ProjectAsync(project, lifetime.Token);
+            if (selected == project) {
+                chatUsage = history;
+            }
+        }
+    });
 
     private Task LoadAutomationsAsync(int offset) => ExecuteAsync(async () => {
         if (selected is { } project) {

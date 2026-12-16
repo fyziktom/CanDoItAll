@@ -255,7 +255,7 @@
         runResult = null;
         if (processIntent == Guid.Empty) { processIntent = Guid.NewGuid(); }
         var result = await ProcessRuns.StartAsync(observed, processIntent, lifetime.Token);
-        runResult = result.RunId is { } run ? $"Run {run.Value:D} · {result.Stage}" : $"Process launch · {result.Stage} · {string.Join(", ", result.LaunchPlan.ReadinessFindings.Where(f => f.Severity == CanDoItAll.Processes.Application.ProcessLaunchReadinessSeverity.Error).Select(f => f.Code).Distinct())}";
+        runResult = result.RunId is { } run ? $"Run {run.Value:D} · Launch status: {result.Stage}" : $"Process launch · {result.Stage} · {string.Join(", ", result.LaunchPlan.ReadinessFindings.Where(f => f.Severity == CanDoItAll.Processes.Application.ProcessLaunchReadinessSeverity.Error).Select(f => f.Code).Distinct())}";
         processIntent = Guid.Empty;
     });
     private async Task WriteAsync(Func<Task> save) {

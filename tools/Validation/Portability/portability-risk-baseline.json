@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-15T23:18:07.789395+00:00",
+  "generated_utc": "2026-12-16T00:47:22.849942+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16325,
+  "allowance_count": 16336,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7826,6 +7826,18 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "09742269c568caca2c1102fb3048861c6d595b728f108f0aa852627c8edcbf48",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
+      "category": "windows-path",
+      "source_fingerprint": "8918bd7aac43456e41a012ad2822ab41a08a912edcdfc82af874a45090ec380f",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
       "category": "case-policy",
       "source_fingerprint": "bd085aa22652b6828382def1ec4004cc659cdd24434f5c9d0fc31a3fd5a94bb8",
@@ -14237,6 +14249,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261215230107_AccountAgentConversations.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "9d0f318704dfab58968da107edb863c45e7899ef01db2236d19b22a8e8699eba",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261216001457_AccountAgentUsage.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "76f3958f18ea9762349201ba618c9c66591081a52dcfe556e242ea394685a054",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261216001457_AccountAgentUsage.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "8f72dc4eae39d1e81f620f4d7ae5749578268a17f95a10d270c7b2d6a7a16a9f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261216001457_AccountAgentUsage.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "b5696c76eff2d2387c23c03b5e522cb6fd2997ddc36c4a1941987b060dbb4153",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261216001457_AccountAgentUsage.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "ba483e4de248fc994183933a105121e3a928d3ab432ae57a132ba4e3a6ae5961",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261216001457_AccountAgentUsage.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "5f47bc25f6e4d5db19e5a66c16d2bd86e97951522de58e31a0e9f8a4c364f1c3",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261216001457_AccountAgentUsage.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "9988ae464e6b48c8e02d0df88dd974e525f4c6d641c10b6bce11cd3fdce2c477",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261216001457_AccountAgentUsage.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "eecdd69bd9cae12b6370fb6af422dbdff4e92752a4d39e7057201c8b5dc435c1",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261216001457_AccountAgentUsage.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "ff2b7128a5cfae2d87bcd902d1fe4493cdb798a96d5ac712e429a5bd7643d317",
       "count": 1
     },
     {
@@ -78539,6 +78599,12 @@
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilitiesSurface.razor",
       "category": "mcp",
       "source_fingerprint": "4911767ab885272afdfa79da0828df2691e5d37d2cdb200f78dbba7036eca74d",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilitiesSurface.razor",
+      "category": "mcp",
+      "source_fingerprint": "5043d84e0a45f0add308a6f2fab1112ec28165e47361f86867b5b5c11033e28c",
       "count": 1
     },
     {

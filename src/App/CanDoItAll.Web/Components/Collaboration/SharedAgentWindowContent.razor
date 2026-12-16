@@ -18,6 +18,9 @@
     @if (draft.Length > MaximumPromptLength) {
         <Alert AlertStyle="AlertStyle.Warning">Use at most @MaximumPromptLength characters.</Alert>
     }
+    @if (session is not null && thread.Turns.Count > 0) {
+        <TextBlock TextStyle="TextStyle.Body2" Value="@ThreadUsage" data-testid="assigned-thread-usage" />
+    }
     @if (images.Count > 0) {
         <Cluster Gap="LayoutGap.Small" data-testid="assigned-images">
             <TextBlock Value="Only the next message sends these images to the model." />
@@ -81,6 +84,10 @@
     private bool busy;
     private bool unsaved;
     private Task? revalidation;
+
+    private string ThreadUsage => ChatUsageText.Summary(thread.Turns.Count,
+        thread.Turns.Sum(item => item.Usage?.Tokens ?? 0), thread.Turns.Sum(item => item.Usage?.CostUsd ?? 0),
+        thread.Turns.Count(item => item.Usage?.CostUsd is null));
 
     private bool CanReadGallery => Shell?.Account.Scopes.Contains(ApiAccessScopeNames.ReadPrompts) == true;
     private bool HasDraft => !string.IsNullOrWhiteSpace(draft) || images.Count > 0 || recording;
@@ -243,16 +250,16 @@
             draft = string.Empty;
             composerKey++;
             try {
-                (string answer, string? hash) = thread.ProjectId is Guid project && thread.LifetimeId is Guid version
-                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash, images)
-                    : (await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token, images), null);
+                var reply = thread.ProjectId is Guid project && thread.LifetimeId is Guid version
+                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash, images, thread.SessionId)
+                    : await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token, images, thread.SessionId);
                 lifetime.Token.ThrowIfCancellationRequested();
                 var now = DateTimeOffset.UtcNow;
-                var turn = new SharedAssistantTurn(question, answer, now, images.Count == 0 ? null : images.Select(item => item.Name).ToArray());
+                var turn = new SharedAssistantTurn(question, reply.Answer, now, images.Count == 0 ? null : images.Select(item => item.Name).ToArray(), reply.Usage);
                 images.Clear();
                 var title = thread.Turns.Count == 0 && thread.Title == NewTitle
                     ? InitialTitle(question.Trim()) : thread.Title;
-                thread = thread with { Title = title, Turns = [.. thread.Turns, turn], ContentHash = hash };
+                thread = thread with { Title = title, Turns = [.. thread.Turns, turn], ContentHash = reply.ContentHash };
                 unsaved = true;
                 thread = await History.SaveAsync(thread, lifetime.Token);
                 unsaved = false;
@@ -373,6 +380,8 @@
         } catch (UnauthorizedAccessException) {
             session = null;
             Windows.Revoke(Handle);
+        } catch (SharedProjectAssistant.UsageNotConfirmedException) {
+            error = "The model answered but usage could not be recorded. Sending again may incur another charge.";
         } catch (SharedProjectAssistant.UnsupportedTextException) {
             error = "Choose a UTF-8 text file up to 32 KiB.";
         } catch (Exception failure) {

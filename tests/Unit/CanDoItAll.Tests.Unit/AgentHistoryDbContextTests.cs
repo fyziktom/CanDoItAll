@@ -7,10 +7,17 @@ namespace CanDoItAll.Tests.Unit;
 
 public sealed class AgentHistoryDbContextTests {
     [Fact]
-    public void Runtime_model_contains_only_locators_and_private_threads_with_owner_keys_and_concurrency_tokens() {
+    public void Runtime_model_contains_only_locators_private_threads_and_account_usage_with_owner_keys() {
         using var db = new AgentHistoryDbContext(new DbContextOptionsBuilder<AgentHistoryDbContext>()
             .UseNpgsql("Host=localhost;Database=agent_history_owner_model").Options);
-        Assert.Equal(2, db.Model.GetEntityTypes().Count());
+        Assert.Equal(3, db.Model.GetEntityTypes().Count());
+        var usage = db.Model.FindEntityType(typeof(AccountAgentUsage))!;
+        Assert.Equal("AgentFramework_AccountUsage", usage.GetTableName());
+        Assert.Contains(usage.GetIndexes(), index => index.Properties.Select(p => p.Name).SequenceEqual(new[] {
+            nameof(AccountAgentUsage.InstanceId), nameof(AccountAgentUsage.ProfileId), nameof(AccountAgentUsage.AccountId),
+            nameof(AccountAgentUsage.CompletedAtUtc)
+        }));
+        Assert.True(usage.FindProperty(nameof(AccountAgentUsage.CostUsd))!.IsNullable);
         var conversation = db.Model.FindEntityType(typeof(AccountAgentConversation))!;
         Assert.Equal(new[] { nameof(AccountAgentConversation.InstanceId), nameof(AccountAgentConversation.ProfileId),
                 nameof(AccountAgentConversation.AccountId), nameof(AccountAgentConversation.AgentId), nameof(AccountAgentConversation.SessionId) },

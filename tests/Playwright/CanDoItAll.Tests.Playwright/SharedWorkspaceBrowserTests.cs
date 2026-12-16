@@ -918,12 +918,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
     }
 
     private static async Task<WorkflowDefinitionRecord> SeedWorkflowAsync(ApiAccessProductionHost host, WorkflowId origin, string name,
-        string description, WorkflowLifecycleStatus status = WorkflowLifecycleStatus.Draft) {
+        string description, WorkflowLifecycleStatus status = WorkflowLifecycleStatus.Draft, LlmCallComponent? modelCall = null) {
         var now = DateTimeOffset.UtcNow;
-        var component = new LlmCallComponent(WorkflowComponentId.New(), "Fixture", Guid.NewGuid(), "fixture-model", WorkflowModality.Text,
+        var component = modelCall ?? new LlmCallComponent(WorkflowComponentId.New(), "Fixture", Guid.NewGuid(), "fixture-model", WorkflowModality.Text,
             new(0.2, 120, false, string.Empty), "Review a budget", WorkflowValueShape.Text, WorkflowValueShape.Text, AgentPermissionsPolicy.Default, now, now);
         var seed = WorkflowDefinitionValidator.CreateComponentValidationDefinition(component);
-        var graph = seed.Graph with { Nodes = [seed.Graph.Nodes[0], seed.Graph.Nodes[^1]],
+        var graph = modelCall is not null ? seed.Graph : seed.Graph with { Nodes = [seed.Graph.Nodes[0], seed.Graph.Nodes[^1]],
             Edges = [seed.Graph.Edges[0] with { TargetNodeId = seed.Graph.Nodes[^1].Id }] };
         var definition = seed with { Id = origin, VersionId = WorkflowVersionId.New(), Name = name, Description = description,
             Status = status, Graph = graph, CreatedAtUtc = now, UpdatedAtUtc = now };

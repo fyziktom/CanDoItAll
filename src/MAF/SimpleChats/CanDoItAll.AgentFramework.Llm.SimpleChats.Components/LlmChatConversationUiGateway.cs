@@ -1,5 +1,6 @@
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Conversations;
 using CanDoItAll.SharedKernel;
@@ -19,7 +20,9 @@ public sealed record LlmChatConversationListItem(
     long ConcurrencyToken,
     long TranscriptRevision,
     Guid? ActiveOperationId,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc) {
+    public LlmChatUsage? Usage { get; init; }
+}
 
 public sealed record LlmChatMessageListItem(
     Guid EntryId,
@@ -67,7 +70,8 @@ public sealed class LlmChatConversationUiGateway(
     ILlmChatConversationApplicationService conversations,
     ILlmChatUiAuthorizationFacade authorization,
     ILogger<LlmChatConversationUiGateway> logger,
-    ILlmChatUiConversationScope? scope = null) : ILlmChatConversationUiGateway
+    ILlmChatUiConversationScope? scope = null,
+    ILlmChatUsage? usage = null) : ILlmChatConversationUiGateway
 {
     public async Task<LlmChatUiResult<LlmChatPage<LlmChatConversationListItem, LlmChatConversationCursor>>> ListPageAsync(
         LlmChatConversationQuery query,
@@ -109,7 +113,15 @@ public sealed class LlmChatConversationUiGateway(
         }
 
         var result = await conversations.GetAsync(id, transcriptQuery, cancellationToken).ConfigureAwait(false);
-        return LlmChatUiResultMapper.Map(result, ToView);
+        var mapped = LlmChatUiResultMapper.Map(result, ToView);
+        if (usage is null || mapped.Value is not { } view || view.Messages.Count == 0) {
+            return mapped;
+        }
+        Guid? owner = scope is null ? null : await scope.CurrentOwnerAsync(cancellationToken);
+        var summary = await usage.SummarizeAsync(owner, conversationId, DateTimeOffset.MinValue, cancellationToken);
+        return LlmChatUiResult<LlmChatConversationView>.Success(view with {
+            Conversation = view.Conversation with { Usage = summary }
+        }, mapped.Warning);
     }
 
     public async Task<LlmChatUiResult<LlmChatConversationView>> CreateAsync(
