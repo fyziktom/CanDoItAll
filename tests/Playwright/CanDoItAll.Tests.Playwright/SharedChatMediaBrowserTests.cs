@@ -26,7 +26,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await editor.GetByTestId("llm-chat-definition-tab-runtime").ClickAsync();
         await editor.GetByTestId("llm-chat-definition-status-active").ClickAsync();
         await Assertions.Expect(editor).ToHaveCountAsync(0);
-        async Task<string> ConverseAsync(IPage page, string title, string prompt, string answer) {
+        async Task<(string Url, string Usage)> ConverseAsync(IPage page, string title, string prompt, string answer) {
             await page.GotoAsync(url);
             await page.GetByTestId("llm-chat-new").ClickAsync();
             var start = page.GetByTestId("llm-chat-start-dialog");
@@ -67,13 +67,18 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await CaptureChatAsync(page, "dashboard-" + title.Split(' ')[0]);
             await page.GotoAsync(link);
             await Assertions.Expect(response).ToContainTextAsync(answer);
-            return page.Url;
+            return (page.Url, details);
         }
-        var firstUrl = await ConverseAsync(a, left, "What is 31 + 22?", "53");
-        var secondUrl = await ConverseAsync(b, right, "What is 41 + 26?", "67");
+        var (firstUrl, firstUsage) = await ConverseAsync(a, left, "What is 31 + 22?", "53");
+        var (secondUrl, secondUsage) = await ConverseAsync(b, right, "For this separate notebook, calculate the sum of the two integers 41 + 26. Return only the result.", "67");
         Assert.NotEqual(firstUrl, secondUrl);
+        Assert.NotEqual(firstUsage, secondUsage);
         await Assertions.Expect(b.Locator("body")).Not.ToContainTextAsync(left);
         await CaptureChatAsync(b, "simple-peach");
+        await a.GotoAsync(host + "/");
+        var ownStats = a.GetByTestId("dashboard-chat-usage");
+        await Assertions.Expect(ownStats).ToContainTextAsync(firstUsage);
+        await Assertions.Expect(ownStats).Not.ToContainTextAsync(secondUsage);
         await a.GotoAsync(secondUrl);
         await Assertions.Expect(a.GetByTestId("llm-chat-conversation-workspace")).ToBeVisibleAsync();
         await Assertions.Expect(a.Locator("body")).Not.ToContainTextAsync(right);
@@ -196,7 +201,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByTestId("shell-agent-chats-action").ClickAsync();
         await window.GetByTestId($"floating-agent-chat-agent-list-history-{agent:N}").ClickAsync();
         var row = page.GetByTestId("agent-thread-history-row").Filter(new() { HasText = "Which color" });
-        await row.WaitForAsync();
+        await Assertions.Expect(row).ToContainTextAsync(speechFixture ? "4 messages" : "2 messages");
+        await Assertions.Expect(row).ToContainTextAsync("Open this thread to read the messages.");
+        await Assertions.Expect(row).Not.ToContainTextAsync("No messages captured");
         await CaptureChatAsync(page, "agent-history");
         await row.ClickAsync();
         await Assertions.Expect(messages.Nth(1)).ToContainTextAsync("blue", new() { IgnoreCase = true });

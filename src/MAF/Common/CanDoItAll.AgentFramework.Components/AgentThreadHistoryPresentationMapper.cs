@@ -72,13 +72,17 @@ internal static class AgentThreadHistoryPresentationMapper
 
         badges.Add(new($"{messageCount} messages"));
 
+        if (string.IsNullOrWhiteSpace(preview)) {
+            preview = messageCount == 0 ? "No messages captured yet." : "Open this thread to read the messages.";
+        }
+
         return new(
             key: new(sessionId.ToString("N")),
             title: resolvedTitle,
             updatedAtUtc: updatedAtUtc,
             updatedAtDisplay: ChatPresentationTime.Format(updatedAtUtc),
             metadata: messageCount == 0 ? "Empty thread" : $"{messageCount} messages",
-            preview: string.IsNullOrWhiteSpace(preview) ? "No messages captured yet." : preview,
+            preview: preview,
             searchText: string.Join(' ', resolvedTitle, preview),
             selectLabel: $"Open thread {resolvedTitle}",
             badges: badges,
@@ -90,9 +94,8 @@ internal static class AgentThreadHistoryPresentationMapper
         var latestMessage = session.Messages
             .OrderByDescending(message => message.CreatedAtUtc)
             .FirstOrDefault();
-        if (latestMessage is null || string.IsNullOrWhiteSpace(latestMessage.Content))
-        {
-            return "No messages captured yet.";
+        if (latestMessage is null || string.IsNullOrWhiteSpace(latestMessage.Content)) {
+            return string.Empty;
         }
 
         var preview = string.Join(
