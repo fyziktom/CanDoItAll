@@ -658,9 +658,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         }) {
             Assert.Equal(404, (await authorContext.APIRequest.GetAsync(shared.HttpsUrl + path)).Status);
             await member.EvaluateAsync("route => Blazor.navigateTo(route)", path);
+            await member.WaitForURLAsync(shared.HttpsUrl + path);
             await Assertions.Expect(member.GetByText("This page is unavailable in your workspace.")).ToBeVisibleAsync();
+            await OpenPageAsync(member, "Workflows");
+            await Assertions.Expect(catalog).ToContainTextAsync(visible.Name);
+            await Assertions.Expect(catalog).Not.ToContainTextAsync(draft.Name);
         }
-        await OpenPageAsync(member, "Workflows");
         using var revoke = await shared.Client.PutAsJsonAsync($"/api/access/users/{author.Id:D}",
             new ApiUserUpdateRequest(author.UserName, author.DisplayName, true, [], author.Version));
         revoke.EnsureSuccessStatusCode();
@@ -705,9 +708,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await Assertions.Expect(page.GetByTestId("collaboration-thread-message-item").First).ToBeVisibleAsync();
             await page.WaitForURLAsync(new System.Text.RegularExpressions.Regex("[?&]threadId="));
             await OpenAsync("/scheduler", "scheduler-tab-new");
-            await page.GetByTestId("scheduler-tab-new").ClickAsync();
+            var newTab = page.GetByTestId("scheduler-tab-new");
+            await newTab.ClickAsync();
+            await Assertions.Expect(newTab).ToHaveAttributeAsync("aria-selected", "true");
+            await Assertions.Expect(page.GetByTestId("scheduler-target-open")).ToBeVisibleAsync();
             await page.WaitForURLAsync("**/scheduler?tab=new*");
-            await page.GetByTestId("scheduler-target-open").WaitForAsync();
             await Assertions.Expect(page.GetByText("Enabled after save")).ToHaveCountAsync(personalHost ? 1 : 0);
             if (verifyGrant) {
                 await page.GetByTestId("scheduler-target-open").ClickAsync();

@@ -36586,7 +36586,7 @@
     {
       "identity": "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerCalendar.razor",
       "path": "src/UI/CanDoItAll.SchedulerPlanner.UI/SchedulerCalendar.razor",
-      "sha256_lf": "ccd6b9ca1373056de73c154e6250f591e7eada17c53f017fb1fa98fbbe21c0cb",
+      "sha256_lf": "39ce6b4de544da02bbfde00fdfee46fc39291a556fe6cce8fd0e7317a9fd7551",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.SchedulerPlanner.UI.SchedulerCalendar",
