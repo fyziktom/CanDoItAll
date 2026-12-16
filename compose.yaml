@@ -38,6 +38,7 @@ services:
       RuntimeHost__Profile: LinuxHeadless
       SecretVault__UsageProfile: Headless
       Storage__WorkspaceRoot: /data/workspace
+      PluginPackages__RootPath: /data/plugins
       WebHost__HttpsRedirectionEnabled: "false"
       XDG_CONFIG_HOME: /data/config
       XDG_DATA_HOME: /data

@@ -27,6 +27,7 @@ x-app-environment: &app-environment
   SecretVault__UsageProfile: Headless
   SecretVault__VaultPath: /data/secrets
   Storage__WorkspaceRoot: /data/workspace
+  PluginPackages__RootPath: /data/plugins
   WebHost__HttpsRedirectionEnabled: "false"
   WebHost__LocalOperatorUi__TrustedAddresses__0: ${E2E_LOCAL_INGRESS_GATEWAY:-10.245.0.1}
   Workflows__ExampleSeed__Enabled: "false"
