@@ -7,7 +7,9 @@ using P = DocumentFormat.OpenXml.Presentation;
 
 namespace CanDoItAll.Tools.Documents;
 
-public sealed record PresentationSlide(string Title, string Body, string? ImagePath = null);
+public sealed record PresentationSlide(string Title, string Body, string? ImagePath = null) {
+    public string? Notes { get; init; }
+}
 
 public sealed record PresentationSlideSummary(int Number, string Text, int ImageCount);
 
@@ -15,6 +17,7 @@ public static class PresentationDocumentService {
     public const int MaxSlides = 100;
     public const int MaxFileBytes = 32 * 1024 * 1024;
     public const int MaxImageBytes = 8 * 1024 * 1024;
+    public const int MaxNotesLength = 2000;
     private const int MaxExpandedBytes = 64 * 1024 * 1024;
     private const int MaxTextLength = 120_000;
 
@@ -45,14 +48,15 @@ public static class PresentationDocumentService {
                     throw new ArgumentException("A title and body are required on every slide.", nameof(slides));
                 }
 
-                textLength = checked(textLength + slide.Title.Length + slide.Body.Length + 1);
-                if (textLength > MaxTextLength || slide.Title.Length > 120 || slide.Body.Length > 2000) {
-                    throw new ArgumentException("Limit each slide to 120 title and 2000 body characters, and the deck to 120000 characters.", nameof(slides));
+                textLength = checked(textLength + slide.Title.Length + slide.Body.Length + (slide.Notes?.Length ?? 0) + 1);
+                if (textLength > MaxTextLength || slide.Title.Length > 120 || slide.Body.Length > 2000 || slide.Notes?.Length > MaxNotesLength) {
+                    throw new ArgumentException("Limit each slide to 120 title, 2000 body and 2000 notes characters, and the deck to 120000 characters.", nameof(slides));
                 }
 
                 var part = presentation.AddNewPart<SlidePart>();
                 part.AddPart(layout);
-                var shapes = PresentationLayout.CreateShapes(XmlConvert.VerifyXmlChars(slide.Title), XmlConvert.VerifyXmlChars(slide.Body), slide.ImagePath is not null);
+                var content = PresentationLayout.CreateContent(part, XmlConvert.VerifyXmlChars(slide.Title), XmlConvert.VerifyXmlChars(slide.Body),
+                    slide.ImagePath is not null, slides.Count > 1 && ids.ChildElements.Count == 0);
                 if (slide.ImagePath is { } path) {
                     if (string.IsNullOrWhiteSpace(path) || !images.TryGetValue(path, out var data) || data is not { Length: > 0 and <= MaxImageBytes }) {
                         throw new ArgumentException("Each imagePath must reference a supplied PNG or SVG of at most 8 MiB.", nameof(images));
@@ -63,10 +67,13 @@ public static class PresentationDocumentService {
                         throw new ArgumentException("The combined slide images exceed 32 MiB.", nameof(images));
                     }
 
-                    shapes.Append(PresentationImage.CreatePicture(part, path, data));
+                    content.ShapeTree!.Append(PresentationImage.CreatePicture(part, path, data));
                 }
 
-                part.Slide = new P.Slide(new P.CommonSlideData(shapes), new P.ColorMapOverride(new A.MasterColorMapping()));
+                part.Slide = new P.Slide(content, new P.ColorMapOverride(new A.MasterColorMapping()));
+                if (!string.IsNullOrWhiteSpace(slide.Notes)) {
+                    PresentationLayout.AddNotes(presentation, part, XmlConvert.VerifyXmlChars(slide.Notes));
+                }
                 ids.Append(new P.SlideId { Id = 256U + (uint)ids.ChildElements.Count, RelationshipId = presentation.GetIdOfPart(part) });
             }
         }
@@ -110,13 +117,13 @@ public static class PresentationDocumentService {
         var textLength = 0;
         foreach (var id in ids.Elements<P.SlideId>()) {
             if (result.Count >= MaxSlides || id.RelationshipId?.Value is not { } relationship ||
-                !presentation.TryGetPartById(relationship, out var part) || part is not SlidePart { Slide: { } slide }) {
+                !presentation.TryGetPartById(relationship, out var part) || part is not SlidePart { Slide: { } slide } slidePart) {
                 throw new InvalidDataException($"Expected at most {MaxSlides} valid slides.");
             }
 
             var paragraphs = slide.Descendants<A.Paragraph>()
                 .Select(paragraph => string.Concat(paragraph.Descendants<A.Text>().Select(run => run.Text)));
-            var text = string.Join('\n', paragraphs);
+            var text = string.Join('\n', paragraphs.Concat(PresentationChart.ReadBarSeries(slidePart, slide)));
             textLength += text.Length;
             if (textLength > MaxTextLength) {
                 throw new InvalidDataException($"Presentation exceeds {MaxTextLength} text characters.");

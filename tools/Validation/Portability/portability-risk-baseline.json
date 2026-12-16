@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-16T18:50:16.720045+00:00",
+  "generated_utc": "2026-12-16T20:44:09.843665+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -7754,6 +7754,18 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedDocumentRequest.cs",
+      "category": "case-policy",
+      "source_fingerprint": "06043459f3d6fe3353d28c8fd3a53e70a8f100bf5f8fcf469a7520dab59d1c2f",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedDocumentRequest.cs",
+      "category": "case-policy",
+      "source_fingerprint": "9043739c80bdb161ae751f805a6ab906bda474a1a8de4d0bd06c8a6a0f34d1ef",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedProcessExecution.cs",
       "category": "case-policy",
       "source_fingerprint": "916978b5de27e3a03ab2f2d7bfcc33e8ba56b52080fb1da35c791591650a8b1d",
@@ -7775,18 +7787,6 @@
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedProjectAssistant.cs",
       "category": "case-policy",
       "source_fingerprint": "4031f8c7da683c4c462e8ff8bc43fc4b5028b1d914a340554a1eff2d5b1131f7",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Collaboration/SharedProjectAssistant.cs",
-      "category": "case-policy",
-      "source_fingerprint": "a42e6f12fedd65ce128fe7715a6b89f4a55daaec1b05de8b176f6ddfc91affaa",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Collaboration/SharedProjectAssistant.cs",
-      "category": "case-policy",
-      "source_fingerprint": "b7cc141a2f683867191e7dda1199efe646f8de30900a039202ab804b91f2442d",
       "count": 1
     },
     {

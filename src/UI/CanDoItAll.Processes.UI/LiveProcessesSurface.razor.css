@@ -377,6 +377,7 @@
     font-size: 0.875rem;
     line-height: 1.6;
     margin: 0;
+    overflow-wrap: anywhere;
 }
 
 .live-processes-agent-detail__error {
@@ -462,6 +463,7 @@
     background: var(--tone-surface);
     border: 1px solid var(--tone-border-soft);
     border-radius: 0.5rem;
+    overflow-wrap: anywhere;
     padding: 0.75rem;
 }
 

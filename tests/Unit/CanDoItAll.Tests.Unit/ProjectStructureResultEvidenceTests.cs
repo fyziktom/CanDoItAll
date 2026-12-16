@@ -2,6 +2,7 @@ using System.Text.Json;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Modules.Workbench.ProjectStructure;
 
 namespace CanDoItAll.Tests.Unit.ProjectStructure;
 
@@ -99,6 +100,56 @@ public sealed class ProjectStructureResultEvidenceTests {
             }
         }
         Assert.Equal(ProjectStructureDisclosureState.HistoricalSourceUnavailable, capture.Finish(Map(original)).State);
+    }
+
+    [Fact]
+    public async Task An_interactive_snapshot_read_keeps_the_original_turn_lifetime_for_approval_recovery() {
+        var project = Admission();
+        var capture = await CaptureSnapshotAsync(project, project);
+        var evidence = capture.Finish(Map(project));
+        Assert.Equal(ProjectStructureDisclosureState.Complete, evidence.State);
+        Assert.Equal(project, Assert.Single(evidence.Targets));
+        Assert.Equal(project.ProjectId, Assert.Single(evidence.DirectAccessProjectIds));
+    }
+
+    [Fact]
+    public async Task Snapshot_recovery_rejects_missing_replaced_expired_ambiguous_and_cross_project_observations() {
+        var project = Admission();
+        var replacement = new ProjectWriteAdmission(project.DatabaseProfileId, project.ProjectId, Guid.NewGuid());
+        var other = Admission(project.DatabaseProfileId);
+        var current = Map(project, other);
+        Assert.Equal(ProjectStructureDisclosureState.HistoricalSourceUnavailable, (await CaptureSnapshotAsync(project, null)).Finish(current).State);
+        Assert.Equal(ProjectStructureDisclosureState.HistoricalSourceUnavailable, (await CaptureSnapshotAsync(project, replacement)).Finish(current).State);
+        Assert.Equal(ProjectStructureDisclosureState.HistoricalSourceUnavailable, (await CaptureSnapshotAsync(project, project, expired: true)).Finish(current).State);
+        Assert.Equal(ProjectStructureDisclosureState.HistoricalSourceUnavailable, (await CaptureSnapshotAsync(project, project, duplicate: true)).Finish(current).State);
+        Assert.Equal(ProjectStructureDisclosureState.HistoricalSourceUnavailable, (await CaptureSnapshotAsync(project, project, related: other)).Finish(current).State);
+        Assert.Equal(ProjectStructureDisclosureState.LifetimeChangedDuringOperation, (await CaptureSnapshotAsync(project, project)).Finish(Map(replacement)).State);
+    }
+
+    private static async Task<ProjectStructureResultEvidenceScope> CaptureSnapshotAsync(
+        ProjectWriteAdmission project, ProjectWriteAdmission? observed, bool expired = false, bool duplicate = false,
+        ProjectWriteAdmission? related = null) {
+        var generation = new DatabaseProfileGeneration(1);
+        var now = new DateTimeOffset(2026, 12, 16, 21, 0, 0, TimeSpan.Zero);
+        var source = ProjectStructureAgentChatContextBuilder.BuildSource(project.ProjectId);
+        var turn = new AgentTurnContextReference(AgentTurnContextId.Create(), AgentContextEpochId.Create(),
+            source.Kind, source.Id, source.Kind.Value, "gantt", 1, new string('a', 64), now);
+        var surface = new ProjectStructureSurface(project.ProjectId, "Plan", [], [], null) { ExpectedProjectAdmission = observed };
+        var snapshot = ProjectStructureInvocationSnapshotMapper.Capture(surface, ProjectStructureAgentChatView.Gantt, [],
+            generation, expired ? now.AddHours(-1) : now);
+        var envelope = snapshot.AttachmentDraft.CreateEnvelope(AgentChatContextScopeId.Create(), source,
+            WorkspaceScopeDescriptor.Project(project.ProjectId.ToString("D")),
+            new(ProjectStructureAgentChatContextBuilder.SelectionContributorId), new(1));
+        var capture = Scope(related is null ? [project] : [project, related], collection: true);
+        capture.BindInvocationSnapshot(duplicate ? [envelope, envelope] : [envelope], turn,
+            new(project.DatabaseProfileId, project.ProjectId, project.LifetimeId), generation);
+        await capture.CaptureAsync(project.ProjectId, CancellationToken.None);
+        using (capture.Bind()) {
+            ProjectStructureResultEvidenceScope.RecordResult(new ProjectStructureReadToolData(project.ProjectId,
+                "Plan", [], related is null ? [] : [new($"project:{project.ProjectId:D}",
+                    $"project-child:{related.ProjectId:D}", default, true)], [], ProjectStructureReadSource.InvocationSnapshot));
+        }
+        return capture;
     }
 
     [Fact]

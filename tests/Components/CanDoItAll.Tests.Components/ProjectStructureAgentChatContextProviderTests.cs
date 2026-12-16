@@ -5,6 +5,7 @@ using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Infrastructure.Storage;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Modules.Workbench.AgentContext;
 using CanDoItAll.Modules.Workbench.Pages.Components.ProjectStructure;
 using CanDoItAll.Modules.Workbench.ProjectStructure;
 using CanDoItAll.SharedKernel;
@@ -1011,6 +1012,17 @@ public sealed partial class ProjectStructureAgentChatContextProviderTests
                 CanDoItAll.Modules.Workbench.AgentContext.ProjectStructureGanttObservationAttachment>(out var payload));
             Assert.Equal(7, payload.Observation.TaskCount);
             Assert.Equal(observation.ContentFingerprint, ganttAttachment.ContentFingerprint.Value);
+            var generation = ganttAttachment.DatabaseProfileGeneration;
+            var now = ganttAttachment.CapturedAtUtc;
+            var warning = Assert.Single(ProjectStructureGanttScheduleSummary.WithDisplayWarning(
+                [], projectId, admission, [ganttAttachment], generation, now));
+            Assert.Contains("2026-08-01T00:00:00Z .. 2026-09-15T00:00:00Z (1080 h)", warning, StringComparison.Ordinal);
+            Assert.Contains("Displayed tasks: 7, dependencies: 4", warning, StringComparison.Ordinal);
+            var replacement = new ProjectWriteAdmission(admission.DatabaseProfileId, projectId, Guid.NewGuid());
+            Assert.Empty(ProjectStructureGanttScheduleSummary.WithDisplayWarning(
+                [], projectId, replacement, [ganttAttachment], generation, now));
+            Assert.Empty(ProjectStructureGanttScheduleSummary.WithDisplayWarning(
+                [], projectId, admission, [ganttAttachment], generation, now.AddDays(1)));
         });
     }
 

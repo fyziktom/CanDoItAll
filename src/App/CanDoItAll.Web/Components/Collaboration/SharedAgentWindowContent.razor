@@ -19,7 +19,7 @@
     @if (session is not null && !CanSendDocument) {
         <TextBlock TextStyle="TextStyle.Note" Value="You can ask about the project. Sharing documents with the model requires Files and Send files to model." />
     } else if (session is not null && thread.Turns.Count == 0 && files is { Items.Count: > 0 }) {
-        <FormField Text="Send a project file to the model with each message">
+        <FormField Text="Project file · sent with each message in this thread">
             @FilePicker("Project document")
         </FormField>
     }
@@ -29,6 +29,13 @@
     @if (session is not null && thread.Turns.Count > 0) {
         <Cluster Gap="LayoutGap.Small">
             <TextBlock TextStyle="TextStyle.Body2" Value="@ThreadUsage" data-testid="assigned-thread-usage" />
+            @if (presentation is { } deck) {
+                <Button Text="Download PPTX" Icon="download" Href="@presentationLink" download="@deck.Name" data-enhance-nav="false" data-testid="download-presentation" />
+                @if (CanExport && savedDocument is null) {
+                    <Button Text="Add PPTX to project" Icon="add" Click="SharePresentationAsync" Disabled="@busy"
+                            Title="Share this presentation with members who have project file access" data-testid="share-presentation" />
+                }
+            }
             @if (CanExport) {
                 <Button Text="Save reply to project" Icon="save" Click="OpenExport" Variant="Variant.Text" Disabled="@busy" data-testid="export-reply" />
             }
@@ -36,6 +43,12 @@
         @if (savedDocument is not null) {
             <TextBlock TextStyle="TextStyle.Note" Value="@($"Created {savedDocument} in Project Structure.")" data-testid="export-confirmed" />
         }
+    }
+    @if (CanOfferPresentation) {
+        <Cluster Gap="LayoutGap.Small">
+            <CheckBox TValue="bool" @bind-Value="shareNextPresentation" aria-label="Add generated PPTX to project" Disabled="@busy" />
+            <TextBlock TextStyle="TextStyle.Note" Value="@($"Add the generated PPTX to {Project!.Name} for members with file access")" />
+        </Cluster>
     }
     @if (attachments.Count > 0) {
         <Cluster Gap="LayoutGap.Small" data-testid="assigned-images">
@@ -49,7 +62,7 @@
         <ChatWorkspacePanel Agent="Agent" Session="current" Navigation="Navigation" SelectionGeneration="generation"
                             DraftPrompt="@draft" DraftPromptChanged="SetDraft" PendingUserPrompt="@pending"
                             IsBusy="busy" IsSendBlocked="SendBlocked" ComposerKey="composerKey"
-                            RunStateText="@(busy ? "Working" : "Ready")" RunStateTone="@(busy ? "info" : "neutral")"
+                            ExecutionLog="steps" RunStateText="@StatusText" RunStateTone="@StatusTone"
                             AttachmentFilesSelected="SelectImagesAsync" PromptFilesSelected="SelectDocumentsAsync"
                             PromptFilesDisabled="@(!CanSendDocument)" CanUseVoiceMode="canUseVoice"
                             IsVoiceRecording="recording" IsVoiceTranscribing="transcribing" IsVoiceSpeaking="speaking"
@@ -176,6 +189,29 @@
     private long generation;
     private bool busy;
     private bool unsaved;
+    private readonly List<ExecutionLogEntry> steps = [];
+    private ExecutionState State => steps.Count > 0 ? steps[^1].State : ExecutionState.Idle;
+    private string StatusText => State switch {
+        ExecutionState.Failed => "Failed",
+        ExecutionState.Completed => "Completed",
+        _ => busy ? "Working" : "Ready"
+    };
+    private string StatusTone => State switch {
+        ExecutionState.Failed => "danger",
+        ExecutionState.Completed => "success",
+        _ => busy ? "info" : "neutral"
+    };
+
+    private void Step(ExecutionState state, string message) {
+        if (lifetime.IsCancellationRequested) {
+            return;
+        }
+        var runId = steps.Count == 0 ? Guid.NewGuid() : steps[0].ExecutionRunId;
+        steps.Add(new(Guid.NewGuid(), Agent.Id, thread.SessionId, DateTimeOffset.UtcNow, state, "Project chat", message) {
+            ExecutionRunId = runId
+        });
+        StateHasChanged();
+    }
     private Task? revalidation;
 
     private string ThreadUsage => ChatUsageText.Summary(thread.Turns.Count,
@@ -188,15 +224,20 @@
     private bool SendBlocked => busy || recording || string.IsNullOrWhiteSpace(draft) || draft.Length > MaximumPromptLength || unsaved;
     private bool CannotSwitch => busy || HasDraft || unsaved;
     private bool CannotSwitchFile => busy || documentChoice is not null || unsaved || recording || thread.Turns.Count > 0 && HasDraft;
-    private SharedProjectSummary? Project => projects.SingleOrDefault(row => row.Id == thread.ProjectId);
+    private SharedProjectSummary? Project => thread?.ProjectId is Guid projectId
+        ? projects.SingleOrDefault(row => row.Id == projectId)
+        : null;
     private AgentChatNavigationPresentation Navigation => new() { Focused = true, IsBusy = busy, Generation = generation };
     private AgentChatActionState Actions => new(new(generation, Agent.Id, session?.Id, null), null, false, false, false,
         busy, true, busy, false);
     private AgentConversationContextState Context => new(new(activation, Handle, session?.Id, null, null),
         thread.File?.Name ?? Project?.Name, true, false, Project?.Name ?? "No project data", null);
 
-    private RenderFragment FilePicker(string label) => @<SelectInput TValue="Guid" Value="@(thread.File?.NodeId ?? Guid.Empty)" ValueChanged="SelectFile" disabled="@CannotSwitchFile" aria-label="@label">
-        <option value="@Guid.Empty">No attachment</option>
+    private bool automaticFiles = true;
+    private Guid? FileSelection => thread.File?.NodeId ?? (automaticFiles ? Guid.Empty : null);
+    private RenderFragment FilePicker(string label) => @<SelectInput TValue="Guid?" Value="@FileSelection" ValueChanged="SelectFile" disabled="@CannotSwitchFile" aria-label="@label">
+        <option value="@Guid.Empty">Automatic · use a unique match from the question</option>
+        <option value="">No attachment</option>
         @foreach (var file in files!.Items) {
             <option value="@file.NodeId">@file.Name</option>
         }
@@ -276,6 +317,12 @@
         }
         generation++;
         composerKey++;
+        automaticFiles = true;
+        steps.Clear();
+        SetPresentation(restored?.Turns.LastOrDefault()?.Presentation?.Render());
+        if (!keepDraft) {
+            shareNextPresentation = false;
+        }
         thread = restored ?? new(Agent.Id, Guid.NewGuid(), NewTitle, project?.Id, project?.LifetimeId, file, []);
         unsaved = false;
         var now = DateTimeOffset.UtcNow;
@@ -302,6 +349,7 @@
             return;
         }
         if (draft != value) {
+            shareNextPresentation = false;
             CancelDocument();
         }
         var hadDraft = HasDraft;
@@ -385,10 +433,14 @@
         if (session is null || SendBlocked || documentChoice is not null) {
             return;
         }
-        if (Project is { } project) {
+        if (automaticFiles && Project is { } project) {
             await ActAsync(async () => {
                 documentChoice = await Assistant.FindDocumentsAsync(Agent.Id, project, draft, thread.File, attachments, lifetime.Token);
-                documentId = documentChoice is { Restriction: null, Candidates.Count: 1 } choice ? choice.Candidates[0].NodeId : Guid.Empty;
+                if (documentChoice?.Automatic is { } match && thread.File is null && thread.Turns.Count == 0) {
+                    ApplyFile(match);
+                    CancelDocument();
+                }
+                documentId = documentChoice?.Automatic?.NodeId ?? Guid.Empty;
             });
             if (documentChoice is not null || error is not null || session is null || lifetime.IsCancellationRequested) {
                 return;
@@ -403,14 +455,18 @@
         }
         var previous = thread;
         await ActAsync(async () => {
+            var share = CanOfferPresentation && shareNextPresentation;
+            shareNextPresentation = false;
             savedDocument = null;
             var question = draft;
+            steps.Clear();
+            Step(ExecutionState.Preparing, "Checking agent access");
             pending = question;
             draft = string.Empty;
             composerKey++;
             try {
                 var reply = thread.ProjectId is Guid project && thread.LifetimeId is Guid version
-                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash, attachments, thread.SessionId)
+                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash, attachments, thread.SessionId, Step)
                     : await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token, attachments, thread.SessionId);
                 lifetime.Token.ThrowIfCancellationRequested();
                 var now = DateTimeOffset.UtcNow;
@@ -418,21 +474,37 @@
                 if (thread.File is { } selected) {
                     names.Insert(0, selected.Name);
                 }
-                var turn = new SharedAssistantTurn(question, reply.Answer, now, names.Count == 0 ? null : names, reply.Usage);
+                var turn = new SharedAssistantTurn(question, reply.Answer, now, names.Count == 0 ? null : names, reply.Usage) {
+                    UsedGantt = reply.UsedGantt,
+                    Presentation = reply.Presentation
+                };
+                SetPresentation(reply.Rendered);
                 attachments.Clear();
                 var title = thread.Turns.Count == 0 && thread.Title == NewTitle
                     ? InitialTitle(question.Trim()) : thread.Title;
                 thread = thread with { Title = title, Turns = [.. thread.Turns, turn], ContentHash = reply.ContentHash };
                 unsaved = true;
+                Step(ExecutionState.Persisting, "Saving the conversation");
                 thread = await History.SaveAsync(thread, lifetime.Token);
                 unsaved = false;
                 session = session with { Title = thread.Title, UpdatedAtUtc = now, Messages = [.. session.Messages, .. Messages(turn, now)] };
+                if (share && presentation is not null) {
+                    Step(ExecutionState.Persisting, "Scanning and adding the presentation to the project");
+                    await AddPresentationAsync();
+                }
+                Step(error is null ? ExecutionState.Completed : ExecutionState.Failed, error ??
+                    (savedDocument is not null ? "Presentation added to Project Structure" :
+                    presentation is not null ? "Presentation ready to download" : "Reply saved to history"));
             } catch (Exception failure) when (unsaved && failure is not UnauthorizedAccessException && !lifetime.IsCancellationRequested) {
                 Log.LogWarning("Unable to confirm history for assigned thread {SessionId} ({Failure}).", thread.SessionId, failure.GetType().Name);
+                Step(ExecutionState.Failed, "Could not verify the saved conversation");
                 error = "The model answered, but saving the thread could not be confirmed. Check history before sending anything again.";
                 session = session with { Title = thread.Title, Messages = [.. session.Messages, .. Messages(thread.Turns[^1], DateTimeOffset.UtcNow)] };
             } catch {
-                draft = question;
+                Step(ExecutionState.Failed, "The request was interrupted");
+                if (previous == thread) {
+                    draft = question;
+                }
                 throw;
             } finally {
                 pending = string.Empty;
@@ -492,7 +564,8 @@
         if (exporting is not null && !CanExport) {
             CloseExport();
         }
-        if (observed.ProjectId is not null && project is null || fileChanged) {
+        if (observed.ProjectId is not null && project is null || fileChanged ||
+            observed.Turns.Any(turn => turn.UsedGantt) && project?.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Gantt) != true) {
             await StopVoiceAsync();
             StartThread(project);
             error = "Your access or the selected file changed. The previous conversation was closed.";
@@ -547,17 +620,18 @@
         }
     });
 
-    private void SelectFile(Guid value) {
-        if (CannotSwitchFile || value == (thread.File?.NodeId ?? Guid.Empty)) {
+    private void SelectFile(Guid? value) {
+        if (CannotSwitchFile || value == FileSelection) {
             return;
         }
         var file = files?.Items.SingleOrDefault(item => item.NodeId == value);
-        if (value != Guid.Empty && file is null) {
+        if (value.HasValue && value != Guid.Empty && file is null) {
             error = "The selected file is no longer available.";
             return;
         }
         error = null;
         ApplyFile(file);
+        automaticFiles = value.HasValue;
     }
 
     private void ApplyFile(SharedAttachment? file) {

@@ -4,6 +4,7 @@ using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Processes.Application;
+using CanDoItAll.Processes.Builder;
 using CanDoItAll.Processes.Core;
 using CanDoItAll.Processes.Projections;
 using CanDoItAll.Processes.Runtime;
@@ -52,17 +53,10 @@ internal sealed class SharedProcessExecution(SharedRunCosts costs, SharedProject
         var binding = new ProcessLaunchAccountBinding(hosting.Value.InstanceId, grants.ProfileId, user, sessionId, id.Value) { CostScope = costScope };
         await policy.RequireCurrentAsync(binding, token);
         var closure = await definitions.ResolveObservedGlobalAsync(observed, token) ?? throw new PublicationChangedException();
-        var definition = ProcessExecutableDefinitionResolver.Decode(closure, key).Definition;
-        var roles = definition.RoleUsages.ToDictionary(role => role.Key, StringComparer.OrdinalIgnoreCase);
-        if (closure.Definitions.Count != 1 || definition.LaunchDriverActivations.Count != 0 || definition.Steps.Count == 0 ||
-                definition.Steps.Any(step => !AllowsMappedWorkflow(step) || step.RoleAssignments.Count != 1 ||
-                    !roles.TryGetValue(step.RoleAssignments[0].RoleKey, out var role) || role.AllowsFallback ||
-                    !ProcessLaunchExecutorKinds.IsWorkflow(role.PreferredExecutorKind) || role.WorkflowBinding?.WorkflowVersionId is null)) {
-            throw new UnsupportedDefinitionException();
-        }
+        var children = MappedWorkflows(closure) ?? throw new UnsupportedDefinitionException();
         var allowed = await grants.ReadAsync(AccountResourceKind.Workflow, token);
         var workflowActor = new WorkflowAccountAuthority(binding.InstanceId, binding.ProfileId, user, sessionId) { ProcessDefinitionId = id.Value };
-        foreach (var child in definition.Steps.Select(step => roles[step.RoleAssignments[0].RoleKey].WorkflowBinding!).Distinct()) {
+        foreach (var child in children) {
             if (!allowed.Has(child.WorkflowId.Value, AccountResourceRights.Execute)) { throw new UnauthorizedAccessException(); }
             var version = await workflows.GetDefinitionAsync(new(child.WorkflowId.Value), new WorkflowVersionId(child.WorkflowVersionId!.Value.Value), token)
                 ?? throw new UnauthorizedAccessException();
@@ -78,6 +72,20 @@ internal sealed class SharedProcessExecution(SharedRunCosts costs, SharedProject
         var result = await launcher.LaunchAsync(request, token);
         await policy.RequireCurrentAsync(binding, token);
         return result;
+    }
+
+    internal static bool IsSupported(ProcessExecutableDefinitionClosure closure) => MappedWorkflows(closure) is not null;
+
+    private static IEnumerable<CanDoItAll.Processes.Contracts.ProcessWorkflowExecutorBinding>? MappedWorkflows(ProcessExecutableDefinitionClosure closure) {
+        var definition = ProcessExecutableDefinitionResolver.Decode(closure, closure.DefinitionKey).Definition;
+        var roles = definition.RoleUsages.ToDictionary(role => role.Key, StringComparer.OrdinalIgnoreCase);
+        if (closure.Definitions.Count != 1 || definition.LaunchDriverActivations.Count != 0 || definition.Steps.Count == 0 ||
+                definition.Steps.Any(step => !AllowsMappedWorkflow(step) || step.RoleAssignments.Count != 1 ||
+                    !roles.TryGetValue(step.RoleAssignments[0].RoleKey, out var role) || role.AllowsFallback ||
+                    !ProcessLaunchExecutorKinds.IsWorkflow(role.PreferredExecutorKind) || role.WorkflowBinding?.WorkflowVersionId is null)) {
+            return null;
+        }
+        return definition.Steps.Select(step => roles[step.RoleAssignments[0].RoleKey].WorkflowBinding!).Distinct();
     }
 
     private static bool AllowsMappedWorkflow(ProcessTemplateDefinitionStepDocument step) =>

@@ -24,6 +24,8 @@ public sealed class ProjectStructureRuntimeGuidanceContributorTests
         var message = Assert.Single(result.Messages);
         Assert.Equal(AgentContextMessageRole.System, message.Role);
         Assert.Contains("Selected-node operation contract:", message.Text, StringComparison.Ordinal);
+        Assert.Contains("current Gantt window", message.Text, StringComparison.Ordinal);
+        Assert.Contains("unset saved dates or zero effort", message.Text, StringComparison.Ordinal);
         Assert.Contains("project_structure_asset_create", message.Text, StringComparison.Ordinal);
         Assert.Contains("do not grant workspace access", message.Text, StringComparison.Ordinal);
     }

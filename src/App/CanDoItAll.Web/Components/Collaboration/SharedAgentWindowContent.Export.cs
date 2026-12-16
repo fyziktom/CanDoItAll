@@ -5,6 +5,42 @@ using Microsoft.Extensions.Logging;
 namespace CanDoItAll.Web.Components.Collaboration;
 
 public partial class SharedAgentWindowContent {
+    private SharedReplyDocument? presentation;
+    private string? presentationLink;
+    private bool shareNextPresentation;
+    private bool CanOfferPresentation => session is not null && Project?.EffectiveFeatures.HasFlag(SharedProjectUploads.Required) == true &&
+        draft.Length <= MaximumPromptLength && SharedDocumentRequest.WantsPresentation(draft);
+
+    private void SetPresentation(SharedReplyDocument? file) {
+        presentation = file;
+        presentationLink = file is null ? null :
+            $"data:{CanDoItAll.AgentFramework.Models.AgentPromptFile.Presentation};base64,{Convert.ToBase64String(file.Content)}";
+    }
+
+    private Task SharePresentationAsync() => ActAsync(AddPresentationAsync);
+
+    private async Task AddPresentationAsync() {
+        if (!CanExport || Project is not { } destination || presentation is not { } file || savedDocument is not null) {
+            return;
+        }
+        try {
+            var current = await History.ReadAsync(Agent.Id, thread.SessionId, lifetime.Token);
+            if (current.Revision != thread.Revision || current.ProjectId != destination.Id || current.LifetimeId != destination.LifetimeId ||
+                current.Turns[^1].Presentation != thread.Turns[^1].Presentation) {
+                error = "The conversation changed. Reopen it before sharing.";
+                return;
+            }
+            await Uploads.AttachAsync(destination.Id, destination.LifetimeId, file.Name, file.Content, lifetime.Token);
+            savedDocument = file.Name;
+        } catch (SharedProjectUploads.RejectedException rejected) {
+            error = rejected.Message;
+        } catch (Exception failure) when (failure is not UnauthorizedAccessException && !lifetime.IsCancellationRequested) {
+            Log.LogWarning("Cannot confirm presentation export of chat {SessionId} to project {ProjectId} ({Failure}).",
+                thread.SessionId, destination.Id, failure.GetType().Name);
+            error = "The presentation was generated. Saving could not be confirmed. Check Project Structure before trying again.";
+        }
+    }
+
     private SharedAgentThread? exporting;
     private ReplyDocumentFormat format;
     private string documentName = string.Empty;
@@ -19,9 +55,10 @@ public partial class SharedAgentWindowContent {
             return;
         }
         exporting = thread;
-        format = ReplyDocumentFormat.Markdown;
-        documentName = $"Report-{thread.SessionId:N}-{thread.Turns.Count}";
-        documentText = thread.Turns[^1].Answer;
+        var deck = thread.Turns[^1].Presentation;
+        format = deck is null ? ReplyDocumentFormat.Markdown : ReplyDocumentFormat.Presentation;
+        documentName = deck?.Name ?? $"Report-{thread.SessionId:N}-{thread.Turns.Count}";
+        documentText = deck?.Text ?? thread.Turns[^1].Answer;
         saveError = null;
         savedDocument = null;
     }

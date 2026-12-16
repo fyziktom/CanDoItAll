@@ -1,6 +1,8 @@
+using System.Text.Json;
 using CanDoItAll.Components.Gantt;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Modules.Workbench.AgentContext;
 using CanDoItAll.Modules.Workbench.CanvasAdapters;
 using CanDoItAll.SharedKernel;
 
@@ -9,6 +11,110 @@ namespace CanDoItAll.Tests.Components.ProjectStructure;
 public sealed class ProjectStructureGanttProjectionAdapterTests
 {
     private static readonly DateTimeOffset ProjectionOrigin = new(2026, 7, 14, 8, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Gantt_context_reports_elapsed_span_parallel_predecessors_and_effort_separately() {
+        var metadata = ProjectObjectMetadataSerializer.Serialize(new ProjectObjectMetadataEnvelope {
+            WorkItem = new ProjectWorkItemMetadata {
+                WorkItemKind = ProjectWorkItemKind.Task,
+                ExpectedEffortHours = 1.5m,
+                ExpectedEffortUnit = ProjectWorkItemEffortUnit.Hours,
+                ExpectedCostAmount = 914m,
+                ExpectedCostCurrencyCode = "USD"
+            }
+        });
+        var surface = CreateSurface(Guid.NewGuid(), [
+            CreateTask("task-a", "Design", ProjectionOrigin, ProjectionOrigin.AddHours(3), metadataJson: metadata),
+            CreateTask("task-b", "Procurement", ProjectionOrigin, ProjectionOrigin.AddHours(6)),
+            CreateTask("task-c", "Review", durationSeconds: 5_400)
+        ], [
+            new("task-c", "task-a", ProjectObjectLinkKind.DependsOn, true, Guid.NewGuid()),
+            new("task-c", "task-b", ProjectObjectLinkKind.DependsOn, true, Guid.NewGuid())
+        ]);
+        var projection = Build(surface, preferredTaskNodeIds: ["task-b", "task-a", "task-c"]);
+        var observation = ProjectStructureGanttObservationFactory.FromProjection(surface.ProjectId, projection, false, null, null, ProjectionOrigin);
+        var publication = ProjectStructureGanttObservationContributor.BuildPublication(observation, new(1), ProjectionOrigin, ProjectionOrigin.AddMinutes(1));
+        var summary = ProjectStructureGanttScheduleSummary.Describe(projection);
+
+        Assert.Contains(summary, publication.Fragment.Content, StringComparison.Ordinal);
+        Assert.Contains("2026-07-14T08:00:00Z .. 2026-07-14T15:30:00Z (7.5 h)", summary, StringComparison.Ordinal);
+        Assert.Contains("2 | Design | 2026-07-14T08:00:00Z .. 2026-07-14T11:00:00Z (3 h) | saved | 1.5 h", summary, StringComparison.Ordinal);
+        Assert.Contains("3 | Review | 2026-07-14T14:00:00Z .. 2026-07-14T15:30:00Z (1.5 h) | projected | unknown", summary, StringComparison.Ordinal);
+        Assert.Contains("1->3", summary, StringComparison.Ordinal);
+        Assert.Contains("2->3", summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("914", summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Gantt_context_keeps_the_display_interval_for_an_unscheduled_task_without_inventing_a_deadline() {
+        var surface = CreateSurface(Guid.NewGuid(), [CreateTask("task-a", "Prepare")], []);
+        var localTime = ProjectionOrigin.ToOffset(TimeSpan.FromHours(-10));
+        var origin = ProjectStructureGanttProjectionOptions.ResolveOriginUtc(surface, localTime);
+        var projection = new ProjectStructureGanttProjectionAdapter().Build(surface, [],
+            new ProjectStructureGanttProjectionOptions(origin, ProjectStructureGanttProjectionOptions.DefaultBarDuration));
+
+        var summary = ProjectStructureGanttScheduleSummary.Describe(projection);
+        Assert.Contains("2026-07-14T00:00:00Z .. 2026-07-14T08:00:00Z (8 h) | projected | unknown", summary, StringComparison.Ordinal);
+        Assert.Contains("not committed deadlines", summary, StringComparison.Ordinal);
+        Assert.Null(Assert.Single(surface.Nodes).StartUtc);
+        Assert.Null(Assert.Single(surface.Nodes).EndUtc);
+    }
+
+    [Fact]
+    public void Gantt_context_is_republished_when_only_an_intermediate_bar_changes_and_survives_roundtrip() {
+        var project = Guid.NewGuid();
+        var lifetime = new CanDoItAll.AgentFramework.Models.AgentProjectStructureLifetime(Guid.NewGuid(), project, Guid.NewGuid());
+        ProjectStructureGanttObservation Observe(int offset) {
+            var surface = CreateSurface(project, [
+                CreateTask("a", "Phase", ProjectionOrigin, ProjectionOrigin.AddDays(1)),
+                CreateTask("b", "Review", ProjectionOrigin.AddHours(offset), ProjectionOrigin.AddHours(offset + 1))
+            ], []);
+            return ProjectStructureGanttObservationFactory.FromProjection(project, Build(surface), false, null, null, ProjectionOrigin, lifetime);
+        }
+
+        var first = Observe(1);
+        var second = Observe(2);
+        Assert.Equal(first.ProjectedStartUtc, second.ProjectedStartUtc);
+        Assert.Equal(first.ProjectedEndUtc, second.ProjectedEndUtc);
+        Assert.NotEqual(first.ContentFingerprint, second.ContentFingerprint);
+        var restored = JsonSerializer.Deserialize<ProjectStructureGanttObservation>(JsonSerializer.Serialize(second));
+        Assert.NotNull(restored);
+        Assert.Equal(second.ContentFingerprint, restored.ContentFingerprint);
+        Assert.Equal(second.ScheduleSummary, restored.ScheduleSummary);
+    }
+
+    [Fact]
+    public void Gantt_context_uses_only_member_visible_records_and_rejects_a_replaced_project() {
+        var project = new ProjectWriteAdmission(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var visible = CreateTask("a", "Preparation", ProjectionOrigin, ProjectionOrigin.AddHours(1)) with { RecordId = Guid.NewGuid() };
+        var hidden = CreateTask("b", "Private work", ProjectionOrigin.AddDays(-12), ProjectionOrigin) with { RecordId = Guid.NewGuid() };
+        var graph = new SharedStructureGraph(project, "Restricted", "root", ProjectWorkspaceFeatures.Gantt,
+            [new(visible.Id, visible.RecordId!.Value, visible.ObjectType, visible.Title, "", null)]);
+        var source = CreateSurface(project.ProjectId, [visible, hidden],
+            [new(visible.Id, hidden.Id, ProjectObjectLinkKind.DependsOn, true, Guid.NewGuid())]) with { ExpectedProjectAdmission = project };
+        var member = ProjectStructureMemberAccess.ProjectVisibleStructure(source, graph).Surface;
+        var summary = ProjectStructureGanttScheduleSummary.Describe(Build(member));
+
+        Assert.Equal(ProjectionOrigin, ProjectStructureGanttProjectionOptions.ResolveOriginUtc(member, ProjectionOrigin.AddDays(1)));
+        Assert.Contains("Preparation", summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Private work", summary, StringComparison.Ordinal);
+        Assert.Empty(member.Links);
+        var replaced = source with { ExpectedProjectAdmission = new ProjectWriteAdmission(project.DatabaseProfileId, project.ProjectId, Guid.NewGuid()) };
+        Assert.Throws<UnauthorizedAccessException>(() => ProjectStructureMemberAccess.ProjectVisibleStructure(replaced, graph));
+    }
+
+    [Fact]
+    public void Gantt_context_bounds_detail_but_computes_the_span_across_all_bars() {
+        var tasks = Enumerable.Range(1, 200).Select(index =>
+            CreateTask($"t{index}", $"Line {index}\nsecond line", ProjectionOrigin, ProjectionOrigin.AddHours(index))).ToArray();
+        var summary = ProjectStructureGanttScheduleSummary.Describe(Build(CreateSurface(Guid.NewGuid(), tasks, [])));
+
+        Assert.True(summary.Length <= ProjectStructureGanttScheduleSummary.MaximumLength);
+        Assert.Contains("(200 h)", summary, StringComparison.Ordinal);
+        Assert.Contains("Additional tasks omitted:", summary, StringComparison.Ordinal);
+        Assert.Contains("Line 1 second line", summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Line 200 second line", summary, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Visual_task_links_preserve_parallel_work_until_a_prerequisite_is_added() {

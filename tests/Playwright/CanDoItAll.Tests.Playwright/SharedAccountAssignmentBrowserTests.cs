@@ -453,14 +453,19 @@ public sealed partial class SharedWorkspaceBrowserTests {
             person.GetByRole(AriaRole.Link, new() { Name = "Edit current definition" })).ClickAsync();
         await person.WaitForURLAsync(shared.HttpsUrl + $"/agents/workflows/{own.WorkflowId:D}");
         await Assertions.Expect(person.GetByTestId("workflow-canvas-editor")).ToBeVisibleAsync();
+        await person.GetByTestId("workflows-tab-history").ClickAsync();
+        await Assertions.Expect(person.GetByTestId("run-activity")).ToBeVisibleAsync();
         await person.GetByTestId("shared-workflow-run").ClickAsync();
+        await Assertions.Expect(person.GetByTestId("shared-workflow-run-dialog")).ToBeVisibleAsync();
         await person.GetByLabel("Workflow input").FillAsync("Synthetic review");
         if (live) {
             await person.GetByTestId("run-cost-project").SelectOptionAsync(charges.First.Id.ToString("D"));
         }
         await person.GetByRole(AriaRole.Button, new() { Name = "Start run" }).ClickAsync();
         await Assertions.Expect(person.GetByTestId("shared-workflow-result")).ToContainTextAsync("Completed", new() { Timeout = 30000 });
-        await Assertions.Expect(person.GetByTestId("workflows-tab-editor")).ToBeVisibleAsync();
+        await Assertions.Expect(person.GetByTestId("workflows-tab-editor")).ToHaveAttributeAsync("aria-selected", "true");
+        await Assertions.Expect(person.GetByTestId("shared-workflow-result")).ToBeInViewportAsync();
+        await CaptureChatAsync(person, "workflow-completed");
         await person.GetByTestId("workflows-tab-history").ClickAsync();
         var history = person.GetByTestId("run-activity");
         await Assertions.Expect(history).ToContainTextAsync("Completed");
@@ -485,6 +490,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await field.PressAsync("Tab");
         await person.GetByTestId("workflow-canvas-save").ClickAsync();
         await Assertions.Expect(person.GetByTestId("shared-workflow-run")).ToHaveCountAsync(0, new() { Timeout = 20000 });
+        await Assertions.Expect(person.GetByTestId("shared-workflow-inactive")).ToContainTextAsync("Draft");
         await Assertions.Expect(person.GetByTestId("workflow-canvas-editor")).ToBeVisibleAsync();
         await Assertions.Expect(inspector).ToHaveAttributeAsync("aria-pressed", "true");
         await person.ReloadAsync();
@@ -638,7 +644,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await initial.Locator(".cw-context-menu__action[data-action-id^='process-canvas:select:']").ClickAsync();
         await Assertions.Expect(initial.GetByTestId("processes-canvas-selection-window")).ToBeVisibleAsync();
         await initial.GetByTestId("shared-process-run").ClickAsync();
-        await Assertions.Expect(initial.GetByTestId("shared-automation-catalog")).ToContainTextAsync("This operation requires current access");
+        var errorMessage = initial.GetByTestId("shared-process-error");
+        await Assertions.Expect(errorMessage).ToContainTextAsync("This operation requires current access");
+        await Assertions.Expect(errorMessage).ToBeInViewportAsync();
         await Assertions.Expect(initial.GetByTestId("shared-process-result")).ToHaveCountAsync(0);
         await dialog.GetByRole(AriaRole.Tab, new() { Name = "Workflows" }).ClickAsync();
         await SelectGrantAsync(dialog, child.WorkflowId, "Workflow");
@@ -759,6 +767,18 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await actor.GetByTestId("processes-catalog-manager").ClickAsync();
         await activity.GetByTestId("ask-run-manager").ClickAsync();
         await Assertions.Expect(actor.GetByTestId("run-manager")).ToContainTextAsync("No available manager");
+        const string unsupported = "business-plan-development";
+        await dialog.GetByRole(AriaRole.Tab, new() { Name = "Processes" }).ClickAsync();
+        await SelectGrantAsync(dialog, ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new(unsupported)).Value, "Process");
+        await dialog.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
+        await dialog.GetByTestId("save-account-access").ClickAsync();
+        await Assertions.Expect(dialog.GetByText("Access updated.")).ToBeVisibleAsync();
+        await using var refreshed = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        var operatorTemplate = await SignInAsync(refreshed, shared, "process-owner", password);
+        await operatorTemplate.GotoAsync(shared.HttpsUrl + "/processes/workspace?definitionKey=" + unsupported);
+        await Assertions.Expect(operatorTemplate.GetByTestId("shared-process-unsupported")).ToBeInViewportAsync();
+        await Assertions.Expect(operatorTemplate.GetByTestId("shared-process-run")).ToHaveCountAsync(0);
+        await Assertions.Expect(operatorTemplate.GetByTestId("run-cost-project")).ToHaveCountAsync(0);
         await admin.GotoAsync(shared.HttpsUrl + "/processes");
         await admin.GetByTestId("processes-catalog-runs").ClickAsync();
         await admin.WaitForURLAsync("**/processes/workspace?*runs*");

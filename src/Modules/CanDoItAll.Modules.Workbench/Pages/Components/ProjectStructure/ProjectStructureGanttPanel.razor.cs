@@ -13,7 +13,7 @@ namespace CanDoItAll.Modules.Workbench.Pages;
 
 public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposable
 {
-    private static readonly TimeSpan DefaultTaskDuration = TimeSpan.FromHours(8);
+    private static readonly TimeSpan DefaultTaskDuration = ProjectStructureGanttProjectionOptions.DefaultBarDuration;
     private readonly CancellationTokenSource lifetimeCancellation = new();
     private readonly ProjectStructureAgentContext uiMutationOwner = CreateUiMutationOwner();
     private IReadOnlyList<ProjectPartyAssignmentDetail> loadedAssignments = [];
@@ -244,7 +244,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         {
             projectionProjectId = ProjectId;
             projection = null;
-            projectionOriginUtc = ResolveProjectionOriginUtc(capturedSurface);
+            projectionOriginUtc = ProjectStructureGanttProjectionOptions.ResolveOriginUtc(capturedSurface, DateTimeOffset.UtcNow);
             insertionCandidate = CreateInsertionCandidate(projectionOriginUtc);
         }
 
@@ -872,22 +872,6 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
             "New task",
             start,
             start + DefaultTaskDuration);
-    }
-
-    private static DateTimeOffset ResolveProjectionOriginUtc(ProjectStructureSurface surface)
-    {
-        var earliestPersistedStart = surface.Nodes
-            .Where(static node => node.StartUtc.HasValue)
-            .Select(static node => node.StartUtc!.Value.ToUniversalTime())
-            .DefaultIfEmpty()
-            .Min();
-        if (earliestPersistedStart != default)
-        {
-            return earliestPersistedStart;
-        }
-
-        var utcToday = DateTime.UtcNow.Date;
-        return new DateTimeOffset(utcToday, TimeSpan.Zero);
     }
 
     private static string BuildMutationStatus(

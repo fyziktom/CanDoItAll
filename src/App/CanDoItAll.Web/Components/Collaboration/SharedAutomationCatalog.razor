@@ -55,6 +55,15 @@
             </SharingActions>
             <Editor>
             @if (workflow is { } detail) {
+                @if (detail.Item.Status != WorkflowLifecycleStatus.Active) {
+                    <TextBlock TextStyle="TextStyle.Note" data-testid="shared-workflow-inactive"
+                               Value="@($"This version is {detail.Item.Status}. Shared accounts can only run active versions.")" />
+                } else if (!detail.Executable) {
+                    <TextBlock TextStyle="TextStyle.Note" data-testid="shared-workflow-unavailable"
+                               Value="@(detail.CanExecute ? "This workflow uses steps that require a workspace operator." : "Running this workflow requires Execute access.")" />
+                }
+                @if (writeError is not null && !runOpen) { <Alert AlertStyle="AlertStyle.Warning">@writeError</Alert> }
+                @if (runResult is not null) { <Alert AlertStyle="AlertStyle.Info" data-testid="shared-workflow-result">@runResult</Alert> }
                 @if (detail.AuthoringDefinition is { } document && detail.Editor is { } access) {
                     <WorkflowCanvasEditor @key="access" Definition="document" HeadObservation="editorHead"
                         Authorize="access.Authorize" Access="access" OwnerToken="lifetime.Token" DefinitionSaved="saved => SavedDocument(access, saved)" />
@@ -96,23 +105,22 @@
                 </Dialog>
             }
             }
-            @if (runOpen) {
-                <Dialog IsOpen="true" Title="Run workflow" OnClose="() => runOpen = false" TestId="shared-workflow-run-dialog">
-                    <ChildContent>
-                        @CostSelector
-                        <FormField Text="Input"><TextAreaInput @bind-Value="runInput" Immediate="true" maxlength="8000" aria-label="Workflow input" /></FormField>
-                        @if (writeError is not null) { <Alert AlertStyle="AlertStyle.Warning">@writeError</Alert> }
-                        <Button Text="Start run" Icon="play_arrow" Click="RunAsync" Disabled="@saving" />
-                    </ChildContent>
-                </Dialog>
-            }
-            @if (writeError is not null && !runOpen) { <Alert AlertStyle="AlertStyle.Warning">@writeError</Alert> }
-            @if (runResult is not null) { <Alert AlertStyle="AlertStyle.Info" data-testid="shared-workflow-result">@runResult</Alert> }
-
         } else {
             <EmptyState Title="No available definitions" Description="This workflow is unavailable to your account." />
         }
             </Editor>
+            <Overlays>
+                @if (runOpen && workflow is { Executable: true }) {
+                    <Dialog IsOpen="true" Title="Run workflow" OnClose="() => runOpen = false" TestId="shared-workflow-run-dialog">
+                        <ChildContent>
+                            @CostSelector
+                            <FormField Text="Input"><TextAreaInput @bind-Value="runInput" Immediate="true" maxlength="8000" aria-label="Workflow input" /></FormField>
+                            @if (writeError is not null) { <Alert AlertStyle="AlertStyle.Warning">@writeError</Alert> }
+                            <Button Text="Start run" Icon="play_arrow" Click="RunAsync" Disabled="@saving" />
+                        </ChildContent>
+                    </Dialog>
+                }
+            </Overlays>
         </WorkflowShellSurface>
     } else if (processWorkspace) {
         <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
@@ -133,6 +141,14 @@
             }
         </Cluster>
         @if (process is not null) {
+            @if (writeError is not null) {
+                <Alert AlertStyle="AlertStyle.Warning" data-testid="shared-process-error">@writeError</Alert>
+            }
+            @if (process.Launch == SharedProcessLaunch.Unsupported) {
+                <TextBlock TextStyle="TextStyle.Note" data-testid="shared-process-unsupported" Value="@OperatorRequired" />
+            } else if (process.Launch == SharedProcessLaunch.Unavailable) {
+                <Alert AlertStyle="AlertStyle.Warning">The process publication could not be verified. Reopen this process to check for updates.</Alert>
+            }
             @if (publicationChanged) {
                 <Alert AlertStyle="AlertStyle.Warning" data-testid="process-publication-changed">The published process changed. Reopen the process and review the current publication before starting it.</Alert>
             }
@@ -142,7 +158,6 @@
                     <ProcessDefinitionCanvasPanel Canvas="process.Canvas" Session="this" Scope="ProcessWorkspaceShellScope.Global" Disabled="@(!process.Editable || saving)" ExecuteCommand="SaveProcessAsync" />
                 </Editor>
             </ProcessCatalogSurface>
-            @if (writeError is not null) { <Alert AlertStyle="AlertStyle.Warning">@writeError</Alert> }
         } else {
             <EmptyState Title="Process unavailable" Description="Select a process from the catalog." />
         }
@@ -241,6 +256,7 @@
     private Task RunAsync() => WriteAsync(async () => {
         if (workflow is not { Executable: true } current) { return; }
         var run = await Execution.StartAsync(current.Item, runInput, intentId, lifetime.Token, costScope);
+        workflowTab = WorkflowTab.Editor;
         runResult = $"Run {run.RunId.Value:D} · {run.State}";
         runOpen = false;
     });
@@ -274,10 +290,11 @@
                 UpdatedAtUtc = saved.UpdatedAtUtc, Status = saved.Status
             },
             AuthoringDefinition = saved,
-            Executable = false
+            Supported = SharedWorkflowExecution.IsSupported(saved)
         });
     }
 
+    private const string OperatorRequired = "A workspace operator must launch this process. Shared accounts can only run processes with a supported workflow assigned to each step.";
     private Guid processIntent;
     private bool publicationChanged;
     private Task RunProcessAsync(ProcessAuthoringObservation observed) => WriteAsync(async () => {
@@ -306,7 +323,7 @@
             processIntent = Guid.Empty;
             publicationChanged = true;
         } catch (SharedProcessExecution.UnsupportedDefinitionException) {
-            writeError = "This process needs a workspace operator. Shared account execution requires a published workflow assigned to every step.";
+            writeError = OperatorRequired;
         } catch (Exception error) {
             var launching = runOpen || processIntent != Guid.Empty;
             Logger.LogWarning("Automation request failed for {Kind} (launch {Launching}, {Failure}).", Kind, launching, error.GetType().Name);
@@ -340,16 +357,34 @@
         }
     }
 
+    private async Task<bool> RefreshRunCostsAsync(bool enabled, long started) {
+        var options = enabled ? await RunCosts.OptionsAsync(lifetime.Token) : [];
+        if (started != revision || saving) {
+            return false;
+        }
+        costProjects = options;
+        costScope = null;
+        return true;
+    }
+
     private async Task RefreshAccessAsync() {
         if (loading || saving || failed) { return; }
         var started = revision;
         try {
             if (workflow is { } opened) {
                 if (opened.Editor is not null) {
-                    var head = await Reader.ObserveEditAsync(opened.Item.Id, lifetime.Token);
+                    var (head, canExecute) = await Reader.ObserveEditAsync(opened.Item.Id, lifetime.Token);
                     if (started != revision || saving) { return; }
                     if (head is not null) {
-                        if (editorHead != head) {
+                        if (opened.CanExecute != canExecute) {
+                            if (!await RefreshRunCostsAsync(canExecute && opened.Supported, started)) {
+                                return;
+                            }
+                            workflow = opened with { CanExecute = canExecute };
+                            runOpen = false;
+                            runResult = null;
+                        }
+                        if (editorHead != head || opened.CanExecute != canExecute) {
                             editorHead = head;
                             StateHasChanged();
                         }
@@ -359,14 +394,17 @@
                 var current = await Reader.WorkflowGraphAsync(opened.Item.Id.Value, opened.Item.VersionId.Value, lifetime.Token);
                 if (started != revision || saving) { return; }
                 if (current is not null && current.Editable == opened.Editable && current.Executable == opened.Executable &&
-                    current.CanEditCurrent == opened.CanEditCurrent) { return; }
+                    current.CanExecute == opened.CanExecute && current.CanEditCurrent == opened.CanEditCurrent) { return; }
+                if (current?.Executable != opened.Executable && !await RefreshRunCostsAsync(current?.Executable == true, started)) {
+                    return;
+                }
                 SetDocument(current);
                 runOpen = false;
                 runResult = null;
             } else if (process is { } viewed) {
-                var current = await Reader.ProcessGraphAsync(processKey, lifetime.Token, ProjectId);
+                var current = await Reader.ProcessGraphAsync(processKey, lifetime.Token, ProjectId, viewed);
                 if (started != revision || saving) { return; }
-                if (current is not null && current.Executable == viewed.Executable && current.Editable == viewed.Editable && current.DefinitionRights == viewed.DefinitionRights) {
+                if (current is not null && current.Launch == viewed.Launch && current.Editable == viewed.Editable && current.DefinitionRights == viewed.DefinitionRights) {
                     if (current.Executable && current.Canvas.Observation?.PublishedId != viewed.Canvas.Observation?.PublishedId) {
                         if (!publicationChanged) {
                             publicationChanged = true;
@@ -375,6 +413,9 @@
                         return;
                     }
                     if (current.Canvas.VersionToken == viewed.Canvas.VersionToken) { return; }
+                }
+                if (current?.Executable != viewed.Executable && !await RefreshRunCostsAsync(current?.Executable == true, started)) {
+                    return;
                 }
                 process = current;
                 runResult = null;

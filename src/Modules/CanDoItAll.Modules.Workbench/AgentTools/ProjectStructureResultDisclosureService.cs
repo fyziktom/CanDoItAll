@@ -5,6 +5,7 @@ using CanDoItAll.AgentFramework.Tooling;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench.ProjectStructure;
 using Microsoft.Extensions.AI;
 
 namespace CanDoItAll.Modules.Workbench;
@@ -49,10 +50,16 @@ internal sealed class ProjectStructureResultDisclosureService(
 
     internal async Task<ProjectStructureResultEvidenceScope> BeginAsync(AgentRuntimeToolProviderContext context,
         string toolName, AIFunctionArguments arguments, ProjectWriteAdmission? sourceAdmission, CancellationToken cancellationToken) {
-        var session = await RequireSessionAsync(context, cancellationToken);
+        var observation = await RequireSessionAsync(context, cancellationToken);
+        var session = observation.Session;
         var all = CapturesCollection(toolName);
         var initial = all ? await ReadAllAsync(cancellationToken) : new Dictionary<Guid, ProjectWriteAdmission>();
         var capture = new ProjectStructureResultEvidenceScope(toolName, session.Profile.ProfileId, session.AgentId, projects.CaptureAsync, initial, all);
+        if (toolName == ProjectStructureToolPolicy.ProjectStructureRead &&
+            session.Purpose == AgentRuntimeContextPurpose.InteractiveChat && context.Purpose == AgentRuntimeToolProviderPurpose.InteractiveChat &&
+            observation.TurnContext is { } turn && observation.Governance?.SourceProjectLifetime is { } source) {
+            capture.BindInvocationSnapshot(context.GetAttachments<ProjectStructureInvocationSnapshot>(), turn, source, session.Profile.Generation);
+        }
         if (sourceAdmission is not null) {
             capture.Record(sourceAdmission);
         } else if (context.Governance?.WorkspaceScope is { Kind: WorkspaceScopeKind.Project } scope &&
@@ -86,7 +93,7 @@ internal sealed class ProjectStructureResultDisclosureService(
 
     internal async ValueTask<IAsyncDisposable?> AuthorizeAsync(AgentRuntimeToolProviderContext context,
         AgentToolResultDisclosure disclosure, CancellationToken cancellationToken) {
-        var session = await RequireSessionAsync(context, cancellationToken);
+        var session = (await RequireSessionAsync(context, cancellationToken)).Session;
         if (disclosure.Evidence is null) {
             throw Unavailable();
         }
@@ -148,7 +155,7 @@ internal sealed class ProjectStructureResultDisclosureService(
         }
     }
 
-    private async Task<AgentToolSessionAdmission> RequireSessionAsync(AgentRuntimeToolProviderContext context,
+    private async Task<AgentToolSessionObservation> RequireSessionAsync(AgentRuntimeToolProviderContext context,
         CancellationToken cancellationToken) {
         if (!UsesJournal(context)) {
             throw Denied();
@@ -166,7 +173,7 @@ internal sealed class ProjectStructureResultDisclosureService(
                     context.Purpose != AgentRuntimeToolProviderPurpose.GovernedProcessAutomation) {
                 throw Denied();
             }
-            return session;
+            return observation;
         }
         var source = observation.TurnContext;
         var original = observation.Governance;
@@ -189,7 +196,7 @@ internal sealed class ProjectStructureResultDisclosureService(
                 current.SchemaVersion != original.EffectiveSchemaVersion || current.SourceProjectLifetime != original.SourceProjectLifetime) {
             throw Denied();
         }
-        return session;
+        return observation;
     }
 
     private static bool Allows(AgentProjectStructureAccessSettings access, ProjectWriteAdmission target)

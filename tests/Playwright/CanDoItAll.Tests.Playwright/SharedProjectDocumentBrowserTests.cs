@@ -78,6 +78,53 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var presentation = PresentationDocumentService.Inspect(slides);
         Assert.Equal(2, presentation.Count);
         Assert.Contains("Difference 53 EUR", presentation[1].Text, StringComparison.Ordinal);
+        if (live) {
+            await CheckGeneratedDeckAsync(page, scanner, db, project, host);
+        }
+    }
+
+    private static async Task CheckGeneratedDeckAsync(IPage page, TransferScannerFixture scanner, WorkbenchDbContext db, Project project, string host) {
+        var chat = page.GetByTestId("assigned-agent-thread");
+        await chat.GetByTestId("chat-prompt-input").FillAsync(
+            "Create a three-slide PPTX based on the PDF. Include the quote code and the total in EUR. Add it to this project.");
+        await page.GetByLabel("Add generated PPTX to project").CheckAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var scanned = scanner.ScanGeneratedFileAsync(timeout.Token);
+        await chat.GetByTestId("chat-send-button").ClickAsync();
+        await Assertions.Expect(chat.GetByTestId("chat-execution-stream")).ToContainTextAsync("Drafting PowerPoint slides", new() { Timeout = 30000 });
+        await CaptureChatAsync(page, "draft-presentation");
+        await Assertions.Expect(chat.GetByTestId("chat-execution-summary")).ToBeVisibleAsync(new() { Timeout = 210000 });
+        await Assertions.Expect(chat.GetByTestId("export-confirmed")).ToContainTextAsync(".pptx");
+        await Assertions.Expect(page.GetByTestId("project-document-confirmation")).ToHaveCountAsync(0);
+        await CaptureChatAsync(page, "added-presentation");
+        var download = await page.RunAndWaitForDownloadAsync(() => chat.GetByTestId("download-presentation").ClickAsync());
+        var content = await File.ReadAllBytesAsync(await download.PathAsync());
+        Assert.Equal(await scanned, Convert.ToHexString(SHA256.HashData(content)));
+        var created = await db.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(item =>
+            item.ProjectId == project.Id && item.Title == download.SuggestedFilename);
+        var response = await page.Context.APIRequest.GetAsync($"{host}/team/attachments/{project.Id:D}/{project.LifetimeId:D}/{created.Id:D}");
+        Assert.Equal(200, response.Status);
+        Assert.Equal(content, await response.BodyAsync());
+        var slides = PresentationDocumentService.Inspect(content);
+        Assert.Equal(3, slides.Count);
+        Assert.Contains(slides, slide => slide.Text.Contains("ORCHID73", StringComparison.Ordinal));
+        Assert.Contains(slides, slide => slide.Text.Contains("187", StringComparison.Ordinal));
+
+        var reopened = await page.Context.NewPageAsync();
+        try {
+            await reopened.GotoAsync(host + "/");
+            await reopened.GetByTestId("shell-agent-chats-action").ClickAsync();
+            await reopened.GetByRole(AriaRole.Button, new() { Name = "Open chat history for Portfolio assistant" }).ClickAsync();
+            await reopened.GetByTestId("agent-thread-history-row").Filter(new() { HasText = "Read the quote identifier" }).ClickAsync();
+            var restored = reopened.GetByTestId("download-presentation");
+            await Assertions.Expect(restored).ToBeVisibleAsync(new() { Timeout = 20000 });
+            var restoredDownload = await reopened.RunAndWaitForDownloadAsync(() => restored.ClickAsync());
+            Assert.Equal(download.SuggestedFilename, restoredDownload.SuggestedFilename);
+            Assert.Equal(slides, PresentationDocumentService.Inspect(await File.ReadAllBytesAsync(await restoredDownload.PathAsync())));
+            await CaptureChatAsync(reopened, "restored-presentation");
+        } finally {
+            await reopened.CloseAsync();
+        }
     }
 
     private static async Task CancelFileChoiceAsync(ILocator dialog, ILocator chat, string draft) {
@@ -127,6 +174,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await message.FillAsync(prompt);
         var picker = chat.GetByLabel("Project document", new() { Exact = true });
         await picker.SelectOptionAsync(new SelectOptionValue { Label = "No attachment" });
+        await Assertions.Expect(picker).ToHaveValueAsync("");
+        await picker.SelectOptionAsync(Guid.Empty.ToString("D"));
+        await Assertions.Expect(picker).ToHaveValueAsync(Guid.Empty.ToString("D"));
         await Assertions.Expect(picker).ToContainTextAsync("quote.pdf");
         await Assertions.Expect(message).ToHaveValueAsync(prompt);
         if (live) {
@@ -143,12 +193,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         }
         await chat.GetByTestId("chat-send-button").ClickAsync();
         var confirmation = page.GetByTestId("project-document-confirmation");
-        await Assertions.Expect(confirmation.GetByLabel("File to send")).ToContainTextAsync("quote.pdf");
-        await Assertions.Expect(confirmation).Not.ToContainTextAsync("summary.pptx");
-        await confirmation.GetByTestId("send-with-project-file").ClickAsync();
         var replies = chat.GetByTestId("conversation-message");
         await Assertions.Expect(replies.Last).ToContainTextAsync("ORCHID73", new() { Timeout = live ? 90000 : 10000 });
+        await Assertions.Expect(confirmation).ToHaveCountAsync(0);
         await Assertions.Expect(replies.First).ToContainTextAsync("quote.pdf");
+        await Assertions.Expect(chat.GetByTestId("chat-execution-summary")).ToContainTextAsync("Reply saved to history");
+        await Assertions.Expect(chat.Page.GetByTestId("floating-agent-chat-run-state")).ToHaveTextAsync("Completed");
         if (live) {
             await Assertions.Expect(replies.Last).ToContainTextAsync("134");
             await Assertions.Expect(replies.Last).ToContainTextAsync("53");
@@ -158,6 +208,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await message.FillAsync(other);
         await chat.GetByTestId("chat-send-button").ClickAsync();
         await Assertions.Expect(confirmation).ToContainTextAsync("This thread uses quote.pdf");
+        await Assertions.Expect(confirmation.GetByTestId("send-with-project-file")).ToHaveCountAsync(0);
         await CancelFileChoiceAsync(confirmation, chat, other);
     }
 }

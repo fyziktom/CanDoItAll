@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench.ProjectStructure;
 
 namespace CanDoItAll.Modules.Workbench;
 
@@ -56,9 +57,31 @@ internal sealed class ProjectStructureResultEvidenceScope(
     private readonly HashSet<Guid> directAccess = [];
     private readonly HashSet<Guid> observed = [];
     private ProjectStructureDisclosureState state;
+    private Guid? verifiedSnapshotProject;
     private bool hasResult;
 
     internal IReadOnlySet<Guid> TargetIds => requested;
+
+    internal void BindInvocationSnapshot(IReadOnlyList<AgentChatContextAttachmentEnvelope> attachments,
+        AgentTurnContextReference turn, AgentProjectStructureLifetime source, DatabaseProfileGeneration generation) {
+        if (toolName != ProjectStructureToolPolicy.ProjectStructureRead ||
+            source.DatabaseProfileId != databaseProfileId ||
+            !original.TryGetValue(source.ProjectId, out var project) || project.LifetimeId != source.LifetimeId ||
+            turn.SourceKind.Value != ProjectStructureAgentChatContextBuilder.SourceKind ||
+            !Guid.TryParse(turn.SourceId.Value, out var id) || id != source.ProjectId ||
+            attachments is not [var envelope] || envelope.Kind.Value != ProjectStructureInvocationSnapshotMapper.AttachmentKindValue ||
+            envelope.Source.Kind != turn.SourceKind || envelope.Source.Id != turn.SourceId ||
+            envelope.WorkspaceScope is not { Kind: WorkspaceScopeKind.Project } scope ||
+            !Guid.TryParse(scope.Key, out var scopeId) || scopeId != id ||
+            envelope.ResolveFreshness(generation, turn.CapturedAtUtc) != AgentChatContextAttachmentFreshness.Current ||
+            !envelope.TryGetAttachment<ProjectStructureInvocationSnapshot>(out var snapshot) ||
+            snapshot.ObservedProjectLifetime != source || snapshot.ProjectId != id ||
+            snapshot.Nodes.Any(node => node.RelatedProjectId is { } related && related != id) ||
+            envelope.ContentFingerprint != ProjectStructureInvocationSnapshotMapper.ComputeContentFingerprint(snapshot)) {
+            return;
+        }
+        verifiedSnapshotProject = id;
+    }
 
     internal IDisposable Bind() {
         var previous = Current.Value;
@@ -173,7 +196,9 @@ internal sealed class ProjectStructureResultEvidenceScope(
                 observed.Add(read.ProjectId);
                 AddNodeKeys(read.Nodes.Select(node => node.Id).Concat(read.Nodes.Select(node => node.ParentId))
                     .Concat(read.Links.SelectMany(link => new[] { link.SourceId, link.TargetId })));
-                if (read.Source != ProjectStructureReadSource.CanonicalCurrent) {
+                if (read.Source != ProjectStructureReadSource.CanonicalCurrent &&
+                    (read.Source != ProjectStructureReadSource.InvocationSnapshot || verifiedSnapshotProject != read.ProjectId ||
+                     !directAccess.Contains(read.ProjectId) || requested.Any(id => id != read.ProjectId) || observed.Any(id => id != read.ProjectId))) {
                     MarkUnavailable(ProjectStructureDisclosureState.HistoricalSourceUnavailable);
                 }
                 break;

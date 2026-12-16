@@ -8,6 +8,7 @@ using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Tooling;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench.AgentContext;
 using CanDoItAll.Modules.Workbench.ProjectStructure;
 using CanDoItAll.Modules.Workspace;
 using CanDoItAll.SharedKernel;
@@ -635,7 +636,7 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                 tools.Add(AIFunctionFactory.Create(
                     (Guid projectId, ProjectPlanSummaryQuery? request = null, CancellationToken cancellationToken = default) => ProjectPlanSummaryGetAsync(agent, accessState, projectId, request, cancellationToken),
                     ProjectStructureToolPolicy.ProjectPlanSummaryGet,
-                    "Returns a database-filtered project plan summary with task-state counts, expected cost by currency, schedule metrics, resource-group coverage, and bounded running/blocked/waiting task previews."));
+                    "Returns a database-filtered project plan summary with task-state counts, expected cost by currency, saved schedule metrics, resource-group coverage, and bounded task previews. For displayed time and computed bars, read the Gantt window in warnings."));
             }
 
             if (accessState.CanWriteTasksUnscoped)
@@ -708,6 +709,14 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                 cancellationToken);
         }
 
+        private IReadOnlyList<string> WithGanttWarning(ProjectStructureAccessState access, Guid projectId,
+            IReadOnlyList<string> warnings) =>
+            access.ProviderContext is { Purpose: AgentRuntimeToolProviderPurpose.InteractiveChat } provider
+                ? ProjectStructureGanttScheduleSummary.WithDisplayWarning(warnings, projectId, access.SourceProject,
+                    provider.GetAttachments<ProjectStructureGanttObservationAttachment>(),
+                    new(databaseRuntimeState.GetSnapshot().Generation), timeProvider.GetUtcNow())
+                : warnings;
+
         private Task<ProjectPlanSummary> ProjectPlanSummaryGetAsync(
             AgentDefinition agent,
             ProjectStructureAccessState accessState,
@@ -730,7 +739,8 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                         agent.Id,
                         projectId,
                         cancellationToken);
-                    return await planAnalyticsService.GetSummaryAsync(projectId, request, cancellationToken);
+                    var summary = await planAnalyticsService.GetSummaryAsync(projectId, request, cancellationToken);
+                    return summary with { Warnings = WithGanttWarning(accessState, projectId, summary.Warnings) };
                 },
                 cancellationToken);
         }
@@ -1135,7 +1145,7 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                         response.ProjectName,
                         nodes.Select(ProjectStructureAgentToolResponseProjection.MapCompactNode).ToList(),
                         response.Links,
-                        warnings,
+                        WithGanttWarning(accessState, projectId, warnings),
                         dispatch.Source) {
                         ExpectedGraph = response.ExpectedGraph,
                         ExpectedProjectAdmission = response.ExpectedProjectAdmission

@@ -46,6 +46,12 @@ public sealed record ProjectStructureGanttExpectedCostTotal(
 
 public sealed class ProjectStructureGanttProjectionOptions
 {
+    internal static readonly TimeSpan DefaultBarDuration = TimeSpan.FromHours(8);
+
+    internal static DateTimeOffset ResolveOriginUtc(ProjectStructureSurface surface, DateTimeOffset now) =>
+        surface.Nodes.Min(static node => node.StartUtc)?.ToUniversalTime() ??
+        new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+
     public ProjectStructureGanttProjectionOptions(
         DateTimeOffset projectionOriginUtc,
         TimeSpan defaultTaskDuration,

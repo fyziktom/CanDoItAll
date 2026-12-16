@@ -199,6 +199,14 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
         if (graph.Project != project || graph.Features != features || !Active) {
             throw new UnauthorizedAccessException();
         }
+        return ProjectVisibleStructure(source, graph);
+    }
+
+    internal static Projection ProjectVisibleStructure(ProjectStructureSurface source, SharedStructureGraph graph) {
+        var project = graph.Project;
+        if (source.ExpectedProjectAdmission != project || source.ProjectId != project.ProjectId) {
+            throw new UnauthorizedAccessException();
+        }
         var visible = graph.Nodes.ToDictionary(x => x.Id, StringComparer.Ordinal);
         var nodes = new List<ProjectStructureNode>();
         foreach (var node in source.Nodes) {
@@ -226,7 +234,7 @@ public sealed class ProjectStructureMemberAccess(SharedProjectPortfolio portfoli
                 nodes.Add(node);
             }
         }
-        var files = features.HasFlag(ProjectWorkspaceFeatures.Files) && graph.AttachmentNodes.Length > 0
+        var files = graph.Features.HasFlag(ProjectWorkspaceFeatures.Files) && graph.AttachmentNodes.Length > 0
             ? new AttachmentScope(graph.AttachmentNodes, graph.Nodes.Where(row => row.Kind == ProjectObjectType.File)
                 .ToDictionary(row => row.RecordId, row => row.Title))
             : null;

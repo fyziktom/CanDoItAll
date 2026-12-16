@@ -2,12 +2,15 @@ using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Maf;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Tools.Documents;
+using ClosedXML.Excel;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
 using Microsoft.Extensions.AI;
 using System.Text;
 using System.Text.Json;
+using A = DocumentFormat.OpenXml.Drawing;
+using C = DocumentFormat.OpenXml.Drawing.Charts;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework;
 
@@ -31,6 +34,93 @@ public sealed class PresentationDocumentTests {
             new PresentationSlideSummary(2, "Zahrada\nNabídka", 1),
             new PresentationSlideSummary(3, "Shrnutí\nHotovo", 0)
         ], PresentationDocumentService.Inspect(bytes));
+    }
+
+    [Fact]
+    public void Creates_a_cover_lists_and_a_native_table_with_separate_speaker_notes() {
+        var bytes = PresentationDocumentService.Create([
+            new("Dodání", "Dvě nabídky") { Notes = "For the presenter only." },
+            new("Varianty", "| Zdroj | Dní |\n|---|---:|\n| Αθήνα | 16 |\n| 東京 | 24 |") { Notes = "Druhý snímek" },
+            new("Rozpočet", "- Práce\n- Služby"),
+            new("Další postup", "1. Vyhodnotit\n2. Objednat")
+        ], new Dictionary<string, byte[]>());
+
+        using var stream = new MemoryStream(bytes);
+        using var deck = PresentationDocument.Open(stream, false);
+        Assert.Empty(new OpenXmlValidator(FileFormatVersions.Office2019).Validate(deck));
+        var parts = deck.PresentationPart!.SlideParts.ToArray();
+        Assert.Single(parts, part => part.Slide!.CommonSlideData!.Background is not null);
+        var table = Assert.Single(parts.SelectMany(part => part.Slide!.Descendants<A.Table>()));
+        Assert.Equal(3, table.Elements<A.TableRow>().Count());
+        Assert.Equal(2, table.TableGrid!.Elements<A.GridColumn>().Count());
+        Assert.Equal(2, parts.Sum(part => part.Slide!.Descendants<A.CharacterBullet>().Count()));
+        Assert.Equal(2, parts.Sum(part => part.Slide!.Descendants<A.AutoNumberedBullet>().Count()));
+        var notes = parts.Select(part => part.NotesSlidePart?.NotesSlide?.InnerText).OfType<string>().ToArray();
+        Assert.Contains("For the presenter only.", notes);
+        Assert.Contains("Druhý snímek", notes);
+        var summaries = PresentationDocumentService.Inspect(bytes);
+        Assert.Equal("Dodání\nDvě nabídky", summaries[0].Text);
+        Assert.Equal("Varianty\nZdroj\nDní\nΑθήνα\n16\n東京\n24", summaries[1].Text);
+    }
+
+    [Fact]
+    public void Fits_wide_glyphs_before_render_and_rejects_text_too_dense_to_read() {
+        var item = new string('田', 44);
+        var body = string.Join("\n", Enumerable.Repeat($"- {item}", 8));
+        var images = new Dictionary<string, byte[]>();
+        var bytes = PresentationDocumentService.Create([new("測定結果", body)], images);
+        using var stream = new MemoryStream(bytes);
+        using var deck = PresentationDocument.Open(stream, false);
+        var slide = Assert.Single(deck.PresentationPart!.SlideParts).Slide!;
+        var bullets = slide.Descendants<A.Paragraph>().Where(p => p.InnerText == item).ToArray();
+        Assert.Equal(8, bullets.Length);
+        Assert.All(bullets, bullet => Assert.InRange(Assert.Single(bullet.Descendants<A.RunProperties>()).FontSize!.Value, 1000, 1700));
+        var tooManyLines = string.Join("\n", Enumerable.Repeat("Line", 80));
+        Assert.Throws<ArgumentException>(() => PresentationDocumentService.Create([new("Title", tooManyLines)], images));
+    }
+
+    [Fact]
+    public void Native_chart_keeps_the_cache_and_embedded_workbook_in_sync() {
+        var bytes = PresentationDocumentService.Create(
+            [new("Lead time", "Chart: Days\nAlpha | 31.5\n'23 | 21\n=Gamma | 0")], new Dictionary<string, byte[]>());
+        using var stream = new MemoryStream(bytes);
+        using var deck = PresentationDocument.Open(stream, false);
+        Assert.Empty(new OpenXmlValidator(FileFormatVersions.Office2019).Validate(deck));
+        var part = Assert.Single(Assert.Single(deck.PresentationPart!.SlideParts).ChartParts);
+        var series = Assert.Single(part.ChartSpace!.Descendants<C.BarChartSeries>());
+        Assert.Equal(["Data!$B$1", "Data!$A$2:$A$4", "Data!$B$2:$B$4"], series.Descendants<C.Formula>().Select(formula => formula.Text));
+        Assert.Empty(part.ExternalRelationships);
+        using var data = part.EmbeddedPackagePart!.GetStream(FileMode.Open, FileAccess.Read);
+        using var workbook = new XLWorkbook(data);
+        var sheet = workbook.Worksheet("Data");
+        Assert.Equal("Days", sheet.Cell("B1").GetString());
+        Assert.Equal("Alpha", sheet.Cell("A2").GetString());
+        Assert.Equal("'23", sheet.Cell("A3").GetString());
+        Assert.Equal("=Gamma", sheet.Cell("A4").GetString());
+        Assert.False(sheet.Cell("A4").HasFormula);
+        Assert.Equal(31.5, sheet.Cell("B2").GetDouble());
+        Assert.Equal(21, sheet.Cell("B3").GetDouble());
+        Assert.Equal(0, sheet.Cell("B4").GetDouble());
+        Assert.Equal("Lead time\nDays\nAlpha | 31.5\n'23 | 21\n=Gamma | 0", Assert.Single(PresentationDocumentService.Inspect(bytes)).Text);
+    }
+
+    [Theory]
+    [InlineData("| A | B |\n| a |")]
+    [InlineData("| A | B | C | D | E |\n| 1 | 2 | 3 | 4 | 5 |")]
+    [InlineData("Chart: Price\nA | 12.5")]
+    [InlineData("Chart: Price\nA | =1+2\nB | 4")]
+    [InlineData("Chart: Price\nA | 2,25\nB | 4")]
+    [InlineData("Chart: Price\nA | 1234567890123456\nB | 4")]
+    public void Rejects_inconsistent_tables_and_ambiguous_chart_data(string body) {
+        Assert.Throws<ArgumentException>(() => PresentationDocumentService.Create([new("Title", body)], new Dictionary<string, byte[]>()));
+    }
+
+    [Fact]
+    public void Enforces_notes_limits_and_rejects_combining_charts_with_images() {
+        var oversized = new PresentationSlide("Title", "Example") { Notes = new string('A', PresentationDocumentService.MaxNotesLength + 1) };
+        Assert.Throws<ArgumentException>(() => PresentationDocumentService.Create([oversized], new Dictionary<string, byte[]>()));
+        Assert.Throws<ArgumentException>(() => PresentationDocumentService.Create(
+            [new("Title", "Chart: EUR\nA | 4\nB | 12", "second.png")], new Dictionary<string, byte[]> { ["second.png"] = Convert.FromBase64String(Png) }));
     }
 
     [Theory]

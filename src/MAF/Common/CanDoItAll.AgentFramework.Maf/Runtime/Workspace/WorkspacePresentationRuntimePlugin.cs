@@ -49,7 +49,7 @@ internal sealed class WorkspacePresentationRuntimePlugin(
         try {
             bytes = PresentationDocumentService.Create(slides, images);
         } catch (ArgumentException) {
-            throw AgentToolInputValidationException.Create("Supply a nonempty title (max 120 characters), body (max 2000) and optional imagePath for each slide. Limit the deck to 120000 text characters.");
+            throw AgentToolInputValidationException.Create("Use a title (max 120 characters), body (max 2000), optional notes (max 2000) and at most 120000 characters total. Tables need a header and 1-5 rows of 2-4 cells (max 40 characters each). Charts require 2-5 lines with short labels, a pipe and a plain decimal. Keep images separate from charts and tables.");
         } catch (InvalidDataException) {
             throw AgentToolInputValidationException.Create("Choose valid PNG or simple static SVG images with numeric dimensions and no external links. Keep the entire deck within 32 MiB.");
         }

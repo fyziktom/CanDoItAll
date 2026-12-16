@@ -25,10 +25,15 @@ internal sealed record SharedWorkflowPort(string Name, WorkflowPortDirection Dir
 internal enum SharedWorkflowCommand { Inspect }
 
 internal sealed record SharedWorkflowGraph(WorkflowCatalogItem Item, CanvasWorkbenchSurface Canvas,
-    IReadOnlyDictionary<string, SharedWorkflowPort[]> Ports, bool Editable, bool Executable, WorkflowDefinition? AuthoringDefinition, WorkflowEditorScope? Editor) {
+    IReadOnlyDictionary<string, SharedWorkflowPort[]> Ports, bool Editable, bool Supported, WorkflowDefinition? AuthoringDefinition, WorkflowEditorScope? Editor) {
     public bool CanEditCurrent { get; init; }
+    public bool CanExecute { get; init; }
+    public bool Executable => CanExecute && Supported;
 }
-internal sealed record SharedProcessGraph(ProcessDefinitionCanvasEditorProjection Canvas, ProcessDefinitionEditorProjection? Editor, bool Executable) {
+internal enum SharedProcessLaunch { NotGranted, Unsupported, Unavailable, Ready }
+
+internal sealed record SharedProcessGraph(ProcessDefinitionCanvasEditorProjection Canvas, ProcessDefinitionEditorProjection? Editor, SharedProcessLaunch Launch) {
+    public bool Executable => Launch == SharedProcessLaunch.Ready;
     public bool Editable => Editor is not null;
     public AccountResourceRights DefinitionRights { get; init; }
 }
@@ -94,16 +99,20 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
         var ports = definition.Graph.Nodes.ToDictionary(node => node.Id.Value, node => node.Ports.Select(port =>
             new SharedWorkflowPort(port.Name, port.Direction, port.Shape.Kind, port.Required)).ToArray(), StringComparer.Ordinal);
         return new(item, canvas, ports, editable,
-            current.Has(id, AccountResourceRights.Execute) && SharedWorkflowExecution.IsSupported(definition), editable ? definition : null,
+            SharedWorkflowExecution.IsSupported(definition), editable ? definition : null,
             editable ? await OpenEditorAsync(definition, token) : null) {
-                CanEditCurrent = current.Has(id, AccountResourceRights.Edit)
+                CanEditCurrent = current.Has(id, AccountResourceRights.Edit),
+                CanExecute = current.Has(id, AccountResourceRights.Execute)
             };
     }
 
-    internal async Task<WorkflowHeadObservation?> ObserveEditAsync(WorkflowId id, CancellationToken token) {
-        if (!(await authorization.ReadAsync(AccountResourceKind.Workflow, token)).Has(id.Value, AccountResourceRights.Edit)) { return null; }
+    internal async Task<(WorkflowHeadObservation? Head, bool CanExecute)> ObserveEditAsync(WorkflowId id, CancellationToken token) {
+        var access = await authorization.ReadAsync(AccountResourceKind.Workflow, token);
+        if (!access.Has(id.Value, AccountResourceRights.Edit)) {
+            return default;
+        }
         var head = (await lookup.LookupDefinitionsAsync(new([id]), token)).SingleOrDefault();
-        return head is null ? null : new(id, head.VersionId);
+        return (head is null ? null : new(id, head.VersionId), access.Has(id.Value, AccountResourceRights.Execute));
     }
 
     private static bool Visible(SharedResourceAccess access, WorkflowCatalogItem item) =>
@@ -127,7 +136,7 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
         async ValueTask AuthorizePrompt(bool write, CancellationToken token) {
             await Authorize(write, token);
             if (!(await session.RequireAccountAsync(token)).Scopes.Contains(ApiAccessScopeNames.ReadPrompts) ||
-                (await ObserveEditAsync(opened.Id, token))?.VersionId != (document.Accepted ?? opened).VersionId) {
+                (await ObserveEditAsync(opened.Id, token)).Head?.VersionId != (document.Accepted ?? opened).VersionId) {
                 throw new UnauthorizedAccessException();
             }
         }
@@ -181,7 +190,8 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
         return await processKeys.ResolveKeyAsync(ProcessWorkspaceShellScope.Global, new(id), token);
     }
 
-    internal async Task<SharedProcessGraph?> ProcessGraphAsync(string key, CancellationToken token, Guid? projectId = null) {
+    internal async Task<SharedProcessGraph?> ProcessGraphAsync(string key, CancellationToken token, Guid? projectId = null,
+        SharedProcessGraph? previous = null) {
         if (string.IsNullOrWhiteSpace(key) || key.Length > 200) {
             return null;
         }
@@ -211,12 +221,33 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
                 }
             };
         }
+        var launch = SharedProcessLaunch.NotGranted;
+        if (canvas?.Observation is { } observed && access.Has(id, AccountResourceRights.Execute)) {
+            launch = previous is { Launch: SharedProcessLaunch.Ready or SharedProcessLaunch.Unsupported } && previous.Canvas.Observation == observed
+                ? previous.Launch
+                : await CheckLaunchAsync(observed, token);
+        }
         var current = await authorization.ReadAsync(AccountResourceKind.Process, token, projectId);
         return canvas is not null && current.CanReadPublication(id, null) && (!direct || current.Has(id, AccountResourceRights.Read))
-            ? new(canvas, current.Has(id, AccountResourceRights.Edit) ? editor : null, current.Has(id, AccountResourceRights.Execute)) {
+            ? new(canvas, current.Has(id, AccountResourceRights.Edit) ? editor : null,
+                current.Has(id, AccountResourceRights.Execute) ? launch : SharedProcessLaunch.NotGranted) {
                 DefinitionRights = current.LinkedGrants?.GetValueOrDefault(id) ?? default
             }
             : null;
+    }
+
+    private async Task<SharedProcessLaunch> CheckLaunchAsync(ProcessAuthoringObservation observed, CancellationToken token) {
+        try {
+            var publication = await processKeys.ResolveObservedGlobalAsync(observed, token);
+            if (publication is null) {
+                return SharedProcessLaunch.Unavailable;
+            }
+            return SharedProcessExecution.IsSupported(publication) ? SharedProcessLaunch.Ready : SharedProcessLaunch.Unsupported;
+        } catch (InvalidOperationException error) {
+            logger.LogWarning("Cannot resolve the process publication for shared launch ({DefinitionKey}, {Failure}).",
+                observed.DefinitionKey.Value, error.GetType().Name);
+            return SharedProcessLaunch.Unavailable;
+        }
     }
 
     private async Task<IProcessWorkspaceProjectionClient> ProcessWriterAsync(string openedKey, ProcessDefinitionCatalogItemKey key,

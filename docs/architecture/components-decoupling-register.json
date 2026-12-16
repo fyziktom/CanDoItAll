@@ -6682,7 +6682,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Export.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Export.cs",
-      "sha256_lf": "145b646998d951d11448abd5785b7ece3e3082cd606054480e320a6120585545",
+      "sha256_lf": "b4cdfe953317b6333148f67f9a3788da627bfe0fde119e15fd8f45290a36c214",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -6703,12 +6703,12 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The account holder reviews one reply before creating a scanned project document. The upload service owns the project write."
+      "rationale": "The host retains the rendered presentation and checks the saved turn and project before a user-authorized export. The upload service owns the scan and write."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
-      "sha256_lf": "961159b363062aa4faa1d5f30bf3c749cf6be11ffc3d64ed729a32de7f5f58cf",
+      "sha256_lf": "fe1d5c07381b0c80ecbde79260d36fdc18d6f6e43f973a44ea792a8aae4d99d4",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -6739,7 +6739,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The host owns each thread, prompt and attachment choice. The dialog confirms the exact project document before the assistant rechecks access and content. The shared composer and actions still render the conversation."
+      "rationale": "The host owns thread, progress, attachment choice and per-message sharing consent. It delegates file and plan reads to the authorized assistant and renders steps through the common workspace."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
@@ -6824,7 +6824,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAutomationCatalog.razor",
-      "sha256_lf": "a6ea4a4cd947016819ea92df995c8ed0cc7bfb72f419ee6faeb350aadef17436",
+      "sha256_lf": "6a6a45950fc28fd8f1078cc518917d89840f142446da8f742ad20f05d9431b1d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAutomationCatalog",
@@ -6848,7 +6848,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Supplies permission-scoped workflow and process sessions to the standard catalogs and editors and projects public workflow nodes without private settings."
+      "rationale": "Supplies permission-scoped workflow and process sessions to the standard catalogs and editors, surfaces launch restrictions and projects public nodes without private settings."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedProjectAccess.razor",
@@ -15679,7 +15679,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureGanttPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureGanttPanel.razor.cs",
-      "sha256_lf": "0e235b29d722b6db59e56941ec090ce386d43f7a0f058f4eeaf2f978d8c22d55",
+      "sha256_lf": "1ef9d23beb16d9b55747700572f12d0052fd9267c527b4e08a0c69425a7e2c27",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureGanttPanel",
@@ -15694,7 +15694,7 @@
       "assets": "CanDoItAll.Modules.Workbench",
       "scenario": "ConcurrentEditing.Workbench.Tasks",
       "evidence": "ConcurrentEditing.Workbench.Tasks",
-      "rationale": "Owns schedule commands, readback and native dialogs for the current project. The scoped host revalidates each read and write and does not request global CRM lookup data."
+      "rationale": "Owns schedule commands, readback and native dialogs. The panel and project assistant share the same Gantt projection inputs while the host revalidates scoped access."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureGanttTaskDialog.razor",
@@ -35015,7 +35015,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/LiveProcessesSurface.razor.css",
       "path": "src/UI/CanDoItAll.Processes.UI/LiveProcessesSurface.razor.css",
-      "sha256_lf": "e5446033619c264384ac6642f207b0888a925fa4ec561f2c13c5c7eb09531dfa",
+      "sha256_lf": "30012e3869dfdd7b646f00c011e541c706debfe1963800f524c0db48ad38b5ff",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",

@@ -1,5 +1,7 @@
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench.AgentContext;
+using CanDoItAll.Modules.Workbench.CanvasAdapters;
 using CanDoItAll.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +19,7 @@ public sealed record SharedStructureGraph(ProjectWriteAdmission Project, string 
 
 public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
     IDbContextFactory<WorkbenchDbContext> contexts, ICanonicalRuntimeDatabase database,
-    SharedProjectFileAccess files) {
+    SharedProjectFileAccess files, ProjectWorkbenchService workbench, ProjectStructureGanttProjectionAdapter gantt) {
     internal ValueTask RequireFilesForMutationAsync(ProjectWriteAdmission project, IReadOnlyList<Guid> nodes, CancellationToken token) =>
         files.RequireVisibleForMutationAsync(project.ProjectId, project.LifetimeId, nodes, token);
 
@@ -67,6 +69,25 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
             throw new UnauthorizedAccessException();
         }
         return new(admission, project.Name, root, features, nodes) { AttachmentNodes = fileIds };
+    }
+
+    public async Task<(SharedStructureGraph Graph, string? Schedule)> ReadForAgentAsync(
+        ProjectWriteAdmission expected, DateTimeOffset now, CancellationToken token) {
+        var graph = await ReadAsync(expected.ProjectId, token);
+        if (graph.Project != expected) {
+            throw new UnauthorizedAccessException();
+        }
+        if (!graph.Features.HasFlag(ProjectWorkspaceFeatures.Gantt)) {
+            return (graph, null);
+        }
+        var source = await workbench.GetStructureAsync(expected.ProjectId, token);
+        var visible = ProjectStructureMemberAccess.ProjectVisibleStructure(source, graph).Surface;
+        var state = await workbench.LoadGanttViewStateAsync(expected.ProjectId, token);
+        await RequireScheduleAsync(expected, false, token);
+        var projection = gantt.Build(visible, [], new ProjectStructureGanttProjectionOptions(
+            ProjectStructureGanttProjectionOptions.ResolveOriginUtc(visible, now),
+            ProjectStructureGanttProjectionOptions.DefaultBarDuration, state.OrderedTaskNodeIds));
+        return (graph, ProjectStructureGanttScheduleSummary.Describe(projection));
     }
 
     public async Task<IReadOnlySet<SharedAutomationDependency>> DependenciesAsync(ProjectAutomationKind kind, CancellationToken token) {

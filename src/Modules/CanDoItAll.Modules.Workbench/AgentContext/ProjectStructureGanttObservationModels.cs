@@ -44,7 +44,8 @@ public sealed record ProjectStructureGanttObservation
         string rowOrderFingerprint,
         string? selectedTaskNodeId,
         DateTimeOffset capturedAtUtc,
-        AgentProjectStructureLifetime? observedProjectLifetime = null)
+        AgentProjectStructureLifetime? observedProjectLifetime = null,
+        string? scheduleSummary = null)
     {
         if (projectId == Guid.Empty)
         {
@@ -84,6 +85,11 @@ public sealed record ProjectStructureGanttObservation
             throw new ArgumentException("The Gantt observation lifetime belongs to a different project.", nameof(observedProjectLifetime));
         }
         ObservedProjectLifetime = observedProjectLifetime;
+        if (scheduleSummary is not null && (completeness != ProjectStructureGanttObservationCompleteness.Ready ||
+                scheduleSummary.Length > ProjectStructureGanttScheduleSummary.MaximumLength)) {
+            throw new ArgumentException("A schedule summary requires a ready, bounded projection.", nameof(scheduleSummary));
+        }
+        ScheduleSummary = scheduleSummary;
         ContentFingerprint = ComputeContentFingerprint();
     }
 
@@ -118,6 +124,9 @@ public sealed record ProjectStructureGanttObservation
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AgentProjectStructureLifetime? ObservedProjectLifetime { get; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ScheduleSummary { get; }
+
     private string ComputeContentFingerprint()
     {
         var payload = string.Join(
@@ -137,6 +146,9 @@ public sealed record ProjectStructureGanttObservation
         if (ObservedProjectLifetime is { } lifetime) {
             payload = string.Join('\u001f', payload, lifetime.DatabaseProfileId.ToString("N"),
                 lifetime.ProjectId.ToString("N"), lifetime.LifetimeId.ToString("N"));
+        }
+        if (ScheduleSummary is not null) {
+            payload = string.Join('\u001f', payload, ScheduleSummary);
         }
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)))
             .ToLowerInvariant();
@@ -231,7 +243,8 @@ public static class ProjectStructureGanttObservationFactory
             rowOrderFingerprint: ComputeRowOrderFingerprint(projection.Tasks),
             selectedTaskNodeId: selectedTaskNodeId,
             capturedAtUtc: capturedAtUtc,
-            observedProjectLifetime: observedProjectLifetime);
+            observedProjectLifetime: observedProjectLifetime,
+            scheduleSummary: ProjectStructureGanttScheduleSummary.Describe(projection));
     }
 
     private static string ComputeRowOrderFingerprint(IReadOnlyList<GanttTask> tasks)
@@ -322,10 +335,11 @@ public static class ProjectStructureGanttObservationContributor
             : "- Selected Gantt task node: none.";
         return $"""
 - Visible Gantt projection: {observation.TaskCount} tasks, {observation.DependencyCount} dependencies, {observation.UnscheduledTaskCount} without canonical schedules, projected range {dateRange}.
+{observation.ScheduleSummary}
 - Gantt projection warnings: {observation.WarningCount}; errors: {observation.ErrorCount}.
 {issueLines}
 {selectionLine}
-- These are visible projection facts only. Read exact task data with canonical project-structure tools; apply changes with typed product commands and readback evidence.
+- For a timeline question, report this visible window and elapsed time even when dates are projected. Distinguish projected bars from saved commitments. Read exact stored task data with canonical project-structure tools; apply changes with typed product commands and readback evidence.
 """;
     }
 }
