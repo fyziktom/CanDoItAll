@@ -127,6 +127,12 @@ public static class ProviderPricingCalculator {
             return true;
         }
 
+        if (observation.SourcePhase == ProviderUsageSourcePhases.ImageGeneration) {
+            // Aggregate input tokens do not retain the image/text split required by the image tariff.
+            costUsd = 0m;
+            return false;
+        }
+
         var provider = providers.FirstOrDefault(candidate =>
             string.Equals(candidate.Name, observation.ProviderName, StringComparison.OrdinalIgnoreCase));
         var billableOutputTokens = ResolveBillableOutputTokens(

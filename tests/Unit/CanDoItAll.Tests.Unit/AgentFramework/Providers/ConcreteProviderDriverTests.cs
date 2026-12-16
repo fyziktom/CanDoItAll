@@ -84,11 +84,30 @@ public sealed class ConcreteProviderDriverTests
         Assert.Equal(3, chat.InputTokens);
         Assert.Equal(4, chat.OutputTokens);
         Assert.Equal(imageBytes, Assert.Single(image.Images).Bytes);
+        Assert.Null(image.Usage);
         Assert.Equal("revised", Assert.Single(image.Images).RevisedPrompt);
         Assert.Equal(new byte[] { 9, 8, 7 }, speech.AudioBytes);
         Assert.All(handler.Requests, request => Assert.Equal("Bearer openai-key", request.Authorization));
         Assert.Contains(handler.Requests, request => request.PathAndQuery == "/v1/images/generations" && request.Body.Contains("\"output_format\":\"png\"", StringComparison.Ordinal));
         Assert.Contains(handler.Requests, request => request.PathAndQuery == "/v1/audio/speech" && request.Body.Contains("\"voice\":\"alloy\"", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(10, 40, 100, true)]
+    [InlineData(10, 41, 100, false)]
+    [InlineData(-1, 51, 100, false)]
+    [InlineData(10, 40, 101, false)]
+    public async Task Image_generation_reports_only_complete_consistent_usage(int text, int image, int total, bool valid) {
+        using var client = new HttpClient(new CapturingHandler((_, _) => JsonResponse($$$"""
+            {"data":[{"b64_json":"AQID"}],"usage":{
+              "input_tokens":50, "output_tokens":50, "total_tokens":{{{total}}},
+              "input_tokens_details":{"text_tokens":{{{text}}},"image_tokens":{{{image}}}}
+            }}
+            """)));
+        var driver = new OpenAiProviderDriver(client, new FixedCredentialResolver("openai-key"));
+        var provider = CreateProvider(ProviderKind.OpenAi, "https://api.openai.test/v1", "gpt-image", purpose: ProviderProfilePurpose.ImageGeneration);
+        var result = await driver.GenerateImageAsync(new(provider, provider.DefaultModel, "Garden", "1024x1024", "low", ProviderGeneratedImageFormat.Png, []));
+        Assert.Equal(valid ? new ProviderImageTokenUsage(10, 40, 50, 0, 0) : null, result.Usage);
     }
 
     [Theory]

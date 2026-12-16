@@ -17,6 +17,34 @@ internal static class ProviderObservedUsage {
     public static HistoryUsage Ollama(JsonElement root) => Read(
         Number(root, "prompt_eval_count"), Number(root, "eval_count"), null, null);
 
+    public static ProviderImageTokenUsage? Images(JsonElement response) {
+        if (!response.TryGetProperty("usage", out var usage) ||
+            Number(usage, "total_tokens") is not long total || total > int.MaxValue ||
+            Number(usage, "input_tokens") is not long input ||
+            Number(usage, "output_tokens") is not long output ||
+            input + output != total ||
+            !usage.TryGetProperty("input_tokens_details", out var details) ||
+            Number(details, "text_tokens") is not long text ||
+            Number(details, "image_tokens") is not long image || text + image != input) {
+            return null;
+        }
+
+        var cached = details.TryGetProperty("cached_tokens", out _) ? Number(details, "cached_tokens") : 0;
+        if (cached is null || cached > input) {
+            return null;
+        }
+
+        long textOutput = 0;
+        if (usage.TryGetProperty("output_tokens_details", out var outputs) && outputs.ValueKind != JsonValueKind.Null) {
+            if (Number(outputs, "text_tokens") is not long outputText ||
+                Number(outputs, "image_tokens") is not long outputImage || outputText + outputImage != output) {
+                return null;
+            }
+            textOutput = outputText;
+        }
+        return new((int)text, (int)image, (int)output, (int)textOutput, (int)cached.Value);
+    }
+
     private static HistoryUsage Read(long? input, long? output, long? cached, long? reasoning) {
         if (cached > input || reasoning > output) {
             return new(HistoryUsageState.Unavailable);

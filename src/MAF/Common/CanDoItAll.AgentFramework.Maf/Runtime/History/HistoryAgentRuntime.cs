@@ -25,21 +25,24 @@ internal sealed class HistoryAgentRuntime(IAgentExecutionRuntime execution, IAge
     }
 
     internal static async Task<AgentRuntimeResponse> ObserveAsync(HistoryInvocationContext history, Func<Task<AgentRuntimeResponse>> invoke) {
+        using var images = new ImageUsageScope();
         try {
             var response = await invoke();
             var evidence = HistoryCanonicalInvocation.Capture(history);
             return response with {
                 HistoryEvidence = evidence,
-                UsageObservations = ProviderUsageHistory.Attach(response.UsageObservations, evidence)
+                UsageObservations = ProviderUsageHistory.Attach(images.IncludeIn(response.UsageObservations), evidence)
             };
         } catch (AgentRuntimeUsageException exception) {
             var evidence = HistoryCanonicalInvocation.Capture(history);
-            if (evidence is null) {
+            if (evidence is null && images.IsEmpty) {
                 throw;
             }
-            throw new AgentRuntimeUsageException(exception.Message, exception, ProviderUsageHistory.Attach(exception.UsageObservations, evidence),
+            throw new AgentRuntimeUsageException(exception.Message, exception, ProviderUsageHistory.Attach(images.IncludeIn(exception.UsageObservations), evidence),
                 exception.ToolInvocationTraces, exception.EntryAgentRequestCompatibilityEvidence,
-                exception.FailureOrigin, exception.ProviderFailureIdentity) { HistoryEvidence = evidence };
+                exception.FailureOrigin, exception.ProviderFailureIdentity) {
+                HistoryEvidence = evidence, ProviderStatusCode = exception.ProviderStatusCode
+            };
         } catch (OperationCanceledException exception) {
             var evidence = HistoryCanonicalInvocation.Capture(history);
             if (evidence is null) {
@@ -48,10 +51,10 @@ internal sealed class HistoryAgentRuntime(IAgentExecutionRuntime execution, IAge
             throw new AgentHistoryCancellationException(exception, evidence);
         } catch (Exception exception) {
             var evidence = HistoryCanonicalInvocation.Capture(history);
-            if (evidence is null) {
+            if (evidence is null && images.IsEmpty) {
                 throw;
             }
-            throw new AgentRuntimeUsageException(exception.Message, exception, []) { HistoryEvidence = evidence };
+            throw new AgentRuntimeUsageException(exception.Message, exception, images.IncludeIn([])) { HistoryEvidence = evidence };
         }
     }
 }

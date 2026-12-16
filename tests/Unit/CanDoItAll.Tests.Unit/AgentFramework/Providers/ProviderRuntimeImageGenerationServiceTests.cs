@@ -2,12 +2,64 @@ using System.Text;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Maf;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Providers;
+using CanDoItAll.AgentFramework.Runtime.Abstractions;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework.Providers;
 
 public sealed class ProviderRuntimeImageGenerationServiceTests
 {
+    [Fact]
+    public async Task Concurrent_turns_record_each_image_once_and_preserve_the_image_provider_and_tariff() {
+        var callers = Enumerable.Range(0, 8).Select(async index => {
+            var model = $"image-{index}";
+            var provider = CreateProvider(ProviderKind.OpenAi, ProviderProfilePurpose.ImageGeneration, model) with {
+                ModelPrices = [new(model, 5m, 1m, 30m) { ImageInputPerMillionTokensUsd = 8m }]
+            };
+            var response = await HistoryAgentRuntime.ObserveAsync(HistoryInvocationContext.Create(), async () => {
+                await Task.Yield();
+                ImageUsageScope.Record(provider, new(model, ProviderGeneratedImageFormat.Png, []) {
+                    Usage = new(10, 40, 50, 0, 0)
+                });
+                return new AgentRuntimeResponse("ok", 0, 0, 1, "run", null, []);
+            });
+            var call = Assert.Single(response.UsageObservations);
+            Assert.Equal(provider.Id, call.ProviderProfileId);
+            Assert.Equal(model, call.Model);
+            Assert.Equal(100, call.TotalTokens);
+            Assert.Equal(0.00187m, call.CalculatedCostUsd);
+        });
+        await Task.WhenAll(callers);
+        var separate = await HistoryAgentRuntime.ObserveAsync(HistoryInvocationContext.Create(),
+            () => Task.FromResult(new AgentRuntimeResponse("ok", 0, 0, 0, "other", null, [])));
+        Assert.Empty(separate.UsageObservations);
+    }
+
+    [Fact]
+    public async Task Unavailable_image_usage_and_unpriced_image_inputs_stay_distinct_even_on_a_later_failure() {
+        const string model = "image";
+        var provider = CreateProvider(ProviderKind.OpenAi, ProviderProfilePurpose.ImageGeneration, model) with {
+            ModelPrices = [new(model, 5m, 1m, 30m)]
+        };
+        var failure = await Assert.ThrowsAsync<AgentRuntimeUsageException>(() =>
+            HistoryAgentRuntime.ObserveAsync(HistoryInvocationContext.Create(), () => {
+                var result = new ProviderImageGenerationResult(model, ProviderGeneratedImageFormat.Png, []);
+                ImageUsageScope.Record(provider, result);
+                ImageUsageScope.Record(provider, result with { Usage = new(10, 40, 50, 0, 0) });
+                ImageUsageScope.Record(provider, result with { Usage = new(10, 0, 50, 4, 0) });
+                throw new InvalidOperationException("Saving the generated file failed.");
+            }));
+        Assert.Collection(failure.UsageObservations,
+            observation => Assert.Equal(ProviderUsageObservationStatus.UsageUnavailable, observation.UsageStatus),
+            observation => Assert.Equal(ProviderUsageObservationStatus.Observed, observation.UsageStatus),
+            observation => Assert.Equal(ProviderUsageObservationStatus.Observed, observation.UsageStatus));
+        Assert.All(failure.UsageObservations, observation => {
+            Assert.Null(observation.CalculatedCostUsd);
+            Assert.False(ProviderPricingCalculator.TryResolveObservationCost(observation, [provider], out _));
+        });
+    }
+
     [Fact]
     public async Task ImageGenerationService_PreparesExactNestedCredentialScope_AndRestoresOuterScope()
     {

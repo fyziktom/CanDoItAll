@@ -94,6 +94,7 @@ public sealed class ProviderRuntimeImageGenerationService(
             throw new InvalidOperationException("Image generation completed without image data.");
         }
 
+        ImageUsageScope.Record(request.Provider, result);
         return new AgentImageGenerationResult(
             result.Model,
             MapFormat(result.Format),

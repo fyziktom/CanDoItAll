@@ -464,7 +464,9 @@ public sealed class OpenAiProviderDriver(
             throw new InvalidOperationException("OpenAI image generation completed without image data.");
         }
 
-        return new ProviderImageGenerationResult(request.Model, request.Format, images);
+        return new ProviderImageGenerationResult(request.Model, request.Format, images) {
+            Usage = ProviderObservedUsage.Images(document.RootElement)
+        };
     }
 
     public async Task<ProviderSpeechToTextResult> TranscribeSpeechAsync(

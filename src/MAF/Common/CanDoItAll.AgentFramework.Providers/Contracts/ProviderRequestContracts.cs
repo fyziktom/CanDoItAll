@@ -143,7 +143,11 @@ public sealed record ProviderGeneratedImage(
 public sealed record ProviderImageGenerationResult(
     string Model,
     ProviderGeneratedImageFormat Format,
-    IReadOnlyList<ProviderGeneratedImage> Images);
+    IReadOnlyList<ProviderGeneratedImage> Images) {
+    public ProviderImageTokenUsage? Usage { get; init; }
+}
+
+public sealed record ProviderImageTokenUsage(int TextInput, int ImageInput, int Output, int TextOutput, int CachedInput);
 
 public sealed record ProviderSpeechToTextAudio(
     string FileName,

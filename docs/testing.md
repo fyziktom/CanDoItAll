@@ -541,6 +541,35 @@ Send, and `live` only when a model was actually reached, and `modelRequests.used
 requests the provider journal counted. A report that claims live proof cites that manifest, the
 provider and model it names, and the persisted run and owner state it recorded.
 
+## Live project artifact delivery
+
+`Live_agent_compares_project_documents_and_publishes_the_deliverables` runs five
+paid chat turns in a new personal test project with synthetic data. The image turn
+also calls the configured OpenAI image model. Use the [isolated PostgreSQL test
+server](#postgresql-test-server), set `OPENAI_API_KEY` privately, and set
+`CANDOITALL_LIVE_PROOF_DIRECTORY` to an owned absolute directory outside the project
+workspace. After building Integration in Release, run in a fresh PowerShell process.
+
+```powershell
+$env:CANDOITALL_RUN_LIVE_PROJECT_ARTIFACTS = "1"
+dotnet test ./tests/Integration/CanDoItAll.Tests.Integration -c Release --no-build --no-restore --filter "Category=LiveAgent&FullyQualifiedName~Live_agent_compares_project_documents_and_publishes_the_deliverables" /m:1
+```
+
+With the opt-in variable unset, the runner skips the test. On a live pass, inspect
+the new project ID directory. The workbook compares the PDF quote with the XLSX
+budget and includes the order and location from TXT and Markdown. Verify 187 minus
+134 equals 53 in the workbook, SVG and calculator. Inspect generated HTML before
+opening it in an isolated offline browser, change both amounts, and check the
+result. Open the PPTX read-only and verify both slides, including the chart and the
+generated PNG. The test reloads project structure and compares stored bytes for the
+workbook, HTML, PNG and presentation.
+
+Review `comparison.json`, `visuals.json`, `cover.json`, `deck.json` and `delivery.json`
+for tool receipts and persisted usage. Expect a separate image observation only in
+`cover.json`. Calculated costs use configured tariffs. Missing costs are unknown,
+so keep them separate from explicit zero prices and provider-reported amounts.
+Keep only reviewed evidence and remove the remaining owned files after inspection.
+
 ## Event Stream Shutdown
 
 A profile switch or client disconnect can cancel an underlying event read before the
