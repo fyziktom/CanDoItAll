@@ -69,7 +69,7 @@
             thread.Clear();
             error = failure switch {
                 UnauthorizedAccessException => "Access changed. Reopen the conversation to check your current permissions.",
-                SharedProjectAssistant.UnsupportedTextException => "Choose a UTF-8 text file up to 32 KiB.",
+                SharedProjectAssistant.PromptRejectedException rejected => rejected.Message,
                 _ => "The agent could not complete the request. Check the provider and access to the selected context."
             };
         } finally {

@@ -8,7 +8,7 @@ namespace CanDoItAll.Modules.Workbench;
 public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICanonicalRuntimeDatabase database,
     IStorageCatalogService storage, ISharedTransferScanner scanner, ProjectWorkbenchService workbench) {
     public const ProjectWorkspaceFeatures Required = ProjectWorkspaceAccess.ChangeFileContent;
-    public const string AcceptedExtensions = ".txt,.md,.csv,.json,.log,.pdf,.xlsx,.docx,.png,.jpg,.jpeg,.webp";
+    public const string AcceptedExtensions = ".txt,.md,.csv,.json,.log,.pdf,.xlsx,.docx,.pptx,.png,.jpg,.jpeg,.webp";
 
     public sealed class RejectedException(string message) : InvalidOperationException(message);
 
@@ -63,7 +63,8 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
         var contentType = Path.GetExtension(media.FileName).ToLowerInvariant() switch {
             ".txt" or ".log" => "text/plain", ".md" => "text/markdown", ".json" => "application/json", ".csv" => "text/csv",
             ".pdf" => "application/pdf", ".png" => "image/png", ".jpeg" or ".jpg" => "image/jpeg", ".webp" => "image/webp",
-            ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".xlsx" => ProjectStructureFileInteractionPolicy.XlsxMediaType,
+            ".pptx" => ProjectStructureFileInteractionPolicy.PptxMediaType,
             ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             _ => throw new RejectedException("Unsupported file type.")
         };

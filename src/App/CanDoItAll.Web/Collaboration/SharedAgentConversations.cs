@@ -64,7 +64,7 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
             var teams = catalog.Teams.SelectMany(team => team.AgentIds.Select(id => (id, team.Name)))
                 .ToLookup(item => item.id, item => item.Name);
             available = agents.Select(item => AgentConversationShellUi.Participant(SourceId, item.Value, item.Key, false,
-                teams: teams[item.Value.Id], showModel: false, itemTestId: "assigned-conversation-agent", startTestId: "assigned-open-chat")).ToArray();
+                teams: teams[item.Value.Id], itemTestId: "assigned-conversation-agent", startTestId: "assigned-open-chat")).ToArray();
             failure = null;
         } catch (OperationCanceledException) when (token.IsCancellationRequested) {
             return;

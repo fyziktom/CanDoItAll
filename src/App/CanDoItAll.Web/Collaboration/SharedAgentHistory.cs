@@ -43,7 +43,7 @@ internal sealed class SharedAgentHistory(SharedResourceAuthorization resources, 
         }
         var current = await files.ReadForModelAsync(project, lifetime, node, token);
         if (current.File.BindingHash != context.BindingHash || current.ContentHash != context.ContentHash ||
-            !SharedAttachmentContent.IsText(current.File.Name) ||
+            !SharedProjectAssistant.SupportsDocument(current.File.Name) ||
             !policy.AllowAllStorageCatalogs && !policy.AllowedStorageCatalogIds.Contains(current.StorageId)) {
             throw new UnauthorizedAccessException();
         }

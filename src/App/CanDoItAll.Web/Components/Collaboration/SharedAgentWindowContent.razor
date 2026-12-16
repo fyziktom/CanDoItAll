@@ -7,6 +7,7 @@
 @using CanDoItAll.Web.Collaboration
 @implements IAsyncDisposable
 @inject SharedProjectAssistant Assistant
+@inject CanDoItAll.Modules.Workbench.SharedProjectUploads Uploads
 @inject SharedAgentHistory History
 @inject SharedAgentConversations Windows
 @inject ILogger<SharedAgentWindowContent> Log
@@ -16,13 +17,25 @@
         <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
     }
     @if (session is not null && !CanSendDocument) {
-        <TextBlock TextStyle="TextStyle.Note" Value="Attaching a document in this project requires Files and Send files to model." />
+        <TextBlock TextStyle="TextStyle.Note" Value="You can ask about the project. Sharing documents with the model requires Files and Send files to model." />
+    } else if (session is not null && thread.Turns.Count == 0 && files is { Items.Count: > 0 }) {
+        <FormField Text="Send a project file to the model with each message">
+            @FilePicker("Project document")
+        </FormField>
     }
     @if (draft.Length > MaximumPromptLength) {
         <Alert AlertStyle="AlertStyle.Warning">Use at most @MaximumPromptLength characters.</Alert>
     }
     @if (session is not null && thread.Turns.Count > 0) {
-        <TextBlock TextStyle="TextStyle.Body2" Value="@ThreadUsage" data-testid="assigned-thread-usage" />
+        <Cluster Gap="LayoutGap.Small">
+            <TextBlock TextStyle="TextStyle.Body2" Value="@ThreadUsage" data-testid="assigned-thread-usage" />
+            @if (CanExport) {
+                <Button Text="Save reply to project" Icon="save" Click="OpenExport" Variant="Variant.Text" Disabled="@busy" data-testid="export-reply" />
+            }
+        </Cluster>
+        @if (savedDocument is not null) {
+            <TextBlock TextStyle="TextStyle.Note" Value="@($"Created {savedDocument} in Project Structure.")" data-testid="export-confirmed" />
+        }
     }
     @if (attachments.Count > 0) {
         <Cluster Gap="LayoutGap.Small" data-testid="assigned-images">
@@ -65,6 +78,41 @@
     }
 </Stack>
 
+@if (exporting is not null && CanExport) {
+    <Dialog IsOpen="true" Title="Save reply to project" OnClose="CloseExport" TestId="reply-file-dialog">
+        <ChildContent>
+            <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                <Alert AlertStyle="AlertStyle.Info">Members with file access to @(Project!.Name) will be able to read the new file. Only the content below will be shared.</Alert>
+                <FormField Text="Name without extension">
+                    <TextInput @bind-Value="documentName" Immediate="true" maxlength="160" aria-label="Reply file name" disabled="@busy" />
+                </FormField>
+                <FormField Text="Format">
+                    <SelectInput TValue="ReplyDocumentFormat" @bind-Value="format" aria-label="Reply file format" disabled="@busy">
+                        <option value="@ReplyDocumentFormat.Markdown">Markdown (.md)</option>
+                        <option value="@ReplyDocumentFormat.Text">Plain text (.txt)</option>
+                        <option value="@ReplyDocumentFormat.Spreadsheet">Excel (.xlsx)</option>
+                        <option value="@ReplyDocumentFormat.Presentation">PowerPoint (.pptx)</option>
+                    </SelectInput>
+                </FormField>
+                @if (format == ReplyDocumentFormat.Spreadsheet) {
+                    <TextBlock Value="Use one row per line and tabs or vertical bars between cells. Use a decimal point for numbers. Formulas are saved as text." />
+                } else if (format == ReplyDocumentFormat.Presentation) {
+                    <TextBlock Value="Start each slide with its title, followed by up to eight short lines. Separate slides with a line containing only ---." />
+                }
+                <FormField Text="Review content">
+                    <TextAreaInput @bind-Value="documentText" Immediate="true" rows="8" maxlength="@SharedReplyDocument.MaxLength" aria-label="Reply file content" disabled="@busy" />
+                </FormField>
+                @if (saveError is not null) {
+                    <Alert AlertStyle="AlertStyle.Warning">@saveError</Alert>
+                }
+            </Stack>
+        </ChildContent>
+        <Footer>
+            <Button Text="Create shared file" Icon="save" Click="SaveDocumentAsync" Disabled="@busy" IsBusy="@busy" data-testid="save-reply-file" />
+        </Footer>
+    </Dialog>
+}
+
 @code {
     [Parameter, EditorRequired] public AgentDefinition Agent { get; set; } = default!;
     [Parameter, EditorRequired] public AgentChatHandleId Handle { get; set; }
@@ -98,12 +146,20 @@
     private bool HasDraft => !string.IsNullOrWhiteSpace(draft) || attachments.Count > 0 || recording;
     private bool SendBlocked => busy || recording || string.IsNullOrWhiteSpace(draft) || draft.Length > MaximumPromptLength || unsaved;
     private bool CannotSwitch => busy || HasDraft || unsaved;
+    private bool CannotSwitchFile => busy || unsaved || recording || thread.Turns.Count > 0 && HasDraft;
     private SharedProjectSummary? Project => projects.SingleOrDefault(row => row.Id == thread.ProjectId);
     private AgentChatNavigationPresentation Navigation => new() { Focused = true, IsBusy = busy, Generation = generation };
     private AgentChatActionState Actions => new(new(generation, Agent.Id, session?.Id, null), null, false, false, false,
         busy, true, busy, false);
     private AgentConversationContextState Context => new(new(activation, Handle, session?.Id, null, null),
         thread.File?.Name ?? Project?.Name, true, false, Project?.Name ?? "No project data", null);
+
+    private RenderFragment FilePicker(string label) => @<SelectInput TValue="Guid" Value="@(thread.File?.NodeId ?? Guid.Empty)" ValueChanged="SelectFile" disabled="@CannotSwitchFile" aria-label="@label">
+        <option value="@Guid.Empty">No attachment</option>
+        @foreach (var file in files!.Items) {
+            <option value="@file.NodeId">@file.Name</option>
+        }
+    </SelectInput>;
 
     private RenderFragment ContextPicker => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
         @if (projects.Count == 0) {
@@ -124,12 +180,7 @@
             </FormField>
             @if (files is { } page) {
                 <FormField Text="Optional project file">
-                    <SelectInput TValue="Guid" Value="@(thread.File?.NodeId ?? Guid.Empty)" ValueChanged="SelectFile" disabled="@CannotSwitch" aria-label="Agent file">
-                        <option value="@Guid.Empty">No attachment</option>
-                        @foreach (var file in page.Items) {
-                            <option value="@file.NodeId">@file.Name</option>
-                        }
-                    </SelectInput>
+                    @FilePicker("Agent file")
                 </FormField>
                 <Cluster Gap="LayoutGap.Small">
                     @if (fileOffset > 0) {
@@ -140,7 +191,7 @@
                     }
                 </Cluster>
                 @if (thread.File is not null) {
-                    <Alert AlertStyle="AlertStyle.Info">The selected file will be sent to this agent’s model with your question. UTF-8 text only, up to 32 KiB.</Alert>
+                    <Alert AlertStyle="AlertStyle.Info">The selected file will be sent to this agent’s model with your question. @AgentPromptFile.Guidance</Alert>
                 }
             } else if (thread.ProjectId is not null && !busy) {
                 <TextBlock Value="To attach a file, you need project file access and permission to send files to a model. The agent also needs storage read access." />
@@ -159,17 +210,10 @@
                 project?.LifetimeId != restored.LifetimeId)) {
                 throw new UnauthorizedAccessException();
             }
-            var page = await ReadFilesAsync(project, 0);
-            if (restored?.File is { } previous) {
-                while (page is not null && !page.Items.Contains(previous) && page.NextOffset is { } more && more > fileOffset) {
-                    fileOffset = more;
-                    page = await ReadFilesAsync(project, more);
-                }
-                if (page is null || !page.Items.Contains(previous)) {
-                    throw new UnauthorizedAccessException();
-                }
+            (files, fileOffset) = await LocateFilesAsync(project, 0, restored?.File);
+            if (restored?.File is { } previous && files?.Items.Contains(previous) != true) {
+                throw new UnauthorizedAccessException();
             }
-            files = page;
             StartThread(project, restored?.File, restored);
         });
         if (session is not null && RendererInfo.IsInteractive && !lifetime.IsCancellationRequested) {
@@ -178,6 +222,8 @@
     }
 
     private void StartThread(SharedProjectSummary? project, SharedAttachment? file = null, SharedAgentThread? restored = null) {
+        CloseExport();
+        savedDocument = null;
         attachments.Clear();
         generation++;
         composerKey++;
@@ -250,6 +296,7 @@
         }
         var previous = thread;
         await ActAsync(async () => {
+            savedDocument = null;
             var question = draft;
             pending = question;
             draft = string.Empty;
@@ -260,7 +307,11 @@
                     : await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token, attachments, thread.SessionId);
                 lifetime.Token.ThrowIfCancellationRequested();
                 var now = DateTimeOffset.UtcNow;
-                var turn = new SharedAssistantTurn(question, reply.Answer, now, attachments.Count == 0 ? null : attachments.Select(item => item.Name).ToArray(), reply.Usage);
+                var names = attachments.Select(item => item.Name).ToList();
+                if (thread.File is { } selected) {
+                    names.Insert(0, selected.Name);
+                }
+                var turn = new SharedAssistantTurn(question, reply.Answer, now, names.Count == 0 ? null : names, reply.Usage);
                 attachments.Clear();
                 var title = thread.Turns.Count == 0 && thread.Title == NewTitle
                     ? InitialTitle(question.Trim()) : thread.Title;
@@ -311,10 +362,11 @@
         var voice = await Assistant.VoiceAccessAsync(Agent.Id, lifetime.Token);
         var current = await Assistant.ProjectsAsync(Agent.Id, lifetime.Token);
         var project = current.SingleOrDefault(item => item.Id == observed.ProjectId && item.LifetimeId == observed.LifetimeId);
-        var page = await ReadFilesAsync(project, fileOffset);
+        var offset = fileOffset;
+        var (page, currentOffset) = await LocateFilesAsync(project, offset, observed.File);
         var fileChanged = observed.File is { } previous && (page?.Items.Contains(previous) != true ||
             observed.ContentHash is not null && !await History.IsFileCurrentAsync(observed, lifetime.Token));
-        if (lifetime.IsCancellationRequested || busy || !ReferenceEquals(observed, thread)) {
+        if (lifetime.IsCancellationRequested || busy || offset != fileOffset || !ReferenceEquals(observed, thread)) {
             return;
         }
         canUseVoice = voice.CanUseVoiceMode;
@@ -323,12 +375,31 @@
         }
         projects = current;
         files = page;
+        fileOffset = currentOffset;
+        if (exporting is not null && !CanExport) {
+            CloseExport();
+        }
         if (observed.ProjectId is not null && project is null || fileChanged) {
             await StopVoiceAsync();
             StartThread(project);
             error = "Your access or the selected file changed. The previous conversation was closed.";
         }
         StateHasChanged();
+    }
+
+    private async Task<(SharedAttachmentPage? Page, int Offset)> LocateFilesAsync(SharedProjectSummary? project,
+        int offset, SharedAttachment? selected) {
+        var page = await ReadFilesAsync(project, offset);
+        if (selected is not null && offset != 0 && page?.Items.Contains(selected) == false) {
+            offset = 0;
+            page = await ReadFilesAsync(project, offset);
+        }
+        while (page?.NextOffset is { } next && next > offset &&
+            (selected is null ? page.Items.Count == 0 : !page.Items.Contains(selected))) {
+            offset = next;
+            page = await ReadFilesAsync(project, offset);
+        }
+        return (page, offset);
     }
 
     private Task<SharedAttachmentPage?> ReadFilesAsync(SharedProjectSummary? project, int offset) =>
@@ -345,8 +416,7 @@
             if (value != Guid.Empty && next is null) {
                 throw new UnauthorizedAccessException();
             }
-            files = await ReadFilesAsync(next, 0);
-            fileOffset = 0;
+            (files, fileOffset) = await LocateFilesAsync(next, 0, null);
             StartThread(next);
         });
     }
@@ -360,7 +430,7 @@
     });
 
     private void SelectFile(Guid value) {
-        if (CannotSwitch || value == (thread.File?.NodeId ?? Guid.Empty)) {
+        if (CannotSwitchFile || value == (thread.File?.NodeId ?? Guid.Empty)) {
             return;
         }
         var file = files?.Items.SingleOrDefault(item => item.NodeId == value);
@@ -369,6 +439,10 @@
             return;
         }
         error = null;
+        if (thread.Turns.Count == 0) {
+            thread = thread with { File = file };
+            return;
+        }
         StartThread(Project, file);
     }
 
@@ -387,8 +461,8 @@
             Windows.Revoke(Handle);
         } catch (SharedProjectAssistant.UsageNotConfirmedException) {
             error = "The model answered but usage could not be recorded. Sending again may incur another charge.";
-        } catch (SharedProjectAssistant.UnsupportedTextException) {
-            error = "Choose a UTF-8 text file up to 32 KiB.";
+        } catch (SharedProjectAssistant.PromptRejectedException rejected) {
+            error = rejected.Message;
         } catch (Exception failure) {
             Log.LogWarning("Assigned chat operation failed for {AgentId} ({Failure}).", Agent.Id, failure.GetType().Name);
             error = attachments.Any(item => !item.ContentType.StartsWith("image/", StringComparison.Ordinal))

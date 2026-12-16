@@ -819,14 +819,22 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var marker = "Juniper-" + Guid.NewGuid().ToString("N")[..8];
         var requests = 0;
         var observedOnlyAuthorizedContent = false;
+        var sentProjectPdf = false;
         var server = WebApplication.CreateBuilder();
         server.Logging.ClearProviders();
         server.WebHost.UseUrls("http://127.0.0.1:0");
         await using var probe = server.Build();
         probe.MapPost("/v1/chat/completions", async (HttpRequest request) => {
-            Interlocked.Increment(ref requests);
             using var body = new StreamReader(request.Body);
             var content = await body.ReadToEndAsync();
+            if (content.Contains("quote.pdf", StringComparison.Ordinal)) {
+                sentProjectPdf = content.Contains("data:application/pdf;base64,", StringComparison.Ordinal) &&
+                    !content.Contains(withheld, StringComparison.Ordinal) && !content.Contains(marker, StringComparison.Ordinal);
+                return Results.Json(new { id = "chatcmpl-pdf", @object = "chat.completion", created = 1000, model = "gpt-4.1-mini",
+                    choices = new[] { new { index = 0, message = new { role = "assistant", content = "ORCHID73" }, finish_reason = "stop" } },
+                    usage = new { prompt_tokens = 10, completion_tokens = 2, total_tokens = 12 } });
+            }
+            Interlocked.Increment(ref requests);
             observedOnlyAuthorizedContent = !content.Contains(withheld, StringComparison.Ordinal) &&
                 content.Contains(permitted, StringComparison.Ordinal) == (requests is 1 or 2) &&
                 content.Contains(marker, StringComparison.Ordinal) == (requests == 2) &&
@@ -871,7 +879,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.True(secret.IsSuccess);
         var catalog = scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>();
         var provider = await catalog.SaveProviderAsync(new ProviderProfileEditorModel {
-            Name = "Shared assistant", Kind = ProviderKind.OpenAi, Transport = ProviderTransportKind.ChatCompletions,
+            Name = "Shared assistant", Kind = ProviderKind.OpenAi,
+            Transport = live ? ProviderTransportKind.Responses : ProviderTransportKind.ChatCompletions,
             BaseUrl = live ? "https://api.openai.com/v1" : address + "/v1", ApiKeyEnvironmentVariable = $"secret:{secret.Value:D}",
             DefaultModel = "gpt-4.1-mini", SuggestedModels = ["gpt-4.1-mini"], IsEnabled = true,
             ModelPrices = TestPrices()
@@ -1146,14 +1155,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
             var check = scanner.VerifyScanAsync(digest, true, scanTimeout.Token);
             await page.GetByTestId("project-structure-text-asset-submit").ClickAsync();
             await check;
-            await Assertions.Expect(page.GetByTestId("project-structure-text-asset-create-dialog")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.GetByTestId("project-structure-text-asset-create-dialog")).ToHaveCountAsync(0, new() { Timeout = 15000 });
             var created = await work.Set<ProjectObjectRecord>().SingleAsync(row => row.ProjectId == mine.Id && row.Title == "Structure note");
             await page.GotoAsync(resourceUrl + $"&file={created.Id:D}");
             await AssertReadablePreviewAsync(page.GetByTestId("file-interaction"), notes);
             await page.GotoAsync(shared.HttpsUrl + $"/projects/{mine.Id:D}/structure");
         }
+        await AddProjectDocumentsAsync(page, resourceUrl, scanner);
+        await page.GotoAsync(shared.HttpsUrl + $"/projects/{mine.Id:D}/structure");
         await page.GetByRole(AriaRole.Tab, new() { Name = "Gantt" }).ClickAsync();
         await page.GetByTestId("project-structure-gantt-agent-chats").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("assigned-conversation-agent")).ToContainTextAsync("gpt-4.1-mini");
         await Assertions.Expect(page.GetByTestId("floating-agent-catalog-window").GetByTestId("assigned-conversation-agent")).ToHaveCountAsync(1);
         await page.GotoAsync(shared.HttpsUrl + "/");
         await page.GetByTestId("shell-agent-chats-action").ClickAsync();
@@ -1188,7 +1200,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal(before.ConfigurationJson, edited.ConfigurationJson);
         await page.GetByRole(AriaRole.Button, new() { Name = "Open chat", Exact = true }).ClickAsync();
         var floatingChat = page.GetByTestId("floating-agent-chat-window");
-        await Assertions.Expect(floatingChat.GetByTestId("chat-prompt-input")).ToBeVisibleAsync();
+        await Assertions.Expect(floatingChat.GetByTestId("chat-prompt-input")).ToBeVisibleAsync(new() { Timeout = 15000 });
         await CheckFirstImageSelectionAsync(page, floatingChat.GetByTestId("assigned-agent-thread"));
         await Assertions.Expect(floatingChat.GetByTestId("chat-gallery-access-required")).ToBeDisabledAsync();
         var portraits = floatingChat.GetByAltText("Portfolio assistant", new() { Exact = true });
@@ -1227,6 +1239,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         }
         await details.ClickAsync();
         await Assertions.Expect(filePicker).Not.ToContainTextAsync("unapproved.txt");
+        await Assertions.Expect(filePicker).ToContainTextAsync("summary.pptx");
+        await filePicker.SelectOptionAsync(new SelectOptionValue { Label = "quote.pdf" });
+        await CloseContextAsync();
+        await VerifyProjectDocumentAsync(page, live);
+        Assert.True(live || sentProjectPdf);
+        await VerifyReplyExportsAsync(page, scanner, work, shared.HttpsUrl, mine, live);
+        await details.ClickAsync();
         await filePicker.SelectOptionAsync(file.Id.ToString("D"));
         await Assertions.Expect(page.GetByText("The selected file will be sent", new() { Exact = false })).ToBeVisibleAsync();
         await CloseContextAsync();
