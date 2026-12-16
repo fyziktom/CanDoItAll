@@ -43,6 +43,7 @@ public sealed record AgentCapabilitiesSnapshot(
     ImmutableArray<CapabilityCatalogItem> Capabilities,
     ImmutableArray<Guid> SelectedCapabilityIds,
     AgentCapabilitiesCurator Curator) {
+    public bool InspectionOnly { get; init; }
     public static AgentCapabilitiesSnapshot Empty { get; } = new([], [], [], new(
         CapabilityCuratorAgentIdentity.DefaultDisplayName, CapabilityCuratorAgentIdentity.DefaultAvatarImageUrl, false));
 

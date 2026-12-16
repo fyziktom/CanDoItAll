@@ -44,6 +44,7 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
     public string SourceId => nameof(SharedAgentConversations);
     public ConversationParticipantKind Kind => ConversationParticipantKind.Agent;
     public event EventHandler? Changed;
+    internal event Func<AgentChatHandleId, Task>? Hiding;
     public Guid? ProjectId { get; set; }
 
     public Task InitializeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -284,6 +285,14 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
                 return;
             }
             if (decision == FloatingAgentChatCloseDecision.KeepActive) {
+                if (Hiding is { } hiding) {
+                    foreach (var handler in hiding.GetInvocationList().Cast<Func<AgentChatHandleId, Task>>()) {
+                        await handler(window.Handle);
+                    }
+                }
+                if (!windows.ContainsKey(windowId)) {
+                    return;
+                }
                 active.KeepActive(window.Handle);
                 shell.ClearFocusedWindow(SourceId, windowId);
             } else if (decision == FloatingAgentChatCloseDecision.Stop && presented.CanStop && Snapshot() == presented) {

@@ -5,6 +5,8 @@ namespace CanDoItAll.AgentFramework.UI.Capabilities;
 
 public partial class AgentCapabilityList
 {
+    [Parameter] public bool InspectionOnly { get; set; }
+
     [Parameter, EditorRequired]
     public IReadOnlyList<CapabilityCatalogItem> Items { get; set; } = [];
 

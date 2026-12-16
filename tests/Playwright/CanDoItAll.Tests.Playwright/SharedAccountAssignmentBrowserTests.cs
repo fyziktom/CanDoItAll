@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using CanDoItAll.AgentFramework.Core;
+using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.CrmHr;
 using CanDoItAll.Modules.Workbench;
@@ -654,10 +655,18 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Name = "Shared assistant", Kind = ProviderKind.OpenAi, Transport = ProviderTransportKind.ChatCompletions,
             BaseUrl = live ? "https://api.openai.com/v1" : address + "/v1", ApiKeyEnvironmentVariable = $"secret:{secret.Value:D}",
             DefaultModel = "gpt-4.1-mini", SuggestedModels = ["gpt-4.1-mini"], IsEnabled = true,
-            ModelPrices = [new() { Model = "gpt-4.1-mini", TariffKind = ProviderTariffKind.Unspecified }]
+            ModelPrices = TestPrices()
         });
+        if (live) {
+            var voice = scope.ServiceProvider.GetRequiredService<IAgentVoiceService>();
+            var audio = await voice.GetSettingsAsync();
+            audio.SpeechToText = new() { IsEnabled = true, ProviderProfileId = provider, Model = "whisper-1", Language = "en" };
+            audio.TextToSpeech = new() { IsEnabled = true, ProviderProfileId = provider, Model = "tts-1", VoiceId = "alloy" };
+            await voice.SaveSettingsAsync(audio);
+        }
         var agent = await catalog.SaveAgentAsync(new AgentEditorModel {
             AvatarImageUrl = AgentAvatarImageCatalog.BundledAvatarUrls[4],
+            VoiceAccess = new() { CanUseVoiceMode = true },
             Name = "Portfolio assistant", Instructions = "Answer questions about the selected project from supplied data.",
             Status = AgentLifecycleStatus.Active, ProviderProfileId = provider, Model = "gpt-4.1-mini",
             Permissions = AgentPermissionsPolicy.Default with { CanObserveOtherAgents = true },
@@ -670,7 +679,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         });
         var team = await catalog.SaveAgentTeamAsync(new AgentTeamEditorModel { Name = "Review desk", AgentIds = [agent, reviewer] });
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
-        await using var browser = await playwright.Chromium.LaunchAsync();
+        var args = new List<string> { "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream" };
+        var wav = Environment.GetEnvironmentVariable("CANDOITALL_TESTS_VOICE_WAV");
+        if (live && !string.IsNullOrEmpty(wav)) {
+            args.Add($"--use-file-for-fake-audio-capture={wav}");
+        }
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Args = args });
         await using var adminContext = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
         var admin = await SignInAsync(adminContext, shared, "admin", password);
         await admin.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
@@ -1021,6 +1035,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         using var revoked = await shared.Client.PostAsJsonAsync(Route(mine), new { Question = "What is this project's name?" });
         Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
         await Assertions.Expect(page.GetByTestId("assigned-agent-thread")).Not.ToContainTextAsync(marker, new() { Timeout = 20000 });
+        if (live) {
+            await ExerciseMediaAsync(page, shared, agent, !string.IsNullOrEmpty(wav));
+        }
         if (!live) {
             Assert.Equal(2, Volatile.Read(ref requests));
             await page.GotoAsync(shared.HttpsUrl + "/");

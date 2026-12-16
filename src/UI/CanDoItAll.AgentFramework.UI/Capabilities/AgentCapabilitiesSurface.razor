@@ -7,7 +7,7 @@
                      data-testid="agents-capabilities-panel">
         <ListHeader>
             <ListPanelHeader Title="Agents"
-                             Description="Select the technical agent whose runtime capabilities you want to inspect, assign, or verify."
+                             Description="@(Snapshot.InspectionOnly ? "Select an agent to inspect its assigned capabilities." : "Select the technical agent whose runtime capabilities you want to inspect, assign, or verify.")"
                              Count="@($"{agents.Count} agent(s)")" />
         </ListHeader>
 
@@ -68,6 +68,7 @@
                     </div>
                 }
 
+                @if (!Snapshot.InspectionOnly) {
                 <Cluster Gap="LayoutGap.Small"
                          Wrap="FlexWrap.Wrap"
                          JustifyContent="JustifyContent.End"
@@ -102,6 +103,7 @@
                             Click="@(() => OpenCapabilityWizardAsync(CapabilityKind.Skill))"
                             data-testid="agents-capability-new-skill" />
                 </Cluster>
+                }
             </div>
         </DetailHeader>
 
@@ -165,12 +167,16 @@
                                 Title="Choose a technical agent from the left rail"
                                 Description="The right pane shows the capability inventory and the attached runtime set for the selected agent." />
                 }
+                else if (Snapshot.InspectionOnly && capabilities.Count == 0) {
+                    <EmptyState Title="No assigned capabilities" Description="This agent has no visible skill, MCP server or tool assignments." />
+                }
                 else if (capabilities.Count == 0) {
                     <EmptyState Eyebrow="No capabilities"
                                 Title="No capabilities are cataloged yet"
                                 Description="Add a skill, tool, or MCP server before assigning it to this agent." />
                 }
                 else {
+                    @if (!Snapshot.InspectionOnly) {
                     <FormSection Title="Access preview"
                                  Description="Validate one capability access rule against the selected agent capability set before changing runtime policy templates.">
                         <Grid Gap="LayoutGap.Large" ColumnsLg="5">
@@ -266,6 +272,7 @@
                             </SurfaceCard>
                         }
                     </FormSection>
+                    }
 
                     <FilterBar ResultText="@($"{FilteredCapabilities.Count} matching capability(s)")">
                         <div class="agent-capabilities-panel__filters">
@@ -311,6 +318,7 @@
                     else {
                         <div class="agent-capabilities-panel__card-scroll">
                             <AgentCapabilityList @key="selectedAgentId" Items="@FilteredCapabilities"
+                                                 InspectionOnly="Snapshot.InspectionOnly"
                                                  AttachedCapabilityIds="@Snapshot.SelectedCapabilityIds"
                                                  IsBusy="@isBusy"
                                                  CanVerify="true"

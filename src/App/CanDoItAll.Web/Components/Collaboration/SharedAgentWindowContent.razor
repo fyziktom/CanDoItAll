@@ -18,11 +18,24 @@
     @if (draft.Length > MaximumPromptLength) {
         <Alert AlertStyle="AlertStyle.Warning">Use at most @MaximumPromptLength characters.</Alert>
     }
+    @if (images.Count > 0) {
+        <Cluster Gap="LayoutGap.Small" data-testid="assigned-images">
+            <TextBlock Value="Only the next message sends these images to the model." />
+            @foreach (var image in images) {
+                <Button Icon="close" Text="@image.Name" Title="Remove image" Disabled="busy" Click="@(() => RemoveImage(image))" />
+            }
+        </Cluster>
+    }
     @if (session is { } current) {
         <ChatWorkspacePanel Agent="Agent" Session="current" Navigation="Navigation" SelectionGeneration="generation"
                             DraftPrompt="@draft" DraftPromptChanged="SetDraft" PendingUserPrompt="@pending"
                             IsBusy="busy" IsSendBlocked="SendBlocked" ComposerKey="composerKey"
                             RunStateText="@(busy ? "Working" : "Ready")" RunStateTone="@(busy ? "info" : "neutral")"
+                            AttachmentFilesSelected="SelectImagesAsync" CanUseVoiceMode="canUseVoice"
+                            IsVoiceRecording="recording" IsVoiceTranscribing="transcribing" IsVoiceSpeaking="speaking"
+                            IsVoiceModeEnabled="voiceEnabled" VoiceModeChanged="SetVoiceModeAsync"
+                            VoiceRecordingToggled="ToggleRecordingAsync" SpeakLatestAssistantMessageRequested="SpeakAsync"
+                            VoiceStatusText="@VoiceStatus" VoiceStatusTone="@(recording ? "warning" : "info")"
                             SendRequested="SendAsync" SessionTitleChanged="RenameAsync">
             <HeaderContext>
                 <AgentConversationContextSurface State="Context">
@@ -70,8 +83,8 @@
     private Task? revalidation;
 
     private bool CanReadGallery => Shell?.Account.Scopes.Contains(ApiAccessScopeNames.ReadPrompts) == true;
-    private bool HasDraft => !string.IsNullOrWhiteSpace(draft);
-    private bool SendBlocked => busy || !HasDraft || draft.Length > MaximumPromptLength || unsaved;
+    private bool HasDraft => !string.IsNullOrWhiteSpace(draft) || images.Count > 0 || recording;
+    private bool SendBlocked => busy || recording || string.IsNullOrWhiteSpace(draft) || draft.Length > MaximumPromptLength || unsaved;
     private bool CannotSwitch => busy || HasDraft || unsaved;
     private SharedProjectSummary? Project => projects.SingleOrDefault(row => row.Id == thread.ProjectId);
     private AgentChatNavigationPresentation Navigation => new() { Focused = true, IsBusy = busy, Generation = generation };
@@ -126,6 +139,8 @@
     protected override async Task OnInitializedAsync() {
         var restored = Windows.TakeRestoredThread(Handle);
         await ActAsync(async () => {
+            Windows.Hiding += OnHidingAsync;
+            canUseVoice = (await Assistant.VoiceAccessAsync(Agent.Id, lifetime.Token)).CanUseVoiceMode;
             projects = await Assistant.ProjectsAsync(Agent.Id, lifetime.Token);
             var project = projects.SingleOrDefault(item => item.Id == InitialProject);
             if (restored is not null && (restored.AgentId != Agent.Id || project?.Id != restored.ProjectId ||
@@ -151,6 +166,7 @@
     }
 
     private void StartThread(SharedProjectSummary? project, SharedAttachment? file = null, SharedAgentThread? restored = null) {
+        images.Clear();
         generation++;
         composerKey++;
         thread = restored ?? new(Agent.Id, Guid.NewGuid(), NewTitle, project?.Id, project?.LifetimeId, file, []);
@@ -165,7 +181,7 @@
 
     private static ChatMessageRecord[] Messages(SharedAssistantTurn turn, DateTimeOffset now) =>
         [
-            new(Guid.NewGuid(), ChatMessageRole.User, turn.Question, turn.CreatedAtUtc ?? now, 0),
+            new(Guid.NewGuid(), ChatMessageRole.User, turn.ImageNames is { Count: > 0 } names ? $"{turn.Question}\n📎 {string.Join(", ", names)}" : turn.Question, turn.CreatedAtUtc ?? now, 0),
             new(Guid.NewGuid(), ChatMessageRole.Assistant, turn.Answer, turn.CreatedAtUtc ?? now, 0)
         ];
 
@@ -190,7 +206,7 @@
         if (session?.Id != target || busy || !CanReadGallery) {
             return;
         }
-        SetDraft(HasDraft ? $"{draft.TrimEnd()}{Environment.NewLine}{Environment.NewLine}{value.Trim()}" : value.Trim());
+        SetDraft(!string.IsNullOrWhiteSpace(draft) ? $"{draft.TrimEnd()}{Environment.NewLine}{Environment.NewLine}{value.Trim()}" : value.Trim());
         composerKey++;
     }
 
@@ -216,22 +232,24 @@
         });
     }
 
-    private Task SendAsync() {
+    private async Task SendAsync() {
         if (session is null || SendBlocked) {
-            return Task.CompletedTask;
+            return;
         }
-        return ActAsync(async () => {
+        var previous = thread;
+        await ActAsync(async () => {
             var question = draft;
             pending = question;
             draft = string.Empty;
             composerKey++;
             try {
                 (string answer, string? hash) = thread.ProjectId is Guid project && thread.LifetimeId is Guid version
-                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash)
-                    : (await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token), null);
+                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash, images)
+                    : (await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token, images), null);
                 lifetime.Token.ThrowIfCancellationRequested();
                 var now = DateTimeOffset.UtcNow;
-                var turn = new SharedAssistantTurn(question, answer, now);
+                var turn = new SharedAssistantTurn(question, answer, now, images.Count == 0 ? null : images.Select(item => item.Name).ToArray());
+                images.Clear();
                 var title = thread.Turns.Count == 0 && thread.Title == NewTitle
                     ? InitialTitle(question.Trim()) : thread.Title;
                 thread = thread with { Title = title, Turns = [.. thread.Turns, turn], ContentHash = hash };
@@ -250,6 +268,9 @@
                 pending = string.Empty;
             }
         });
+        if (voiceEnabled && error is null && session is not null && previous != thread) {
+            await SpeakAsync();
+        }
     }
 
     private static string InitialTitle(string text) {
@@ -275,6 +296,7 @@
             return;
         }
         var observed = thread;
+        var voice = await Assistant.VoiceAccessAsync(Agent.Id, lifetime.Token);
         var current = await Assistant.ProjectsAsync(Agent.Id, lifetime.Token);
         var project = current.SingleOrDefault(item => item.Id == observed.ProjectId && item.LifetimeId == observed.LifetimeId);
         var page = await ReadFilesAsync(project, fileOffset);
@@ -283,9 +305,14 @@
         if (lifetime.IsCancellationRequested || busy || !ReferenceEquals(observed, thread)) {
             return;
         }
+        canUseVoice = voice.CanUseVoiceMode;
+        if (!canUseVoice && (recording || voiceEnabled)) {
+            await StopVoiceAsync();
+        }
         projects = current;
         files = page;
         if (observed.ProjectId is not null && project is null || fileChanged) {
+            await StopVoiceAsync();
             StartThread(project);
             error = "Your access or the selected file changed. The previous conversation was closed.";
         }
@@ -358,7 +385,9 @@
     }
 
     public async ValueTask DisposeAsync() {
+        Windows.Hiding -= OnHidingAsync;
         await lifetime.CancelAsync();
+        await StopVoiceAsync();
         if (revalidation is not null) {
             await revalidation;
         }

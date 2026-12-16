@@ -19,6 +19,15 @@ internal sealed class SharedResourceAuthorization(SharedProjectWebSession sessio
     SharedProjectStructure structure) {
     internal Guid ProfileId => database.Profile.Profile.Id;
 
+    internal static bool CanInspectCapabilities(ApiSessionIdentity account) =>
+        account.Scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace) && account.Scopes.Contains(ApiAccessScopeNames.ReadAgents);
+
+    internal async Task RequireCapabilityInspectionAsync(CancellationToken token) {
+        if (!CanInspectCapabilities(await session.RequireAccountAsync(token))) {
+            throw new UnauthorizedAccessException();
+        }
+    }
+
     public async Task<SharedResourceAccess> ReadAsync(AccountResourceKind kind, CancellationToken token, Guid? projectId = null, bool directOnly = false) {
         var actor = await session.RequireAccountAsync(token);
         var accountId = actor.UserId ?? throw new UnauthorizedAccessException();
