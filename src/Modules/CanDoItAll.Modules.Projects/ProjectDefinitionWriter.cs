@@ -343,7 +343,11 @@ public sealed class ProjectDefinitionWriter(
                 }
                 context.Add(entity);
                 if (write.Attempt?.Invocation.CreatorAccountId is { } accountId) {
-                    context.Add(new ProjectMembership { ProjectId = entity.Id, LifetimeId = entity.LifetimeId, AccountId = accountId, Role = ProjectMemberRole.Manager });
+                    context.Add(new ProjectMembership {
+                        ProjectId = entity.Id, LifetimeId = entity.LifetimeId, AccountId = accountId, Role = ProjectMemberRole.Manager,
+                        Features = ProjectWorkspaceAccess.Defaults(ProjectMemberRole.Manager) | ProjectWorkspaceFeatures.Gantt |
+                            ProjectWorkspaceFeatures.EditSchedule | ProjectWorkspaceFeatures.ManagerSummary
+                    });
                 }
                 if (parentId.HasValue) {
                     context.Add(new ProjectHierarchyLink { ParentProjectId = parentId.Value, ChildProjectId = targetId, CreatedAtUtc = clock.GetUtcNow() });

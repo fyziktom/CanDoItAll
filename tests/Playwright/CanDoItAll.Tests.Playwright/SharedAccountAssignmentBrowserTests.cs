@@ -205,6 +205,14 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal("Delivery", project.CurrentPhase);
         var membership = await db.Set<ProjectMembership>().SingleAsync(row => row.ProjectId == project.Id);
         Assert.Equal((founder.Id, project.LifetimeId, ProjectMemberRole.Manager), (membership.AccountId, membership.LifetimeId, membership.Role));
+        Assert.Equal(ProjectWorkspaceAccess.Defaults(ProjectMemberRole.Manager) | ProjectWorkspaceFeatures.Gantt |
+            ProjectWorkspaceFeatures.EditSchedule | ProjectWorkspaceFeatures.ManagerSummary, membership.Features);
+        var workspace = await owner.Context.NewPageAsync();
+        await workspace.GotoAsync($"{shared.HttpsUrl}/projects/{project.Id:D}/structure");
+        await workspace.GetByTestId("project-structure-canvas-loaded").WaitForAsync();
+        await Assertions.Expect(workspace.GetByRole(AriaRole.Tab, new() { Name = "Gantt" })).ToBeVisibleAsync();
+        await Assertions.Expect(workspace.GetByRole(AriaRole.Tab, new() { Name = "Manager Summary" })).ToBeVisibleAsync();
+        await workspace.CloseAsync();
 
         var child = new Project { Name = "Visible branch", Slug = "visible-branch" };
         var hidden = new Project { Name = "Private branch", Slug = "private-branch" };
@@ -806,7 +814,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         if (string.IsNullOrWhiteSpace(key)) {
             throw new InvalidOperationException("The requested live provider check requires a configured OpenAI key.");
         }
-        var permitted = "Cedar-" + Guid.NewGuid().ToString("N")[..8];
+        var permitted = live ? "Atlas" : "Cedar-" + Guid.NewGuid().ToString("N")[..8];
         var withheld = "Birch-" + Guid.NewGuid().ToString("N")[..8];
         var marker = "Juniper-" + Guid.NewGuid().ToString("N")[..8];
         var requests = 0;
@@ -846,7 +854,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ExecuteWorkflows, ApiAccessScopeNames.ReadLlmChats]));
         create.EnsureSuccessStatusCode();
         var user = (await create.Content.ReadFromJsonAsync<ApiUserDetails>())!;
-        var mine = new Project { Name = permitted, Slug = "assigned" };
+        var mine = new Project { Name = permitted, Slug = "assigned", CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow };
         var other = new Project { Name = withheld, Slug = "unassigned" };
         await using var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
         db.AddRange(mine, other);
@@ -1260,6 +1268,35 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await CaptureChatAsync(projectPage, "project-usage");
             await CheckCostSummaryAsync(projectPage, shared, mine, "ChatsAndAgents", entries.Sum(entry => entry.InputTokens + entry.OutputTokens),
                 entries.Sum(entry => entry.CostUsd!.Value));
+            var secondProject = new Project { Name = "Boreal", Slug = "boreal", CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow };
+            db.Add(secondProject);
+            await db.SaveChangesAsync();
+            db.Add(new ProjectMembership {
+                ProjectId = secondProject.Id, LifetimeId = secondProject.LifetimeId, AccountId = user.Id,
+                Role = ProjectMemberRole.Reader, Features = ProjectWorkspaceFeatures.ManagerSummary
+            });
+            await db.SaveChangesAsync();
+            await CheckCostSummaryAsync(projectPage, shared, secondProject, "ChatsAndAgents");
+            using var reply = await shared.Client.PostAsJsonAsync(Route(secondProject), new { Question = "Return just the name of the selected project." });
+            reply.EnsureSuccessStatusCode();
+            Assert.Contains(secondProject.Name, await reply.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            var charged = await ReadUsageAsync(shared, user.Id, agent);
+            var secondCharge = Assert.Single(charged, row => row.ResourceId == secondProject.Id);
+            Assert.Equal(secondProject.LifetimeId, secondCharge.LifetimeOrRunId);
+            await CheckCostSummaryAsync(projectPage, shared, secondProject, "ChatsAndAgents",
+                secondCharge.InputTokens + secondCharge.OutputTokens, secondCharge.CostUsd);
+            await CheckCostSummaryAsync(projectPage, shared, mine, "ChatsAndAgents", entries.Sum(entry => entry.InputTokens + entry.OutputTokens),
+                entries.Sum(entry => entry.CostUsd!.Value));
+            await projectPage.GotoAsync(shared.HttpsUrl + "/");
+            await CheckUsageAsync(projectPage.GetByTestId("dashboard-chat-usage"), charged);
+            await CaptureChatAsync(projectPage, "dashboard-project-chats");
+            if (Environment.GetEnvironmentVariable("CANDOITALL_REAL_UI_EVIDENCE") is { Length: > 0 } path) {
+                var receipt = charged.Select(row => new {
+                    Project = row.ResourceId == mine.Id ? mine.Name : secondProject.Name, row.Id, row.AgentId, row.ProviderId, row.ProviderKind,
+                    row.Model, row.InputTokens, row.CachedInputTokens, row.OutputTokens, row.CostUsd, row.CompletedAtUtc
+                });
+                await File.WriteAllTextAsync(Path.Combine(path, "measured-project-chats.json"), JsonSerializer.Serialize(receipt));
+            }
             await projectPage.CloseAsync();
         }
         db.Remove(await db.Set<ProjectMembership>().SingleAsync(member => member.ProjectId == mine.Id));

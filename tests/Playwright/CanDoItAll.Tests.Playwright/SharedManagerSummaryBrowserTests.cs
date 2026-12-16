@@ -10,8 +10,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
     private static async Task<(Project First, Project Other)> CreateCostProjectsAsync(ApiAccessProductionHost shared, Guid account) {
         await using var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>()
             .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
-        var atlas = new Project { Name = "Atlas", Slug = "atlas" };
-        var boreal = new Project { Name = "Boreal", Slug = "boreal" };
+        var atlas = new Project { Name = "Atlas", Slug = "atlas", CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow };
+        var boreal = new Project { Name = "Boreal", Slug = "boreal", CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow };
         db.AddRange(atlas, boreal);
         await db.SaveChangesAsync();
         foreach (var project in new[] { atlas, boreal }) {
