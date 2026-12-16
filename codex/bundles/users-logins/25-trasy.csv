@@ -1,0 +1,40 @@
+Adresa;Osobní;Správce;Vedoucí;Autor;Poznámka
+/;200 · načteno;200 · načteno;200 · načteno;200 · načteno;Výchozí přehled
+/dashboard;200 · načteno;200 · načteno;200 · načteno;200 · načteno;Srovnání s účtováním projektů u vedoucího
+/projects;200 · načteno;200 · načteno;200 · načteno;200 · načteno;
+/projects/{id}/structure;200 · načteno;200 · načteno;200 · načteno;200 · načteno;Projektová struktura a samostatná kontrola nákladů ve dvou projektech
+/projects/{id}/calendar;200 · načteno;200 · načteno;200 · načteno;200 · načteno;Pět pohledů na obou instancích
+/projects/{id}/processes;200 · načteno;200 · načteno;200 · načteno;200 · načteno;Osobní a správce opakováno po doběhnutí načítání definic
+/projects/{id}/processes/workspace;200 · načteno;200 · načteno;200 · načteno;200 · načteno;Výběr definice v členském režimu
+/projects/{id}/processes/live;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;
+/resources;200 · načteno;200 · načteno;200 · načteno;200 · načteno;
+/agents;200 · načteno;200 · načteno;200 · načteno;200 · načteno;HR a Capabilities podle přístupu
+/chats;200 · /agents;200 · /agents;200 · /agents;200 · /agents;Přesměrování na dostupnou část stránky Agents
+/agents/workflows;200 · načteno;200 · načteno;200 · načteno;200 · načteno;Oddělené účtování v samostatném testu workflow
+/agents/workflows/{id};200 · načteno;200 · načteno;200 · načteno;200 · načteno;
+/agents/workflows/new;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;
+/processes;200 · načteno;200 · načteno;200 · načteno;200 · načteno;
+/processes/workspace;200 · načteno;200 · načteno;200 · načteno;200 · načteno;Samostatný test nákladů podřízených workflow
+/processes/live;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;
+/prompt-gallery;200 · načteno;200 · načteno;200 · načteno;404 · nedostupné;Autor bez přístupu ke galerii
+/crm-hr;200 · načteno;200 · načteno;200 · načteno;404 · nedostupné;
+/crm-hr/directory;200 · načteno;200 · načteno;200 · načteno;404 · nedostupné;
+/crm-hr/crm;200 · načteno;200 · načteno;200 · načteno;404 · nedostupné;
+/crm-hr/workforce;200 · načteno;200 · načteno;200 · načteno;404 · nedostupné;Editor přístupu, užší dialog a kontrola relace
+/crm-hr/recruiting;200 · načteno;200 · načteno;200 · načteno;404 · nedostupné;
+/crm-hr/agents;200 · načteno;200 · načteno;200 · načteno;404 · nedostupné;
+/crm-hr/assignments;200 · načteno;200 · načteno;200 · načteno;404 · nedostupné;
+/collaboration;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;
+/scheduler;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;Globální plánovač pro osobní režim a správce
+/test-lab;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;
+/memory;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;
+/plugins;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;
+/settings;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;
+/settings/runtime-capabilities;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;
+/team;200 · načteno;200 · /;200 · /;200 · /;Vstup do pracovního prostoru
+/team/accounts;404 · nedostupné;200 · načteno;404 · nedostupné;404 · nedostupné;
+/team/projects;404 · nedostupné;200 · načteno;404 · nedostupné;404 · nedostupné;
+/team/requests;404 · nedostupné;200 · načteno;200 · načteno;200 · načteno;
+/team/unavailable;404 · nedostupné;200 · načteno;404 · nedostupné;404 · nedostupné;Kontrolní stránka omezeného přístupu
+/not-found;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;Kontrolní stránka nenalezené adresy
+/Error;200 · načteno;200 · načteno;404 · nedostupné;404 · nedostupné;Kontrolní stránka chyby
