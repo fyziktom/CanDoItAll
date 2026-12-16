@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-16T01:25:39.894975+00:00",
+  "generated_utc": "2026-12-16T13:14:14.408224+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16336,
+  "allowance_count": 16342,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7840,7 +7840,7 @@
     {
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
       "category": "case-policy",
-      "source_fingerprint": "bd085aa22652b6828382def1ec4004cc659cdd24434f5c9d0fc31a3fd5a94bb8",
+      "source_fingerprint": "e7ca62a5d35a0d95ff57fb5600ec9c623a597dffa1e966c78cb59f64332dcc4f",
       "count": 1
     },
     {
@@ -26241,6 +26241,18 @@
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Core/Workspace/Files/AgentChatAttachmentStagingService.cs",
+      "category": "case-policy",
+      "source_fingerprint": "a1591d4ddb1a26a1f69ac440eed107517e77b8f19a989edc9b1758a1b58ec452",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Core/Workspace/Files/AgentChatAttachmentStagingService.cs",
+      "category": "windows-path",
+      "source_fingerprint": "19d5dad73eaf5d1969264a8f76e250b9d257f9c8ea8399a9fd5b8853c9db5be9",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Core/Workspace/Files/AgentChatAttachmentStagingService.cs",
       "category": "windows-path",
       "source_fingerprint": "8cd1449bad364e0f7df3f23dc7c9e937e406ce90eb1a97e51c78be30dd5f57a3",
       "count": 1
@@ -33254,6 +33266,12 @@
       "count": 1
     },
     {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Input/InputAttachmentSupport.cs",
+      "category": "case-policy",
+      "source_fingerprint": "914ef81374df5b82ed67994fc52925edf7af55bfd578898df65e4fbb7b05673c",
+      "count": 1
+    },
+    {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Input/RequestScopedSessionContentScrubber.cs",
       "category": "case-policy",
       "source_fingerprint": "57b4022bd39883c9c750b9e0c8324cbd6685753c7a3db1c40b4a9b1f64ebcc8a",
@@ -35297,6 +35315,12 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Agents/AgentProcessReadinessEvaluator.cs",
       "category": "mcp",
       "source_fingerprint": "eb2ba75199ccb74c34d4f398d263d272032e7491e12429f49c2587028351f19f",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Agents/AgentPromptFile.cs",
+      "category": "windows-path",
+      "source_fingerprint": "776c2b82ef67fa1bbf20ede7babaefc569a3b9e9693f08304cdd9af608cfb407",
       "count": 1
     },
     {
@@ -39095,6 +39119,18 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/ProviderDriverCredential.cs",
       "category": "environment",
       "source_fingerprint": "794e315c50c0eef596c50fcd89a3045d3a0d3a46f3341beb8146f66b8d20ec90",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/ProviderDriverProtocol.cs",
+      "category": "case-policy",
+      "source_fingerprint": "30c3d6265ba9875545e887411da65fca4b16b0e3cc9bca43c0cfb6d8a7b08a02",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/ProviderDriverProtocol.cs",
+      "category": "case-policy",
+      "source_fingerprint": "61378dad9a8b95cf7121f6d5c5e02db3a8246e232b097fea266718dd3aea48eb",
       "count": 1
     },
     {
