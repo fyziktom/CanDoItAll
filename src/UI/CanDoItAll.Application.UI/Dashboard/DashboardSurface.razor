@@ -9,10 +9,10 @@
                     Compact="true">
             <Stats>
                 @if (SnapshotData is { } snapshotData) {
-                    <CompactStat Label="Total tokens"
+                    <CompactStat Label="Agent run tokens"
                                  Value="@FormatTokens(snapshotData.Usage.ObservedTokens)"
-                                 TooltipText="Observed input and output tokens recorded by agent executions." />
-                    <CompactStat Label="Known cost (USD)"
+                                 TooltipText="All recorded agent executions, including input and output tokens. Chat usage is shown separately." />
+                    <CompactStat Label="Agent run cost (USD)"
                                  Value="@FormatKnownCost(snapshotData.Usage.KnownCostUsd)"
                                  TooltipText="@UsageCostTooltip" />
                 }
@@ -369,6 +369,10 @@
     private static string FormatKnownCost(decimal value) {
         if (value <= 0m) {
             return "$0";
+        }
+
+        if (value < 0.0001m) {
+            return FormattableString.Invariant($"${value:0.0000######}");
         }
 
         return value < 1m

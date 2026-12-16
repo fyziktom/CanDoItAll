@@ -34,7 +34,7 @@ public sealed class DashboardSurfaceTests : BunitContext {
             cut.Find($"[data-testid='dashboard-project-{DashboardScenarios.ProjectId:N}']").GetAttribute("href"));
         Assert.Equal($"/agents/workflows/{DashboardScenarios.WorkflowId:D}?runId={DashboardScenarios.WorkflowRunId:D}",
             cut.Find($"[data-testid='dashboard-workflow-{DashboardScenarios.WorkflowRunId:N}']").GetAttribute("href"));
-        var cost = Assert.Single(cut.FindComponents<CompactStat>(), stat => stat.Instance.Label == "Known cost (USD)");
+        var cost = Assert.Single(cut.FindComponents<CompactStat>(), stat => stat.Instance.Label == "Agent run cost (USD)");
         Assert.Equal("$0.1235", cost.Instance.Value);
         Assert.Contains("excludes 2", cost.Instance.TooltipText);
 

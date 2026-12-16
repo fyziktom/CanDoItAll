@@ -69,7 +69,7 @@ public sealed class ApplicationDashboardNativeBrowserTests {
         await page.GetByTestId("dashboard-processes-tab").ClickAsync();
         await Assertions.Expect(page.GetByTestId($"dashboard-process-{processRunId:N}")).ToHaveAttributeAsync("href", $"/processes/live?runId={processRunId:D}");
         await Assertions.Expect(page.GetByText("Projection behind", new() { Exact = true })).ToBeVisibleAsync();
-        var knownCost = page.GetByText("$0.2500 Known cost (USD)", new() { Exact = true });
+        var knownCost = page.GetByText("$0.2500 Agent run cost (USD)", new() { Exact = true });
         await Assertions.Expect(knownCost).ToBeVisibleAsync();
         await knownCost.HoverAsync();
         await Assertions.Expect(page.GetByText("Known cost excludes 1 usage observations without complete token or pricing data.", new() { Exact = true })).ToBeVisibleAsync();

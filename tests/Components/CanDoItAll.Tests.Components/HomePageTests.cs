@@ -1,4 +1,5 @@
 using CanDoItAll.Application.UI.Dashboard;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using System.Globalization;
 using Bunit;
 using CanDoItAll.AppComponents;
@@ -44,7 +45,7 @@ public sealed class HomePageTests
         AssertQuickActions(cut);
         Assert.Single(cut.FindComponents<LoadingState>());
         Assert.Empty(cut.FindComponents<CompactStat>());
-        Assert.DoesNotContain("Total tokens", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Agent run tokens", cut.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("known cost", cut.Markup, StringComparison.OrdinalIgnoreCase);
 
         pendingLoad.TrySetResult(CreateEmptyData(observedTokens: 1_000));
@@ -60,6 +61,16 @@ public sealed class HomePageTests
     }
 
     [Fact]
+    public async Task Small_recorded_run_cost_is_distinct_from_no_usage() {
+        var sample = CreatePopulatedData();
+        var data = sample with { Usage = sample.Usage with { KnownCostUsd = 0.000023m } };
+        await using var harness = CreateHarness(_ => Task.FromResult(data));
+        var cut = harness.RenderHome();
+
+        cut.WaitForAssertion(() => Assert.Equal("$0.000023", FindStat(cut, "Agent run cost (USD)").Value));
+    }
+
+    [Fact]
     public async Task Renders_populated_snapshot_routes_activity_modes_and_projection_lag()
     {
         await using var harness = CreateHarness(
@@ -71,11 +82,14 @@ public sealed class HomePageTests
         {
             Assert.Equal(
                 12_345L.ToString("N0", CultureInfo.CurrentCulture),
-                FindStat(cut, "Total tokens").Value);
-            Assert.Equal("$0.1235", FindStat(cut, "Known cost (USD)").Value);
+                FindStat(cut, "Agent run tokens").Value);
+            Assert.Equal("$0.1235", FindStat(cut, "Agent run cost (USD)").Value);
         });
 
-        var costStat = FindStat(cut, "Known cost (USD)");
+        var chats = cut.Find("[data-testid='dashboard-chat-usage']").TextContent;
+        Assert.Contains("237 tokens", chats, StringComparison.Ordinal);
+        Assert.Contains("0.001234", chats, StringComparison.Ordinal);
+        var costStat = FindStat(cut, "Agent run cost (USD)");
         Assert.Contains("excludes 2", costStat.TooltipText, StringComparison.Ordinal);
 
         var project = cut.Find($"[data-testid='dashboard-project-{ProjectId:N}']");
@@ -126,7 +140,7 @@ public sealed class HomePageTests
 
         cut.WaitForAssertion(() => Assert.Equal(
             1_000L.ToString("N0", CultureInfo.CurrentCulture),
-            FindStat(cut, "Total tokens").Value));
+            FindStat(cut, "Agent run tokens").Value));
 
         cut.Find("[data-testid='dashboard-refresh']").Click();
 
@@ -135,7 +149,7 @@ public sealed class HomePageTests
             Assert.Equal(2, harness.Runner.LoadCount);
             Assert.Equal(
                 2_000L.ToString("N0", CultureInfo.CurrentCulture),
-                FindStat(cut, "Total tokens").Value);
+                FindStat(cut, "Agent run tokens").Value);
         });
     }
 
@@ -164,7 +178,7 @@ public sealed class HomePageTests
             Assert.Empty(cut.FindAll("[data-testid='dashboard-load-error']"));
             Assert.Equal(
                 4_200L.ToString("N0", CultureInfo.CurrentCulture),
-                FindStat(cut, "Total tokens").Value);
+                FindStat(cut, "Agent run tokens").Value);
         });
     }
 
@@ -188,7 +202,7 @@ public sealed class HomePageTests
             Assert.Contains("Apollo", cut.Markup, StringComparison.Ordinal);
             Assert.Equal(
                 12_345L.ToString("N0", CultureInfo.CurrentCulture),
-                FindStat(cut, "Total tokens").Value);
+                FindStat(cut, "Agent run tokens").Value);
         });
     }
 
@@ -211,7 +225,7 @@ public sealed class HomePageTests
             Assert.Equal(1, clock.PendingTimerCount);
             Assert.Equal(
                 1_000L.ToString("N0", CultureInfo.CurrentCulture),
-                FindStat(cut, "Total tokens").Value);
+                FindStat(cut, "Agent run tokens").Value);
             Assert.Equal(
                 "Auto refresh in 5 min",
                 cut.Find("[data-testid='dashboard-refresh-countdown']").TextContent.Trim());
@@ -234,7 +248,7 @@ public sealed class HomePageTests
             Assert.Equal(1, clock.PendingTimerCount);
             Assert.Equal(
                 2_000L.ToString("N0", CultureInfo.CurrentCulture),
-                FindStat(cut, "Total tokens").Value);
+                FindStat(cut, "Agent run tokens").Value);
             Assert.Equal(
                 "Auto refresh in 5 min",
                 cut.Find("[data-testid='dashboard-refresh-countdown']").TextContent.Trim());
@@ -402,6 +416,11 @@ public sealed class HomePageTests
                 UpdatedAtUtc: InitialUtc));
     }
 
+    private sealed class ChatUsageSample : ILlmChatUsage {
+        public Task<LlmChatUsage> SummarizeAsync(Guid? owner, Guid? conversationId, DateTimeOffset since, CancellationToken token) =>
+            Task.FromResult(new LlmChatUsage(1, 237, 0.001234m, 0));
+    }
+
     private sealed class DashboardPageHarness : IAsyncDisposable
     {
         private readonly List<IRenderedComponent<AppToolbarActionsTestHost>> renderedHomes = [];
@@ -417,6 +436,8 @@ public sealed class HomePageTests
             Context.Services.AddCanDoItAllBaseLib();
             Context.Services.AddSingleton(timeProvider);
             Context.Services.AddScoped<AppToolbarState>();
+            Context.Services.AddSingleton<ILlmChatUsage, ChatUsageSample>();
+            Context.Services.AddScoped<ChatUsageOverview>();
 
             Runner = new RecordingDashboardSnapshotLoadRunner(loadAsync);
             var cache = new DashboardSnapshotCache(
