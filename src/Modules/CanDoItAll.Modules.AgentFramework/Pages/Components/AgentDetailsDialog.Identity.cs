@@ -6,6 +6,7 @@ namespace CanDoItAll.Modules.AgentFramework.Pages.Components;
 
 public sealed record AgentIdentitySnapshot(Guid AgentId, DateTimeOffset Version, Guid Profile, Guid Viewer, string Name,
     string Role, string Summary, IReadOnlyList<string> CommonProjects, bool CanReadStructure) {
+    public string? AvatarImageUrl { get; init; }
     public bool? VoiceEnabled { get; init; }
 }
 
@@ -35,6 +36,7 @@ public partial class AgentDetailsDialog {
         identity = current;
         identityError = null;
         owner.Load(new() { Id = id, Name = current.Name, RoleTitle = current.Role, Summary = current.Summary,
+            AvatarImageUrl = current.AvatarImageUrl ?? string.Empty,
             VoiceAccess = new() { CanUseVoiceMode = current.VoiceEnabled == true } });
         loadState = AgentEditorLoadState.Ready;
         identityMonitor = ObserveIdentityAsync(owner, access, current, revision);

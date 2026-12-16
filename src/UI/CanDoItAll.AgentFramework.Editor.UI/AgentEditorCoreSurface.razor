@@ -2,6 +2,13 @@
 @using CanDoItAll.RemoteInstances
 @{
     var state = State;
+    var sections = state.IdentityOnly
+        ? AgentEditorSections.All.Where(item => item.Section == AgentEditorSection.Identity ||
+            state.CanEditAssignedVoice && item.Section == AgentEditorSection.Voice).ToArray()
+        : AgentEditorSections.All;
+    var selectedIndex = state.IdentityOnly
+        ? sections.TakeWhile(item => item.Section != state.Section).Count()
+        : AgentEditorSections.IndexOf(state.Section);
 }
 @if (state.LoadState == AgentEditorLoadState.Loading) {
     <SurfaceCard Soft="true" data-testid="agents-details-loading">
@@ -68,8 +75,8 @@ else {
             </Header>
             <Sections>
                 <Tabs data-testid="agents-details-tabs"
-                  SelectedIndex="@AgentEditorSections.IndexOf(state.Section)"
-                  SelectedIndexChanged="index => state.SectionChanged.InvokeAsync(AgentEditorSections.At(index).Section)"
+                  SelectedIndex="@selectedIndex"
+                  SelectedIndexChanged="index => state.SectionChanged.InvokeAsync(sections[index].Section)"
                   Density="@(TabsDensity.Compact)"
                   BorderMode="@(TabsBorderMode.Soft)"
                   Tone="@(TabsTone.Info)"
@@ -79,8 +86,8 @@ else {
                   Class="agent-details-dialog__tabs w-full min-w-0 flex-1 min-h-0"
                   AriaLabel="Agent details sections">
                 <TabItems>
-                    @foreach (var definition in AgentEditorSections.All) {
-                        <TabsItem Text="@definition.Label" Disabled="@(state.IdentityOnly && definition.Section != AgentEditorSection.Identity)">
+                    @foreach (var definition in sections) {
+                        <TabsItem Text="@definition.Label">
                             @{
                                 var sectionState = State;
                                 var sectionDraft = sectionState.Draft;
@@ -135,11 +142,6 @@ else {
                                                 }
                                             </AdditionalFields>
                                         </ConversationIdentityFields>
-                                        @if (sectionState.CanEditAssignedVoice) {
-                                            <FormSection Title="Voice" Description="Allow voice input and playback for users who can chat with this agent. The workspace must have a voice provider.">
-                                                @VoiceOption(sectionState)
-                                            </FormSection>
-                                        }
                                         @IdentityDetails
                                     </FormSection>
                                     break;
@@ -329,6 +331,11 @@ else {
                                 case AgentEditorSection.Capabilities:
                                     @DeferredSection?.Invoke(new(sectionState.Origin, sectionDraft, definition.Section))
                                     break;
+                                case AgentEditorSection.Voice when sectionState.IdentityOnly:
+                                    <FormSection Title="Voice" Description="Allow voice input and playback for users who can chat with this agent. The workspace must have a voice provider.">
+                                        @VoiceOption(sectionState)
+                                    </FormSection>
+                                    break;
                                 case AgentEditorSection.Voice:
                                     <FormSection Title="Voice" Description="Allow this agent to participate in audio mode and optionally override the general text-to-speech voice.">
                                         <Grid Gap="LayoutGap.Large" ColumnsMd="2" data-testid="agents-catalog-voice-access">
@@ -402,9 +409,11 @@ else {
     Can use audio mode
 </CheckboxOption>;
 
-    public static DialogOptions CreateDialogOptions() => new() {
+    public static DialogOptions CreateDialogOptions(bool assigned = false) => new() {
         Eyebrow = "Technical editor",
-        Subtitle = "Edit identity, runtime, access policy, and capabilities for this technical agent.",
+        Subtitle = assigned
+            ? "Edit the settings you manage for this assigned agent."
+            : "Edit identity, runtime, access policy, and capabilities for this technical agent.",
         Size = ModalSize.Full,
         DenseChrome = true,
         AriaLabel = "Agent details editor",

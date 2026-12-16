@@ -189,7 +189,7 @@
                 [nameof(AgentDetailsDialog.AgentId)] = id,
                 [nameof(AgentDetailsDialog.IdentityAccess)] = Assistant.Identity
             },
-            AgentEditorCoreSurface.CreateDialogOptions(), lifetime.Token);
+            AgentEditorCoreSurface.CreateDialogOptions(assigned: true), lifetime.Token);
         if (!lifetime.IsCancellationRequested) {
             await LoadCatalogAsync();
             error = result is string { Length: > 0 } warning ? warning : null;

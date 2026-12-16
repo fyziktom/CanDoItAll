@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-16T00:47:22.849942+00:00",
+  "generated_utc": "2026-12-16T01:25:39.894975+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -78622,13 +78622,13 @@
     {
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilitiesSurface.razor",
       "category": "mcp",
-      "source_fingerprint": "ba83a2601e3fd9019b5d670762ab37ae9abd8255817fda24040441c7f143fc3a",
+      "source_fingerprint": "c3f64bc3e7ab40f5e222e24eee7bd56683482f05342d90ba778c9776254da044",
       "count": 1
     },
     {
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilitiesSurface.razor",
       "category": "mcp",
-      "source_fingerprint": "c3f64bc3e7ab40f5e222e24eee7bd56683482f05342d90ba778c9776254da044",
+      "source_fingerprint": "cd7d8f2be1a5ee10757a23843f820f30747801839442ac72d7d1aca162d7b9a4",
       "count": 1
     },
     {

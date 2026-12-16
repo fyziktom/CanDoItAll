@@ -80,6 +80,7 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
             .Select(p => p.Name).ToArray();
         await RequireEditAsync(id, profile, token, viewer);
         return new(id, agent.UpdatedAtUtc, profile, viewer, agent.Name, agent.RoleTitle, agent.Summary, common, agent.Permissions.CanUseTools && policy.CanRead) {
+            AvatarImageUrl = agent.AvatarImageUrl,
             VoiceEnabled = await resources.CanEditVoiceAsync(token) ? AgentVoiceAccessMetadata.Read(agent.ConfigurationJson).CanUseVoiceMode : null
         };
     }

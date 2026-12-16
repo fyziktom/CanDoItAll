@@ -277,6 +277,10 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
 
     private async Task HandleSelectedTabIndexChanged(int index) {
         var section = AgentEditorSections.At(index).Section;
+        if (IdentityAccess is not null && section != AgentEditorSection.Identity &&
+            !(section == AgentEditorSection.Voice && identity?.VoiceEnabled.HasValue == true)) {
+            return;
+        }
         Section = section;
         await SectionChanged.InvokeAsync(section);
     }
@@ -329,7 +333,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
 
     private AgentEditorCoreState CreateCoreState(AgentEditorSession owner) => new(owner.Origin, owner.Context) {
         LoadState = loadState,
-        Section = IdentityAccess is null ? Section : AgentEditorSection.Identity,
+        Section = Section,
         IdentityOnly = IdentityAccess is not null,
         CanEditAssignedVoice = identity?.VoiceEnabled.HasValue == true,
         LoadError = coreLoadError,

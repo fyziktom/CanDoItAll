@@ -168,6 +168,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByText("Capabilities", new() { Exact = true })).ToHaveCountAsync(0);
         await allowed.DblClickAsync();
         var editor = author.GetByTestId("agents-details-dialog");
+        await Assertions.Expect(editor.GetByRole(AriaRole.Tab)).ToHaveCountAsync(1);
+        await Assertions.Expect(editor.GetByRole(AriaRole.Tab, new() { Name = "Identity", Exact = true })).ToBeVisibleAsync();
         await Assertions.Expect(editor.GetByTestId("agents-catalog-voice-enabled")).ToHaveCountAsync(0);
         await editor.GetByTestId("agents-catalog-summary").FillAsync("Revised brief");
         await editor.GetByTestId("agents-catalog-save").ClickAsync();
@@ -209,6 +211,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await managerAgent.GotoAsync(shared.HttpsUrl + "/agents");
         await managerCard.DblClickAsync();
         var managerEditor = managerAgent.GetByTestId("agents-details-dialog");
+        await Assertions.Expect(managerEditor.GetByRole(AriaRole.Tab)).ToHaveCountAsync(2);
+        await managerEditor.GetByRole(AriaRole.Tab, new() { Name = "Voice", Exact = true }).ClickAsync();
+        await Assertions.Expect(managerEditor.GetByTestId("agents-catalog-voice-override")).ToHaveCountAsync(0);
         await managerEditor.GetByTestId("agents-catalog-voice-enabled").CheckAsync();
         await managerEditor.GetByTestId("agents-catalog-save").ClickAsync();
         await Assertions.Expect(managerEditor).ToHaveCountAsync(0);

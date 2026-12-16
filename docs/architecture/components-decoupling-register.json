@@ -6744,7 +6744,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
-      "sha256_lf": "b233bf4c49d56bdbf22e7b786515a3a1428cb433cd06bccc8bbd8c28e01e1324",
+      "sha256_lf": "171d9f88bec0ecf7026fb55a92b47d51bd8f41c1e56f956876c603464b1ee713",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAssignedAgents",
@@ -11571,7 +11571,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.Identity.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.Identity.cs",
-      "sha256_lf": "0e256ffc3034ebfc0fdc3312f901a48ea6de77df34f520f0399d17c076a54e53",
+      "sha256_lf": "0affc73cbbd230c741338f62d1eebc19b69bdd302abeecc5105f528d054c902f",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentDetailsDialog",
@@ -11622,7 +11622,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
-      "sha256_lf": "257c5fb288dc40c2102be6927bcee09d6d700d3628f4e48aa77260224bbaa071",
+      "sha256_lf": "443f60b36940da8fbeffb10a170953b8fdd4d789865cd8ed0dc42f67fcc11681",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentDetailsDialogResult, CanDoItAll.Modules.AgentFramework.Pages.Components.AgentDetailsDialog, CanDoItAll.Modules.AgentFramework.Pages.Components.AgentWorkspaceRiskRequest",
@@ -26795,7 +26795,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorCoreSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorCoreSurface.razor",
-      "sha256_lf": "0f0eb1a8c849f757eded06821cf91c42484803372753afebb2139318bb3bb2c1",
+      "sha256_lf": "662d815258d11191f95ee6eb4e370ad1f6728d005cf4ba62d728384720b3c999",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Editor.UI.AgentEditorCoreSurface",
