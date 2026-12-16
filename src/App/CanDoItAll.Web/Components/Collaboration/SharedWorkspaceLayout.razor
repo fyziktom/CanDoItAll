@@ -24,7 +24,12 @@
 @inject NavigationManager Navigation
 @inject ILogger<SharedWorkspaceLayout> Logger
 
-@if (accessUnavailable) {
+@if (sessionEnded) {
+    <HeadContent>
+        <meta http-equiv="refresh" content="@($"0;url={SharedWebAuthentication.LoginPath}")" />
+    </HeadContent>
+    <Button Href="@SharedWebAuthentication.LoginPath" Text="Sign in again" />
+} else if (accessUnavailable) {
     <EmptyState Title="Workspace unavailable" Description="Your access could not be verified. Reconnecting to the workspace." />
 } else if (shell is not null) {
     var page = SharedWorkspaceNavigation.Resolve(Path, shell.Account, Transfers.Value.Enabled);
@@ -140,7 +145,6 @@
         shell = null;
         AgentChats.Reset();
         StateHasChanged();
-        Navigation.NavigateTo(SharedWebAuthentication.LoginPath, forceLoad: true, replace: true);
     });
 
     private async Task ReadAccessAsync() {

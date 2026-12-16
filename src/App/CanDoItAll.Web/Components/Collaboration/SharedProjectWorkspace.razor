@@ -11,7 +11,7 @@
 @inject IAdmittedProjectWorkbenchSeedService SeedService
 @inject SharedProjectRoster Roster
 @inject SharedProjectFileAccess Files
-@inject ISharedProjectSession Session
+@inject SharedProjectWebSession Session
 @inject NavigationManager Navigation
 @inject ILogger<SharedProjectWorkspace> Log
 
@@ -374,7 +374,7 @@
                     message = "Another editor saved changes. Your draft is preserved. Reopen to load the current version.";
                 } else if (description == snapshot.Scalars.Description) {
                     await LoadAsync(current);
-                } else {
+                } else if (!descriptionConflict) {
                     descriptionConflict = true;
                     message = "Another editor saved changes. Your unsaved description is preserved.";
                 }
@@ -401,7 +401,7 @@
                         ClearSelection();
                         projects = [];
                         actor = null;
-                        Navigation.NavigateTo(SharedWebAuthentication.LoginPath, forceLoad: true);
+                        await Session.NotifySessionEndedAsync();
                     } finally {
                         operations.Release();
                     }

@@ -258,8 +258,11 @@
         module = null;
         try {
             await current.InvokeVoidAsync("dispose", stripElement);
-            await current.DisposeAsync();
         } catch (JSDisconnectedException) {
+        } catch (OperationCanceledException) when (retired) {
+            // A retired circuit can no longer acknowledge browser cleanup.
+        } finally {
+            await current.DisposeAsync();
         }
     }
 
