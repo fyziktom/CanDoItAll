@@ -3,6 +3,7 @@
         <div class="chat-composer">
             <ConversationPromptTextArea @key="ComposerKey"
                                         Value="@DraftPrompt"
+                                        ReadOnly="@IsDraftReadOnly"
                                         ValueChanged="HandleDraftChangedAsync"
                                         Rows="@Rows"
                                         Placeholder="@Placeholder"
@@ -51,6 +52,9 @@
 
     [Parameter]
     public bool IsBusy { get; set; }
+
+    [Parameter]
+    public bool IsDraftReadOnly { get; set; }
 
     [Parameter]
     public bool IsSendDisabled { get; set; }

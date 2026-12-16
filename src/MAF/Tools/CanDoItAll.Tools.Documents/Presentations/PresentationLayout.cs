@@ -82,7 +82,7 @@ internal static class PresentationLayout {
     private const int ContentWidth = Width - 2 * Margin;
     private const int ContentHeight = Height - ContentTop - Margin;
 
-    internal static P.CommonSlideData CreateContent(SlidePart part, string title, string body, bool hasImage, bool first) {
+    internal static P.CommonSlideData CreateContent(SlidePart part, string title, string body, bool hasImage, bool first, int index) {
         var tree = EmptyShapes();
         var lines = body.ReplaceLineEndings("\n").Split('\n');
         var cover = first && !hasImage && title.Length <= 70 && body.Length <= 180 &&
@@ -102,6 +102,12 @@ internal static class PresentationLayout {
             tree.Append(chart);
         } else if (PresentationTable.TryCreate(lines, ContentWidth, ContentHeight, hasImage, out var table)) {
             tree.Append(table);
+        } else if (!hasImage && lines.Length == 1 && body.Length is > 0 and <= 150 && !IsBullet(body)) {
+            tree.Append(TextBox(4U, "Takeaway", lines, ContentTop, ContentWidth * 4 / 5, ContentHeight, 3600,
+                A.SchemeColorValues.Accent1, A.TextAnchoringTypeValues.Center, true));
+        } else if (!hasImage && lines.Length is >= 2 and <= 4 &&
+            lines.All(line => line.Length is >= 2 and <= 110 && !line.StartsWith('|') && !char.IsDigit(line[0]))) {
+            AppendHighlights(tree, lines, index);
         } else {
             var width = (hasImage ? Width / 2 : Width) - Margin * 2;
             var size = body.Length > (hasImage ? 190 : 360) || lines.Length > 5 ? 1900 : 2400;
@@ -110,6 +116,40 @@ internal static class PresentationLayout {
         }
 
         return new P.CommonSlideData(tree);
+    }
+
+    private static void AppendHighlights(P.ShapeTree tree, string[] lines, int index) {
+        const int gap = 220_000;
+        const int half = (ContentWidth - gap) / 2;
+        const int row = (ContentHeight - gap) / 2;
+        var size = lines.Max(line => line.Length) <= 42 ? 2800 : 2300;
+        if (lines.Length == 3 && index % 3 == 1) {
+            Add(0, Margin, ContentTop, half, ContentHeight);
+            Add(1, Margin + half + gap, ContentTop, half, row);
+            Add(2, Margin + half + gap, ContentTop + row + gap, half, row);
+        } else if (lines.Length <= 3 && index % 3 == 2) {
+            var height = (ContentHeight + gap) / lines.Length - gap;
+            for (var i = 0; i < lines.Length; i++) {
+                Add(i, Margin, ContentTop + i * (height + gap), ContentWidth, height);
+            }
+        } else {
+            var columns = lines.Length == 3 ? 3 : 2;
+            var width = (ContentWidth + gap) / columns - gap;
+            var height = lines.Length == 4 ? row : ContentHeight;
+            for (var i = 0; i < lines.Length; i++) {
+                Add(i, Margin + i % columns * (width + gap), ContentTop + i / columns * (height + gap), width, height);
+            }
+        }
+
+        void Add(int i, int x, int y, int width, int height) {
+            var accent = i == 0 && !IsBullet(lines[i]);
+            var color = accent ? A.SchemeColorValues.Light1 : A.SchemeColorValues.Dark2;
+            var shape = TextBox(4U + (uint)i, $"Point {i + 1}", [lines[i]], y, width, height, size,
+                color, A.TextAnchoringTypeValues.Center, x: x, inset: 220_000);
+            var fill = width == ContentWidth ? A.SchemeColorValues.Dark2 : A.SchemeColorValues.Accent1;
+            shape.ShapeProperties!.Append(Fill(accent ? fill : A.SchemeColorValues.Light2));
+            tree.Append(shape);
+        }
     }
 
     internal static P.GraphicFrame Graphic(string name, A.GraphicData data, int height = ContentHeight) => new(
@@ -128,7 +168,7 @@ internal static class PresentationLayout {
         new P.ApplicationNonVisualDrawingProperties());
 
     private static P.Shape TextBox(uint id, string name, string[] lines, int y, int width, int height, int size,
-        A.SchemeColorValues color, A.TextAnchoringTypeValues anchor, bool heading = false) {
+        A.SchemeColorValues color, A.TextAnchoringTypeValues anchor, bool heading = false, int x = Margin, int inset = 0) {
         const int listIndent = 500_000;
         var spacing = lines.Length switch {
             1 or > 10 => 0,
@@ -138,13 +178,13 @@ internal static class PresentationLayout {
         var numbered = !heading && lines.Length > 1 && lines.Index().All(item =>
             item.Item.StartsWith(FormattableString.Invariant($"{item.Index + 1}. "), StringComparison.Ordinal));
         var isList = !heading && (numbered || lines.Any(IsBullet));
-        size = FitText(lines, size, isList ? width - listIndent : width, height, spacing);
+        size = FitText(lines, size, width - 2 * inset - (isList ? listIndent : 0), height - 2 * inset, spacing);
         var text = new P.TextBody(
             new A.BodyProperties(new A.NormalAutoFit()) {
-                LeftInset = 0,
-                RightInset = 0,
-                TopInset = 0,
-                BottomInset = 0,
+                LeftInset = inset,
+                RightInset = inset,
+                TopInset = inset,
+                BottomInset = inset,
                 Anchor = anchor
             }, new A.ListStyle());
         foreach (var line in lines) {
@@ -168,7 +208,7 @@ internal static class PresentationLayout {
             text.Append(new A.Paragraph(paragraph, Run(value, size, color, heading)));
         }
 
-        return new P.Shape(ShapeName(id, name), Rectangle(Margin, y, width, height), text);
+        return new P.Shape(ShapeName(id, name), Rectangle(x, y, width, height), text);
     }
 
     private static int FitText(string[] lines, int size, int width, int height, int spacing) {

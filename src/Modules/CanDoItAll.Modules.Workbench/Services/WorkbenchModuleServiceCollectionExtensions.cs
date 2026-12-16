@@ -90,6 +90,7 @@ public static class WorkbenchModuleServiceCollectionExtensions
             .AddZoomPanRenderers()
             .AddMarkdown()
             .AddWorkbenchMermaid()
+            .AddPresentationPreview()
             .AddMetadataFallback()
             .AddSpreadsheet());
         services.TryAddScoped<ISpreadsheetDocumentService, ClosedXmlSpreadsheetDocumentService>();

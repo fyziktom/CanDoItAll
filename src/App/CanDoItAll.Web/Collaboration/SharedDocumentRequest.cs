@@ -6,44 +6,72 @@ using CanDoItAll.Modules.Projects;
 namespace CanDoItAll.Web.Collaboration;
 
 internal sealed record SharedDocumentRequest(string Format, string? NamedReference) {
+    private const RegexOptions Matching = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
     private static readonly Regex Document = new(
-        @"\b(pdf|docx|xlsx|pptx|txt|md|csv|json|log|powerpoint|excel|markdown)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
-
-    private static readonly Regex Presentation = new(
-        @"\b(pptx|powerpoint|presentation|slide deck|prezentac[iíe])\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
-
+        @"\b(pdf|docx|xlsx|pptx|txt|md|csv|json|log|powerpointu?|excelu?|markdownu?|spreadsheet)\b", Matching);
+    private static readonly Regex Output = new(
+        @"\b(?<presentation>pptx|powerpointu?|presentation|slide deck|prezentac[iíe])\b|\b(?<sheet>xlsx|excelu?|spreadsheet)\b|\b(?<text>txt)\b|\b(?<markdown>md|markdownu?)\b", Matching);
     private static readonly Regex Create = new(
-        @"\b(create|make|generate|build|prepare|produce|convert|turn|export|save|ud[eě]lej|vytvo[rř](it)?|vygeneruj|p[rř]iprav|zpracuj|ulo[zž]|p[rř]eve[dď]|exportuj|sestav)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        @"\b(create|make|generate|build|prepare|produce|convert|turn|export|save|ud[eě]lej|vytvo[rř](it)?|vygeneruj|p[rř]iprav|zpracuj|ulo[zž]|p[rř]eve[dď]|exportuj|sestav)\b", Matching);
+    private static readonly Regex Source = new(@"\b(from|based on|using|z|ze|podle|dle|pomoc[ií])\s+(the\s+)?$", Matching);
+    private static readonly Regex ProjectCommand = new(
+        @"\b(add|save|attach|upload|publish) (it |this |the )?((generated |new )?(pptx|xlsx|md|txt|document|file|presentation|spreadsheet|deck) )?(as an? asset )?(to|in|into) (this|the|our|the current) project\b|" +
+        @"\b(p[rř]idej|ulo[zž]|nahraj|p[rř]ilo[zž]) (ji |ho |jej |to |prezentaci |soubor |v[ýy]sledek |pptx |xlsx |md |txt )?(jako (asset|soubor|p[rř][ií]lohu) )?do (tohoto |aktu[aá]ln[ií]ho )?projektu\b", Matching);
+    private static readonly Regex Caution = new(
+        @"[?""'«»„“”‘’\x60]|^\s*>|\b(no|not|never|without|private|draft|if|unless|example|would|could|should|another|other|instead|how|whether|explain|only|later|ne|nep[rř]id\w*|neukl\w*|nenahr\w*|nech\w*|bez|soukrom\w*|koncept\w*|jen|pouze|pokud|kdyby\w*|jin[eé]\w*|p[rř][ií]klad\w*|a[zž]|pozd[eě]ji|jak|vysv[eě]tli)\b", Matching | RegexOptions.Multiline);
 
-    internal static bool WantsPresentation(string question) =>
-        Presentation.IsMatch(question) && Create.IsMatch(question);
+    private static readonly Regex Directive = new(@"(^|[.,!]|\b(and|then|a|potom|pak)\b)\s*(please|pros[ií]m)?\s*$", Matching);
 
-    internal static SharedDocumentRequest? Input(string question, SharedAttachment? selected, IReadOnlyList<LlmAttachment> uploads) {
-        var creatingSlides = WantsPresentation(question);
+    internal static bool RequestsProjectCopy(string question) =>
+        !Caution.IsMatch(question) && ProjectCommand.Match(question) is { Success: true } command &&
+        Directive.IsMatch(question[..command.Index]) &&
+        question[(command.Index + command.Length)..].Trim().TrimEnd('.', '!').Length == 0;
+
+    internal static ReplyDocumentFormat? RequestedFormat(string question) {
+        var create = Create.Match(question);
+        if (!create.Success) {
+            return null;
+        }
+        foreach (Match match in Output.Matches(question, create.Index + create.Length)) {
+            if (question[match.Index - 1] == '.' || Source.IsMatch(question[..match.Index])) {
+                continue;
+            }
+            if (match.Groups["presentation"].Success) {
+                return ReplyDocumentFormat.Presentation;
+            }
+            if (match.Groups["sheet"].Success) {
+                return ReplyDocumentFormat.Spreadsheet;
+            }
+            return match.Groups["text"].Success ? ReplyDocumentFormat.Text : ReplyDocumentFormat.Markdown;
+        }
+        return null;
+    }
+
+    internal static IReadOnlyList<SharedDocumentRequest> Inputs(string question, SharedAttachment? selected, IReadOnlyList<LlmAttachment> uploads) {
+        var output = RequestedFormat(question);
+        var inputs = new List<SharedDocumentRequest>();
         foreach (var word in Document.EnumerateMatches(question)) {
             var named = word.Index >= 2 && question[word.Index - 1] == '.' && !char.IsWhiteSpace(question[word.Index - 2]);
             var extension = question.Substring(word.Index, word.Length).ToUpperInvariant();
             var format = extension switch {
-                "POWERPOINT" when !named => "PPTX",
-                "EXCEL" when !named => "XLSX",
-                "MARKDOWN" when !named => "MD",
+                "POWERPOINT" or "POWERPOINTU" when !named => "PPTX",
+                "EXCEL" or "EXCELU" or "SPREADSHEET" when !named => "XLSX",
+                "MARKDOWN" or "MARKDOWNU" when !named => "MD",
                 _ => extension
             };
-            if (creatingSlides && format == "PPTX" && !named) {
-                continue;
-            }
-            if (!named && format is "MD" or "LOG" or "JSON") {
+            if (!named && (format == output?.Extension() || format is "LOG" or "JSON" ||
+                format == "MD" && (extension == "MD" || !Source.IsMatch(question[..word.Index])))) {
                 continue;
             }
             var request = new SharedDocumentRequest(format, named ? question[..(word.Index + word.Length)] : null);
-            if ((selected is null || !request.Matches(selected.Name)) && !uploads.Any(item => request.Matches(item.Name))) {
-                return request;
+            if ((selected is null || !request.Matches(selected.Name)) && !uploads.Any(item => request.Matches(item.Name)) &&
+                !inputs.Contains(request)) {
+                inputs.Add(request);
             }
         }
-        return null;
+        inputs.RemoveAll(request => request.NamedReference is null &&
+            inputs.Any(other => other.Format == request.Format && other.NamedReference is not null));
+        return inputs;
     }
 
     internal bool Matches(string name) {
@@ -59,7 +87,7 @@ internal sealed record SharedDocumentRequest(string Format, string? NamedReferen
     }
 }
 
-internal sealed record SharedPresentation(string Name, string Text) {
+internal static class SharedPresentation {
     internal static readonly LlmResponseFormat Format = new(true, """
         {"type":"object","additionalProperties":false,"required":["name","slides"],"properties":{
           "name":{"type":"string"},
@@ -78,7 +106,7 @@ internal sealed record SharedPresentation(string Name, string Text) {
     private sealed record Source(string Name, Slide[] Slides);
     private sealed record Slide(string Title, string[] Lines, string Notes);
 
-    internal static SharedPresentation Parse(string json) {
+    internal static SharedGeneratedDocument Parse(string json) {
         var source = JsonSerializer.Deserialize<Source>(json, JsonSerializerOptions.Web);
         if (source is not { Name.Length: > 0, Slides.Length: >= 1 and <= 24 }) {
             throw new InvalidDataException("The presentation source was incomplete.");
@@ -94,6 +122,4 @@ internal sealed record SharedPresentation(string Name, string Text) {
             return string.IsNullOrWhiteSpace(slide.Notes) ? body : $"{body}\nNotes: {slide.Notes}";
         }
     }
-
-    internal SharedReplyDocument Render() => SharedReplyDocument.Create(ReplyDocumentFormat.Presentation, Name, Text);
 }

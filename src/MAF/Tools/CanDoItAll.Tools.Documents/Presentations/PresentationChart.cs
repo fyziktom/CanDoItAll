@@ -69,28 +69,49 @@ internal static class PresentationChart {
         return true;
     }
 
-    internal static IEnumerable<string> ReadBarSeries(SlidePart part, P.Slide slide) {
-        var ids = slide.Descendants<C.ChartReference>().Select(reference => reference.Id?.Value).OfType<string>();
-        foreach (var id in ids.Distinct(StringComparer.Ordinal)) {
-            if (!part.TryGetPartById(id, out var resource) || resource is not ChartPart { ChartSpace: { } chart }) {
-                continue;
-            }
-            foreach (var series in chart.Descendants<C.BarChartSeries>()) {
-                var names = series.GetFirstChild<C.CategoryAxisData>()?.Descendants<C.StringPoint>();
-                var values = series.GetFirstChild<C.Values>()?.Descendants<C.NumericPoint>();
-                if (names is null || values is null) {
-                    continue;
+    internal sealed record Data(PresentationSeries[] Series, int Unsupported) {
+        internal IEnumerable<string> Lines() {
+            foreach (var series in Series) {
+                if (series.Name.Length > 0) {
+                    yield return series.Name;
                 }
-                if (series.SeriesText?.Descendants<C.NumericValue>().FirstOrDefault() is { } title) {
-                    yield return title.Text;
-                }
-                foreach (var (name, value) in names.Zip(values)) {
-                    if (name.Index?.Value == value.Index?.Value && name.NumericValue is { } label && value.NumericValue is { } number) {
-                        yield return $"{label.Text} | {number.Text}";
-                    }
+                foreach (var item in series.Items) {
+                    yield return $"{item.Label} | {item.SourceValue}";
                 }
             }
         }
+    }
+
+    internal static Data Read(SlidePart part, P.Slide slide) {
+        var result = new List<PresentationSeries>();
+        var unsupported = 0;
+        var ids = slide.Descendants<C.ChartReference>().Select(reference => reference.Id?.Value);
+        foreach (var id in ids.Distinct(StringComparer.Ordinal)) {
+            if (id is null || !part.TryGetPartById(id, out var resource) || resource is not ChartPart { ChartSpace: { } chart } ||
+                !chart.Descendants<C.BarChartSeries>().Any()) {
+                unsupported++;
+                continue;
+            }
+            foreach (var series in chart.Descendants<C.BarChartSeries>()) {
+                var labels = series.GetFirstChild<C.CategoryAxisData>()?.Descendants<C.StringPoint>().ToArray() ?? [];
+                var values = series.GetFirstChild<C.Values>()?.Descendants<C.NumericPoint>().ToArray() ?? [];
+                var items = new List<PresentationPoint>();
+                foreach (var (name, value) in labels.Zip(values)) {
+                    if (name.Index?.Value is not { } index || index != value.Index?.Value || name.NumericValue is not { } label ||
+                        value.NumericValue is not { } number || !double.TryParse(number.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var amount) ||
+                        !double.IsFinite(amount)) {
+                        break;
+                    }
+                    items.Add(new(label.Text, amount, number.Text));
+                }
+                if (items.Count == 0 || items.Count != labels.Length || items.Count != values.Length) {
+                    unsupported++;
+                    continue;
+                }
+                result.Add(new(series.SeriesText?.Descendants<C.NumericValue>().FirstOrDefault()?.Text ?? "", items));
+            }
+        }
+        return new([.. result], unsupported);
     }
 
     private static C.BarChartSeries CreateSeries(string measure, string[] rows, EmbeddedPackagePart workbook) {

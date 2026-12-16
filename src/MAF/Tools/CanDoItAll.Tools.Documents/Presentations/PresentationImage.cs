@@ -17,7 +17,7 @@ internal static class PresentationImage {
         var extension = Path.GetExtension(imagePath);
         var svg = extension.Equals(".svg", StringComparison.OrdinalIgnoreCase);
         var ratio = svg ? SvgAspectRatio(bytes)
-            : extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ? PngAspectRatio(bytes)
+            : extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ? RasterAspectRatio(bytes, SKEncodedImageFormat.Png)
             : throw new InvalidDataException("Only PNG and SVG images are supported.");
 
         var image = slide.AddImagePart(svg ? ImagePartType.Svg : ImagePartType.Png);
@@ -48,17 +48,26 @@ internal static class PresentationImage {
             PresentationLayout.Rectangle(left + (availableWidth - width) / 2, top + (availableHeight - height) / 2, width, height));
     }
 
-    private static double PngAspectRatio(byte[] bytes) {
+    internal static string Preview(string mediaType, byte[] bytes) {
+        if (mediaType == "image/svg+xml") {
+            SvgAspectRatio(bytes);
+        } else {
+            RasterAspectRatio(bytes, mediaType == "image/png" ? SKEncodedImageFormat.Png : SKEncodedImageFormat.Jpeg);
+        }
+        return $"data:{mediaType};base64,{Convert.ToBase64String(bytes)}";
+    }
+
+    private static double RasterAspectRatio(byte[] bytes, SKEncodedImageFormat format) {
         using var input = new MemoryStream(bytes, writable: false);
         using var codec = SKCodec.Create(input);
-        if (codec?.EncodedFormat != SKEncodedImageFormat.Png || codec.Info.Width is <= 0 or > 8192 ||
+        if (codec?.EncodedFormat != format || codec.Info.Width is <= 0 or > 8192 ||
             codec.Info.Height is <= 0 or > 8192 || (long)codec.Info.Width * codec.Info.Height > 16_777_216) {
-            throw new InvalidDataException("Expected a PNG image of at most 16 megapixels and 8192 pixels per side.");
+            throw new InvalidDataException("Expected a valid raster image of at most 16 megapixels and 8192 pixels per side.");
         }
 
         using var bitmap = new SKBitmap(codec.Info);
         if (codec.GetPixels(bitmap.Info, bitmap.GetPixels()) != SKCodecResult.Success) {
-            throw new InvalidDataException("The PNG image is incomplete or invalid.");
+            throw new InvalidDataException("The raster image is incomplete or invalid.");
         }
 
         return (double)codec.Info.Width / codec.Info.Height;

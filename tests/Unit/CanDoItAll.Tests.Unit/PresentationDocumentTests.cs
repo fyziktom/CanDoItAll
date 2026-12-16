@@ -18,6 +18,38 @@ public sealed class PresentationDocumentTests {
     private const string Vector = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><rect width="400" height="200" fill="#234567"/></svg>""";
     private const string Png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Key_findings_have_separate_editable_text_boxes_in_reading_order(int count) {
+        var points = new[] { "Úspora energie", "Rychlejší dodání", "Přesnější odhad", "Snížení ztrát" }[..count];
+        var bytes = PresentationDocumentService.Create([new("Výsledky", string.Join('\n', points))], new Dictionary<string, byte[]>());
+        using var input = new MemoryStream(bytes);
+        using var deck = PresentationDocument.Open(input, false);
+        Assert.Empty(new OpenXmlValidator(FileFormatVersions.Office2019).Validate(deck));
+        var slide = Assert.Single(deck.PresentationPart!.SlideParts).Slide!;
+        var boxes = slide.Descendants<DocumentFormat.OpenXml.Presentation.Shape>().Skip(1).ToArray();
+        Assert.Equal(count, boxes.Length);
+        Assert.Equal(count, boxes.Select(shape => (shape.ShapeProperties!.Transform2D!.Offset!.X!.Value,
+            shape.ShapeProperties.Transform2D.Offset.Y!.Value)).Distinct().Count());
+        Assert.Equal(points, Assert.Single(PresentationDocumentService.Preview(bytes)).Paragraphs);
+    }
+
+    [Fact]
+    public void A_single_conclusion_has_a_prominent_editable_text_box() {
+        const string takeaway = "Zkušební provoz zahájíme po schválení výsledků měření na vlastních vzorcích.";
+        var bytes = PresentationDocumentService.Create(
+            [new("Výběr technologie", "Srovnání"), new("Závěr", takeaway)], new Dictionary<string, byte[]>());
+        using var input = new MemoryStream(bytes);
+        using var deck = PresentationDocument.Open(input, false);
+        Assert.Empty(new OpenXmlValidator(FileFormatVersions.Office2019).Validate(deck));
+        var run = deck.PresentationPart!.SlideParts.SelectMany(part => part.Slide!.Descendants<A.Run>())
+            .Single(item => item.InnerText == takeaway);
+        Assert.True(run.RunProperties!.Bold!.Value);
+        Assert.Equal(3600, run.RunProperties.FontSize!.Value);
+    }
+
     [Fact]
     public void Creates_valid_PowerPoint_with_editable_text_and_embedded_images() {
         var bytes = PresentationDocumentService.Create(
@@ -29,6 +61,9 @@ public sealed class PresentationDocumentTests {
         Assert.Empty(new OpenXmlValidator(FileFormatVersions.Office2019).Validate(deck));
         var types = deck.PresentationPart!.SlideParts.SelectMany(slide => slide.ImageParts).Select(image => image.ContentType).Order().ToArray();
         Assert.Equal(["image/png", "image/svg+xml"], types);
+        var preview = PresentationDocumentService.Preview(bytes);
+        Assert.StartsWith("data:image/svg+xml;base64,", Assert.Single(preview[0].Images), StringComparison.Ordinal);
+        Assert.StartsWith("data:image/png;base64,", Assert.Single(preview[1].Images), StringComparison.Ordinal);
         Assert.Equal([
             new PresentationSlideSummary(1, "Rozpočet\nPůvodní < 200\nNový & schválený", 1),
             new PresentationSlideSummary(2, "Zahrada\nNabídka", 1),
@@ -59,6 +94,10 @@ public sealed class PresentationDocumentTests {
         Assert.Contains("For the presenter only.", notes);
         Assert.Contains("Druhý snímek", notes);
         var summaries = PresentationDocumentService.Inspect(bytes);
+        var preview = PresentationDocumentService.Preview(bytes);
+        Assert.Equal("Dvě nabídky", Assert.Single(preview[0].Paragraphs));
+        Assert.Equal("Druhý snímek", preview[1].Notes);
+        Assert.Equal("東京", Assert.Single(preview[1].Tables)[2][0]);
         Assert.Equal("Dodání\nDvě nabídky", summaries[0].Text);
         Assert.Equal("Varianty\nZdroj\nDní\nΑθήνα\n16\n東京\n24", summaries[1].Text);
     }
@@ -98,6 +137,11 @@ public sealed class PresentationDocumentTests {
         Assert.Equal("'23", sheet.Cell("A3").GetString());
         Assert.Equal("=Gamma", sheet.Cell("A4").GetString());
         Assert.False(sheet.Cell("A4").HasFormula);
+        var preview = Assert.Single(PresentationDocumentService.Preview(bytes));
+        var bars = Assert.Single(preview.Charts);
+        Assert.Equal("Days", bars.Name);
+        Assert.Equal(31.5, bars.Items[0].Value);
+        Assert.Equal("=Gamma", bars.Items[2].Label);
         Assert.Equal(31.5, sheet.Cell("B2").GetDouble());
         Assert.Equal(21, sheet.Cell("B3").GetDouble());
         Assert.Equal(0, sheet.Cell("B4").GetDouble());

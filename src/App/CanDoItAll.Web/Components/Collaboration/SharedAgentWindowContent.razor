@@ -23,17 +23,20 @@
             @FilePicker("Project document")
         </FormField>
     }
+    @if (session is not null && automaticFiles && thread.Turns.LastOrDefault()?.Sources is { Length: > 0 } sources) {
+        <TextBlock TextStyle="TextStyle.Note" Value="@($"Project documents for follow-ups · {string.Join(", ", sources.Select(item => item.Name))}")" />
+    }
     @if (draft.Length > MaximumPromptLength) {
         <Alert AlertStyle="AlertStyle.Warning">Use at most @MaximumPromptLength characters.</Alert>
     }
     @if (session is not null && thread.Turns.Count > 0) {
         <Cluster Gap="LayoutGap.Small">
             <TextBlock TextStyle="TextStyle.Body2" Value="@ThreadUsage" data-testid="assigned-thread-usage" />
-            @if (presentation is { } deck) {
-                <Button Text="Download PPTX" Icon="download" Href="@presentationLink" download="@deck.Name" data-enhance-nav="false" data-testid="download-presentation" />
+            @if (generated is { } file && thread.Turns[^1].Generated is { } source) {
+                <Button Text="@($"Download {source.Format.Extension()}")" Icon="download" Href="@downloadLink" download="@file.Name" data-enhance-nav="false" data-testid="@(source.Format == ReplyDocumentFormat.Presentation ? "download-presentation" : "download-document")" />
                 @if (CanExport && savedDocument is null) {
-                    <Button Text="Add PPTX to project" Icon="add" Click="SharePresentationAsync" Disabled="@busy"
-                            Title="Share this presentation with members who have project file access" data-testid="share-presentation" />
+                    <Button Text="@($"Add {source.Format.Extension()} to project")" Icon="add" Click="ShareGeneratedAsync" Disabled="@busy"
+                            Title="Share this document with members who have project file access" data-testid="share-presentation" />
                 }
             }
             @if (CanExport) {
@@ -44,11 +47,15 @@
             <TextBlock TextStyle="TextStyle.Note" Value="@($"Created {savedDocument} in Project Structure.")" data-testid="export-confirmed" />
         }
     }
-    @if (CanOfferPresentation) {
-        <Cluster Gap="LayoutGap.Small">
-            <CheckBox TValue="bool" @bind-Value="shareNextPresentation" aria-label="Add generated PPTX to project" Disabled="@busy" />
-            <TextBlock TextStyle="TextStyle.Note" Value="@($"Add the generated PPTX to {Project!.Name} for members with file access")" />
-        </Cluster>
+    @if (RequestedOutput is { } requested) {
+        @if (CanUpload) {
+            <Cluster Gap="LayoutGap.Small">
+                <CheckBox TValue="bool" @bind-Value="ShareNext" aria-label="@($"Add generated {requested.Extension()} to project")" Disabled="@busy" />
+                <TextBlock TextStyle="TextStyle.Note" Value="@($"Add the generated {requested.Extension()} to {Project!.Name} for members with file access")" />
+            </Cluster>
+        } else {
+            <TextBlock TextStyle="TextStyle.Note" Value="Download only. You need permission to add project files to share this document." />
+        }
     }
     @if (attachments.Count > 0) {
         <Cluster Gap="LayoutGap.Small" data-testid="assigned-images">
@@ -61,7 +68,7 @@
     @if (session is { } current) {
         <ChatWorkspacePanel Agent="Agent" Session="current" Navigation="Navigation" SelectionGeneration="generation"
                             DraftPrompt="@draft" DraftPromptChanged="SetDraft" PendingUserPrompt="@pending"
-                            IsBusy="busy" IsSendBlocked="SendBlocked" ComposerKey="composerKey"
+                            IsBusy="busy" IsDraftReadOnly="busy" IsSendBlocked="SendBlocked" ComposerKey="composerKey"
                             ExecutionLog="steps" RunStateText="@StatusText" RunStateTone="@StatusTone"
                             AttachmentFilesSelected="SelectImagesAsync" PromptFilesSelected="SelectDocumentsAsync"
                             PromptFilesDisabled="@(!CanSendDocument)" CanUseVoiceMode="canUseVoice"
@@ -97,6 +104,9 @@
             <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
                 @if (thread.File is { } currentFile) {
                     <TextBlock Value="@($"This thread uses {currentFile.Name}. Your question mentions {choice.Format}.")" />
+                }
+                @if (choice.Additional.Count > 0) {
+                    <TextBlock Value="@($"Also included with this question · {string.Join(", ", choice.Additional.Select(item => item.Name))}")" />
                 }
                 @if (choice.Restriction is { } restriction) {
                     @if (choice.Candidates.Count > 0) {
@@ -234,9 +244,10 @@
         thread.File?.Name ?? Project?.Name, true, false, Project?.Name ?? "No project data", null);
 
     private bool automaticFiles = true;
+    private bool manualPin;
     private Guid? FileSelection => thread.File?.NodeId ?? (automaticFiles ? Guid.Empty : null);
     private RenderFragment FilePicker(string label) => @<SelectInput TValue="Guid?" Value="@FileSelection" ValueChanged="SelectFile" disabled="@CannotSwitchFile" aria-label="@label">
-        <option value="@Guid.Empty">Automatic · use a unique match from the question</option>
+        <option value="@Guid.Empty">Automatic · use matching project documents</option>
         <option value="">No attachment</option>
         @foreach (var file in files!.Items) {
             <option value="@file.NodeId">@file.Name</option>
@@ -318,10 +329,11 @@
         generation++;
         composerKey++;
         automaticFiles = true;
+        manualPin = file is not null;
         steps.Clear();
-        SetPresentation(restored?.Turns.LastOrDefault()?.Presentation?.Render());
+        SetDocument(restored?.Turns.LastOrDefault()?.Generated?.Render());
         if (!keepDraft) {
-            shareNextPresentation = false;
+            shareOverride = null;
         }
         thread = restored ?? new(Agent.Id, Guid.NewGuid(), NewTitle, project?.Id, project?.LifetimeId, file, []);
         unsaved = false;
@@ -349,7 +361,9 @@
             return;
         }
         if (draft != value) {
-            shareNextPresentation = false;
+            if (shareOverride != false || string.IsNullOrWhiteSpace(value)) {
+                shareOverride = null;
+            }
             CancelDocument();
         }
         var hadDraft = HasDraft;
@@ -364,6 +378,7 @@
             return;
         }
         SetDraft(!string.IsNullOrWhiteSpace(draft) ? $"{draft.TrimEnd()}{Environment.NewLine}{Environment.NewLine}{value.Trim()}" : value.Trim());
+        shareOverride = false;
         composerKey++;
     }
 
@@ -400,7 +415,7 @@
     private async Task<bool> MatchesChoiceAsync(SharedProjectAssistant.DocumentChoice choice, SharedProjectSummary project) {
         var current = await Assistant.FindDocumentsAsync(Agent.Id, project, draft, thread.File, attachments, lifetime.Token);
         return current is not null && current.Format == choice.Format && current.Restriction == choice.Restriction &&
-            current.Candidates.SequenceEqual(choice.Candidates);
+            current.Candidates.SequenceEqual(choice.Candidates) && current.Additional.SequenceEqual(choice.Additional);
     }
 
     private async Task ConfirmDocumentAsync(SharedProjectAssistant.DocumentChoice choice, bool attach) {
@@ -426,18 +441,24 @@
             }
         }
         CancelDocument();
-        await SendMessageAsync();
+        await SendMessageAsync(attach ? choice.Additional : null);
     }
 
     private async Task SendAsync() {
         if (session is null || SendBlocked || documentChoice is not null) {
             return;
         }
+        IReadOnlyList<SharedAttachment> additional = [];
         if (automaticFiles && Project is { } project) {
             await ActAsync(async () => {
                 documentChoice = await Assistant.FindDocumentsAsync(Agent.Id, project, draft, thread.File, attachments, lifetime.Token);
-                if (documentChoice?.Automatic is { } match && thread.File is null && thread.Turns.Count == 0) {
-                    ApplyFile(match);
+                if (documentChoice?.Automatic is { } match && !manualPin) {
+                    additional = documentChoice.Additional;
+                    if (thread.File is null && thread.Turns.Count == 0) {
+                        ApplyFile(match);
+                    } else {
+                        additional = [match, .. additional];
+                    }
                     CancelDocument();
                 }
                 documentId = documentChoice?.Automatic?.NodeId ?? Guid.Empty;
@@ -446,17 +467,16 @@
                 return;
             }
         }
-        await SendMessageAsync();
+        await SendMessageAsync(automaticFiles ? additional : null);
     }
 
-    private async Task SendMessageAsync() {
+    private async Task SendMessageAsync(IReadOnlyList<SharedAttachment>? additional) {
         if (session is null || SendBlocked) {
             return;
         }
         var previous = thread;
         await ActAsync(async () => {
-            var share = CanOfferPresentation && shareNextPresentation;
-            shareNextPresentation = false;
+            var share = CanUpload && RequestedOutput.HasValue && ShareNext;
             savedDocument = null;
             var question = draft;
             steps.Clear();
@@ -466,19 +486,21 @@
             composerKey++;
             try {
                 var reply = thread.ProjectId is Guid project && thread.LifetimeId is Guid version
-                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash, attachments, thread.SessionId, Step)
+                    ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash, attachments, thread.SessionId, Step, additional)
                     : await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token, attachments, thread.SessionId);
                 lifetime.Token.ThrowIfCancellationRequested();
                 var now = DateTimeOffset.UtcNow;
-                var names = attachments.Select(item => item.Name).ToList();
+                var names = reply.Sources.Select(item => item.Name).Concat(attachments.Select(item => item.Name)).ToList();
                 if (thread.File is { } selected) {
                     names.Insert(0, selected.Name);
                 }
                 var turn = new SharedAssistantTurn(question, reply.Answer, now, names.Count == 0 ? null : names, reply.Usage) {
                     UsedGantt = reply.UsedGantt,
-                    Presentation = reply.Presentation
+                    Generated = reply.Generated,
+                    Sources = reply.Sources
                 };
-                SetPresentation(reply.Rendered);
+                shareOverride = null;
+                SetDocument(reply.Rendered);
                 attachments.Clear();
                 var title = thread.Turns.Count == 0 && thread.Title == NewTitle
                     ? InitialTitle(question.Trim()) : thread.Title;
@@ -488,13 +510,13 @@
                 thread = await History.SaveAsync(thread, lifetime.Token);
                 unsaved = false;
                 session = session with { Title = thread.Title, UpdatedAtUtc = now, Messages = [.. session.Messages, .. Messages(turn, now)] };
-                if (share && presentation is not null) {
-                    Step(ExecutionState.Persisting, "Scanning and adding the presentation to the project");
-                    await AddPresentationAsync();
+                if (share && generated is not null) {
+                    Step(ExecutionState.Persisting, "Scanning and adding the document to the project");
+                    await AddGeneratedAsync();
                 }
                 Step(error is null ? ExecutionState.Completed : ExecutionState.Failed, error ??
-                    (savedDocument is not null ? "Presentation added to Project Structure" :
-                    presentation is not null ? "Presentation ready to download" : "Reply saved to history"));
+                    (savedDocument is not null ? "Document added to Project Structure" :
+                    generated is not null ? "Document ready to download" : "Reply saved to history"));
             } catch (Exception failure) when (unsaved && failure is not UnauthorizedAccessException && !lifetime.IsCancellationRequested) {
                 Log.LogWarning("Unable to confirm history for assigned thread {SessionId} ({Failure}).", thread.SessionId, failure.GetType().Name);
                 Step(ExecutionState.Failed, "Could not verify the saved conversation");
@@ -545,8 +567,9 @@
         var choiceChanged = choice is not null && (project is null || !await MatchesChoiceAsync(choice, project));
         var offset = fileOffset;
         var (page, currentOffset) = await LocateFilesAsync(access, project, offset, observed.File);
-        var fileChanged = observed.File is { } previous && (page?.Items.Contains(previous) != true ||
-            observed.ContentHash is not null && !await History.IsFileCurrentAsync(observed, lifetime.Token));
+        var fileChanged = observed.File is { } previous && page?.Items.Contains(previous) != true ||
+            (observed.ContentHash is not null || observed.Turns.Any(turn => turn.Sources.Length > 0)) &&
+            !await History.IsFileCurrentAsync(observed, lifetime.Token);
         if (lifetime.IsCancellationRequested || busy || offset != fileOffset || !ReferenceEquals(observed, thread)) {
             return;
         }
@@ -632,6 +655,7 @@
         error = null;
         ApplyFile(file);
         automaticFiles = value.HasValue;
+        manualPin = file is not null;
     }
 
     private void ApplyFile(SharedAttachment? file) {

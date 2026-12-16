@@ -6682,7 +6682,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Export.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Export.cs",
-      "sha256_lf": "b4cdfe953317b6333148f67f9a3788da627bfe0fde119e15fd8f45290a36c214",
+      "sha256_lf": "3c505ecf034207316c67cd5089ac7357b3d98c90dba30781e863f67d75f0550f",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -6708,7 +6708,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
-      "sha256_lf": "fe1d5c07381b0c80ecbde79260d36fdc18d6f6e43f973a44ea792a8aae4d99d4",
+      "sha256_lf": "4f1686fa6aa012513f5823a0db8ee9ccec5d08193404836bf9259a851e8cd604",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -6734,7 +6734,8 @@
         "FormField",
         "TextAreaInput",
         "TextInput",
-        "Cluster"
+        "Cluster",
+        "CheckBox"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -8933,7 +8934,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ChatWorkspacePanel.razor",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ChatWorkspacePanel.razor",
-      "sha256_lf": "9dbeb01fc702d4e0da2d7a6630b313e4267662b85f45e1f25d5f2e9a6a020227",
+      "sha256_lf": "86ba9c3e6768dfe3d07549bbe54358e47f65f26d82a80c2aa0d3513c3b79d039",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Components.ChatWorkspacePanel",
@@ -16690,6 +16691,50 @@
       "scenario": "CanDoItAll.Modules.Workbench",
       "evidence": "CanDoItAll.Modules.Workbench",
       "rationale": "CSS/JS asset input; host/static-web-asset and browser proof determine consumption."
+    },
+    {
+      "identity": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/PresentationFileView.razor",
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/PresentationFileView.razor",
+      "sha256_lf": "9fc2956789399b2fb0a198602d73d3051403417f5f8fcd0aa95ca703dfa0934b",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Modules.Workbench.PresentationFileView",
+      "project": "src/Modules/CanDoItAll.Modules.Workbench/CanDoItAll.Modules.Workbench.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/WorkbenchFileInteractionComposition.cs"
+      ],
+      "native_owner": "File interaction host owns authorization, revisions and content. PresentationFileView owns the slide index.",
+      "visual_owner": "PresentationFileView",
+      "descendants": [
+        "Button",
+        "Cluster",
+        "TextBlock"
+      ],
+      "assets": "CanDoItAll.Modules.Workbench",
+      "scenario": "CanDoItAll.Modules.Workbench",
+      "evidence": "CanDoItAll.Modules.Workbench",
+      "rationale": "Workbench registers a read-only FileTools renderer for the current document revision. A bounded preview uses the same presentation reader as the agent tools."
+    },
+    {
+      "identity": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/PresentationFileView.razor.css",
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/PresentationFileView.razor.css",
+      "sha256_lf": "82b873d1da5a0ba49e3c0cdf3f3b01da8895794708bf7b389be3a7483cfd9e65",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/Modules/CanDoItAll.Modules.Workbench/CanDoItAll.Modules.Workbench.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/PresentationFileView.razor"
+      ],
+      "native_owner": "File interaction host owns authorization, revisions and content. PresentationFileView owns the slide index.",
+      "visual_owner": "PresentationFileView",
+      "descendants": [],
+      "assets": "CanDoItAll.Modules.Workbench",
+      "scenario": "CanDoItAll.Modules.Workbench",
+      "evidence": "CanDoItAll.Modules.Workbench",
+      "rationale": "Scoped styles for the read-only slide preview."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/_Imports.razor",
@@ -28198,7 +28243,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Chat/ChatWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Chat/ChatWorkspaceSurface.razor",
-      "sha256_lf": "82becd5aa3e1f46ac6c12ff7e219b2dc848fd42ea2a75ae9dbf82904b86aa10f",
+      "sha256_lf": "259bebc7d7b49f565360e848a4b16bcac48b952d36c301e9cffef259a234f7a9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Chat.ChatWorkspaceSurface",
@@ -30915,7 +30960,7 @@
     {
       "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationComposer.razor",
       "path": "src/UI/CanDoItAll.Conversations.Components/ConversationComposer.razor",
-      "sha256_lf": "16a9e1a9c32f4a2d8dc08ac4d8574cc279b03ea4db269566d8954dd0c271cb84",
+      "sha256_lf": "c8199724453cbe412783622336a35adf9f9babdcbf1975dd31b9d6ddb10f7ec7",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Conversations.Components.ConversationComposer",

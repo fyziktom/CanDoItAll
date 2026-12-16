@@ -63,6 +63,9 @@
     public bool IsBusy { get; set; }
 
     [Parameter]
+    public bool IsDraftReadOnly { get; set; }
+
+    [Parameter]
     public bool IsSendBlocked { get; set; }
 
     [Parameter]
@@ -539,6 +542,7 @@
             ExecutionTone = ResolveExecutionTone(ResolveLatestExecutionState(entries)),
             ExecutionPreview = entries.Count == 0 ? "" : BuildEntryPreview(entries[^1]),
             DraftPrompt = DraftPrompt,
+            IsDraftReadOnly = IsDraftReadOnly,
             ComposerKey = ComposerKey,
             IsBusy = IsBusy,
             IsSendBlocked = IsSendBlocked,

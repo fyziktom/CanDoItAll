@@ -24,8 +24,8 @@ internal sealed class SharedAgentHistory(SharedResourceAuthorization resources, 
         return new(host.InstanceId, host.ProfileId, access.AccountId, agentId);
     }
 
-    private async Task<SharedAttachment?> RequireContextAsync(AgentDefinition agent, AgentThreadContext context, CancellationToken token, bool usedGantt = false) {
-        if (!usedGantt && context == new AgentThreadContext(null, null, null, null, null)) {
+    private async Task<SharedAttachment?> RequireContextAsync(AgentDefinition agent, AgentThreadContext context, CancellationToken token, IReadOnlyList<SharedAssistantTurn>? turns = null) {
+        if (turns?.Any(turn => turn.UsedGantt || turn.Sources.Length != 0) != true && context == new AgentThreadContext(null, null, null, null, null)) {
             return null;
         }
         var profile = resources.ProfileId;
@@ -34,8 +34,11 @@ internal sealed class SharedAgentHistory(SharedResourceAuthorization resources, 
             throw new UnauthorizedAccessException();
         }
         await projects.RequireStructureAsync(new(profile, project, lifetime), false, token);
-        if (usedGantt) {
+        if (turns?.Any(turn => turn.UsedGantt) == true) {
             await projects.RequireFeatureAsync(new(profile, project, lifetime), ProjectWorkspaceFeatures.Gantt, token);
+        }
+        if (turns is not null) {
+            await assistant.RequireSourcesAsync(agent, new(profile, project, lifetime), turns, token);
         }
         if (context is { NodeId: null, ContentHash: null, BindingHash: null }) {
             return null;
@@ -63,7 +66,7 @@ internal sealed class SharedAgentHistory(SharedResourceAuthorization resources, 
     public async Task<bool> IsFileCurrentAsync(SharedAgentThread thread, CancellationToken token) {
         try {
             var agent = await assistant.RequireAgentAsync(thread.AgentId, token);
-            return await RequireContextAsync(agent, ContextOf(thread), token, thread.Turns.Any(turn => turn.UsedGantt)) == thread.File;
+            return await RequireContextAsync(agent, ContextOf(thread), token, thread.Turns) == thread.File;
         } catch (Exception error) when (error is UnauthorizedAccessException or FileNotFoundException) {
             return false;
         }
@@ -104,7 +107,7 @@ internal sealed class SharedAgentHistory(SharedResourceAuthorization resources, 
             throw new InvalidDataException("Incomplete agent conversation.");
         }
         var file = await RequireContextAsync(agent, new(row.ProjectId, row.LifetimeId, row.NodeId, row.BindingHash, row.ContentHash),
-            token, turns.Any(turn => turn.UsedGantt));
+            token, turns);
         await RevalidateAsync(owner, agent, token);
         return new(agentId, sessionId, row.Title, row.ProjectId, row.LifetimeId, file, turns, row.ConcurrencyToken, row.ContentHash);
     }
@@ -114,7 +117,7 @@ internal sealed class SharedAgentHistory(SharedResourceAuthorization resources, 
         var agent = await assistant.RequireAgentAsync(thread.AgentId, token);
         var context = ContextOf(thread);
         if (thread.SessionId == Guid.Empty || thread.Turns.Count == 0 || thread.Title.Length > 256 ||
-            await RequireContextAsync(agent, context, token, thread.Turns.Any(turn => turn.UsedGantt)) != thread.File) {
+            await RequireContextAsync(agent, context, token, thread.Turns) != thread.File) {
             throw new UnauthorizedAccessException();
         }
         var snapshot = thread.Turns.ToArray();

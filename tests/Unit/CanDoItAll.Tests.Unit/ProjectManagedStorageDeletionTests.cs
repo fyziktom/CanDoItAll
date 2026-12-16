@@ -186,6 +186,42 @@ public sealed class ProjectManagedStorageDeletionTests
     }
 
     [Fact]
+    public void Filesystem_provenance_accepts_only_the_requested_name_or_its_canonical_storage_key() {
+        const string folder = "managed-files/project-media/files/";
+        const string name = "výběr-zařízení.pptx";
+        const string encoded = "v%C3%BDb%C4%9Br-za%C5%99%C3%ADzen%C3%AD.pptx";
+        var reference = ProjectManagedStorageProvenancePolicy.Stamp(
+            CreateReference() with { Locator = folder + encoded },
+            folder + name,
+            CreateBootstrapStorage().ToDriverInput(),
+            CreatePhysicalIdentityPolicy());
+
+        Assert.True(ProjectManagedStorageProvenancePolicy.TryValidate(reference, reference.Locator, out _));
+        Assert.True(ProjectManagedStorageProvenancePolicy.TryValidate(reference, folder + name, out _));
+        Assert.False(ProjectManagedStorageProvenancePolicy.TryValidate(reference, folder + "jiný.pptx", out _));
+        Assert.False(ProjectManagedStorageProvenancePolicy.TryValidate(reference, folder + "%2e%2e%2f" + encoded, out _));
+        Assert.False(ProjectManagedStorageProvenancePolicy.TryValidate(reference, folder + "folder%2F" + encoded, out _));
+        Assert.False(ProjectManagedStorageProvenancePolicy.TryValidate(
+            reference with { Locator = folder + name }, folder + name, out _));
+    }
+
+    [Theory]
+    [InlineData("other.pptx")]
+    [InlineData("%252e%252e%252fother.pptx")]
+    [InlineData("folder%252Ffile.pptx")]
+    [InlineData("file%255Cname.pptx")]
+    public void Filesystem_provenance_rejects_substituted_storage_keys(string key) {
+        const string folder = "managed-files/project-media/files/";
+        var reference = ProjectManagedStorageProvenancePolicy.Stamp(
+            CreateReference() with { Locator = folder + key },
+            folder + "výběr-zařízení.pptx",
+            CreateBootstrapStorage().ToDriverInput(),
+            CreatePhysicalIdentityPolicy());
+
+        Assert.False(ProjectManagedStorageProvenancePolicy.TryValidate(reference, reference.Locator, out _));
+    }
+
+    [Fact]
     public async Task Planner_rejects_managed_path_bound_to_an_unrelated_or_noncanonical_locator()
     {
         await using var dbContext = CreateDbContext(out var planner);

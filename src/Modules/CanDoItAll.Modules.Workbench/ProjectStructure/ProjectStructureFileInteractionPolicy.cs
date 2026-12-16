@@ -72,6 +72,7 @@ internal static class ProjectStructureFileInteractionPolicy
             ".svg" => "SVG renders in a sandboxed frame with scripts disabled and is never inserted into the host document.",
             ".pdf" => "PDF uses the browser-native viewer; embedded PDF actions are controlled by that viewer.",
             ".mmd" or ".mermaid" => "Mermaid renders in strict mode with HTML labels and source actions disabled.",
+            ".pptx" => "Read-only slide preview. Layout is simplified. Linked and interactive content is not loaded.",
             ".xlsx" => "This workbook uses a bounded, read-only preview of its stored cells and formulas.",
             _ when request.MediaType?.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) == true ||
                 request.MediaType?.StartsWith("video/", StringComparison.OrdinalIgnoreCase) == true =>

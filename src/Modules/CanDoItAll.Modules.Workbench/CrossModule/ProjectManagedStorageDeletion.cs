@@ -488,15 +488,22 @@ internal static class ProjectManagedStorageProvenancePolicy
             return false;
         }
 
+        // The filesystem driver stores each physical segment as a URI component.
+        var locatorPath = requestedPath;
+        if (key.ProviderKind == StorageProviderKind.FileSystem &&
+            key.LocatorKind == StorageLocatorKind.RelativePath &&
+            !requestedPath.Contains('%') &&
+            !StringComparer.Ordinal.Equals(key.Locator, requestedPath)) {
+            locatorPath = string.Join('/', requestedPath.Split('/').Select(Uri.EscapeDataString));
+        }
+
         if (!string.IsNullOrWhiteSpace(mediaRelativePath))
         {
             try
             {
                 var mediaPath = NormalizeManagedPath(mediaRelativePath);
-                if (!ProjectManagedStorageObjectKey.LocatorEquals(
-                        reference.ProviderKind,
-                        mediaPath,
-                        requestedPath))
+                if (!StringComparer.Ordinal.Equals(mediaPath, requestedPath) &&
+                    !StringComparer.Ordinal.Equals(mediaPath, locatorPath))
                 {
                     error = "the media path does not match managed storage provenance.";
                     return false;
@@ -513,7 +520,7 @@ internal static class ProjectManagedStorageProvenancePolicy
             !ProjectManagedStorageObjectKey.LocatorEquals(
                 reference.ProviderKind,
                 key.Locator,
-                requestedPath))
+                locatorPath))
         {
             error = "the mutable storage locator does not match the managed asset path.";
             return false;

@@ -1,0 +1,92 @@
+@namespace CanDoItAll.Modules.Workbench
+@using CanDoItAll.Tools.Documents
+@using Microsoft.Extensions.Logging
+@implements IFileInteractionRendererComponent
+@inject ILogger<PresentationFileView> Log
+
+@if (slides.Count == 0) {
+    <TextBlock Value="@message" role="status" data-testid="slide-preview-empty" />
+} else {
+    var slide = slides[index];
+    <section class="presentation" data-testid="slide-preview" aria-label="Slide preview">
+        <Cluster AlignItems="AlignItems.Center" Gap="LayoutGap.Small">
+            <Button Icon="chevron_left" Title="Previous slide" aria-label="Previous slide" Disabled="@(index == 0)" Click="@(() => index = Math.Max(0, index - 1))" />
+            <TextBlock Value="@($"Slide {index + 1} of {slides.Count}")" role="status" />
+            <Button Icon="chevron_right" Title="Next slide" aria-label="Next slide" Disabled="@(index == slides.Count - 1)" Click="@(() => index = Math.Min(slides.Count - 1, index + 1))" />
+            <TextBlock TextStyle="TextStyle.Note" Value="Simplified layout" />
+        </Cluster>
+        <article @key="index" class="slide" data-testid="preview-page" aria-label="@slide.Title">
+            <h2>@slide.Title</h2>
+            @foreach (var paragraph in slide.Paragraphs) {
+                <p>@paragraph</p>
+            }
+            @foreach (var rows in slide.Tables) {
+                <table>
+                    @foreach (var row in rows) {
+                        <tr>
+                            @foreach (var cell in row) {
+                                <td>@cell</td>
+                            }
+                        </tr>
+                    }
+                </table>
+            }
+            @foreach (var chart in slide.Charts) {
+                var max = chart.Items.Max(item => Math.Abs(item.Value));
+                var bars = max > 0 && chart.Items.All(point => point.Value >= 0);
+                <figure>
+                    <figcaption>@chart.Name</figcaption>
+                    @foreach (var item in chart.Items) {
+                        <div class="series">
+                            <span>@item.Label</span>
+                            @if (bars) {
+                                <meter value="@Number(item.Value)" min="0" max="@Number(max)" aria-label="@item.Label"></meter>
+                            }
+                            <strong>@item.Value</strong>
+                        </div>
+                    }
+                </figure>
+            }
+            @foreach (var image in slide.Images) {
+                <img src="@image" alt="Embedded slide illustration" />
+            }
+            @if (slide.UnsupportedObjects > 0) {
+                <TextBlock TextStyle="TextStyle.Note" Value="@($"{slide.UnsupportedObjects} image or chart objects cannot be previewed.")" />
+            }
+        </article>
+        @if (slide.Notes.Length > 0) {
+            <details @key="slide">
+                <summary>Speaker notes</summary>
+                <p>@slide.Notes</p>
+            </details>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public FileInteractionRenderContext Context { get; set; } = default!;
+    private readonly record struct PreviewKey(FileReference File, FileContentRevision? Revision, long EditRevision, ReadOnlyMemory<byte> Content);
+    private PreviewKey? stamp;
+    private IReadOnlyList<PresentationSlidePreview> slides = [];
+    private int index;
+    private string message = string.Empty;
+
+    private static string Number(double number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    protected override void OnParametersSet() {
+        var current = new PreviewKey(Context.Request.File, Context.Request.ContentRevision, Context.EditRevision, Context.Content);
+        if (stamp == current) {
+            return;
+        }
+        stamp = current;
+        slides = [];
+        index = 0;
+        message = "No slides in this presentation.";
+        try {
+            slides = PresentationDocumentService.Preview(Context.Content.ToArray());
+        } catch (Exception error) when (error is InvalidDataException or IOException or ArgumentException or FormatException or InvalidOperationException or OverflowException) {
+            Log.LogWarning("PowerPoint preview rejected {Length} bytes ({Kind})", Context.Content.Length, error.GetType().Name);
+            message = "Cannot preview this presentation. Check the file format and size.";
+        }
+    }
+}

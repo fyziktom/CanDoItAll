@@ -80,18 +80,56 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Contains("Difference 53 EUR", presentation[1].Text, StringComparison.Ordinal);
         if (live) {
             await CheckGeneratedDeckAsync(page, scanner, db, project, host);
+            await VerifyAdditionalSourcesAsync(chat);
         }
+    }
+
+    private static async Task VerifyAdditionalSourcesAsync(ILocator chat) {
+        var input = chat.GetByTestId("chat-prompt-input");
+        var send = chat.GetByTestId("chat-send-button");
+        var page = chat.Page;
+        var messages = chat.GetByTestId("conversation-message");
+        var start = await messages.CountAsync();
+        await input.FillAsync("Read Comparison.xlsx and quote.pdf. Create an XLSX with the quote code, budget and difference. Add it to this project.");
+        var share = chat.GetByLabel("Add generated XLSX to project");
+        await Assertions.Expect(share).ToBeCheckedAsync();
+        await share.UncheckAsync();
+        await input.PressAsync("End");
+        await input.PressAsync("Space");
+        await Assertions.Expect(share).Not.ToBeCheckedAsync();
+        await send.ClickAsync();
+        await Assertions.Expect(messages.Nth(start)).ToContainTextAsync("Comparison.xlsx", new() { Timeout = 180000 });
+        await Assertions.Expect(messages.Nth(start)).ToContainTextAsync("quote.pdf");
+        await Assertions.Expect(page.GetByTestId("project-document-confirmation")).ToHaveCountAsync(0);
+        await Assertions.Expect(chat.GetByTestId("export-confirmed")).ToHaveCountAsync(0);
+        var file = await page.RunAndWaitForDownloadAsync(() => chat.GetByTestId("download-document").ClickAsync());
+        using var stream = new MemoryStream(await File.ReadAllBytesAsync(await file.PathAsync()));
+        using var workbook = new XLWorkbook(stream);
+        var values = workbook.Worksheet(1).CellsUsed().Select(cell => cell.GetString()).ToArray();
+        Assert.Contains("ORCHID73", values);
+        Assert.Contains("53", values);
+        const string followUp = "Create a TXT with only the original quote identifier and the budget from the same sources.";
+        await input.FillAsync(followUp);
+        await Assertions.Expect(input).ToHaveValueAsync(followUp);
+        await Assertions.Expect(send).ToBeEnabledAsync();
+        await send.ClickAsync();
+        await Assertions.Expect(messages.Nth(start + 2)).ToContainTextAsync("Comparison.xlsx", new() { Timeout = 180000 });
+        await Assertions.Expect(messages.Nth(start + 3)).ToContainTextAsync("ORCHID73", new() { Timeout = 90000 });
+        await Assertions.Expect(messages.Nth(start + 3)).ToContainTextAsync("134");
+        await Assertions.Expect(chat.GetByTestId("export-confirmed")).ToHaveCountAsync(0);
+        await CaptureChatAsync(page, "follow-up-documents");
     }
 
     private static async Task CheckGeneratedDeckAsync(IPage page, TransferScannerFixture scanner, WorkbenchDbContext db, Project project, string host) {
         var chat = page.GetByTestId("assigned-agent-thread");
         await chat.GetByTestId("chat-prompt-input").FillAsync(
             "Create a three-slide PPTX based on the PDF. Include the quote code and the total in EUR. Add it to this project.");
-        await page.GetByLabel("Add generated PPTX to project").CheckAsync();
+        await Assertions.Expect(page.GetByLabel("Add generated PPTX to project")).ToBeCheckedAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var scanned = scanner.ScanGeneratedFileAsync(timeout.Token);
         await chat.GetByTestId("chat-send-button").ClickAsync();
         await Assertions.Expect(chat.GetByTestId("chat-execution-stream")).ToContainTextAsync("Drafting PowerPoint slides", new() { Timeout = 30000 });
+        await Assertions.Expect(chat.GetByTestId("chat-prompt-input")).Not.ToBeEditableAsync();
         await CaptureChatAsync(page, "draft-presentation");
         await Assertions.Expect(chat.GetByTestId("chat-execution-summary")).ToBeVisibleAsync(new() { Timeout = 210000 });
         await Assertions.Expect(chat.GetByTestId("export-confirmed")).ToContainTextAsync(".pptx");
@@ -122,6 +160,15 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Assert.Equal(download.SuggestedFilename, restoredDownload.SuggestedFilename);
             Assert.Equal(slides, PresentationDocumentService.Inspect(await File.ReadAllBytesAsync(await restoredDownload.PathAsync())));
             await CaptureChatAsync(reopened, "restored-presentation");
+            await reopened.GotoAsync($"{host}/resources?project={project.Id:D}");
+            await reopened.GetByText(download.SuggestedFilename, new() { Exact = true }).First.DblClickAsync();
+            var preview = reopened.GetByTestId("slide-preview");
+            await Assertions.Expect(preview).ToContainTextAsync("Slide 1 of 3");
+            await preview.GetByRole(AriaRole.Button, new() { Name = "Next slide" }).ClickAsync();
+            await Assertions.Expect(preview).ToContainTextAsync("Slide 2 of 3");
+            await CaptureChatAsync(reopened, "slide-preview");
+            await preview.GetByRole(AriaRole.Button, new() { Name = "Previous slide" }).ClickAsync();
+            await Assertions.Expect(preview).ToContainTextAsync("Slide 1 of 3");
         } finally {
             await reopened.CloseAsync();
         }

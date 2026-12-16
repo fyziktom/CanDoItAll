@@ -56,7 +56,7 @@ public static class PresentationDocumentService {
                 var part = presentation.AddNewPart<SlidePart>();
                 part.AddPart(layout);
                 var content = PresentationLayout.CreateContent(part, XmlConvert.VerifyXmlChars(slide.Title), XmlConvert.VerifyXmlChars(slide.Body),
-                    slide.ImagePath is not null, slides.Count > 1 && ids.ChildElements.Count == 0);
+                    slide.ImagePath is not null, slides.Count > 1 && ids.ChildElements.Count == 0, ids.ChildElements.Count);
                 if (slide.ImagePath is { } path) {
                     if (string.IsNullOrWhiteSpace(path) || !images.TryGetValue(path, out var data) || data is not { Length: > 0 and <= MaxImageBytes }) {
                         throw new ArgumentException("Each imagePath must reference a supplied PNG or SVG of at most 8 MiB.", nameof(images));
@@ -85,15 +85,23 @@ public static class PresentationDocumentService {
         return output.ToArray();
     }
 
-    public static IReadOnlyList<PresentationSlideSummary> Inspect(byte[] content) {
+    public static IReadOnlyList<PresentationSlideSummary> Inspect(byte[] content) =>
+        Read(content, static (summary, _, _) => summary);
+
+    public static IReadOnlyList<PresentationSlidePreview> Preview(byte[] content) {
+        var reader = new PresentationPreviewReader();
+        return Read(content, reader.Read);
+    }
+
+    private static IReadOnlyList<T> Read<T>(byte[] content, Func<PresentationSlideSummary, SlidePart, PresentationChart.Data, T> project) {
         try {
-            return InspectCore(content);
+            return InspectCore(content, project);
         } catch (Exception exception) when (exception is OpenXmlPackageException or FileFormatException or XmlException or UriFormatException) {
             throw new InvalidDataException("The PPTX package is invalid.", exception);
         }
     }
 
-    private static IReadOnlyList<PresentationSlideSummary> InspectCore(byte[] content) {
+    private static IReadOnlyList<T> InspectCore<T>(byte[] content, Func<PresentationSlideSummary, SlidePart, PresentationChart.Data, T> project) {
         ArgumentNullException.ThrowIfNull(content);
         if (content.Length is 0 or > MaxFileBytes) {
             throw new InvalidDataException("Supply a nonempty PPTX of at most 32 MiB.");
@@ -113,23 +121,25 @@ public static class PresentationDocumentService {
             throw new InvalidDataException("Expected a PPTX presentation with a slide list.");
         }
 
-        var result = new List<PresentationSlideSummary>();
+        var result = new List<T>();
         var textLength = 0;
+        var seen = new HashSet<Uri>();
         foreach (var id in ids.Elements<P.SlideId>()) {
             if (result.Count >= MaxSlides || id.RelationshipId?.Value is not { } relationship ||
-                !presentation.TryGetPartById(relationship, out var part) || part is not SlidePart { Slide: { } slide } slidePart) {
+                !presentation.TryGetPartById(relationship, out var part) || part is not SlidePart { Slide: { } slide } slidePart || !seen.Add(slidePart.Uri)) {
                 throw new InvalidDataException($"Expected at most {MaxSlides} valid slides.");
             }
 
             var paragraphs = slide.Descendants<A.Paragraph>()
                 .Select(paragraph => string.Concat(paragraph.Descendants<A.Text>().Select(run => run.Text)));
-            var text = string.Join('\n', paragraphs.Concat(PresentationChart.ReadBarSeries(slidePart, slide)));
+            var charts = PresentationChart.Read(slidePart, slide);
+            var text = string.Join('\n', paragraphs.Concat(charts.Lines()));
             textLength += text.Length;
             if (textLength > MaxTextLength) {
                 throw new InvalidDataException($"Presentation exceeds {MaxTextLength} text characters.");
             }
 
-            result.Add(new(result.Count + 1, text, slide.Descendants<P.Picture>().Count()));
+            result.Add(project(new(result.Count + 1, text, slide.Descendants<P.Picture>().Count()), slidePart, charts));
         }
 
         return result;

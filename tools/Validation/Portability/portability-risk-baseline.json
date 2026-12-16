@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-16T20:44:09.843665+00:00",
+  "generated_utc": "2026-12-16T21:51:07.263886+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16365,
+  "allowance_count": 16366,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -43282,6 +43282,12 @@
     {
       "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/Presentations/PresentationImage.cs",
       "category": "case-policy",
+      "source_fingerprint": "0c95567568401f4f67f1da25b226f20c58b8342606e637f0401621cab6593dc7",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/Presentations/PresentationImage.cs",
+      "category": "case-policy",
       "source_fingerprint": "44e6fa573f9cfa3fa7c75b8c8f1686d84101baef7a91fe5d789f180b281bf991",
       "count": 1
     },
@@ -43295,12 +43301,6 @@
       "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/Presentations/PresentationImage.cs",
       "category": "case-policy",
       "source_fingerprint": "d38f3611a99eea4b219ff67a911abc3e21cf56b130d6fc837b2a51539ddab5b5",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/Presentations/PresentationImage.cs",
-      "category": "case-policy",
-      "source_fingerprint": "e6ce30acd06dfcaa965cd8ea191b0c4e208c41ecc6ef005ea96843f2de095206",
       "count": 1
     },
     {
@@ -70019,6 +70019,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/WorkbenchFileInteractionComposition.cs",
       "category": "external-tool",
       "source_fingerprint": "0c128299fdfed643ae6288e695f14378ab61a7c469628e54bf625a2246fa531d",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/WorkbenchFileInteractionComposition.cs",
+      "category": "external-tool",
+      "source_fingerprint": "d6c6952d5da17cc46b7309468b65751e35d63ccb16c36c3bb779575ecac152d6",
       "count": 1
     },
     {

@@ -7,6 +7,16 @@ namespace CanDoItAll.Web.Collaboration;
 
 internal enum ReplyDocumentFormat { Markdown, Text, Spreadsheet, Presentation }
 
+internal static class ReplyDocumentFormats {
+    internal static string Extension(this ReplyDocumentFormat format) => format switch {
+        ReplyDocumentFormat.Markdown => "MD",
+        ReplyDocumentFormat.Text => "TXT",
+        ReplyDocumentFormat.Spreadsheet => "XLSX",
+        ReplyDocumentFormat.Presentation => "PPTX",
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    };
+}
+
 internal sealed record SharedReplyDocument(string Name, byte[] Content) {
     internal const int MaxLength = 20000;
     internal const string PresentationInstructions = """
@@ -15,8 +25,13 @@ internal sealed record SharedReplyDocument(string Name, byte[] Content) {
         8 short lines (480 characters total). Keep every field on a single line.
         On a multi-slide deck open with a clear title and exactly one plain subtitle of
         at most 120 characters. No list on the cover. Give each slide a distinct takeaway.
-        Vary the layout. Prefer a compact comparison table over repeated bullet lists.
-        Use '- ' for editable bullets or '1. ', '2. ' for a sequence. For comparisons, put a
+        Use a distinct visual structure for each idea. For paired findings or alternatives give
+        two or three plain lines without bullets, at most 80 characters each, to create
+        editable highlights. Never repeat that structure on consecutive slides. Use a one-line
+        conclusion and at least one native table when the source compares product features.
+        Move evidence and context to notes.
+        Use at most one bulleted slide per deck. Reserve '- ' for a real checklist and '1. ', '2. '
+        for an ordered sequence. For comparisons, put a
         pipe table alone under the title, with outer pipes, 2-4 columns, a header row and 1-5
         data rows. Keep cells under 24 characters. When comparing source numbers with the same
         unit, use a native chart instead. Write 'Chart: Measure (unit)' just below the title
