@@ -1095,12 +1095,14 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await page.GetByTestId("project-structure-text-asset-file-name").FillAsync("note.md");
             await page.GetByTestId("project-structure-text-asset-content").FillAsync(notes);
             await page.GetByTestId("content-text-next").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("content-text-notes-step")).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByTestId("project-structure-text-asset-content")).ToHaveValueAsync(notes);
             using var scanTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(notes)));
             var check = scanner.VerifyScanAsync(digest, true, scanTimeout.Token);
             await page.GetByTestId("project-structure-text-asset-submit").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("project-structure-text-asset-create-dialog")).ToHaveCountAsync(0);
             await check;
+            await Assertions.Expect(page.GetByTestId("project-structure-text-asset-create-dialog")).ToHaveCountAsync(0);
             var created = await work.Set<ProjectObjectRecord>().SingleAsync(row => row.ProjectId == mine.Id && row.Title == "Structure note");
             await page.GotoAsync(resourceUrl + $"&file={created.Id:D}");
             await AssertReadablePreviewAsync(page.GetByTestId("file-interaction"), notes);
