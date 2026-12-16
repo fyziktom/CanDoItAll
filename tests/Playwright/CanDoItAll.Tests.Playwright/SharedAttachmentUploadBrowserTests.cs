@@ -49,7 +49,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var page = await SignInAsync(context, host, manager.UserName, password);
         await page.GotoAsync(host.HttpsUrl + $"/projects/{project.Id:D}/structure");
         var canvas = page.GetByTestId("project-structure-canvas-loaded");
-        await Assertions.Expect(canvas).ToBeVisibleAsync();
+        await canvas.WaitForAsync();
         var toolbox = page.GetByTestId("project-structure-toolbox-window");
         var toggle = page.GetByTestId("project-structure-toolbox-toggle");
         await toggle.ClickAsync();
@@ -117,7 +117,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } });
         var canvas = await SignInAsync(context, host, manager.UserName, password);
         await canvas.GotoAsync(host.HttpsUrl + $"/projects/{project.Id:D}/structure");
-        await Assertions.Expect(canvas.GetByTestId("project-structure-canvas-loaded")).ToContainTextAsync("Nodes 1");
+        var projected = canvas.GetByTestId("project-structure-canvas-loaded");
+        await projected.WaitForAsync();
+        await Assertions.Expect(projected).ToContainTextAsync("Nodes 1");
         var resources = await context.NewPageAsync();
         await resources.GotoAsync(host.HttpsUrl + $"/resources?project={project.Id:D}");
         await resources.GetByTestId("resources-add-file").ClickAsync();

@@ -706,6 +706,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await page.WaitForURLAsync(new System.Text.RegularExpressions.Regex("[?&]threadId="));
             await OpenAsync("/scheduler", "scheduler-tab-new");
             await page.GetByTestId("scheduler-tab-new").ClickAsync();
+            await page.WaitForURLAsync("**/scheduler?tab=new*");
+            await page.GetByTestId("scheduler-target-open").WaitForAsync();
             await Assertions.Expect(page.GetByText("Enabled after save")).ToHaveCountAsync(personalHost ? 1 : 0);
             if (verifyGrant) {
                 await page.GetByTestId("scheduler-target-open").ClickAsync();
@@ -1307,8 +1309,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
     private static async Task ExpectFederatedWorkspaceAsync(IPage page, ApiAccessProductionHost shared) {
         try {
-            await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToContainTextAsync("No projects yet");
+            await page.WaitForURLAsync(shared.HttpsUrl + "/");
             await ExpectDashboardAsync(page);
+            var dashboard = page.GetByTestId("dashboard-top-grid");
+            await dashboard.GetByRole(AriaRole.Heading, new() { Name = "Recently updated projects" }).WaitForAsync();
+            await Assertions.Expect(dashboard).ToContainTextAsync("No projects yet");
         } catch (PlaywrightException error) {
             throw new InvalidOperationException(shared.RedactedLogs(), error);
         }
