@@ -298,8 +298,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var amount = expected.ToString("0.00######", System.Globalization.CultureInfo.InvariantCulture);
         await Assertions.Expect(history).ToContainTextAsync($"{record.TotalTokens} tokens");
         await Assertions.Expect(history).ToContainTextAsync($"{amount} USD");
+        await Assertions.Expect(history).ToContainTextAsync("Usage by definition");
         await CaptureChatAsync(page, "workflow-analytics");
         await page.GetByTestId("workflows-tab-history").ClickAsync();
+        await Assertions.Expect(history).ToContainTextAsync(record.RunId.ToString("D"));
+        await Assertions.Expect(history).Not.ToContainTextAsync("Usage by definition");
+        await Assertions.Expect(history).ToContainTextAsync($"{record.TotalTokens} tokens");
         await Assertions.Expect(history).ToContainTextAsync($"{amount} USD");
         await CaptureChatAsync(page, "workflow-history");
         await page.GotoAsync(shared.HttpsUrl + "/");
@@ -1124,7 +1128,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var identity = page.GetByTestId("agents-details-dialog");
         await Assertions.Expect(identity.GetByTestId("agents-catalog-name")).ToBeVisibleAsync();
         await Assertions.Expect(identity.GetByTestId("agents-catalog-instructions")).ToHaveCountAsync(0);
-        await Assertions.Expect(identity.GetByRole(AriaRole.Tab, new() { Name = "Runtime" })).ToBeDisabledAsync();
+        await Assertions.Expect(identity.GetByRole(AriaRole.Tab, new() { Name = "Identity", Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(identity.GetByRole(AriaRole.Tab, new() { Name = "Runtime", Exact = true })).ToHaveCountAsync(0);
         await Assertions.Expect(identity).ToContainTextAsync(permitted);
         await Assertions.Expect(identity).Not.ToContainTextAsync(withheld);
         var before = await catalog.GetAgentEditorAsync(agent);

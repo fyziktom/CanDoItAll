@@ -217,6 +217,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await managerEditor.GetByTestId("agents-catalog-voice-enabled").CheckAsync();
         await managerEditor.GetByTestId("agents-catalog-save").ClickAsync();
         await Assertions.Expect(managerEditor).ToHaveCountAsync(0);
+        await managerAgent.GetByText("Capabilities", new() { Exact = true }).ClickAsync();
+        await Assertions.Expect(managerAgent.GetByTestId("agents-capability-agent-tree")).ToContainTextAsync(assignedName);
         await Assertions.Expect(visibleChat.GetByTestId("chat-voice-mode-button")).ToBeEnabledAsync(new() { Timeout = 15000 });
         await prompt.FillAsync("Private draft");
         await visibleChat.GetByTestId("agents-chat-focused-new-thread").ClickAsync();

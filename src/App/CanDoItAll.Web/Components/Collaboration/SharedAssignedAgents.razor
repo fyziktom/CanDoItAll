@@ -112,6 +112,7 @@
         var next = AgentsUrlCodec.Instance.Read(UrlQuery.Parse(location.Query));
         if (route.Tab != next.Tab || route.AgentId != next.AgentId) {
             capabilities = null;
+            refreshAfterAction = busy;
         }
         route = next;
         showChats = Has(ReadLlmChats) && (!Account.CanReadAssignedAgents || route.Tab == AgentWorkspaceSection.SimpleChats);
@@ -144,7 +145,8 @@
     private void Navigate(AgentsUrlState state) => Navigation.NavigateTo(AgentsUrlCodec.Instance.Href(AgentsUrlCodec.Path, state));
 
     private Task HandleShellAsync(AgentsShellIntent intent) {
-        if (intent.Origin != Shell.Origin) {
+        var current = Shell.Origin;
+        if (intent.Origin.Tab != current.Tab || intent is AgentsShellIntent.Command && intent.Origin.Scope != current.Scope) {
             return Task.CompletedTask;
         }
         switch (intent) {
@@ -178,6 +180,7 @@
     private IReadOnlySet<Guid> executable = new HashSet<Guid>();
     private string? error;
     private bool busy;
+    private bool refreshAfterAction;
 
     private Task EditAsync(Guid id) => ActAsync(async () => {
         if (!editable.Contains(id)) {
@@ -249,6 +252,10 @@
         error = null;
         try {
             await action();
+            while (refreshAfterAction && ShowCapabilities && capabilities is null && !lifetime.IsCancellationRequested) {
+                refreshAfterAction = false;
+                await LoadCatalogAsync();
+            }
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (UnauthorizedAccessException) {
             capabilities = null;
@@ -262,6 +269,7 @@
             Log.LogWarning("Shared project assistance failed with {Failure}.", ex.GetType().Name);
             error = "The agent could not complete this request. Check its provider and project assignment.";
         } finally {
+            refreshAfterAction = false;
             busy = false;
         }
     }

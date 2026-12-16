@@ -414,7 +414,7 @@ else {
         Subtitle = assigned
             ? "Edit the settings you manage for this assigned agent."
             : "Edit identity, runtime, access policy, and capabilities for this technical agent.",
-        Size = ModalSize.Full,
+        Size = assigned ? ModalSize.Wide : ModalSize.Full,
         DenseChrome = true,
         AriaLabel = "Agent details editor",
         TestId = "agents-details-dialog"
