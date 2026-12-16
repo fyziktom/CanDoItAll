@@ -4,6 +4,7 @@ Větev `users-logins`, 8. prosince 2026. Výchozí revize návrhu je `42e826806b
 
 ## Podklady pro implementaci
 
+- [Přílohy, kalendář, plánovač a vyúčtování dvou projektů](24-prilohy-kalendar-a-uctovani.md)
 - [Oprávnění, historie a náklady v obou režimech včetně ručního ověření](23-chaty-opravneni-a-spotreba.md)
 - [Ruční nálezy ve struktuře projektu, Workforce a konverzacích](22-rucni-nalezy.md)
 
