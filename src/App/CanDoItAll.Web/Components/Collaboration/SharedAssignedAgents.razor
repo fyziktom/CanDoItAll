@@ -28,7 +28,13 @@
         <SimpleChatsWorkspace View="route.SimpleChat.View" DefinitionId="route.SimpleChat.DefinitionId"
                               ConversationId="route.SimpleChat.ConversationId" RouteStateChanged="ChangeChat" />
     } else if (ShowCapabilities) {
-        <AgentCapabilitiesSurface Snapshot="capabilities" Selection="capabilitySelection" LoadState="capabilityState" Intent="InspectAsync" />
+        @if (capabilities is not null) {
+            <AgentCapabilitiesSurface Snapshot="capabilities" Selection="capabilitySelection" LoadState="AgentCapabilitiesLoadState.Ready" Intent="InspectAsync" />
+        } else if (busy) {
+            <LoadingState Title="Loading capabilities" Description="Checking assigned agents and capabilities." />
+        } else {
+            <Button Text="Retry" Click="@(() => ActAsync(LoadCatalogAsync))" />
+        }
     } else if (Account.CanReadAssignedAgents) {
         <AgentCatalogPanel Snapshot="snapshot" Selection="selection" Intent="HandleIntentAsync">
             <AssignedActions Context="agent">
@@ -67,9 +73,8 @@
     private bool showChats;
     private bool CanInspect => SharedResourceAuthorization.CanInspectCapabilities(Account);
     private bool ShowCapabilities => CanInspect && route.Tab == AgentWorkspaceSection.Capabilities;
-    private AgentCapabilitiesSnapshot capabilities = AgentCapabilitiesSnapshot.Empty;
+    private AgentCapabilitiesSnapshot? capabilities;
     private AgentCapabilitiesSelection capabilitySelection = new(null);
-    private AgentCapabilitiesLoadState capabilityState;
     private AgentDefinition? HrAgent => executable.Contains(HrAgentIdentity.AgentId)
         ? snapshot.Agents.SingleOrDefault(agent => agent.Id == HrAgentIdentity.AgentId) : null;
     private bool loaded;
@@ -104,7 +109,11 @@
             Navigation.NavigateTo(AgentsUrlCodec.BuildChatsCompatibilityRedirect(location), replace: true);
             return;
         }
-        route = AgentsUrlCodec.Instance.Read(UrlQuery.Parse(location.Query));
+        var next = AgentsUrlCodec.Instance.Read(UrlQuery.Parse(location.Query));
+        if (route.Tab != next.Tab || route.AgentId != next.AgentId) {
+            capabilities = null;
+        }
+        route = next;
         showChats = Has(ReadLlmChats) && (!Account.CanReadAssignedAgents || route.Tab == AgentWorkspaceSection.SimpleChats);
         commands.Clear();
         if (Has(ReadWorkflows) || Has(ReadProjects)) {
@@ -122,7 +131,7 @@
     }
 
     private Task InspectAsync(AgentCapabilitiesIntent intent) {
-        if (ShowCapabilities && intent is AgentCapabilitiesIntent.SelectAgent select && capabilities.Agents.Any(a => a.Id == select.AgentId)) {
+        if (ShowCapabilities && intent is AgentCapabilitiesIntent.SelectAgent select && capabilities?.Agents.Any(a => a.Id == select.AgentId) == true) {
             Navigate(route with { AgentId = select.AgentId });
         }
         return Task.CompletedTask;
@@ -212,7 +221,6 @@
             }
             capabilities = result;
             capabilitySelection = new(selected ?? result.Agents.FirstOrDefault()?.Id);
-            capabilityState = AgentCapabilitiesLoadState.Ready;
         }
         loaded = true;
     }
@@ -243,12 +251,12 @@
             await action();
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (UnauthorizedAccessException) {
-            capabilities = AgentCapabilitiesSnapshot.Empty;
-            capabilityState = AgentCapabilitiesLoadState.Failed;
+            capabilities = null;
             snapshot = AgentCatalogSnapshot.Empty;
             loaded = false;
             error = "This project or agent is no longer available.";
         } catch (Exception ex) {
+            capabilities = null;
             snapshot = AgentCatalogSnapshot.Empty;
             loaded = false;
             Log.LogWarning("Shared project assistance failed with {Failure}.", ex.GetType().Name);

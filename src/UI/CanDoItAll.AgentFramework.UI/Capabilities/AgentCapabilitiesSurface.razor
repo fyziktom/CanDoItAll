@@ -14,8 +14,8 @@
         <ListContent>
             @if (agents.Count == 0) {
                 <EmptyState Eyebrow="No agents"
-                            Title="Create a technical agent first"
-                            Description="Capability assignment only makes sense after the technical runtime catalog exists." />
+                            Title="@(Snapshot.InspectionOnly ? "No agents assigned" : "Create a technical agent first")"
+                            Description="@(Snapshot.InspectionOnly ? "Select an assigned agent when one becomes available." : "Capability assignment only makes sense after the technical runtime catalog exists.")" />
             }
             else {
                 <div class="agent-capabilities-panel__tree-scroll">
@@ -33,7 +33,7 @@
         <DetailHeader>
             <div class="agent-capabilities-panel__detail-header">
                 <Stack Gap="0.25rem" Class="agent-capabilities-panel__detail-title">
-                    <TextBlock TextStyle="TextStyle.EyebrowCaption">Capability assignment</TextBlock>
+                    <TextBlock TextStyle="TextStyle.EyebrowCaption">@(Snapshot.InspectionOnly ? "Assigned capabilities" : "Capability assignment")</TextBlock>
                     <h2 class="agent-capabilities-panel__heading">@(LoadState == AgentCapabilitiesLoadState.Loading ? "Loading capabilities" : selectedAgent?.Name ?? "Select an agent")</h2>
                 </Stack>
 
@@ -56,7 +56,7 @@
                                          Value="@capabilities.Count(item => item.Kind == CapabilityKind.Tool).ToString()"
                                          TooltipText="Runtime tools in the catalog."
                                          Tone="accent" />
-                            <CompactStat Label="MCP servers"
+                            <CompactStat Label="@(capabilities.Count(item => item.Kind == CapabilityKind.McpServer) == 1 ? "MCP server" : "MCP servers")"
                                          Value="@capabilities.Count(item => item.Kind == CapabilityKind.McpServer).ToString()"
                                          TooltipText="Connector-backed tool surfaces."
                                          Tone="warning" />
@@ -288,17 +288,19 @@
                                        MaxTags="6"
                                        TestId="agents-capability-tag-filter"
                                        InputTestId="agents-capability-tag-filter-input" />
-                            <SelectInput @bind-Value="assignmentFilter"
-                                         class="form-input ui-input ui-input--outlined agent-capabilities-panel__filter-select"
-                                         data-testid="agents-capability-assignment-filter">
-                                <option value="@CapabilityAssignmentFilter.All">All</option>
-                                <option value="@CapabilityAssignmentFilter.Assigned">Assigned</option>
-                                <option value="@CapabilityAssignmentFilter.NotAssigned">Not Assigned</option>
-                            </SelectInput>
+                            @if (!Snapshot.InspectionOnly) {
+                                <SelectInput @bind-Value="assignmentFilter"
+                                             class="form-input ui-input ui-input--outlined agent-capabilities-panel__filter-select"
+                                             data-testid="agents-capability-assignment-filter">
+                                    <option value="@CapabilityAssignmentFilter.All">All</option>
+                                    <option value="@CapabilityAssignmentFilter.Assigned">Assigned</option>
+                                    <option value="@CapabilityAssignmentFilter.NotAssigned">Not Assigned</option>
+                                </SelectInput>
+                            }
                             <SelectInput @bind-Value="typeFilter"
                                          class="form-input ui-input ui-input--outlined agent-capabilities-panel__filter-select"
-                                         data-testid="agents-capability-type-filter">
-                                <option value="@CapabilityTypeFilter.All">All</option>
+                                         aria-label="Capability type" data-testid="agents-capability-type-filter">
+                                <option value="@CapabilityTypeFilter.All">@(Snapshot.InspectionOnly ? "All types" : "All")</option>
                                 <option value="@CapabilityTypeFilter.Mcp">MCP</option>
                                 <option value="@CapabilityTypeFilter.Skill">Skill</option>
                                 <option value="@CapabilityTypeFilter.Tool">Tool</option>

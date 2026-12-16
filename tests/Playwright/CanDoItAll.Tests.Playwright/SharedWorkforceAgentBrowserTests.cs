@@ -165,6 +165,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(allowed).ToContainTextAsync(assignedName);
         await Assertions.Expect(author.GetByTestId("assigned-agent-edit")).ToBeVisibleAsync();
         await Assertions.Expect(author.GetByTestId("agents-catalog-new")).ToHaveCountAsync(0);
+        await Assertions.Expect(author.GetByText("Capabilities", new() { Exact = true })).ToHaveCountAsync(0);
         await allowed.DblClickAsync();
         var editor = author.GetByTestId("agents-details-dialog");
         await Assertions.Expect(editor.GetByTestId("agents-catalog-voice-enabled")).ToHaveCountAsync(0);
@@ -187,6 +188,25 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var managerAgent = await managers.NewPageAsync();
         await managerAgent.GotoAsync(shared.HttpsUrl + "/agents");
         var managerCard = managerAgent.GetByTestId("agents-catalog-card").Filter(new() { HasText = assignedName });
+        await Assertions.Expect(managerCard).ToBeVisibleAsync();
+        await managerAgent.EvaluateAsync("""
+            () => {
+                window.sawCreationControls = false;
+                const audit = new MutationObserver(() => {
+                    if (document.querySelector('[data-testid^="agents-capability-new-"]')) {
+                        window.sawCreationControls = true;
+                    }
+                });
+                audit.observe(document.body, { childList: true, subtree: true });
+                window.stopAudit = () => audit.disconnect();
+            }
+            """);
+        await managerAgent.GetByText("Capabilities", new() { Exact = true }).ClickAsync();
+        await Assertions.Expect(managerAgent.GetByTestId("agents-capability-agent-tree")).ToContainTextAsync(assignedName);
+        await managerAgent.EvaluateAsync("() => window.stopAudit()");
+        Assert.False(await managerAgent.EvaluateAsync<bool>("() => window.sawCreationControls"));
+        await Assertions.Expect(managerAgent.GetByTestId("agents-capability-assignment-filter")).ToHaveCountAsync(0);
+        await managerAgent.GotoAsync(shared.HttpsUrl + "/agents");
         await managerCard.DblClickAsync();
         var managerEditor = managerAgent.GetByTestId("agents-details-dialog");
         await managerEditor.GetByTestId("agents-catalog-voice-enabled").CheckAsync();

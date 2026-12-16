@@ -6744,7 +6744,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
-      "sha256_lf": "9d07eeb994beda4d8f58c4ecc857562c93e478176e6e01bd77c5a044b63aae89",
+      "sha256_lf": "b233bf4c49d56bdbf22e7b786515a3a1428cb433cd06bccc8bbd8c28e01e1324",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAssignedAgents",
@@ -27654,7 +27654,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilitiesSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Capabilities/AgentCapabilitiesSurface.razor",
-      "sha256_lf": "6dac76f5ad1ad7084cdf81325f7cd085ebd216f3f98e707903238727e5a5ccf3",
+      "sha256_lf": "a12e8ce90a5042150fd116662963f4399df2d62ae4fcfc2bbaa47390958fa63d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Capabilities.AgentCapabilitiesSurface",
