@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1377 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1378 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -6442,7 +6442,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Collaboration/SharedAgentConversations.cs",
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAgentConversations.cs",
-      "sha256_lf": "bec0584eb2cb1e43eb086fe34eaf7b04b639c479bf9ef6e4ba1803a130ea2283",
+      "sha256_lf": "2cd75809b277203d09667cc24a19de4be5d7796c012679f5bb3bd3b89b2177d1",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Collaboration.SharedAgentConversations",
@@ -6660,7 +6660,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentConversation.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentConversation.razor",
-      "sha256_lf": "3fde409328129bd0703522f613b42beec7f774c69d950de36638b558411f16dd",
+      "sha256_lf": "da5bb011def8f9db8ec8a331246b02a4b528a6c632c6c75531826ebb0faf5216",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentConversation",
@@ -6680,9 +6680,35 @@
       "rationale": "Keeps a transient conversation scoped to the selected agent and authorized project, file or run. Uses the native agent chat renderer."
     },
     {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Export.cs",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Export.cs",
+      "sha256_lf": "145b646998d951d11448abd5785b7ece3e3082cd606054480e320a6120585545",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor"
+      ],
+      "native_owner": "SharedAgentHistory and SharedProjectUploads",
+      "visual_owner": "SharedAgentWindowContent",
+      "descendants": [
+        "Dialog",
+        "TextInput",
+        "TextAreaInput",
+        "SelectInput",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "The account holder reviews one reply before creating a scanned project document. The upload service owns the project write."
+    },
+    {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
-      "sha256_lf": "86ea54cd9ea23546fcdca1108165c9a26a80694c66c76f170477e7af322e440e",
+      "sha256_lf": "4d31930892bd4c5cae79333f92e1da261c6a9981c83c77cc094dfa1832cfc416",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -6703,7 +6729,12 @@
         "LoadingState",
         "Stack",
         "TextBlock",
-        "Button"
+        "Button",
+        "Dialog",
+        "FormField",
+        "TextAreaInput",
+        "TextInput",
+        "Cluster"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -6744,7 +6775,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
-      "sha256_lf": "909688bc7bf4e2d0660ee10e37fd5d07e512ece791d8c154daa2b941535b56b7",
+      "sha256_lf": "3d6c7b4906e342ffbdbc2f358cc313383cc26ced176304b45d32cb74e3b26ff7",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAssignedAgents",
@@ -10283,7 +10314,7 @@
     {
       "identity": "src/MAF/Tools/CanDoItAll.Tools.Documents/CanDoItAll.Tools.Documents.csproj",
       "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/CanDoItAll.Tools.Documents.csproj",
-      "sha256_lf": "8c206dd3cc18bb1e4038e9c763a4127bb0c188cdbe778e5baf59ee275bc3b99e",
+      "sha256_lf": "08dc3e77f99630b714707541e4f0045957d065dfd139b99b6a4d72e6d1df7f84",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -15648,7 +15679,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureGanttPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureGanttPanel.razor.cs",
-      "sha256_lf": "4413afd3ee3199231190e3bc28794e344bf5905fb9fee1f44d6af11513169aa6",
+      "sha256_lf": "0e235b29d722b6db59e56941ec090ce386d43f7a0f058f4eeaf2f978d8c22d55",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureGanttPanel",
@@ -15691,7 +15722,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureGanttTaskEditCoordinator.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureGanttTaskEditCoordinator.cs",
-      "sha256_lf": "b28145366e0d240cda1f3d4faba6a16fbe01c1237505406be5d79022f8cb3c4a",
+      "sha256_lf": "91c90ab2c43e3240c8e0a2c5bf9afcfbf5054b78fdf55bb6d26b5af3e0cf7191",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureGanttTaskEditContext, CanDoItAll.Modules.Workbench.Pages.ProjectStructureGanttTaskEditCoordinator",
@@ -37694,7 +37725,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Insights.UI/Reporting/ProjectManagerActivityDialog.razor",
       "path": "src/UI/CanDoItAll.Workbench.Insights.UI/Reporting/ProjectManagerActivityDialog.razor",
-      "sha256_lf": "0bde53985d01a1dd498ee67453a1f4b221a9ac3cf1480a0ff1f6627322e6a282",
+      "sha256_lf": "4475e48670de4146d514ff971a26f960c911981f7902f5b9628a68b44633848c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Insights.UI.ProjectManagerActivityDialog",
@@ -37736,7 +37767,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Insights.UI/Reporting/ProjectManagerSummaryPanel.razor",
       "path": "src/UI/CanDoItAll.Workbench.Insights.UI/Reporting/ProjectManagerSummaryPanel.razor",
-      "sha256_lf": "c2c341d024a6e2d499cd582b39c70d540d0275f402f799d432f78a5a5b654619",
+      "sha256_lf": "6d088d7a79e3ed57574f6539b6c9364a3d8ea4ad6a21a33000db937084d42c1c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Insights.UI.ProjectManagerSummaryPanel",

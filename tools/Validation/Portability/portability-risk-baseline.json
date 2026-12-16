@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-16T13:14:14.408224+00:00",
+  "generated_utc": "2026-12-16T16:44:52.119807+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16342,
+  "allowance_count": 16363,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7757,6 +7757,30 @@
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedProcessExecution.cs",
       "category": "case-policy",
       "source_fingerprint": "916978b5de27e3a03ab2f2d7bfcc33e8ba56b52080fb1da35c791591650a8b1d",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedProjectAssistant.cs",
+      "category": "case-policy",
+      "source_fingerprint": "121789d9986e50798377c08da4c6a8357275489d8341c7567abf5800ef5765d5",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedProjectAssistant.cs",
+      "category": "case-policy",
+      "source_fingerprint": "3e1e3684b1f7ee4971105a3d12e6b38d9d6005da73d407b4e7b228580c19cdbc",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedProjectAssistant.cs",
+      "category": "case-policy",
+      "source_fingerprint": "4031f8c7da683c4c462e8ff8bc43fc4b5028b1d914a340554a1eff2d5b1131f7",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedReplyDocument.cs",
+      "category": "windows-path",
+      "source_fingerprint": "56d685a3ea4ec097bf1ef06eb446868909a2bcecb6230e07a9dec28abee7e449",
       "count": 1
     },
     {
@@ -32069,7 +32093,7 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Capabilities/RuntimeCapabilityComposer.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "7711dc8f9e241e157b270afec08d2db042c200c328dd477fdf7ba56fce31d9e5",
-      "count": 8
+      "count": 9
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Capabilities/RuntimeCapabilityComposer.cs",
@@ -32249,6 +32273,12 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Capabilities/RuntimeToolCapabilityDescriptorFactory.cs",
       "category": "case-policy",
       "source_fingerprint": "d2d148aaf69615f647c0d35db2a7ce8b1034f17fa53426bad38910bb0b5b2b61",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Capabilities/RuntimeToolCapabilityDescriptorFactory.cs",
+      "category": "case-policy",
+      "source_fingerprint": "ded8492f44005db7af0f8968055cad74bce84e05c918b11afd5b108870e134fd",
       "count": 1
     },
     {
@@ -34196,6 +34226,36 @@
       "count": 1
     },
     {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceDocumentReceiptWriter.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "936475e9456dd719f8342817f7ff21595f30dac051b21df6dadee286d3a33d82",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceDocumentReceiptWriter.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "9dadb26082e8ec60799defac5bf55a8406fd9a01a933de0a76c733319eb33e13",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceDocumentReceiptWriter.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "a3684cf7363f0484bbc8c5f8cda7b6739ab10d680edf7769b1bbde4d7694df2a",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceDocumentReceiptWriter.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "b6870785a1945b8d20184c71cc84127bd3a4cb53847055c9ff56e691018e62a7",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceDocumentReceiptWriter.cs",
+      "category": "path-api",
+      "source_fingerprint": "20697467961c9eada63e6917e454604ce2a18e5081720037e37f53a9425db6c0",
+      "count": 1
+    },
+    {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceFilesystemRuntimePlugin.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "2a752367e4bfacdb1fdf8c6d675a99468ee67ed98c5a571b9820b20ff75dbe74",
@@ -34271,6 +34331,60 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceFilesystemRuntimePlugin.cs",
       "category": "path-api",
       "source_fingerprint": "4c46a9e0027da405b66949afe683e8ef91b89b6eeec8c7987e44f787dd2adf7a",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspacePresentationRuntimePlugin.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "2e660b36a96a5bf0dd78b84b1a00d46c34a2ef43de2c59bb5e93882a6ea71ff2",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspacePresentationRuntimePlugin.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "3a3e838763d74b763393ede67c32c76fdbd17b868eb51582b539317682efe0fc",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspacePresentationRuntimePlugin.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "7262d09511275f325e9388d12e3f4c5b4b3471f4d0a9c97554380d39db93aeea",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspacePresentationRuntimePlugin.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "c7b3fd5373fec4b06e06912390730208df266199b129762a6faaa973710e530f",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspacePresentationRuntimePlugin.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "54ee52776e72226759e45aba0dc16e71e238e2fee4d621a572ae0f16e83cde22",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspacePresentationRuntimePlugin.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "9c52ecca1ce00b45a3d05826953ad45aa6a188553b2b179d9b1d9b092de151a0",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspacePresentationRuntimePlugin.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "f36e96031bbf326fd25195b5df575580e0fcde3c7e9659f97388e57840b6c3cf",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspacePresentationRuntimePlugin.cs",
+      "category": "case-policy",
+      "source_fingerprint": "6d40f09f5ff06763fa9563c8f15107c310798fb13f11f7016d3d6688dc9d81cd",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspacePresentationRuntimePlugin.cs",
+      "category": "path-api",
+      "source_fingerprint": "6a42924d4538bcd74ec5db786785af0c1af186cc374453d9b898c198ef6caf4a",
       "count": 1
     },
     {
@@ -34786,43 +34900,25 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceSpreadsheetRuntimePlugin.cs",
       "category": "absolute-path-field",
-      "source_fingerprint": "089eca065bc2deeb4991907d9b5c28343d944c3b7806025876cdad95ce7f6316",
+      "source_fingerprint": "1c97e93848d0009a7625c0454d58ec00fe7026db31a4ef85ef33225240b28d0e",
       "count": 1
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceSpreadsheetRuntimePlugin.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "25ea1b53197d4a9c877d1b7e0fdee206a49de249f5d27ec11668b32e745dab08",
-      "count": 2
+      "count": 1
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceSpreadsheetRuntimePlugin.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "3a2c82c457fa8c1c9838afb767520518564d0da8f7f4b05ad28f98701b585216",
-      "count": 3
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceSpreadsheetRuntimePlugin.cs",
-      "category": "absolute-path-field",
-      "source_fingerprint": "5a751aeea90f23d78013683acb52bc2a0db5c93a62898903db11f3398dcb3403",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceSpreadsheetRuntimePlugin.cs",
-      "category": "absolute-path-field",
-      "source_fingerprint": "977b7d38c1a345d3f1fc374b0e55db0447011058baaf50053dfd69f572628074",
-      "count": 1
+      "count": 2
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceSpreadsheetRuntimePlugin.cs",
       "category": "link-reparse",
       "source_fingerprint": "7b46697e38bfac58ace3ab1c1af317fe32b528860e49ed556fc316acc1f484c1",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Workspace/WorkspaceSpreadsheetRuntimePlugin.cs",
-      "category": "path-api",
-      "source_fingerprint": "a008500307f737d1bcc930871712ea8e7ace82e41bde01fc9c3460c00082e2dd",
       "count": 1
     },
     {
@@ -43169,6 +43265,36 @@
       "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/Markdown/ManagedCodeMarkItDownDocumentMarkdownConverter.cs",
       "category": "path-api",
       "source_fingerprint": "e99d9c30847b864d239de7b1187118b4f8cefc78780cd21f8e29a73989e62806",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/Presentations/PresentationImage.cs",
+      "category": "case-policy",
+      "source_fingerprint": "44e6fa573f9cfa3fa7c75b8c8f1686d84101baef7a91fe5d789f180b281bf991",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/Presentations/PresentationImage.cs",
+      "category": "case-policy",
+      "source_fingerprint": "7cbdceeba0b34058fe3371ed8b8018ceebabfa42fb1d003272ee23f6f2900dd8",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/Presentations/PresentationImage.cs",
+      "category": "case-policy",
+      "source_fingerprint": "d38f3611a99eea4b219ff67a911abc3e21cf56b130d6fc837b2a51539ddab5b5",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/Presentations/PresentationImage.cs",
+      "category": "case-policy",
+      "source_fingerprint": "e6ce30acd06dfcaa965cd8ea191b0c4e208c41ecc6ef005ea96843f2de095206",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/Presentations/PresentationImage.cs",
+      "category": "windows-path",
+      "source_fingerprint": "c01f7e296d4ed233fe0bdc3cfc744e7a06078988d95595bc8390a56526f6e016",
       "count": 1
     },
     {
@@ -58049,6 +58175,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Processes/Services/RuntimeIntegration/ToolPolicy/RuntimeToolProcessIntentPolicy.cs",
       "category": "case-policy",
       "source_fingerprint": "b293e2574b9dec9afa1dda1900e91de26f2de0c3f580ee1c2f1391f74b6e92b3",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Services/RuntimeIntegration/ToolPolicy/RuntimeToolProcessIntentPolicy.cs",
+      "category": "case-policy",
+      "source_fingerprint": "f7fbe706a44a8b8b23660d793226608573820bb70a261e4105f481cc9371f98b",
       "count": 1
     },
     {
