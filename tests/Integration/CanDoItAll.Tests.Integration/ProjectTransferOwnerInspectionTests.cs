@@ -381,6 +381,7 @@ public sealed class ProjectTransferOwnerInspectionTests {
                 NodeId = Guid.NewGuid(), ContentHash = new string('A', 64), BindingHash = new string('B', 64) });
         } else if (area == ProjectTransferTargetStateArea.AgentFramework) {
             Assert.Contains(typeof(AccountAgentConversation), guard.EntityTypesToLock);
+            Assert.Contains(typeof(AccountAgentUsage), guard.EntityTypesToLock);
             AccountAgentConversation Conversation(Guid? projectId, Guid? lifetimeId) => new() {
                 InstanceId = Guid.NewGuid(), ProfileId = database.Profile.Profile.Id, AccountId = account,
                 AgentId = Guid.NewGuid(), SessionId = Guid.NewGuid(), ProjectId = projectId, LifetimeId = lifetimeId,
@@ -516,7 +517,7 @@ public sealed class ProjectTransferOwnerInspectionTests {
     private static void AssertOwnerModels(InspectionProbe probe) {
         Dictionary<Type, int> expected = new() {
             [typeof(SearchDbContext)] = 1, [typeof(StorageDbContext)] = 3,
-            [typeof(WorkflowDbContext)] = CurrentDatabaseModelAssertions.WorkflowEntityCount, [typeof(AgentProjectAccessDbContext)] = 1, [typeof(AgentHistoryDbContext)] = 2,
+            [typeof(WorkflowDbContext)] = CurrentDatabaseModelAssertions.WorkflowEntityCount, [typeof(AgentProjectAccessDbContext)] = 1, [typeof(AgentHistoryDbContext)] = 3,
             [typeof(CollaborationDbContext)] = 4, [typeof(CrmHrDbContext)] = CurrentDatabaseModelAssertions.CrmHrEntityCount, [typeof(ProcessPersistenceDbContext)] = 38,
             [typeof(ProjectsDbContext)] = CurrentDatabaseModelAssertions.ProjectsEntityCount, [typeof(PromptsDbContext)] = 10, [typeof(ResourcesDbContext)] = 1,
             [typeof(SchedulerPlannerDbContext)] = 3, [typeof(TestLabDbContext)] = 4, [typeof(WorkbenchDbContext)] = CurrentDatabaseModelAssertions.WorkbenchEntityCount,

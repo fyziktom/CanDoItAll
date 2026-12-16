@@ -14,6 +14,7 @@ public sealed record WorkflowAccountAuthority(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? ProcessDefinitionId { get; init; }
 
+    [Description("Project selected for reporting the cost of this workflow run. Omitted when no project was selected.")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CanDoItAll.SharedKernel.ProjectCostScope? CostScope { get; init; }
 }

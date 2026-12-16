@@ -265,6 +265,7 @@ public sealed class ProjectStructureCanvasAccessTests {
         await using var harness = await ComponentTestHarness.CreateAsync(services => {
             services.ConfigureDbContext<WorkbenchDbContext>(options => options.AddInterceptors(hold), ServiceLifetime.Singleton);
             services.AddCanDoItAllDashboard();
+            services.AddScoped<ChatUsageOverview>();
             services.AddSingleton<IDashboardSnapshotLoadRunner, EmptyDashboardSnapshotRunner>();
         });
         harness.Context.JSInterop.Setup<bool>("CanDoItAll.canvasWorkbench.create", _ => true).SetResult(true);

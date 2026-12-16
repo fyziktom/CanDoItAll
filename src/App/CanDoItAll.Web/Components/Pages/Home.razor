@@ -49,6 +49,7 @@
     </text> : null;
 
     private static readonly TimeSpan MaximumCountdownUpdateInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MembershipRefreshInterval = TimeSpan.FromSeconds(10);
 
     private readonly CancellationTokenSource lifetimeCancellation = new();
     private DashboardSnapshotRead? snapshotRead;
@@ -114,7 +115,7 @@
                 lifetimes = projects.ToDictionary(p => p.Id, p => p.LifetimeId);
                 memberProjects = projects.Select(p => new DashboardProjectItem(p.Id, p.Name, p.CurrentPhase,
                     DashboardSnapshotLoader.MapProjectStatus(p.Status), p.UpdatedAtUtc)).ToArray();
-                nextAutomaticRefreshAtUtc = TimeProvider.GetUtcNow().AddSeconds(10);
+                nextAutomaticRefreshAtUtc = TimeProvider.GetUtcNow() + MembershipRefreshInterval;
                 loadErrorMessage = null;
                 return;
             }
@@ -183,22 +184,18 @@
 
     private TimeSpan ResolveNextWakeDelay() {
         if (isRefreshing) {
-            return MaximumCountdownUpdateInterval;
+            return SharedSession is { Account.IsAdministrator: false } ? MembershipRefreshInterval : MaximumCountdownUpdateInterval;
         }
 
         if (!nextAutomaticRefreshAtUtc.HasValue) {
             return Timeout.InfiniteTimeSpan;
         }
 
-        var remaining = nextAutomaticRefreshAtUtc.Value - TimeProvider.GetUtcNow();
-        if (remaining <= TimeSpan.Zero) {
-            return MaximumCountdownUpdateInterval;
-        }
-
-        return remaining < MaximumCountdownUpdateInterval
-            ? remaining
-            : MaximumCountdownUpdateInterval;
+        return CountdownDelay(nextAutomaticRefreshAtUtc.Value - TimeProvider.GetUtcNow());
     }
+
+    internal static TimeSpan CountdownDelay(TimeSpan remaining) =>
+        TimeSpan.FromTicks(Math.Clamp(remaining.Ticks, TimeSpan.TicksPerMillisecond, MaximumCountdownUpdateInterval.Ticks));
 
     private bool IsAutomaticRefreshDue() {
         return nextAutomaticRefreshAtUtc.HasValue &&

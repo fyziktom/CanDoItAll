@@ -18,8 +18,12 @@ public sealed class ReportingRendererTests {
         await context.DisposeAsync();
     }
 
-    [Fact]
-    public async Task Mounted_panel_is_lazy_and_actual_charts_keep_accepted_range() {
+    [Theory]
+    [InlineData(1, CdaChartAxisType.Category, "yyyy-MM-dd")]
+    [InlineData(6, CdaChartAxisType.Category, "yyyy-MM-dd")]
+    [InlineData(7, CdaChartAxisType.DateTime, "MMM")]
+    public async Task Mounted_panel_is_lazy_and_actual_charts_keep_accepted_range(
+        int daysApart, CdaChartAxisType axis, string format) {
         using var context = CreateContext();
         var source = new ReportingSessionTests.ControlledReports();
         using var session = new ManagerSummarySession(source);
@@ -38,13 +42,15 @@ public sealed class ReportingRendererTests {
         var report = ReportingSessionTests.Report(session.Options);
         var point = Assert.Single(report.ExpenseTrend);
         source.Reads[1].Completion.SetResult(report with {
-            ExpenseTrend = [point with { Date = point.Date.AddDays(-1), HistoricalKnownUsd = 0.000073m }, point]
+            ExpenseTrend = [point with { Date = point.Date.AddDays(-daysApart), HistoricalKnownUsd = 0.000073m }, point]
         });
         await reload;
         Assert.Empty(panel.FindAll("[data-testid=manager-summary-single-day]"));
         await panel.Find("[data-testid=manager-summary-range-day]").ClickAsync(new());
         Assert.Equal(ProjectManagerSummaryTimeRange.Day, session.Options.TimeRange);
-        Assert.Equal("MMM", panel.FindComponents<CdaChart>().Single(chart => chart.Instance.Title == "Expense trend").Instance.Options.DateTimeLabelFormat);
+        var options = panel.FindComponents<CdaChart>().Single(chart => chart.Instance.Title == "Expense trend").Instance.Options;
+        Assert.Equal(axis, options.XAxisType);
+        Assert.Equal(format, options.DateTimeLabelFormat);
         Assert.Contains("Options changed", panel.Markup);
         await context.DisposeAsync();
     }

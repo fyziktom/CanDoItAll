@@ -197,6 +197,31 @@ internal static class ProjectFilesUiJourney {
             host.Artifact("files-catalog-failure.png"));
     }
 
+    internal static Task<ProcessCanvasBrowser.NodePoint> ReadStableNodeBodyAsync(IPage page, string nodeId) =>
+        page.EvaluateAsync<ProcessCanvasBrowser.NodePoint>("""
+            async id => {
+                const host = document.querySelector('.cw-canvas-host');
+                const started = Date.now();
+                let signature = '';
+                let stableSince = started;
+                while (Date.now() - started < 10000) {
+                    const point = window.CanDoItAll.canvasWorkbench.getHotZoneCenter(host, { zone: 'node-body', nodeId: id });
+                    const viewport = host.__canvasWorkbenchState?.ui;
+                    const rect = host.getBoundingClientRect();
+                    const current = JSON.stringify([point, viewport?.panX, viewport?.panY, viewport?.zoom, rect.x, rect.y]);
+                    if (current !== signature) {
+                        signature = current;
+                        stableSince = Date.now();
+                    }
+                    if (point && Date.now() - stableSince > 300) {
+                        return { x: rect.left + point.x, y: rect.top + point.y };
+                    }
+                    await new Promise(resolve => requestAnimationFrame(resolve));
+                }
+                throw new Error('The project node hit target did not settle.');
+            }
+            """, nodeId);
+
     internal static async Task ReadyFileCanvasAsync(IPage page) {
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await page.GetByTestId("project-structure-canvas-loaded").WaitForAsync(new() { Timeout = 60_000, State = WaitForSelectorState.Attached });

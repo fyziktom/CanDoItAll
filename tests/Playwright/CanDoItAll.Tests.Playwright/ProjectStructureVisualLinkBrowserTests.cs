@@ -25,7 +25,7 @@ public sealed class ProjectStructureVisualLinkBrowserTests {
         await page.GotoAsync($"{host.BaseUrl}/projects/{project:D}/structure");
         await ProjectFilesUiJourney.ReadyFileCanvasAsync(page);
         await HideCanvasWindowsAsync(page);
-        var firstBody = await ReadBodyAsync(page, first);
+        var firstBody = await ProjectFilesUiJourney.ReadStableNodeBodyAsync(page, first);
         await page.Mouse.ClickAsync(firstBody.X, firstBody.Y);
         await DragHandleAsync(page, first, "top", second);
         await WaitForLinksAsync(1, 0);
@@ -34,15 +34,17 @@ public sealed class ProjectStructureVisualLinkBrowserTests {
         await ProjectFilesUiJourney.ReadyFileCanvasAsync(page);
         await WaitForLinksAsync(1, 0);
         await HideCanvasWindowsAsync(page);
-        var secondBody = await ReadBodyAsync(page, second);
+        var secondBody = await ProjectFilesUiJourney.ReadStableNodeBodyAsync(page, second);
         await page.Mouse.ClickAsync(secondBody.X, secondBody.Y);
         await DragHandleAsync(page, second, "left", first);
+        secondBody = await ProjectFilesUiJourney.ReadStableNodeBodyAsync(page, second);
         await page.Mouse.ClickAsync(secondBody.X, secondBody.Y);
         var dependency = page.GetByTestId("project-structure-toolbar-tool-dependency");
         await Assertions.Expect(dependency).ToBeEnabledAsync();
         await dependency.ClickAsync();
         await page.WaitForFunctionAsync("() => document.querySelector('.cw-canvas-host').__canvasWorkbenchState.surface.mode === 'dependency'");
-        firstBody = await ReadBodyAsync(page, first);
+        Assert.Equal(second, await page.Locator(".cw-canvas-host").First.EvaluateAsync<string>("host => host.__canvasWorkbenchState.surface.dependencySourceId"));
+        firstBody = await ProjectFilesUiJourney.ReadStableNodeBodyAsync(page, first);
         await page.Mouse.ClickAsync(firstBody.X, firstBody.Y);
         await WaitForLinksAsync(1, 1);
         await page.ScreenshotAsync(new() { Path = host.Artifact("visual-link-and-prerequisite.png") });
@@ -82,6 +84,7 @@ public sealed class ProjectStructureVisualLinkBrowserTests {
                     }
                     """, new { first, second, visual, prerequisites });
             } catch (TimeoutException failure) {
+                await page.ScreenshotAsync(new() { Path = host.Artifact("link-failure.png") });
                 var saved = await ReadAsync();
                 var presentation = await page.GetByTestId("project-structure-canvas-loaded").GetAttributeAsync("data-link-count");
                 var rendered = await page.Locator(".cw-canvas-host").EvaluateAsync<string[]>("host => host.__canvasWorkbenchState.surface.links.map(l => l.kind)");
@@ -104,28 +107,17 @@ public sealed class ProjectStructureVisualLinkBrowserTests {
         }
     }
 
-    private static async Task<ProcessCanvasBrowser.NodePoint> ReadBodyAsync(IPage page, string id) {
-        var host = page.Locator(".cw-canvas-host").First;
-        await page.WaitForFunctionAsync("""
-            id => !!window.CanDoItAll.canvasWorkbench.getHotZoneCenter(document.querySelector('.cw-canvas-host'), { zone: 'node-body', nodeId: id })
-            """, id);
-        return await host.EvaluateAsync<ProcessCanvasBrowser.NodePoint>("""
-            (host,id) => {
-                const point = window.CanDoItAll.canvasWorkbench.getHotZoneCenter(host, { zone: 'node-body', nodeId: id });
-                const rect = host.getBoundingClientRect();
-                return { x: rect.left + point.x, y: rect.top + point.y };
-            }
-            """, id);
-    }
-
     private static async Task DragHandleAsync(IPage page, string source, string side, string targetId) {
         var handle = page.Locator($".cw-connector-anchor[data-node-id='{source}'][data-side='{side}']");
         await Assertions.Expect(handle).ToBeVisibleAsync();
-        await handle.HoverAsync();
+        // Hovering recreates the anchor layer. Keep the physical pointer independent of the old element.
+        var bounds = await handle.BoundingBoxAsync();
+        Assert.NotNull(bounds);
+        await page.Mouse.MoveAsync(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
         await page.Mouse.DownAsync();
         var canvas = page.Locator(".cw-canvas-host").First;
         Assert.Equal(source, await canvas.EvaluateAsync<string?>("host => host.__canvasWorkbenchState.connectionDraft?.nodeId"));
-        var target = await ReadBodyAsync(page, targetId);
+        var target = await ProjectFilesUiJourney.ReadStableNodeBodyAsync(page, targetId);
         await page.Mouse.MoveAsync(target.X, target.Y, new() { Steps = 12 });
         var hit = await canvas.EvaluateAsync<string>("""
             host => {

@@ -206,6 +206,16 @@ public sealed class HomePageTests
         });
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Deadline_crossed_between_timer_checks_is_rechecked_on_the_next_tick(long remainingTicks) {
+        Assert.Equal(TimeSpan.FromMilliseconds(1), DashboardHome.CountdownDelay(TimeSpan.FromTicks(remainingTicks)));
+        Assert.Equal(TimeSpan.FromSeconds(10), DashboardHome.CountdownDelay(TimeSpan.FromSeconds(10)));
+        Assert.Equal(TimeSpan.FromMinutes(1), DashboardHome.CountdownDelay(TimeSpan.FromMinutes(2)));
+    }
+
     [Fact]
     public async Task Automatic_refresh_runs_once_at_expiry_resets_countdown_and_stops_after_disposal()
     {
