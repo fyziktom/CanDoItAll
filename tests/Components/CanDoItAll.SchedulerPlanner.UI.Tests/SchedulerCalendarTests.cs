@@ -61,8 +61,10 @@ public sealed class SchedulerCalendarTests : BunitContext {
         Assert.Equal(0, store.EditorReads);
     }
 
-    [Fact]
-    public async Task Import_finishing_after_retirement_never_attaches_and_disposes_module() {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Import_finishing_after_retirement_never_attaches_and_disposes_module(bool cancelDisposal) {
         ComponentFactories.AddStub<CanvasCalendar>();
         var runtime = new HeldImport();
         Services.AddSingleton<IJSRuntime>(runtime);
@@ -70,18 +72,20 @@ public sealed class SchedulerCalendarTests : BunitContext {
         await workspace.InitializeAsync();
         var cut = Render<SchedulerCalendar>(parameters => parameters.Add(item => item.Workspace, workspace).Add(item => item.Surface, workspace.Data!.CalendarSurface));
         var retiring = cut.Instance.DisposeAsync().AsTask();
-        var module = new CalendarModule();
+        var module = new CalendarModule { CancelDisposal = cancelDisposal };
         runtime.Result.SetResult(module);
         await retiring;
         Assert.Empty(module.Calls);
         Assert.Equal(1, module.Disposals);
     }
 
-    [Fact]
-    public async Task Disconnected_detach_still_disposes_owned_module() {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Interrupted_detach_still_disposes_owned_module(bool canceled) {
         ComponentFactories.AddStub<CanvasCalendar>();
         var runtime = new HeldImport();
-        var module = new CalendarModule { Disconnect = true };
+        var module = new CalendarModule { Disconnect = !canceled, CancelDetach = canceled, CancelDisposal = canceled };
         runtime.Result.SetResult(module);
         Services.AddSingleton<IJSRuntime>(runtime);
         using var workspace = new SchedulerWorkspace(new SchedulerScenarioStore());
@@ -105,9 +109,14 @@ public sealed class SchedulerCalendarTests : BunitContext {
         public List<string> Calls { get; } = [];
         public int Disposals { get; private set; }
         public bool Disconnect { get; init; }
+        public bool CancelDetach { get; init; }
+        public bool CancelDisposal { get; init; }
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) {
             Calls.Add(identifier);
+            if (CancelDetach && identifier == "detach") {
+                return ValueTask.FromCanceled<TValue>(new CancellationToken(true));
+            }
             if (Disconnect && identifier == "detach") {
                 throw new JSDisconnectedException("Test circuit disconnected.");
             }
@@ -115,7 +124,7 @@ public sealed class SchedulerCalendarTests : BunitContext {
         }
         public ValueTask DisposeAsync() {
             Disposals++;
-            return ValueTask.CompletedTask;
+            return CancelDisposal ? ValueTask.FromCanceled(new CancellationToken(true)) : ValueTask.CompletedTask;
         }
     }
 }

@@ -43,6 +43,7 @@
             reference = DotNetObjectReference.Create(this);
             await module.InvokeVoidAsync("attach", host, registration, reference);
         } catch (JSDisconnectedException) {
+        } catch (OperationCanceledException) when (disposed) {
         }
     }
 
@@ -109,10 +110,12 @@
                 try {
                     await module.InvokeVoidAsync("detach", host, registration);
                 } catch (JSDisconnectedException) {
+                } catch (OperationCanceledException) {
                 }
                 await module.DisposeAsync();
             }
         } catch (JSDisconnectedException) {
+        } catch (OperationCanceledException) {
         } finally {
             reference?.Dispose();
         }
