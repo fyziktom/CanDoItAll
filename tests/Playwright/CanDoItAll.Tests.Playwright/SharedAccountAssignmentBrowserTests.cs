@@ -674,16 +674,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Assert.All(rows, row => Assert.True(row.CostUsd > 0));
             var tokens = rows.Sum(row => row.TotalTokens);
             amount = rows.Sum(row => row.CostUsd!.Value).ToString("0.00######", System.Globalization.CultureInfo.InvariantCulture);
-            await CaptureChatAsync(actor, "process-priced");
             var tokenCount = string.Join(@"[\s,.]?", tokens.ToString(System.Globalization.CultureInfo.InvariantCulture).ToCharArray());
             await Assertions.Expect(activity).ToContainTextAsync(new System.Text.RegularExpressions.Regex($@"\b{tokenCount} tokens"));
             await Assertions.Expect(activity).ToContainTextAsync($"{amount} USD");
+            await Assertions.Expect(activity).ToContainTextAsync("Usage by definition");
+            await CaptureChatAsync(actor, "process-priced");
             await actor.GetByTestId("processes-catalog-runs").ClickAsync();
             await Assertions.Expect(activity).ToContainTextAsync(memberRun.ToString("D"));
             await Assertions.Expect(activity).Not.ToContainTextAsync(run.Value.ToString("D"));
             await Assertions.Expect(activity).ToContainTextAsync($"{amount} USD");
-            await CaptureChatAsync(actor, "process-priced-history");
             await Assertions.Expect(activity).ToContainTextAsync("Completed");
+            await CaptureChatAsync(actor, "process-priced-history");
         } else {
             await Assertions.Expect(activity).ToContainTextAsync("Unavailable");
             await CaptureChatAsync(actor, "process-history");

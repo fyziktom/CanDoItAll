@@ -66,7 +66,8 @@ public sealed class AgentChatSendAffordanceBrowserTests {
             await Assertions.Expect(draft).ToHaveValueAsync(retainedDraft);
             await Assertions.Expect(intent).ToHaveTextAsync(nameof(ChatWorkspaceAction.DraftChanged));
             await Assertions.Expect(sends).ToHaveTextAsync("0");
-            await send.ScrollIntoViewIfNeededAsync();
+            await page.EvaluateAsync("async () => { await document.fonts.ready; }");
+            await send.HoverAsync();
             var bounds = await send.BoundingBoxAsync();
             Assert.NotNull(bounds);
             Assert.True(await send.EvaluateAsync<bool>("element => { const bounds = element.getBoundingClientRect(); return element.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)); }"));
