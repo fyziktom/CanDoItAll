@@ -10,7 +10,7 @@ public sealed class AgentHistoryTransferParticipant(DatabaseTransferOwnerSession
     IProjectTransferReferenceQuery projects) : IHistoryTransferParticipant {
     public HistorySourceKind Kind => HistorySourceKind.AgentConversation;
     public IReadOnlyCollection<Type> TargetEntityTypes { get; } = [
-        typeof(AgentHistoryLocator), typeof(AccountAgentConversation), .. projects.TargetEntityTypes
+        typeof(AgentHistoryLocator), typeof(AccountAgentConversation), typeof(AccountAgentUsage), .. projects.TargetEntityTypes
     ];
 
     public async Task ValidateTargetAsync(DatabaseTransferOwnerRequest transfer, CancellationToken cancellationToken) {

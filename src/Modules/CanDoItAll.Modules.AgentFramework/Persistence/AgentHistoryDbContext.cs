@@ -7,6 +7,7 @@ public sealed class AgentHistoryDbContext(DbContextOptions<AgentHistoryDbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
         modelBuilder.ApplyConfiguration(new AgentHistoryLocatorConfiguration());
         modelBuilder.ApplyConfiguration(new AccountAgentConversationConfiguration());
+        modelBuilder.ApplyConfiguration(new AccountAgentUsageConfiguration());
         base.OnModelCreating(modelBuilder);
     }
 

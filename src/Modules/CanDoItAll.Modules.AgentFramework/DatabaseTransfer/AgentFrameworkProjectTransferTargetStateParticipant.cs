@@ -11,7 +11,7 @@ internal sealed class AgentFrameworkProjectTransferTargetStateParticipant(Projec
     public IReadOnlyCollection<Type> EntityTypesToLock { get; } = [
         typeof(WorkflowLaunchIdempotencyRecordEntity), typeof(WorkflowRunRecordEntity), typeof(WorkflowUsageObservationRecordEntity),
         typeof(WorkflowStructureOutputRecord), typeof(AgentProjectStructureAccessRevocationRecord), typeof(AgentHistoryLocator),
-        typeof(AccountAgentConversation)
+        typeof(AccountAgentConversation), typeof(AccountAgentUsage)
     ];
 
     public async Task<IReadOnlyList<ProjectTransferTargetStateResidue>> FindResiduesAsync(
@@ -26,7 +26,8 @@ internal sealed class AgentFrameworkProjectTransferTargetStateParticipant(Projec
         var history = await inspections.ReadOwnerAsync<AgentHistoryDbContext, (bool Canonical, bool Private)>(
             request, static options => new(options), static async (db, token) => (
                 await db.Set<AgentHistoryLocator>().AnyAsync(item => item.ProjectId.HasValue, token),
-                await db.Set<AccountAgentConversation>().AnyAsync(item => item.ProjectId.HasValue, token)), cancellationToken);
+                await db.Set<AccountAgentConversation>().AnyAsync(item => item.ProjectId.HasValue, token) ||
+                await db.Set<AccountAgentUsage>().AnyAsync(item => item.Activity == AccountAgentActivity.Project, token)), cancellationToken);
         if (history.Canonical) {
             residues.Add(new("project-linked canonical agent history"));
         }
