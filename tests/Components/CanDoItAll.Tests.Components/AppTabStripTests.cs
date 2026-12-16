@@ -28,6 +28,22 @@ public sealed class AppTabStripTests : BunitContext
         Assert.NotEmpty(tabModule.Invocations["revealActive"]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Closing_a_retired_strip_tolerates_a_disconnected_or_cancelled_browser(bool disconnected) {
+        tabModule.SetupVoid("dispose", _ => true)
+            .SetException<Exception>(disconnected ? new Microsoft.JSInterop.JSDisconnectedException("Tab closed") : new TaskCanceledException());
+        var cut = Render<AppTabStrip>(parameters => parameters
+            .Add(component => component.Items, [new WorkbenchTabState("projects", "Projects", "/projects")])
+            .Add(component => component.ActiveTabId, "projects"));
+
+        await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
+        await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
+
+        Assert.Single(tabModule.Invocations["dispose"]);
+    }
+
     [Fact]
     public async Task Renders_state_indicators_and_invokes_actions()
     {
