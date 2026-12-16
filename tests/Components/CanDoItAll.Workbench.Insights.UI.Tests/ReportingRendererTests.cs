@@ -30,6 +30,18 @@ public sealed class ReportingRendererTests {
         var load = panel.InvokeAsync(() => session.LoadAsync(session.Options));
         source.Reads[0].Succeed();
         await load;
+        var daily = panel.Find("[data-testid=manager-summary-single-day]").TextContent;
+        Assert.Contains("Estimated history", daily);
+        Assert.Contains("$0.2500", daily);
+        Assert.DoesNotContain(panel.FindComponents<CdaChart>(), chart => chart.Instance.Title == "Expense trend");
+        var reload = panel.InvokeAsync(() => session.LoadAsync(session.Options));
+        var report = ReportingSessionTests.Report(session.Options);
+        var point = Assert.Single(report.ExpenseTrend);
+        source.Reads[1].Completion.SetResult(report with {
+            ExpenseTrend = [point with { Date = point.Date.AddDays(-1), HistoricalKnownUsd = 0.000073m }, point]
+        });
+        await reload;
+        Assert.Empty(panel.FindAll("[data-testid=manager-summary-single-day]"));
         await panel.Find("[data-testid=manager-summary-range-day]").ClickAsync(new());
         Assert.Equal(ProjectManagerSummaryTimeRange.Day, session.Options.TimeRange);
         Assert.Equal("MMM", panel.FindComponents<CdaChart>().Single(chart => chart.Instance.Title == "Expense trend").Instance.Options.DateTimeLabelFormat);

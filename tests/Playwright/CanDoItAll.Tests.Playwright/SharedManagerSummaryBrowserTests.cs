@@ -42,6 +42,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 var count = string.Join(@"[\s,.]?", tokens.ToString(CultureInfo.InvariantCulture).ToCharArray());
                 await Assertions.Expect(row).ToContainTextAsync(new Regex($@"\b{count} tokens"));
                 await Assertions.Expect(metrics).ToContainTextAsync(amount);
+                await Assertions.Expect(page.GetByTestId("manager-summary-single-day")).ToContainTextAsync(amount);
                 await Assertions.Expect(expenses.Locator("[data-testid^='project-account-usage-']")).ToHaveCountAsync(1);
             } else {
                 await Assertions.Expect(expenses).ToHaveCountAsync(0);

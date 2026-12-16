@@ -42,8 +42,8 @@ internal static class ProjectManagerSummaryChartOptions
             ShowToolbar = false,
             EnableZoom = false,
             ShowLegend = true,
-            ValuePrecision = 4,
-            TooltipPrecision = 4,
+            ValuePrecision = 6,
+            TooltipPrecision = 6,
             LegendPosition = CdaChartLegendPosition.Bottom,
             Palette = CdaChartPalette.Calm
         };

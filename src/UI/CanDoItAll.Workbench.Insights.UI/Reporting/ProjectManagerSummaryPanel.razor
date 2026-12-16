@@ -283,12 +283,27 @@
             </SurfaceCard>
             <Stack GapScale="LayoutGap.Medium"
                    Class="project-manager-summary__expense-chart">
-                <CdaChart Title="Expense trend"
-                          Description="Known, estimated, and remaining planned USD cost across the selected range."
-                          Series="@expenseSeries"
-                          Options="@expenseOptions"
-                          Height="300"
-                          EmptyText="No dated expense points are available for this scope." />
+                @if (snapshot.ExpenseTrend is [var day] && expenseSeries.Count > 0) {
+                    <SurfaceCard Soft="true" data-testid="manager-summary-single-day">
+                        <Stack GapScale="LayoutGap.Medium">
+                            <TextBlock TextStyle="TextStyle.Eyebrow" Value="Daily expenses" />
+                            <TextBlock Value="@(day.Date.ToString("D", CultureInfo.CurrentCulture))" />
+                            <Cluster Gap="LayoutGap.Medium">
+                                @foreach (var series in expenseSeries) {
+                                    <MetricCard Label="@series.Name" Value="@FormatUsd(series.Points[0].Value)" />
+                                }
+                            </Cluster>
+                            <TextBlock TextStyle="TextStyle.Caption" Value="Only one day has expenses in this period. The trend appears when there are expenses on more days." />
+                        </Stack>
+                    </SurfaceCard>
+                } else {
+                    <CdaChart Title="Expense trend"
+                              Description="Known, estimated, and remaining planned USD cost across the selected range."
+                              Series="@expenseSeries"
+                              Options="@expenseOptions"
+                              Height="300"
+                              EmptyText="No dated expense points are available for this scope." />
+                }
             </Stack>
         </Grid>
 
@@ -360,8 +375,8 @@
         EnableZoom = false,
         ShowLegend = true,
         ShowDataLabels = true,
-        ValuePrecision = 4,
-        TooltipPrecision = 4,
+        ValuePrecision = 6,
+        TooltipPrecision = 6,
         LegendPosition = CdaChartLegendPosition.Bottom,
         Palette = CdaChartPalette.Energetic
     };
