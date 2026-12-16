@@ -3350,8 +3350,7 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
             }
 
             var resolved = workspacePathResolutionService.ResolveFilePath(requestedPath, allowMissing: false);
-            if (document && (!resolved.IsWorkspacePath || resolved.RelativePath != requestedPath ||
-                requestedPath[AgentChatAttachmentStagingService.DocumentFolder.Length..].IndexOfAny(['/', '\\']) >= 0)) {
+            if (document && !AgentChatAttachmentStagingService.IsStagedDocument(requestedPath, resolved, workspacePathResolutionService.ExecutionScope.Scope)) {
                 throw new InvalidOperationException("Invalid staged document reference.");
             }
             var bytes = await AgentRuntimeInputAttachmentPolicy.ReadFileAsync(resolved.FullPath, resolved.RelativePath, cancellationToken);

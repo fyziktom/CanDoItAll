@@ -135,6 +135,26 @@ public sealed class MafAgentRuntimeAttachmentTests
     }
 
     [Fact]
+    public void Document_input_does_not_change_the_selected_text_model_or_bypass_image_admission() {
+        var provider = CreateProvider(ProviderKind.Ollama, "qwen3.5:9b") with {
+            SuggestedModels = ["qwen3.5:9b", "llama3.2:3b"],
+            ConfigurationJson = """{"supportsVision":true}""",
+            Tags = ["chat", "vision"]
+        };
+        const string selected = "llama3.2:3b";
+        var text = new AgentRuntimeInputAttachment("sample.cs", AgentPromptFile.Text, [65], "sample.cs");
+        var options = CreateExecutionOptions([text]);
+
+        InputAttachmentSupport.EnsureSupported(provider, selected, options);
+        Assert.Equal(selected, InputAttachmentSupport.ResolveRuntimeModel(provider, selected, options));
+        Assert.True(InputAttachmentSupport.HasRequestScopedInputAttachments(options));
+
+        var mixed = CreateExecutionOptions([text, TestImageAttachment]);
+        Assert.Throws<InvalidOperationException>(() => InputAttachmentSupport.EnsureSupported(provider, selected, mixed));
+        Assert.Equal("qwen3.5:9b", InputAttachmentSupport.ResolveRuntimeModel(provider, selected, mixed));
+    }
+
+    [Fact]
     public void ResolveRuntimeModelForInputAttachments_keeps_selected_model_without_attachments()
     {
         var provider = CreateProvider(ProviderKind.Ollama, "qwen3.5:9b");

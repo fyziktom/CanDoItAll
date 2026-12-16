@@ -50,7 +50,17 @@ public sealed class AgentChatAttachmentStagingService(IWorkspacePathResolutionSe
             [".webp"] = "image/webp"
         };
 
-    internal const string DocumentFolder = "artifacts/chat-attachments/documents/";
+    private const string DocumentDirectory = "chat-attachments/documents";
+    internal const string DocumentFolder = $"artifacts/{DocumentDirectory}/";
+
+    internal static bool IsStagedDocument(string requestedPath, WorkspaceResolvedPath file, WorkspaceScopeDescriptor scope) {
+        if (!file.IsWorkspacePath || !requestedPath.StartsWith(DocumentFolder, StringComparison.Ordinal)) {
+            return false;
+        }
+        var leaf = requestedPath[DocumentFolder.Length..];
+        return leaf.Length > 33 && leaf[32] == '-' && Guid.TryParseExact(leaf.AsSpan(0, 32), "N", out _) &&
+            leaf.IndexOfAny(['/', '\\']) < 0 && file.RelativePath == scope.CombineArtifactPath(DocumentDirectory, leaf);
+    }
 
     public async Task<AgentChatAttachmentStagingResult> StageDocumentAsync(string fileName, long sizeBytes, Stream content, CancellationToken cancellationToken) {
         if (sizeBytes is <= 0 or > AgentPromptFile.MaximumBytes) {

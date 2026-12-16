@@ -64,6 +64,10 @@ public sealed class AgentPromptDocumentTests {
             Assert.StartsWith("artifacts/chat-attachments/documents/", result.RelativePath, StringComparison.Ordinal);
             Assert.EndsWith(".txt", result.RelativePath, StringComparison.Ordinal);
             var file = paths.ResolveFilePath(result.RelativePath, allowMissing: false);
+            Assert.True(AgentChatAttachmentStagingService.IsStagedDocument(result.RelativePath, file, paths.ExecutionScope.Scope));
+            Assert.False(AgentChatAttachmentStagingService.IsStagedDocument(result.RelativePath, file, WorkspaceScopeDescriptor.Organization("other")));
+            Assert.False(AgentChatAttachmentStagingService.IsStagedDocument(result.RelativePath, file with { IsWorkspacePath = false }, paths.ExecutionScope.Scope));
+            Assert.False(AgentChatAttachmentStagingService.IsStagedDocument(result.RelativePath + "/../other", file, paths.ExecutionScope.Scope));
             Assert.Equal(bytes, await File.ReadAllBytesAsync(file.FullPath));
             source.Position = 0;
             await Assert.ThrowsAsync<InvalidDataException>(() => service.StageDocumentAsync("example.py", bytes.Length - 1, source, CancellationToken.None));

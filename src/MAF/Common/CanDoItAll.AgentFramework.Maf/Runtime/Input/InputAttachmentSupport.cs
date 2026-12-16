@@ -15,8 +15,8 @@ internal static class InputAttachmentSupport
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(runtimeOptions);
 
-        var attachments = runtimeOptions.InputAttachments ?? [];
-        if (attachments.Count == 0)
+        var imageCount = runtimeOptions.InputAttachments?.Count(IsImage) ?? 0;
+        if (imageCount == 0)
         {
             return;
         }
@@ -29,7 +29,7 @@ internal static class InputAttachmentSupport
         }
 
         throw new InvalidOperationException(
-            $"Provider '{provider.Name}' model '{selectedModel}' does not support vision/image input, but the request includes {attachments.Count:N0} image attachment(s). Choose a vision-capable provider/model or remove the attachment(s).");
+            $"Provider '{provider.Name}' model '{selectedModel}' does not support vision/image input, but the request includes {imageCount:N0} image attachment(s). Choose a vision-capable provider/model or remove the attachment(s).");
     }
 
     public static string ResolveRuntimeModel(
@@ -41,8 +41,8 @@ internal static class InputAttachmentSupport
         ArgumentNullException.ThrowIfNull(runtimeOptions);
 
         var selectedModel = string.IsNullOrWhiteSpace(model) ? provider.DefaultModel : model.Trim();
-        var attachments = runtimeOptions.InputAttachments ?? [];
-        if (attachments.Count == 0)
+        var imageCount = runtimeOptions.InputAttachments?.Count(IsImage) ?? 0;
+        if (imageCount == 0)
         {
             return selectedModel;
         }
@@ -57,6 +57,9 @@ internal static class InputAttachmentSupport
             ? imageAnalysisModel
             : selectedModel;
     }
+
+    public static bool IsImage(AgentRuntimeInputAttachment item) =>
+        item.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
 
     public static bool HasRequestScopedInputAttachments(AgentRuntimeExecutionOptions runtimeOptions)
         => runtimeOptions.InputAttachments?.Count > 0;

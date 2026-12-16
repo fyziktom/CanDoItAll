@@ -23,7 +23,7 @@ internal sealed class InputAttachmentPreparer(
         CancellationToken cancellationToken)
     {
         var input = runtimeOptions.InputAttachments ?? [];
-        var documents = input.Where(item => !item.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var documents = input.Where(item => !InputAttachmentSupport.IsImage(item)).ToArray();
         var attachments = documents.Length == 0 ? input : input.Except(documents).ToList();
         if (attachments.Count == 0)
         {
