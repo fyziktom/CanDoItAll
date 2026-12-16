@@ -29,6 +29,9 @@ internal sealed class SharedWebSessionResolver(IApiTokenRegistry registry, ApiSe
 
 internal sealed class SharedProjectWebSession(AuthenticationStateProvider authentication, SharedWebSessionResolver resolver,
     IApiTokenRegistry registry, ApiSessionService sessions, IApiUserStore accounts, IHttpContextAccessor http) : ISharedProjectSession, ISharedTransferSession {
+    internal event Func<Task>? SessionEnded;
+    internal Task NotifySessionEndedAsync() => SessionEnded?.Invoke() ?? Task.CompletedTask;
+
     public async Task<SharedProjectActor> RequireCurrentAsync(CancellationToken cancellationToken) {
         return Actor(await RequireAccountAsync(cancellationToken));
     }

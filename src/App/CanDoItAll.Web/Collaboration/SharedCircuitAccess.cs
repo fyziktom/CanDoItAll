@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using CanDoItAll.Web.Infrastructure;
-using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 
@@ -14,7 +13,7 @@ internal sealed class SharedInteractivePrincipal(AuthenticationStateProvider aut
             : (await authentication.GetAuthenticationStateAsync().WaitAsync(cancellationToken)).User;
 }
 
-internal sealed class SharedCircuitAccess(SharedProjectWebSession session, NavigationManager navigation,
+internal sealed class SharedCircuitAccess(SharedProjectWebSession session,
     ILogger<SharedCircuitAccess> logger) : CircuitHandler {
     public override Func<CircuitInboundActivityContext, Task> CreateInboundActivityHandler(Func<CircuitInboundActivityContext, Task> next) {
         var admission = new SharedCircuitAdmission(ValidateAsync);
@@ -26,10 +25,10 @@ internal sealed class SharedCircuitAccess(SharedProjectWebSession session, Navig
             await session.RequireAccountAsync(default);
             return true;
         } catch (UnauthorizedAccessException) {
-            navigation.NavigateTo(SharedWebAuthentication.LoginPath, forceLoad: true);
+            await session.NotifySessionEndedAsync();
         } catch (Exception error) {
             logger.LogWarning(error, "Unable to verify a shared circuit before dispatching its event.");
-            navigation.NavigateTo(SharedWebAuthentication.LoginPath, forceLoad: true);
+            await session.NotifySessionEndedAsync();
         }
         return false;
     }

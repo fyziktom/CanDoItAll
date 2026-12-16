@@ -117,6 +117,7 @@
     private Guid? SelectedWorkflow => RouteData.RouteValues.TryGetValue("DefinitionRouteId", out var value) && value is Guid id ? id : null;
 
     protected override async Task OnInitializedAsync() {
+        Session.SessionEnded += EndSessionAsync;
         await ReadAccessAsync();
         if (!lifetime.IsCancellationRequested) {
             revalidation = RevalidateAsync(lifetime.Token);
@@ -129,10 +130,23 @@
         }
     }
 
+    private bool sessionEnded;
+
+    private Task EndSessionAsync() => InvokeAsync(() => {
+        if (sessionEnded || lifetime.IsCancellationRequested) {
+            return;
+        }
+        sessionEnded = true;
+        shell = null;
+        AgentChats.Reset();
+        StateHasChanged();
+        Navigation.NavigateTo(SharedWebAuthentication.LoginPath, forceLoad: true, replace: true);
+    });
+
     private async Task ReadAccessAsync() {
         try {
             var account = await Session.RequireAccountAsync(lifetime.Token);
-            if (lifetime.IsCancellationRequested) {
+            if (sessionEnded || lifetime.IsCancellationRequested) {
                 return;
             }
             if (shell is null || shell.Account.UserId != account.UserId || shell.Account.IsAdministrator != account.IsAdministrator ||
@@ -156,9 +170,7 @@
                 }
             }
         } catch (UnauthorizedAccessException) {
-            AgentChats.Reset();
-            shell = null;
-            Navigation.NavigateTo(SharedWebAuthentication.LoginPath, forceLoad: true);
+            await EndSessionAsync();
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (Exception error) {
             Logger.LogWarning(error, "Unable to verify the shared workspace session. The protected page was closed.");
@@ -172,7 +184,7 @@
     private async Task RevalidateAsync(CancellationToken token) {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
         try {
-            while (await timer.WaitForNextTickAsync(token)) {
+            while (!sessionEnded && await timer.WaitForNextTickAsync(token)) {
                 await InvokeAsync(ReadAccessAsync);
             }
         } catch (OperationCanceledException) when (token.IsCancellationRequested) {
@@ -180,6 +192,7 @@
     }
 
     public async ValueTask DisposeAsync() {
+        Session.SessionEnded -= EndSessionAsync;
         await lifetime.CancelAsync();
         if (revalidation is not null) {
             await revalidation;

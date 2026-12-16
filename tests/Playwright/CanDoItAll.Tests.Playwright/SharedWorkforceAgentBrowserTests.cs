@@ -13,6 +13,42 @@ namespace CanDoItAll.Tests.Playwright;
 
 public sealed partial class SharedWorkspaceBrowserTests {
     [Fact]
+    public async Task Workforce_with_a_navigation_lock_returns_to_sign_in_when_the_session_expires() {
+        await using var shared = new ApiAccessProductionHost();
+        var password = ApiAccessProductionHost.Secret();
+        var settings = SharedServiceSettings(shared);
+        settings["Api:UserAuthentication:TokenLifetimeMinutes"] = "1";
+        await shared.StartAsync(password, overrides: settings, readinessPath: "/health");
+        using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
+        login.EnsureSuccessStatusCode();
+        var token = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
+        shared.ProtectSecrets(token);
+        shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var manager = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("manager", "Manager", password, true,
+            [ApiAccessScopeNames.OperateSharedWorkspace, ApiAccessScopeNames.DelegateWorkspaceAccess,
+                ApiAccessScopeNames.ReadCrmHr, ApiAccessScopeNames.WriteCrmHr, ApiAccessScopeNames.ReadAgents]));
+        manager.EnsureSuccessStatusCode();
+        using var recipient = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("worker", "Team member", password, true,
+            [ApiAccessScopeNames.ReadProjects]) { ExternalWorkforce = true });
+        recipient.EnsureSuccessStatusCode();
+        var party = (await recipient.Content.ReadFromJsonAsync<ApiUserDetails>())!.WorkforcePartyId;
+        Assert.NotNull(party);
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync();
+        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        var page = await SignInAsync(context, shared, "manager", password);
+        await page.GotoAsync(shared.HttpsUrl + $"/crm-hr/workforce?partyId={party:D}");
+        await page.GetByTestId("crmhr-workforce-record-dialog").GetByTestId("open-account-access").ClickAsync();
+        var dialog = page.GetByTestId("account-access-dialog");
+        await dialog.GetByRole(AriaRole.Tab, new() { Name = "Agents" }).ClickAsync();
+        await Assertions.Expect(dialog).ToContainTextAsync("Team member");
+        await page.WaitForFunctionAsync("() => location.pathname === '/team/sign-in' || document.querySelector('#blazor-error-ui')?.offsetHeight > 0",
+            null, new() { Timeout = 80000 });
+        await Assertions.Expect(page.GetByLabel("Account", new() { Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(dialog).ToHaveCountAsync(0);
+    }
+
+    [Fact]
     public async Task Workforce_manager_grants_and_revokes_one_agent_without_expanding_the_authors_API_scopes() {
         await using var shared = new ApiAccessProductionHost();
         var password = ApiAccessProductionHost.Secret();
@@ -91,10 +127,14 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var card = dialog.GetByTestId($"grant-choice-{assigned:D}");
         await Assertions.Expect(dialog.GetByTestId($"grant-choice-{excluded:D}")).ToBeVisibleAsync();
         await Assertions.Expect(card.GetByAltText(assignedName)).ToBeVisibleAsync();
+        var picker = dialog.GetByTestId("access-choices-Agent");
+        var width = (await dialog.Locator(".cda-dialog__body").BoundingBoxAsync())!.Width;
+        Assert.True((await picker.BoundingBoxAsync())!.Width > width * 0.9, "The empty editor must not reserve half of the dialog.");
         await SelectGrantAsync(dialog, assigned, "Agent");
         var read = dialog.GetByLabel("Read", new() { Exact = true });
         var execute = dialog.GetByLabel("Execute", new() { Exact = true });
         await Assertions.Expect(read).ToBeCheckedAsync();
+        Assert.True((await picker.BoundingBoxAsync())!.Width > width * 0.55, "The cards should retain the majority of the dialog.");
         await Assertions.Expect(dialog).ToContainTextAsync("Read and Execute enable floating chat without project or storage access.");
         await Assertions.Expect(dialog.GetByLabel("Delegate", new() { Exact = true })).ToBeDisabledAsync();
         await dialog.GetByLabel("Edit", new() { Exact = true }).CheckAsync();

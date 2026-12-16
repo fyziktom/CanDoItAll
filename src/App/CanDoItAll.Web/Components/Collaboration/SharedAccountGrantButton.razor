@@ -111,7 +111,7 @@
                             <TextBlock Value="Select a card to edit its access. Use the checkboxes or Select all to add permissions to matching agents. Future members are excluded." />
                         }
                     }
-                    <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Medium">
+                    <Grid Columns="1" ColumnTemplateLg="@(selected == Guid.Empty ? null : "minmax(0,1fr) minmax(21rem,36%)")" Gap="LayoutGap.Medium">
                         <Stack GapScale="LayoutGap.Small">
                             @if (kind == AssignmentKind.Agent) {
                                 <ResourceCardPicker TItem="Guid" Options="@AgentCards" SelectionChanged="ChooseAsync"
@@ -146,10 +146,9 @@
                             }
                             }
                         </Stack>
+                        @if (selected != Guid.Empty) {
                         <Stack GapScale="LayoutGap.Medium">
-                            @if (selected == Guid.Empty) {
-                                <TextBlock Value="Choose a resource to review and change access." />
-                            } else if (kind == AssignmentKind.Project) {
+                            @if (kind == AssignmentKind.Project) {
                                 <TextBlock Value="@ManagingProject!.Name" />
                             <SelectInput TValue="ProjectMemberRole?" Value="role" ValueChanged="ChangeRole" disabled="@busy" aria-label="Project role">
                                 <option value="">No access</option>
@@ -235,6 +234,7 @@
                                 </SectionCard>
                             }
                         </Stack>
+                        }
                     </Grid>
                 }
             </Stack>
