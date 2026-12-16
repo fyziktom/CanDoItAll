@@ -113,7 +113,10 @@ public sealed record ProcessOperatorSession(Guid InstanceId, Guid ProfileId, Gui
     public string SubjectId => UserId is { } id ? $"account:{id:D}" : "configured-administrator";
 }
 
-public sealed record ProcessLaunchAccountBinding(Guid InstanceId, Guid ProfileId, Guid UserId, Guid SessionId, Guid DefinitionId);
+public sealed record ProcessLaunchAccountBinding(Guid InstanceId, Guid ProfileId, Guid UserId, Guid SessionId, Guid DefinitionId) {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CanDoItAll.SharedKernel.ProjectCostScope? CostScope { get; init; }
+}
 
 public sealed record ProcessLaunchScheduleBinding(Guid PlanId, Guid FireAdmissionId, string AuthorityFingerprint);
 

@@ -1,3 +1,4 @@
+using CanDoItAll.SharedKernel;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Infrastructure.ControlPlane;
@@ -37,18 +38,18 @@ internal sealed class SharedProcessAccountPolicy(IApiTokenRegistry registry, Api
     }
 }
 
-internal sealed class SharedProcessExecution(SharedProjectWebSession session, SharedResourceAuthorization grants, IApiTokenRegistry registry,
+internal sealed class SharedProcessExecution(SharedRunCosts costs, SharedProjectWebSession session, SharedResourceAuthorization grants, IApiTokenRegistry registry,
     IProcessLaunchOperatorAuthoritySource operators, IProcessAccountExecutionPolicy policy, ProcessExecutableDefinitionResolver definitions,
     ProcessLaunchApplicationService launcher, IWorkflowCatalogService workflows, IWorkflowAccountExecutionPolicy workflowAccess, IOptions<WorkspaceHostingOptions> hosting) {
     internal sealed class UnsupportedDefinitionException : InvalidOperationException;
 
     internal sealed class PublicationChangedException : InvalidOperationException;
 
-    public async Task<ProcessLaunchResult> StartAsync(ProcessAuthoringObservation observed, Guid intent, CancellationToken token) {
+    public async Task<ProcessLaunchResult> StartAsync(ProcessAuthoringObservation observed, Guid intent, CancellationToken token, ProjectCostScope? costScope = null) {
         var key = observed.DefinitionKey.Value;
         var (user, sessionId) = await session.RequireBrowserBindingAsync(token);
         var id = ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new(key));
-        var binding = new ProcessLaunchAccountBinding(hosting.Value.InstanceId, grants.ProfileId, user, sessionId, id.Value);
+        var binding = new ProcessLaunchAccountBinding(hosting.Value.InstanceId, grants.ProfileId, user, sessionId, id.Value) { CostScope = costScope };
         await policy.RequireCurrentAsync(binding, token);
         var closure = await definitions.ResolveObservedGlobalAsync(observed, token) ?? throw new PublicationChangedException();
         var definition = ProcessExecutableDefinitionResolver.Decode(closure, key).Definition;
@@ -73,6 +74,7 @@ internal sealed class SharedProcessExecution(SharedProjectWebSession session, Sh
             Authority = authority with { Account = binding, CanCreateAssets = false, CanCreateTasks = false, ProjectMutations = null },
             CallerIntentId = new(intent), ResolvedDefinitions = closure
         };
+        await costs.RequireAsync(costScope, user, token);
         var result = await launcher.LaunchAsync(request, token);
         await policy.RequireCurrentAsync(binding, token);
         return result;

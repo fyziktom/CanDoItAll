@@ -13,6 +13,9 @@ public sealed record WorkflowAccountAuthority(
     [Description("Process definition whose execution grant must also remain effective when a process step launched the workflow.")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Guid? ProcessDefinitionId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CanDoItAll.SharedKernel.ProjectCostScope? CostScope { get; init; }
 }
 
 /// <summary>

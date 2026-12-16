@@ -1,3 +1,6 @@
+@using CanDoItAll.Modules.Projects
+@using CanDoItAll.SharedKernel
+@inject SharedRunCosts RunCosts
 @using CanDoItAll.AgentFramework.Core
 @using CanDoItAll.Infrastructure.ControlPlane
 @using CanDoItAll.AgentFramework.Workflows.Abstractions
@@ -96,6 +99,7 @@
             @if (runOpen) {
                 <Dialog IsOpen="true" Title="Run workflow" OnClose="() => runOpen = false" TestId="shared-workflow-run-dialog">
                     <ChildContent>
+                        @CostSelector
                         <FormField Text="Input"><TextAreaInput @bind-Value="runInput" Immediate="true" maxlength="8000" aria-label="Workflow input" /></FormField>
                         @if (writeError is not null) { <Alert AlertStyle="AlertStyle.Warning">@writeError</Alert> }
                         <Button Text="Start run" Icon="play_arrow" Click="RunAsync" Disabled="@saving" />
@@ -121,6 +125,7 @@
                 }
             }
             @if (process is { Executable: true, Canvas.Observation: { } observed }) {
+                @CostSelector
                 <Button Text="Start process" Icon="play_arrow" Click="@(() => RunProcessAsync(observed))" Disabled="@(saving || publicationChanged)" data-testid="shared-process-run" />
                 @if (observed.PublishedId is { } publication) {
                     <TextBlock TextStyle="TextStyle.Note" Value="@($"Starts publication {publication:D}. Draft changes are excluded.")" data-testid="process-run-publication" />
@@ -199,6 +204,33 @@
     private Guid intentId;
     private string runInput = string.Empty;
     private string? runResult;
+    private IReadOnlyList<SharedProjectSummary> costProjects = [];
+    private ProjectCostScope? costScope;
+    private RenderFragment CostSelector => @<text>
+        @if (costProjects.Count > 0) {
+            <FormField Text="Charge run to project">
+                <SelectInput TValue="Guid" Value="@(costScope?.ProjectId ?? Guid.Empty)" ValueChanged="ChooseProject"
+                             disabled="@saving" aria-label="Charge run to project" data-testid="run-cost-project">
+                    <option value="@Guid.Empty">No project</option>
+                    @foreach (var project in costProjects) {
+                        <option value="@project.Id">@project.Name</option>
+                    }
+                </SelectInput>
+            </FormField>
+            <TextBlock TextStyle="TextStyle.Note" Value="This assigns costs only. No project data is sent to the run." />
+        }
+    </text>;
+
+    private void ChooseProject(Guid id) {
+        if (saving) {
+            return;
+        }
+        var project = id == Guid.Empty ? null : costProjects.Single(item => item.Id == id);
+        costScope = project is null ? null : new(project.Id, project.LifetimeId);
+        intentId = Guid.NewGuid();
+        processIntent = Guid.Empty;
+    }
+
     private void OpenRun() {
         runOpen = true;
         runResult = null;
@@ -208,7 +240,7 @@
     }
     private Task RunAsync() => WriteAsync(async () => {
         if (workflow is not { Executable: true } current) { return; }
-        var run = await Execution.StartAsync(current.Item, runInput, intentId, lifetime.Token);
+        var run = await Execution.StartAsync(current.Item, runInput, intentId, lifetime.Token, costScope);
         runResult = $"Run {run.RunId.Value:D} · {run.State}";
         runOpen = false;
     });
@@ -254,7 +286,7 @@
         }
         runResult = null;
         if (processIntent == Guid.Empty) { processIntent = Guid.NewGuid(); }
-        var result = await ProcessRuns.StartAsync(observed, processIntent, lifetime.Token);
+        var result = await ProcessRuns.StartAsync(observed, processIntent, lifetime.Token, costScope);
         runResult = result.RunId is { } run ? $"Run {run.Value:D} · Launch status: {result.Stage}" : $"Process launch · {result.Stage} · {string.Join(", ", result.LaunchPlan.ReadinessFindings.Where(f => f.Severity == CanDoItAll.Processes.Application.ProcessLaunchReadinessSeverity.Error).Select(f => f.Code).Distinct())}";
         processIntent = Guid.Empty;
     });
@@ -498,6 +530,13 @@
                 }
             }
             if (read == revision) {
+                var options = workflow?.Executable == true || process?.Executable == true
+                    ? await RunCosts.OptionsAsync(lifetime.Token) : [];
+                if (read != revision) {
+                    return;
+                }
+                costProjects = options;
+                costScope = null;
                 hasActivity = !ProjectId.HasValue && (!processWorkspace || process is not null) &&
                     (!DefinitionId.HasValue || workflow is not null) && await ActivityReader.VisibleAsync(Kind, ActivityDefinition, lifetime.Token);
                 if (!hasActivity) {
