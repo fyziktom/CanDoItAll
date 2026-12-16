@@ -42,7 +42,8 @@ internal sealed class FileSandboxWorkspacePublicationScope : IAsyncDisposable {
     internal async Task<IAsyncDisposable> AcquireAsync(FileSandboxWorkspaceWriteSet writeSet,
         FileSandboxWorkspaceMutationWitness witness, CancellationToken cancellationToken,
         Func<CancellationToken, Task>? requireCurrentAuthority = null,
-        Func<CancellationToken, Task<IAsyncDisposable>>? acquireAuthority = null) {
+        Func<CancellationToken, Task<IAsyncDisposable>>? acquireAuthority = null,
+        Func<CancellationToken, Task<bool>>? canAcceptNewerIndexes = null) {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (heldGate is null || heldWorkspace is null) {
             throw new InvalidOperationException("A prepared workspace publication requires the short workspace guard.");
@@ -51,7 +52,7 @@ internal sealed class FileSandboxWorkspacePublicationScope : IAsyncDisposable {
             if (!heldWriteSet.Contains(writeSet)) {
                 throw new SandboxWorkspacePublicationConflictException(SandboxWorkspacePublicationConflictKind.WriteSetChanged);
             }
-            if (requireCurrentAuthority is not null || acquireAuthority is not null) {
+            if (requireCurrentAuthority is not null || acquireAuthority is not null || canAcceptNewerIndexes is not null) {
                 throw new InvalidOperationException("External authority cannot be introduced inside an existing publication.");
             }
             return EmptyLease.Instance;
@@ -80,7 +81,7 @@ internal sealed class FileSandboxWorkspacePublicationScope : IAsyncDisposable {
             using (AgentFrameworkTelemetry.ActivitySource.StartActivity("workspace.publication.workspace.reacquire")) {
                 await EnterWorkspaceAsync(cancellationToken).ConfigureAwait(false);
             }
-            await witness.RequireUnchangedAsync(cancellationToken).ConfigureAwait(false);
+            await witness.RequireUnchangedAsync(cancellationToken, canAcceptNewerIndexes).ConfigureAwait(false);
             heldWriteSet = writeSet;
             return new PublicationLease(this);
 

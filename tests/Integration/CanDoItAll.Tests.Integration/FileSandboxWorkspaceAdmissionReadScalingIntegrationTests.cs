@@ -159,49 +159,19 @@ public sealed class FileSandboxWorkspaceAdmissionReadScalingIntegrationTests(
                 }, cancellationToken));
 
         Assert.Equal(1, admissionCalls);
-        Assert.Null(outcomes[0]);
-        var admissionWon = acceptedAdmission is not null;
-        if (admissionWon) {
-            Assert.Null(outcomes[1]);
-        } else {
-            var conflict = Assert.IsType<SandboxWorkspaceConcurrencyException>(outcomes[1]);
-            Assert.Equal(conflict.ExpectedRevision + 1, conflict.ActualRevision);
-        }
+        Assert.All(outcomes, Assert.Null);
+        var started = Assert.IsType<ChatBackedRunStarted>(acceptedAdmission);
         Assert.Equal(emptySession.Id, acceptedSession!.Id);
+        Assert.Equal(emptySession.AgentId, acceptedSession.AgentId);
+        Assert.Empty(acceptedSession.Messages);
+        Assert.Null(acceptedSession.LatestExecutionRunId);
         Assert.True(File.Exists(scenario.Layout.SessionPath(emptySession.Id)));
         Assert.NotNull(preparedAdmission);
-        Assert.Equal(admissionWon, Directory.Exists(scenario.Layout.RunRoot(preparedAdmission.Detail.Run.Id)));
-        Assert.Equal(admissionWon, File.Exists(scenario.Layout.SessionPath(preparedAdmission.Detail.ChatSession!.Id)));
-        var observedProjection = await scenario.Store.LoadUsageProjectionAsync();
-        Assert.Equal(scenario.InitialUsageProjection.Revision + 1 + (admissionWon ? 1 : 0), observedProjection.Revision);
-        Assert.Equal(scenario.InitialUsageProjection.UsageObservationCount + (admissionWon ? 1 : 0), observedProjection.UsageObservationCount);
-        Assert.Equal(scenario.InitialUsageProjection.TotalTokens + (admissionWon ? AdmissionInputTokens + AdmissionOutputTokens : 0), observedProjection.TotalTokens);
-        Assert.Equal(scenario.InitialUsageProjection.KnownCostUsd + (admissionWon ? AdmissionCostUsd : 0), observedProjection.KnownCostUsd);
+        Assert.Equal(preparedAdmission.Detail.Run.Id, started.Detail.Run.Id);
+        Assert.True(Directory.Exists(scenario.Layout.RunRoot(started.Detail.Run.Id)));
+        Assert.True(File.Exists(scenario.Layout.SessionPath(started.Detail.ChatSession!.Id)));
         var observedCatalog = await otherStore.LoadCatalogSnapshotAsync();
         Assert.Equal(scenario.CatalogRevision, observedCatalog.Revision);
-
-        if (admissionWon) {
-            Assert.IsType<ChatBackedRunStarted>(acceptedAdmission);
-        } else {
-            Assert.Equal(emptySession.Id, acceptedSession!.Id);
-            Assert.Equal(emptySession.AgentId, acceptedSession.AgentId);
-            Assert.Empty(acceptedSession.Messages);
-            Assert.Null(acceptedSession.LatestExecutionRunId);
-            var laterCalls = 0;
-            var later = Assert.IsType<ChatBackedRunStarted>(await scenario.Store.BeginChatBackedRunAsync(
-                new ChatBackedRunStartRequest(scenario.Agent.Id, scenario.Agent.ProviderProfileId!.Value,
-                    observedCatalog.Revision, null), context => {
-                        laterCalls++;
-                        return CreateAdmissionMutation(context, "concurrent admission");
-                    }));
-            Assert.Equal(1, laterCalls);
-            Assert.NotEqual(preparedAdmission.Detail.Run.Id, later.Detail.Run.Id);
-            Assert.NotEqual(preparedAdmission.Detail.ChatSession.Id, later.Detail.ChatSession!.Id);
-            Assert.False(Directory.Exists(scenario.Layout.RunRoot(preparedAdmission.Detail.Run.Id)));
-            Assert.False(File.Exists(scenario.Layout.SessionPath(preparedAdmission.Detail.ChatSession.Id)));
-        }
-
-        Assert.Equal(1, admissionCalls);
         var projection = await scenario.Store.LoadUsageProjectionAsync();
         Assert.Equal(scenario.InitialUsageProjection.Revision + 2, projection.Revision);
         await AssertUsageAfterAdmissionAsync(scenario);

@@ -19,18 +19,17 @@ namespace CanDoItAll.Tests.Integration.Runtime;
 public sealed class AgentChatAdmissionKnowledgeIntegrationTests {
     [Fact]
     public Task Concrete_prepublication_refusal_leaves_original_prompt_unsent_and_never_binds_or_dispatches_run() => RunAsync(async scenario => {
-        await scenario.HoldAgentAsync();
-        using var wait = new PublicationWait();
+        using var wait = new PublicationWait(scenario.Token);
         var pending = scenario.Start();
         await wait.Entered.Task.WaitAsync(scenario.Token);
         Assert.False(pending.IsCompleted);
         Assert.Equal(1, scenario.Proxy.Callbacks);
-        var catalog = await scenario.Fixture.NewStore().LoadCatalogAsync(scenario.Token);
-        var independentAgent = catalog.Agents.First(agent => agent.Id != scenario.Fixture.Agent.Id);
-        var independentCreatedAt = DateTimeOffset.UtcNow;
-        await scenario.Fixture.NewStore().CreateChatSessionAsync(new ChatSessionRecord(
-            Guid.NewGuid(), independentAgent.Id, "Independent admission", independentCreatedAt, independentCreatedAt, []), scenario.Token);
-        await scenario.ReleaseAsync();
+        var session = scenario.Session;
+        await scenario.Fixture.NewStore().RenameChatSessionAsync(
+            new(session.AgentId, session.Id, session.Title, "Updated while sending", session.UpdatedAtUtc.AddSeconds(1)), scenario.Token);
+        var renamed = await File.ReadAllBytesAsync(scenario.Layout.SessionPath(session.Id), scenario.Token);
+        Assert.NotEqual(scenario.BeforeSession, renamed);
+        wait.Release();
         var failure = await Assert.ThrowsAsync<AgentChatAdmissionConflictException>(() => scenario.ObserveAsync());
         Assert.IsType<SandboxWorkspaceConcurrencyException>(failure.InnerException);
         Assert.Equal(scenario.Fixture.Agent.Id, failure.AgentId);
@@ -39,7 +38,7 @@ public sealed class AgentChatAdmissionKnowledgeIntegrationTests {
         Assert.Equal(1, scenario.Proxy.Callbacks);
         Assert.Null(scenario.Operation.ExecutionRunId);
         Assert.Equal(0, scenario.Runtime.Calls);
-        Assert.Equal(scenario.BeforeSession, await File.ReadAllBytesAsync(scenario.Layout.SessionPath(scenario.Session.Id), scenario.Token));
+        Assert.Equal(renamed, await File.ReadAllBytesAsync(scenario.Layout.SessionPath(scenario.Session.Id), scenario.Token));
         Assert.Equal(scenario.BeforeRuns, Directory.GetDirectories(scenario.Layout.ExecutionRunsRoot).Order(StringComparer.Ordinal).ToArray());
         Assert.False(File.Exists(Path.Combine(scenario.Layout.ExecutionStorageRoot, "pending-chat-run-start.json")));
         await scenario.RequireAgentAvailableAsync();
@@ -133,7 +132,6 @@ public sealed class AgentChatAdmissionKnowledgeIntegrationTests {
     private sealed class Scenario(AgentToolAdmissionJournalFixture fixture) {
         private readonly CancellationTokenSource cancellation = new(TimeSpan.FromSeconds(30));
         private readonly AgentExecutionPreparationCache cache = new(AgentExecutionPreparationCachePolicy.Default);
-        private IAsyncDisposable? blocker;
         private Task<AgentChatRunResult>? pending;
         private bool observed;
         private AgentFrameworkWorkspaceService? service;
@@ -167,8 +165,8 @@ public sealed class AgentChatAdmissionKnowledgeIntegrationTests {
                 new ExternalTargetPathRegistryFactory(), toolAdmissionJournal: Fixture.NewJournal());
         }
 
-        public Task<AgentChatRunResult> Start() => pending = service!.SendMessageWithinOperationAsync(Operation,
-            Fixture.Agent.Id, Session.Id, "Original immutable submitted prompt", new(Operation.StreamId.OperationId), Token);
+        public Task<AgentChatRunResult> Start() => pending = Task.Run(() => service!.SendMessageWithinOperationAsync(Operation,
+            Fixture.Agent.Id, Session.Id, "Original immutable submitted prompt", new(Operation.StreamId.OperationId), Token), Token);
 
         public async Task<AgentChatRunResult> ObserveAsync() {
             try {
@@ -177,8 +175,6 @@ public sealed class AgentChatAdmissionKnowledgeIntegrationTests {
                 observed = true;
             }
         }
-
-        public async Task HoldAgentAsync() => blocker = await AcquireAgentAsync();
 
         private async Task<IAsyncDisposable> AcquireAgentAsync() {
             var catalog = await Fixture.Store.LoadCatalogAsync(Token);
@@ -189,14 +185,6 @@ public sealed class AgentChatAdmissionKnowledgeIntegrationTests {
                 .AcquireCoordinationAsync(Fixture.WorkspaceRoot, path, TimeSpan.FromSeconds(5), false, Token);
         }
 
-        public async Task ReleaseAsync() {
-            var owned = blocker;
-            blocker = null;
-            if (owned is not null) {
-                await owned.DisposeAsync();
-            }
-        }
-
         public async Task RequireAgentAvailableAsync() {
             await using var acquired = await AcquireAgentAsync();
         }
@@ -204,11 +192,6 @@ public sealed class AgentChatAdmissionKnowledgeIntegrationTests {
         public async Task CleanupAsync(List<Exception> failures) {
             try {
                 await cancellation.CancelAsync();
-            } catch (Exception failure) {
-                failures.Add(failure);
-            }
-            try {
-                await ReleaseAsync();
             } catch (Exception failure) {
                 failures.Add(failure);
             }
@@ -274,13 +257,17 @@ public sealed class AgentChatAdmissionKnowledgeIntegrationTests {
         private readonly ActivityListener listener;
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public PublicationWait() {
+        private readonly ManualResetEventSlim release = new();
+
+        public void Release() => release.Set();
+
+        public PublicationWait(CancellationToken token) {
             listener = new() {
                 ShouldListenTo = source => source.Name == AgentFrameworkTelemetry.SourceName,
                 Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
                 ActivityStarted = activity => {
-                    if (activity.TraceId == trace.TraceId && activity.OperationName == "workspace.publication.keys.wait") {
-                        Entered.TrySetResult();
+                    if (activity.TraceId == trace.TraceId && activity.OperationName == "workspace.publication.keys.wait" && Entered.TrySetResult()) {
+                        release.Wait(token);
                     }
                 }
             };
@@ -289,6 +276,8 @@ public sealed class AgentChatAdmissionKnowledgeIntegrationTests {
 
         public void Dispose() {
             listener.Dispose();
+            release.Set();
+            release.Dispose();
             trace.Dispose();
         }
     }

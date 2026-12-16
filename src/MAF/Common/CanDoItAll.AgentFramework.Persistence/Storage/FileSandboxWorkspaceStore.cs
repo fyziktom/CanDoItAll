@@ -722,11 +722,17 @@ public sealed partial class FileSandboxWorkspaceStore :
                     mutation.Detail.Run.ChatSessionId is { } publicationChatId ? [layout.SessionPath(publicationChatId)] : [],
                     [layout.RunRoot(mutation.Detail.Run.Id)]);
                 acquired = await operation.AcquireAsync(
-                    FileSandboxWorkspaceWriteSet.Run(null, mutation.Detail.Run, readsAgent: true), witness, cancellationToken);
+                    FileSandboxWorkspaceWriteSet.Run(null, mutation.Detail.Run, readsAgent: true), witness, cancellationToken,
+                    canAcceptNewerIndexes: SessionStillIdleAsync);
             } catch (Exception conflict) when (reportAdmissionKnowledge &&
                     conflict is SandboxWorkspaceConcurrencyException or SandboxWorkspacePublicationConflictException) {
                 throw new AgentChatAdmissionConflictException(request.AgentId, request.ChatSessionId, conflict);
             }
+            // The catalog, transcript and run directory still match. PrepareNewRunAsync reads the
+            // latest shared indexes under the reacquired guard, without replaying the prompt factory.
+            async Task<bool> SessionStillIdleAsync(CancellationToken token) =>
+                sessionSnapshot is null || await LoadBlockingSessionRunAsync(request.AgentId, sessionSnapshot, token) is null;
+
             await using var publication = acquired;
             try {
 
@@ -2040,9 +2046,8 @@ public sealed partial class FileSandboxWorkspaceStore :
             PendingExistingRunDetailCommitJournalPath, PendingAgentDeletionCommitJournalPath];
 
     private IEnumerable<string> SharedPublicationPaths =>
-        new[] { layout.CatalogPath, layout.WorkspaceIndexPath, layout.LegacyExecutionPath,
-            layout.ExecutionIndexPath, layout.ExecutionChatIndexPath, layout.ExecutionProcessIndexPath, layout.ExecutionUsageIndexPath }
-            .Concat(PendingCommitJournalPaths);
+        new[] { layout.CatalogPath, layout.WorkspaceIndexPath, layout.LegacyExecutionPath }
+            .Concat(layout.ExecutionIndexPaths).Concat(PendingCommitJournalPaths);
 
     private string PendingChatBackedRunCommitJournalPath
         => Path.Combine(

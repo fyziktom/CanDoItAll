@@ -621,6 +621,45 @@ public sealed class FileSandboxWorkspaceStoreLockIntegrationTests
     }
 
     [Fact]
+    public async Task Concurrent_starts_in_distinct_threads_commit_both_prompts_without_replaying_either_factory() {
+        await using var environment = CanDoItAllTestEnvironment.Create("agent-chat-independent-starts");
+        var profile = environment.CreateInMemoryProfile("primary");
+        var scope = WorkspaceScopeDescriptor.Sandbox;
+        var first = new FileSandboxWorkspaceStore(profile.WorkspaceRootPath, scope);
+        var second = new FileSandboxWorkspaceStore(profile.WorkspaceRootPath, scope);
+        var catalog = await first.LoadCatalogSnapshotAsync();
+        var agent = catalog.Catalog.Agents.First(item => item.ProviderProfileId.HasValue);
+        var now = DateTimeOffset.UtcNow;
+        var left = await first.CreateChatSessionAsync(new(Guid.NewGuid(), agent.Id, "Plan", now, now, []));
+        var right = await second.CreateChatSessionAsync(new(Guid.NewGuid(), agent.Id, "Budget", now, now, []));
+        var layout = new FileSandboxWorkspaceStorageLayout(profile.WorkspaceRootPath, scope);
+        var key = FileSandboxWorkspaceWriteSet.Session(left.Id, agent.Id).LockPaths(layout)[0];
+        var calls = new int[2];
+        var outcomes = await PreparedPublicationCompetition.RunAsync(layout, key,
+            token => StartAsync(first, left, 0, token), token => StartAsync(second, right, 1, token));
+
+        Assert.All(outcomes, Assert.Null);
+        Assert.All(calls, count => Assert.Equal(1, count));
+        var reopened = new FileSandboxWorkspaceStore(profile.WorkspaceRootPath, scope);
+        foreach (var session in new[] { left, right }) {
+            var persisted = Assert.IsType<ChatSessionRecord>(await reopened.GetChatSessionAsync(session.Id));
+            Assert.Equal(session.Title, Assert.Single(persisted.Messages).Content);
+            var run = Assert.Single(await reopened.ListChatRunSummariesAsync(agent.Id, session.Id));
+            Assert.Equal(persisted.LatestExecutionRunId, run.ExecutionRunId);
+            Assert.Equal(session.Id, run.ChatSessionId);
+        }
+
+        async Task StartAsync(FileSandboxWorkspaceStore store, ChatSessionRecord session, int index, CancellationToken token) {
+            var request = new ChatBackedRunStartRequest(agent.Id, agent.ProviderProfileId!.Value, catalog.Revision, session.Id);
+            var result = await store.BeginChatBackedRunWithAdmissionKnowledgeAsync(request, context => {
+                Interlocked.Increment(ref calls[index]);
+                return CreateChatRunStartMutation(context, session.Title, ExecutionState.Preparing);
+            }, token);
+            Assert.IsType<ChatBackedRunStarted>(result);
+        }
+    }
+
+    [Fact]
     public async Task Atomic_chat_run_starts_preserve_every_concurrent_user_message() {
         await using var environment = CanDoItAllTestEnvironment.Create("agent-chat-run-start-concurrency");
         var profile = environment.CreateInMemoryProfile("primary");

@@ -30,6 +30,8 @@ internal sealed class FileSandboxWorkspaceStorageLayout(string rootPath, Workspa
 
     public string ExecutionUsageIndexPath => Path.Combine(ExecutionStorageRoot, "usage-index.json");
 
+    internal string[] ExecutionIndexPaths => [ExecutionIndexPath, ExecutionChatIndexPath, ExecutionProcessIndexPath, ExecutionUsageIndexPath];
+
     public string ExecutionSessionsRoot => Path.Combine(ExecutionStorageRoot, "sessions");
 
     public string ExecutionRunsRoot => Path.Combine(ExecutionStorageRoot, "runs");

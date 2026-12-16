@@ -38,7 +38,7 @@ internal sealed class FileSandboxWorkspaceMutationWitness {
         IEnumerable<string> paths, IEnumerable<string> pendingJournals,
         IPhysicalFileSystemPathPolicyFactory pathPolicies, CancellationToken cancellationToken) =>
         CaptureCoreAsync(layout, paths, [layout.ExecutionStorageRoot], pendingJournals, pathPolicies, cancellationToken, null,
-            [layout.ExecutionIndexPath, layout.ExecutionChatIndexPath, layout.ExecutionProcessIndexPath, layout.ExecutionUsageIndexPath]);
+            layout.ExecutionIndexPaths);
 
     private static async Task<FileSandboxWorkspaceMutationWitness> CaptureCoreAsync(FileSandboxWorkspaceStorageLayout layout,
         IEnumerable<string> paths, IEnumerable<string> directories, IEnumerable<string> pendingJournals,
@@ -55,28 +55,42 @@ internal sealed class FileSandboxWorkspaceMutationWitness {
         var membership = directories.Select(policy.ResolveContainedPath).Distinct(policy.PathComparer)
             .Order(policy.PathComparer).Select(path => ObserveDirectory(path, projectionPaths, policy, cancellationToken)).ToImmutableArray();
         var observations = ImmutableArray.CreateBuilder<FileObservation>();
+        var indexes = layout.ExecutionIndexPaths;
         foreach (var path in observedPaths.Concat(membership.SelectMany(item => item.Files)).Distinct(policy.PathComparer)
                 .Where(path => !projectionPaths.Contains(path)).Order(policy.PathComparer)) {
             var kind = pendingPaths.Contains(path) ? ObservationKind.PendingRecovery
                 : policy.PathComparer.Equals(path, layout.WorkspaceIndexPath) ? ObservationKind.WorkspaceIndex
+                : indexes.Contains(path, policy.PathComparer) ? ObservationKind.ExecutionIndex
                 : ObservationKind.Payload;
             observations.Add(await ObserveAsync(path, kind, policy, cancellationToken, originalRun).ConfigureAwait(false));
         }
         return new(observations.OrderBy(item => item.Kind).ToImmutableArray(), membership, pendingTargets, projectionPaths, pathPolicies, layout.RootPath);
     }
 
-    internal async Task RequireUnchangedAsync(CancellationToken cancellationToken) {
+    internal async Task RequireUnchangedAsync(CancellationToken cancellationToken,
+        Func<CancellationToken, Task<bool>>? canAcceptNewerIndexes = null) {
+        SandboxWorkspaceConcurrencyException? advance = null;
         var policy = pathPolicies.Create(managedRoot);
         RequireNoPendingPublications(pendingPublicationTargets, policy, cancellationToken);
         var currentDirectories = directories.Select(original => ObserveDirectory(original.Path, reconciledProjectionPaths, policy, cancellationToken)).ToImmutableArray();
         foreach (var original in files) {
             var current = await ObserveAsync(original.Path, original.Kind, policy, cancellationToken).ConfigureAwait(false);
             if (current != original) {
+                if (advance is not null && original.Kind == ObservationKind.ExecutionIndex) {
+                    continue;
+                }
                 if (original.Kind == ObservationKind.PendingRecovery) {
                     throw new SandboxWorkspacePublicationConflictException(SandboxWorkspacePublicationConflictKind.PendingRecoveryChanged);
                 }
                 if (original.Revision is { } expected && current.Revision is { } actual && expected != actual) {
-                    throw new SandboxWorkspaceConcurrencyException(expected, actual);
+                    if (canAcceptNewerIndexes is null || actual < expected) {
+                        throw new SandboxWorkspaceConcurrencyException(expected, actual);
+                    }
+                    advance = new SandboxWorkspaceConcurrencyException(expected, actual);
+                    continue;
+                }
+                if (advance is not null) {
+                    throw advance;
                 }
                 throw new SandboxWorkspacePublicationConflictException(SandboxWorkspacePublicationConflictKind.OriginalBytesChanged);
             }
@@ -87,6 +101,9 @@ internal sealed class FileSandboxWorkspaceMutationWitness {
             if (current.Exists != original.Exists || !current.Files.SequenceEqual(original.Files, policy.PathComparer)) {
                 throw new SandboxWorkspacePublicationConflictException(SandboxWorkspacePublicationConflictKind.OriginalBytesChanged);
             }
+        }
+        if (advance is not null && canAcceptNewerIndexes is not null && !await canAcceptNewerIndexes(cancellationToken).ConfigureAwait(false)) {
+            throw advance;
         }
     }
 
@@ -191,6 +208,7 @@ internal sealed class FileSandboxWorkspaceMutationWitness {
     private enum ObservationKind {
         PendingRecovery,
         WorkspaceIndex,
+        ExecutionIndex,
         Payload
     }
 }

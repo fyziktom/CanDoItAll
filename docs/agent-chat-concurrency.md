@@ -44,9 +44,16 @@ index revision therefore does not invalidate a new session or a title-only chang
 
 Creation still observes absence of the chosen session identity. Both creation and rename
 observe catalog, legacy-source and pending-recovery evidence. Pending publications affecting
-the selected session or shared indexes remain barriers. Run, deletion and whole-workspace
-witnesses retain their existing conditions. A prepared run publication can still conflict
-with an intervening rename; the run owner must use its existing reconciliation behavior.
+the selected session or shared indexes remain barriers.
+
+When a chat run starts, another thread may advance the workspace revision before the
+first thread acquires its publication keys. The store checks the catalog, legacy source,
+recovery journals, selected transcript and new run directory again under the workspace
+guard. If those inputs still match, it checks the selected session for a blocking run
+and plans publication against the current execution and usage indexes. The prompt
+factory runs once. A concurrent change to the selected thread, including a rename,
+still rejects the stale start before writing a journal. Other publication paths
+retain their existing revision checks.
 
 When an existing run publishes success, failure or cancellation from an older session
 snapshot, the file store preserves the current title. Core applies the same rule in its
