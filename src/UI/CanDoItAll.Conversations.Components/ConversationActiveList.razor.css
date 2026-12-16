@@ -8,4 +8,5 @@
 
 .conversation-active-list ::deep .conversation-active-list__card {
     min-width: 0;
+    overflow-wrap: anywhere;
 }

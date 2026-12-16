@@ -778,6 +778,34 @@ public sealed partial class SharedWorkspaceBrowserTests {
             $"File viewer occupies {bounds.Width} × {bounds.Height} in a {availableWidth}px wide container.");
     }
 
+    private static async Task VerifyParallelProjectChatsAsync(IPage page, string projectName) {
+        var viewport = page.ViewportSize;
+        await page.SetViewportSizeAsync(2560, 1440);
+        var catalog = page.GetByTestId("floating-agent-catalog-window");
+        var open = catalog.GetByTestId("assigned-open-chat");
+        var chats = page.GetByTestId("floating-agent-chat-window").Filter(new() { Visible = true });
+        var project = chats.Filter(new() { HasText = projectName });
+        var general = chats.Filter(new() { HasText = "No module context" });
+        await open.ClickAsync();
+        await project.GetByTestId("chat-prompt-input").FillAsync("Project draft");
+        await Assertions.Expect(catalog).ToBeVisibleAsync();
+        await page.GetByTestId("shell-nav-dashboard").PressAsync("Enter");
+        await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync();
+        await open.ClickAsync();
+        await Assertions.Expect(chats).ToHaveCountAsync(2);
+        await general.GetByTestId("chat-prompt-input").FillAsync("Independent draft");
+        await Assertions.Expect(project.GetByTestId("chat-prompt-input")).ToHaveValueAsync("Project draft");
+        await Assertions.Expect(general).Not.ToContainTextAsync(projectName);
+        await catalog.GetByRole(AriaRole.Tab, new() { Name = "Active", Exact = true }).ClickAsync();
+        var rows = catalog.GetByTestId("floating-agent-chat-active-list").GetByRole(AriaRole.Listitem);
+        await Assertions.Expect(rows).ToHaveCountAsync(2);
+        await Assertions.Expect(rows.Filter(new() { HasText = projectName })).ToHaveCountAsync(1);
+        await CaptureChatAsync(page, "assigned-parallel-contexts");
+        if (viewport is not null) {
+            await page.SetViewportSizeAsync(viewport.Width, viewport.Height);
+        }
+    }
+
     private static async Task VerifyPrivateAgentHistoryAsync(IPage page, ApiAccessProductionHost host, Guid agent) {
         var catalog = page.GetByTestId("floating-agent-catalog-window");
         var chat = page.GetByTestId("floating-agent-chat-window");
@@ -806,6 +834,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(row).ToContainTextAsync("What can you see?");
         await row.ClickAsync();
         await Assertions.Expect(chat).ToContainTextAsync("Unbound reply");
+        await Assertions.Expect(catalog).ToBeVisibleAsync();
+        await page.SetViewportSizeAsync(2560, 1440);
+        await catalog.GetByTestId("assigned-open-chat").ClickAsync();
+        var other = chat.Filter(new() { HasNotText = "Unbound reply" });
+        await other.GetByTestId("chat-prompt-input").FillAsync("Leave this untouched");
+        await catalog.GetByTestId($"floating-agent-chat-agent-list-history-{agent:N}").ClickAsync();
+        await row.ClickAsync();
+        await Assertions.Expect(page.GetByTestId("floating-agent-chat-history-dialog")).ToHaveCountAsync(0);
+        await Assertions.Expect(chat).ToHaveCountAsync(2);
+        await Assertions.Expect(chat.Filter(new() { HasText = "Unbound reply" })).ToBeVisibleAsync();
+        await Assertions.Expect(other.GetByTestId("chat-prompt-input")).ToHaveValueAsync("Leave this untouched");
         await Assertions.Expect(catalog).ToBeVisibleAsync();
     }
 
@@ -908,7 +947,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Name = "Portfolio assistant", Instructions = "Answer questions about the selected project from supplied data.",
             Status = AgentLifecycleStatus.Active, ProviderProfileId = provider, Model = "gpt-4.1-mini",
             Permissions = AgentPermissionsPolicy.Default with { CanObserveOtherAgents = true },
-            Tags = ["Cedar-QA", "Birch-Finance"], WorkspaceToolAccess = new() { CanReadStorage = true, AllowAllStorageCatalogs = true },
+            Tags = ["Cedar-QA", "Birch-Finance"], WorkspaceToolAccess = new() { CanReadFiles = true, CanReadStorage = live, AllowAllStorageCatalogs = live },
             ProjectStructureAccess = new() { CanRead = true, AllowAllProjects = true }
         });
         var reviewer = await catalog.SaveAgentAsync(new AgentEditorModel {
@@ -1177,6 +1216,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByTestId("project-structure-gantt-agent-chats").ClickAsync();
         await Assertions.Expect(page.GetByTestId("assigned-conversation-agent")).ToContainTextAsync("gpt-4.1-mini");
         await Assertions.Expect(page.GetByTestId("floating-agent-catalog-window").GetByTestId("assigned-conversation-agent")).ToHaveCountAsync(1);
+        await VerifyParallelProjectChatsAsync(page, permitted);
         await page.GotoAsync(shared.HttpsUrl + "/");
         await page.GetByTestId("shell-agent-chats-action").ClickAsync();
         await Assertions.Expect(page.GetByTestId("floating-agent-catalog-window").GetByTestId("assigned-conversation-agent")).ToHaveCountAsync(1);
@@ -1230,6 +1270,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var filePicker = page.GetByLabel("Agent file", new() { Exact = true });
         await Assertions.Expect(contextDialog.GetByText("permission to send files to a model", new() { Exact = false })).ToBeVisibleAsync();
         await Assertions.Expect(filePicker).ToHaveCountAsync(0);
+        await CloseContextAsync();
+        await CheckDocumentAccessAsync(floatingChat);
+        Assert.Empty(await ReadUsageAsync(shared, user.Id, agent));
+        await details.ClickAsync();
         await admin.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
         await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Project analyst" }).GetByTestId("open-account-access").ClickAsync();
         var projectGrant = admin.GetByTestId("account-access-dialog");
@@ -1283,6 +1327,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByTestId("chat-prompt-input").FillAsync("Return only the exact text in the selected attachment.");
         await page.GetByTestId("chat-send-button").ClickAsync();
         await Assertions.Expect(page.GetByTestId("assigned-agent-thread").GetByTestId("conversation-message").Last).ToContainTextAsync(marker, new() { Timeout = live ? 90000 : 10000 });
+        await CheckSwitchDocumentAsync(page);
         if (!live) {
             Assert.True(observedOnlyAuthorizedContent);
         }

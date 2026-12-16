@@ -12,7 +12,7 @@ public sealed class LlmChatConversationShellContributor(
     ILlmChatConversationUiGateway conversations,
     ILlmChatUiAuthorizationFacade authorization,
     ILlmChatDefinitionCatalogInvalidator definitionCatalogInvalidator,
-    IConversationShellLauncher shell,
+    IConversationShellCoordinator shell,
     DialogService dialogService,
     NotificationService notificationService,
     ILlmChatConversationEditorAccess editorAccess,
@@ -23,7 +23,7 @@ public sealed class LlmChatConversationShellContributor(
     private static readonly ConversationPresentationKey HistoryActionKey = new("history");
     private static readonly ConversationPresentationKey OpenActionKey = new("open");
     private static readonly ConversationPresentationKey ArchiveActionKey = new("archive");
-    private readonly Dictionary<Guid, FloatingConversationState> activeConversations = [];
+    private readonly Dictionary<Guid, LlmChatConversationListItem> activeConversations = [];
     private IReadOnlyList<LlmChatDefinitionListItem> activeDefinitions = [];
     private IReadOnlyList<LlmChatConversationListItem> conversationHistory = [];
     private LlmChatUiAuthorizationSnapshot authorizationSnapshot = new(false, false, false);
@@ -64,9 +64,10 @@ public sealed class LlmChatConversationShellContributor(
             .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
             .Select(MapDefinition)
             .ToArray();
+        var windowsState = shell.Snapshot();
         var active = activeConversations.Values
-            .OrderByDescending(item => item.Conversation.UpdatedAtUtc)
-            .Select(MapActiveConversation)
+            .OrderByDescending(item => item.UpdatedAtUtc)
+            .Select(item => MapActiveConversation(item, windowsState.IsOpen(new(SourceIdentifier, BuildWindowId(item.ConversationId)))))
             .ToArray();
         var windows = activeConversations.Values
             .Select(MapWindow)
@@ -131,28 +132,28 @@ public sealed class LlmChatConversationShellContributor(
             return;
         }
         if (!LlmChatConversationPresentationMapper.TryGetConversationId(request.ItemKey, out var conversationId) ||
-            !activeConversations.TryGetValue(conversationId, out var state))
+            !activeConversations.TryGetValue(conversationId, out var conversation))
         {
             throw new ArgumentException($"'{request.ItemKey.Value}' is not an active Simple Chat key.", nameof(request));
         }
-        if (request.Version != state.Conversation.ConcurrencyToken) {
+        if (request.Version != conversation.ConcurrencyToken) {
             notificationService.Warning("Conversation changed", "Use the current catalog item before starting another action.");
             return;
         }
 
         if (request.ActionKey == OpenActionKey)
         {
-            ShowConversation(state.Conversation);
+            ShowConversation(conversation);
             return;
         }
 
         if (request.ActionKey == ArchiveActionKey)
         {
-            await ArchiveConversationAsync(state.Conversation, cancellationToken);
+            await ArchiveConversationAsync(conversation, cancellationToken);
             return;
         }
         if (request.ActionKey == HistoryActionKey) {
-            await OpenHistoryAsync(state.Conversation.DefinitionId, cancellationToken);
+            await OpenHistoryAsync(conversation.DefinitionId, cancellationToken);
             return;
         }
 
@@ -168,9 +169,7 @@ public sealed class LlmChatConversationShellContributor(
             return Task.CompletedTask;
         }
         var conversationId = ResolveWindowId(windowId);
-        if (activeConversations.TryGetValue(conversationId, out var state))
-        {
-            activeConversations[conversationId] = state with { IsVisible = false };
+        if (activeConversations.ContainsKey(conversationId)) {
             shell.ClearFocusedWindow(SourceIdentifier, windowId);
             RaiseChanged();
         }
@@ -266,8 +265,8 @@ public sealed class LlmChatConversationShellContributor(
             .ToArray();
         conversationHistory = conversationResult.Value.Items.ToArray();
         foreach (var current in conversationHistory) {
-            if (activeConversations.TryGetValue(current.ConversationId, out var window)) {
-                activeConversations[current.ConversationId] = window with { Conversation = current };
+            if (activeConversations.ContainsKey(current.ConversationId)) {
+                activeConversations[current.ConversationId] = current;
             }
         }
         failureMessage = string.Empty;
@@ -316,7 +315,11 @@ public sealed class LlmChatConversationShellContributor(
         commands?.Stop();
         activeDefinitions = [];
         conversationHistory = [];
+        var retired = activeConversations.Keys.ToArray();
         activeConversations.Clear();
+        foreach (var id in retired) {
+            shell.ClearFocusedWindow(SourceIdentifier, BuildWindowId(id));
+        }
         authorizationSnapshot = new(false, false, false);
         failureMessage = "Original conversation access changed. Reopen with current access.";
         RaiseChanged();
@@ -352,9 +355,7 @@ public sealed class LlmChatConversationShellContributor(
                 $"floating-simple-chat-definition-select-{definition.DefinitionId:N}"));
     }
 
-    private ConversationShellActiveItem MapActiveConversation(FloatingConversationState state)
-    {
-        var conversation = state.Conversation;
+    private ConversationShellActiveItem MapActiveConversation(LlmChatConversationListItem conversation, bool isOpen) {
         var badges = new PresentationBadge[]
         {
             new(
@@ -364,7 +365,7 @@ public sealed class LlmChatConversationShellContributor(
                     : PresentationTone.Default),
             new($"Revision {conversation.DefinitionRevision}", PresentationTone.Info),
             new(
-                conversation.ActiveOperationId.HasValue ? "Responding" : state.IsVisible ? "Open" : "Kept active",
+                conversation.ActiveOperationId.HasValue ? "Responding" : isOpen ? "Open" : "Kept active",
                 conversation.ActiveOperationId.HasValue ? PresentationTone.Info : PresentationTone.Default)
         };
         var actions = new ConversationActionPresentation[]
@@ -396,9 +397,7 @@ public sealed class LlmChatConversationShellContributor(
                 actions, conversation.ConcurrencyToken));
     }
 
-    private static ConversationShellWindowDescriptor MapWindow(FloatingConversationState state)
-    {
-        var conversation = state.Conversation;
+    private static ConversationShellWindowDescriptor MapWindow(LlmChatConversationListItem conversation) {
         return new(
             new(SourceIdentifier, BuildWindowId(conversation.ConversationId)),
             ConversationParticipantKind.Chat,
@@ -531,7 +530,6 @@ public sealed class LlmChatConversationShellContributor(
         }
 
         ReplaceConversation(result.Value.Conversation);
-        activeConversations[conversation.ConversationId] = activeConversations[conversation.ConversationId] with { IsVisible = false };
         shell.ClearFocusedWindow(SourceIdentifier, BuildWindowId(conversation.ConversationId));
         if (!string.IsNullOrWhiteSpace(result.Warning)) {
             notificationService.Warning("Conversation archived", result.Warning);
@@ -541,12 +539,7 @@ public sealed class LlmChatConversationShellContributor(
 
     private void ShowConversation(LlmChatConversationListItem conversation)
     {
-        foreach (var pair in activeConversations.ToArray())
-        {
-            activeConversations[pair.Key] = pair.Value with { IsVisible = false };
-        }
-
-        activeConversations[conversation.ConversationId] = new(conversation, true);
+        activeConversations[conversation.ConversationId] = conversation;
         shell.FocusWindow(SourceIdentifier, BuildWindowId(conversation.ConversationId));
         RaiseChanged();
     }
@@ -558,9 +551,8 @@ public sealed class LlmChatConversationShellContributor(
             .Append(conversation)
             .OrderByDescending(item => item.UpdatedAtUtc)
             .ToArray();
-        if (activeConversations.TryGetValue(conversation.ConversationId, out var state))
-        {
-            activeConversations[conversation.ConversationId] = state with { Conversation = conversation };
+        if (activeConversations.ContainsKey(conversation.ConversationId)) {
+            activeConversations[conversation.ConversationId] = conversation;
         }
     }
 
@@ -642,8 +634,4 @@ public sealed class LlmChatConversationShellContributor(
             retirement.Dispose();
         }
     }
-
-    private sealed record FloatingConversationState(
-        LlmChatConversationListItem Conversation,
-        bool IsVisible);
 }

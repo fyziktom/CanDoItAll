@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-16T16:44:52.119807+00:00",
+  "generated_utc": "2026-12-16T18:50:16.720045+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16363,
+  "allowance_count": 16365,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7775,6 +7775,18 @@
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedProjectAssistant.cs",
       "category": "case-policy",
       "source_fingerprint": "4031f8c7da683c4c462e8ff8bc43fc4b5028b1d914a340554a1eff2d5b1131f7",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedProjectAssistant.cs",
+      "category": "case-policy",
+      "source_fingerprint": "a42e6f12fedd65ce128fe7715a6b89f4a55daaec1b05de8b176f6ddfc91affaa",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedProjectAssistant.cs",
+      "category": "case-policy",
+      "source_fingerprint": "b7cc141a2f683867191e7dda1199efe646f8de30900a039202ab804b91f2442d",
       "count": 1
     },
     {

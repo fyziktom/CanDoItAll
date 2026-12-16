@@ -261,8 +261,7 @@ public sealed class ConversationShellHostTests
     }
 
     [Fact]
-    public void Coordinator_renders_only_the_single_focused_descriptor_across_sources()
-    {
+    public async Task Catalog_and_independent_windows_stay_open_across_sources_until_explicitly_hidden() {
         var agent = RecordingContributor.Create(
             "agents",
             ConversationParticipantKind.Agent,
@@ -281,15 +280,33 @@ public sealed class ConversationShellHostTests
         var coordinator = context.Services.GetRequiredService<IConversationShellCoordinator>();
         var cut = context.Render<ConversationShellHost>();
 
+        coordinator.ShowCatalog();
+        var search = cut.WaitForElement("[data-testid='floating-agent-chat-search']");
+        await search.InputAsync("Alpha");
         coordinator.FocusWindow("agents", "agent-window");
-
         cut.WaitForElement("[data-testid='agents-focused-window']");
-        Assert.DoesNotContain("data-testid=\"simple-chats-focused-window\"", cut.Markup);
-
+        var editor = cut.FindComponents<EmptyState>().Single(component => component.Instance.Title == "Agent Alpha").Instance;
         coordinator.FocusWindow("simple-chats", "chat-window");
-
         cut.WaitForElement("[data-testid='simple-chats-focused-window']");
-        Assert.DoesNotContain("data-testid=\"agents-focused-window\"", cut.Markup);
+
+        var windows = cut.FindComponents<ConversationFloatingWindow>().Select(window => window.Instance).ToArray();
+        Assert.Equal(3, windows.Length);
+        Assert.All(windows, window => Assert.True(window.State.IsVisible));
+        var simple = windows.Single(window => window.WindowId == "chat-window");
+        Assert.NotEqual(simple.DefaultPlacement, windows.Single(window => window.WindowId == "agent-window").DefaultPlacement);
+        var generation = simple.FocusGeneration;
+        Assert.True(generation > 0);
+        await cut.InvokeAsync(agent.PublishChanged);
+        Assert.Equal(generation, simple.FocusGeneration);
+        Assert.Same(editor, cut.FindComponents<EmptyState>().Single(component => component.Instance.Title == "Agent Alpha").Instance);
+        Assert.Equal("Alpha", cut.Find("[data-testid='floating-agent-chat-search']").GetAttribute("value"));
+
+        coordinator.ClearFocusedWindow("agents", "agent-window");
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-testid='agents-focused-window']")));
+        Assert.Equal("chat-window", coordinator.Snapshot().FocusedWindow?.WindowId);
+        Assert.Same(simple, cut.FindComponents<ConversationFloatingWindow>().Single(window => window.Instance.WindowId == "chat-window").Instance);
+        coordinator.HideCatalog();
+        cut.WaitForAssertion(() => Assert.Same(simple, cut.FindComponent<ConversationFloatingWindow>().Instance));
     }
 
     private static BunitContext CreateContext(params RecordingContributor[] contributors)

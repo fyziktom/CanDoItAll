@@ -103,7 +103,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var browser = await playwright.Chromium.LaunchAsync();
         await using var admins = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
         await using var managers = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
-        await using var authors = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        await using var authors = await browser.NewContextAsync(new() {
+            IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 2560, Height = 1440 }
+        });
         var admin = await SignInAsync(admins, shared, "admin", password);
         await admin.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
         await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Workforce manager" }).GetByTestId("open-account-access").ClickAsync();
@@ -223,16 +225,39 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(managerAgent.GetByTestId("agents-capability-agent-tree")).ToContainTextAsync(assignedName);
         await Assertions.Expect(visibleChat.GetByTestId("chat-voice-mode-button")).ToBeEnabledAsync(new() { Timeout = 15000 });
         await prompt.FillAsync("Private draft");
+        const string fileName = "draft.md";
+        await visibleChat.GetByTestId("chat-file-attachment-input").SetInputFilesAsync(new FilePayload {
+            Name = fileName, MimeType = "text/markdown", Buffer = "Private attachment"u8.ToArray()
+        });
+        await Assertions.Expect(visibleChat.GetByTestId("assigned-images")).ToContainTextAsync(fileName);
         await visibleChat.GetByTestId("agents-chat-focused-new-thread").ClickAsync();
         await Assertions.Expect(allChats).ToHaveCountAsync(2);
-        await Assertions.Expect(visibleChat).ToHaveCountAsync(1);
-        await Assertions.Expect(prompt).ToHaveValueAsync(string.Empty);
-        await visibleChat.GetByRole(AriaRole.Button, new() { Name = "Hide window", Exact = true }).ClickAsync();
+        await Assertions.Expect(visibleChat).ToHaveCountAsync(2);
+        var original = visibleChat.Filter(new() { HasText = fileName });
+        var separate = visibleChat.Filter(new() { HasNotText = fileName });
+        var otherPrompt = separate.GetByTestId("chat-prompt-input");
+        await Assertions.Expect(otherPrompt).ToHaveValueAsync(string.Empty);
+        await otherPrompt.FillAsync("Another draft");
+        await Assertions.Expect(original.GetByTestId("chat-prompt-input")).ToHaveValueAsync("Private draft");
+        await Assertions.Expect(window).ToBeVisibleAsync();
+        await CaptureChatAsync(author, "assigned-parallel-drafts");
+        await separate.GetByRole(AriaRole.Button, new() { Name = "Hide window", Exact = true }).ClickAsync();
+        await Assertions.Expect(author.GetByTestId("floating-agent-chat-close-dialog")).ToContainTextAsync("unsent draft");
         await author.GetByTestId("floating-agent-chat-stop").ClickAsync();
         await Assertions.Expect(allChats).ToHaveCountAsync(1);
+        await Assertions.Expect(prompt).ToHaveValueAsync("Private draft");
+        await visibleChat.GetByRole(AriaRole.Button, new() { Name = "Hide window", Exact = true }).ClickAsync();
+        await author.GetByTestId("floating-agent-chat-keep-active").ClickAsync();
+        await Assertions.Expect(visibleChat).ToHaveCountAsync(0);
         await window.GetByRole(AriaRole.Tab, new() { Name = "Active", Exact = true }).ClickAsync();
         await window.GetByRole(AriaRole.Button, new() { Name = "Open", Exact = true }).ClickAsync();
         await Assertions.Expect(prompt).ToHaveValueAsync("Private draft");
+        await Assertions.Expect(visibleChat.GetByTestId("assigned-images")).ToContainTextAsync(fileName);
+        await window.GetByRole(AriaRole.Tab, new() { Name = "Available", Exact = true }).ClickAsync();
+        await window.GetByTestId("assigned-open-chat").ClickAsync();
+        await Assertions.Expect(visibleChat).ToHaveCountAsync(2);
+        await Assertions.Expect(otherPrompt).ToHaveValueAsync(string.Empty);
+        await Assertions.Expect(window).ToBeVisibleAsync();
 
         await read.UncheckAsync();
         await Assertions.Expect(execute).Not.ToBeCheckedAsync();

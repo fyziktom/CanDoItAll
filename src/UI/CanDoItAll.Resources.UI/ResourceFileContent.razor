@@ -1,5 +1,6 @@
 @namespace CanDoItAll.Resources.UI
 @using CanDoItAll.Components.Common
+@inject FileInteractionComponentComposition InteractionComposition
 
 <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Class="h-full min-h-0 w-full flex-1 overflow-hidden">
     @if (Preview is not null) {
@@ -15,7 +16,8 @@
         <Alert AlertStyle="AlertStyle.Danger" Variant="Variant.Outlined" data-testid="resources-file-action-error">@Error</Alert>
     }
     @if (Preview is not null && Content is not null) {
-        <FileInteraction @key="Preview.File" Request="Preview" ContentSource="Content" OpenExternallyRequested="OpenExternally"
+        <FileInteraction @key="Preview.File" Request="Preview" ContentSource="Content" Composition="InteractionComposition"
+                         OpenExternallyRequested="OpenExternally"
                          OpenExternallyLabel="Open in preferred app" AllowModeSwitch="@SaveRequested.HasDelegate"
                          ModeChanged="ModeChanged" SaveRequested="SaveRequested" RequireConflictReview="true"
                          MaximumContentBytes="@(16 * 1024 * 1024)" AriaLabel="@(SaveRequested.HasDelegate ? $"Storage object {Preview.FileName}" : $"Read-only storage object {Preview.FileName}")" />

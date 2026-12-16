@@ -75,15 +75,16 @@
                                     Title="@window.Title"
                                     Summary="@window.Summary"
                                     Avatar="@window.Avatar"
-                                    DefaultPlacement="@window.DefaultPlacement"
+                                    DefaultPlacement="@ResolvePlacement(window)"
+                                    FocusGeneration="@(state.FocusedWindow == window.Key ? state.FocusGeneration : 0)"
                                     DefaultWidth="@window.DefaultWidth"
                                     DefaultHeight="@window.DefaultHeight"
                                     MinWidth="@window.MinWidth"
                                     MinHeight="@window.MinHeight"
                                     MaxWidth="@window.MaxWidth"
                                     MaxHeight="@window.MaxHeight"
-                                    State="@ResolveFocusedWindowState(window)"
-                                    StateChanged="@((OverlayWindowState value) => HandleFocusedWindowStateChangedAsync(window, value))">
+                                    State="@ResolveWindowState(window)"
+                                    StateChanged="@((OverlayWindowState value) => HandleWindowStateChangedAsync(window, value))">
             <DynamicComponent Type="@window.ComponentType" Parameters="@window.Parameters" />
         </ConversationFloatingWindow>
     }

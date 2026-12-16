@@ -5,6 +5,7 @@ using CanDoItAll.AgentFramework.Components;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.Components.BaseLib;
+using CanDoItAll.Conversations.Components;
 using CanDoItAll.Conversations.Components.Presentation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -26,6 +27,9 @@ public partial class AgentChatPanel : IAsyncDisposable {
     private string voiceOwnerId = Guid.NewGuid().ToString("N");
     private long voiceOwnerGeneration;
     private bool hasBrowserVoiceOwner;
+
+    [CascadingParameter]
+    private ConversationWindowVisibility WindowVisibility { get; set; }
 
     [Parameter]
     public Guid? PreferredAgentId { get; set; }
@@ -250,6 +254,13 @@ public partial class AgentChatPanel : IAsyncDisposable {
     protected override async Task OnParametersSetAsync() {
         if (isDisposed) {
             return;
+        }
+        if (WindowVisibility.IsHidden && HasVoiceOwnerActivity()) {
+            SetVoiceStatus("Audio off", "neutral");
+            await ResetVoiceOwnerAsync();
+            if (isDisposed) {
+                return;
+            }
         }
         var execution = (PersistedActivityStreamId, PersistedExecutionRunId, PersistedActiveChatRunState);
         var executionChanged = observedExecution != execution;
@@ -1794,7 +1805,7 @@ Use these workspace artifacts as input:
 
     private bool TryBeginVoiceOperation(out VoiceOperation operation) {
         lock (voiceOwnerGate) {
-            if (isDisposed) {
+            if (isDisposed || WindowVisibility.IsHidden) {
                 operation = default;
                 return false;
             }
@@ -1875,7 +1886,7 @@ Use these workspace artifacts as input:
     }
 
     private async Task HandleVoiceModeChangedAsync(bool enabled) {
-        if (isDisposed) {
+        if (isDisposed || WindowVisibility.IsHidden) {
             return;
         }
 
@@ -1967,9 +1978,19 @@ Use these workspace artifacts as input:
                 return;
             }
 
-            draftPrompt = result.Text;
+            if (string.IsNullOrWhiteSpace(result.Text)) {
+                SetVoiceStatus("No speech detected", "warning");
+                return;
+            }
+            var review = HasComposerDraft;
+            draftPrompt = string.IsNullOrWhiteSpace(draftPrompt) ? result.Text : $"{draftPrompt.TrimEnd()} {result.Text}";
+            composerGeneration++;
             composerKey++;
             ProtectUnsentDraft();
+            if (review) {
+                SetVoiceStatus("Added to draft", "info");
+                return;
+            }
             SetVoiceStatus("Sending", "info");
             if (!IsVoiceOperationCurrent(operation)) {
                 return;

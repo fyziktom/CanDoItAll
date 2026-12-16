@@ -6,6 +6,7 @@
     display: none;
 }
 
+.conversation-floating-window__content,
 .conversation-floating-window ::deep .conversation-floating-window__body {
     display: flex;
     flex-direction: column;

@@ -388,8 +388,6 @@ public sealed class FloatingAgentChatCoordinator : IFloatingAgentChatCoordinator
             return openedChat;
         }
 
-        var previouslyVisibleChat = activeChatRegistry.Snapshot()
-            .FirstOrDefault(item => item.IsVisible);
         var reservedChat = activeChatRegistry.Open(
             identity,
             chatSessionId: null,
@@ -407,9 +405,7 @@ public sealed class FloatingAgentChatCoordinator : IFloatingAgentChatCoordinator
         }
         catch
         {
-            activeChatRegistry.Stop(
-                reservedChat.HandleId,
-                previouslyVisibleChat?.HandleId);
+            activeChatRegistry.Stop(reservedChat.HandleId);
             conversationContextService?.Remove(
                 AgentConversationKey.ForHandle(reservedChat.HandleId));
 

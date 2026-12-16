@@ -78,9 +78,18 @@ public partial class ConversationShellHost
             .Select(message => message!)
             .ToArray();
 
-    private IEnumerable<ConversationShellWindowDescriptor> RenderedWindows => ContributorSnapshots
-        .SelectMany(source => source.Snapshot.Windows)
-        .Where(window => window.KeepContentMounted || window.Key == state.FocusedWindow);
+    private IEnumerable<ConversationShellWindowDescriptor> RenderedWindows {
+        get {
+            var windows = ContributorSnapshots.SelectMany(source => source.Snapshot.Windows).ToArray();
+            var live = windows.Select(window => window.Key).ToHashSet();
+            foreach (var retired in windowStates.Keys.Where(key => !live.Contains(key)).ToArray()) {
+                windowStates.Remove(retired);
+            }
+            return windows.Where(window => window.KeepContentMounted || state.IsOpen(window.Key))
+                .OrderBy(window => window.Key.SourceId, StringComparer.Ordinal)
+                .ThenBy(window => window.Key.WindowId, StringComparer.Ordinal);
+        }
+    }
 
     private IReadOnlyList<(string SourceId, ConversationParticipantKind Kind, ConversationShellContributorSnapshot Snapshot)> ContributorSnapshots
         => contributors.Select(item => (item.SourceId, item.Kind, item.Snapshot())).ToArray();
@@ -200,20 +209,23 @@ public partial class ConversationShellHost
         return catalogWindowState;
     }
 
-    private OverlayWindowState ResolveFocusedWindowState(ConversationShellWindowDescriptor window)
-    {
-        if (!windowStates.TryGetValue(window.Key, out var windowState))
-        {
-            windowState = new OverlayWindowState { IsVisible = true };
-        }
+    private string ResolvePlacement(ConversationShellWindowDescriptor window) =>
+        state.WindowSlots.GetValueOrDefault(window.Key) == 1 ? "top-center" : window.DefaultPlacement;
 
-        windowState = OverlayWindowState.Normalize(windowState);
-        windowState.IsVisible = state.FocusedWindow == window.Key;
-        windowStates[window.Key] = windowState;
-        return windowState;
+    private OverlayWindowState ResolveWindowState(ConversationShellWindowDescriptor window) {
+        var geometry = OverlayWindowState.Normalize(windowStates.GetValueOrDefault(window.Key));
+        geometry.IsVisible = state.WindowSlots.TryGetValue(window.Key, out var slot);
+        if (slot >= 2 && !geometry.HasCustomGeometry) {
+            const int cascadeSteps = 8;
+            var step = (slot - 2) % cascadeSteps + 1;
+            geometry.Left = 16 + 56 * step;
+            geometry.Top = 16 + 48 * step;
+        }
+        windowStates[window.Key] = geometry;
+        return geometry;
     }
 
-    private async Task HandleFocusedWindowStateChangedAsync(
+    private async Task HandleWindowStateChangedAsync(
         ConversationShellWindowDescriptor window,
         OverlayWindowState value)
     {

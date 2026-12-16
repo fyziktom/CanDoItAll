@@ -80,6 +80,44 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Contains("Difference 53 EUR", presentation[1].Text, StringComparison.Ordinal);
     }
 
+    private static async Task CancelFileChoiceAsync(ILocator dialog, ILocator chat, string draft) {
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Keep editing" }).ClickAsync();
+        await Assertions.Expect(dialog).ToHaveCountAsync(0);
+        var input = chat.GetByTestId("chat-prompt-input");
+        await Assertions.Expect(input).ToHaveValueAsync(draft);
+        var send = chat.GetByTestId("chat-send-button");
+        await Assertions.Expect(send).ToBeEnabledAsync();
+        await input.FillAsync("");
+        await Assertions.Expect(input).ToHaveValueAsync("");
+        await Assertions.Expect(send).ToBeDisabledAsync();
+    }
+
+    private static async Task CheckDocumentAccessAsync(ILocator window) {
+        const string question = "Máme v projektu pdf. co v něm je?";
+        var input = window.GetByTestId("chat-prompt-input");
+        await input.FillAsync(question);
+        await window.GetByTestId("chat-send-button").ClickAsync();
+        var notice = window.Page.GetByTestId("project-document-confirmation");
+        await Assertions.Expect(notice).ToContainTextAsync("quote.pdf");
+        await Assertions.Expect(notice).ToContainTextAsync("Send files to model");
+        await Assertions.Expect(notice.GetByTestId("send-with-project-file")).ToHaveCountAsync(0);
+        await CancelFileChoiceAsync(notice, window, question);
+    }
+
+    private static async Task CheckSwitchDocumentAsync(IPage page) {
+        const string question = "Máme v projektu PDF. Co v něm je?";
+        var chat = page.GetByTestId("assigned-agent-thread");
+        var input = chat.GetByTestId("chat-prompt-input");
+        await input.FillAsync(question);
+        await chat.GetByTestId("chat-send-button").ClickAsync();
+        var choice = page.GetByTestId("project-document-confirmation");
+        await Assertions.Expect(choice).ToContainTextAsync("selection.txt");
+        await Assertions.Expect(choice.GetByLabel("File to send")).ToContainTextAsync("quote.pdf");
+        await Assertions.Expect(choice).ToContainTextAsync("new thread");
+        await CancelFileChoiceAsync(choice, chat, question);
+        await Assertions.Expect(chat.GetByTestId("conversation-message")).ToHaveCountAsync(2);
+    }
+
     private static async Task VerifyProjectDocumentAsync(IPage page, bool live) {
         var chat = page.GetByTestId("assigned-agent-thread");
         var message = chat.GetByTestId("chat-prompt-input");
@@ -89,7 +127,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await message.FillAsync(prompt);
         var picker = chat.GetByLabel("Project document", new() { Exact = true });
         await picker.SelectOptionAsync(new SelectOptionValue { Label = "No attachment" });
-        await picker.SelectOptionAsync(new SelectOptionValue { Label = "quote.pdf" });
+        await Assertions.Expect(picker).ToContainTextAsync("quote.pdf");
         await Assertions.Expect(message).ToHaveValueAsync(prompt);
         if (live) {
             using var book = new XLWorkbook();
@@ -104,6 +142,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await CaptureChatAsync(page, "project-pdf-and-xlsx");
         }
         await chat.GetByTestId("chat-send-button").ClickAsync();
+        var confirmation = page.GetByTestId("project-document-confirmation");
+        await Assertions.Expect(confirmation.GetByLabel("File to send")).ToContainTextAsync("quote.pdf");
+        await Assertions.Expect(confirmation).Not.ToContainTextAsync("summary.pptx");
+        await confirmation.GetByTestId("send-with-project-file").ClickAsync();
         var replies = chat.GetByTestId("conversation-message");
         await Assertions.Expect(replies.Last).ToContainTextAsync("ORCHID73", new() { Timeout = live ? 90000 : 10000 });
         await Assertions.Expect(replies.First).ToContainTextAsync("quote.pdf");
@@ -112,5 +154,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await Assertions.Expect(replies.Last).ToContainTextAsync("53");
             await CaptureChatAsync(page, "project-pdf-comparison");
         }
+        const string other = "Is revised.pdf available?";
+        await message.FillAsync(other);
+        await chat.GetByTestId("chat-send-button").ClickAsync();
+        await Assertions.Expect(confirmation).ToContainTextAsync("This thread uses quote.pdf");
+        await CancelFileChoiceAsync(confirmation, chat, other);
     }
 }

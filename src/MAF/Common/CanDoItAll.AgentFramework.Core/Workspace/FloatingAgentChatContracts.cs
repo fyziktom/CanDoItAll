@@ -7,8 +7,7 @@ public sealed record FloatingAgentChatState(
     AgentChatCatalogTab CatalogTab,
     IReadOnlyList<ActiveAgentChat> ActiveChats)
 {
-    public ActiveAgentChat? VisibleChat
-        => ActiveChats.FirstOrDefault(item => item.IsVisible);
+    public bool HasVisibleChat => ActiveChats.Any(chat => chat.IsVisible);
 }
 
 public interface IAgentChatLauncher

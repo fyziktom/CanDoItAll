@@ -78,6 +78,47 @@
     }
 </Stack>
 
+@if (documentChoice is { } choice) {
+    <Dialog IsOpen="true" Title="@($"{choice.Format} in {Project?.Name}")" OnClose="CancelDocument" TestId="project-document-confirmation">
+        <ChildContent>
+            <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                @if (thread.File is { } currentFile) {
+                    <TextBlock Value="@($"This thread uses {currentFile.Name}. Your question mentions {choice.Format}.")" />
+                }
+                @if (choice.Restriction is { } restriction) {
+                    @if (choice.Candidates.Count > 0) {
+                        <TextBlock Value="@($"Visible in this project · {string.Join(", ", choice.Candidates.Take(5).Select(item => item.Name))}")" />
+                    }
+                    <Alert AlertStyle="AlertStyle.Warning">@restriction</Alert>
+                    <TextBlock Value="Your question has not been sent. Without the file the agent cannot read its contents." />
+                } else {
+                    <FormField Text="Project document">
+                        <SelectInput TValue="Guid" @bind-Value="documentId" aria-label="File to send" disabled="@busy">
+                            @if (choice.Candidates.Count > 1) {
+                                <option value="@Guid.Empty">Choose a document</option>
+                            }
+                            @foreach (var file in choice.Candidates) {
+                                <option value="@file.NodeId">@file.Name</option>
+                            }
+                        </SelectInput>
+                    </FormField>
+                    <TextBlock Value="@($"The selected document will be sent to {Agent.Name}’s model with this question and each follow-up in the thread.")" />
+                    @if (thread.Turns.Count > 0) {
+                        <TextBlock Value="This starts a new thread. Your previous conversation stays in history." />
+                    }
+                }
+            </Stack>
+        </ChildContent>
+        <Footer>
+            <Button Text="Keep editing" Variant="Variant.Text" Disabled="busy" Click="CancelDocument" />
+            <Button Text="@(thread.File is { } pinned ? $"Keep sending {pinned.Name}" : "Send without project file")" Variant="Variant.Outlined" Click="@(() => ConfirmDocumentAsync(choice, false))" Disabled="busy" data-testid="send-without-project-file" />
+            @if (choice.Restriction is null) {
+                <Button Text="Send with file" Icon="send" Click="@(() => ConfirmDocumentAsync(choice, true))" Disabled="@(busy || documentId == Guid.Empty)" data-testid="send-with-project-file" />
+            }
+        </Footer>
+    </Dialog>
+}
+
 @if (exporting is not null && CanExport) {
     <Dialog IsOpen="true" Title="Save reply to project" OnClose="CloseExport" TestId="reply-file-dialog">
         <ChildContent>
@@ -146,7 +187,7 @@
     private bool HasDraft => !string.IsNullOrWhiteSpace(draft) || attachments.Count > 0 || recording;
     private bool SendBlocked => busy || recording || string.IsNullOrWhiteSpace(draft) || draft.Length > MaximumPromptLength || unsaved;
     private bool CannotSwitch => busy || HasDraft || unsaved;
-    private bool CannotSwitchFile => busy || unsaved || recording || thread.Turns.Count > 0 && HasDraft;
+    private bool CannotSwitchFile => busy || documentChoice is not null || unsaved || recording || thread.Turns.Count > 0 && HasDraft;
     private SharedProjectSummary? Project => projects.SingleOrDefault(row => row.Id == thread.ProjectId);
     private AgentChatNavigationPresentation Navigation => new() { Focused = true, IsBusy = busy, Generation = generation };
     private AgentChatActionState Actions => new(new(generation, Agent.Id, session?.Id, null), null, false, false, false,
@@ -194,7 +235,7 @@
                     <Alert AlertStyle="AlertStyle.Info">The selected file will be sent to this agent’s model with your question. @AgentPromptFile.Guidance</Alert>
                 }
             } else if (thread.ProjectId is not null && !busy) {
-                <TextBlock Value="To attach a file, you need project file access and permission to send files to a model. The agent also needs storage read access." />
+                <TextBlock Value="To attach a file, you need project file access and permission to send files to a model. The agent needs read access to the selected document." />
             }
         }
     </Stack>;
@@ -203,33 +244,40 @@
         var restored = Windows.TakeRestoredThread(Handle);
         await ActAsync(async () => {
             Windows.Hiding += OnHidingAsync;
-            canUseVoice = (await Assistant.VoiceAccessAsync(Agent.Id, lifetime.Token)).CanUseVoiceMode;
-            projects = await Assistant.ProjectsAsync(Agent.Id, lifetime.Token);
+            var access = await Assistant.ReadWindowAccessAsync(Agent.Id, lifetime.Token);
+            canUseVoice = access.CanUseVoice;
+            projects = access.Projects;
             var project = projects.SingleOrDefault(item => item.Id == InitialProject);
             if (restored is not null && (restored.AgentId != Agent.Id || project?.Id != restored.ProjectId ||
                 project?.LifetimeId != restored.LifetimeId)) {
                 throw new UnauthorizedAccessException();
             }
-            (files, fileOffset) = await LocateFilesAsync(project, 0, restored?.File);
+            (files, fileOffset) = await LocateFilesAsync(access, project, 0, restored?.File);
             if (restored?.File is { } previous && files?.Items.Contains(previous) != true) {
                 throw new UnauthorizedAccessException();
             }
             StartThread(project, restored?.File, restored);
+            if (InitialProject.HasValue && project is null) {
+                error = "This agent cannot access the current project. This conversation has no project data.";
+            }
         });
         if (session is not null && RendererInfo.IsInteractive && !lifetime.IsCancellationRequested) {
             revalidation = ObserveAsync();
         }
     }
 
-    private void StartThread(SharedProjectSummary? project, SharedAttachment? file = null, SharedAgentThread? restored = null) {
+    private void StartThread(SharedProjectSummary? project, SharedAttachment? file = null, SharedAgentThread? restored = null, bool keepDraft = false) {
+        CancelDocument();
         CloseExport();
         savedDocument = null;
-        attachments.Clear();
+        if (!keepDraft) {
+            attachments.Clear();
+            draft = string.Empty;
+        }
         generation++;
         composerKey++;
         thread = restored ?? new(Agent.Id, Guid.NewGuid(), NewTitle, project?.Id, project?.LifetimeId, file, []);
         unsaved = false;
-        draft = string.Empty;
         var now = DateTimeOffset.UtcNow;
         var messages = thread.Turns.SelectMany(item => Messages(item, now)).ToArray();
         session = new(thread.SessionId, Agent.Id, thread.Title, messages.FirstOrDefault()?.CreatedAtUtc ?? now,
@@ -245,13 +293,16 @@
 
     private void NotifyWindow() {
         if (session is not null && !lifetime.IsCancellationRequested) {
-            Windows.Update(Handle, session.Id, thread.Revision.HasValue, busy, HasDraft || unsaved);
+            Windows.Update(Handle, session.Id, session.Title, Project?.Name, thread.Revision.HasValue, busy, HasDraft || unsaved);
         }
     }
 
     private void SetDraft(string value) {
         if (busy) {
             return;
+        }
+        if (draft != value) {
+            CancelDocument();
         }
         var hadDraft = HasDraft;
         draft = value;
@@ -290,7 +341,63 @@
         });
     }
 
+    private SharedProjectAssistant.DocumentChoice? documentChoice;
+    private Guid documentId;
+
+    private void CancelDocument() {
+        documentChoice = null;
+        documentId = Guid.Empty;
+    }
+
+    private async Task<bool> MatchesChoiceAsync(SharedProjectAssistant.DocumentChoice choice, SharedProjectSummary project) {
+        var current = await Assistant.FindDocumentsAsync(Agent.Id, project, draft, thread.File, attachments, lifetime.Token);
+        return current is not null && current.Format == choice.Format && current.Restriction == choice.Restriction &&
+            current.Candidates.SequenceEqual(choice.Candidates);
+    }
+
+    private async Task ConfirmDocumentAsync(SharedProjectAssistant.DocumentChoice choice, bool attach) {
+        if (SendBlocked || !ReferenceEquals(documentChoice, choice) || Project is not { } project) {
+            return;
+        }
+        if (attach) {
+            var valid = false;
+            await ActAsync(async () => valid = await MatchesChoiceAsync(choice, project));
+            if (!ReferenceEquals(choice, documentChoice)) {
+                return;
+            }
+            var selected = choice.Candidates.SingleOrDefault(file => file.NodeId == documentId);
+            if (!valid || choice.Restriction is not null || selected is null || !CanSendDocument) {
+                CancelDocument();
+                error = "The project file is no longer available. Check your access and try again.";
+                return;
+            }
+            if (thread.Turns.Count > 0) {
+                StartThread(project, selected, keepDraft: true);
+            } else {
+                ApplyFile(selected);
+            }
+        }
+        CancelDocument();
+        await SendMessageAsync();
+    }
+
     private async Task SendAsync() {
+        if (session is null || SendBlocked || documentChoice is not null) {
+            return;
+        }
+        if (Project is { } project) {
+            await ActAsync(async () => {
+                documentChoice = await Assistant.FindDocumentsAsync(Agent.Id, project, draft, thread.File, attachments, lifetime.Token);
+                documentId = documentChoice is { Restriction: null, Candidates.Count: 1 } choice ? choice.Candidates[0].NodeId : Guid.Empty;
+            });
+            if (documentChoice is not null || error is not null || session is null || lifetime.IsCancellationRequested) {
+                return;
+            }
+        }
+        await SendMessageAsync();
+    }
+
+    private async Task SendMessageAsync() {
         if (session is null || SendBlocked) {
             return;
         }
@@ -342,9 +449,9 @@
     }
 
     private async Task ObserveAsync() {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(8));
         try {
-            while (await timer.WaitForNextTickAsync(lifetime.Token)) {
+            while (!lifetime.IsCancellationRequested) {
+                await Task.Delay(TimeSpan.FromSeconds(8), lifetime.Token);
                 await InvokeAsync(RevalidateAsync);
             }
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
@@ -359,19 +466,25 @@
             return;
         }
         var observed = thread;
-        var voice = await Assistant.VoiceAccessAsync(Agent.Id, lifetime.Token);
-        var current = await Assistant.ProjectsAsync(Agent.Id, lifetime.Token);
+        var access = await Assistant.ReadWindowAccessAsync(Agent.Id, lifetime.Token);
+        var current = access.Projects;
         var project = current.SingleOrDefault(item => item.Id == observed.ProjectId && item.LifetimeId == observed.LifetimeId);
+        var choice = documentChoice;
+        var choiceChanged = choice is not null && (project is null || !await MatchesChoiceAsync(choice, project));
         var offset = fileOffset;
-        var (page, currentOffset) = await LocateFilesAsync(project, offset, observed.File);
+        var (page, currentOffset) = await LocateFilesAsync(access, project, offset, observed.File);
         var fileChanged = observed.File is { } previous && (page?.Items.Contains(previous) != true ||
             observed.ContentHash is not null && !await History.IsFileCurrentAsync(observed, lifetime.Token));
         if (lifetime.IsCancellationRequested || busy || offset != fileOffset || !ReferenceEquals(observed, thread)) {
             return;
         }
-        canUseVoice = voice.CanUseVoiceMode;
+        canUseVoice = access.CanUseVoice;
         if (!canUseVoice && (recording || voiceEnabled)) {
             await StopVoiceAsync();
+        }
+        if (choiceChanged && ReferenceEquals(choice, documentChoice)) {
+            CancelDocument();
+            error = "The project files or permissions changed. Review your question before sending.";
         }
         projects = current;
         files = page;
@@ -383,28 +496,30 @@
             await StopVoiceAsync();
             StartThread(project);
             error = "Your access or the selected file changed. The previous conversation was closed.";
+        } else {
+            NotifyWindow();
         }
         StateHasChanged();
     }
 
-    private async Task<(SharedAttachmentPage? Page, int Offset)> LocateFilesAsync(SharedProjectSummary? project,
+    private async Task<(SharedAttachmentPage? Page, int Offset)> LocateFilesAsync(SharedProjectAssistant.WindowAccess access, SharedProjectSummary? project,
         int offset, SharedAttachment? selected) {
-        var page = await ReadFilesAsync(project, offset);
+        var page = await ReadFilesAsync(access, project, offset);
         if (selected is not null && offset != 0 && page?.Items.Contains(selected) == false) {
             offset = 0;
-            page = await ReadFilesAsync(project, offset);
+            page = await ReadFilesAsync(access, project, offset);
         }
         while (page?.NextOffset is { } next && next > offset &&
             (selected is null ? page.Items.Count == 0 : !page.Items.Contains(selected))) {
             offset = next;
-            page = await ReadFilesAsync(project, offset);
+            page = await ReadFilesAsync(access, project, offset);
         }
         return (page, offset);
     }
 
-    private Task<SharedAttachmentPage?> ReadFilesAsync(SharedProjectSummary? project, int offset) =>
+    private Task<SharedAttachmentPage?> ReadFilesAsync(SharedProjectAssistant.WindowAccess access, SharedProjectSummary? project, int offset) =>
         project is not null && project.EffectiveFeatures.HasFlag(ProjectWorkspaceAccess.ModelFileAccess)
-            ? Assistant.FilesAsync(Agent.Id, project.Id, project.LifetimeId, offset, lifetime.Token)
+            ? Assistant.FilesAsync(access, project.Id, project.LifetimeId, offset, lifetime.Token)
             : Task.FromResult<SharedAttachmentPage?>(null);
 
     private Task ChangeProjectAsync(Guid value) {
@@ -412,17 +527,20 @@
             return Task.CompletedTask;
         }
         return ActAsync(async () => {
+            var access = await Assistant.ReadWindowAccessAsync(Agent.Id, lifetime.Token);
+            projects = access.Projects;
             var next = projects.SingleOrDefault(item => item.Id == value);
             if (value != Guid.Empty && next is null) {
                 throw new UnauthorizedAccessException();
             }
-            (files, fileOffset) = await LocateFilesAsync(next, 0, null);
+            (files, fileOffset) = await LocateFilesAsync(access, next, 0, null);
             StartThread(next);
         });
     }
 
     private Task LoadFilesAsync(int offset) => CannotSwitchFile ? Task.CompletedTask : ActAsync(async () => {
-        files = await ReadFilesAsync(Project, offset);
+        var access = await Assistant.ReadWindowAccessAsync(Agent.Id, lifetime.Token);
+        files = await ReadFilesAsync(access, Project, offset);
         fileOffset = offset;
         if (thread.File is not null) {
             ApplyFile(null);

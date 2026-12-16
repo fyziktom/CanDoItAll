@@ -10,27 +10,23 @@ public static class AgentActiveChatPresentationMapper
 
     public static ConversationActiveItemPresentation Map(
         ActiveAgentChat chat,
-        ConversationPresentationKey? key = null,
-        bool? isFocused = null)
-    {
+        ConversationPresentationKey? key = null) {
         ArgumentNullException.ThrowIfNull(chat);
-        var focused = isFocused ?? chat.IsVisible;
 
         return new(
             key ?? Key(chat.HandleId),
             chat.Agent.Name,
             [
                 new(
-                    focused ? "Open" : "Kept active",
-                    focused ? PresentationTone.Success : PresentationTone.Default),
+                    chat.IsVisible ? "Open" : "Kept active",
+                    chat.IsVisible ? PresentationTone.Success : PresentationTone.Default),
                 new(ResolveRunStateLabel(chat.RunState), ResolveRunStateTone(chat.RunState))
             ],
             [
                 new(
                     OpenActionKey,
                     "Open",
-                    "open_in_new",
-                    isDisabled: focused),
+                    "open_in_new"),
                 new(
                     StopActionKey,
                     "Stop",

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using CanDoItAll.Components.OverlayLib;
 using CanDoItAll.Conversations.Components.Presentation;
 using Microsoft.AspNetCore.Components;
@@ -179,7 +180,12 @@ public sealed record ConversationShellState(
     ConversationCatalogKindFilter KindFilter,
     ConversationCatalogLifecycle Lifecycle,
     ConversationShellWindowKey? FocusedWindow,
-    long FocusGeneration = 0);
+    long FocusGeneration = 0) {
+    internal ImmutableDictionary<ConversationShellWindowKey, int> WindowSlots { get; init; } =
+        ImmutableDictionary<ConversationShellWindowKey, int>.Empty;
+
+    public bool IsOpen(ConversationShellWindowKey key) => WindowSlots.ContainsKey(key);
+}
 
 public interface IConversationShellLauncher
 {

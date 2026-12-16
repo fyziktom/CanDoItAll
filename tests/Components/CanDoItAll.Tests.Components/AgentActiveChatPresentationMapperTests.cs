@@ -36,7 +36,7 @@ public sealed class AgentActiveChatPresentationMapperTests
         Assert.Equal(new PresentationBadge(visibilityText, visibilityTone), result.Badges[0]);
         Assert.Equal(new PresentationBadge(runStateText, runStateTone), result.Badges[1]);
         Assert.Equal("Open", result.Actions[0].Label);
-        Assert.Equal(chat.IsVisible, result.Actions[0].IsDisabled);
+        Assert.False(result.Actions[0].IsDisabled);
         Assert.Equal("Stop", result.Actions[1].Label);
         Assert.Equal(!chat.CanStop, result.Actions[1].IsDisabled);
         Assert.Equal(ConversationActionStyle.Danger, result.Actions[1].Style);
@@ -61,7 +61,7 @@ public sealed class AgentActiveChatPresentationMapperTests
     }
 
     [Fact]
-    public void Global_shell_focus_controls_open_action_without_changing_agent_handle_visibility()
+    public void A_visible_chat_keeps_its_open_action_for_raising_or_restoring_the_window()
     {
         var now = DateTimeOffset.UtcNow;
         var chat = new ActiveAgentChat(
@@ -74,9 +74,10 @@ public sealed class AgentActiveChatPresentationMapperTests
             now,
             null);
 
-        var result = AgentActiveChatPresentationMapper.Map(chat, isFocused: false);
+        var result = AgentActiveChatPresentationMapper.Map(chat, new("active-conversation"));
 
-        Assert.Equal(new PresentationBadge("Kept active", PresentationTone.Default), result.Badges[0]);
+        Assert.Equal("active-conversation", result.Key.Value);
+        Assert.Equal(new PresentationBadge("Open", PresentationTone.Success), result.Badges[0]);
         Assert.False(result.Actions[0].IsDisabled);
     }
 

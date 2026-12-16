@@ -1186,7 +1186,7 @@ public sealed partial class AgentChatPanelResponsivenessTests
             .Add(component => component.PreferredSessionId, session.Id)
             .Add(component => component.DisplayMode, AgentChatPanelDisplayMode.FocusedFloating));
 
-    private static IRenderedComponent<ConversationFloatingWindow> RenderFocusedChatWindow(
+    internal static IRenderedComponent<ConversationFloatingWindow> RenderFocusedChatWindow(
         BunitContext context,
         AgentDefinition agent,
         ChatSessionRecord session)

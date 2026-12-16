@@ -1919,7 +1919,7 @@ public sealed class FloatingAgentChatCoordinatorTests
     }
 
     [Fact]
-    public async Task StartNewChatAsync_failure_removes_only_the_reservation_and_restores_the_visible_chat()
+    public async Task StartNewChatAsync_failure_preserves_all_previously_visible_chats()
     {
         var clock = new ManualTimeProvider();
         var targetAgent = CreateAgent("Target agent", clock.GetUtcNow());
@@ -1955,9 +1955,8 @@ public sealed class FloatingAgentChatCoordinatorTests
         Assert.Equal(AgentChatCatalogTab.ActiveChats, state.CatalogTab);
         var chats = state.ActiveChats;
         Assert.Equal(2, chats.Count);
-        Assert.Contains(chats, chat => chat.HandleId == otherChat.HandleId && !chat.IsVisible);
-        var restored = Assert.Single(chats, chat => chat.HandleId == previouslyVisible.HandleId);
-        Assert.True(restored.IsVisible);
+        Assert.Contains(otherChat, chats);
+        Assert.Contains(previouslyVisible, chats);
         Assert.DoesNotContain(chats, chat => !chat.ChatSessionId.HasValue);
     }
 
@@ -2475,8 +2474,29 @@ public sealed class ActiveAgentChatRegistryTests
             .ToArray();
         Assert.Contains(firstSessionId, sessionIds);
         Assert.Contains(secondSessionId, sessionIds);
-        Assert.False(registry.Snapshot().Single(item => item.HandleId == first.HandleId).IsVisible);
-        Assert.True(registry.Snapshot().Single(item => item.HandleId == second.HandleId).IsVisible);
+        Assert.All(registry.Snapshot(), chat => Assert.True(chat.IsVisible));
+    }
+
+    [Fact]
+    public void Another_window_does_not_hide_expire_or_reset_an_existing_window() {
+        var clock = new ManualTimeProvider();
+        var registry = new ActiveAgentChatRegistry(clock);
+        var agent = CreateAgent();
+        var first = registry.Open(agent, Guid.NewGuid(), TestSettings);
+        registry.SetDraftPending(first.HandleId, true);
+        var second = registry.Open(agent, Guid.NewGuid(), TestSettings);
+
+        registry.KeepActive(second.HandleId);
+        registry.Show(second.HandleId);
+        registry.Open(agent, first.ChatSessionId, TestSettings);
+        clock.Advance(TestSettings.HiddenActiveChatRetention);
+        Assert.Equal(0, registry.PruneExpired(TestSettings));
+        Assert.Equal(2, registry.Snapshot().Count);
+        Assert.Contains(second, registry.Snapshot());
+        Assert.Contains(first with { HasUnsentDraft = true }, registry.Snapshot());
+
+        registry.Stop(second.HandleId);
+        Assert.Equal(first with { HasUnsentDraft = true }, Assert.Single(registry.Snapshot()));
     }
 
     [Fact]

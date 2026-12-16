@@ -31,9 +31,7 @@ public interface IActiveAgentChatRegistry
         AgentChatHandleId handleId,
         ActiveAgentChatRunState runState);
 
-    void Stop(
-        AgentChatHandleId handleId,
-        AgentChatHandleId? restoreIfStoppedChatWasVisible = null);
+    void Stop(AgentChatHandleId handleId);
 
     int PruneExpired(FloatingAgentChatSettings settings);
 }
@@ -140,7 +138,6 @@ public sealed class ActiveAgentChatRegistry(TimeProvider timeProvider) : IActive
             }
             else if (existing is not null)
             {
-                HideOtherChats(existing.HandleId, now);
                 opened = existing with
                 {
                     Agent = agent,
@@ -160,7 +157,6 @@ public sealed class ActiveAgentChatRegistry(TimeProvider timeProvider) : IActive
                 else
                 {
                     var handleId = AgentChatHandleId.Create();
-                    HideOtherChats(handleId, now);
                     opened = new ActiveAgentChat(
                         handleId,
                         agent,
@@ -238,7 +234,6 @@ public sealed class ActiveAgentChatRegistry(TimeProvider timeProvider) : IActive
         {
             var chat = RequireChat(handleId);
             var now = timeProvider.GetUtcNow();
-            HideOtherChats(handleId, now);
             updated = chat with
             {
                 Visibility = ActiveAgentChatVisibility.Visible,
@@ -312,10 +307,7 @@ public sealed class ActiveAgentChatRegistry(TimeProvider timeProvider) : IActive
         return updated;
     }
 
-    public void Stop(
-        AgentChatHandleId handleId,
-        AgentChatHandleId? restoreIfStoppedChatWasVisible = null)
-    {
+    public void Stop(AgentChatHandleId handleId) {
         ValidateHandleId(handleId);
         lock (gate)
         {
@@ -329,19 +321,6 @@ public sealed class ActiveAgentChatRegistry(TimeProvider timeProvider) : IActive
             }
 
             chats.Remove(handleId);
-            if (chat.IsVisible &&
-                restoreIfStoppedChatWasVisible is { } restoreHandleId &&
-                chats.TryGetValue(restoreHandleId, out var restoreChat))
-            {
-                var now = timeProvider.GetUtcNow();
-                HideOtherChats(restoreHandleId, now);
-                chats[restoreHandleId] = restoreChat with
-                {
-                    Visibility = ActiveAgentChatVisibility.Visible,
-                    HiddenAtUtc = null,
-                    LastActivityUtc = now
-                };
-            }
         }
 
         RaiseChanged();
@@ -385,19 +364,6 @@ public sealed class ActiveAgentChatRegistry(TimeProvider timeProvider) : IActive
         }
 
         return expiredHandleIds.Length;
-    }
-
-    private void HideOtherChats(AgentChatHandleId visibleHandleId, DateTimeOffset now)
-    {
-        foreach (var chat in chats.Values.Where(item => item.HandleId != visibleHandleId && item.IsVisible).ToArray())
-        {
-            chats[chat.HandleId] = chat with
-            {
-                Visibility = ActiveAgentChatVisibility.Hidden,
-                HiddenAtUtc = now,
-                LastActivityUtc = now
-            };
-        }
     }
 
     private ActiveAgentChat RequireChat(AgentChatHandleId handleId)

@@ -46,29 +46,40 @@ public sealed class ConversationShellCoordinator : IConversationShellCoordinator
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public void FocusWindow(string sourceId, string windowId)
-    {
+    public void FocusWindow(string sourceId, string windowId) {
         var key = new ConversationShellWindowKey(sourceId, windowId);
-        lock (gate)
-        {
-            state = state with { FocusedWindow = key, FocusGeneration = checked(state.FocusGeneration + 1) };
+        lock (gate) {
+            var slots = state.WindowSlots;
+            if (!slots.ContainsKey(key)) {
+                var occupied = slots.Values.ToHashSet();
+                var slot = 0;
+                while (occupied.Contains(slot)) {
+                    slot++;
+                }
+                slots = slots.Add(key, slot);
+            }
+
+            state = state with {
+                WindowSlots = slots,
+                FocusedWindow = key,
+                FocusGeneration = checked(state.FocusGeneration + 1)
+            };
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public void ClearFocusedWindow(string sourceId, string windowId)
-    {
-        lock (gate)
-        {
-            if (state.FocusedWindow is not { } focused ||
-                !string.Equals(focused.SourceId, sourceId, StringComparison.Ordinal) ||
-                !string.Equals(focused.WindowId, windowId, StringComparison.Ordinal))
-            {
+    public void ClearFocusedWindow(string sourceId, string windowId) {
+        var key = new ConversationShellWindowKey(sourceId, windowId);
+        lock (gate) {
+            if (!state.IsOpen(key)) {
                 return;
             }
 
-            state = state with { FocusedWindow = null };
+            state = state with {
+                WindowSlots = state.WindowSlots.Remove(key),
+                FocusedWindow = state.FocusedWindow == key ? null : state.FocusedWindow
+            };
         }
 
         Changed?.Invoke(this, EventArgs.Empty);

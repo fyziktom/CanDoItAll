@@ -38,13 +38,17 @@ internal sealed class SharedAgentHistory(SharedResourceAuthorization resources, 
             return null;
         }
         var policy = AgentWorkspaceToolAccessMetadata.Read(agent.ConfigurationJson);
-        if (!policy.CanReadStorage || context.NodeId is not { } node) {
+        if (context.NodeId is not { } node) {
+            throw new UnauthorizedAccessException();
+        }
+        var selected = await files.FindAsync(project, lifetime, node, token);
+        if (selected is null || selected.BindingHash != context.BindingHash ||
+            !SharedProjectAssistant.CanReceiveDocument(policy, selected)) {
             throw new UnauthorizedAccessException();
         }
         var current = await files.ReadForModelAsync(project, lifetime, node, token);
         if (current.File.BindingHash != context.BindingHash || current.ContentHash != context.ContentHash ||
-            !SharedProjectAssistant.SupportsDocument(current.File.Name) ||
-            !policy.AllowAllStorageCatalogs && !policy.AllowedStorageCatalogIds.Contains(current.StorageId)) {
+            current.File.StorageId != current.StorageId || !SharedProjectAssistant.CanReceiveDocument(policy, current.File)) {
             throw new UnauthorizedAccessException();
         }
         return current.File;

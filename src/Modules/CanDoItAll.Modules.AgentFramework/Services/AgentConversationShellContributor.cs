@@ -218,10 +218,7 @@ public sealed class AgentConversationShellContributor(
 
     private ConversationShellActiveItem MapActiveChat(ActiveAgentChat chat)
     {
-        var isFocused = shell.Snapshot().FocusedWindow == new ConversationShellWindowKey(
-            SourceIdentifier,
-            BuildWindowId(chat.HandleId));
-        var mapped = AgentActiveChatPresentationMapper.Map(chat, ActiveKey(chat.HandleId), isFocused);
+        var mapped = AgentActiveChatPresentationMapper.Map(chat, ActiveKey(chat.HandleId));
         return new(SourceIdentifier, ConversationParticipantKind.Agent, mapped);
     }
 
@@ -307,13 +304,13 @@ public sealed class AgentConversationShellContributor(
             return;
         }
         if (decision == FloatingAgentChatCloseDecision.Cancel) {
-            shell.FocusWindow(SourceIdentifier, BuildWindowId(handleId));
             return;
         }
 
         if (decision == FloatingAgentChatCloseDecision.Stop && (chat.CanStop || chat.CanCancelPendingRun)) {
             if (coordinator.Snapshot().ActiveChats.FirstOrDefault(item => item.HandleId == handleId)?.HasUnsentDraft == true && !chat.HasUnsentDraft) {
                 notificationService.Warning("Draft retained", "A new draft appeared while close confirmation was open. Review it before stopping this chat.");
+                coordinator.ShowChat(handleId);
                 shell.FocusWindow(SourceIdentifier, BuildWindowId(handleId));
                 return;
             }

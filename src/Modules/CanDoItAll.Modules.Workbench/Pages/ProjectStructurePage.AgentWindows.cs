@@ -29,7 +29,7 @@ public partial class ProjectStructurePage {
         projectCreateOpening is null && projectCreateParentOpening is null && hierarchyOpening is null && blockOpening is null && transferOpening is null &&
         processLinkDialog is null && processStartDialog is null && workflowAddOpening is null && workflowStartOpening is null &&
         authoringOperations.Count == 0 && !TaskEditingSessions.HasOpenEditor(current.ExpectedProjectAdmission) &&
-        FloatingAgentChats.Snapshot().VisibleChat?.ChatSessionId == chat.ChatSessionId;
+        FloatingAgentChats.Snapshot().ActiveChats.Any(active => active.IsVisible && active.ChatSessionId == chat.ChatSessionId);
 
     private void HandleConversationShellChanged(object? sender, EventArgs eventArgs)
         => _ = InvokeAsync(StateHasChanged);

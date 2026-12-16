@@ -110,7 +110,6 @@
     private List<IConversationShellContributor> sources = [];
     private async Task OpenAgents() {
         if (sources.Contains(AgentChats)) {
-            AgentChats.ProjectId = SelectedProject;
             await AgentChats.RefreshAsync(lifetime.Token);
         }
         if (!lifetime.IsCancellationRequested) {
@@ -130,6 +129,7 @@
     }
 
     protected override void OnParametersSet() {
+        AgentChats.ProjectId = SelectedProject;
         if (string.Equals(Path.TrimEnd('/'), SharedWorkspaceNavigation.LegacyPath, StringComparison.OrdinalIgnoreCase)) {
             Navigation.NavigateTo(SharedWorkspaceNavigation.HomePath, replace: true);
         }
@@ -159,6 +159,7 @@
                 AgentChats.Reset();
                 sources = [];
                 if (!account.IsAdministrator && account.CanReadAssignedAgents) {
+                    AgentChats.ProjectId = SelectedProject;
                     sources.Add(AgentChats);
                 }
                 if (!account.IsAdministrator && account.Scopes.Contains(ApiAccessScopeNames.ReadLlmChats)) {

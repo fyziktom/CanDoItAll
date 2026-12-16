@@ -27,13 +27,32 @@
                 }
             </HeaderLeading>
             <HeaderStatus><SectionOutlet SectionId="headerSlots.Status" /></HeaderStatus>
-            <ChildContent>@ChildContent</ChildContent>
+            <ChildContent>
+                <div @ref="body" class="conversation-floating-window__content" role="group" aria-label="@AriaLabel" tabindex="-1">
+                    <CascadingValue Value="@(new ConversationWindowVisibility(!State.IsVisible || State.IsMinimized))">
+                        @ChildContent
+                    </CascadingValue>
+                </div>
+            </ChildContent>
         </OverlayWindow>
     </CascadingValue>
 </div>
 
 @code {
     private readonly ConversationWindowHeaderSlots headerSlots = new();
+    private ElementReference body;
+    private long lastFocus;
+
+    [Parameter]
+    public long FocusGeneration { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (FocusGeneration == 0 || lastFocus == FocusGeneration || !State.IsVisible || State.IsMinimized) {
+            return;
+        }
+        lastFocus = FocusGeneration;
+        await body.FocusAsync(preventScroll: true);
+    }
 
     [Parameter]
     public ConversationAvatarPresentation? Avatar { get; set; }

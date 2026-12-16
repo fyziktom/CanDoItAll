@@ -239,7 +239,24 @@ public sealed class LlmChatConversationShellContributorTests
         await contributor.HandleActiveActionAsync(new(active.Presentation.Key, openAction.Key, active.Presentation.Version));
 
         Assert.Single(contributor.Snapshot().Windows);
-        Assert.NotNull(shell.Snapshot().FocusedWindow);
+        Assert.Equal(window.Key, shell.Snapshot().FocusedWindow);
+
+        conversations.CreateResult = createdConversation with { ConversationId = Guid.NewGuid() };
+        await contributor.HandleParticipantActionAsync(new(available.Presentation.Participant.Key, createAction.Key));
+        var both = contributor.Snapshot();
+        Assert.Equal(2, both.Windows.Count);
+        Assert.All(both.Windows, item => Assert.True(shell.Snapshot().IsOpen(item.Key)));
+        Assert.All(both.Active, item => Assert.Contains(item.Presentation.Badges, badge => badge.Text == "Open"));
+        await contributor.HandleWindowCloseAsync(window.Key.WindowId);
+        Assert.False(shell.Snapshot().IsOpen(window.Key));
+        var other = both.Windows.Single(item => item.Key != window.Key);
+        Assert.True(shell.Snapshot().IsOpen(other.Key));
+        Assert.Contains(contributor.Snapshot().Active.Single(item => item.Presentation.Key == active.Presentation.Key)
+            .Presentation.Badges, badge => badge.Text == "Kept active");
+
+        shell.FocusWindow(window.Key.SourceId, window.Key.WindowId);
+        Assert.True(shell.Snapshot().IsOpen(other.Key));
+        Assert.All(contributor.Snapshot().Active, item => Assert.Contains(item.Presentation.Badges, badge => badge.Text == "Open"));
     }
 
     [Fact]
@@ -363,6 +380,7 @@ public sealed class LlmChatConversationShellContributorTests
         : ILlmChatConversationUiGateway
     {
         public Guid? CreatedDefinitionId { get; private set; }
+        public LlmChatConversationListItem? CreateResult { get; set; } = createdConversation;
 
         public int ListCalls { get; private set; }
         public IReadOnlyList<LlmChatConversationListItem> ListedConversations { get; set; } = [];
@@ -389,13 +407,13 @@ public sealed class LlmChatConversationShellContributorTests
             CancellationToken cancellationToken = default)
         {
             CreatedDefinitionId = definitionId;
-            if (createdConversation is null)
+            if (CreateResult is null)
             {
                 throw new NotSupportedException();
             }
 
             return Task.FromResult(LlmChatUiResult<LlmChatConversationView>.Success(
-                new(createdConversation, [], null)));
+                new(CreateResult, [], null)));
         }
 
         public Task<LlmChatUiResult<LlmChatConversationView>> RenameAsync(

@@ -28,6 +28,9 @@ Product owners adapt their domain/runtime state into the contracts in this proje
 `ConversationWindowHeaderSlots` through a fixed cascade. A retained chat can publish its
 current status with Blazor `SectionContent` into `Status`; the window owns the matching
 outlet. This keeps execution state with the chat and allows status updates while minimized.
+The body also receives `ConversationWindowVisibility`. A hidden or minimized window
+keeps its draft mounted while its owner stops microphone capture and audio playback.
+Moving focus to another open chat leaves the first chat visible.
 `ConversationHeader.ContextContent` places scope beside the title and actions, wrapping
 according to the floating window's available width.
 

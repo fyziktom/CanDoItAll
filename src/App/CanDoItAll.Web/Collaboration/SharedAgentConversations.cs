@@ -111,13 +111,15 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
         }
     }
 
-    public ConversationShellContributorSnapshot Snapshot() {
-        var focused = shell.Snapshot().FocusedWindow;
-        return new(available,
-            active.Snapshot().Select(chat => new ConversationShellActiveItem(SourceId, Kind,
-                AgentActiveChatPresentationMapper.Map(chat, new(chat.HandleId.ToString()), focused == new ConversationShellWindowKey(SourceId, chat.HandleId.ToString())))).ToArray(),
+    public ConversationShellContributorSnapshot Snapshot() =>
+        new(available, active.Snapshot().Select(ActiveItem).ToArray(),
             windows.Values.Select(item => item.Descriptor).ToArray(), [new($"{available.Count} available", PresentationTone.Default)],
             failure, RefreshAsync);
+
+    private ConversationShellActiveItem ActiveItem(ActiveAgentChat chat) {
+        var window = windows[chat.HandleId.ToString()];
+        var item = AgentActiveChatPresentationMapper.Map(chat, new(window.Id));
+        return new(SourceId, Kind, item with { DisplayName = window.DisplayName });
     }
 
     public async Task HandleParticipantActionAsync(ParticipantActionRequest request, CancellationToken cancellationToken = default) {
@@ -219,17 +221,19 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
         return restored;
     }
 
-    public void Update(AgentChatHandleId handle, Guid sessionId, bool persisted, bool busy, bool draft) {
+    public void Update(AgentChatHandleId handle, Guid sessionId, string title, string? projectName, bool persisted, bool busy, bool draft) {
         if (!windows.TryGetValue(handle.ToString(), out var window)) {
             return;
         }
         var state = busy ? ActiveAgentChatRunState.Running : ActiveAgentChatRunState.Idle;
         var chat = active.Snapshot().Single(item => item.HandleId == handle);
         window.Persisted = persisted;
-        if (window.SessionId == sessionId && chat.HasUnsentDraft == draft && chat.RunState == state) {
+        var name = projectName is null ? $"{chat.Agent.Name} · {title}" : $"{chat.Agent.Name} · {projectName} · {title}";
+        if (window.SessionId == sessionId && window.DisplayName == name && chat.HasUnsentDraft == draft && chat.RunState == state) {
             return;
         }
         window.SessionId = sessionId;
+        window.DisplayName = name;
         active.SetDraftPending(handle, draft);
         active.SetRunState(handle, state);
         Changed?.Invoke(this, EventArgs.Empty);
@@ -297,9 +301,7 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
                 shell.ClearFocusedWindow(SourceId, windowId);
             } else if (decision == FloatingAgentChatCloseDecision.Stop && presented.CanStop && Snapshot() == presented) {
                 CloseWindow(windowId);
-            } else if (shell.Snapshot().FocusedWindow != window.Descriptor.Key) {
-                await RevealAsync(window, owner.Token);
-            } else {
+            } else if (presented.IsVisible && shell.Snapshot().IsOpen(window.Descriptor.Key)) {
                 shell.FocusWindow(SourceId, windowId);
             }
         } catch (OperationCanceledException) when (owner.IsCancellationRequested) {
@@ -338,6 +340,7 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
         public ConversationPresentationKey Participant => participant;
         public ConversationShellWindowDescriptor Descriptor => descriptor;
         public AgentChatHandleId Handle => handle;
+        public string DisplayName { get; set; } = descriptor.Title;
         public Guid? SessionId { get; set; }
         public bool Persisted { get; set; }
         public SharedAgentThread? Restored { get; set; }

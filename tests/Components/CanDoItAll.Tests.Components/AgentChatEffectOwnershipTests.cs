@@ -400,6 +400,67 @@ public sealed class AgentChatEffectOwnershipTests {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Hiding_or_minimizing_stops_only_that_windows_recording_and_preserves_the_draft(bool minimize) {
+        var (service, reads, original, first, second) = Reads();
+        var agent = original with { ConfigurationJson = AgentVoiceAccessMetadata.Write("{}", new() { CanUseVoiceMode = true }) };
+        reads.Agents = [agent];
+        using var context = Context(service, out var effects);
+        var window = RenderFocusedChatWindow(context, agent, first);
+        var cut = window.FindComponent<AgentChatPanel>();
+        var other = RenderFocusedChatWindow(context, agent, second).FindComponent<AgentChatPanel>();
+        await cut.InvokeAsync(() => Workspace(cut).DraftPromptChanged.InvokeAsync("Keep this draft"));
+        await cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
+        var owner = Assert.Single(context.JSInterop.Invocations["CanDoItAll.agentFramework.voice.startRecordingForOwner"]).Arguments[0];
+        await other.InvokeAsync(() => Workspace(other).VoiceRecordingToggled.InvokeAsync());
+        Assert.True(Workspace(cut).IsVoiceRecording);
+
+        window.Render(p => p.Add(w => w.State, new() { IsVisible = minimize, IsMinimized = minimize }));
+
+        Assert.Equal(owner, Assert.Single(context.JSInterop.Invocations["CanDoItAll.agentFramework.voice.disposeOwner"]).Arguments[0]);
+        Assert.False(Workspace(cut).IsVoiceRecording);
+        Assert.False(Workspace(cut).IsVoiceModeEnabled);
+        Assert.True(Workspace(other).IsVoiceRecording);
+        window.Render(p => p.Add(w => w.State, new() { IsVisible = true }));
+        Assert.Equal("Keep this draft", Workspace(cut).DraftPrompt);
+        Assert.False(Workspace(cut).IsVoiceRecording);
+        Assert.Equal(0, effects.SendCalls);
+    }
+
+    [Theory]
+    [InlineData("Typed", "spoken", "Typed spoken", false)]
+    [InlineData("Typed", "", "Typed", false)]
+    [InlineData("", "spoken", "spoken", true)]
+    public async Task Voice_preserves_existing_text_and_attachments_for_review(string text, string speech, string expected, bool attach) {
+        var (service, reads, original, first, _) = Reads();
+        var agent = original with { ConfigurationJson = AgentVoiceAccessMetadata.Write("{}", new() { CanUseVoiceMode = true }) };
+        reads.Agents = [agent];
+        using var context = Context(service, out var effects);
+        var voice = DispatchProxy.Create<IAgentVoiceService, EffectsProxy>();
+        ((EffectsProxy)voice).Transcription.SetResult(new(speech, "fixture"));
+        context.Services.AddSingleton(voice);
+        var staging = DispatchProxy.Create<IAgentChatAttachmentStagingService, EffectsProxy>();
+        ((EffectsProxy)staging).Upload.SetResult(new("uploads/prepared.png", "image/png", 3));
+        context.Services.AddSingleton(staging);
+        context.JSInterop.Setup<BrowserVoiceRecording>("CanDoItAll.agentFramework.voice.stopRecordingForOwner", _ => true)
+            .SetResult(new() { Base64 = Convert.ToBase64String([1, 2, 3]) });
+        var cut = Render(context, agent, first);
+        await cut.InvokeAsync(() => Workspace(cut).DraftPromptChanged.InvokeAsync(text));
+        if (attach) {
+            await cut.InvokeAsync(() => Workspace(cut).AttachmentFilesSelected.InvokeAsync(new InputFileChangeEventArgs([new FixtureFile()])));
+        }
+        await cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
+        await cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
+        Assert.Equal(expected, Workspace(cut).DraftPrompt);
+        if (attach) {
+            Assert.Equal("uploads/prepared.png", Assert.Single(Workspace(cut).DraftAttachmentPaths));
+        }
+        Assert.Equal(0, effects.SendCalls);
+        Assert.False(Workspace(cut).IsVoiceTranscribing);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Obsolete_transcription_does_not_send_or_clear_new_recording_and_cleans_the_browser_owner(bool changeAgent) {
         var (service, reads, original, first, second) = Reads();
         var agent = original with { ConfigurationJson = AgentVoiceAccessMetadata.Write("{}", new() { CanUseVoiceMode = true }) };

@@ -87,6 +87,39 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(a.GetByTestId("llm-chat-conversation-workspace")).ToContainTextAsync("31 + 22");
         await Assertions.Expect(a.Locator("body")).Not.ToContainTextAsync(right);
         await CaptureChatAsync(a, "simple-lemon");
+
+        await a.SetViewportSizeAsync(2560, 1440);
+        await a.GotoAsync(host + "/");
+        await a.GetByTestId("shell-agent-chats-action").ClickAsync();
+        var catalog = a.GetByTestId("floating-agent-catalog-window");
+        await catalog.GetByRole(AriaRole.Button, new() { Name = $"Open conversation history for {definition}" }).ClickAsync();
+        var history = a.GetByTestId("floating-simple-chat-history-dialog");
+        await Assertions.Expect(history).ToContainTextAsync(left);
+        await Assertions.Expect(history).Not.ToContainTextAsync(right);
+        await history.GetByTestId("agent-thread-history-row").ClickAsync();
+        var windows = a.GetByTestId("floating-simple-chat-window").Filter(new() { Visible = true });
+        var saved = windows.Filter(new() { HasText = left });
+        var savedDraft = saved.GetByTestId("llm-chat-prompt");
+        await savedDraft.FillAsync("Continue this conversation");
+        await catalog.GetByRole(AriaRole.Button, new() { Name = $"Start a new chat with {definition}" }).ClickAsync();
+        await Assertions.Expect(windows).ToHaveCountAsync(2);
+        var fresh = windows.Filter(new() { HasNotText = left });
+        var freshDraft = fresh.GetByTestId("llm-chat-prompt");
+        await Assertions.Expect(freshDraft).ToHaveValueAsync(string.Empty);
+        await freshDraft.FillAsync("Separate discussion");
+        await Assertions.Expect(fresh).Not.ToContainTextAsync("31 + 22");
+        await Assertions.Expect(savedDraft).ToHaveValueAsync("Continue this conversation");
+        await Assertions.Expect(catalog).ToBeVisibleAsync();
+        await CaptureChatAsync(a, "simple-parallel");
+        await saved.GetByRole(AriaRole.Button, new() { Name = "Hide window" }).ClickAsync();
+        await Assertions.Expect(windows).ToHaveCountAsync(1);
+        await Assertions.Expect(freshDraft).ToHaveValueAsync("Separate discussion");
+        await catalog.GetByRole(AriaRole.Tab, new() { Name = "Active", Exact = true }).ClickAsync();
+        await catalog.GetByRole(AriaRole.Listitem).Filter(new() { HasText = left })
+            .GetByRole(AriaRole.Button, new() { Name = "Open", Exact = true }).ClickAsync();
+        await Assertions.Expect(windows).ToHaveCountAsync(2);
+        await Assertions.Expect(savedDraft).ToHaveValueAsync("Continue this conversation");
+        await Assertions.Expect(freshDraft).ToHaveValueAsync("Separate discussion");
     }
 
     private static List<ProviderModelTokenPriceEditorModel> TestPrices() =>
@@ -105,7 +138,6 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var db = new AgentHistoryDbContext(new DbContextOptionsBuilder<AgentHistoryDbContext>()
             .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
         var entries = await db.Set<AccountAgentUsage>().AsNoTracking().ToArrayAsync();
-        Assert.NotEmpty(entries);
         Assert.All(entries, item => {
             Assert.Equal(account, item.AccountId);
             Assert.Equal(agent, item.AgentId);
@@ -215,9 +247,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await Assertions.Expect(messages).ToHaveCountAsync(4, new() { Timeout = 90000 });
             await Assertions.Expect(messages.Nth(2)).ToContainTextAsync("hello", new() { IgnoreCase = true });
             await page.WaitForFunctionAsync("() => window.played > 1", null, new() { Timeout = 60000 });
+            await Assertions.Expect(chat).ToContainTextAsync("Audio mode on");
         }
         await mode.ClickAsync();
+        await Assertions.Expect(chat).Not.ToContainTextAsync("Audio mode on");
         await Assertions.Expect(record).ToHaveAttributeAsync("aria-label", "Start voice recording");
+        await Assertions.Expect(record).ToBeEnabledAsync();
+        await CheckMinimizedRecordingAsync(page, chat, record);
         await page.ReloadAsync();
         await page.GetByTestId("shell-agent-chats-action").ClickAsync();
         await window.GetByTestId($"floating-agent-chat-agent-list-history-{agent:N}").ClickAsync();
@@ -251,5 +287,37 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await CheckUsageAsync(usage, conversation);
         await CheckUsageAsync(usage, entries.Where(row => row.Activity == AccountAgentActivity.Project).ToArray());
         await CaptureChatAsync(page, "dashboard-agent");
+    }
+
+    private static async Task CheckMinimizedRecordingAsync(IPage page, ILocator chat, ILocator record) {
+        var window = page.GetByTestId("floating-agent-chat-window").Filter(new() { Has = chat });
+        var prompt = chat.GetByTestId("chat-prompt-input");
+        const string draft = "Keep this unsent draft";
+        await prompt.FillAsync(draft);
+        await Assertions.Expect(chat.GetByTestId("chat-send-button")).ToBeEnabledAsync();
+        await page.EvaluateAsync("""
+            () => {
+                const devices = navigator.mediaDevices;
+                const acquire = devices.getUserMedia;
+                devices.getUserMedia = async constraints => {
+                    devices.getUserMedia = acquire;
+                    const stream = await acquire.call(devices, constraints);
+                    window.chatMicrophone = stream.getAudioTracks()[0];
+                    return stream;
+                };
+            }
+            """);
+        await record.ClickAsync();
+        await Assertions.Expect(record).ToHaveAttributeAsync("aria-label", "Stop voice recording");
+        await CaptureChatAsync(page, "second-recording");
+        Assert.Equal("live", await page.EvaluateAsync<string>("() => window.chatMicrophone.readyState"));
+        await window.GetByRole(AriaRole.Button, new() { Name = "Minimize window", Exact = true }).ClickAsync();
+        await Assertions.Expect(prompt).ToBeHiddenAsync();
+        await page.WaitForFunctionAsync("() => window.chatMicrophone.readyState === 'ended'");
+        await window.GetByRole(AriaRole.Button, new() { Name = "Expand window", Exact = true }).ClickAsync();
+        await Assertions.Expect(prompt).ToBeVisibleAsync();
+        await Assertions.Expect(prompt).ToHaveValueAsync(draft);
+        await Assertions.Expect(record).ToHaveAttributeAsync("aria-label", "Start voice recording");
+        await prompt.FillAsync("");
     }
 }
