@@ -225,6 +225,12 @@
                                         DisplayMode="CopyButtonDisplayMode.IconOnly"
                                         Size="CopyButtonSize.Small"
                                         AriaLabel="Copy staged attachment path" />
+                            @if (Presentation.CanRemoveAttachment) {
+                                <Button Text="" Icon="close" Size="ButtonSize.Small" Variant="Variant.Outlined"
+                                        Disabled="@IsBusy" Click="@(() => EmitAsync(ChatWorkspaceAction.RemoveAttachment, attachmentPath))"
+                                        aria-label="@($"Remove {attachmentPath} from next prompt")" title="Remove from next prompt"
+                                        data-testid="chat-remove-attachment" />
+                            }
                         </div>
                     }
                 </Stack>

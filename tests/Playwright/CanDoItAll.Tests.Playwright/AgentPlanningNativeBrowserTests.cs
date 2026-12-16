@@ -26,7 +26,11 @@ public sealed class AgentPlanningNativeBrowserTests {
         const string answer = "The project context arrived with this prompt.";
         await using var provider = await AgentResponseFixture.StartAsync(string.Empty);
         provider.HoldReply = false;
-        provider.Steps = [_ => new([], answer)];
+        string? received = null;
+        provider.Steps = [request => {
+            received = request.GetRawText();
+            return new([], answer);
+        }];
         await using var host = await LiveUiHost.StartAsync();
         var seed = await SeedAsync(host, provider.BaseUrl, canWriteTasks, savePolicy: false, ProviderTransportKind.Responses);
         var page = await host.NewPageAsync();
@@ -42,7 +46,12 @@ public sealed class AgentPlanningNativeBrowserTests {
         await send.ClickAsync();
         await Assertions.Expect(page.GetByText("Enter a prompt before sending it.", new() { Exact = true }).First).ToBeVisibleAsync();
         await Assertions.Expect(plan.GetByText("Plan tasks", new() { Exact = true })).ToBeVisibleAsync();
-        await Assertions.Expect(chat.GetByTestId("chat-file-attachment-input")).ToBeEnabledAsync();
+        var file = chat.GetByTestId("chat-file-attachment-input");
+        await Assertions.Expect(file).ToBeEnabledAsync();
+        await file.SetInputFilesAsync(new FilePayload { Name = "discard.txt", MimeType = "text/plain", Buffer = "NOT_FOR_MODEL_179"u8.ToArray() });
+        var remove = chat.GetByTestId("chat-remove-attachment");
+        await remove.ClickAsync();
+        await Assertions.Expect(remove).ToHaveCountAsync(0);
         await Assertions.Expect(chat.GetByTestId("chat-attachment-button")).ToHaveCountAsync(0);
         await draft.FillAsync(question);
         await Assertions.Expect(send).ToBeEnabledAsync();
@@ -71,12 +80,17 @@ public sealed class AgentPlanningNativeBrowserTests {
         }
         Assert.Equal(0, provider.Requests);
         await Assertions.Expect(draft).ToHaveValueAsync(question);
+        await file.SetInputFilesAsync(new FilePayload { Name = "sample.cs", MimeType = "text/plain", Buffer = "PROMPT_DOCUMENT_571"u8.ToArray() });
+        await Assertions.Expect(remove).ToHaveCountAsync(1);
         await send.ClickAsync();
         await Assertions.Expect(chat).ToContainTextAsync(answer, new() { Timeout = 45_000 });
         var detail = await ReadPlanningRunAsync(host, seed.AgentId);
         Assert.Equal(seed.ProjectId.ToString("D"), detail.Run.SourceId);
         Assert.Equal(AgentChatTrustedSourceKinds.ProjectStructure, detail.Run.SourceKind);
         Assert.Null(detail.Run.ToolAdmission?.PlanningDecision);
+        Assert.Contains("PROMPT_DOCUMENT_571", received, StringComparison.Ordinal);
+        Assert.DoesNotContain("NOT_FOR_MODEL_179", received, StringComparison.Ordinal);
+        Assert.DoesNotContain("discard.txt", received, StringComparison.Ordinal);
         Assert.Empty(await ReadProjectTasksAsync(host, seed.ProjectId));
         Assert.Equal(1, provider.Requests);
         await oracle.AssertCleanAsync();

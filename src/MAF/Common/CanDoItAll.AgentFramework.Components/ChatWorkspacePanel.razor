@@ -90,6 +90,9 @@
     public IReadOnlyList<string> DraftAttachmentPaths { get; set; } = [];
 
     [Parameter]
+    public EventCallback<IReadOnlyList<string>> DraftAttachmentPathsChanged { get; set; }
+
+    [Parameter]
     public RenderFragment? HeaderActions { get; set; }
 
     [Parameter] public RenderFragment? HeaderDetails { get; set; }
@@ -541,6 +544,7 @@
             IsSendBlocked = IsSendBlocked,
             AutoApproval = IsAutoApprovalActive(),
             ComposerGuidance = ResolveComposerGuidance(),
+            CanRemoveAttachment = DraftAttachmentPathsChanged.HasDelegate,
             Attachments = DraftAttachmentPaths.Select(RelativeAttachmentPath.NormalizeOrNull).OfType<string>().ToImmutableArray(),
             HasPromptFilePicker = PromptFilesSelected.HasDelegate,
             CanAttachRunArtifacts = ActiveRun is { } run && Session is { } session && run.AgentId == Agent?.Id && run.ChatSessionId == session.Id,
@@ -567,6 +571,8 @@
                 .Select(item => new PendingToolApprovalDecision(item.ApprovalId, item.Approved)).ToImmutableArray()),
             ChatWorkspaceAction.ApproveRemaining => ApprovalDecisionForConversationRequested.InvokeAsync(),
             ChatWorkspaceAction.AttachArtifacts => AttachmentRequested.InvokeAsync(),
+            ChatWorkspaceAction.RemoveAttachment when !IsBusy && DraftAttachmentPathsChanged.HasDelegate && intent.Text is { } path =>
+                DraftAttachmentPathsChanged.InvokeAsync(DraftAttachmentPaths.Where(item => RelativeAttachmentPath.NormalizeOrNull(item) != path).ToArray()),
             ChatWorkspaceAction.SessionTitleChanged => SessionTitleChanged.InvokeAsync(intent.Text ?? ""),
             ChatWorkspaceAction.VoiceModeChanged => VoiceModeChanged.InvokeAsync(intent.Enabled),
             ChatWorkspaceAction.ToggleRecording => VoiceRecordingToggled.InvokeAsync(),

@@ -10,7 +10,7 @@ public sealed record ChatExecutionStep(Guid Id, string State, string Tone, strin
 
 public enum ChatWorkspaceAction {
     DraftChanged, Send, Approvals, ApproveRemaining, AttachArtifacts, SessionTitleChanged,
-    VoiceModeChanged, ToggleRecording, SpeakLatest, ExecutionEntry, ExecutionHistory
+    VoiceModeChanged, ToggleRecording, SpeakLatest, ExecutionEntry, ExecutionHistory, RemoveAttachment
 }
 
 public sealed record ChatWorkspaceIntent(long Revision, ChatWorkspaceAction Action, string? Text = null,
@@ -37,6 +37,7 @@ public sealed record ChatWorkspacePresentation {
     public bool IsSendBlocked { get; init; }
     public bool AutoApproval { get; init; }
     public string ComposerGuidance { get; init; } = "";
+    public bool CanRemoveAttachment { get; init; }
     public ImmutableArray<string> Attachments { get; init; } = [];
     public bool HasPromptFilePicker { get; init; }
     public bool CanAttachRunArtifacts { get; init; }
