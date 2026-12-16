@@ -97,7 +97,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
     private static async Task CaptureChatAsync(IPage page, string name) {
         if (Environment.GetEnvironmentVariable("CANDOITALL_REAL_UI_EVIDENCE") is { Length: > 0 } path) {
-            await page.ScreenshotAsync(new() { Path = Path.Combine(path, name + ".png") });
+            await page.ScreenshotAsync(new() { Path = Path.Combine(path, name + ".png"), Animations = ScreenshotAnimations.Disabled });
         }
     }
 
@@ -204,6 +204,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(row).ToContainTextAsync(speechFixture ? "4 messages" : "2 messages");
         await Assertions.Expect(row).ToContainTextAsync("Open this thread to read the messages.");
         await Assertions.Expect(row).Not.ToContainTextAsync("No messages captured");
+        await Assertions.Expect(row).ToBeInViewportAsync();
+        await row.ClickAsync(new() { Trial = true });
         await CaptureChatAsync(page, "agent-history");
         await row.ClickAsync();
         await Assertions.Expect(messages.Nth(1)).ToContainTextAsync("blue", new() { IgnoreCase = true });
