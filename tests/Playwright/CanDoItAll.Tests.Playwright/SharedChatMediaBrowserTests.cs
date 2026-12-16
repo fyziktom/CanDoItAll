@@ -1,5 +1,7 @@
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Usage;
+using CanDoItAll.Modules.AgentFramework;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Playwright;
 
 namespace CanDoItAll.Tests.Playwright;
@@ -93,7 +95,31 @@ public sealed partial class SharedWorkspaceBrowserTests {
         }
     }
 
-    private static async Task ExerciseMediaAsync(IPage page, ApiAccessProductionHost shared, Guid agent, bool speechFixture) {
+    private static async Task<AccountAgentUsage[]> ReadUsageAsync(ApiAccessProductionHost shared, Guid account, Guid agent) {
+        await using var db = new AgentHistoryDbContext(new DbContextOptionsBuilder<AgentHistoryDbContext>()
+            .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
+        var entries = await db.Set<AccountAgentUsage>().AsNoTracking().ToArrayAsync();
+        Assert.NotEmpty(entries);
+        Assert.All(entries, item => {
+            Assert.Equal(account, item.AccountId);
+            Assert.Equal(agent, item.AgentId);
+            var billed = (item.InputTokens - item.CachedInputTokens * 0.5m + 2m * item.OutputTokens) / 1_000_000m;
+            Assert.True(billed > 0);
+            Assert.Equal(billed, item.CostUsd);
+        });
+        return entries;
+    }
+
+    private static async Task CheckUsageAsync(ILocator display, AccountAgentUsage[] entries) {
+        Assert.NotEmpty(entries);
+        var tokens = entries.Sum(item => item.InputTokens + item.OutputTokens);
+        var amount = entries.Sum(item => item.CostUsd!.Value).ToString("0.00########", System.Globalization.CultureInfo.InvariantCulture);
+        var digits = string.Join(@"[\s,.]?", tokens.ToString(System.Globalization.CultureInfo.InvariantCulture).ToCharArray());
+        await Assertions.Expect(display).ToContainTextAsync(new System.Text.RegularExpressions.Regex(
+            digits + @" tokens\s*·\s*USD " + System.Text.RegularExpressions.Regex.Escape(amount) + @"(?!\d)"));
+    }
+
+    private static async Task ExerciseMediaAsync(IPage page, ApiAccessProductionHost shared, Guid agent, Guid account, bool speechFixture) {
         await page.GotoAsync(shared.HttpsUrl + "/");
         await page.GetByTestId("shell-agent-chats-action").ClickAsync();
         var window = page.GetByTestId("floating-agent-catalog-window");
@@ -170,13 +196,19 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await row.ClickAsync();
         await Assertions.Expect(messages.Nth(1)).ToContainTextAsync("blue", new() { IgnoreCase = true });
         await Assertions.Expect(chat).ToContainTextAsync("sample.png");
-        await Assertions.Expect(chat.GetByTestId("assigned-thread-usage")).ToContainTextAsync("USD 0.00");
+        var entries = await ReadUsageAsync(shared, account, agent);
+        var conversation = entries.Where(row => row.Activity == AccountAgentActivity.Conversation).ToArray();
+        Assert.Equal(speechFixture ? 2 : 1, conversation.Length);
+        await CheckUsageAsync(chat.GetByTestId("assigned-thread-usage"), conversation);
         await CaptureChatAsync(page, "agent-reopened");
         await page.GotoAsync(shared.HttpsUrl + "/");
         var usage = page.GetByTestId("dashboard-chat-usage");
         await Assertions.Expect(usage).ToContainTextAsync("Project chats");
         await Assertions.Expect(usage).ToContainTextAsync("Agent chats");
         await Assertions.Expect(usage).ToContainTextAsync("All chats");
+        await CheckUsageAsync(usage, entries);
+        await CheckUsageAsync(usage, conversation);
+        await CheckUsageAsync(usage, entries.Where(row => row.Activity == AccountAgentActivity.Project).ToArray());
         await CaptureChatAsync(page, "dashboard-agent");
     }
 }

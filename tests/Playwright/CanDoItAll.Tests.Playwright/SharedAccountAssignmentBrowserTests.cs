@@ -1205,7 +1205,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
             var projectPage = await memberContext.NewPageAsync();
             await projectPage.GotoAsync($"{shared.HttpsUrl}/projects?project={mine.Id:D}&lifetime={mine.LifetimeId:D}");
             await projectPage.GetByTestId("load-project-chat-usage").ClickAsync();
-            await Assertions.Expect(projectPage.GetByTestId("project-chat-usage")).ToContainTextAsync("USD 0.00");
+            var entries = await ReadUsageAsync(shared, user.Id, agent);
+            Assert.All(entries, entry => {
+                Assert.Equal(mine.Id, entry.ResourceId);
+                Assert.Equal(mine.LifetimeId, entry.LifetimeOrRunId);
+            });
+            await CheckUsageAsync(projectPage.GetByTestId("project-chat-usage"), entries);
             await Assertions.Expect(projectPage.GetByTestId("project-chat-usage")).ToBeInViewportAsync();
             await CaptureChatAsync(projectPage, "project-usage");
             await projectPage.CloseAsync();
@@ -1216,7 +1221,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
         await Assertions.Expect(page.GetByTestId("assigned-agent-thread")).Not.ToContainTextAsync(marker, new() { Timeout = 20000 });
         if (live) {
-            await ExerciseMediaAsync(page, shared, agent, !string.IsNullOrEmpty(wav));
+            await ExerciseMediaAsync(page, shared, agent, user.Id, !string.IsNullOrEmpty(wav));
             shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
             using var peer = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("peer", "Independent peer", password, true,
                 [ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.ExecuteAgents]));
