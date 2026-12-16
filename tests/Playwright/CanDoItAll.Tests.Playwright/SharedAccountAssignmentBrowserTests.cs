@@ -818,6 +818,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var withheld = "Birch-" + Guid.NewGuid().ToString("N")[..8];
         var marker = "Juniper-" + Guid.NewGuid().ToString("N")[..8];
         var requests = 0;
+        const string emptyPrompt = "Simulate an empty completion.";
+        var emptyAttempts = 0;
         var observedOnlyAuthorizedContent = false;
         var sentProjectPdf = false;
         var server = WebApplication.CreateBuilder();
@@ -827,6 +829,14 @@ public sealed partial class SharedWorkspaceBrowserTests {
         probe.MapPost("/v1/chat/completions", async (HttpRequest request) => {
             using var body = new StreamReader(request.Body);
             var content = await body.ReadToEndAsync();
+            if (content.Contains(emptyPrompt, StringComparison.Ordinal)) {
+                var attempt = Interlocked.Increment(ref emptyAttempts);
+                return Results.Json(new {
+                    id = $"chatcmpl-empty-{attempt}", @object = "chat.completion", created = 1000, model = "gpt-4.1-mini",
+                    choices = new[] { new { index = 0, message = new { role = "assistant", content = "" }, finish_reason = "stop" } },
+                    usage = new { prompt_tokens = 10, prompt_tokens_details = new { cached_tokens = 4 }, completion_tokens = 2, total_tokens = 12 }
+                });
+            }
             if (content.Contains("quote.pdf", StringComparison.Ordinal)) {
                 sentProjectPdf = content.Contains("data:application/pdf;base64,", StringComparison.Ordinal) &&
                     !content.Contains(withheld, StringComparison.Ordinal) && !content.Contains(marker, StringComparison.Ordinal);
@@ -1230,6 +1240,27 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await GrantAndWaitAsync(projectGrant);
         await Assertions.Expect(filePicker).ToContainTextAsync("selection.txt", new() { Timeout = 20000 });
         await CloseContextAsync();
+        if (!live) {
+            var chat = floatingChat.GetByTestId("assigned-agent-thread");
+            var input = chat.GetByTestId("chat-prompt-input");
+            await input.FillAsync(emptyPrompt);
+            await chat.GetByTestId("chat-send-button").ClickAsync();
+            await Assertions.Expect(chat).ToContainTextAsync("The model returned no text", new() { Timeout = 15000 });
+            await Assertions.Expect(input).ToHaveValueAsync(emptyPrompt);
+            await Assertions.Expect(chat.GetByTestId("conversation-message")).ToHaveCountAsync(0);
+            Assert.Equal(2, Volatile.Read(ref emptyAttempts));
+            var billed = Assert.Single(await ReadUsageAsync(shared, user.Id, agent));
+            Assert.Equal(AccountAgentActivity.Project, billed.Activity);
+            Assert.Equal(mine.Id, billed.ResourceId);
+            Assert.Equal(mine.LifetimeId, billed.LifetimeOrRunId);
+            Assert.Equal((20, 8, 4), (billed.InputTokens, billed.CachedInputTokens, billed.OutputTokens));
+            var dashboard = await memberContext.NewPageAsync();
+            await dashboard.GotoAsync(shared.HttpsUrl + "/");
+            var usage = dashboard.GetByTestId("dashboard-chat-usage");
+            await Assertions.Expect(usage).ToContainTextAsync("Project chats", new() { Timeout = 15000 });
+            await CheckUsageAsync(usage, [billed]);
+            await dashboard.CloseAsync();
+        }
         await page.GetByTestId("chat-prompt-input").FillAsync("Return just the name of the selected project.");
         await page.GetByTestId("chat-send-button").ClickAsync();
         await Assertions.Expect(page.GetByTestId("assigned-agent-thread").GetByTestId("conversation-message").Last).ToContainTextAsync(permitted, new() { Timeout = live ? 90000 : 10000 });

@@ -58,6 +58,7 @@
     [CascadingParameter] private SharedShellSession ShellSession { get; set; } = default!;
     private AgentsUrlState route = new();
     private long catalogRevision;
+    private Task? review;
 
     protected override void OnInitialized() {
         ShellSession.Reviewing += ReviewCatalogAsync;
@@ -67,7 +68,8 @@
         if (token.IsCancellationRequested || showChats || busy || lifetime.IsCancellationRequested || !Account.CanReadAssignedAgents) {
             return;
         }
-        await ActAsync(LoadCatalogAsync);
+        review = ActAsync(LoadCatalogAsync);
+        await review;
         if (!lifetime.IsCancellationRequested) {
             StateHasChanged();
         }
@@ -128,7 +130,7 @@
         if (Has(OperateSharedWorkspace) && Has(ReadCrmHr) && Has(WriteCrmHr)) {
             commands.Add(AgentsShellCommand.OpenCrmHrAgents);
         }
-        if (Account.CanReadAssignedAgents && (!loaded || ShowCapabilities)) {
+        if (Account.CanReadAssignedAgents && (!loaded || ShowCapabilities && capabilities is null)) {
             await ActAsync(LoadCatalogAsync);
         }
     }
@@ -207,23 +209,20 @@
     });
 
     private async Task LoadCatalogAsync() {
-        var revision = ++catalogRevision;
-        var catalog = await Assistant.ListAsync(lifetime.Token);
-        if (revision != catalogRevision || lifetime.IsCancellationRequested) {
+        var selected = route.AgentId;
+        var inspect = ShowCapabilities;
+        var catalog = await Assistant.ListAsync(lifetime.Token, inspect, selected);
+        if (lifetime.IsCancellationRequested || inspect != ShowCapabilities || inspect && selected != route.AgentId) {
             return;
         }
+        catalogRevision++;
         if (selection.AgentId is { } current && !catalog.Agents.Any(item => item.Id == current)) {
             selection = new(null, null);
         }
         editable = catalog.Editable;
         executable = catalog.Executable;
         snapshot = new(catalog.Agents, catalog.Teams, new Dictionary<Guid, bool>());
-        if (ShowCapabilities) {
-            var selected = route.AgentId;
-            var result = await Assistant.InspectAsync(selected, lifetime.Token);
-            if (revision != catalogRevision || lifetime.IsCancellationRequested || !ShowCapabilities || selected != route.AgentId) {
-                return;
-            }
+        if (catalog.Inspection is { } result) {
             capabilities = result;
             capabilitySelection = new(selected ?? result.Agents.FirstOrDefault()?.Id);
         }
@@ -249,7 +248,10 @@
         return Task.CompletedTask;
     }
     private async Task ActAsync(Func<Task> action) {
-        if (busy) { return; }
+        if (review is { IsCompleted: false }) {
+            await review;
+        }
+        if (busy || lifetime.IsCancellationRequested) { return; }
         busy = true;
         error = null;
         try {

@@ -184,10 +184,10 @@
                 </FormField>
                 <Cluster Gap="LayoutGap.Small">
                     @if (fileOffset > 0) {
-                        <Button Text="First files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(0))" Disabled="CannotSwitch" />
+                        <Button Text="First files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(0))" Disabled="CannotSwitchFile" />
                     }
                     @if (page.NextOffset is { } more) {
-                        <Button Text="More files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(more))" Disabled="CannotSwitch" />
+                        <Button Text="More files" Variant="Variant.Text" Click="@(() => LoadFilesAsync(more))" Disabled="CannotSwitchFile" />
                     }
                 </Cluster>
                 @if (thread.File is not null) {
@@ -421,11 +421,11 @@
         });
     }
 
-    private Task LoadFilesAsync(int offset) => CannotSwitch ? Task.CompletedTask : ActAsync(async () => {
+    private Task LoadFilesAsync(int offset) => CannotSwitchFile ? Task.CompletedTask : ActAsync(async () => {
         files = await ReadFilesAsync(Project, offset);
         fileOffset = offset;
         if (thread.File is not null) {
-            StartThread(Project);
+            ApplyFile(null);
         }
     });
 
@@ -439,6 +439,10 @@
             return;
         }
         error = null;
+        ApplyFile(file);
+    }
+
+    private void ApplyFile(SharedAttachment? file) {
         if (thread.Turns.Count == 0) {
             thread = thread with { File = file };
             return;
@@ -460,7 +464,7 @@
             session = null;
             Windows.Revoke(Handle);
         } catch (SharedProjectAssistant.UsageNotConfirmedException) {
-            error = "The model answered but usage could not be recorded. Sending again may incur another charge.";
+            error = "The model reported usage, but it could not be recorded. Sending again may incur another charge.";
         } catch (SharedProjectAssistant.PromptRejectedException rejected) {
             error = rejected.Message;
         } catch (Exception failure) {

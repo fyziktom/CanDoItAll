@@ -21,49 +21,54 @@ internal sealed record SharedModelReply(string Answer, SharedTurnUsage Usage, st
 internal readonly record struct SharedUsageTarget(AccountAgentActivity Activity, Guid? ResourceId, Guid? LifetimeOrRunId, Guid? SessionId);
 internal sealed record SharedAssistantAnswer(string Text);
 internal sealed record SharedAssistantCatalog(IReadOnlyList<AgentDefinition> Agents, IReadOnlyList<AgentTeamDefinition> Teams,
-    IReadOnlySet<Guid> Executable, IReadOnlySet<Guid> Editable);
+    IReadOnlySet<Guid> Executable, IReadOnlySet<Guid> Editable, AgentCapabilitiesSnapshot? Inspection = null);
 
 internal sealed class SharedProjectAssistant(SharedResourceAuthorization resources, SharedProjectPortfolio projects, SharedProjectStructure structure,
     SharedProjectFileAccess files, SharedAutomationActivity activity, IAgentFrameworkWorkspaceService catalog, IProviderRuntimeProfileSource providers, IAgentProviderCredentialResolver credentials, ILlmInvocationPort model,
     AgentConfigurationChanges changes, AgentConfigurationWriteContext writes, AccountAgentUsageStore usageStore,
     IOptions<WorkspaceHostingOptions> hosting, TimeProvider clock, ILogger<SharedProjectAssistant> logger) {
-    public async Task<SharedAssistantCatalog> ListAsync(CancellationToken token) {
+    public async Task<SharedAssistantCatalog> ListAsync(CancellationToken token, bool inspect = false, Guid? selection = null) {
+        if (inspect) {
+            await resources.RequireCapabilityInspectionAsync(token);
+        }
         var access = await resources.ReadAsync(AccountResourceKind.Agent, token);
         if (access.Direct.Count == 0) {
-            return new([], [], new HashSet<Guid>(), new HashSet<Guid>());
+            return new([], [], new HashSet<Guid>(), new HashSet<Guid>(), inspect ? AgentCapabilitiesSnapshot.Empty with { InspectionOnly = true } : null);
         }
-        var agents = (await catalog.ListAgentsAsync(includeTemplates: false, token))
+        var snapshot = (await catalog.LoadCatalogSnapshotAsync(token)).Snapshot.Catalog;
+        if (inspect) {
+            await resources.RequireCapabilityInspectionAsync(token);
+        }
+        var allowed = snapshot.Agents
             .Where(agent => !agent.IsTemplate && access.Has(agent.Id, AccountResourceRights.Read))
+            .OrderBy(agent => agent.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        var agents = allowed
             .Select(agent => agent with {
                 Instructions = string.Empty, ProviderProfileId = null, ConfigurationJson = "{}",
                 Permissions = AgentPermissionsPolicy.Default, Capabilities = [], Tags = AgentSpecialTags.NormalizeCustom(agent.Tags).Where(tag => !AgentSpecialTags.IsFavorite(tag)).ToArray(), ApiAvailable = false, SharedTemplate = false
             }).ToArray();
         var visible = agents.Select(agent => agent.Id).ToHashSet();
-        var teams = (await catalog.ListAgentTeamsAsync(token))
+        var teams = snapshot.AgentTeams.OrderBy(team => team.Name, StringComparer.OrdinalIgnoreCase)
             .Select(team => team with { Description = string.Empty, AgentIds = team.AgentIds.Where(visible.Contains).ToArray() })
             .Where(team => team.AgentIds.Count > 0).ToArray();
         var executable = agents.Where(agent => agent.Status == AgentLifecycleStatus.Active &&
             access.Has(agent.Id, AccountResourceRights.Execute)).Select(agent => agent.Id).ToHashSet();
         var editable = visible.Where(id => access.Has(id, AccountResourceRights.Edit)).ToHashSet();
-        return new(agents, teams, executable, editable);
+        return new(agents, teams, executable, editable, inspect ? Inspect(allowed, snapshot.Capabilities, selection) : null);
     }
 
     public AgentIdentityAccess Identity => new(ReadIdentityAsync, SaveIdentityAsync);
 
-    internal async Task<AgentCapabilitiesSnapshot> InspectAsync(Guid? selection, CancellationToken token) {
-        await resources.RequireCapabilityInspectionAsync(token);
-        var access = await resources.ReadAsync(AccountResourceKind.Agent, token);
-        var agents = (await catalog.ListAgentsAsync(false, token))
-            .Where(agent => !agent.IsTemplate && access.Has(agent.Id, AccountResourceRights.Read)).ToArray();
+    private static AgentCapabilitiesSnapshot Inspect(IReadOnlyList<AgentDefinition> agents, IEnumerable<CapabilityCatalogItem> items, Guid? selection) {
         var selected = selection.HasValue ? agents.SingleOrDefault(agent => agent.Id == selection) : agents.FirstOrDefault();
         var assigned = selected?.Capabilities.Select(entry => entry.CapabilityId).ToHashSet() ?? [];
-        var items = assigned.Count == 0 ? [] : await catalog.ListCapabilitiesAsync(token);
-        await resources.RequireCapabilityInspectionAsync(token);
         return AgentCapabilitiesSnapshot.Empty with {
             Agents = [.. agents.Select(agent => new AgentCapabilitiesAgent(agent.Id, agent.Name, agent.RoleTitle, "", agent.Capabilities.Count))],
-            Capabilities = [.. items.Where(item => assigned.Contains(item.Id)).Select(item => item with {
-                EndpointOrPath = "", ConfigurationJson = "{}", ProofNotes = ""
-            })],
+            Capabilities = [.. items.Where(item => assigned.Contains(item.Id))
+                .OrderBy(item => item.Kind).ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(item => item with {
+                    EndpointOrPath = "", ConfigurationJson = "{}", ProofNotes = ""
+                })],
             SelectedCapabilityIds = [.. assigned],
             InspectionOnly = true
         };
@@ -297,6 +302,9 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         } catch (LlmInvocationException failure) {
             logger.LogWarning("Agent {AgentId}, provider {ProviderId}, invocation {CorrelationId} failed ({Kind}, {Cause}).",
                 agent.Id, id, failure.CorrelationId, failure.Kind, failure.InnerException?.GetType().Name);
+            if (failure.Usage is { InputTokens: > 0 } or { OutputTokens: > 0 }) {
+                await RecordUsageAsync(failure.Model, failure.Usage);
+            }
             throw new PromptRejectedException(failure.Kind switch {
                 LlmInvocationFailureKind.DeadlineExceeded => "The model timed out. Check usage before retrying.",
                 LlmInvocationFailureKind.EmptyResponse => "The model returned no text. Check usage before retrying.",
@@ -306,28 +314,32 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
                 _ => "The model request failed. Ask your administrator to check provider access, quota and the configured model."
             });
         }
-        var usage = answer.Usage;
-        var total = (long)usage.InputTokens + usage.OutputTokens;
-        decimal? usd = total > 0 && ProviderPricingCalculator.TryCalculate(provider.Name, answer.Model,
-            usage.InputTokens, usage.CachedInputTokens, usage.OutputTokens, provider.ModelPrices, out var price)
-            ? price.TotalUsd : null;
-        var observation = new AccountAgentUsage {
-            InstanceId = host.InstanceId, ProfileId = host.ProfileId, AccountId = access.AccountId, AgentId = agent.Id,
-            Activity = target.Activity, ResourceId = target.ResourceId, LifetimeOrRunId = target.LifetimeOrRunId, SessionId = target.SessionId,
-            ProviderId = id, ProviderName = provider.Name, ProviderKind = provider.Kind, Model = answer.Model,
-            InputTokens = usage.InputTokens, CachedInputTokens = usage.CachedInputTokens, OutputTokens = usage.OutputTokens,
-            CostUsd = usd, CompletedAtUtc = clock.GetUtcNow()
-        };
-        try {
-            using var save = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await usageStore.AppendAsync(observation, save.Token);
-        } catch (Exception failure) {
-            logger.LogError("Failed to record model usage {ObservationId} for agent {AgentId} ({Failure}).",
-                observation.Id, agent.Id, failure.GetType().Name);
-            throw new UsageNotConfirmedException();
-        }
+        var usage = await RecordUsageAsync(answer.Model, answer.Usage);
         await revalidate();
-        return new(answer.ResponseText, new(total, usd));
+        return new(answer.ResponseText, usage);
+
+        async Task<SharedTurnUsage> RecordUsageAsync(string modelName, LlmUsage usage) {
+            var total = (long)usage.InputTokens + usage.OutputTokens;
+            decimal? usd = total > 0 && ProviderPricingCalculator.TryCalculate(provider.Name, modelName,
+                usage.InputTokens, usage.CachedInputTokens, usage.OutputTokens, provider.ModelPrices, out var price)
+                ? price.TotalUsd : null;
+            var observation = new AccountAgentUsage {
+                InstanceId = host.InstanceId, ProfileId = host.ProfileId, AccountId = access.AccountId, AgentId = agent.Id,
+                Activity = target.Activity, ResourceId = target.ResourceId, LifetimeOrRunId = target.LifetimeOrRunId, SessionId = target.SessionId,
+                ProviderId = id, ProviderName = provider.Name, ProviderKind = provider.Kind, Model = modelName,
+                InputTokens = usage.InputTokens, CachedInputTokens = usage.CachedInputTokens, OutputTokens = usage.OutputTokens,
+                CostUsd = usd, CompletedAtUtc = clock.GetUtcNow()
+            };
+            try {
+                using var save = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await usageStore.AppendAsync(observation, save.Token);
+            } catch (Exception failure) {
+                logger.LogError("Failed to record model usage {ObservationId} for agent {AgentId} ({Failure}).",
+                    observation.Id, agent.Id, failure.GetType().Name);
+                throw new UsageNotConfirmedException();
+            }
+            return new(total, usd);
+        }
     }
 
     internal sealed class UsageNotConfirmedException : Exception;
