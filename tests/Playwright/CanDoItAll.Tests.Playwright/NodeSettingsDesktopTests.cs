@@ -81,6 +81,8 @@ public sealed class NodeSettingsDesktopTests : IClassFixture<PlaywrightAppFixtur
 
     internal static async Task CheckSettingsTabsAsync(ILocator settings) {
         var list = settings.GetByRole(AriaRole.Tablist).First;
+        var frame = settings.Locator("xpath=ancestor::*[@data-cda-overlay-window][1]");
+        await Assertions.Expect(frame).ToHaveCSSAsync("width", "440px");
         await Assertions.Expect(list).ToBeVisibleAsync();
         Assert.True(await list.EvaluateAsync<bool>("""
             list => {
