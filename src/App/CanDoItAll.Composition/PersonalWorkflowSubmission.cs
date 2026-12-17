@@ -17,8 +17,13 @@ public sealed class PersonalWorkflowSubmission(RemoteWorkflowCatalog catalog, Pe
         var document = await catalog.PrepareForReviewAsync(id, token) ?? throw new KeyNotFoundException("The selected workflow version is unavailable.");
         var version = document.Row.VersionId!.Value;
         var native = await definitions.ReadTransferDigestAsync(id, version, token) ?? throw new InvalidOperationException("The workflow changed during export.");
+        return await PackageAsync(database.Profile.Profile.Id, document, native, token);
+    }
+
+    public static Task<byte[]> PackageAsync(Guid sourceProfile, RemoteWorkflowDocument document, string? nativeDigest, CancellationToken token) {
         var json = JsonSerializer.SerializeToUtf8Bytes(document, JsonSerializerOptions.Web);
-        return await SharedSubmissionArchive.CreateAsync(SharedSubmissionKind.Workflow, database.Profile.Profile.Id, id, version,
-            document.Row.Name, [new(DefinitionPath, json)], token, nativeWorkflowDigest: native);
+        return SharedSubmissionArchive.CreateAsync(SharedSubmissionKind.Workflow, sourceProfile, document.Row.Id,
+            document.Row.VersionId ?? throw new InvalidDataException("A workflow submission requires a version."),
+            document.Row.Name, [new(DefinitionPath, json)], token, nativeWorkflowDigest: nativeDigest);
     }
 }

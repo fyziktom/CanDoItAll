@@ -6682,7 +6682,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Export.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Export.cs",
-      "sha256_lf": "3c505ecf034207316c67cd5089ac7357b3d98c90dba30781e863f67d75f0550f",
+      "sha256_lf": "c976fbe968976831e6fe4f14ac115317569a27deb4cd548a2a93004f5394b19f",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -6706,9 +6706,31 @@
       "rationale": "The host retains the rendered presentation and checks the saved turn and project before a user-authorized export. The upload service owns the scan and write."
     },
     {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Review.cs",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Review.cs",
+      "sha256_lf": "46b95a685389a63b019c815efdc0dd4f23773d583696a7bca2f8eb3a05cbbfbc",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor"
+      ],
+      "native_owner": "SharedAgentHistory and SharedChatActions",
+      "visual_owner": "SharedAgentWindowContent",
+      "descendants": [
+        "Button"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "The host owns one pending proposal and its receipt for this conversation. Authorization and writes remain in the project and automation services."
+    },
+    {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
-      "sha256_lf": "4f1686fa6aa012513f5823a0db8ee9ccec5d08193404836bf9259a851e8cd604",
+      "sha256_lf": "2a282ff843f7baa1f70ec94a70efd1d7a07788054375802c82346ba6d721dde9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -6740,7 +6762,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The host owns thread, progress, attachment choice and per-message sharing consent. It delegates file and plan reads to the authorized assistant and renders steps through the common workspace."
+      "rationale": "The host owns thread, progress, attachment choice, proposal confirmation and download links. It delegates authorization, reads and mutations to the application services and renders steps through the common workspace."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
@@ -7635,7 +7657,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Program.cs",
       "path": "src/App/CanDoItAll.Web/Program.cs",
-      "sha256_lf": "1f5bc3221302c86c4496e4372aae18e1a9f424a2b39eaa475617b4afce4b97de",
+      "sha256_lf": "b90d4b25fa16d8cb9a134c95c476d23b840d9fdc78f6dbf53784b39697b7be88",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.PostgreSqlDevDatabaseProfileRequest, CanDoItAll.Web.Program",
@@ -16025,7 +16047,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.AgentWindows.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.AgentWindows.cs",
-      "sha256_lf": "79a028e424764975b9d15fc191880d3d89f0ea61eef57a6fd275f600ad4797a9",
+      "sha256_lf": "f3badb9a02ce670b4e0f448e7e6f745beb39388227c43ff4ddc7839e4b15b645",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",

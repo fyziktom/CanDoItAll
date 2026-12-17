@@ -155,6 +155,7 @@ if (sharedHosting) {
     builder.Services.AddScoped<IAccountWorkforceProvisioning, SharedAccountWorkforce>();
     builder.Services.AddSingleton<IFederatedAccountPolicy, FederatedAccountPolicy>();
     builder.Services.AddScoped<SharedProjectStructure>();
+    builder.Services.AddScoped<SharedProjectEdits>();
     builder.Services.AddScoped<SharedStructureScope>(services => services.GetRequiredService<SharedProjectPortfolio>().RequireProjectAsync);
     builder.Services.AddScoped<SharedStructureReader>();
     builder.Services.AddScoped<SharedProjectUploads>();
@@ -175,6 +176,8 @@ if (sharedHosting) {
     builder.Services.AddScoped<IProjectManagerAccountUsage, SharedManagerAccountUsage>();
     builder.Services.AddScoped<CanDoItAll.AgentFramework.Usage.IProviderUsageProjectionSource>(services =>
         services.GetRequiredService<AccountAgentUsageStore>());
+    builder.Services.AddScoped<SharedAgentAutomation>();
+    builder.Services.AddScoped<SharedChatActions>();
     builder.Services.AddScoped<SharedProjectAssistant>();
     builder.Services.AddScoped<SharedAgentHistory>();
     builder.Services.AddScoped<SharedAgentConversations>();

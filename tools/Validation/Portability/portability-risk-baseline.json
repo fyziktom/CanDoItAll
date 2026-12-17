@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-16T21:51:07.263886+00:00",
+  "generated_utc": "2026-12-17T14:58:03.830524+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16366,
+  "allowance_count": 16367,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7739,6 +7739,12 @@
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAccountGrants.cs",
       "category": "case-policy",
       "source_fingerprint": "93b41157f864dce63378fb7768ca048a98f480c35a663539b961e38dd42f3c03",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedAgentAutomation.cs",
+      "category": "case-policy",
+      "source_fingerprint": "66733ac3303043f90775fdab0fec415d0585f18332423b7511476d629c20bcd6",
       "count": 1
     },
     {

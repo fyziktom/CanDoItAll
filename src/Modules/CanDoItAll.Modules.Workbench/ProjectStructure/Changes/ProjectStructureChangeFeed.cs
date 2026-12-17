@@ -32,7 +32,7 @@ public sealed record ProjectStructureChange(
     internal ProjectStructureChatChangeOrigin? ChatOrigin { get; init; }
 }
 
-internal readonly record struct ProjectStructureChatChangeOrigin(Guid ProjectId, Guid ChatSessionId);
+internal readonly record struct ProjectStructureChatChangeOrigin(Guid ProjectId, Guid ChatSessionId, Guid? AssignedCircuit = null);
 
 [Description("A page of committed changes. Save Cursor for the next poll. RequiresRefresh means replay was lost or the server restarted. A request without a cursor starts at the current position without historical notifications.")]
 public sealed record ProjectStructureChanges(
@@ -43,6 +43,19 @@ public sealed record ProjectStructureChanges(
 public sealed class ProjectStructureChangeSession {
     public Guid Id { get; } = Guid.NewGuid();
     public string Actor { get; set; } = "Another editor";
+
+    private readonly AsyncLocal<ProjectStructureChatChangeOrigin?> assigned = new();
+    internal ProjectStructureChatChangeOrigin? Assigned => assigned.Value;
+
+    internal async Task PublishForChatAsync(Guid project, Guid thread, Func<Task> commit) {
+        var previous = assigned.Value;
+        assigned.Value = new(project, thread, Id);
+        try {
+            await commit();
+        } finally {
+            assigned.Value = previous;
+        }
+    }
 }
 
 public sealed class ProjectStructureChangeFeed {
@@ -82,6 +95,10 @@ public sealed class ProjectStructureChangeFeed {
 
     internal void Publish(Guid profileId, Guid projectId, ProjectStructureChangeSession session,
         IReadOnlyList<ProjectStructureChangedNode> nodes) {
+        if (session.Assigned is { } origin && origin.ProjectId == projectId) {
+            Publish(profileId, projectId, origin.ChatSessionId, "Agent", nodes, origin);
+            return;
+        }
         if (WorkspaceExecutionAuditContext.Current is not { } execution) {
             Publish(profileId, projectId, session.Id, session.Actor, nodes);
             return;

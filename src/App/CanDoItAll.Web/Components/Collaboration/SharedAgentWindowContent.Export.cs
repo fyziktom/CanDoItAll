@@ -8,6 +8,7 @@ namespace CanDoItAll.Web.Components.Collaboration;
 public partial class SharedAgentWindowContent {
     private SharedReplyDocument? generated;
     private string? downloadLink;
+    private string? workflowDownload;
     private bool? shareOverride;
     private ReplyDocumentFormat? RequestedOutput => session is not null && Project is not null && draft.Length <= MaximumPromptLength
         ? SharedDocumentRequest.RequestedFormat(draft) : null;
@@ -20,6 +21,7 @@ public partial class SharedAgentWindowContent {
     private void SetDocument(SharedReplyDocument? file) {
         generated = file;
         downloadLink = null;
+        workflowDownload = null;
         if (file is not null) {
             var mime = Path.GetExtension(file.Name) switch {
                 ".pptx" => AgentPromptFile.Presentation,

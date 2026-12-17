@@ -1,0 +1,170 @@
+using System.Globalization;
+using CanDoItAll.Components.Gantt;
+using CanDoItAll.SharedKernel;
+using Microsoft.EntityFrameworkCore;
+
+namespace CanDoItAll.Modules.Workbench;
+
+public sealed partial class ProjectStructureGanttMutationService {
+    internal async Task<ReviewedProjectEdit> ReviewAsync(SharedStructureGraph graph, ProjectEdit[] edits,
+        ProjectStructureAgentContext owner, ProjectStructureLeaseService leases,
+        Func<CancellationToken, ValueTask> authorize, CancellationToken token) {
+        if (graph.Plan is not { IsValid: true } plan) {
+            throw new ProjectEditRefusedException(ProjectEditBlock.NoPlan);
+        }
+        var project = graph.Project.ProjectId;
+        await using var preview = await dbContextFactory.CreateDbContextAsync(token);
+        var state = await ReadRowsAsync(preview, project, token);
+        var rows = plan.Tasks.Select(task => task.Id.Value).ToArray();
+        var visible = graph.Nodes.Where(node => node.Kind == ProjectObjectType.WorkItem && node.Subtype == TaskSubtype)
+            .ToDictionary(node => node.Id, StringComparer.Ordinal);
+        if (rows.Any(id => !visible.TryGetValue(id, out var node) || !state.TasksByNodeKey.TryGetValue(id, out var record)
+            || record.Id != node.RecordId || record.UpdatedAtUtc != node.UpdatedAtUtc || record.Title != node.Title) ||
+            !plan.Dependencies.Select(edge => (edge.PredecessorId.Value, edge.SuccessorId.Value)).ToHashSet()
+                .SetEquals(state.Dependencies.Select(edge => (edge.PredecessorId, edge.SuccessorId)))) {
+            throw new ProjectEditRefusedException(ProjectEditBlock.Stale);
+        }
+        var keys = edits.Select(_ => ProjectStructureGanttMutationConventions.CreateCustomTaskId()).ToArray();
+        var versions = Versions(state);
+        var links = Links(state);
+        var description = StageReview(preview, state, rows, edits, keys, clock.GetUtcNow());
+        return new(description, current => leases.RunWithProjectMutationLeaseAsync(project, null, owner,
+            "review-project-plan", ct => ExecuteAsync(project, (context, fresh, now, _) => {
+                if (!versions.SequenceEqual(Versions(fresh)) || !links.SequenceEqual(Links(fresh)) ||
+                    description != StageReview(context, fresh, rows, edits, keys, now)) {
+                    throw new ProjectEditRefusedException(ProjectEditBlock.Stale);
+                }
+                return Task.FromResult(Result([]));
+            }, ct, owner, authorize), current));
+
+        static (Guid, string, DateTimeOffset)[] Versions(MutationState state) => state.TasksByNodeKey.Values
+            .OrderBy(row => row.Id).Select(row => (row.Id, row.NodeKey, row.UpdatedAtUtc)).ToArray();
+        static (Guid, string, string)[] Links(MutationState state) => state.Dependencies.OrderBy(edge => edge.Record.Id)
+            .Select(edge => (edge.Record.Id, edge.PredecessorId, edge.SuccessorId)).ToArray();
+    }
+
+    private static string StageReview(WorkbenchDbContext context, MutationState state, string[] rows, ProjectEdit[] edits,
+        GanttTaskId[] keys, DateTimeOffset now) {
+        var edges = state.Dependencies.ToList();
+        var tasks = new Dictionary<string, ProjectObjectRecord>(state.TasksByNodeKey, StringComparer.Ordinal);
+        var current = state with { TasksByNodeKey = tasks, Dependencies = edges };
+        var created = new List<ProjectObjectRecord>();
+        var lines = new List<string>();
+        ProjectObjectRecord Resolve(int? row) {
+            if (row is > 0 && row <= rows.Length) {
+                return RequireEditableTask(state, new(rows[row.Value - 1]));
+            }
+            if (row is < 0 && row >= -created.Count) {
+                return created[-row.Value - 1];
+            }
+            throw Invalid();
+        }
+        void Link(ProjectObjectRecord from, ProjectObjectRecord to, bool remove) {
+            var existing = edges.SingleOrDefault(edge => edge.SuccessorId == to.NodeKey && edge.PredecessorId == from.NodeKey);
+            if (from == to || remove != (existing is not null)) {
+                throw Invalid();
+            }
+            if (existing is not null) {
+                RejectSystemManaged(existing);
+                edges.Remove(existing);
+                context.Remove(existing.Record);
+            } else {
+                var link = NewDependencyRecord(Guid.NewGuid(), state.ProjectId, from.NodeKey, to.NodeKey, now);
+                edges.Add(new(link, from.NodeKey, to.NodeKey));
+                context.Add(link);
+            }
+            from.UpdatedAtUtc = now;
+            to.UpdatedAtUtc = now;
+            lines.Add($"{(remove ? "−" : "+")} {from.Title} → {to.Title}");
+        }
+        for (var i = 0; i < edits.Length; i++) {
+            var edit = edits[i];
+            if (edit.Minutes is < 1 or > 525600 || edit.Progress is < 0 or > 100 || edit.Notes is not null ||
+                edit.StartUtc is { Offset.Ticks: not 0 }) {
+                throw Invalid();
+            }
+            if (edit.Kind is ProjectEditKind.AddDependency or ProjectEditKind.RemoveDependency) {
+                if (edit.Title is not null || edit.StartUtc.HasValue || edit.Minutes.HasValue || edit.Progress.HasValue) {
+                    throw Invalid();
+                }
+                Link(Resolve(edit.After), Resolve(edit.Row), edit.Kind == ProjectEditKind.RemoveDependency);
+                continue;
+            }
+            ProjectObjectRecord task;
+            if (edit.Kind == ProjectEditKind.AddTask) {
+                if (edit.Row.HasValue || edit.Title is null || edit.Minutes is not { } minutes) {
+                    throw Invalid();
+                }
+                var previous = edit.After is null ? null : Resolve(edit.After);
+                var start = edit.StartUtc ?? previous?.EndUtc ?? throw new ProjectEditRefusedException(ProjectEditBlock.NoPlan);
+                if (previous is { EndUtc: null } || previous?.EndUtc > start) {
+                    throw Invalid();
+                }
+                var id = keys[i];
+                if (state.AllObjectsByNodeKey.ContainsKey(id.Value)) {
+                    throw new ProjectEditRefusedException(ProjectEditBlock.Stale);
+                }
+                var parent = state.AllObjectsByNodeKey.Values.FirstOrDefault(node => !node.IsSystemManaged &&
+                    node.ObjectType == ProjectObjectType.ProjectBlock && node.ObjectSubtype == "backlog" && node.Title == "Main" &&
+                    node.ParentNodeKey == ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(state.ProjectId));
+                var x = (previous?.PositionX ?? parent?.PositionX ?? 0) + 360;
+                var y = previous?.PositionY ?? parent?.PositionY ?? 0;
+                var attempts = state.AllObjectsByNodeKey.Count + created.Count;
+                while (state.AllObjectsByNodeKey.Values.Concat(created).Any(other =>
+                    Math.Abs(other.PositionX - x) < 320 && Math.Abs(other.PositionY - y) < 240)) {
+                    if (attempts-- <= 0) {
+                        throw Invalid();
+                    }
+                    y += 260;
+                }
+                task = CreatePlannedTask(state.ProjectId, new(id, edit.Title.Trim(), start, start.AddMinutes(minutes)),
+                    parent?.NodeKey ?? ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(state.ProjectId), x, y, now);
+                created.Add(task);
+                tasks.Add(task.NodeKey, task);
+                context.Add(task);
+                lines.Add($"+ {task.Title} · {Range(task)}");
+                if (previous is not null) {
+                    Link(previous, task, false);
+                }
+            } else {
+                if (edit.Kind != ProjectEditKind.EditTask || edit.After.HasValue || edit.Row is not > 0 ||
+                    edit.Title is null && edit.Progress is null && edit.Minutes is null && edit.StartUtc is null) {
+                    throw Invalid();
+                }
+                task = Resolve(edit.Row);
+                if (edit.Title is not null) {
+                    lines.Add($"{task.Title} → {edit.Title.Trim()}");
+                    task.Title = edit.Title.Trim();
+                }
+                if (edit.StartUtc.HasValue || edit.Minutes.HasValue) {
+                    var start = edit.StartUtc ?? task.StartUtc ?? throw Invalid();
+                    var duration = edit.Minutes is { } minutes ? TimeSpan.FromMinutes(minutes)
+                        : task.EndUtc - task.StartUtc ?? throw Invalid();
+                    ApplyDates(task, start, start.Add(duration), now);
+                    lines.Add($"{task.Title} · {Range(task)}");
+                }
+                task.UpdatedAtUtc = now;
+            }
+            if (edit.Progress is { } percent) {
+                var progress = ProjectNodeInitialProgress.FromPreset("progress", percent);
+                task.ProgressMode = progress.Mode;
+                task.ProgressPercent = progress.Percent;
+                lines.Add($"{task.Title} · {percent} %");
+            }
+        }
+        ValidateGraph(current.TaskIds, edges);
+        var shifted = SharedProjectEdits.ChangesSchedule(edits) ? ShiftConstrainedSuccessors(current, edges, now) : Enumerable.Empty<string>();
+        foreach (var id in shifted.Order(StringComparer.Ordinal)) {
+            if (tasks[id].IsSystemManaged || !rows.Contains(id, StringComparer.Ordinal) && !created.Contains(tasks[id])) {
+                throw Invalid();
+            }
+            lines.Add($"↳ {tasks[id].Title} · {Range(tasks[id])}");
+        }
+        ValidateGraphAndSchedule(current);
+        return string.Join('\n', lines);
+
+        static string Range(ProjectObjectRecord item) => string.Create(CultureInfo.InvariantCulture,
+            $"{item.StartUtc:yyyy-MM-dd HH:mm} – {item.EndUtc:yyyy-MM-dd HH:mm} UTC");
+        static ProjectEditRefusedException Invalid() => new(ProjectEditBlock.Invalid);
+    }
+}

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components;
 namespace CanDoItAll.Modules.Workbench.Pages;
 
 public partial class ProjectStructurePage {
+    [Inject] private ProjectStructureChangeSession ChatChanges { get; set; } = default!;
     [Inject] private IFloatingAgentChatCoordinator FloatingAgentChats { get; set; } = default!;
 
     [CascadingParameter(Name = "OpenAssignedAgents")] public EventCallback OpenAssignedAgents { get; set; }
@@ -29,7 +30,9 @@ public partial class ProjectStructurePage {
         projectCreateOpening is null && projectCreateParentOpening is null && hierarchyOpening is null && blockOpening is null && transferOpening is null &&
         processLinkDialog is null && processStartDialog is null && workflowAddOpening is null && workflowStartOpening is null &&
         authoringOperations.Count == 0 && !TaskEditingSessions.HasOpenEditor(current.ExpectedProjectAdmission) &&
-        FloatingAgentChats.Snapshot().ActiveChats.Any(active => active.IsVisible && active.ChatSessionId == chat.ChatSessionId);
+        (chat.AssignedCircuit is { } owner
+            ? MemberAccess is { Active: true } && owner == ChatChanges.Id
+            : FloatingAgentChats.Snapshot().ActiveChats.Any(active => active.IsVisible && active.ChatSessionId == chat.ChatSessionId));
 
     private void HandleConversationShellChanged(object? sender, EventArgs eventArgs)
         => _ = InvokeAsync(StateHasChanged);

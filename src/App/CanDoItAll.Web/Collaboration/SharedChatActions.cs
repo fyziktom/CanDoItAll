@@ -1,0 +1,164 @@
+using System.Text.Json;
+using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.Infrastructure.ControlPlane;
+using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Modules.Workspace.ApiAccess;
+
+namespace CanDoItAll.Web.Collaboration;
+
+internal sealed record SharedActionReceipt(string Message, SharedTurnUsage? Usage = null, bool Succeeded = true);
+
+internal sealed class SharedChatReview(Guid thread, AgentDefinition agent, bool czech, Func<CancellationToken, Task<SharedActionReceipt>> apply) {
+    private int used;
+    public bool Czech => czech;
+
+    public Task<SharedActionReceipt> ApplyAsync(Guid sessionId, AgentDefinition current, CancellationToken token) {
+        if (thread != sessionId || current.Id != agent.Id || current.UpdatedAtUtc != agent.UpdatedAtUtc ||
+            Interlocked.Exchange(ref used, 1) != 0) {
+            throw new ProjectEditRefusedException(ProjectEditBlock.Stale);
+        }
+        return apply(token);
+    }
+}
+
+internal sealed class SharedChatActions(SharedProjectWebSession session, SharedResourceAuthorization resources,
+    SharedProjectEdits projects, SharedAgentAutomation automation, ILogger<SharedChatActions> logger) {
+    internal async Task<SharedModelReply> PrepareAsync(string response, SharedTurnUsage usage, AgentDefinition agent,
+        Guid thread, SharedStructureGraph? graph, (Guid AccountId, Guid SessionId) viewer, string question, SharedTextWorkflow? previous,
+        Func<string, string, CancellationToken, Task<SharedModelReply>> sample, CancellationToken token) {
+        SharedActionRequest request;
+        try {
+            request = SharedActionRequest.Parse(response);
+        } catch (JsonException) {
+            logger.LogWarning("Invalid structured response from agent {AgentId} for thread {Thread}.", agent.Id, thread);
+            return new("The model returned an invalid response. Nothing was changed. Please rephrase your request.", usage);
+        }
+        var cs = request.Language == "cs";
+        var profile = resources.ProfileId;
+        async ValueTask AuthorizeAsync(CancellationToken current) {
+            var access = await resources.ReadAsync(AccountResourceKind.Agent, current, directOnly: true);
+            if (profile != resources.ProfileId || viewer != await session.RequireBrowserBindingAsync(current) ||
+                access.AccountId != viewer.AccountId || !access.Has(agent.Id, AccountResourceRights.Read | AccountResourceRights.Execute)) {
+                throw new UnauthorizedAccessException();
+            }
+        }
+
+        await AuthorizeAsync(token);
+        if (request.Action == SharedActionKind.Answer) {
+            return new(request.Answer, usage);
+        }
+        if (!agent.Permissions.CanUseTools) {
+            return new(cs ? "Tento agent má vypnuté používání nástrojů. Požádejte správce o kontrolu oprávnění agenta."
+                : "Tool use is disabled for this agent. Ask an administrator to review the agent’s permissions.", usage);
+        }
+        if (request.Action is not (SharedActionKind.ProjectEdit or SharedActionKind.OtherProjectChange)) {
+            var actor = await session.RequireAccountAsync(token);
+            var scope = ScopeFor(request.Action);
+            if (!actor.Scopes.Contains(scope)) {
+                return new(ExplainModule(request.Action, actor.Scopes, cs), usage);
+            }
+            return await automation.PrepareAsync(request, question, agent, thread, graph, usage, previous, AuthorizeAsync, sample, token);
+        }
+        if (graph is null) {
+            return new(cs ? "Otevřete chat v projektu, jehož plán nebo strukturu chcete změnit."
+                : "Start a chat in the project whose plan or structure you want to change.", usage);
+        }
+        if (!graph.Features.HasFlag(ProjectWorkspaceFeatures.EditStructure)) {
+            return new(Explain(ProjectEditBlock.UserStructure, cs), usage);
+        }
+        if (request.Action == SharedActionKind.ProjectEdit && request.Edits.Length == 0 &&
+            !graph.Features.HasFlag(ProjectWorkspaceFeatures.Gantt)) {
+            return new(Explain(ProjectEditBlock.UserGantt, cs), usage);
+        }
+        if (request.Action == SharedActionKind.OtherProjectChange) {
+            return new(cs ? "Tento typ změny zatím sdílený chat nepodporuje. Použijte editor struktury nebo Gantt."
+                : "This change is not supported in shared chat yet. Use the Structure or Gantt editor.", usage);
+        }
+        try {
+            var edit = await projects.ReviewAsync(agent, thread, graph, request.Edits, AuthorizeAsync, token);
+            var heading = cs ? "Návrh změn před uložením" : "Proposed changes for review";
+            var saved = cs ? "Změny jsou uložené v projektu." : "Changes saved to the project.";
+            return new(Preview(heading, graph.Name, edit.Description), usage) {
+                Review = new(thread, agent, cs, async current => {
+                    await SharedProjectEdits.ApplyAsync(edit, current);
+                    return new(saved);
+                })
+            };
+        } catch (ProjectEditRefusedException rejected) {
+            return new(Explain(rejected.Reason, cs), usage);
+        } catch (ProjectStructureGanttMutationException invalid) {
+            return new(Explain(invalid.Code, cs), usage);
+        } catch (ArgumentOutOfRangeException) {
+            return new(Explain(ProjectEditBlock.Invalid, cs), usage);
+        }
+    }
+
+    internal static string Preview(string heading, string name, string description) {
+        var body = $"{name}\n{description}";
+        var fence = "```";
+        while (body.Contains(fence, StringComparison.Ordinal)) {
+            fence += "`";
+        }
+        return $"{heading}\n\n{fence}\n{body}\n{fence}";
+    }
+
+    internal static string Explain(ProjectEditBlock reason, bool cs) => reason switch {
+        ProjectEditBlock.UserStructure => cs
+            ? "Nemáte oprávnění upravovat úkoly ani strukturu tohoto projektu. Požádejte vedoucího nebo správce o právo upravovat strukturu projektu."
+            : "You cannot edit tasks or structure in this project. Ask your project lead or administrator for permission to edit project structure.",
+        ProjectEditBlock.UserGantt => cs
+            ? "Nemáte přístup ke Ganttu tohoto projektu. Požádejte vedoucího nebo správce o zpřístupnění Ganttu."
+            : "You cannot access Gantt for this project. Ask your project lead or administrator for Gantt access.",
+        ProjectEditBlock.UserSchedule => cs
+            ? "Gantt můžete číst, ale nemáte právo měnit harmonogram. Požádejte vedoucího nebo správce o oprávnění upravovat harmonogram."
+            : "You can view Gantt, but cannot change the schedule. Ask your project lead or administrator for permission to edit the schedule.",
+        ProjectEditBlock.AgentTasks => cs
+            ? "Váš účet má potřebná práva, ale tento agent nesmí měnit úkoly. Vyberte jiného agenta nebo požádejte správce o úpravu oprávnění agenta."
+            : "Your account has access, but this agent cannot change tasks. Choose another agent or ask an administrator to review the agent’s permissions.",
+        ProjectEditBlock.AgentStructure => cs
+            ? "Tento agent nesmí měnit tyto uzly projektu. Vyberte jiného agenta nebo požádejte správce o oprávnění agenta upravovat strukturu."
+            : "This agent cannot change these project nodes. Choose another agent or ask an administrator to enable structure edits for the agent.",
+        ProjectEditBlock.NoPlan => cs
+            ? "Chybí platný uložený termín. Uveďte začátek v UTC nebo nejdřív uložte termíny předchůdce v Ganttu."
+            : "A saved schedule is missing. Specify a UTC start or first save the predecessor’s dates in Gantt.",
+        ProjectEditBlock.Stale => cs
+            ? "Podklady se změnily nebo návrh vypršel. Obnovte projekt a vyžádejte si nový návrh."
+            : "The data changed or the proposal expired. Refresh the project and request a new proposal.",
+        ProjectEditBlock.Mixed or ProjectEditBlock.TooMany => cs
+            ? "Požádejte o jednu změnu uzlu nebo o 1 až 12 změn v Ganttu najednou."
+            : "Request one structure node change or 1–12 Gantt changes at a time.",
+        _ => cs ? "Návrh nelze bezpečně provést. Zkontrolujte cílové položky, termíny a návaznosti. Nic se neuložilo."
+            : "Invalid proposal. Check the target items, dates and dependencies. Nothing was saved."
+    };
+
+    internal static string Explain(ProjectStructureGanttMutationErrorCode reason, bool cs) => reason switch {
+        ProjectStructureGanttMutationErrorCode.CycleDetected => cs ? "Vznikl by cyklus závislostí. Nic se neuložilo."
+            : "This link would create a cycle. Nothing was saved.",
+        ProjectStructureGanttMutationErrorCode.ProjectionOnlySchedule => Explain(ProjectEditBlock.NoPlan, cs),
+        ProjectStructureGanttMutationErrorCode.StaleTask => Explain(ProjectEditBlock.Stale, cs),
+        _ => Explain(ProjectEditBlock.Invalid, cs)
+    };
+
+    internal static string ScopeFor(SharedActionKind action) => Module(action, false).Scope;
+
+    private static (string Scope, string Area) Module(SharedActionKind action, bool cs) => action switch {
+        SharedActionKind.CrmChange or SharedActionKind.CrmPerson or SharedActionKind.CrmOrganization => (ApiAccessScopeNames.WriteCrmHr, "CRM / HR"),
+        SharedActionKind.AgentTemplate => (ApiAccessScopeNames.WriteAgents, cs ? "šablony agentů" : "agent templates"),
+        SharedActionKind.RunProcess => (ApiAccessScopeNames.ExecuteProcesses, cs ? "spuštění procesu" : "running processes"),
+        SharedActionKind.EditProcess => (ApiAccessScopeNames.WriteProcesses, cs ? "úpravy procesů" : "editing processes"),
+        SharedActionKind.RunWorkflow or SharedActionKind.TestDraft => (ApiAccessScopeNames.ExecuteWorkflows, cs ? "spuštění workflow" : "running workflows"),
+        SharedActionKind.CreateWorkflow or SharedActionKind.EditWorkflow => (ApiAccessScopeNames.WriteWorkflows, cs ? "úpravy workflow" : "editing workflows"),
+        _ => throw new ArgumentOutOfRangeException(nameof(action))
+    };
+
+    internal static string ExplainModule(SharedActionKind action, IEnumerable<string> scopes, bool cs) {
+        var (scope, area) = Module(action, cs);
+        if (!scopes.Contains(scope)) {
+            return cs ? $"Nemáte oprávnění pro {area}. Požádejte vedoucího nebo správce o úpravu práv."
+                : $"Your account lacks permission for {area}. Ask your lead or administrator to review your access.";
+        }
+        return cs ? $"Sdílený chat zatím tuto akci nepodporuje ({area}). Použijte příslušný editor. Nic se nezměnilo."
+            : $"Shared chat does not yet support this operation ({area}). Use the corresponding editor. Nothing changed.";
+    }
+}

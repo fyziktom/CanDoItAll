@@ -391,13 +391,21 @@ public sealed partial class ProjectStructureAgentService(
             cancellationToken);
     }
 
-    public async Task<ProjectStructureNodeSummary> UpdateNodeAsync(
+    public Task<ProjectStructureNodeSummary> UpdateNodeAsync(
         Guid projectId,
         string nodeId,
         ProjectStructureNodeEditInput request,
         ProjectStructureAgentContext agent,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) =>
+        UpdateNodeAsync(projectId, nodeId, request, agent, cancellationToken, null);
+
+    internal async Task<ProjectStructureNodeSummary> UpdateNodeAsync(
+        Guid projectId,
+        string nodeId,
+        ProjectStructureNodeEditInput request,
+        ProjectStructureAgentContext agent,
+        CancellationToken cancellationToken,
+        Func<CancellationToken, ValueTask>? authorizeCommit) {
         agent = agent with { ExpectedProjectAdmission = ProjectStructureNodeStateGuard.RequireProject(
             request.ExpectedState, projectId, nodeId, agent.ExpectedProjectAdmission) };
         return await leaseService.RunWithProjectMutationLeaseAsync(
@@ -419,6 +427,9 @@ public sealed partial class ProjectStructureAgentService(
                     existingNode.ObjectSubtype,
                     targetObjectType,
                     targetObjectSubtype);
+                if (authorizeCommit is not null && (targetObjectType != existingNode.ObjectType || targetObjectSubtype != existingNode.ObjectSubtype)) {
+                    throw new UnauthorizedAccessException();
+                }
                 var metadataJson = string.IsNullOrWhiteSpace(request.MetadataJson)
                     ? string.IsNullOrWhiteSpace(existingNode.MetadataJson) ? "{}" : existingNode.MetadataJson
                     : request.MetadataJson;
@@ -483,7 +494,7 @@ public sealed partial class ProjectStructureAgentService(
                             ProcessMutationAdmission = agent.ProcessMutationAdmission,
                             AgentMutationAdmission = agent.AgentMutationAdmission
                         },
-                        cancellationToken);
+                        cancellationToken, authorizeCommit);
                 }
 
                 return MapRequiredNode(updatedNode, nodeId, agent.ExpectedProjectAdmission);

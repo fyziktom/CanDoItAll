@@ -84,6 +84,21 @@ public sealed class RemoteWorkflowCatalog(PersistentWorkflowCatalogService workf
         return definition?.VersionId == version ? definition : throw new RemoteInstanceReadException("The selected workflow changed. Refresh it and reopen sharing.");
     }
 
+    public async Task<RemoteWorkflowDocument?> PrepareComponentForReviewAsync(LlmCallComponent component, CancellationToken token) {
+        var definition = WorkflowDefinitionValidator.CreateComponentValidationDefinition(component) with {
+            Name = component.Name, Description = string.Empty, Status = WorkflowLifecycleStatus.Draft
+        };
+        if (!new WorkflowDefinitionValidator().Validate(definition, [component]).Succeeded) {
+            return null;
+        }
+        var publisher = await identities.GetOrCreateAsync(token);
+        var components = new Dictionary<WorkflowComponentId, LlmCallComponent> { [component.Id] = component };
+        var document = await RemoteWorkflowProjection.ExportAsync(Row(publisher.Value, definition, components), definition, components,
+            static (requirement, _, _, _) => Task.FromResult(requirement), token);
+        RemoteWorkflowProjection.Validate(document);
+        return document;
+    }
+
     private async Task<RemoteWorkflowDocument> CreateAsync(WorkflowDefinition definition, CancellationToken token) {
         var components = await workflows.ReadRemoteComponentsAsync([definition], token);
         var publisher = await identities.GetOrCreateAsync(token);

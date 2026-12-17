@@ -10,10 +10,15 @@ namespace CanDoItAll.Modules.Workbench;
 public sealed record SharedAutomationDependency(ProjectAutomationKind Kind, Guid Definition, Guid? Version);
 
 public sealed record SharedStructureItem(string Id, Guid RecordId, ProjectObjectType Kind, string Title,
-    string Notes, SharedAutomationDependency? Definition);
+    string Notes, SharedAutomationDependency? Definition) {
+    internal DateTimeOffset UpdatedAtUtc { get; init; }
+    internal string Subtype { get; init; } = string.Empty;
+}
 
 public sealed record SharedStructureGraph(ProjectWriteAdmission Project, string Name, string RootId, ProjectWorkspaceFeatures Features,
     IReadOnlyList<SharedStructureItem> Nodes) {
+    internal ProjectStructureGanttProjectionResult? Plan { get; init; }
+    public IEnumerable<SharedStructureItem> TextNodes => Nodes.Where(node => SharedProjectStructure.HasProjectText(node.Kind)).Take(60);
     internal Guid[] AttachmentNodes { get; init; } = [];
 }
 
@@ -33,7 +38,7 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
         var root = ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(id);
         await using var db = await contexts.CreateDbContextAsync(token);
         var rows = await db.Set<ProjectObjectRecord>().AsNoTracking().Where(row => row.ProjectId == id && !row.IsSystemManaged)
-            .OrderBy(row => row.NodeKey).Select(row => new { row.NodeKey, row.Id, row.ObjectType, row.Title, row.Notes, row.MetadataJson }).ToArrayAsync(token);
+            .OrderBy(row => row.NodeKey).Select(row => new { row.NodeKey, row.Id, row.ObjectType, row.Title, row.Notes, row.MetadataJson, row.UpdatedAtUtc, row.ObjectSubtype }).ToArrayAsync(token);
         var bindings = await (from binding in db.Set<ProjectNodeBindingRecord>().AsNoTracking()
                               join node in db.Set<ProjectObjectRecord>().AsNoTracking() on binding.ProjectObjectId equals node.Id
                               where node.ProjectId == id && node.ObjectType == ProjectObjectType.WorkflowDefinition &&
@@ -48,7 +53,10 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
             var definition = row.ObjectType == ProjectObjectType.WorkflowDefinition && bindings.TryGetValue(row.Id, out var workflow)
                 ? BoundWorkflow(row.MetadataJson, workflow) : null;
             return new SharedStructureItem(row.NodeKey, row.Id, row.ObjectType,
-                text || automation ? row.Title : attachments.GetValueOrDefault(row.Id, string.Empty), text ? row.Notes : string.Empty, definition);
+                text || automation ? row.Title : attachments.GetValueOrDefault(row.Id, string.Empty), text ? row.Notes : string.Empty, definition) {
+                    UpdatedAtUtc = row.UpdatedAtUtc,
+                    Subtype = row.ObjectSubtype
+                };
         }).ToList();
         var linkedProcesses = await db.Set<ProjectObjectLinkRecord>().AsNoTracking()
             .Where(row => row.ProjectId == id && row.LinkKind == ProjectObjectLinkKind.Uses &&
@@ -87,7 +95,7 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
         var projection = gantt.Build(visible, [], new ProjectStructureGanttProjectionOptions(
             ProjectStructureGanttProjectionOptions.ResolveOriginUtc(visible, now),
             ProjectStructureGanttProjectionOptions.DefaultBarDuration, state.OrderedTaskNodeIds));
-        return (graph, ProjectStructureGanttScheduleSummary.Describe(projection));
+        return (graph with { Plan = projection }, ProjectStructureGanttScheduleSummary.Describe(projection));
     }
 
     public async Task<IReadOnlySet<SharedAutomationDependency>> DependenciesAsync(ProjectAutomationKind kind, CancellationToken token) {

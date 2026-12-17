@@ -32,6 +32,14 @@
     @if (session is not null && thread.Turns.Count > 0) {
         <Cluster Gap="LayoutGap.Small">
             <TextBlock TextStyle="TextStyle.Body2" Value="@ThreadUsage" data-testid="assigned-thread-usage" />
+            @if (review is { } proposal) {
+                <Button Text="@(proposal.Czech ? "Potvrdit návrh" : "Apply proposal")" Icon="check" Click="ApplyProposalAsync" Disabled="@busy" data-testid="assigned-apply" />
+                <Button Text="@(proposal.Czech ? "Zahodit" : "Discard")" Variant="Variant.Text" Click="@(() => review = null)" Disabled="@busy" data-testid="assigned-discard" />
+            }
+            @if (workflowDownload is not null) {
+                <Button Text="Download workflow ZIP" Icon="download" Href="@workflowDownload" download="workflow.zip"
+                        data-enhance-nav="false" data-testid="download-workflow-draft" />
+            }
             @if (generated is { } file && thread.Turns[^1].Generated is { } source) {
                 <Button Text="@($"Download {source.Format.Extension()}")" Icon="download" Href="@downloadLink" download="@file.Name" data-enhance-nav="false" data-testid="@(source.Format == ReplyDocumentFormat.Presentation ? "download-presentation" : "download-document")" />
                 @if (CanExport && savedDocument is null) {
@@ -328,6 +336,7 @@
         }
         generation++;
         composerKey++;
+        review = null;
         automaticFiles = true;
         manualPin = file is not null;
         steps.Clear();
@@ -479,6 +488,7 @@
             var share = CanUpload && RequestedOutput.HasValue && ShareNext;
             savedDocument = null;
             var question = draft;
+            review = null;
             steps.Clear();
             Step(ExecutionState.Preparing, "Checking agent access");
             pending = question;
@@ -487,7 +497,7 @@
             try {
                 var reply = thread.ProjectId is Guid project && thread.LifetimeId is Guid version
                     ? await Assistant.AskWithProofAsync(Agent.Id, project, version, question, lifetime.Token, thread.File, thread.Turns, thread.ContentHash, attachments, thread.SessionId, Step, additional)
-                    : await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token, attachments, thread.SessionId);
+                    : await Assistant.AskWithoutProjectAsync(Agent.Id, question, thread.Turns, lifetime.Token, attachments, thread.SessionId, Step);
                 lifetime.Token.ThrowIfCancellationRequested();
                 var now = DateTimeOffset.UtcNow;
                 var names = reply.Sources.Select(item => item.Name).Concat(attachments.Select(item => item.Name)).ToList();
@@ -496,6 +506,7 @@
                 }
                 var turn = new SharedAssistantTurn(question, reply.Answer, now, names.Count == 0 ? null : names, reply.Usage) {
                     UsedGantt = reply.UsedGantt,
+                    Workflow = reply.Workflow,
                     Generated = reply.Generated,
                     Sources = reply.Sources
                 };
@@ -510,6 +521,8 @@
                 thread = await History.SaveAsync(thread, lifetime.Token);
                 unsaved = false;
                 session = session with { Title = thread.Title, UpdatedAtUtc = now, Messages = [.. session.Messages, .. Messages(turn, now)] };
+                review = reply.Review;
+                workflowDownload = reply.WorkflowSubmission is { } zip ? $"data:application/zip;base64,{Convert.ToBase64String(zip)}" : null;
                 if (share && generated is not null) {
                     Step(ExecutionState.Persisting, "Scanning and adding the document to the project");
                     await AddGeneratedAsync();

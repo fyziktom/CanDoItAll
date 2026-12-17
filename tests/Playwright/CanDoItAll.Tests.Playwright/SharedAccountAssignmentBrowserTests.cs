@@ -562,6 +562,25 @@ public sealed partial class SharedWorkspaceBrowserTests {
     [SharedWorkspaceFixtureFact(SharedWorkspaceFixtureFactAttribute.LiveModel, "1")]
     public Task Process_prices_match_child_workflows_and_dashboard_with_live_OpenAI() => VerifyProcessLaunchAsync(true);
 
+    private static async Task<ProcessAuthoringReceipt> PublishIntakeAsync(ProcessAuthoringWorkspace work, string key, WorkflowDefinitionRecord child) {
+        var baseline = await work.ReadAsync(ProcessWorkspaceShellScope.Global, new(key), CancellationToken.None);
+        var content = baseline.Content with {
+            Definition = new ProcessTemplateDefinitionDocument {
+                Key = key, DisplayName = "Intake authorization", Summary = "A manual review", Criticality = "Low", OperatingMode = "Workflow",
+                RoleUsages = [new() { Key = "review", RoleResourceKey = "review", DisplayName = "Review", PreferredExecutorKind = ProcessLaunchExecutorKinds.Workflow,
+                    WorkflowBinding = new(new(child.WorkflowId), new CanDoItAll.Processes.Contracts.ProcessWorkflowVersionId(child.VersionId)), IsRequired = true }],
+                Steps = [new() { Key = "intake", Title = "Intake", StepKind = nameof(ProcessStepKind.Start),
+                        RoleAssignments = [new() { RoleKey = "review", ResponsibilityKind = "Responsible", IsRequired = true }] },
+                    new() { Key = "finish", Order = 1, Title = "Complete intake", StepKind = nameof(ProcessStepKind.End), DependsOnStepKey = "intake",
+                        RoleAssignments = [new() { RoleKey = "review", ResponsibilityKind = "Responsible", IsRequired = true }] }]
+            }
+        };
+        var saved = await work.CommitAsync(baseline, Guid.NewGuid(), ProcessAuthoringCodec.Hash(ProcessAuthoringCodec.Write(content)),
+            content, ProcessAuthoringLifecycle.Published, true, null, CancellationToken.None);
+        Assert.Equal(ProcessAuthoringOutcome.Accepted, saved.Outcome);
+        return saved;
+    }
+
     private static async Task VerifyProcessLaunchAsync(bool live) {
         await using var shared = new ApiAccessProductionHost();
         var password = ApiAccessProductionHost.Secret();
@@ -589,21 +608,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             WorkflowLifecycleStatus.Active, modelCall);
         var work = scope.ServiceProvider.GetRequiredService<ProcessAuthoringWorkspace>();
         const string key = "architecture-decision-governance";
-        var baseline = await work.ReadAsync(ProcessWorkspaceShellScope.Global, new(key), CancellationToken.None);
-        var content = baseline.Content with {
-            Definition = new ProcessTemplateDefinitionDocument {
-                Key = key, DisplayName = "Intake authorization", Summary = "A manual review", Criticality = "Low", OperatingMode = "Workflow",
-                RoleUsages = [new() { Key = "review", RoleResourceKey = "review", DisplayName = "Review", PreferredExecutorKind = ProcessLaunchExecutorKinds.Workflow,
-                    WorkflowBinding = new(new(child.WorkflowId), new CanDoItAll.Processes.Contracts.ProcessWorkflowVersionId(child.VersionId)), IsRequired = true }],
-                Steps = [new() { Key = "intake", Title = "Intake", StepKind = nameof(ProcessStepKind.Start),
-                        RoleAssignments = [new() { RoleKey = "review", ResponsibilityKind = "Responsible", IsRequired = true }] },
-                    new() { Key = "finish", Order = 1, Title = "Complete intake", StepKind = nameof(ProcessStepKind.End), DependsOnStepKey = "intake",
-                        RoleAssignments = [new() { RoleKey = "review", ResponsibilityKind = "Responsible", IsRequired = true }] }]
-            }
-        };
-        var saved = await work.CommitAsync(baseline, Guid.NewGuid(), ProcessAuthoringCodec.Hash(ProcessAuthoringCodec.Write(content)),
-            content, ProcessAuthoringLifecycle.Published, true, null, CancellationToken.None);
-        Assert.Equal(ProcessAuthoringOutcome.Accepted, saved.Outcome);
+        var saved = await PublishIntakeAsync(work, key, child);
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync();
         await using var admins = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
@@ -888,6 +893,34 @@ public sealed partial class SharedWorkspaceBrowserTests {
         probe.MapPost("/v1/chat/completions", async (HttpRequest request) => {
             using var body = new StreamReader(request.Body);
             var content = await body.ReadToEndAsync();
+            string Answer(string answer) => content.Contains("review_action", StringComparison.Ordinal)
+                ? JsonSerializer.Serialize(new { action = "Answer", language = "en", answer, edits = Array.Empty<object>(),
+                    name = (string?)null, input = (string?)null, instructionsText = (string?)null })
+                : answer;
+            if (content.Contains("CheckNotePermission", StringComparison.Ordinal) || content.Contains("VerifyLinkedPlan", StringComparison.Ordinal) ||
+                content.Contains("VerifyWorkflowLaunch", StringComparison.Ordinal) || content.Contains("VerifyProcessLaunch", StringComparison.Ordinal)) {
+                const string note = """
+                    {"action":"ProjectEdit","language":"cs","answer":"false success","name":null,"input":null,"instructionsText":null,
+                     "edits":[{"kind":"AddNote","title":"CheckNotePermission","row":null,"after":null,"startUtc":null,"minutes":null,"progress":null,"notes":null}]}
+                    """;
+                const string tasks = """
+                    {"action":"ProjectEdit","language":"cs","answer":"false success","name":null,"input":null,"instructionsText":null,
+                     "edits":[{"kind":"AddTask","title":"Prepare","row":null,"after":null,"startUtc":"2026-12-18T12:00:00Z","minutes":480,"progress":null,"notes":null},
+                              {"kind":"AddTask","title":"Review","row":null,"after":-1,"startUtc":null,"minutes":480,"progress":null,"notes":null}]}
+                    """;
+                const string launch = """
+                    {"action":"RunWorkflow","language":"en","answer":"false success","name":"Manager intake","input":"Probe","instructionsText":null,"edits":[]}
+                    """;
+                const string process = """
+                    {"action":"RunProcess","language":"en","answer":"false success","name":"Intake authorization","input":null,"instructionsText":null,"edits":[]}
+                    """;
+                var change = content.Contains("VerifyProcessLaunch", StringComparison.Ordinal) ? process :
+                    content.Contains("VerifyWorkflowLaunch", StringComparison.Ordinal) ? launch :
+                    content.Contains("VerifyLinkedPlan", StringComparison.Ordinal) ? tasks : note;
+                return Results.Json(new { id = "chatcmpl-review", @object = "chat.completion", created = 1000, model = "gpt-4.1-mini",
+                    choices = new[] { new { index = 0, message = new { role = "assistant", content = change }, finish_reason = "stop" } },
+                    usage = new { prompt_tokens = 10, completion_tokens = 2, total_tokens = 12 } });
+            }
             if (content.Contains(emptyPrompt, StringComparison.Ordinal)) {
                 var attempt = Interlocked.Increment(ref emptyAttempts);
                 return Results.Json(new {
@@ -900,7 +933,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 sentProjectPdf = content.Contains("data:application/pdf;base64,", StringComparison.Ordinal) &&
                     !content.Contains(withheld, StringComparison.Ordinal) && !content.Contains(marker, StringComparison.Ordinal);
                 return Results.Json(new { id = "chatcmpl-pdf", @object = "chat.completion", created = 1000, model = "gpt-4.1-mini",
-                    choices = new[] { new { index = 0, message = new { role = "assistant", content = "ORCHID73" }, finish_reason = "stop" } },
+                    choices = new[] { new { index = 0, message = new { role = "assistant", content = Answer("ORCHID73") }, finish_reason = "stop" } },
                     usage = new { prompt_tokens = 10, completion_tokens = 2, total_tokens = 12 } });
             }
             Interlocked.Increment(ref requests);
@@ -910,7 +943,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 content.Contains("Manager intake", StringComparison.Ordinal) == (requests == 4) &&
                 !content.Contains("Private run input", StringComparison.Ordinal);
             return Results.Json(new { id = "chatcmpl-fixture", @object = "chat.completion", created = 1000, model = "gpt-4.1-mini",
-                choices = new[] { new { index = 0, message = new { role = "assistant", content = requests switch { 1 => permitted, 2 => marker, 3 => "Unbound reply", _ => "Run reply" } }, finish_reason = "stop" } },
+                choices = new[] { new { index = 0, message = new { role = "assistant", content = Answer(requests switch { 1 => permitted, 2 => marker, 3 => "Unbound reply", _ => "Run reply" }) }, finish_reason = "stop" } },
                 usage = new { prompt_tokens = 10, completion_tokens = 2, total_tokens = 12 } });
         });
         await probe.StartAsync();
@@ -928,7 +961,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
         using var create = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("operator", "Project analyst", password, true,
             [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects, ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents,
-                ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ExecuteWorkflows, ApiAccessScopeNames.ReadLlmChats]));
+                ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ExecuteWorkflows, ApiAccessScopeNames.ReadLlmChats,
+                ..live ? Array.Empty<string>() : new[] { ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.ExecuteProcesses }]));
         create.EnsureSuccessStatusCode();
         var user = (await create.Content.ReadFromJsonAsync<ApiUserDetails>())!;
         var mine = new Project { Name = permitted, Slug = "assigned", CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow };
@@ -965,10 +999,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
             AvatarImageUrl = AgentAvatarImageCatalog.BundledAvatarUrls[4],
             VoiceAccess = new() { CanUseVoiceMode = true },
             Name = "Portfolio assistant", Instructions = "Answer questions about the selected project from supplied data.",
+            SelectedCapabilityIds = live ? [] : [(await catalog.LoadCatalogSnapshotAsync(CancellationToken.None))
+                .Snapshot.Catalog.Capabilities.Single(item => item.Key == WorkflowAgentCapabilityKeys.RunStart).Id],
             Status = AgentLifecycleStatus.Active, ProviderProfileId = provider, Model = "gpt-4.1-mini",
             Permissions = AgentPermissionsPolicy.Default with { CanObserveOtherAgents = true },
             Tags = ["Cedar-QA", "Birch-Finance"], WorkspaceToolAccess = new() { CanReadFiles = true, CanReadStorage = live, AllowAllStorageCatalogs = live },
-            ProjectStructureAccess = new() { CanRead = true, AllowAllProjects = true }
+            ProjectStructureAccess = new() { CanRead = true, AllowAllProjects = true, CanWriteTasks = !live },
+            ProcessAccess = new() { CanRead = !live, CanWrite = !live, AllowAllDefinitions = !live }
         });
         var reviewer = await catalog.SaveAgentAsync(new AgentEditorModel {
             Name = "Review assistant", Instructions = "Review the supplied task.", ProviderProfileId = provider, Model = "gpt-4.1-mini",
@@ -994,6 +1031,15 @@ public sealed partial class SharedWorkspaceBrowserTests {
             var workflowAccess = admin.GetByTestId("account-access-dialog");
             await workflowAccess.GetByRole(AriaRole.Tab, new() { Name = "Workflows" }).ClickAsync();
             await SelectGrantAsync(workflowAccess, review.WorkflowId, "Workflow");
+            await workflowAccess.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
+            await workflowAccess.GetByTestId("save-account-access").ClickAsync();
+            await Assertions.Expect(workflowAccess.GetByText("Access updated.")).ToBeVisibleAsync();
+            const string intakeKey = "architecture-decision-governance";
+            await PublishIntakeAsync(scope.ServiceProvider.GetRequiredService<ProcessAuthoringWorkspace>(), intakeKey, review);
+            await admin.ReloadAsync();
+            await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Project analyst" }).GetByTestId("open-account-access").ClickAsync();
+            await workflowAccess.GetByRole(AriaRole.Tab, new() { Name = "Processes" }).ClickAsync();
+            await SelectGrantAsync(workflowAccess, ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new(intakeKey)).Value, "Process");
             await workflowAccess.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
             await workflowAccess.GetByTestId("save-account-access").ClickAsync();
             await Assertions.Expect(workflowAccess.GetByText("Access updated.")).ToBeVisibleAsync();
@@ -1414,6 +1460,63 @@ public sealed partial class SharedWorkspaceBrowserTests {
             }
             await projectPage.CloseAsync();
         }
+        if (!live) {
+            var permissions = new Project { Name = "Note permissions", Slug = "check-note-permissions" };
+            db.Add(permissions);
+            await db.SaveChangesAsync();
+            var membership = new ProjectMembership {
+                AccountId = user.Id, ProjectId = permissions.Id, LifetimeId = permissions.LifetimeId,
+                Role = ProjectMemberRole.Editor, Features = ProjectWorkspaceFeatures.Gantt | ProjectWorkspaceFeatures.EditStructure
+            };
+            db.Add(membership);
+            await db.SaveChangesAsync();
+            const string noteRequest = "Add a note called CheckNotePermission";
+            const string addTasks = "VerifyLinkedPlan";
+            await CheckEditAsync(noteRequest, "Tento agent nesmí");
+            await CheckEditAsync(addTasks, "Gantt můžete číst");
+            membership.Features |= ProjectWorkspaceFeatures.EditSchedule;
+            await db.SaveChangesAsync();
+            await CheckEditAsync(addTasks, "Návrh změn", confirm: true);
+            var tasks = await work.Set<ProjectObjectRecord>().AsNoTracking()
+                .Where(row => row.ProjectId == permissions.Id && (row.Title == "Prepare" || row.Title == "Review"))
+                .OrderBy(row => row.StartUtc).ToArrayAsync();
+            Assert.Equal(2, tasks.Length);
+            var origin = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+            Assert.Equal(origin, tasks[0].StartUtc);
+            Assert.Equal(origin.AddHours(8), tasks[0].EndUtc);
+            Assert.Equal(tasks[0].EndUtc, tasks[1].StartUtc);
+            Assert.Equal(origin.AddHours(16), tasks[1].EndUtc);
+            Assert.True(await work.Set<ProjectObjectLinkRecord>().AnyAsync(link => link.ProjectId == permissions.Id &&
+                link.SourceNodeKey == tasks[1].NodeKey && link.TargetNodeKey == tasks[0].NodeKey && link.LinkKind == ProjectObjectLinkKind.DependsOn));
+            membership.Role = ProjectMemberRole.Reader;
+            membership.Features = ProjectWorkspaceFeatures.Gantt;
+            await db.SaveChangesAsync();
+            await CheckEditAsync(noteRequest, "Nemáte oprávnění");
+            Assert.False(await work.Set<ProjectObjectRecord>().AnyAsync(node => node.ProjectId == permissions.Id && node.Title == "CheckNotePermission"));
+
+            db.Remove(membership);
+            await db.SaveChangesAsync();
+
+            async Task CheckEditAsync(string prompt, string expected, bool confirm = false) {
+                var check = await memberContext.NewPageAsync();
+                await check.GotoAsync($"{shared.HttpsUrl}/projects/{permissions.Id:D}/structure?tab=gantt");
+                await check.GetByTestId("project-structure-gantt-agent-chats").ClickAsync();
+                await check.GetByTestId("assigned-open-chat").ClickAsync();
+                var chat = check.GetByTestId("assigned-agent-thread");
+                await chat.GetByTestId("chat-prompt-input").FillAsync(prompt);
+                await chat.GetByTestId("chat-send-button").ClickAsync();
+                await Assertions.Expect(chat).ToContainTextAsync(expected, new() { Timeout = 15000 });
+                await Assertions.Expect(chat).Not.ToContainTextAsync("false success");
+                var apply = chat.GetByTestId("assigned-apply");
+                if (confirm) {
+                    Assert.False(await work.Set<ProjectObjectRecord>().AnyAsync(row => row.ProjectId == permissions.Id && row.Title == "Prepare"));
+                    await apply.ClickAsync();
+                    await Assertions.Expect(chat).ToContainTextAsync("Změny jsou uložené", new() { Timeout = 15000 });
+                }
+                await Assertions.Expect(apply).ToHaveCountAsync(0);
+                await check.CloseAsync();
+            }
+        }
         db.Remove(await db.Set<ProjectMembership>().SingleAsync(member => member.ProjectId == mine.Id));
         await db.SaveChangesAsync();
         using var revoked = await shared.Client.PostAsJsonAsync(Route(mine), new { Question = "What is this project's name?" });
@@ -1488,6 +1591,24 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await Assertions.Expect(manager).ToContainTextAsync("Run reply");
             Assert.True(observedOnlyAuthorizedContent);
             Assert.Equal(4, Volatile.Read(ref requests));
+
+            await page.GotoAsync(shared.HttpsUrl + "/");
+            await page.GetByTestId("shell-agent-chats-action").ClickAsync();
+            await window.GetByTestId("assigned-open-chat").ClickAsync();
+            var chat = page.GetByTestId("assigned-agent-thread");
+            await chat.GetByTestId("chat-prompt-input").FillAsync("VerifyWorkflowLaunch. Run Manager intake with Probe.");
+            await chat.GetByTestId("chat-send-button").ClickAsync();
+            await Assertions.Expect(chat).ToContainTextAsync("Manager intake", new() { Timeout = 15000 });
+            await chat.GetByTestId("assigned-apply").ClickAsync();
+            await Assertions.Expect(chat).ToContainTextAsync("· Completed", new() { Timeout = 30000 });
+            await Assertions.Expect(chat).Not.ToContainTextAsync("false success");
+            await chat.GetByTestId("chat-prompt-input").FillAsync("VerifyProcessLaunch. Run Intake authorization.");
+            await chat.GetByTestId("chat-send-button").ClickAsync();
+            await Assertions.Expect(chat).ToContainTextAsync("Intake authorization", new() { Timeout = 15000 });
+            await chat.GetByTestId("assigned-apply").ClickAsync();
+            await Assertions.Expect(chat).ToContainTextAsync(new System.Text.RegularExpressions.Regex(
+                @"Launch · (Running|Completed) · [a-f0-9-]{36}"), new() { Timeout = 30000 });
+            await Assertions.Expect(chat).Not.ToContainTextAsync("false success");
         }
     }
 }

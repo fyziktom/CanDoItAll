@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.Modules.Workbench;
 
-public sealed class ProjectStructureGanttMutationService(
+public sealed partial class ProjectStructureGanttMutationService(
     IDbContextFactory<WorkbenchDbContext> dbContextFactory,
     ProjectRecordQueryService projects,
     CoordinatedDatabaseTransaction transactions,
@@ -330,6 +330,10 @@ public sealed class ProjectStructureGanttMutationService(
                 $"Project '{Mask(projectId)}' does not exist.");
         }
 
+        return await ReadRowsAsync(context, projectId, cancellationToken);
+    }
+
+    private static async Task<MutationState> ReadRowsAsync(WorkbenchDbContext context, Guid projectId, CancellationToken cancellationToken) {
         var objects = await context.Set<ProjectObjectRecord>()
             .Where(record => record.ProjectId == projectId)
             .ToListAsync(cancellationToken);
@@ -635,6 +639,11 @@ public sealed class ProjectStructureGanttMutationService(
         ProjectObjectRecord successor,
         DateTimeOffset now)
     {
+        return CreatePlannedTask(projectId, task, successor.ParentNodeKey,
+            (predecessor.PositionX + successor.PositionX) / 2, (predecessor.PositionY + successor.PositionY) / 2, now);
+    }
+
+    private static ProjectObjectRecord CreatePlannedTask(Guid projectId, GanttTask task, string? parent, double x, double y, DateTimeOffset now) {
         var progress = ProjectNodeInitialProgress.FromPreset("progress", task.ProgressPercent ?? 0);
         return new ProjectObjectRecord
         {
@@ -658,9 +667,9 @@ public sealed class ProjectStructureGanttMutationService(
                     Description = task.Title
                 }
             }),
-            ParentNodeKey = successor.ParentNodeKey,
-            PositionX = (predecessor.PositionX + successor.PositionX) / 2,
-            PositionY = (predecessor.PositionY + successor.PositionY) / 2,
+            ParentNodeKey = parent,
+            PositionX = x,
+            PositionY = y,
             StartUtc = task.Start,
             EndUtc = task.End,
             DurationSeconds = ProjectWorkbenchObjectModeling.CalculateDurationSeconds(task.Start, task.End),
