@@ -119,6 +119,15 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
         ProjectEditBlock.AgentStructure => cs
             ? "Tento agent nesmí měnit tyto uzly projektu. Vyberte jiného agenta nebo požádejte správce o oprávnění agenta upravovat strukturu."
             : "This agent cannot change these project nodes. Choose another agent or ask an administrator to enable structure edits for the agent.",
+        ProjectEditBlock.HierarchyCycle => cs
+            ? "Přesun by vytvořil cyklus. Vyberte cíl mimo přesouvanou větev."
+            : "Moving this branch would create a cycle. Choose a destination outside the branch.",
+        ProjectEditBlock.SameParent => cs
+            ? "Uzel už je pod zvoleným rodičem. Není co přesouvat."
+            : "The node is already under the selected parent. No move is needed.",
+        ProjectEditBlock.RestrictedBranch => cs
+            ? "V této větvi lze přesouvat jen viditelné textové uzly bez úkolů, souborů a spravovaných položek. Použijte editor struktury."
+            : "Only visible text nodes without tasks, files or managed items can be moved here. Use the structure editor.",
         ProjectEditBlock.NoPlan => cs
             ? "Chybí platný uložený termín. Uveďte začátek v UTC nebo nejdřív uložte termíny předchůdce v Ganttu."
             : "A saved schedule is missing. Specify a UTC start or first save the predecessor’s dates in Gantt.",
@@ -143,10 +152,10 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
     internal static string ScopeFor(SharedActionKind action) => Module(action, false).Scope;
 
     private static (string Scope, string Area) Module(SharedActionKind action, bool cs) => action switch {
-        SharedActionKind.CrmChange or SharedActionKind.CrmPerson or SharedActionKind.CrmOrganization => (ApiAccessScopeNames.WriteCrmHr, "CRM / HR"),
-        SharedActionKind.AgentTemplate => (ApiAccessScopeNames.WriteAgents, cs ? "šablony agentů" : "agent templates"),
+        SharedActionKind.CrmChange or SharedActionKind.CrmPerson or SharedActionKind.CrmOrganization or SharedActionKind.CrmAffiliation => (ApiAccessScopeNames.WriteCrmHr, "CRM / HR"),
+        SharedActionKind.AgentTemplate or SharedActionKind.CreateAgentTemplate => (ApiAccessScopeNames.WriteAgents, cs ? "šablony agentů" : "agent templates"),
         SharedActionKind.RunProcess => (ApiAccessScopeNames.ExecuteProcesses, cs ? "spuštění procesu" : "running processes"),
-        SharedActionKind.EditProcess => (ApiAccessScopeNames.WriteProcesses, cs ? "úpravy procesů" : "editing processes"),
+        SharedActionKind.EditProcess or SharedActionKind.RenameProcessStep => (ApiAccessScopeNames.WriteProcesses, cs ? "úpravy procesů" : "editing processes"),
         SharedActionKind.RunWorkflow or SharedActionKind.TestDraft => (ApiAccessScopeNames.ExecuteWorkflows, cs ? "spuštění workflow" : "running workflows"),
         SharedActionKind.CreateWorkflow or SharedActionKind.EditWorkflow => (ApiAccessScopeNames.WriteWorkflows, cs ? "úpravy workflow" : "editing workflows"),
         _ => throw new ArgumentOutOfRangeException(nameof(action))

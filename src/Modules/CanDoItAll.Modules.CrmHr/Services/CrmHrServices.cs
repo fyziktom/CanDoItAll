@@ -70,6 +70,16 @@ public sealed partial class PartyDirectoryService(
     private const string PartyNotFoundErrorCode = "crmhr.party.not-found";
     private const string MultiplePrimaryContactsErrorCode = "crmhr.party.multiple-primary-contacts";
 
+    public async Task<PartySummaryModel?> FindVisiblePartyAsync(string displayName, PartyType kind, CancellationToken token) {
+        await using var db = await dbContextFactory.CreateDbContextAsync(token);
+        var matches = await db.Set<Party>().Where(party => party.DisplayName == displayName && party.PartyType == kind &&
+                !party.IsSensitive && party.LifecycleStatus != PartyLifecycleStatus.Archived)
+            .Select(party => new PartySummaryModel(party.Id, party.DisplayName, party.PartyType, party.LifecycleStatus,
+                party.IsSensitive, party.ExternalCode, party.UpdatedAtUtc))
+            .Take(2).ToArrayAsync(token);
+        return matches.Length == 1 ? matches[0] : null;
+    }
+
     public async Task<IReadOnlyList<PartySummaryModel>> ListPartiesAsync(CancellationToken cancellationToken = default)
     {
         return (await ListDirectoryAsync(cancellationToken))

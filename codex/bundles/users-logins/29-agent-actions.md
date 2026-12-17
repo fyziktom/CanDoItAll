@@ -2,6 +2,8 @@
 
 Ověření na development, 17. 12. 2026. Výchozí sestavení bylo `ac3a1c411`. Osobní instance běží na portu 5251 a sdílená na 5252. Reference na 5032 zůstala beze změny.
 
+[Navazujících 21 scénářů](30-agent-actions.md) se věnuje přesunům větví, stavu a prioritě úkolů, vazbám CRM, šablonám, zkouškám vícekrokových workflow a přejmenování kroků procesu.
+
 ## Proč vedoucí nedokázal přidat dva úkoly
 
 Ve Společné zakázce měl účet vedoucího při pozorování roli Manager, všech sedm funkcí projektu a globální zápis struktury. Delivery Manager měl povolené nástroje, čtení projektu a obecný zápis `CanWrite`. V nativní politice tento zápis pokrývá úkoly i ostatní uzly, i když jednotlivé přepínače `CanWriteTasks` a `CanWriteNonTaskStructure` nejsou samostatně zaškrtnuté. `CanScheduleWork` řídí samostatný plánovač. Nepoužívá se k posunu úsečky v Ganttu.

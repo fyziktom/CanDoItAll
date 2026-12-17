@@ -128,7 +128,8 @@ public sealed partial class ProjectStructureGanttMutationService {
                 }
             } else {
                 if (edit.Kind != ProjectEditKind.EditTask || edit.After.HasValue || edit.Row is not > 0 ||
-                    edit.Title is null && edit.Progress is null && edit.Minutes is null && edit.StartUtc is null) {
+                    edit.Title is null && edit.Progress is null && edit.Minutes is null && edit.StartUtc is null &&
+                    edit.Priority is null && edit.Status is null) {
                     throw Invalid();
                 }
                 task = Resolve(edit.Row);
@@ -142,6 +143,17 @@ public sealed partial class ProjectStructureGanttMutationService {
                         : task.EndUtc - task.StartUtc ?? throw Invalid();
                     ApplyDates(task, start, start.Add(duration), now);
                     lines.Add($"{task.Title} · {Range(task)}");
+                }
+                if (edit.Priority is { } priority) {
+                    lines.Add($"{task.Title} · Priority {task.Priority} → {priority}");
+                    task.Priority = priority;
+                }
+                if (edit.Status is { } status) {
+                    var progress = ProjectWorkbenchObjectModeling.ResolveStatusBackedProgress(status.ToString());
+                    lines.Add($"{task.Title} · {task.Status} → {status} · {task.ProgressPercent} % → {progress.Percent} %");
+                    task.Status = status.ToString();
+                    task.ProgressMode = progress.Mode;
+                    task.ProgressPercent = progress.Percent;
                 }
                 task.UpdatedAtUtc = now;
             }

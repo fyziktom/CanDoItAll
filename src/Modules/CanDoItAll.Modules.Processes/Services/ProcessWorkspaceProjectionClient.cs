@@ -9,6 +9,8 @@ public interface IProcessWorkspaceProjectionClient
 {
     IProcessWorkspaceProjectionClient WithUiAuthority(ProcessAuthoringUiAuthority authority)
         => throw new NotSupportedException("This client does not support native UI authoring authority.");
+    Task<ProcessAuthoringOutcome> RenameStepAsync(ProcessStepTitleChange change, CancellationToken token)
+        => throw new NotSupportedException("This client does not support title-only step changes.");
     Task<ProcessAuthoringOperationStatus> GetAuthoringOperationAsync(ProcessAuthoringOperationQuery query, CancellationToken cancellationToken = default)
         => Task.FromResult(new ProcessAuthoringOperationStatus(ProcessAuthoringOperationState.Unavailable, null));
     Task<ProcessWorkspaceShellProjection> GetShellAsync(
@@ -76,6 +78,14 @@ public sealed class ProcessWorkspaceProjectionClient(
             scope.Dispose();
             throw;
         }
+    }
+
+    public async Task<ProcessAuthoringOutcome> RenameStepAsync(ProcessStepTitleChange change, CancellationToken token) {
+        await RequireUiAsync(true, token);
+        using var scope = CreateAuthoringScope();
+        var result = await scope.ServiceProvider.GetRequiredService<ProcessAuthoringWorkspace>().RenameStepAsync(change, token);
+        await RequireUiAsync(false, token);
+        return result;
     }
 
     public async Task<ProcessAuthoringOperationStatus> GetAuthoringOperationAsync(ProcessAuthoringOperationQuery query, CancellationToken cancellationToken = default) {

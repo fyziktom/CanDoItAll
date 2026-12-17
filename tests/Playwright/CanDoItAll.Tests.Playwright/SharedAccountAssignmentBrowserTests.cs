@@ -874,6 +874,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
     }
 
     private static async Task VerifyAssignedAgentAsync(bool live) {
+        const string intakeKey = "architecture-decision-governance";
         var key = live ? Environment.GetEnvironmentVariable("OPENAI_API_KEY") : "synthetic-provider-credential";
         if (string.IsNullOrWhiteSpace(key)) {
             throw new InvalidOperationException("The requested live provider check requires a configured OpenAI key.");
@@ -898,7 +899,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
                     name = (string?)null, input = (string?)null, instructionsText = (string?)null })
                 : answer;
             if (content.Contains("CheckNotePermission", StringComparison.Ordinal) || content.Contains("VerifyLinkedPlan", StringComparison.Ordinal) ||
-                content.Contains("VerifyWorkflowLaunch", StringComparison.Ordinal) || content.Contains("VerifyProcessLaunch", StringComparison.Ordinal)) {
+                content.Contains("VerifyWorkflowLaunch", StringComparison.Ordinal) || content.Contains("VerifyProcessLaunch", StringComparison.Ordinal) ||
+                content.Contains("CheckStepTitle", StringComparison.Ordinal) || content.Contains("CheckDuplicateTitle", StringComparison.Ordinal)) {
                 const string note = """
                     {"action":"ProjectEdit","language":"cs","answer":"false success","name":null,"input":null,"instructionsText":null,
                      "edits":[{"kind":"AddNote","title":"CheckNotePermission","row":null,"after":null,"startUtc":null,"minutes":null,"progress":null,"notes":null}]}
@@ -914,7 +916,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 const string process = """
                     {"action":"RunProcess","language":"en","answer":"false success","name":"Intake authorization","input":null,"instructionsText":null,"edits":[]}
                     """;
-                var change = content.Contains("VerifyProcessLaunch", StringComparison.Ordinal) ? process :
+                const string rename = """
+                    {"action":"RenameProcessStep","language":"en","answer":"false success","name":"Intake authorization",
+                     "rename":{"step":"Complete intake","newTitle":"CheckStepTitle"},"input":null,"instructionsText":null,"edits":[]}
+                    """;
+                const string invalid = """
+                    {"action":"RenameProcessStep","language":"en","answer":"false success","name":"Intake authorization",
+                     "rename":{"step":"Intake","newTitle":"Complete intake"},"input":null,"instructionsText":null,"edits":[]}
+                    """;
+                var change = content.Contains("CheckStepTitle", StringComparison.Ordinal) ? rename :
+                    content.Contains("CheckDuplicateTitle", StringComparison.Ordinal) ? invalid :
+                    content.Contains("VerifyProcessLaunch", StringComparison.Ordinal) ? process :
                     content.Contains("VerifyWorkflowLaunch", StringComparison.Ordinal) ? launch :
                     content.Contains("VerifyLinkedPlan", StringComparison.Ordinal) ? tasks : note;
                 return Results.Json(new { id = "chatcmpl-review", @object = "chat.completion", created = 1000, model = "gpt-4.1-mini",
@@ -962,7 +974,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         using var create = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("operator", "Project analyst", password, true,
             [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects, ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.ExecuteAgents,
                 ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ExecuteWorkflows, ApiAccessScopeNames.ReadLlmChats,
-                ..live ? Array.Empty<string>() : new[] { ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.ExecuteProcesses }]));
+                ..live ? Array.Empty<string>() : new[] { ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.WriteProcesses, ApiAccessScopeNames.ExecuteProcesses }]));
         create.EnsureSuccessStatusCode();
         var user = (await create.Content.ReadFromJsonAsync<ApiUserDetails>())!;
         var mine = new Project { Name = permitted, Slug = "assigned", CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow };
@@ -1034,12 +1046,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await workflowAccess.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
             await workflowAccess.GetByTestId("save-account-access").ClickAsync();
             await Assertions.Expect(workflowAccess.GetByText("Access updated.")).ToBeVisibleAsync();
-            const string intakeKey = "architecture-decision-governance";
             await PublishIntakeAsync(scope.ServiceProvider.GetRequiredService<ProcessAuthoringWorkspace>(), intakeKey, review);
             await admin.ReloadAsync();
             await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Project analyst" }).GetByTestId("open-account-access").ClickAsync();
             await workflowAccess.GetByRole(AriaRole.Tab, new() { Name = "Processes" }).ClickAsync();
             await SelectGrantAsync(workflowAccess, ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new(intakeKey)).Value, "Process");
+            await workflowAccess.GetByLabel("Edit", new() { Exact = true }).CheckAsync();
             await workflowAccess.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
             await workflowAccess.GetByTestId("save-account-access").ClickAsync();
             await Assertions.Expect(workflowAccess.GetByText("Access updated.")).ToBeVisibleAsync();
@@ -1608,6 +1620,34 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await chat.GetByTestId("assigned-apply").ClickAsync();
             await Assertions.Expect(chat).ToContainTextAsync(new System.Text.RegularExpressions.Regex(
                 @"Launch · (Running|Completed) · [a-f0-9-]{36}"), new() { Timeout = 30000 });
+            await Assertions.Expect(chat).Not.ToContainTextAsync("false success");
+
+            await chat.GetByTestId("chat-prompt-input").FillAsync("CheckDuplicateTitle. In Intake authorization rename Intake to Complete intake.");
+            await chat.GetByTestId("chat-send-button").ClickAsync();
+            await Assertions.Expect(chat).ToContainTextAsync("unused new step title", new() { Timeout = 15000 });
+            await Assertions.Expect(chat.GetByTestId("assigned-apply")).ToHaveCountAsync(0);
+
+            var authoring = scope.ServiceProvider.GetRequiredService<ProcessAuthoringWorkspace>();
+            var original = await authoring.ReadAsync(ProcessWorkspaceShellScope.Global, new(intakeKey), CancellationToken.None);
+            Assert.NotNull(original.PublishedId);
+            async Task<string> ReadTitleAsync() {
+                await using var observation = owner.CreateAsyncScope();
+                var current = await observation.ServiceProvider.GetRequiredService<ProcessAuthoringWorkspace>()
+                    .ReadAsync(ProcessWorkspaceShellScope.Global, new(intakeKey), CancellationToken.None);
+                Assert.Equal(original.PublishedId, current.PublishedId);
+                var title = current.Content.Definition.Steps.Single(step => step.Key == "finish").Title;
+                var expected = ProcessAuthoringCodec.Read(ProcessAuthoringCodec.Write(original.Content));
+                expected.Definition.Steps.Single(step => step.Key == "finish").Title = title;
+                Assert.Equal(ProcessAuthoringCodec.Write(expected), ProcessAuthoringCodec.Write(current.Content));
+                return title;
+            }
+            await chat.GetByTestId("chat-prompt-input").FillAsync("In Intake authorization rename Complete intake to CheckStepTitle.");
+            await chat.GetByTestId("chat-send-button").ClickAsync();
+            await Assertions.Expect(chat).ToContainTextAsync("Complete intake → CheckStepTitle", new() { Timeout = 15000 });
+            Assert.Equal("Complete intake", await ReadTitleAsync());
+            await chat.GetByTestId("assigned-apply").ClickAsync();
+            await Assertions.Expect(chat).ToContainTextAsync("Step renamed in the process draft.", new() { Timeout = 15000 });
+            Assert.Equal("CheckStepTitle", await ReadTitleAsync());
             await Assertions.Expect(chat).Not.ToContainTextAsync("false success");
         }
     }

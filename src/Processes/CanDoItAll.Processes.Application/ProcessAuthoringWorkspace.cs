@@ -7,6 +7,9 @@ using CanDoItAll.Processes.Templates;
 
 namespace CanDoItAll.Processes.Application;
 
+public sealed record ProcessStepTitleChange(ProcessDefinitionCatalogItemKey DefinitionKey, ProcessDefinitionStepKey StepKey,
+    ProcessDefinitionStepEditorVersionToken ExpectedVersion, string OriginalTitle, string Title, Guid OperationId);
+
 public sealed record ProcessAuthoringSession(ProcessWorkspaceShellScope Scope, ProcessAuthoringAddress Address, long Revision,
     ProcessAuthoringLifecycle Lifecycle, ProcessAuthoringContent Content, Guid? PublishedId, ProcessAuthoringObservation Observation, string Token) {
     public DateTimeOffset? CommittedAtUtc { get; init; }
@@ -88,6 +91,32 @@ public sealed class ProcessAuthoringWorkspace(IProcessAuthoringStore store, IPro
         return new(receipt is null ? ProcessAuthoringOperationState.NotRecorded : receipt.Outcome == ProcessAuthoringOutcome.Accepted
             ? ProcessAuthoringOperationState.Committed : ProcessAuthoringOperationState.Rejected,
             receipt?.Snapshot is null ? null : FromReceipt(query.Scope, receipt).Observation);
+    }
+
+    public async Task<ProcessAuthoringOutcome> RenameStepAsync(ProcessStepTitleChange change, CancellationToken token) {
+        var scope = ProcessWorkspaceShellScope.Global;
+        if (change.OperationId == Guid.Empty || string.IsNullOrWhiteSpace(change.Title) || change.Title.Length > 200 ||
+            change.Title != change.Title.Trim() || change.Title.Any(char.IsControl) || string.IsNullOrEmpty(change.ExpectedVersion.Value)) {
+            throw new ArgumentException("A step rename requires a version, an operation identity and a valid title.", nameof(change));
+        }
+        var fingerprint = ProcessAuthoringRequests.Capture(change).Fingerprint;
+        if (await RecoverAsync(scope, change.DefinitionKey, change.ExpectedVersion.Value, change.OperationId, fingerprint, token) is { } replay) {
+            return replay.Outcome;
+        }
+        var baseline = await ReadAsync(scope, change.DefinitionKey, token);
+        if (!Matches(baseline, change.ExpectedVersion.Value) || baseline.Lifecycle == ProcessAuthoringLifecycle.Archived ||
+            baseline.Content.Definition.Steps.Any(step => step.Title == change.Title)) {
+            return ProcessAuthoringOutcome.Conflict;
+        }
+        var content = ProcessAuthoringCodec.Read(ProcessAuthoringCodec.Write(baseline.Content));
+        var target = content.Definition.Steps.SingleOrDefault(step => step.Key == change.StepKey.Value);
+        if (target is null || target.Title != change.OriginalTitle) {
+            return ProcessAuthoringOutcome.Conflict;
+        }
+        target.Title = change.Title;
+        var saved = await CommitAsync(baseline, change.OperationId, fingerprint, content, ProcessAuthoringLifecycle.Draft,
+            false, new(StepKey: target.Key), token);
+        return saved.Outcome;
     }
 
     public bool Matches(ProcessAuthoringSession current, string? expectedToken) {
@@ -182,6 +211,7 @@ internal static class ProcessAuthoringRequests {
 [JsonSerializable(typeof(ProcessDefinitionEditorCommand))]
 [JsonSerializable(typeof(ProcessDefinitionRoleEditorCommand))]
 [JsonSerializable(typeof(ProcessDefinitionStepEditorCommand))]
+[JsonSerializable(typeof(ProcessStepTitleChange))]
 [JsonSerializable(typeof(ProcessDefinitionCanvasCommand))]
 [JsonSerializable(typeof(ProcessTemplateImportCommand))]
 internal sealed partial class ProcessAuthoringCommandJsonContext : JsonSerializerContext;

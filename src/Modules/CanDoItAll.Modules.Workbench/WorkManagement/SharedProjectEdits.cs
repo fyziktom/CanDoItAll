@@ -5,14 +5,18 @@ using CanDoItAll.SharedKernel;
 namespace CanDoItAll.Modules.Workbench;
 
 public enum ProjectEditKind {
-    AddTask, EditTask, AddDependency, RemoveDependency, AddNote, AddDecision, AddPhase, AddMilestone, EditNode
+    AddTask, EditTask, AddDependency, RemoveDependency, AddNote, AddDecision, AddPhase, AddMilestone, EditNode,
+    AddTestPlan, AddTestEvidence, MoveBranch, SetPriority, SetStatus
 }
 
+public enum ReviewedNodeStatus { Draft, Active, Blocked, Review, Done }
+
 public sealed record ProjectEdit(ProjectEditKind Kind, int? Row, int? After, string? Title, string? Notes,
-    DateTimeOffset? StartUtc, int? Minutes, int? Progress);
+    DateTimeOffset? StartUtc, int? Minutes, int? Progress, int? Parent = null,
+    int? Priority = null, ReviewedNodeStatus? Status = null);
 
 public enum ProjectEditBlock {
-    None, UserStructure, UserGantt, UserSchedule, AgentTasks, AgentStructure, NoPlan, Invalid, Stale, Mixed, TooMany
+    None, UserStructure, UserGantt, UserSchedule, AgentTasks, AgentStructure, NoPlan, Invalid, Stale, Mixed, TooMany, HierarchyCycle, RestrictedBranch, SameParent
 }
 
 public sealed class ProjectEditRefusedException(ProjectEditBlock reason) : InvalidOperationException(reason.ToString()) {
@@ -29,7 +33,7 @@ public sealed class ReviewedProjectEdit {
     internal Func<CancellationToken, Task> Apply { get; }
 }
 
-public sealed class SharedProjectEdits(ProjectStructureGanttMutationService gantt, ProjectStructureAgentService nodes,
+public sealed partial class SharedProjectEdits(ProjectStructureGanttMutationService gantt, ProjectStructureAgentService nodes,
     ProjectStructureLeaseService leases, ProjectWorkbenchService workbench, SharedProjectPortfolio projects,
     ProjectStructureChangeSession changes) {
 
@@ -58,10 +62,18 @@ public sealed class SharedProjectEdits(ProjectStructureGanttMutationService gant
         if (thread == Guid.Empty || !agent.Permissions.CanUseTools || agent.IsTemplate || agent.Status != AgentLifecycleStatus.Active) {
             throw new UnauthorizedAccessException();
         }
-        if (edits.Count is < 1 or > 12) {
+        if (edits.Count == 0) {
+            throw new ProjectEditRefusedException(ProjectEditBlock.Invalid);
+        }
+        if (edits.Count > 12) {
             throw new ProjectEditRefusedException(ProjectEditBlock.TooMany);
         }
         if (edits.Any(item => item is null || !Enum.IsDefined(item.Kind) || item.Title is { Length: > 200 } ||
+            item.Priority is < 0 or > 6 || item.Status is { } status && !Enum.IsDefined(status) ||
+            item.Status.HasValue && item.Progress.HasValue ||
+            item.Kind != ProjectEditKind.MoveBranch && item.Parent.HasValue ||
+            item.Kind is not (ProjectEditKind.SetPriority or ProjectEditKind.EditTask) && item.Priority.HasValue ||
+            item.Kind is not (ProjectEditKind.SetStatus or ProjectEditKind.EditTask) && item.Status.HasValue ||
             item.Title is not null && (string.IsNullOrWhiteSpace(item.Title) || item.Title.Any(char.IsControl)) ||
             item.Notes is { Length: > 2000 } || item.Notes?.Contains('\0') == true)) {
             throw new ProjectEditRefusedException(ProjectEditBlock.Invalid);
@@ -110,6 +122,9 @@ public sealed class SharedProjectEdits(ProjectStructureGanttMutationService gant
         if (edit.After.HasValue || edit.StartUtc.HasValue || edit.Minutes.HasValue || edit.Progress.HasValue) {
             throw new ProjectEditRefusedException(ProjectEditBlock.Invalid);
         }
+        if (edit.Kind is ProjectEditKind.MoveBranch or ProjectEditKind.SetPriority or ProjectEditKind.SetStatus) {
+            return await ReviewStructureAsync(graph, edit, owner, authorize, token);
+        }
         if (edit.Kind == ProjectEditKind.EditNode) {
             var original = edit.Row is > 0 ? graph.TextNodes.ElementAtOrDefault(edit.Row.Value - 1) : null;
             if (original is null || original.Kind == ProjectObjectType.WorkItem || edit.Title is null && edit.Notes is null) {
@@ -132,6 +147,8 @@ public sealed class SharedProjectEdits(ProjectStructureGanttMutationService gant
             ProjectEditKind.AddDecision => ProjectObjectType.Decision,
             ProjectEditKind.AddPhase => ProjectObjectType.Phase,
             ProjectEditKind.AddMilestone => ProjectObjectType.Milestone,
+            ProjectEditKind.AddTestPlan => ProjectObjectType.TestPlan,
+            ProjectEditKind.AddTestEvidence => ProjectObjectType.TestEvidence,
             _ => throw new ProjectEditRefusedException(ProjectEditBlock.Invalid)
         };
         if (edit.Row.HasValue || edit.Title is null) {

@@ -251,13 +251,17 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
     }
 
     private async Task<IProcessWorkspaceProjectionClient> ProcessWriterAsync(string openedKey, ProcessDefinitionCatalogItemKey key,
-        ProcessWorkspaceShellScope scope, Guid operationId, CancellationToken token) {
+        ProcessWorkspaceShellScope scope, Guid operationId, CancellationToken token,
+        Func<CancellationToken, ValueTask>? revalidateAgent = null) {
         var id = ProcessDefinitionCatalogProjectionService.CreateDefinitionId(key).Value;
         if (key.Value != openedKey || scope != ProcessWorkspaceShellScope.Global || operationId == Guid.Empty) {
             throw new UnauthorizedAccessException();
         }
         var (user, _) = await session.RequireBrowserBindingAsync(token);
         async ValueTask RequireAsync(bool write, CancellationToken current) {
+            if (write && revalidateAgent is not null) {
+                await revalidateAgent(current);
+            }
             if ((await session.RequireAccountAsync(current)).UserId != user ||
                     !(await authorization.ReadAsync(AccountResourceKind.Process, current)).Has(id, write ? AccountResourceRights.Edit : AccountResourceRights.Read)) {
                 throw new UnauthorizedAccessException();
@@ -277,6 +281,13 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
         var client = await ProcessWriterAsync(openedKey, command.DefinitionKey, command.Scope, command.OperationId, token);
         var result = await client.ExecuteDefinitionRoleEditorCommandAsync(command, token);
         return result.Receipt;
+    }
+
+    internal async Task<ProcessAuthoringOutcome> RenameStepAsync(ProcessStepTitleChange change, Func<CancellationToken, ValueTask> revalidateAgent,
+        CancellationToken token) {
+        var client = await ProcessWriterAsync(change.DefinitionKey.Value, change.DefinitionKey, ProcessWorkspaceShellScope.Global,
+            change.OperationId, token, revalidateAgent);
+        return await client.RenameStepAsync(change, token);
     }
 
     internal async Task<ProcessDefinitionStepCommandReceipt> SaveStepAsync(string openedKey, ProcessDefinitionStepEditorCommand command, CancellationToken token) {

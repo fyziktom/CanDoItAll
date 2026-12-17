@@ -1,5 +1,7 @@
 using System.Text.Json;
+using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Web.Collaboration;
@@ -72,11 +74,92 @@ public sealed class SharedChatActionsTests {
         Assert.Throws<JsonException>(() => SharedActionRequest.Parse(proposal.Replace("\"ProjectEdit\"", "\"Answer\"")));
     }
 
+    private static AgentDefinition Reviewer() {
+        var now = DateTimeOffset.UtcNow;
+        return new(Guid.NewGuid(), "Reviewer", "", "", "", AgentLifecycleStatus.Active, null, "test",
+            default, default, 0, false, false, "{}", false, "", AgentPermissionsPolicy.Default, [], [], now, now);
+    }
+
+    [Fact]
+    public void Typed_commands_cannot_smuggle_an_unrelated_rename_or_credential() {
+        const string request = """
+            {"action":"RenameProcessStep","language":"en","answer":"","name":"Intake","input":null,"instructionsText":null,
+             "edits":[],"rename":{"step":"Prepare","newTitle":"Prepare documents"}}
+            """;
+        Assert.Equal("Prepare documents", SharedActionRequest.Parse(request).Rename?.NewTitle);
+        Assert.Throws<JsonException>(() => SharedActionRequest.Parse(request.Replace("RenameProcessStep", "RunProcess")));
+        Assert.Throws<JsonException>(() => SharedActionRequest.Parse(request.Replace("\"step\":", "\"secret\":1,\"step\":")));
+    }
+
+    [Fact]
+    public void Template_is_a_private_draft_with_no_executable_authority() {
+        var draft = SharedAgentAutomation.NewTemplate("Review", "Check prices");
+        Assert.True(draft.IsTemplate);
+        Assert.False(draft.SharedTemplate);
+        Assert.Equal(AgentLifecycleStatus.Draft, draft.Status);
+        Assert.False(draft.ApiAvailable);
+        Assert.False(draft.Permissions.CanUseTools);
+        Assert.False(draft.Permissions.CanScheduleWork);
+        Assert.True(draft.Permissions.RequiresApprovalForExternalCalls);
+        Assert.NotNull(draft.Permissions.AllowedSecrets);
+        Assert.Empty(draft.Permissions.AllowedSecrets);
+    }
+
+    [Fact]
+    public void Reviewed_chain_preserves_order_and_validates_as_a_native_workflow() {
+        var draft = new SharedTextWorkflow("Estimate", "", [new("Extract", "Read"), new("Total", "Add"), new("Check", "Compare")]);
+        var steps = draft.CreateComponents(Reviewer(), DateTimeOffset.UtcNow);
+        Assert.NotNull(steps);
+        var definition = RemoteWorkflowCatalog.CreateReviewDefinition(draft.Name, steps);
+        Assert.True(new WorkflowDefinitionValidator().Validate(definition, steps).Succeeded);
+        var graph = definition.Graph;
+        Assert.Equal(new[] { "Extract", "Total", "Check" }, graph.Nodes.Where(node => node.Kind == WorkflowNodeKind.LlmCall).Select(node => node.Name));
+        Assert.Equal(graph.Nodes.SkipLast(1).Select(node => node.Id), graph.Edges.Select(edge => edge.SourceNodeId));
+        Assert.Equal(graph.Nodes.Skip(1).Select(node => node.Id), graph.Edges.Select(edge => edge.TargetNodeId));
+    }
+
+    [Fact]
+    public void Legacy_single_step_is_supported_and_ambiguous_sequences_are_rejected() {
+        var draft = new SharedTextWorkflow("Review", "Check totals");
+        var agent = Reviewer();
+        var now = agent.UpdatedAtUtc;
+        Assert.Single(draft.CreateComponents(agent, now)!);
+        var duplicate = draft with { Instructions = "", Steps = [new("Read", "A"), new(" Read ", "B")] };
+        Assert.Null(duplicate.CreateComponents(agent, now));
+        Assert.Null((draft with { Steps = [new("Read", "A"), new("Write", "B")] }).CreateComponents(agent, now));
+        Assert.Null((duplicate with { Steps = [] }).CreateComponents(agent, now));
+        Assert.Null((duplicate with { Steps = [new("Read", "A"), new("Test", new string('b', 4001))] }).CreateComponents(agent, now));
+    }
+
+    [Fact]
+    public async Task Test_forwards_each_result_and_totals_usage_across_steps() {
+        var chain = new SharedTextWorkflow("Estimate", "", [new("Read", "A"), new("Check", "B")]);
+        var steps = chain.CreateComponents(Reviewer(), DateTimeOffset.UtcNow)!;
+        var receipt = await SharedTextWorkflow.TryStepsAsync(steps, "value", false, _ => ValueTask.CompletedTask,
+            (instruction, input, _) => Task.FromResult(new SharedModelReply(input + instruction, new(3, 0.25m))), CancellationToken.None);
+        Assert.True(receipt.Succeeded);
+        Assert.Contains("valueAB", receipt.Message);
+        Assert.Equal(new SharedTurnUsage(6, 0.5m), receipt.Usage);
+    }
+
+    [Fact]
+    public async Task Losing_access_during_a_test_prevents_the_next_model_call() {
+        var chain = new SharedTextWorkflow("Estimate", "", [new("Read", "A"), new("Check", "B")]);
+        var steps = chain.CreateComponents(Reviewer(), DateTimeOffset.UtcNow)!;
+        var calls = 0;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => SharedTextWorkflow.TryStepsAsync(steps, "value", false,
+            _ => calls == 0 ? ValueTask.CompletedTask : throw new UnauthorizedAccessException(),
+            (_, input, _) => {
+                calls++;
+                return Task.FromResult(new SharedModelReply(input, new(3, 0.25m)));
+            }, CancellationToken.None));
+        Assert.Equal(1, calls);
+    }
+
     [Fact]
     public async Task Approval_is_single_use_and_bound_to_agent_version_and_thread() {
-        var now = DateTimeOffset.UtcNow;
-        var agent = new AgentDefinition(Guid.NewGuid(), "Reviewer", "", "", "", AgentLifecycleStatus.Active, null, "test",
-            default, default, 0, false, false, "{}", false, "", AgentPermissionsPolicy.Default, [], [], now, now);
+        var agent = Reviewer();
+        var now = agent.UpdatedAtUtc;
         var thread = Guid.NewGuid();
         var effects = 0;
         var review = new SharedChatReview(thread, agent, true, _ => {
