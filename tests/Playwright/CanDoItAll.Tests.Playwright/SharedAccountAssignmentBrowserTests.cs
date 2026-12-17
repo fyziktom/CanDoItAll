@@ -875,6 +875,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
     private static async Task VerifyAssignedAgentAsync(bool live) {
         const string intakeKey = "architecture-decision-governance";
+        const string appendApproval = "Add management approval after Review";
+        const string zeroDuration = "Add a zero-minute approval after Review";
         var key = live ? Environment.GetEnvironmentVariable("OPENAI_API_KEY") : "synthetic-provider-credential";
         if (string.IsNullOrWhiteSpace(key)) {
             throw new InvalidOperationException("The requested live provider check requires a configured OpenAI key.");
@@ -898,7 +900,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 ? JsonSerializer.Serialize(new { action = "Answer", language = "en", answer, edits = Array.Empty<object>(),
                     name = (string?)null, input = (string?)null, instructionsText = (string?)null })
                 : answer;
-            if (content.Contains("CheckNotePermission", StringComparison.Ordinal) || content.Contains("VerifyLinkedPlan", StringComparison.Ordinal) ||
+            var approval = content.Contains(appendApproval, StringComparison.Ordinal);
+            var zero = content.Contains(zeroDuration, StringComparison.Ordinal);
+            if (approval || zero || content.Contains("CheckNotePermission", StringComparison.Ordinal) || content.Contains("VerifyLinkedPlan", StringComparison.Ordinal) ||
                 content.Contains("VerifyWorkflowLaunch", StringComparison.Ordinal) || content.Contains("VerifyProcessLaunch", StringComparison.Ordinal) ||
                 content.Contains("CheckStepTitle", StringComparison.Ordinal) || content.Contains("CheckDuplicateTitle", StringComparison.Ordinal)) {
                 const string note = """
@@ -924,7 +928,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
                     {"action":"RenameProcessStep","language":"en","answer":"false success","name":"Intake authorization",
                      "rename":{"step":"Intake","newTitle":"Complete intake"},"input":null,"instructionsText":null,"edits":[]}
                     """;
-                var change = content.Contains("CheckStepTitle", StringComparison.Ordinal) ? rename :
+                var change = approval || zero ? JsonSerializer.Serialize(new {
+                    action = "ProjectEdit", language = "cs", answer = "false success", name = (string?)null,
+                    input = (string?)null, instructionsText = (string?)null,
+                    edits = new[] { new { kind = "AddTask", title = "Management approval", row = (int?)null, after = 2,
+                        startUtc = (string?)null, minutes = zero ? 0 : (int?)null, progress = (int?)null, notes = (string?)null } }
+                }) : content.Contains("CheckStepTitle", StringComparison.Ordinal) ? rename :
                     content.Contains("CheckDuplicateTitle", StringComparison.Ordinal) ? invalid :
                     content.Contains("VerifyProcessLaunch", StringComparison.Ordinal) ? process :
                     content.Contains("VerifyWorkflowLaunch", StringComparison.Ordinal) ? launch :
@@ -1488,7 +1497,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await CheckEditAsync(addTasks, "Gantt můžete číst");
             membership.Features |= ProjectWorkspaceFeatures.EditSchedule;
             await db.SaveChangesAsync();
-            await CheckEditAsync(addTasks, "Návrh změn", confirm: true);
+            await CheckEditAsync(addTasks, "Návrh změn", "Prepare");
             var tasks = await work.Set<ProjectObjectRecord>().AsNoTracking()
                 .Where(row => row.ProjectId == permissions.Id && (row.Title == "Prepare" || row.Title == "Review"))
                 .OrderBy(row => row.StartUtc).ToArrayAsync();
@@ -1500,16 +1509,26 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Assert.Equal(origin.AddHours(16), tasks[1].EndUtc);
             Assert.True(await work.Set<ProjectObjectLinkRecord>().AnyAsync(link => link.ProjectId == permissions.Id &&
                 link.SourceNodeKey == tasks[1].NodeKey && link.TargetNodeKey == tasks[0].NodeKey && link.LinkKind == ProjectObjectLinkKind.DependsOn));
+
+            await CheckEditAsync(zeroDuration, "alespoň jedna minuta");
+            await CheckEditAsync(appendApproval, "výchozí délku z Ganttu", "Management approval");
+            var approvalTask = await work.Set<ProjectObjectRecord>().AsNoTracking()
+                .SingleAsync(row => row.ProjectId == permissions.Id && row.Title == "Management approval");
+            Assert.Equal(tasks[1].EndUtc, approvalTask.StartUtc);
+            Assert.Equal(origin.AddHours(24), approvalTask.EndUtc);
+            Assert.True(await work.Set<ProjectObjectLinkRecord>().AnyAsync(link => link.ProjectId == permissions.Id &&
+                link.SourceNodeKey == approvalTask.NodeKey && link.TargetNodeKey == tasks[1].NodeKey && link.LinkKind == ProjectObjectLinkKind.DependsOn));
             membership.Role = ProjectMemberRole.Reader;
             membership.Features = ProjectWorkspaceFeatures.Gantt;
             await db.SaveChangesAsync();
             await CheckEditAsync(noteRequest, "Nemáte oprávnění");
+            await CheckEditAsync(appendApproval, "Nemáte oprávnění");
             Assert.False(await work.Set<ProjectObjectRecord>().AnyAsync(node => node.ProjectId == permissions.Id && node.Title == "CheckNotePermission"));
 
             db.Remove(membership);
             await db.SaveChangesAsync();
 
-            async Task CheckEditAsync(string prompt, string expected, bool confirm = false) {
+            async Task CheckEditAsync(string prompt, string expected, string? newTitle = null) {
                 var check = await memberContext.NewPageAsync();
                 await check.GotoAsync($"{shared.HttpsUrl}/projects/{permissions.Id:D}/structure?tab=gantt");
                 await check.GetByTestId("project-structure-gantt-agent-chats").ClickAsync();
@@ -1520,8 +1539,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 await Assertions.Expect(chat).ToContainTextAsync(expected, new() { Timeout = 15000 });
                 await Assertions.Expect(chat).Not.ToContainTextAsync("false success");
                 var apply = chat.GetByTestId("assigned-apply");
-                if (confirm) {
-                    Assert.False(await work.Set<ProjectObjectRecord>().AnyAsync(row => row.ProjectId == permissions.Id && row.Title == "Prepare"));
+                if (prompt == appendApproval && newTitle is not null) {
+                    await Assertions.Expect(chat).ToContainTextAsync("2026-12-19 04:00 – 2026-12-19 12:00 UTC · 8 h (*)");
+                    await Assertions.Expect(chat).ToContainTextAsync("Review → Management approval");
+                }
+                if (newTitle is not null) {
+                    Assert.False(await work.Set<ProjectObjectRecord>().AnyAsync(row => row.ProjectId == permissions.Id && row.Title == newTitle));
                     await apply.ClickAsync();
                     await Assertions.Expect(chat).ToContainTextAsync("Změny jsou uložené", new() { Timeout = 15000 });
                 }

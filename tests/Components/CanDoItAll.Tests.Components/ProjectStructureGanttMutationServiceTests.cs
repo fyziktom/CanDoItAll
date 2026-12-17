@@ -17,6 +17,40 @@ public sealed class ProjectStructureGanttMutationServiceTests
     private static readonly DateTimeOffset Baseline = new(2026, 7, 14, 8, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task Chat_preview_chains_default_and_explicit_durations_without_mutating_the_schedule() {
+        await using var fixture = await MutationFixture.CreateAsync();
+        var first = new ProjectEdit(ProjectEditKind.AddTask, null, null, "Review", null, Baseline, null, null);
+        var second = first with { Title = "Approval", StartUtc = null, After = -1, Minutes = 90 };
+        var third = second with { Title = "Handover", After = -2, Minutes = null };
+
+        var proposal = await fixture.ReviewAsync(first, second, third);
+
+        Assert.Contains("Review · 2026-07-14 08:00 – 2026-07-14 16:00 UTC · 8 h (*)", proposal.Description);
+        Assert.Contains("Approval · 2026-07-14 16:00 – 2026-07-14 17:30 UTC · 90 min", proposal.Description);
+        Assert.Contains("Handover · 2026-07-14 17:30 – 2026-07-15 01:30 UTC · 8 h (*)", proposal.Description);
+        Assert.Contains("Review → Approval", proposal.Description);
+        Assert.Contains("Approval → Handover", proposal.Description);
+        Assert.Empty(await fixture.LoadLinksAsync());
+    }
+
+    [Theory]
+    [InlineData(null, null, ProjectEditBlock.MissingStart)]
+    [InlineData(-1, 0, ProjectEditBlock.InvalidDuration)]
+    [InlineData(-1, -1, ProjectEditBlock.InvalidDuration)]
+    [InlineData(-1, 525601, ProjectEditBlock.InvalidDuration)]
+    [InlineData(-1, null, ProjectEditBlock.PredecessorOverlap)]
+    public async Task Chat_default_does_not_mask_invalid_times(int? after, int? minutes, ProjectEditBlock reason) {
+        await using var fixture = await MutationFixture.CreateAsync();
+        var first = new ProjectEdit(ProjectEditKind.AddTask, null, null, "Review", null, Baseline, 30, null);
+        var next = first with { Title = "Approval", StartUtc = after.HasValue && minutes is null ? Baseline : null, After = after, Minutes = minutes };
+
+        var refused = await Assert.ThrowsAsync<ProjectEditRefusedException>(() => fixture.ReviewAsync(first, next));
+
+        Assert.Equal(reason, refused.Reason);
+        Assert.Empty(await fixture.LoadLinksAsync());
+    }
+
+    [Fact]
     public async Task ApplyTitleAsync_RejectsStaleTitleWithoutWriting()
     {
         await using var fixture = await MutationFixture.CreateAsync(
@@ -1091,12 +1125,23 @@ public sealed class ProjectStructureGanttMutationServiceTests
         private MutationFixture(
             Guid projectId,
             TestDbContextFactory dbContextFactory,
-            ProjectStructureGanttMutationService service, ProjectStructureAgentContext owner)
+            ProjectStructureGanttMutationService service, ProjectStructureAgentContext owner, ProjectStructureLeaseService leases)
         {
             ProjectId = projectId;
             this.dbContextFactory = dbContextFactory;
             Service = service;
             Owner = owner;
+            Leases = leases;
+        }
+
+        private ProjectStructureLeaseService Leases { get; }
+
+        public Task<ReviewedProjectEdit> ReviewAsync(params ProjectEdit[] edits) {
+            var graph = new SharedStructureGraph(Assert.IsType<ProjectWriteAdmission>(Owner.ExpectedProjectAdmission),
+                "Gantt mutation tests", ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(ProjectId), ProjectWorkspaceAccess.All, []) {
+                Plan = new([], [], [], [])
+            };
+            return Service.ReviewAsync(graph, edits, Owner, Leases, _ => ValueTask.CompletedTask, CancellationToken.None);
         }
 
         public Guid ProjectId { get; }
@@ -1156,7 +1201,8 @@ public sealed class ProjectStructureGanttMutationServiceTests
             var owner = new ProjectStructureAgentContext("gantt-fixture", "Gantt fixture", "test", "test", "", "gantt-fixture") {
                 ExpectedProjectAdmission = owners.MutationScopes.BindSnapshot(snapshot)
             };
-            return new MutationFixture(projectId, factory, service, owner);
+            var leases = new ProjectStructureLeaseService(owners.WorkbenchFactory, owners.MutationScopes, new FixedClock(Baseline.AddDays(1)));
+            return new MutationFixture(projectId, factory, service, owner, leases);
         }
 
         public async Task<ProjectObjectRecord> FindTaskAsync(string nodeKey)

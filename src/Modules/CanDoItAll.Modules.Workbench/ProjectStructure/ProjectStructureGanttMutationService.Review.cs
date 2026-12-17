@@ -1,5 +1,6 @@
 using System.Globalization;
 using CanDoItAll.Components.Gantt;
+using CanDoItAll.Modules.Workbench.CanvasAdapters;
 using CanDoItAll.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -57,18 +58,23 @@ public sealed partial class ProjectStructureGanttMutationService {
             if (row is < 0 && row >= -created.Count) {
                 return created[-row.Value - 1];
             }
-            throw Invalid();
+            throw new ProjectStructureGanttMutationException(ProjectStructureGanttMutationErrorCode.TaskNotFound,
+                "The task reference does not match a current row or an earlier addition.");
         }
         void Link(ProjectObjectRecord from, ProjectObjectRecord to, bool remove) {
-            var existing = edges.SingleOrDefault(edge => edge.SuccessorId == to.NodeKey && edge.PredecessorId == from.NodeKey);
-            if (from == to || remove != (existing is not null)) {
-                throw Invalid();
+            if (from == to) {
+                throw new ProjectStructureGanttMutationException(ProjectStructureGanttMutationErrorCode.CycleDetected,
+                    "A task cannot depend on itself.");
             }
-            if (existing is not null) {
+            if (remove) {
+                var existing = edges.SingleOrDefault(edge => edge.SuccessorId == to.NodeKey && edge.PredecessorId == from.NodeKey)
+                    ?? throw new ProjectStructureGanttMutationException(ProjectStructureGanttMutationErrorCode.DependencyNotFound,
+                        "The requested finish-to-start dependency does not exist.");
                 RejectSystemManaged(existing);
                 edges.Remove(existing);
                 context.Remove(existing.Record);
             } else {
+                RejectDuplicateDependency(edges, from.NodeKey, to.NodeKey);
                 var link = NewDependencyRecord(Guid.NewGuid(), state.ProjectId, from.NodeKey, to.NodeKey, now);
                 edges.Add(new(link, from.NodeKey, to.NodeKey));
                 context.Add(link);
@@ -79,7 +85,10 @@ public sealed partial class ProjectStructureGanttMutationService {
         }
         for (var i = 0; i < edits.Length; i++) {
             var edit = edits[i];
-            if (edit.Minutes is < 1 or > 525600 || edit.Progress is < 0 or > 100 || edit.Notes is not null ||
+            if (edit.Minutes is < 1 or > 525600) {
+                throw new ProjectEditRefusedException(ProjectEditBlock.InvalidDuration);
+            }
+            if (edit.Progress is < 0 or > 100 || edit.Notes is not null ||
                 edit.StartUtc is { Offset.Ticks: not 0 }) {
                 throw Invalid();
             }
@@ -92,14 +101,23 @@ public sealed partial class ProjectStructureGanttMutationService {
             }
             ProjectObjectRecord task;
             if (edit.Kind == ProjectEditKind.AddTask) {
-                if (edit.Row.HasValue || edit.Title is null || edit.Minutes is not { } minutes) {
+                if (edit.Row.HasValue) {
                     throw Invalid();
+                }
+                if (edit.Title is null) {
+                    throw new ProjectEditRefusedException(ProjectEditBlock.MissingTaskTitle);
                 }
                 var previous = edit.After is null ? null : Resolve(edit.After);
-                var start = edit.StartUtc ?? previous?.EndUtc ?? throw new ProjectEditRefusedException(ProjectEditBlock.NoPlan);
-                if (previous is { EndUtc: null } || previous?.EndUtc > start) {
-                    throw Invalid();
+                if (previous is { EndUtc: null }) {
+                    throw new ProjectEditRefusedException(ProjectEditBlock.NoPlan);
                 }
+                var start = edit.StartUtc ?? previous?.EndUtc ?? throw new ProjectEditRefusedException(ProjectEditBlock.MissingStart);
+                if (previous?.EndUtc > start) {
+                    throw new ProjectEditRefusedException(ProjectEditBlock.PredecessorOverlap);
+                }
+                var duration = edit.Minutes is { } minutes
+                    ? TimeSpan.FromMinutes(minutes)
+                    : ProjectStructureGanttProjectionOptions.DefaultBarDuration;
                 var id = keys[i];
                 if (state.AllObjectsByNodeKey.ContainsKey(id.Value)) {
                     throw new ProjectEditRefusedException(ProjectEditBlock.Stale);
@@ -117,12 +135,13 @@ public sealed partial class ProjectStructureGanttMutationService {
                     }
                     y += 260;
                 }
-                task = CreatePlannedTask(state.ProjectId, new(id, edit.Title.Trim(), start, start.AddMinutes(minutes)),
+                task = CreatePlannedTask(state.ProjectId, new(id, edit.Title.Trim(), start, start.Add(duration)),
                     parent?.NodeKey ?? ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(state.ProjectId), x, y, now);
                 created.Add(task);
                 tasks.Add(task.NodeKey, task);
                 context.Add(task);
-                lines.Add($"+ {task.Title} · {Range(task)}");
+                var length = duration.Minutes == 0 ? $"{(int)duration.TotalHours} h" : $"{(int)duration.TotalMinutes} min";
+                lines.Add($"+ {task.Title} · {Range(task)} · {length}{(edit.Minutes is null ? " (*)" : "")}");
                 if (previous is not null) {
                     Link(previous, task, false);
                 }

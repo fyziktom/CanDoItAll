@@ -64,8 +64,13 @@ internal sealed record SharedActionRequest(SharedActionKind Action, string Langu
         The server checks permission and shows a review. Never claim execution or diagnose access yourself.
         Use null for every unused field, [] for unused edits, "" for unused answer.
         For ProjectEdit use edits with these rules. Tasks use positive Gantt row numbers from the CURRENT Gantt only.
-        AddTask requires title and minutes (8 hours = 480), row null. For a successor set after to its predecessor's
-        row and leave startUtc null to start at its end. To append to a plan use the latest finishing task as predecessor.
+        AddTask requires a title and row=null. Set minutes to the requested duration in minutes (2 hours = 120).
+        If duration is omitted, still propose AddTask with minutes=null. The server previews the Gantt default.
+        Do not copy a duration from nearby tasks, guess, or ask for a duration. Zero is not a default.
+        For a successor set after to the named predecessor's row and leave startUtc null to start at its end.
+        To append without a named predecessor use the unique latest finishing task. Ask if the target is ambiguous.
+        If a user revises the duration of a proposed new task that is still absent from the current plan,
+        return the revised AddTask with its original predecessor. Never edit the predecessor to change the new task.
         Refer to the first NEW task of this request as -1, second as -2 etc. Do not repeat that link with AddDependency.
         Otherwise provide explicit startUtc in ISO UTC Z. EditTask uses row and only changed title, minutes, startUtc
         or progress percent or priority (0 clears, 1 to 6) or lifecycle status. A status resets progress, never set both.

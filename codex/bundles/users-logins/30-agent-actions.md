@@ -70,3 +70,19 @@ Při prvním otevření chatu z plátna během souběžného testování uplynul
 - Změny se týkají interních služeb a protokolu mezi chatem a modelem. Veřejné HTTP API, popis OpenAPI i databázové schéma zůstaly stejné.
 - Kontrola `portability-static` prošla bez změny výchozího seznamu (16 367 záznamů), registr vykreslování prošel s 1 381 vstupy. Prošlo všech 17 testů kontrolních nástrojů. Sestavení Release hlásilo stávající varování NuGet NU1902 a NU1903.
 - Kontrolní součty šesti změněných knihoven na obou instancích se shodují se sestaveními aplikace a obou testovacích projektů. Ověření proběhlo lokálně. Pro tuto fázi se nespouštělo vzdálené CI.
+
+## Doplnění po ruční zkoušce na sestavení `7038e077c`
+
+Uživatel ve sdíleném projektu Smlouvy požádal Delivery Managera o přidání úkolu Schválení managementem za právní revizi. Na účtu vedoucího šla chyba zopakovat. Bez délky přišlo obecné odmítnutí. S výslovně uvedenými dvěma hodinami stejný účet i agent dostali návrh. Chyběla podpora nezadané délky při přípravě zápisu do Ganttu. Oprávnění zůstala stejná.
+
+| ID | Zkouška | Pozorování |
+| --- | --- | --- |
+| G33 | „přidej další úkol na konec a to schválení managementem. navazuje na právní revizi“ | Na 5252 se navrhuje 19. 12. 2026 od 05.00 do 13.00 UTC, hned po úkolu Právní revize smluv. Osm hodin je označeno jako výchozí délka Ganttu. Jde o časový úsek. Odhad pracnosti se samostatně nedoplňuje. |
+| G34 | „Na schválení budou stačit jen dvě hodiny.“ | Před potvrzením se návrh zkrátí do 07.00 UTC a zachová předchůdce. Po zahození a opětovném načtení zůstaly původní tři úkoly a dvě vazby. |
+| G35 | Připojit schválení, podpis na 90 minut a předání. | Návrh vychází na 8 h, 90 min a 8 h. Začátky jsou 05.00, 13.00 a 14.30 UTC. Pro všechny tři úkoly vznikl návrh správné vazby. |
+| G36 | Zadat nulu minut, opakovat uloženou vazbu, uzavřít cyklus. | Každý pokus vedl k jinému vysvětlení bez možnosti zápisu. Nula se nepovažuje za chybějící délku. |
+| G37 | Na 5251 v projektu Orion otevřít nový úkol v Ganttu. | Dialog nabídl 8 h. Po zrušení zůstaly dva úkoly s jednou vazbou. |
+
+G33 až G36 proběhly v prohlížeči s OpenAI, G37 v Playwright MCP. Zápis je ověřený odděleně v testu `Assigned_agent_observes_only_the_callers_selected_project` s řízenou odpovědí modelu. V PostgreSQL 18 před potvrzením úkol chybí, po potvrzení existuje jediný nový úkol se začátkem na konci předchůdce, správným koncem a uloženou vazbou. Uživatel s právem pouze pro čtení dostane vysvětlení chybějícího oprávnění bez tlačítka pro potvrzení. Komponentové testy navíc pokrývají přechod přes půlnoc, chybějící začátek bez předchůdce, překryv a neplatné délky.
+
+Na opraveném sestavení prošlo 136 vybraných komponentových testů a uvedený test Playwright. Prošla také kontrola `portability-static` beze změn výchozího seznamu. Kontrolní součty Web a Workbench v nasazené aplikaci se shodují s oběma testovacími sestaveními.

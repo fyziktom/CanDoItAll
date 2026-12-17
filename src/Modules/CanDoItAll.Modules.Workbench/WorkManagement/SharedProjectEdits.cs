@@ -16,7 +16,8 @@ public sealed record ProjectEdit(ProjectEditKind Kind, int? Row, int? After, str
     int? Priority = null, ReviewedNodeStatus? Status = null);
 
 public enum ProjectEditBlock {
-    None, UserStructure, UserGantt, UserSchedule, AgentTasks, AgentStructure, NoPlan, Invalid, Stale, Mixed, TooMany, HierarchyCycle, RestrictedBranch, SameParent
+    None, UserStructure, UserGantt, UserSchedule, AgentTasks, AgentStructure, NoPlan, Invalid, Stale, Mixed, TooMany,
+    HierarchyCycle, RestrictedBranch, SameParent, InvalidDuration, MissingTaskTitle, MissingStart, PredecessorOverlap
 }
 
 public sealed class ProjectEditRefusedException(ProjectEditBlock reason) : InvalidOperationException(reason.ToString()) {

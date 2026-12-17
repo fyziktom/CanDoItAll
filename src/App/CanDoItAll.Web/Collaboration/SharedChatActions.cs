@@ -78,8 +78,14 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
         try {
             var edit = await projects.ReviewAsync(agent, thread, graph, request.Edits, AuthorizeAsync, token);
             var heading = cs ? "Návrh změn před uložením" : "Proposed changes for review";
+            var preview = Preview(heading, graph.Name, edit.Description);
+            if (request.Edits.Any(item => item.Kind == ProjectEditKind.AddTask && item.Minutes is null)) {
+                preview += cs
+                    ? "\n\n(*) Navrhuji výchozí délku z Ganttu. Jinou délku stačí napsat do chatu."
+                    : "\n\n(*) Proposed default Gantt duration. You can request a different duration in chat.";
+            }
             var saved = cs ? "Změny jsou uložené v projektu." : "Changes saved to the project.";
-            return new(Preview(heading, graph.Name, edit.Description), usage) {
+            return new(preview, usage) {
                 Review = new(thread, agent, cs, async current => {
                     await SharedProjectEdits.ApplyAsync(edit, current);
                     return new(saved);
@@ -128,6 +134,18 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
         ProjectEditBlock.RestrictedBranch => cs
             ? "V této větvi lze přesouvat jen viditelné textové uzly bez úkolů, souborů a spravovaných položek. Použijte editor struktury."
             : "Only visible text nodes without tasks, files or managed items can be moved here. Use the structure editor.",
+        ProjectEditBlock.InvalidDuration => cs
+            ? "Délka úkolu musí být alespoň jedna minuta a nejvýše 365 dní. Zadejte jinou délku."
+            : "Task duration must be between one minute and 365 days. Specify a different duration.",
+        ProjectEditBlock.MissingTaskTitle => cs
+            ? "Jak se má nový úkol jmenovat?"
+            : "What should the new task be called?",
+        ProjectEditBlock.MissingStart => cs
+            ? "Na který úkol má nový úkol navazovat? Případně zadejte datum a čas začátku v UTC."
+            : "Which task should the new task follow? You can also specify a start date and time in UTC.",
+        ProjectEditBlock.PredecessorOverlap => cs
+            ? "Nový úkol by začal před dokončením předchůdce. Zadejte pozdější začátek nebo nechte úkol navázat přímo na jeho konec."
+            : "The new task would start before its predecessor finishes. Choose a later start or let it start when its predecessor ends.",
         ProjectEditBlock.NoPlan => cs
             ? "Chybí platný uložený termín. Uveďte začátek v UTC nebo nejdřív uložte termíny předchůdce v Ganttu."
             : "A saved schedule is missing. Specify a UTC start or first save the predecessor’s dates in Gantt.",
@@ -144,6 +162,15 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
     internal static string Explain(ProjectStructureGanttMutationErrorCode reason, bool cs) => reason switch {
         ProjectStructureGanttMutationErrorCode.CycleDetected => cs ? "Vznikl by cyklus závislostí. Nic se neuložilo."
             : "This link would create a cycle. Nothing was saved.",
+        ProjectStructureGanttMutationErrorCode.TaskNotFound => cs
+            ? "Úkol se v aktuálním Ganttu nepodařilo najít. Zadejte jeho přesný název."
+            : "The task could not be matched in the current Gantt. Specify its exact name.",
+        ProjectStructureGanttMutationErrorCode.DuplicateDependency => cs
+            ? "Tato návaznost už existuje. Nic se nezměnilo."
+            : "This dependency already exists. Nothing changed.",
+        ProjectStructureGanttMutationErrorCode.DependencyNotFound => cs
+            ? "Tato návaznost v plánu není. Zkontrolujte pořadí předchůdce a následníka."
+            : "This dependency is missing from the plan. Check the order of the predecessor and successor.",
         ProjectStructureGanttMutationErrorCode.ProjectionOnlySchedule => Explain(ProjectEditBlock.NoPlan, cs),
         ProjectStructureGanttMutationErrorCode.StaleTask => Explain(ProjectEditBlock.Stale, cs),
         _ => Explain(ProjectEditBlock.Invalid, cs)
