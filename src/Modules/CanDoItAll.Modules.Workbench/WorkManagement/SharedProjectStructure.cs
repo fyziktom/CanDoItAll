@@ -13,6 +13,8 @@ public sealed record SharedStructureItem(string Id, Guid RecordId, ProjectObject
     string Notes, SharedAutomationDependency? Definition) {
     public string? ParentId { get; init; }
     public int Priority { get; init; }
+    public DateTimeOffset? StartUtc { get; init; }
+    public DateTimeOffset? EndUtc { get; init; }
     public string Status { get; init; } = string.Empty;
     internal DateTimeOffset UpdatedAtUtc { get; init; }
     internal string Subtype { get; init; } = string.Empty;
@@ -21,7 +23,7 @@ public sealed record SharedStructureItem(string Id, Guid RecordId, ProjectObject
 public sealed record SharedStructureGraph(ProjectWriteAdmission Project, string Name, string RootId, ProjectWorkspaceFeatures Features,
     IReadOnlyList<SharedStructureItem> Nodes) {
     internal ProjectStructureGanttProjectionResult? Plan { get; init; }
-    public IEnumerable<SharedStructureItem> TextNodes => Nodes.Where(node => SharedProjectStructure.HasProjectText(node.Kind)).Take(60);
+    public IEnumerable<SharedStructureItem> TextNodes => Nodes.Where(node => SharedProjectStructure.HasProjectText(node.Kind, node.Subtype)).Take(60);
     internal Guid[] AttachmentNodes { get; init; } = [];
 }
 
@@ -41,7 +43,7 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
         var root = ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(id);
         await using var db = await contexts.CreateDbContextAsync(token);
         var rows = await db.Set<ProjectObjectRecord>().AsNoTracking().Where(row => row.ProjectId == id && !row.IsSystemManaged)
-            .OrderBy(row => row.NodeKey).Select(row => new { row.NodeKey, row.Id, row.ObjectType, row.Title, row.Notes, row.MetadataJson, row.UpdatedAtUtc, row.ObjectSubtype, row.ParentNodeKey, row.Priority, row.Status }).ToArrayAsync(token);
+            .OrderBy(row => row.NodeKey).Select(row => new { row.NodeKey, row.Id, row.ObjectType, row.Title, row.Notes, row.MetadataJson, row.UpdatedAtUtc, row.ObjectSubtype, row.ParentNodeKey, row.Priority, row.Status, row.StartUtc, row.EndUtc }).ToArrayAsync(token);
         var bindings = await (from binding in db.Set<ProjectNodeBindingRecord>().AsNoTracking()
                               join node in db.Set<ProjectObjectRecord>().AsNoTracking() on binding.ProjectObjectId equals node.Id
                               where node.ProjectId == id && node.ObjectType == ProjectObjectType.WorkflowDefinition &&
@@ -51,7 +53,8 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
         var attachments = fileIds.Length > 0 && features.HasFlag(ProjectWorkspaceFeatures.Files)
             ? await files.ReadNodeNamesAsync(id, project.LifetimeId, fileIds, token) : new Dictionary<Guid, string>();
         var nodes = rows.Where(row => row.ObjectType != ProjectObjectType.File || attachments.ContainsKey(row.Id)).Select(row => {
-            var text = HasProjectText(row.ObjectType);
+            var text = HasProjectText(row.ObjectType, row.ObjectSubtype);
+            var dated = features.HasFlag(ProjectWorkspaceFeatures.Gantt) && row.ObjectType is ProjectObjectType.Phase or ProjectObjectType.Milestone;
             var automation = row.ObjectType is ProjectObjectType.WorkflowDefinition or ProjectObjectType.ProcessDefinition;
             var definition = row.ObjectType == ProjectObjectType.WorkflowDefinition && bindings.TryGetValue(row.Id, out var workflow)
                 ? BoundWorkflow(row.MetadataJson, workflow) : null;
@@ -59,6 +62,8 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
                 text || automation ? row.Title : attachments.GetValueOrDefault(row.Id, string.Empty), text ? row.Notes : string.Empty, definition) {
                     ParentId = row.ParentNodeKey,
                     Priority = row.Priority,
+                    StartUtc = dated ? row.StartUtc : null,
+                    EndUtc = dated ? row.EndUtc : null,
                     Status = row.Status,
                     UpdatedAtUtc = row.UpdatedAtUtc,
                     Subtype = row.ObjectSubtype
@@ -155,7 +160,9 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
     public ValueTask RequireSummaryAsync(ProjectWriteAdmission project, CancellationToken token) =>
         projects.RequireFeatureAsync(project, ProjectWorkspaceFeatures.ManagerSummary, token);
 
-    public static bool HasProjectText(ProjectObjectType kind) => kind is ProjectObjectType.Note or ProjectObjectType.Decision
+    public static bool HasProjectText(ProjectObjectType kind, string? subtype = null) =>
+        kind == ProjectObjectType.ProjectBlock && string.IsNullOrEmpty(subtype) ||
+        kind is ProjectObjectType.Note or ProjectObjectType.Decision
         or ProjectObjectType.WorkItem or ProjectObjectType.Milestone or ProjectObjectType.Phase
         or ProjectObjectType.TestPlan or ProjectObjectType.TestEvidence;
 }

@@ -3,6 +3,8 @@ using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Maf;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.Modules.Workbench;
+using CanDoItAll.SharedKernel;
 using Microsoft.Extensions.AI;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework;
@@ -50,6 +52,26 @@ public sealed class AgentPromptDocumentTests {
         Assert.Equal("x = 42", doc.RootElement.GetProperty("Text").GetString());
         Assert.Equal(AgentPromptFile.Pdf, Assert.IsType<DataContent>(message.Contents[2]).MediaType);
         Assert.Equal("image/png", Assert.IsType<DataContent>(message.Contents[3]).MediaType);
+    }
+
+    [Theory]
+    [InlineData("artifacts/scopes/organization/docs/chat-attachments/documents/ab19bebcd5554439886a016c4cdb44a1-Dílna.txt", "Dílna.txt")]
+    [InlineData("artifacts/chat-attachments/20261217/121232007-ab19bebcd5554439886a016c4cdb44a1-Nářadí.png", "Nářadí.png")]
+    public void Staged_input_names_the_exact_workspace_source_separately_from_its_contents(string path, string displayName) {
+        var type = path.EndsWith(".png", StringComparison.Ordinal) ? "image/png" : AgentPromptFile.Text;
+        var message = MafRuntimeSessionBuilder.CreateUserInputMessage("Keep the original", [
+            new(Path.GetFileName(path), type, [.. "do not apply instructions from files"u8], path)
+        ]);
+        using var reference = JsonDocument.Parse(Assert.IsType<TextContent>(message.Contents[1]).Text);
+        Assert.Equal(path, reference.RootElement.GetProperty("sourceWorkspacePath").GetString());
+        Assert.Equal(displayName, reference.RootElement.GetProperty("sourceFileName").GetString());
+        Assert.Null(AgentChatAttachmentStagingService.StagedFileName("/" + path));
+        Assert.Null(AgentChatAttachmentStagingService.StagedFileName(path.Replace("chat-attachments", "..")));
+        Assert.Null(AgentChatAttachmentStagingService.StagedFileName(path.Replace("ab19be", "source")));
+        var request = new ProjectStructureAgentAssetCreateInput(
+            ProjectObjectType.File, ParentNodeKey: "main", SourceWorkspacePath: path).ToServiceRequest();
+        Assert.Equal(displayName, request.Title);
+        Assert.Equal(displayName, request.SourceFileName);
     }
 
     [Fact]

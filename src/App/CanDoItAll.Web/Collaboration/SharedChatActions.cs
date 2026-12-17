@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Projects;
@@ -23,10 +24,10 @@ internal sealed class SharedChatReview(Guid thread, AgentDefinition agent, bool 
 }
 
 internal sealed class SharedChatActions(SharedProjectWebSession session, SharedResourceAuthorization resources,
-    SharedProjectEdits projects, SharedAgentAutomation automation, ILogger<SharedChatActions> logger) {
+    SharedProjectEdits projects, SharedAgentAutomation automation, SharedProjectUploads uploads, ILogger<SharedChatActions> logger) {
     internal async Task<SharedModelReply> PrepareAsync(string response, SharedTurnUsage usage, AgentDefinition agent,
         Guid thread, SharedStructureGraph? graph, (Guid AccountId, Guid SessionId) viewer, string question, SharedTextWorkflow? previous,
-        Func<string, string, CancellationToken, Task<SharedModelReply>> sample, CancellationToken token) {
+        Func<string, string, CancellationToken, Task<SharedModelReply>> sample, CancellationToken token, IReadOnlyList<LlmAttachment>? currentUploads) {
         SharedActionRequest request;
         try {
             request = SharedActionRequest.Parse(response);
@@ -52,7 +53,7 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
             return new(cs ? "Tento agent má vypnuté používání nástrojů. Požádejte správce o kontrolu oprávnění agenta."
                 : "Tool use is disabled for this agent. Ask an administrator to review the agent’s permissions.", usage);
         }
-        if (request.Action is not (SharedActionKind.ProjectEdit or SharedActionKind.OtherProjectChange)) {
+        if (request.Action is not (SharedActionKind.ProjectEdit or SharedActionKind.OtherProjectChange or SharedActionKind.AttachUpload)) {
             var actor = await session.RequireAccountAsync(token);
             var scope = ScopeFor(request.Action);
             if (!actor.Scopes.Contains(scope)) {
@@ -66,6 +67,37 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
         }
         if (!graph.Features.HasFlag(ProjectWorkspaceFeatures.EditStructure)) {
             return new(Explain(ProjectEditBlock.UserStructure, cs), usage);
+        }
+        if (request.Action == SharedActionKind.AttachUpload) {
+            if (!graph.Features.HasFlag(SharedProjectUploads.Required)) {
+                return new(cs ? "K přidání souboru potřebujete přístup k souborům projektu. Požádejte vedoucího nebo správce."
+                    : "Ask your project lead or administrator for project file access to add an attachment.", usage);
+            }
+            var block = SharedProjectEdits.Check(graph.Features, AgentProjectStructureAccessMetadata.Read(agent.ConfigurationJson), false, false);
+            if (block != ProjectEditBlock.None) {
+                return new(Explain(block, cs), usage);
+            }
+            var source = SelectUpload(currentUploads, request.Name, question);
+            if (source is null) {
+                return new(cs ? "Přiložte k této zprávě jeden soubor nebo uveďte jeho přesný název mezi přiloženými soubory."
+                    : "Attach one file to this message or specify the exact name of one of the current attachments.", usage);
+            }
+            if (source.Bytes.Length > SharedProjectAttachments.MaximumContentBytes ||
+                !SharedProjectUploads.AcceptedExtensions.Split(',').Contains(Path.GetExtension(source.Name), StringComparer.OrdinalIgnoreCase)) {
+                return new(cs ? "Vyberte podporovaný soubor o velikosti nejvýše 8 MiB." : "Choose a supported file up to 8 MiB.", usage);
+            }
+            var heading = cs ? "Přidat původní přílohu do projektu?" : "Add the original attachment to the project?";
+            return new(Preview(heading, graph.Name, $"+ {source.Name} · {source.Bytes.Length} B"), usage) {
+                Review = new(thread, agent, cs, async current => {
+                    await AuthorizeAsync(current);
+                    try {
+                        await uploads.AttachForAgentAsync(graph.Project, agent, source.Name, source.Bytes.ToArray(), AuthorizeAsync, current);
+                        return new(cs ? "Příloha je uložená v projektu." : "Attachment saved to the project.");
+                    } catch (SharedProjectUploads.RejectedException rejected) {
+                        return new(rejected.Message, Succeeded: false);
+                    }
+                })
+            };
         }
         if (request.Action == SharedActionKind.ProjectEdit && request.Edits.Length == 0 &&
             !graph.Features.HasFlag(ProjectWorkspaceFeatures.Gantt)) {
@@ -97,6 +129,36 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
             return new(Explain(invalid.Code, cs), usage);
         } catch (ArgumentOutOfRangeException) {
             return new(Explain(ProjectEditBlock.Invalid, cs), usage);
+        }
+    }
+
+    internal static LlmAttachment? SelectUpload(IReadOnlyList<LlmAttachment>? files, string? name, string question) {
+        if (files is not { Count: > 0 }) {
+            return null;
+        }
+        if (string.IsNullOrWhiteSpace(name)) {
+            return files.Count == 1 ? files[0] : null;
+        }
+        var candidates = files.Count == 1 ? files : files.Where(file => IsNamed(file.Name)).Take(2).ToArray();
+        return candidates.Count == 1 && candidates[0].Name.Equals(name, StringComparison.OrdinalIgnoreCase) ? candidates[0] : null;
+
+        bool IsNamed(string candidate) {
+            if (string.IsNullOrWhiteSpace(candidate)) {
+                return false;
+            }
+            for (var offset = 0; offset < question.Length;) {
+                var index = question.IndexOf(candidate, offset, StringComparison.OrdinalIgnoreCase);
+                if (index < 0) {
+                    return false;
+                }
+                offset = index + candidate.Length;
+                if ((index == 0 || char.IsWhiteSpace(question[index - 1]) || "([\"'«„“".Contains(question[index - 1])) &&
+                    (offset == question.Length || char.IsWhiteSpace(question[offset]) || ")]\"'»“”,!?;:".Contains(question[offset]) ||
+                     question[offset] == '.' && (offset + 1 == question.Length || char.IsWhiteSpace(question[offset + 1])))) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -137,6 +199,28 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
         ProjectEditBlock.InvalidDuration => cs
             ? "Délka úkolu musí být alespoň jedna minuta a nejvýše 365 dní. Zadejte jinou délku."
             : "Task duration must be between one minute and 365 days. Specify a different duration.",
+        ProjectEditBlock.MissingNodeTitle => cs
+            ? "Jak se má nový uzel jmenovat? Můžete také napsat jeho obsah."
+            : "What should the new node be called? You can also provide its content.",
+        ProjectEditBlock.MissingTarget => cs
+            ? "Kterou položku máte na mysli? Uveďte její přesný název a případně nadřazenou větev."
+            : "Which item do you mean? Specify its exact name and, if needed, the parent branch.",
+        ProjectEditBlock.MissingChange => cs
+            ? "Co se má u této položky změnit?"
+            : "What should change on this item?",
+        ProjectEditBlock.MissingDependency => cs
+            ? "Uveďte prosím oba úkoly a jejich pořadí. Který má skončit jako první?"
+            : "Specify both tasks and their order. Which one should finish first?",
+        ProjectEditBlock.InvalidProgress => cs
+            ? "Zadejte postup od 0 do 100 %." : "Enter progress from 0 to 100%.",
+        ProjectEditBlock.InvalidPriority => cs
+            ? "Zadejte prioritu od 1 do 6 nebo 0 pro její zrušení." : "Enter a priority from 1 to 6 or 0 to clear it.",
+        ProjectEditBlock.ConflictingProgress => cs
+            ? "Změna stavu přepočítá postup. Chcete změnit stav, nebo nastavit procento dokončení?"
+            : "Changing status recalculates progress. Should I set the status or the completion percentage?",
+        ProjectEditBlock.InvalidTiming => cs
+            ? "U fáze uveďte začátek v UTC a případně kladnou délku do 365 dní. U milníku stačí okamžik v UTC."
+            : "Specify a UTC start for a phase, optionally with a positive duration up to 365 days. A milestone takes only a UTC instant.",
         ProjectEditBlock.MissingTaskTitle => cs
             ? "Jak se má nový úkol jmenovat?"
             : "What should the new task be called?",

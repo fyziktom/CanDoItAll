@@ -2022,7 +2022,7 @@ public sealed record ProjectStructureAssetCreateInput(
 
 public sealed record ProjectStructureAgentAssetCreateInput(
     ProjectObjectType ObjectType,
-    string Title,
+    string Title = "",
     string Subtitle = "",
     string Notes = "",
     ProjectObjectMediaPayload? Media = null,
@@ -2036,9 +2036,10 @@ public sealed record ProjectStructureAgentAssetCreateInput(
 {
     public ProjectStructureAssetCreateInput ToServiceRequest()
     {
+        var sourceName = SourceFileName ?? AgentChatAttachmentStagingService.StagedFileName(SourceWorkspacePath);
         return new ProjectStructureAssetCreateInput(
             ObjectType,
-            Title,
+            ProjectAgentInput.AssetTitle(Title, Media?.FileName, sourceName, SourceWorkspacePath),
             Subtitle,
             Notes,
             Media,
@@ -2047,7 +2048,7 @@ public sealed record ProjectStructureAgentAssetCreateInput(
             MetadataJson: null,
             LeaseToken,
             SourceWorkspacePath,
-            SourceFileName,
+            sourceName,
             SourceContentType,
             SourceUrl);
     }

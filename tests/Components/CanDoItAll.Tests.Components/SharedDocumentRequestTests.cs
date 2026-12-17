@@ -21,6 +21,34 @@ public sealed class SharedDocumentRequestTests {
         Assert.Equal(slides, SharedDocumentRequest.RequestedFormat(prompt) == ReplyDocumentFormat.Presentation);
     }
 
+    [Theory]
+    [InlineData("Vytvoř textový soubor se seznamem nářadí.")]
+    [InlineData("Create a plain text file listing the tools.")]
+    public void A_new_text_file_is_an_output_even_without_a_name(string prompt) {
+        Assert.Equal(ReplyDocumentFormat.Text, SharedDocumentRequest.RequestedFormat(prompt));
+        Assert.Empty(SharedDocumentRequest.Inputs(prompt, null, []));
+        Assert.Equal("Dílna.txt", SharedReplyDocument.Create(ReplyDocumentFormat.Text, "Dílna.TXT", "Kladivo").Name);
+        Assert.Throws<ArgumentException>(() => SharedReplyDocument.Create(ReplyDocumentFormat.Text, ".txt", "Kladivo"));
+    }
+
+    [Theory]
+    [InlineData("Vytvoř textový soubor s názvem dilna.txt a obsahem Předání potvrzeno.")]
+    [InlineData("Create a new file named inventory.txt listing the keys.")]
+    [InlineData("Vytvoř soubor klice.txt a napiš do něj Dvě sady.")]
+    public void A_requested_output_name_is_not_an_input_document(string prompt) {
+        Assert.Equal(ReplyDocumentFormat.Text, SharedDocumentRequest.RequestedFormat(prompt));
+        Assert.Empty(SharedDocumentRequest.Inputs(prompt, null, []));
+        var input = Assert.Single(SharedDocumentRequest.Inputs("Create a text file named result.txt from notes.txt", null, []));
+        Assert.True(input.Matches("notes.txt"));
+    }
+
+    [Fact]
+    public void An_unspecified_subject_can_be_clarified_without_a_generated_document() {
+        Assert.Equal("Co má obsahovat?", SharedGeneratedDocument.Clarification("""{"clarification":"Co má obsahovat?","name":"","text":""}"""));
+        Assert.Null(SharedGeneratedDocument.Clarification("""{"clarification":null,"name":"notes","text":"Check"}"""));
+        Assert.Throws<InvalidDataException>(() => SharedGeneratedDocument.Clarification("""{"clarification":42}"""));
+    }
+
     [Fact]
     public void Named_reference_never_selects_an_unrelated_file_of_the_same_type() {
         var request = SharedDocumentRequest.Inputs("Compare revised.pdf", null, []).Single();

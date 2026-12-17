@@ -88,12 +88,14 @@ public sealed partial class ProjectStructureGanttMutationService {
             if (edit.Minutes is < 1 or > 525600) {
                 throw new ProjectEditRefusedException(ProjectEditBlock.InvalidDuration);
             }
-            if (edit.Progress is < 0 or > 100 || edit.Notes is not null ||
-                edit.StartUtc is { Offset.Ticks: not 0 }) {
+            if (edit.StartUtc is { Offset.Ticks: not 0 }) {
                 throw Invalid();
             }
             if (edit.Kind is ProjectEditKind.AddDependency or ProjectEditKind.RemoveDependency) {
-                if (edit.Title is not null || edit.StartUtc.HasValue || edit.Minutes.HasValue || edit.Progress.HasValue) {
+                if (edit.After is null or 0 || edit.Row is null or 0) {
+                    throw new ProjectEditRefusedException(ProjectEditBlock.MissingDependency);
+                }
+                if (edit.Title is not null || edit.Notes is not null || edit.StartUtc.HasValue || edit.Minutes.HasValue || edit.Progress.HasValue) {
                     throw Invalid();
                 }
                 Link(Resolve(edit.After), Resolve(edit.Row), edit.Kind == ProjectEditKind.RemoveDependency);
@@ -146,10 +148,15 @@ public sealed partial class ProjectStructureGanttMutationService {
                     Link(previous, task, false);
                 }
             } else {
-                if (edit.Kind != ProjectEditKind.EditTask || edit.After.HasValue || edit.Row is not > 0 ||
-                    edit.Title is null && edit.Progress is null && edit.Minutes is null && edit.StartUtc is null &&
-                    edit.Priority is null && edit.Status is null) {
+                if (edit.Kind != ProjectEditKind.EditTask || edit.After.HasValue) {
                     throw Invalid();
+                }
+                if (edit.Row is not > 0) {
+                    throw new ProjectEditRefusedException(ProjectEditBlock.MissingTarget);
+                }
+                if (edit.Title is null && edit.Progress is null && edit.Minutes is null && edit.StartUtc is null &&
+                    edit.Priority is null && edit.Status is null && edit.Notes is null) {
+                    throw new ProjectEditRefusedException(ProjectEditBlock.MissingChange);
                 }
                 task = Resolve(edit.Row);
                 if (edit.Title is not null) {
@@ -157,24 +164,28 @@ public sealed partial class ProjectStructureGanttMutationService {
                     task.Title = edit.Title.Trim();
                 }
                 if (edit.StartUtc.HasValue || edit.Minutes.HasValue) {
-                    var start = edit.StartUtc ?? task.StartUtc ?? throw Invalid();
+                    var start = edit.StartUtc ?? task.StartUtc ?? throw new ProjectEditRefusedException(ProjectEditBlock.MissingStart);
                     var duration = edit.Minutes is { } minutes ? TimeSpan.FromMinutes(minutes)
-                        : task.EndUtc - task.StartUtc ?? throw Invalid();
+                        : task.EndUtc - task.StartUtc ?? throw new ProjectEditRefusedException(ProjectEditBlock.NoPlan);
                     ApplyDates(task, start, start.Add(duration), now);
                     lines.Add($"{task.Title} · {Range(task)}");
                 }
-                if (edit.Priority is { } priority) {
-                    lines.Add($"{task.Title} · Priority {task.Priority} → {priority}");
-                    task.Priority = priority;
-                }
-                if (edit.Status is { } status) {
-                    var progress = ProjectWorkbenchObjectModeling.ResolveStatusBackedProgress(status.ToString());
-                    lines.Add($"{task.Title} · {task.Status} → {status} · {task.ProgressPercent} % → {progress.Percent} %");
-                    task.Status = status.ToString();
-                    task.ProgressMode = progress.Mode;
-                    task.ProgressPercent = progress.Percent;
-                }
                 task.UpdatedAtUtc = now;
+            }
+            if (edit.Notes is { } notes) {
+                task.Notes = notes.Trim();
+                lines.Add($"{task.Title} · Notes → {task.Notes}");
+            }
+            if (edit.Priority is { } priority) {
+                lines.Add($"{task.Title} · Priority {task.Priority} → {priority}");
+                task.Priority = priority;
+            }
+            if (edit.Status is { } status) {
+                var progress = ProjectWorkbenchObjectModeling.ResolveStatusBackedProgress(status.ToString());
+                lines.Add($"{task.Title} · {task.Status} → {status} · {task.ProgressPercent} % → {progress.Percent} %");
+                task.Status = status.ToString();
+                task.ProgressMode = progress.Mode;
+                task.ProgressPercent = progress.Percent;
             }
             if (edit.Progress is { } percent) {
                 var progress = ProjectNodeInitialProgress.FromPreset("progress", percent);

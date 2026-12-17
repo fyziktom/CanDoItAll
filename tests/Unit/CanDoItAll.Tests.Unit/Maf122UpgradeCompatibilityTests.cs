@@ -38,7 +38,7 @@ public sealed class Maf122UpgradeCompatibilityTests
         Assert.Contains("projectId", required);
         Assert.Contains("request", required);
         Assert.Contains("objectType", requestRequired);
-        Assert.Contains("title", requestRequired);
+        Assert.DoesNotContain("title", requestRequired);
         Assert.Contains("parentNodeKey", requestRequired);
         Assert.DoesNotContain("subtitle", requestRequired);
         Assert.DoesNotContain("notes", requestRequired);
@@ -51,6 +51,46 @@ public sealed class Maf122UpgradeCompatibilityTests
         Assert.Contains(@"""request""", function.Description, StringComparison.Ordinal);
         Assert.Contains("request.parentNodeKey", function.Description, StringComparison.Ordinal);
         Assert.Contains("request.sourceWorkspacePath", function.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_asset_without_a_title_uses_only_the_original_leaf_name() {
+        ProjectStructureAgentAssetCreateInput? captured = null;
+        var function = CreateAssetTool(request => captured = request);
+        await function.InvokeAsync(new AIFunctionArguments {
+            ["projectId"] = Guid.NewGuid(),
+            ["request"] = JsonSerializer.SerializeToElement(new {
+                objectType = (int)ProjectObjectType.File,
+                parentNodeKey = "main",
+                sourceWorkspacePath = @"docs\review\Dílna.txt"
+            })
+        }, CancellationToken.None);
+
+        var input = Assert.IsType<ProjectStructureAgentAssetCreateInput>(captured);
+        Assert.Equal("Dílna.txt", input.ToServiceRequest().Title);
+        Assert.Equal("Original.md", (input with { SourceFileName = "Original.md" }).ToServiceRequest().Title);
+        Assert.Equal("Chosen", (input with { Title = "Chosen" }).ToServiceRequest().Title);
+        Assert.Throws<ProjectStructureAgentException>(() => (input with { SourceWorkspacePath = null }).ToServiceRequest());
+        Assert.Throws<ProjectStructureAgentException>(() => (input with { SourceFileName = "../private" }).ToServiceRequest());
+    }
+
+    [Fact]
+    public void Missing_end_uses_the_Gantt_interval_only_for_an_agent_task() {
+        var start = new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.Zero);
+        var task = new ProjectAgentTaskInput("Inventory", start);
+        Assert.Equal(start.AddHours(8), task.ToRequest().EndUtc);
+        Assert.Null(task.ToRequest().Estimate);
+        Assert.Null(task.ToRequest().InitialDetails);
+        var withDetails = task with { Notes = "Original", Priority = 2, Progress = 15 };
+        var request = withDetails.ToRequest();
+        Assert.Equal(15, request.InitialDetails!.Signals.Progress!.Percent);
+        Assert.DoesNotContain("InitialDetails", JsonSerializer.Serialize(request), StringComparison.Ordinal);
+        Assert.Throws<ProjectStructureAgentException>(() => (withDetails with { Priority = 7 }).ToRequest());
+        Assert.Throws<ProjectStructureAgentException>(() => (withDetails with { Status = ReviewedNodeStatus.Done }).ToRequest());
+        Assert.Throws<ProjectStructureAgentException>(() => (withDetails with { Progress = -1 }).ToRequest());
+        Assert.Equal(start, (task with { EndUtc = start }).ToRequest().EndUtc);
+        Assert.Equal(start.AddMinutes(45), (task with { EndUtc = start.AddMinutes(45) }).ToRequest().EndUtc);
+        Assert.Throws<ProjectStructureAgentException>(() => (task with { StartUtc = DateTimeOffset.MaxValue }).ToRequest());
     }
 
     [Fact]

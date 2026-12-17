@@ -5,12 +5,14 @@ namespace CanDoItAll.Web.Collaboration;
 
 internal sealed record SharedGeneratedDocument(string Name, string Text, ReplyDocumentFormat Format = ReplyDocumentFormat.Presentation) {
     private static readonly LlmResponseFormat Workbook = new(true, """
-        {"type":"object","additionalProperties":false,"required":["name","rows"],"properties":{
+        {"type":"object","additionalProperties":false,"required":["clarification","name","rows"],"properties":{
+          "clarification":{"type":["string","null"]},
           "name":{"type":"string"},"rows":{"type":"array","items":{"type":"array","items":{"type":"string"}}}
         }}
         """, "project_workbook");
     private static readonly LlmResponseFormat Document = new(true, """
-        {"type":"object","additionalProperties":false,"required":["name","text"],"properties":{
+        {"type":"object","additionalProperties":false,"required":["clarification","name","text"],"properties":{
+          "clarification":{"type":["string","null"]},
           "name":{"type":"string"},"text":{"type":"string"}
         }}
         """, "project_document");
@@ -18,7 +20,7 @@ internal sealed record SharedGeneratedDocument(string Name, string Text, ReplyDo
     internal static (LlmResponseFormat Schema, string Instructions, string Stage) Describe(ReplyDocumentFormat format) {
         const string host = """
             The host creates a new downloadable file from your JSON and handles sharing separately.
-            Return a short filename in name, without extension, paths or punctuation. Do not claim to save or change the original.
+            Use the requested base name or choose a short descriptive name from the subject if unnamed. No extension or path. Do not claim to save or change the original.
             Use the user's language and verified facts. Limit the combined text to 20,000 characters.
             """;
         return format switch {
@@ -32,6 +34,27 @@ internal sealed record SharedGeneratedDocument(string Name, string Text, ReplyDo
             ReplyDocumentFormat.Text => (Document, host + "\nReturn the complete plain text in text.", "Writing text"),
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
+    }
+
+    internal const string ClarificationGuidance = """
+        When the subject, source or content is clear, set clarification to null. A missing file name is fine.
+        If only a file type or a name was requested without a subject, content or a related earlier request,
+        set clarification to one short question in the user's language asking what to include. Set name and
+        text to empty strings or rows/slides to an empty array. Ambient project context is not a requested topic.
+        """;
+
+    internal static string? Clarification(string json) {
+        using var response = JsonDocument.Parse(json);
+        if (response.RootElement.ValueKind != JsonValueKind.Object) {
+            throw new InvalidDataException("Expected a document response.");
+        }
+        if (!response.RootElement.TryGetProperty("clarification", out var query) || query.ValueKind == JsonValueKind.Null) {
+            return null;
+        }
+        if (query.ValueKind != JsonValueKind.String || query.GetString()?.Trim() is not { Length: > 0 and <= 500 } question) {
+            throw new InvalidDataException("Invalid document clarification.");
+        }
+        return question;
     }
 
     private sealed record Sheet(string Name, string[][] Rows);

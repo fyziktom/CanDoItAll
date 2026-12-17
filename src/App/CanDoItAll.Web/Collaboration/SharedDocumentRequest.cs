@@ -10,10 +10,13 @@ internal sealed record SharedDocumentRequest(string Format, string? NamedReferen
     private static readonly Regex Document = new(
         @"\b(pdf|docx|xlsx|pptx|txt|md|csv|json|log|powerpointu?|excelu?|markdownu?|spreadsheet)\b", Matching);
     private static readonly Regex Output = new(
-        @"\b(?<presentation>pptx|powerpointu?|presentation|slide deck|prezentac[iíe])\b|\b(?<sheet>xlsx|excelu?|spreadsheet)\b|\b(?<text>txt)\b|\b(?<markdown>md|markdownu?)\b", Matching);
+        @"\b(?<presentation>pptx|powerpointu?|presentation|slide deck|prezentac[iíe])\b|\b(?<sheet>xlsx|excelu?|spreadsheet)\b|\b(?<text>txt|textov[ýy] soubor|(?:plain )?text file)\b|\b(?<markdown>md|markdownu?)\b", Matching);
     private static readonly Regex Create = new(
         @"\b(create|make|generate|build|prepare|produce|convert|turn|export|save|ud[eě]lej|vytvo[rř](it)?|vygeneruj|p[rř]iprav|zpracuj|ulo[zž]|p[rř]eve[dď]|exportuj|sestav)\b", Matching);
     private static readonly Regex Source = new(@"\b(from|based on|using|z|ze|podle|dle|pomoc[ií])\s+(the\s+)?$", Matching);
+    private static readonly Regex OutputName = new(
+        @"\b(s n[aá]zvem|s[e]? jm[eé]nem|pojmenovan[ýy]|nazvan[ýy]|named|called|save as|ulo[zž] jako)\s+[""'„“«]?[^.""'“”»?!,;:/\\]+\.$|" +
+        @"\b(vytvo[rř](it)?|vygeneruj|create|generate)\s+(?:a |an |nov[ýy] |new )?(?:textov[ýy] |(?:plain )?text )?(?:soubor |file )?[""'„“«]?[\w.\-]+$", Matching);
     private static readonly Regex ProjectCommand = new(
         @"\b(add|save|attach|upload|publish) (it |this |the )?((generated |new )?(pptx|xlsx|md|txt|document|file|presentation|spreadsheet|deck) )?(as an? asset )?(to|in|into) (this|the|our|the current) project\b|" +
         @"\b(p[rř]idej|ulo[zž]|nahraj|p[rř]ilo[zž]) (ji |ho |jej |to |prezentaci |soubor |v[ýy]sledek |pptx |xlsx |md |txt )?(jako (asset|soubor|p[rř][ií]lohu) )?do (tohoto |aktu[aá]ln[ií]ho )?projektu\b", Matching);
@@ -33,7 +36,8 @@ internal sealed record SharedDocumentRequest(string Format, string? NamedReferen
             return null;
         }
         foreach (Match match in Output.Matches(question, create.Index + create.Length)) {
-            if (question[match.Index - 1] == '.' || Source.IsMatch(question[..match.Index])) {
+            var prefix = question[..match.Index];
+            if (prefix.EndsWith('.') && !OutputName.IsMatch(prefix) || Source.IsMatch(prefix)) {
                 continue;
             }
             if (match.Groups["presentation"].Success) {
@@ -59,6 +63,9 @@ internal sealed record SharedDocumentRequest(string Format, string? NamedReferen
                 "MARKDOWN" or "MARKDOWNU" when !named => "MD",
                 _ => extension
             };
+            if (named && format == output?.Extension() && OutputName.IsMatch(question[..word.Index])) {
+                continue;
+            }
             if (!named && (format == output?.Extension() || format is "LOG" or "JSON" ||
                 format == "MD" && (extension == "MD" || !Source.IsMatch(question[..word.Index])))) {
                 continue;
@@ -89,7 +96,8 @@ internal sealed record SharedDocumentRequest(string Format, string? NamedReferen
 
 internal static class SharedPresentation {
     internal static readonly LlmResponseFormat Format = new(true, """
-        {"type":"object","additionalProperties":false,"required":["name","slides"],"properties":{
+        {"type":"object","additionalProperties":false,"required":["clarification","name","slides"],"properties":{
+          "clarification":{"type":["string","null"]},
           "name":{"type":"string"},
           "slides":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["title","lines","notes"],
             "properties":{"title":{"type":"string"},"lines":{"type":"array","items":{"type":"string"}},"notes":{"type":"string"}}}}
@@ -98,7 +106,7 @@ internal static class SharedPresentation {
 
     internal const string Instructions = """
         Produce the PowerPoint source for the host's built-in presentation renderer. The host will build the editable .pptx and handle sharing separately. No external tool call is needed.
-        Return only JSON with name (a concise safe file name without extension, slashes, quotes or punctuation) and slides.
+        Return only JSON with name (requested base name or a concise name based on the subject, without extension or path) and slides.
         Each slide has a title, an array of individual body lines, and plain speaker notes (empty if unused). No separator lines or code fences.
         Use the user's language, verified facts and specific figures from provided material. Do not mention tools or claim the file was saved.
         """;

@@ -20,7 +20,7 @@ public sealed class ProjectStructureGanttMutationServiceTests
     public async Task Chat_preview_chains_default_and_explicit_durations_without_mutating_the_schedule() {
         await using var fixture = await MutationFixture.CreateAsync();
         var first = new ProjectEdit(ProjectEditKind.AddTask, null, null, "Review", null, Baseline, null, null);
-        var second = first with { Title = "Approval", StartUtc = null, After = -1, Minutes = 90 };
+        var second = first with { Title = "Approval", StartUtc = null, After = -1, Minutes = 90, Priority = 2, Notes = "Check scope" };
         var third = second with { Title = "Handover", After = -2, Minutes = null };
 
         var proposal = await fixture.ReviewAsync(first, second, third);
@@ -28,6 +28,8 @@ public sealed class ProjectStructureGanttMutationServiceTests
         Assert.Contains("Review · 2026-07-14 08:00 – 2026-07-14 16:00 UTC · 8 h (*)", proposal.Description);
         Assert.Contains("Approval · 2026-07-14 16:00 – 2026-07-14 17:30 UTC · 90 min", proposal.Description);
         Assert.Contains("Handover · 2026-07-14 17:30 – 2026-07-15 01:30 UTC · 8 h (*)", proposal.Description);
+        Assert.Contains("Approval · Priority 0 → 2", proposal.Description);
+        Assert.Contains("Approval · Notes → Check scope", proposal.Description);
         Assert.Contains("Review → Approval", proposal.Description);
         Assert.Contains("Approval → Handover", proposal.Description);
         Assert.Empty(await fixture.LoadLinksAsync());

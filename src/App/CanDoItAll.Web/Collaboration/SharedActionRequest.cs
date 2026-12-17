@@ -7,7 +7,7 @@ using CanDoItAll.Modules.CrmHr;
 namespace CanDoItAll.Web.Collaboration;
 
 internal enum SharedActionKind {
-    Answer, ProjectEdit, OtherProjectChange, CreateWorkflow, EditWorkflow, TestDraft, RunWorkflow, RunProcess, EditProcess, RenameProcessStep, CreateAgentTemplate, CrmOrganization, CrmPerson, CrmAffiliation, CrmChange, AgentTemplate
+    Answer, ProjectEdit, OtherProjectChange, CreateWorkflow, EditWorkflow, TestDraft, RunWorkflow, RunProcess, EditProcess, RenameProcessStep, CreateAgentTemplate, CrmOrganization, CrmPerson, CrmAffiliation, CrmChange, AgentTemplate, AttachUpload
 }
 
 internal sealed record SharedWorkflowStep(string Name, string Instructions);
@@ -74,9 +74,19 @@ internal sealed record SharedActionRequest(SharedActionKind Action, string Langu
         Refer to the first NEW task of this request as -1, second as -2 etc. Do not repeat that link with AddDependency.
         Otherwise provide explicit startUtc in ISO UTC Z. EditTask uses row and only changed title, minutes, startUtc
         or progress percent or priority (0 clears, 1 to 6) or lifecycle status. A status resets progress, never set both.
-        Task notes must be null. AddDependency and RemoveDependency use after=predecessor, row=successor.
-        For a single non-task node at project root use AddNote, AddDecision, AddTestPlan, AddTestEvidence,
-        AddPhase or AddMilestone with title and optional notes.
+        AddTask can also set explicit priority, status or progress. Both task actions accept notes as full text.
+        Never add implicit costs, effort or assignments. For unsupported requested fields choose OtherProjectChange,
+        never silently drop them. If no start and no unambiguous predecessor is implied, ask for a start or predecessor.
+        AddDependency and RemoveDependency use after=predecessor, row=successor.
+        For a single non-task node use AddNote, AddDecision, AddTestPlan, AddTestEvidence, AddGroup (plain group),
+        AddPhase or AddMilestone. Optional parent is a visible non-task NodeNo, null for root. Never guess a parent.
+        When given content without a headline put the full text in notes and leave title null for the server to derive.
+        Without a subject or content ask a focused question. Do not fabricate names, results, dates or approvals.
+        For a phase or milestone with an explicit UTC date and time use startUtc. A milestone is a point in time. Leave minutes null for a milestone. Only a phase can have a positive duration.
+        Use AttachUpload ONLY to save an unchanged attachment from the CURRENT message to the active project's root.
+        CurrentUploads contains original names. Use name=null for one upload or the exact user-specified uploaded name
+        when selecting among several. Never choose the first of several by default. Do not use project files or history
+        as uploads. Do not use AttachUpload for a request to read or transform a file, rename it, or save it elsewhere.
         To move an existing non-task node with descendants within this project use MoveBranch, row=NodeNo
         of source, parent=NodeNo of existing destination (0 for project root). ParentNo=-1 means out of view.
         Submit exactly ONE MoveBranch for a subtree, no extra changes for children. Even for a suspected cycle

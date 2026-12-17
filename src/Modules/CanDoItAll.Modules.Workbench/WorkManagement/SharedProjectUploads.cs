@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Infrastructure.Storage;
 using CanDoItAll.Modules.Projects;
@@ -25,13 +26,37 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
 
     internal static bool CanAttach(string? subtype) => subtype is null or "" or "pdf" or "excel" or "docx" or "text" or "json" or "markdown" or "screenshot" or "log";
 
-    public async Task<Guid> AttachAsync(Guid projectId, Guid lifetime, string name, byte[] bytes, CancellationToken token) {
-        var admission = new ProjectWriteAdmission(database.Profile.Profile.Id, projectId, lifetime);
+    public Task<Guid> AttachAsync(Guid projectId, Guid lifetime, string name, byte[] bytes, CancellationToken token) =>
+        AttachAsync(new(database.Profile.Profile.Id, projectId, lifetime), name, bytes, null, null, token);
+
+    public Task<Guid> AttachForAgentAsync(ProjectWriteAdmission project, AgentDefinition agent, string name, byte[] bytes,
+        Func<CancellationToken, ValueTask> authorize, CancellationToken token) {
+        if (project.DatabaseProfileId != database.Profile.Profile.Id || !agent.Permissions.CanUseTools ||
+            agent.IsTemplate || agent.Status != AgentLifecycleStatus.Active) {
+            throw new UnauthorizedAccessException();
+        }
+        var policy = AgentProjectStructureAccessMetadata.Read(agent.ConfigurationJson);
+        var admission = new ProjectAgentMutationAdmission(agent.Id, project.DatabaseProfileId, policy, null,
+            ProjectAgentMutationDomain.NonTaskStructure, null, project);
+        return AttachAsync(project, name, bytes, admission, authorize, token);
+    }
+
+    private async Task<Guid> AttachAsync(ProjectWriteAdmission admission, string name, byte[] bytes,
+        ProjectAgentMutationAdmission? agent, Func<CancellationToken, ValueTask>? authorize, CancellationToken token) {
+        var projectId = admission.ProjectId;
         var request = new ProjectObjectCreateRequest(ProjectObjectType.File, name, string.Empty, string.Empty,
             ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(projectId),
-            Media: new(name, "application/octet-stream", Convert.ToBase64String(bytes))) { ExpectedProjectAdmission = admission };
+            Media: new(name, "application/octet-stream", Convert.ToBase64String(bytes))) {
+            ExpectedProjectAdmission = admission,
+            AgentMutationAdmission = agent
+        };
         var prepared = await PrepareAsync(admission, request, token);
-        var created = await workbench.CreateObjectAsync(projectId, prepared, token, t => RequireAsync(admission, t));
+        var created = await workbench.CreateObjectAsync(projectId, prepared, token, async current => {
+            if (authorize is not null) {
+                await authorize(current);
+            }
+            await RequireAsync(admission, current);
+        });
         return created.RecordId ?? throw new InvalidOperationException("The attachment was committed without a node identity.");
     }
 

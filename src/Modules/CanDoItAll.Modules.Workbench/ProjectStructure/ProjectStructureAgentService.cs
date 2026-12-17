@@ -303,7 +303,8 @@ public sealed partial class ProjectStructureAgentService(
         ProjectStructureNodeCreateInput request,
         ProjectStructureAgentContext agent,
         CancellationToken cancellationToken = default,
-        Func<CancellationToken, ValueTask>? authorizeCommit = null)
+        Func<CancellationToken, ValueTask>? authorizeCommit = null,
+        ProjectTaskInitialDetails? initialDetails = null)
     {
         if (!ProjectStructureCanonicalTaskMutationPolicy.IsTask(
                 request.ObjectType,
@@ -318,7 +319,7 @@ public sealed partial class ProjectStructureAgentService(
             request,
             agent,
             allowCanonicalTask: true,
-            cancellationToken, authorizeCommit);
+            cancellationToken, authorizeCommit, initialDetails);
     }
 
     private async Task<ProjectStructureNodeSummary> CreateNodeCoreAsync(
@@ -327,7 +328,8 @@ public sealed partial class ProjectStructureAgentService(
         ProjectStructureAgentContext agent,
         bool allowCanonicalTask,
         CancellationToken cancellationToken,
-        Func<CancellationToken, ValueTask>? authorizeCommit = null)
+        Func<CancellationToken, ValueTask>? authorizeCommit = null,
+        ProjectTaskInitialDetails? initialDetails = null)
     {
         EnsureValidMediaPayload(request.Media);
         ProjectStructureSvgAssetValidator.Validate(request.Media);
@@ -377,13 +379,15 @@ public sealed partial class ProjectStructureAgentService(
                         request.Media,
                         metadataJson,
                         request.DurationSeconds,
+                        Status: initialDetails?.Status?.ToString(),
                         PlacementIntent: ProjectObjectPlacementIntent.AutomaticAroundParent,
                         TaskPricingInitialization: allowCanonicalTask
                             ? ProjectObjectTaskPricingInitialization.PreserveValidatedAuthoritativePricing
                             : ProjectObjectTaskPricingInitialization.ClearAuthoritativePricing) {
+                        InitialSignals = initialDetails?.Signals,
                         ExpectedProjectAdmission = createAdmission,
-                            ProcessMutationAdmission = agent.ProcessMutationAdmission,
-                            AgentMutationAdmission = agent.AgentMutationAdmission
+                        ProcessMutationAdmission = agent.ProcessMutationAdmission,
+                        AgentMutationAdmission = agent.AgentMutationAdmission
                     },
                     cancellationToken, authorizeCommit);
                 return MapNodeSummary(createdNode, createdNode.Priority, FullNodeReadRequest, createAdmission);

@@ -39,11 +39,8 @@ public sealed class ProjectStructureTaskCreationServiceTests
             CreateAgent(admission));
         var second = await creationService.CreateAsync(
             projectId,
-            new ProjectStructureTaskCreateRequest(
-                "Second task",
-                StartUtc.AddHours(8),
-                StartUtc.AddHours(12),
-                first.TaskNodeId) { ExpectedProjectAdmission = admission },
+            new ProjectAgentTaskInput("Second task", StartUtc.AddHours(8), StartUtc.AddHours(12), first.TaskNodeId,
+                Notes: "Check both sets", Priority: 2, Status: ReviewedNodeStatus.Draft).ToRequest() with { ExpectedProjectAdmission = admission },
             CreateAgent(admission));
 
         var surface = await workbenchService.GetStructureAsync(projectId);
@@ -61,6 +58,9 @@ public sealed class ProjectStructureTaskCreationServiceTests
         Assert.Equal(backlog.Id, second.BacklogNodeId);
         Assert.Equal(backlog.Id, firstTask.ParentId);
         Assert.Equal(backlog.Id, secondTask.ParentId);
+        Assert.Equal("Check both sets", secondTask.Notes);
+        Assert.Equal(2, secondTask.Priority);
+        Assert.Equal("Draft", secondTask.Status);
         Assert.All(new[] { backlog, firstTask, secondTask }, node => Assert.Equal(("progress", 0), (node.ProgressMode, node.ProgressPercent)));
         Assert.Equal(ProjectObjectType.WorkItem, firstTask.ObjectType);
         Assert.Equal("task", firstTask.ObjectSubtype);

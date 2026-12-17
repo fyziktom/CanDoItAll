@@ -53,6 +53,27 @@ public sealed class AgentChatAttachmentStagingService(IWorkspacePathResolutionSe
     private const string DocumentDirectory = "chat-attachments/documents";
     internal const string DocumentFolder = $"artifacts/{DocumentDirectory}/";
 
+    public static string? StagedFileName(string? relativePath) {
+        if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Contains('\\') || relativePath.Any(char.IsControl)) {
+            return null;
+        }
+        var parts = relativePath.Split('/');
+        if (parts is not (["artifacts", "chat-attachments", _, _] or ["artifacts", "scopes", _, _, "chat-attachments", _, _]) ||
+            parts.Any(part => part is "" or "." or "..")) {
+            return null;
+        }
+        var leaf = parts[^1].AsSpan();
+        if (parts[^2] != "documents") {
+            if (parts[^2].Length != 8 || !parts[^2].All(char.IsAsciiDigit) ||
+                leaf.Length < 10 || leaf[9] != '-' || leaf[..9].ContainsAnyExceptInRange('0', '9')) {
+                return null;
+            }
+            leaf = leaf[10..];
+        }
+        return leaf.Length > 33 && leaf[32] == '-' && Guid.TryParseExact(leaf[..32], "N", out _) &&
+            leaf[33..] is not ("." or "..") ? leaf[33..].ToString() : null;
+    }
+
     internal static bool IsStagedDocument(string requestedPath, WorkspaceResolvedPath file, WorkspaceScopeDescriptor scope) {
         if (!file.IsWorkspacePath || !requestedPath.StartsWith(DocumentFolder, StringComparison.Ordinal)) {
             return false;
@@ -73,7 +94,9 @@ public sealed class AgentChatAttachmentStagingService(IWorkspacePathResolutionSe
         }
         var type = AgentPromptFile.Detect(fileName, bytes) ?? throw new InvalidOperationException(AgentPromptFile.Guidance);
         var safeName = PortablePhysicalFileNamePolicy.Encode(fileName, maximumUtf8Bytes: 120).PhysicalName;
-        var suffix = type == AgentPromptFile.Text ? ".txt" : Path.GetExtension(fileName);
+        var extension = Path.GetExtension(fileName);
+        var suffix = type == AgentPromptFile.Text && extension.ToLowerInvariant() is not (".md" or ".csv" or ".log" or ".json")
+            ? ".txt" : extension;
         if (!safeName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) {
             safeName += suffix;
         }

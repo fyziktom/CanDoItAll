@@ -82,7 +82,7 @@ public sealed class ProjectStructureTaskCreationService(
                 ProjectObjectType.WorkItem,
                 request.Title,
                 "Task",
-                string.Empty,
+                request.InitialDetails?.Notes ?? string.Empty,
                 backlog.Id,
                 StartUtc: request.StartUtc,
                 EndUtc: request.EndUtc,
@@ -92,7 +92,7 @@ public sealed class ProjectStructureTaskCreationService(
                     1,
                     checked((int)Math.Round(request.Duration.TotalSeconds, MidpointRounding.AwayFromZero)))),
             agent,
-            cancellationToken, authorizeCommit);
+            cancellationToken, authorizeCommit, request.InitialDetails);
 
         ProjectStructureTaskResourceAttachment? attachment = null;
         if (request.Resource is not null)

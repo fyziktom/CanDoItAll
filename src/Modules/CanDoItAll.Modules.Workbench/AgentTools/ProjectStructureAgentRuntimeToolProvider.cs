@@ -28,7 +28,7 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
     private const string ProjectStructurePlannedStatus = "Planned";
     private const string ProjectStructurePublishedStatus = "Published";
     private const string ImageAnalysisModelParameterConfigurationJson = """{"modelParameters":{"numPredict":512}}""";
-    internal const string ProjectStructureAssetCreateToolDescription = """Creates a managed File, ImageAsset, or VideoAsset node through the internal project-structure asset pipeline. Pass the top-level projectId and a nested request object. Inside request, provide the schema-required fields including objectType, title, and parentNodeKey. Put sourceWorkspacePath inside request when registering an existing workspace file; for example: {"projectId":"<guid>","request":{"objectType":"File","title":"Architecture overview","parentNodeKey":"<node-id>","sourceWorkspacePath":"docs/architecture/architecture_overview.md"}}. Use project:{projectId} as request.parentNodeKey for a top-level asset or an existing node id for a child asset. Use request.title, request.subtitle, and request.notes for descriptive evidence; notes are never asset content, and typed storage metadata is derived by the service and is not caller-controlled. Instead of request.sourceWorkspacePath, request may provide media base64 data or request.sourceUrl for a public http/https file that should be downloaded and stored as a managed asset.""";
+    internal const string ProjectStructureAssetCreateToolDescription = """Creates a managed File, ImageAsset, or VideoAsset node through the internal project-structure asset pipeline. Pass the top-level projectId and a nested request object. Inside request, provide the schema-required fields objectType and parentNodeKey. Omit title to use the source file name. For staged chat files keep the exact path and set sourceFileName to the original uploaded name without the staging prefix. Put sourceWorkspacePath inside request when registering an existing workspace file; for example: {"projectId":"<guid>","request":{"objectType":"File","title":"Architecture overview","parentNodeKey":"<node-id>","sourceWorkspacePath":"docs/architecture/architecture_overview.md"}}. Use project:{projectId} as request.parentNodeKey for a top-level asset or an existing node id for a child asset. Use request.title, request.subtitle, and request.notes for descriptive evidence; notes are never asset content, and typed storage metadata is derived by the service and is not caller-controlled. Instead of request.sourceWorkspacePath, request may provide media base64 data or request.sourceUrl for a public http/https file that should be downloaded and stored as a managed asset.""";
 
     private static readonly IReadOnlyList<string> GovernedProcessDefaultStructureReadStatuses =
     [
@@ -642,9 +642,9 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
             if (accessState.CanWriteTasksUnscoped)
             {
                 tools.Add(AIFunctionFactory.Create(
-                    (Guid projectId, ProjectStructureTaskCreateRequest request, CancellationToken cancellationToken = default) => ProjectTaskCreateAsync(agent, accessState, projectId, request, cancellationToken),
+                    (Guid projectId, ProjectAgentTaskInput request, CancellationToken cancellationToken = default) => ProjectTaskCreateAsync(agent, accessState, projectId, request.ToRequest(), cancellationToken),
                     ProjectStructureToolPolicy.ProjectTaskCreate,
-                    "Creates a typed project task under the Main backlog, applies its delivery schedule and estimate, optionally assigns a person/agent or attaches a workflow/process, and inserts it into the Gantt row order."));
+                    "Creates a task under the Main backlog. Supply title and startUtc. Omit endUtc for the default Gantt duration (8 hours) when the user gives no duration. Do not copy this duration to estimate. A named predecessor gives the start from its saved end. afterTaskNodeId controls row order only. Use a dependency tool separately to link tasks. Optional resource selects a person, agent, workflow or process. Include notes and priority (0–6) only if supplied. Status resets progress, so send either status or progress percentage. Neither starts or completes execution."));
                 tools.Add(AIFunctionFactory.Create(
                     (Guid projectId, ProjectStructureTaskUpdateAgentInput request, CancellationToken cancellationToken = default) => ProjectTaskUpdateAsync(agent, accessState, projectId, request, cancellationToken),
                     ProjectStructureToolPolicy.ProjectTaskUpdate,
@@ -1364,7 +1364,11 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                         request.MetadataJson,
                         workspaceRoot,
                         externalTargetPathRegistryFactory);
-                    var effectiveRequest = NormalizeGovernedProcessCreateParent(accessState, request);
+                    var effectiveRequest = ProjectAgentInput.WithMilestoneTime(NormalizeGovernedProcessCreateParent(accessState, request));
+                    if (string.IsNullOrWhiteSpace(effectiveRequest.Title) &&
+                        ProjectAgentInput.TitleFromNotes(effectiveRequest.ObjectType, effectiveRequest.Notes) is { } title) {
+                        effectiveRequest = effectiveRequest with { Title = title };
+                    }
                     ProjectStructureNonTaskWritePolicy.EnsureNodeCreateAllowed(
                         accessState.RequiresNonTaskWriteGuard,
                         effectiveRequest.ObjectType,

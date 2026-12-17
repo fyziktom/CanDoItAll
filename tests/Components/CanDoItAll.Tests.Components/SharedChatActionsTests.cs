@@ -1,5 +1,7 @@
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
+using CanDoItAll.AgentFramework.Llm.Abstractions;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.Projects;
@@ -9,6 +11,54 @@ using CanDoItAll.Web.Collaboration;
 namespace CanDoItAll.Tests.Components.Shell;
 
 public sealed class SharedChatActionsTests {
+    [Fact]
+    public void A_single_milestone_time_is_an_instant_and_does_not_add_the_phase_default() {
+        var start = new DateTimeOffset(2026, 12, 21, 16, 0, 0, TimeSpan.Zero);
+        var input = new ProjectStructureNodeCreateInput(ProjectObjectType.Milestone, "Handover", "", "", null, StartUtc: start);
+        var point = ProjectAgentInput.WithMilestoneTime(input);
+        Assert.Equal(start, point.EndUtc);
+        Assert.Equal(0, point.DurationSeconds);
+        Assert.Equal(point, ProjectAgentInput.WithMilestoneTime(input with { DurationSeconds = 0 }));
+        Assert.Equal(point, ProjectAgentInput.WithMilestoneTime(input with { EndUtc = start }));
+        var window = input with { EndUtc = start.AddHours(2) };
+        Assert.Same(window, ProjectAgentInput.WithMilestoneTime(window));
+        var phase = input with { ObjectType = ProjectObjectType.Phase };
+        Assert.Same(phase, ProjectAgentInput.WithMilestoneTime(phase));
+        var undated = input with { StartUtc = null };
+        Assert.Same(undated, ProjectAgentInput.WithMilestoneTime(undated));
+    }
+
+    [Fact]
+    public void Copy_requires_one_unambiguous_upload_from_the_current_turn() {
+        var plan = new LlmAttachment("plan.txt", "text/plain", new byte[] { 1 });
+        var other = new LlmAttachment("novy-plan.txt", "text/plain", new byte[] { 2 });
+        Assert.Same(plan, SharedChatActions.SelectUpload([plan], null, "Ulož přílohu."));
+        Assert.Null(SharedChatActions.SelectUpload([], "plan.txt", "Ulož plan.txt."));
+        Assert.Null(SharedChatActions.SelectUpload([plan], "other.txt", "Ulož other.txt."));
+        Assert.Null(SharedChatActions.SelectUpload([plan, other], null, "Ulož přílohu."));
+        Assert.Null(SharedChatActions.SelectUpload([plan, other], plan.Name, "Ulož novy-plan.txt."));
+        Assert.Null(SharedChatActions.SelectUpload([plan, other], plan.Name, "Ulož plan.txt a novy-plan.txt."));
+        Assert.Null(SharedChatActions.SelectUpload([plan, plan], plan.Name, "Ulož plan.txt."));
+        Assert.Same(other, SharedChatActions.SelectUpload([plan, other], other.Name, "Ulož „NOVY-plan.txt“."));
+        Assert.Same(plan, SharedChatActions.SelectUpload([plan, other], plan.Name, "Ulož plan.txt."));
+    }
+
+    [Theory]
+    [InlineData(ProjectObjectType.Note)]
+    [InlineData(ProjectObjectType.Decision)]
+    [InlineData(ProjectObjectType.TestPlan)]
+    [InlineData(ProjectObjectType.TestEvidence)]
+    [InlineData(ProjectObjectType.Phase)]
+    [InlineData(ProjectObjectType.Milestone)]
+    [InlineData(ProjectObjectType.ProjectBlock)]
+    public void A_short_title_can_come_from_the_first_line_of_a_description(ProjectObjectType kind) {
+        Assert.Equal("Nářadí", ProjectAgentInput.TitleFromNotes(kind, "  Nářadí \r\nKladivo a pila"));
+        Assert.Null(ProjectAgentInput.TitleFromNotes(kind, "  "));
+        var first = new string('x', 79);
+        Assert.Equal(first, ProjectAgentInput.TitleFromNotes(kind, first + "🧰"));
+        Assert.Null(ProjectAgentInput.TitleFromNotes(ProjectObjectType.File, "not a file"));
+    }
+
     [Fact]
     public void Reader_ceiling_precedes_the_agent_and_does_not_diagnose_a_missing_tool() {
         var features = ProjectWorkspaceAccess.Ceiling(ProjectMemberRole.Reader);
@@ -39,6 +89,7 @@ public sealed class SharedChatActionsTests {
         Assert.Equal(ProjectEditBlock.UserSchedule, SharedProjectEdits.Check(features, writer, true, true));
         Assert.Equal(ProjectEditBlock.None, SharedProjectEdits.Check(features, writer, true, false));
         Assert.Equal(ProjectEditBlock.None, SharedProjectEdits.Check(features, writer, false, false));
+        Assert.Equal(ProjectEditBlock.UserSchedule, SharedProjectEdits.Check(features, writer, false, true));
     }
 
     [Fact]

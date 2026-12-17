@@ -35,6 +35,8 @@ public sealed record ProjectStructureTaskCreateRequest(
     ProjectStructureTaskResourceSelection? Resource = null,
     ProjectTaskEstimate? Estimate = null)
 {
+    internal ProjectTaskInitialDetails? InitialDetails { get; init; }
+
     /// <summary>
     /// Project write admission returned as <c>expectedProjectAdmission</c> by the structure read, sent back unchanged.
     /// Required: when it is omitted, null or names another project, the request is rejected with HTTP 409
@@ -140,3 +142,5 @@ public sealed class ProjectStructureTaskCreationException : Exception
         return $"Task '{taskNodeId}' failed during {operation}. {compensation}";
     }
 }
+
+internal sealed record ProjectTaskInitialDetails(string Notes, ReviewedNodeStatus? Status, ProjectNodeInitialSignals Signals);

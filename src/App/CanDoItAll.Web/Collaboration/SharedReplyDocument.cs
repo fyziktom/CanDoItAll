@@ -42,6 +42,10 @@ internal sealed record SharedReplyDocument(string Name, byte[] Content) {
 
     internal static SharedReplyDocument Create(ReplyDocumentFormat format, string name, string text) {
         name = name.Trim();
+        var suffix = "." + format.Extension();
+        if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) {
+            name = name[..^suffix.Length].TrimEnd();
+        }
         if (string.IsNullOrWhiteSpace(name) || name.Length > 160 || name.EndsWith('.') ||
             name.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c))) {
             throw new ArgumentException("Enter a file name without folders, up to 160 characters.");

@@ -932,7 +932,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
                     action = "ProjectEdit", language = "cs", answer = "false success", name = (string?)null,
                     input = (string?)null, instructionsText = (string?)null,
                     edits = new[] { new { kind = "AddTask", title = "Management approval", row = (int?)null, after = 2,
-                        startUtc = (string?)null, minutes = zero ? 0 : (int?)null, progress = (int?)null, notes = (string?)null } }
+                        startUtc = (string?)null, minutes = zero ? 0 : (int?)null, progress = (int?)null, notes = "Review scope", priority = 2, status = "Review" } }
                 }) : content.Contains("CheckStepTitle", StringComparison.Ordinal) ? rename :
                     content.Contains("CheckDuplicateTitle", StringComparison.Ordinal) ? invalid :
                     content.Contains("VerifyProcessLaunch", StringComparison.Ordinal) ? process :
@@ -1516,6 +1516,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 .SingleAsync(row => row.ProjectId == permissions.Id && row.Title == "Management approval");
             Assert.Equal(tasks[1].EndUtc, approvalTask.StartUtc);
             Assert.Equal(origin.AddHours(24), approvalTask.EndUtc);
+            Assert.Equal(2, approvalTask.Priority);
+            Assert.Equal("Review", approvalTask.Status);
+            Assert.Equal("Review scope", approvalTask.Notes);
             Assert.True(await work.Set<ProjectObjectLinkRecord>().AnyAsync(link => link.ProjectId == permissions.Id &&
                 link.SourceNodeKey == approvalTask.NodeKey && link.TargetNodeKey == tasks[1].NodeKey && link.LinkKind == ProjectObjectLinkKind.DependsOn));
             membership.Role = ProjectMemberRole.Reader;

@@ -442,6 +442,13 @@ internal static class MafRuntimeSessionBuilder
 
         foreach (var attachment in attachments) {
             var name = string.IsNullOrWhiteSpace(attachment.Name) ? Path.GetFileName(attachment.SourcePath) : attachment.Name;
+            if (AgentChatAttachmentStagingService.StagedFileName(attachment.SourcePath) is { } original) {
+                name = original;
+                contents.Add(new TextContent(JsonSerializer.Serialize(new {
+                    sourceWorkspacePath = attachment.SourcePath,
+                    sourceFileName = original
+                })));
+            }
             if (attachment.ContentType == AgentPromptFile.Text) {
                 contents.Add(new TextContent(AgentPromptFile.TextPart(name, attachment.Bytes.AsSpan())));
             } else {

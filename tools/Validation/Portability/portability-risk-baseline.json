@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-17T14:58:03.830524+00:00",
+  "generated_utc": "2026-12-17T21:49:30.652741+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16367,
+  "allowance_count": 16375,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7760,6 +7760,24 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedChatActions.cs",
+      "category": "case-policy",
+      "source_fingerprint": "0b41913cacbb677368cf74c88b4c987196d3f5b7be5848a677320a1b51888d89",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedChatActions.cs",
+      "category": "case-policy",
+      "source_fingerprint": "23a847b80c8d388ed4be99fdb326172641235294411581854ef823df6d15c2db",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedChatActions.cs",
+      "category": "case-policy",
+      "source_fingerprint": "74eef777d679ebea6c8ad3fb64e58c91fb46dcafe36e0174f73f48175b8ce6fb",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedDocumentRequest.cs",
       "category": "case-policy",
       "source_fingerprint": "06043459f3d6fe3353d28c8fd3a53e70a8f100bf5f8fcf469a7520dab59d1c2f",
@@ -7769,6 +7787,12 @@
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedDocumentRequest.cs",
       "category": "case-policy",
       "source_fingerprint": "9043739c80bdb161ae751f805a6ab906bda474a1a8de4d0bd06c8a6a0f34d1ef",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedDocumentRequest.cs",
+      "category": "windows-path",
+      "source_fingerprint": "54414e7b802c432bdba9e510608efca3f099013584ba2bb0039992e28a6a9a64",
       "count": 1
     },
     {
@@ -7793,6 +7817,12 @@
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedProjectAssistant.cs",
       "category": "case-policy",
       "source_fingerprint": "4031f8c7da683c4c462e8ff8bc43fc4b5028b1d914a340554a1eff2d5b1131f7",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedReplyDocument.cs",
+      "category": "case-policy",
+      "source_fingerprint": "406a864b6b5ecd5a42b2bd6e9a5fd3cda9638893bfb16ddd12680555456659e9",
       "count": 1
     },
     {
@@ -26291,6 +26321,12 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Core/Workspace/Files/AgentChatAttachmentStagingService.cs",
       "category": "windows-path",
       "source_fingerprint": "19d5dad73eaf5d1969264a8f76e250b9d257f9c8ea8399a9fd5b8853c9db5be9",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Core/Workspace/Files/AgentChatAttachmentStagingService.cs",
+      "category": "windows-path",
+      "source_fingerprint": "870ae9f26f6789508d254e90632e183ad27fc1c4f1217528f121511622afe9de",
       "count": 1
     },
     {
@@ -62894,6 +62930,24 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/AgentTools/ProjectAgentInput.cs",
+      "category": "path-normalization",
+      "source_fingerprint": "6bfcf6b1c4812feeb78be6f3faf9a6f9f66f4a6a61e8658be2d6e40f781df48f",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/AgentTools/ProjectAgentInput.cs",
+      "category": "windows-path",
+      "source_fingerprint": "4c3075c1b07209c3a6215f1d0bda6bb5a23ae8e2b80472879faffb7c29138d2a",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/AgentTools/ProjectAgentInput.cs",
+      "category": "windows-path",
+      "source_fingerprint": "b825cf494350045ec31e3650432fdc01fb20ba7be2d046f8f67f55033085ccce",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.Workbench/AgentTools/ProjectProcessAssetProposalCodec.cs",
       "category": "case-policy",
       "source_fingerprint": "0653e3fdb539f292918aba5a0bad0c124f68cdeeb5e1522bdefc7f2f35d5e53d",
@@ -63155,12 +63209,6 @@
       "path": "src/Modules/CanDoItAll.Modules.Workbench/AgentTools/ProjectStructureAgentRuntimeToolProvider.cs",
       "category": "case-policy",
       "source_fingerprint": "bc3cbe4212ed55a641013f5a4ef11fb08654f6f30fc37fe5744d28ee46e84153",
-      "count": 1
-    },
-    {
-      "path": "src/Modules/CanDoItAll.Modules.Workbench/AgentTools/ProjectStructureAgentRuntimeToolProvider.cs",
-      "category": "manager-discovery",
-      "source_fingerprint": "d7408c81bb9bfcae022917f5ee30ec61764d40da757e1d8bfce0d71c5170ce6e",
       "count": 1
     },
     {
