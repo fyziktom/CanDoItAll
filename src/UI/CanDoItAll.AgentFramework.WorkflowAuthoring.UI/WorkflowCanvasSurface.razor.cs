@@ -2801,7 +2801,8 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             return $"Provider {provider.Name} is disabled; runtime usage and cost remain unavailable until the provider is enabled or replaced.";
         }
 
-        return $"Provider {provider.Name} / {node.Model}; actual usage and cost appear only after execution records provider usage observations.";
+        var label = provider.ModelCatalog.FirstOrDefault(item => item.Id == node.Model)?.DisplayName ?? node.Model;
+        return $"Provider {provider.Name} / {label}; actual usage and cost appear only after execution records provider usage observations.";
     }
 
     private static string BuildPromptIdentity(LlmCallComponent? component)

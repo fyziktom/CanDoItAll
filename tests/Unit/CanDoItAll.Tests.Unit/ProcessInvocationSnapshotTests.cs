@@ -13,6 +13,63 @@ public sealed class ProcessInvocationSnapshotTests
     private static readonly Guid SelectedRunId =
         Guid.Parse("11111111-1111-1111-1111-111111111111");
 
+    [Theory]
+    [InlineData("", JsonValueKind.Null)]
+    [InlineData("No executable steps", JsonValueKind.Number)]
+    public void Chat_distinguishes_unloaded_progress_from_an_observed_zero(string label, JsonValueKind expected) {
+        var run = Assert.Single(CreateRuns(1, 1)) with {
+            ExecutableStepCount = 0,
+            CompletedStepCount = 0,
+            TerminalStepCount = 0,
+            ProgressLabel = label,
+            CurrentStep = null
+        };
+        var shell = CreateShell([run], [], CreatePresentProvenance());
+        var publication = ProcessInvocationSnapshotMapper.BuildWorkspacePublication(
+            CreateWorkspaceContext(shell), new DatabaseProfileGeneration(7), Now, previousPublication: null);
+        using var context = JsonDocument.Parse(Assert.Single(publication.ContributorPublications).Fragment.Content);
+        var loaded = Assert.Single(context.RootElement.GetProperty("runs").EnumerateArray());
+        Assert.Equal(expected, loaded.GetProperty("executableStepCount").ValueKind);
+        Assert.Equal(expected, loaded.GetProperty("completedStepCount").ValueKind);
+        Assert.Equal(expected, loaded.GetProperty("terminalStepCount").ValueKind);
+    }
+
+    [Fact]
+    public void Selected_run_costs_are_bounded_redacted_and_omitted_for_incomplete_or_unrelated_evidence() {
+        var id = new ProcessRunId(SelectedRunId);
+        var metrics = new ProcessRunRecordMetrics(Now, Now, 1000, 14, 14, 13, 0, 0, 0, 13, 0, 0, 0,
+            10, 2, 4, 0, 14, 0, 0.01m, 5, 2, 0);
+        var summary = new ProcessRunRecordSummary(new(id, id, null, null, null, null, null),
+            ProcessRunDisposition.Succeeded, ProcessRunRecordLifecycleState.Current, ProcessRunRecordCompleteness.Complete,
+            ProcessRunEvidenceSource.All, ProcessRunEvidenceSource.None, [], ProcessRunFactsStatus.Completed,
+            1, null, null, null, ProcessRunNarrativeStatus.Pending, 0, null, null, null,
+            metrics, [], null, 1, 1, ProcessRunRecordSchema.CurrentVersion, Now);
+        var steps = Enumerable.Range(0, 14).Select(i => new ProcessRunStepFact(id, ProcessStepInstanceId.New(),
+            ProcessStepDefinitionId.New(), i == 0 ? "token=super-secret" : $"check-{i}",
+            i == 0 ? ProcessRunStepOutcome.Skipped : ProcessRunStepOutcome.Completed,
+            i == 0 ? 0 : 1, null, null, [], [], Now, Now, 1000, 10, 2, 4, 0, 14, 0, 0.01m, 5, 2)).ToArray();
+        var shell = CreateShell([], [], CreatePresentProvenance());
+        ProcessInvocationSnapshotCapture Capture(ProcessRunRecordSummary current) {
+            var runtime = shell.Runtime with { SelectedRunRecord = new(current, new(steps, [], [], [], [], [])) };
+            var publication = ProcessInvocationSnapshotMapper.BuildWorkspacePublication(
+                CreateWorkspaceContext(shell with { Runtime = runtime }), new DatabaseProfileGeneration(7), Now, previousPublication: null);
+            var fragment = Assert.Single(publication.ContributorPublications).Fragment.Content;
+            Assert.DoesNotContain("super-secret", fragment, StringComparison.OrdinalIgnoreCase);
+            return Assert.IsType<ProcessInvocationSnapshotCapture>(publication.SnapshotCapture);
+        }
+
+        var complete = Capture(summary);
+        var facts = Assert.IsType<SelectedProcessFacts>(complete.Snapshot.SelectedRunFacts);
+        Assert.Equal(14, facts.RecordedStepCount);
+        Assert.Equal(12, facts.Steps.Length);
+        Assert.Equal(ProcessRunStepOutcome.Skipped, facts.Steps[0].Outcome);
+        Assert.Equal(0.01m, facts.Steps[1].ActualCostUsd);
+        var partial = Capture(summary with { MissingEvidenceSources = ProcessRunEvidenceSource.Pricing });
+        Assert.All(partial.Snapshot.SelectedRunFacts!.Steps, step => Assert.Null(step.ActualCostUsd));
+        Assert.NotEqual(complete.AttachmentDraft.ContentFingerprint, partial.AttachmentDraft.ContentFingerprint);
+        Assert.Null(Capture(summary with { Identity = summary.Identity with { RunId = ProcessRunId.New() } }).Snapshot.SelectedRunFacts);
+    }
+
     [Fact]
     public void Capture_is_bounded_redacted_immutable_and_preserves_typed_provenance()
     {
@@ -71,6 +128,7 @@ public sealed class ProcessInvocationSnapshotTests
         var usage = contextJson.RootElement.GetProperty("usage");
         Assert.Equal(14, usage.GetProperty("totalTokens").GetInt32());
         Assert.Equal(0.01m, usage.GetProperty("actualCost").GetDecimal());
+        Assert.Equal("USD", usage.GetProperty("currency").GetString());
         Assert.Equal(0.01m, usage.GetProperty("estimatedCost").GetDecimal());
         Assert.DoesNotContain("super-secret", serializedFragment, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(@"C:\private", serializedFragment, StringComparison.OrdinalIgnoreCase);

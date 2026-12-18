@@ -367,7 +367,9 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
 
         while (currentResponse.PendingApprovals.Count > 0 && ShouldAutoApprovePendingToolCalls(agent, currentSession))
         {
-            if (run.ToolAdmission is { Support: AgentToolAdmissionSupport.Recoverable, Segments.Length: > 0 }) {
+            // The initial run snapshot predates the first checkpoint written by the runtime.
+            if (run.ToolAdmission is { Support: AgentToolAdmissionSupport.Recoverable, Segments.Length: > 0 } ||
+                currentResponse.PendingApprovals.Any(approval => approval.ToolAdmission is not null)) {
                 var admittedRun = await TryPersistAutomaticAdmissionDecisionAsync(run.Id, currentResponse.PendingApprovals, cancellationToken);
                 if (admittedRun is null) {
                     break;

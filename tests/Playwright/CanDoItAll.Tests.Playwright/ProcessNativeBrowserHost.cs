@@ -41,6 +41,7 @@ internal sealed class ProcessNativeBrowserHost : IAsyncDisposable {
     private ProcessAuthoringBrowserControl? authoring;
     private bool cancellationRecovery;
     private Action<IServiceCollection>? configureServices;
+    private bool recordRuns;
     private TestDatabaseProfile profile = null!;
     private string pack = string.Empty;
     internal Task ReadFailure => readFault.Observed.Task;
@@ -53,9 +54,9 @@ internal sealed class ProcessNativeBrowserHost : IAsyncDisposable {
 
     internal static async Task<ProcessNativeBrowserHost> StartAsync(string upstream, bool allowVoice = false, bool failFirstRunRead = false,
         ProcessAuthoringBrowserControl? authoring = null, bool cancellationRecovery = false,
-        Action<IServiceCollection>? configureServices = null, bool managedArtifacts = false) {
+        Action<IServiceCollection>? configureServices = null, bool managedArtifacts = false, bool recordRuns = false) {
         var host = new ProcessNativeBrowserHost {
-            authoring = authoring, cancellationRecovery = cancellationRecovery, configureServices = configureServices
+            authoring = authoring, cancellationRecovery = cancellationRecovery, configureServices = configureServices, recordRuns = recordRuns
         };
         try {
             await host.StartCoreAsync(upstream, allowVoice, managedArtifacts);
@@ -104,7 +105,7 @@ internal sealed class ProcessNativeBrowserHost : IAsyncDisposable {
         StartApplication();
     }
     private void StartApplication() {
-        app = new(profile, pack, readFault, authoring, cancellationRecovery, configureServices);
+        app = new(profile, pack, readFault, authoring, cancellationRecovery, configureServices, recordRuns);
         app.UseKestrel(0);
         client = app.CreateClient(new() { AllowAutoRedirect = false });
     }
@@ -210,13 +211,13 @@ internal sealed class ProcessNativeBrowserHost : IAsyncDisposable {
     }
     private sealed class NativeApplication(TestDatabaseProfile profile, string pack, AcceptedRunReadFault readFault,
         ProcessAuthoringBrowserControl? authoring, bool cancellationRecovery,
-        Action<IServiceCollection>? configureServices) : WebApplicationFactory<CanDoItAll.Web.Components.App> {
+        Action<IServiceCollection>? configureServices, bool recordRuns) : WebApplicationFactory<CanDoItAll.Web.Components.App> {
         protected override void ConfigureWebHost(IWebHostBuilder builder) {
             builder.UseEnvironment("Development");
             builder.UseContentRoot(Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "src", "App", "CanDoItAll.Web"));
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(profile.CreateConfigurationValues(new Dictionary<string, string?> {
                 ["DevelopmentManager:TuningModeEnabled"] = "false",
-                [RunRecordProcessingEnabled] = "false",
+                [RunRecordProcessingEnabled] = recordRuns.ToString(),
                 ["Workbench:RuntimePresentation:EnableWindowsTerminal"] = "false",
                 [LocalRuntimeHostedWorkerPolicy.LaneKindConfigurationKey] = cancellationRecovery ? "Application" : LocalRuntimeHostedWorkerPolicy.McpToolHostLaneKind,
                 [CancellationRecoveryEnabled] = cancellationRecovery.ToString(),

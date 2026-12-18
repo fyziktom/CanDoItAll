@@ -321,7 +321,7 @@ public sealed class SharedProviderNativeDefaultsUiTests {
             await page.GetByTestId("shared-provider-source-name").FillAsync(SourceName);
             await page.GetByTestId("shared-provider-source-uri").FillAsync("http://central:8080");
             await page.GetByTestId("shared-provider-source-secret").SelectOptionAsync(new SelectOptionValue { Label = SourceSecretName });
-            await page.GetByTestId("shared-provider-source-dialog").GetByText("Allow HTTP on a private network", new() { Exact = true }).ClickAsync();
+            await page.GetByTestId("shared-provider-source-dialog").GetByTestId("shared-provider-source-private").CheckAsync();
             await page.GetByTestId("shared-provider-source-save").ClickAsync();
             await page.GetByTestId("shared-provider-source-dialog").WaitForAsync(new() { State = WaitForSelectorState.Detached });
         }

@@ -1,6 +1,7 @@
 using CanDoItAll.AgentFramework.Capabilities.Abstractions;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Core;
+using CanDoItAll.Modules.Projects;
 using static CanDoItAll.AgentFramework.Core.ToolCapabilityMetadataFactory;
 
 namespace CanDoItAll.Modules.Workbench;
@@ -9,18 +10,18 @@ public static class ProjectStructureToolPolicy {
     private static readonly ToolCapabilityOperationEffects ExternalActionEffects = new(
         [ProcessOperationContractNames.ExternalActionControlled], canExecuteExternalAction: true);
 
-    public const string ProjectStructureProjectsList = "project_structure_projects_list";
-    public const string ProjectStructureProjectDefinitionGet = "project_structure_project_definition_get";
-    public const string ProjectStructureProjectCreate = "project_structure_project_create";
+    public const string ProjectStructureProjectsList = ProjectPortfolioOperations.ListProjects;
+    public const string ProjectStructureProjectDefinitionGet = ProjectPortfolioOperations.GetDefinition;
+    public const string ProjectStructureProjectCreate = ProjectPortfolioOperations.CreateProject;
     public const string ProjectStructureProjectUpdate = "project_structure_project_update";
-    public const string ProjectStructureHierarchyGet = "project_structure_hierarchy_get";
+    public const string ProjectStructureHierarchyGet = ProjectPortfolioOperations.GetHierarchy;
     public const string ProjectStructureSubprojectCreate = "project_structure_subproject_create";
     public const string ProjectStructureSubprojectLink = "project_structure_subproject_link";
     public const string ProjectStructureNodesToNewSubproject = "project_structure_nodes_to_new_subproject";
-    public const string ProjectStructureRead = "project_structure_read";
+    public const string ProjectStructureRead = ProjectPortfolioOperations.Read;
     public const string ProjectStructureNodeCatalog = "project_structure_node_catalog";
-    public const string ProjectStructureChecklist = "project_structure_checklist";
-    public const string ProjectStructureDependenciesQuery = "project_structure_dependencies_query";
+    public const string ProjectStructureChecklist = ProjectPortfolioOperations.Checklist;
+    public const string ProjectStructureDependenciesQuery = ProjectPortfolioOperations.Dependencies;
     public const string ProjectPlanSummaryGet = "project_plan_summary_get";
     public const string ProjectTaskCreate = "project_task_create";
     public const string ProjectTaskPlanPublish = "project_task_plan_publish";

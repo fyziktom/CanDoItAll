@@ -49,6 +49,13 @@
                 @if (workflow is { Editable: false, CanEditCurrent: true } pinned) {
                     <Button Text="Edit current definition" Icon="open_in_new" Href="@WorkflowsUrlCodec.DefinitionPath(pinned.Item.Id.Value)" />
                 }
+                @if (workflow is { CanActivate: true } draft) {
+                    @if (draft.Editable) {
+                        <Button Text="Review saved draft" Icon="preview" Href="@ReviewUrl(draft.Item)" />
+                    } else {
+                        <Button Text="Activate reviewed version" Icon="check" Disabled="@saving" Click="() => ActivateAsync(draft.Item)" />
+                    }
+                }
                 @if (workflow is { Executable: true }) {
                     <Button Text="Run workflow" Icon="play_arrow" Click="OpenRun" data-testid="shared-workflow-run" />
                 }
@@ -57,7 +64,7 @@
             @if (workflow is { } detail) {
                 @if (detail.Item.Status != WorkflowLifecycleStatus.Active) {
                     <TextBlock TextStyle="TextStyle.Note" data-testid="shared-workflow-inactive"
-                               Value="@($"This version is {detail.Item.Status}. Shared accounts can only run active versions.")" />
+                               Value="@InactiveMessage(detail)" />
                 } else if (!detail.Executable) {
                     <TextBlock TextStyle="TextStyle.Note" data-testid="shared-workflow-unavailable"
                                Value="@(detail.CanExecute ? "This workflow uses steps that require a workspace operator." : "Running this workflow requires Execute access.")" />
@@ -246,6 +253,37 @@
         processIntent = Guid.Empty;
     }
 
+    private static string InactiveMessage(SharedWorkflowGraph graph) => graph switch {
+        { Item.Status: not WorkflowLifecycleStatus.Draft } => $"This version is {graph.Item.Status}. Shared accounts can only run active versions.",
+        { IsCurrent: false } => "Draft. Open the latest version to review it for activation.",
+        { CanEditCurrent: false } or { CanExecute: false } or { CanOperate: false } =>
+            "Draft. Ask an administrator for workspace operation and read, edit and execute access to activate this workflow.",
+        { IsPrivate: false } => "Draft. Ask the owner to review API and template sharing. Only private workflows can be activated here.",
+        { SupportsActivation: false } => "Draft. This workflow uses steps that require a workspace operator.",
+        { Editable: true } => "Draft. Save changes before reviewing. Review opens the saved version.",
+        _ => "Draft. Check the saved steps before activating this version."
+    };
+
+    private static string ReviewUrl(WorkflowCatalogItem item) =>
+        QueryHelpers.AddQueryString(WorkflowsUrlCodec.DefinitionPath(item.Id.Value), VersionKey, item.VersionId.Value.ToString("D"));
+
+    private Task ActivateAsync(WorkflowCatalogItem draft) => WriteAsync(async () => {
+        var result = await Reader.ActivateAsync(draft, lifetime.Token);
+        if (workflow?.Item.VersionId != draft.VersionId) {
+            return;
+        }
+        if (result is WorkflowDefinitionSaveOutcome.Accepted accepted) {
+            Navigation.NavigateTo(WorkflowsUrlCodec.DefinitionPath(accepted.Definition.Id.Value));
+            return;
+        }
+        writeError = result switch {
+            WorkflowDefinitionSaveOutcome.Rejected { Reason: WorkflowSaveRejection.Conflict } => "A newer version exists. Review the latest saved draft.",
+            WorkflowDefinitionSaveOutcome.Rejected { Reason: WorkflowSaveRejection.Access } => "Activation requires workspace operation and current read, edit and execute access.",
+            WorkflowDefinitionSaveOutcome.Rejected => "Activation failed. Check the saved draft and its component settings.",
+            _ => "Activation could not be confirmed. Reopen the workflow and check the current version."
+        };
+    });
+
     private void OpenRun() {
         runOpen = true;
         runResult = null;
@@ -290,6 +328,8 @@
                 UpdatedAtUtc = saved.UpdatedAtUtc, Status = saved.Status
             },
             AuthoringDefinition = saved,
+            IsCurrent = true,
+            SupportsActivation = SharedAutomationReader.SupportsActivation(saved),
             Supported = SharedWorkflowExecution.IsSupported(saved)
         });
     }
@@ -380,11 +420,11 @@
                             if (!await RefreshRunCostsAsync(canExecute && opened.Supported, started)) {
                                 return;
                             }
-                            workflow = opened with { CanExecute = canExecute };
                             runOpen = false;
                             runResult = null;
                         }
                         if (editorHead != head || opened.CanExecute != canExecute) {
+                            workflow = opened with { IsCurrent = opened.Item.VersionId == head.VersionId, CanExecute = canExecute };
                             editorHead = head;
                             StateHasChanged();
                         }
@@ -394,7 +434,8 @@
                 var current = await Reader.WorkflowGraphAsync(opened.Item.Id.Value, opened.Item.VersionId.Value, lifetime.Token);
                 if (started != revision || saving) { return; }
                 if (current is not null && current.Editable == opened.Editable && current.Executable == opened.Executable &&
-                    current.CanExecute == opened.CanExecute && current.CanEditCurrent == opened.CanEditCurrent) { return; }
+                    current.CanExecute == opened.CanExecute && current.CanEditCurrent == opened.CanEditCurrent && current.CanActivate == opened.CanActivate &&
+                    current.IsCurrent == opened.IsCurrent && current.IsPrivate == opened.IsPrivate && current.CanOperate == opened.CanOperate) { return; }
                 if (current?.Executable != opened.Executable && !await RefreshRunCostsAsync(current?.Executable == true, started)) {
                     return;
                 }

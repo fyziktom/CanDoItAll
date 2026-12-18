@@ -43,4 +43,5 @@ public sealed record ProjectDefinitionInvocation {
     public ProjectDefinitionEffectBinding EffectBinding { get; }
     public IProjectDefinitionCurrentWriteAccess? CurrentWrite { get; }
     internal Guid? CreatorAccountId { get; init; }
+    internal Func<ProjectWriteAdmission, CancellationToken, Task>? InitializeProject { get; init; }
 }

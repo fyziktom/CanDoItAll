@@ -370,7 +370,7 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
         await page.GetByTestId("shared-provider-source-uri").FillAsync(settings.SharedSourceUrl);
         await page.GetByTestId("shared-provider-source-secret").SelectOptionAsync(
             new SelectOptionValue { Label = SourceSecretName });
-        await sourceDialog.GetByText("Allow HTTP on a private network", new() { Exact = true }).ClickAsync();
+        await sourceDialog.GetByTestId("shared-provider-source-private").CheckAsync();
         await page.GetByTestId("shared-provider-source-save").ClickAsync();
         await sourceDialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
 

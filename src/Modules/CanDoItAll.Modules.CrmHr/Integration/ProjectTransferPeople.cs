@@ -26,7 +26,8 @@ public sealed class ProjectTransferPeople(IDbContextFactory<CrmHrDbContext> cont
     private IQueryable<ProjectTransferPerson> Describe(CrmHrDbContext db, IQueryable<Party> parties) {
         var now = clock.GetUtcNow();
         return from party in parties.AsNoTracking()
-               where party.PartyType == PartyType.Person
+               where party.PartyType == PartyType.Person && party.LifecycleStatus != PartyLifecycleStatus.Archived &&
+                     party.LifecycleStatus != PartyLifecycleStatus.Inactive
                orderby party.Id
                select new ProjectTransferPerson(party.Id, party.DisplayName,
                    db.Set<PartyContactPoint>().Where(point => point.PartyId == party.Id && point.ContactType == PartyContactType.Email &&

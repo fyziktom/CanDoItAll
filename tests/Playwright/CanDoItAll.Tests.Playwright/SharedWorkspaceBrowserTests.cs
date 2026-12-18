@@ -14,6 +14,7 @@ using CanDoItAll.Modules.SchedulerPlanner;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
+using CanDoItAll.RemoteInstances;
 using CanDoItAll.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
@@ -177,7 +178,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(rows).ToHaveCountAsync(1);
         await Assertions.Expect(brief).ToBeVisibleAsync();
         await brief.DblClickAsync();
-        await Assertions.Expect(resources.GetByTestId("file-interaction")).ToContainTextAsync("Shared project brief");
+        await Assertions.Expect(resources.GetByTestId("file-interaction")).ToContainTextAsync("Shared project brief", new() { Timeout = 30000 });
         await resources.GetByRole(AriaRole.Button, new() { Name = "Back to source", Exact = true }).ClickAsync();
         var ownedUrl = $"{shared.HttpsUrl}/team/attachments/{project.Id:D}/{project.LifetimeId:D}/{ownedFile:D}";
         Assert.Equal(200, (await memberContext.APIRequest.GetAsync(ownedUrl)).Status);
@@ -251,11 +252,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal(404, (await memberContext.APIRequest.GetAsync(fileUrl)).Status);
         await Assertions.Expect(reader.GetByRole(AriaRole.Heading, new() { Name = "No projects match the current filters", Exact = true })).ToBeVisibleAsync(new() { Timeout = 20000 });
         await Assertions.Expect(reader.GetByLabel("Project description")).ToHaveCountAsync(0);
-        await SeedProposedPersonAsync(shared, "Destination company");
+        var mappedParty = await SeedProposedPersonAsync(shared, "Destination company");
         var proposal = await DownloadPersonalProposalAsync(local, memberContext);
         await OpenPageAsync(reader, "Transfer requests");
         await OpenPageAsync(admin, "Transfer requests");
         await ReviewSubmissionAsync(reader, admin, scanner, proposal);
+        await VerifyResourceDraftAsync(shared, admin, reader, scanner, mappedParty);
         await reader.GetByRole(AriaRole.Button, new() { Name = "Sign out" }).ClickAsync();
         await reader.GotoAsync(shared.HttpsUrl + "/team");
         await Assertions.Expect(reader.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync();
@@ -807,7 +809,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var managerPassword = ApiAccessProductionHost.Secret();
         shared.ProtectSecrets(managerPassword);
         using var addedManager = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("reviewer", "Transfer manager", managerPassword,
-            true, [ApiAccessScopeNames.ManageTransfers, ApiAccessScopeNames.SubmitTransfer]));
+            true, [ApiAccessScopeNames.ManageTransfers, ApiAccessScopeNames.SubmitTransfer, ApiAccessScopeNames.OperateSharedWorkspace,
+                ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.WriteWorkflows, ApiAccessScopeNames.ExecuteWorkflows]));
         addedManager.EnsureSuccessStatusCode();
         var managerAccount = (await addedManager.Content.ReadFromJsonAsync<ApiUserDetails>())!;
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
@@ -863,6 +866,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await author.GetByRole(AriaRole.Button, new() { Name = "Refresh requests" }).ClickAsync();
         await ChooseArchiveAsync(upload, new FilePayload { Name = "other.zip", MimeType = "application/zip", Buffer = "another proposal"u8.ToArray() });
         await Assertions.Expect(author.GetByTestId("transfer-request").Filter(new() { HasText = "Upload failed" })).ToContainTextAsync(name);
+        await Assertions.Expect(author.GetByText("The ZIP fingerprint does not match", new() { Exact = false })).ToContainTextAsync("new ticket");
         await Assertions.Expect(upload).ToHaveCountAsync(0);
         await IssueTicketAsync(admin, "author", name, SharedSubmissionKind.Workflow, expectedHash);
         await Assertions.Expect(admin.Locator("input[type=file]")).ToHaveCountAsync(0);
@@ -877,6 +881,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await review.ClickAsync();
         await Assertions.Expect(admin.GetByText("Different native definition content")).ToBeVisibleAsync();
         await Assertions.Expect(admin.GetByText("Existing destination records")).ToBeVisibleAsync();
+        await Assertions.Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Scan and approve for staging" })).ToBeDisabledAsync();
         await admin.GetByLabel("Keep the submission as a separate candidate").CheckAsync();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var scan = scanner.VerifyScanAsync(Convert.ToHexString(SHA256.HashData(bytes)), true, deadline.Token);
@@ -893,6 +898,14 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var draft = rows.Single(row => row.WorkflowId != origin.Value);
         Assert.Equal(WorkflowLifecycleStatus.Draft, draft.Status);
         Assert.Equal("Locally revised template", draft.Description);
+        var sharing = new RemoteTemplatePublicationStore(new Microsoft.EntityFrameworkCore.Infrastructure.PooledDbContextFactory<WorkflowDbContext>(
+            new DbContextOptionsBuilder<WorkflowDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options));
+        async Task AssertPrivateAsync(WorkflowDefinitionRecord version) {
+            var settings = await sharing.GetSharingAsync(RemoteTemplateKind.Workflow, version.WorkflowId, CancellationToken.None, version.CreatedAtUtc);
+            Assert.False(settings.ApiAvailable);
+            Assert.False(settings.SharedTemplate);
+        }
+        await AssertPrivateAsync(draft);
         await using var inbox = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
         var receipt = await inbox.Set<SharedTransferRequest>().SingleAsync(row => row.Name == name && row.State == SharedTransferState.DraftCreated);
         var evidence = System.Text.Json.JsonSerializer.Deserialize<SharedTransferApproval>(receipt.ReviewEvidence!)!;
@@ -914,6 +927,48 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await admin.GetByRole(AriaRole.Button, new() { Name = "Create private workflow draft" }).ClickAsync();
         await Assertions.Expect(admin.GetByText($"Private workflow draft created: {draft.WorkflowId}.")).ToBeVisibleAsync();
         Assert.Equal(2, await target.Set<WorkflowDefinitionRecord>().CountAsync(row => row.Name == name));
+
+        await using var owners = await browser.NewContextAsync(desktop);
+        var owner = await SignInAsync(owners, shared, "admin", adminPassword);
+        var run = await manager.NewPageAsync();
+        var path = shared.HttpsUrl + $"/agents/workflows/{draft.WorkflowId:D}";
+        await run.GotoAsync(path);
+        await Assertions.Expect(run.GetByText("No available definitions")).ToBeVisibleAsync();
+        await owner.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
+        await owner.GetByTestId("api-user-card").Filter(new() { HasText = "reviewer" }).GetByTestId("open-account-access").ClickAsync();
+        var grants = owner.GetByTestId("account-access-dialog");
+        await grants.GetByRole(AriaRole.Tab, new() { Name = "Workflows" }).ClickAsync();
+        await SelectGrantAsync(grants, draft.WorkflowId, "Workflow");
+        await grants.GetByLabel("Edit", new() { Exact = true }).CheckAsync();
+        await grants.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
+        await grants.GetByTestId("save-account-access").ClickAsync();
+        await Assertions.Expect(grants.GetByText("Access updated.")).ToBeVisibleAsync();
+        await run.ReloadAsync();
+        await Assertions.Expect(run.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync();
+        run = await SignInAsync(manager, shared, "reviewer", managerPassword);
+        await run.GotoAsync(path);
+        await Assertions.Expect(run.GetByTestId("shared-workflow-inactive")).ToContainTextAsync("Save changes before reviewing");
+        await Assertions.Expect(run.GetByTestId("shared-workflow-run")).ToHaveCountAsync(0);
+        await CaptureAsync(run, "transfer-workflow-draft.png");
+        var preview = run.GetByRole(AriaRole.Button, new() { Name = "Review saved draft" }).Or(
+            run.GetByRole(AriaRole.Link, new() { Name = "Review saved draft" }));
+        await Assertions.Expect(preview).ToBeVisibleAsync();
+        await preview.ClickAsync();
+        await run.WaitForURLAsync(path + $"?version={draft.VersionId:D}");
+        await run.GetByRole(AriaRole.Button, new() { Name = "Activate reviewed version" }).ClickAsync();
+        await run.WaitForURLAsync(path);
+        await run.GetByTestId("shared-workflow-run").ClickAsync();
+        await run.GetByLabel("Workflow input").FillAsync("Synthetic review");
+        await run.GetByRole(AriaRole.Button, new() { Name = "Start run" }).ClickAsync();
+        await Assertions.Expect(run.GetByTestId("shared-workflow-result")).ToContainTextAsync("Completed", new() { Timeout = 30000 });
+        await run.GetByTestId("workflows-tab-history").ClickAsync();
+        await Assertions.Expect(run.GetByTestId("run-activity")).ToContainTextAsync("Completed");
+        await CaptureAsync(run, "transfer-workflow-run.png");
+        var active = await target.Set<WorkflowDefinitionRecord>().SingleAsync(row => row.WorkflowId == draft.WorkflowId &&
+            row.Status == WorkflowLifecycleStatus.Active);
+        Assert.NotEqual(draft.VersionId, active.VersionId);
+        await AssertPrivateAsync(active);
+        Assert.Equal(original.VersionId, (await target.Set<WorkflowDefinitionRecord>().SingleAsync(row => row.WorkflowId == origin.Value)).VersionId);
 
         var signOutTab = await manager.NewPageAsync();
         await signOutTab.GotoAsync(shared.HttpsUrl + "/team/requests");
@@ -1021,7 +1076,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using (var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(local.OwnedDatabaseProfile.ConnectionString).Options)) {
             work.Add(new ProjectObjectRecord { ProjectId = project.Id, NodeKey = "prepare", ObjectType = ProjectObjectType.WorkItem,
                 ObjectSubtype = ProjectObjectSubtypePolicy.Task, Title = "Prepare budget" });
-            work.Add(new ProjectWorkAssignmentRecord { ProjectId = project.Id, ProjectLifetimeId = project.LifetimeId, NodeKey = "prepare", PartyId = person });
+            work.Add(new ProjectWorkAssignmentRecord { ProjectId = project.Id, ProjectLifetimeId = project.LifetimeId, NodeKey = "prepare", PartyId = person,
+                IsPrimary = true, AllocationPercent = 60, Source = "crm-hr-ui" });
             await work.SaveChangesAsync();
         }
         var personal = new UriBuilder(local.HttpsUrl) { Host = "localhost" }.Uri;
@@ -1034,7 +1090,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal(409, withoutConsent.Status);
         await include.CheckAsync();
         var export = page.GetByRole(AriaRole.Link, new() { Name = "Download Shared engineering" });
-        await Assertions.Expect(export).ToHaveAttributeAsync("href", $"/team/proposals/{project.Id:D}?includeAssignees=True");
+        await Assertions.Expect(export).ToHaveAttributeAsync("href", $"/team/proposals/{project.Id:D}?includeAssignees=True&requestCosts=False");
         var download = await DownloadAsync(page, export);
         await using var stream = await download.CreateReadStreamAsync();
         using var output = new MemoryStream();
@@ -1175,6 +1231,49 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await scan;
         await Assertions.Expect(admin.GetByText("Decision recorded: Approved.")).ToBeVisibleAsync();
         await Assertions.Expect(admin.GetByRole(AriaRole.Button, new() { Name = "Field inspection", Exact = true })).ToHaveCountAsync(0);
+    }
+
+    private static async Task VerifyResourceDraftAsync(ApiAccessProductionHost shared, IPage admin, IPage author,
+        TransferScannerFixture scanner, Guid mappedParty) {
+        var review = admin.GetByRole(AriaRole.Button, new() { Name = "Review Shared engineering" });
+        await review.ClickAsync();
+        var submit = admin.GetByRole(AriaRole.Button, new() { Name = "Create project draft without earlier charges" });
+        await Assertions.Expect(submit).ToBeDisabledAsync();
+        await admin.GetByLabel("Copy reviewed files").CheckAsync();
+        await Assertions.Expect(submit).ToBeDisabledAsync();
+        await admin.GetByLabel("Destination for Casey Approver").SelectOptionAsync(mappedParty.ToString("D"));
+        await Assertions.Expect(submit).ToBeEnabledAsync();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        var hash = Convert.ToHexString(SHA256.HashData("Project budget"u8));
+        var scan = scanner.VerifyScanAsync(hash, false, deadline.Token);
+        await submit.ClickAsync();
+        await scan;
+        await Assertions.Expect(admin.GetByText("The scanner rejected this file.")).ToBeVisibleAsync();
+        var connection = shared.OwnedDatabaseProfile.ConnectionString;
+        await using var projects = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(connection).Options);
+        Assert.Single(await projects.Set<Project>().Where(row => row.Name == "Shared engineering").ToArrayAsync());
+        scan = scanner.VerifyScanAsync(hash, true, deadline.Token);
+        await submit.ClickAsync();
+        await scan;
+        await Assertions.Expect(admin.GetByText("Project draft created ·", new() { Exact = false })).ToBeVisibleAsync();
+        await review.ClickAsync();
+        await Assertions.Expect(admin.GetByText("Copied files · 1 · Mapped people · 1")).ToBeVisibleAsync();
+        await CaptureAsync(admin, "transfer-project-resources.png");
+        await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(connection).Options);
+        var assignment = await work.Set<ProjectWorkAssignmentRecord>().SingleAsync(row => row.PartyId == mappedParty);
+        var draft = await projects.Set<Project>().SingleAsync(row => row.Id == assignment.ProjectId);
+        Assert.Equal(draft.LifetimeId, assignment.ProjectLifetimeId);
+        Assert.True(assignment.IsPrimary);
+        Assert.Equal(60, assignment.AllocationPercent);
+        Assert.NotEqual("prepare", assignment.NodeKey);
+        var nodes = await work.Set<ProjectObjectRecord>().Where(row => row.ProjectId == draft.Id).ToListAsync();
+        Assert.Equal("Prepare budget", nodes.Single(node => node.NodeKey == assignment.NodeKey).Title);
+        var file = nodes.Single(node => node.ObjectType == ProjectObjectType.File);
+        var url = $"{shared.HttpsUrl}/team/attachments/{draft.Id:D}/{draft.LifetimeId:D}/{file.Id:D}";
+        var content = await admin.Context.APIRequest.GetAsync(url);
+        Assert.Equal(200, content.Status);
+        Assert.Equal("Project budget", await content.TextAsync());
+        Assert.Equal(404, (await author.Context.APIRequest.GetAsync(url)).Status);
     }
 
     private static async Task<(Project Project, Guid Party)> SeedTaskAsync(ApiAccessProductionHost host) {

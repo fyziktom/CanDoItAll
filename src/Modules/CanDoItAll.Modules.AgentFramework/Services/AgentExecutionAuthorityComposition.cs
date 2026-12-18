@@ -119,8 +119,10 @@ internal sealed class CanonicalAgentExecutionAuthorityResolver : IAgentExecution
                 decision.ReadAllowed,
                 decision.MutationAllowed,
                 decision.PolicyVersion,
-                decision.SourceProjectLifetime),
+                decision.SourceProjectLifetime,
+                decision.AllowedOperations),
             timeProvider.GetUtcNow(),
+            allowedOperations: decision.AllowedOperations,
             schemaVersion: request.Revalidation?.Authority.EffectiveSchemaVersion ?? AgentExecutionAuthorityRecord.CurrentSchemaVersion,
             sourceProjectLifetime: decision.SourceProjectLifetime);
     }
@@ -231,7 +233,8 @@ internal sealed class CanonicalAgentExecutionAuthorityResolver : IAgentExecution
         bool readAllowed,
         bool mutationAllowed,
         string policyVersion,
-        AgentProjectStructureLifetime? sourceProjectLifetime)
+        AgentProjectStructureLifetime? sourceProjectLifetime,
+        IReadOnlyList<string> allowedOperations)
     {
         var payload = string.Join(
             '',
@@ -247,6 +250,9 @@ internal sealed class CanonicalAgentExecutionAuthorityResolver : IAgentExecution
         if (sourceProjectLifetime is { } lifetime) {
             payload = string.Join('\u001f', payload, lifetime.DatabaseProfileId.ToString("N"),
                 lifetime.ProjectId.ToString("N"), lifetime.LifetimeId.ToString("N"));
+        }
+        if (allowedOperations.Count > 0) {
+            payload += '\u001f' + System.Text.Json.JsonSerializer.Serialize(allowedOperations.Order(StringComparer.Ordinal));
         }
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)))
             .ToLowerInvariant();

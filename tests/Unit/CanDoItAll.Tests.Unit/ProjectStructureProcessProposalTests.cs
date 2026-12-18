@@ -1,12 +1,38 @@
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Processes.Abstractions;
+using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Runtime;
 
 namespace CanDoItAll.Tests.Unit.Processes;
 
 public sealed class ProjectStructureProcessProposalTests {
     private static readonly Guid ProjectId = Guid.Parse("186977db-27b1-462b-b82c-19d917ddf48e");
+
+    [Fact]
+    public void Rejected_launch_reports_the_owner_reason_only_before_admission() {
+        var blocked = new ProcessLaunchReadinessFinding(ProcessLaunchReadinessSeverity.Error,
+            "process.launch.launcher_folder_denied", "The initiating agent cannot delegate access.") { MustBlockLaunch = true };
+        var plan = new ProcessLaunchPlanView(ProcessInstancePlanId.New(), ProcessDefinitionId.New(), ProcessDefinitionVersionId.New(),
+            "review", "Review", string.Empty, null, string.Empty, [],
+            [new(ProcessLaunchReadinessSeverity.Warning, "advice", "An optional role is absent."), blocked]);
+        var launch = new ProcessLaunchResult(plan.DefinitionId, plan.PlanId, null, ProcessLaunchStage.Blocked, string.Empty, plan, []);
+        var exception = Assert.Throws<ProjectStructureAgentException>(() =>
+            ProjectStructureProcessNodeService.RequireAdmittedLaunchOrReportBlock(launch));
+        Assert.True(exception.IsSafeToExpose);
+        Assert.False(exception.CanRetryWithCorrectedInput);
+        Assert.Equal(blocked.Code, exception.ErrorCode);
+        Assert.Contains(blocked.Message, exception.Message, StringComparison.Ordinal);
+        Assert.Equal(AgentToolEffectState.NotCommitted, exception.EffectState);
+
+        ProjectStructureProcessNodeService.RequireAdmittedLaunchOrReportBlock(launch with {
+            Observation = new(new(Guid.NewGuid()), null, ProcessLaunchContinuationState.ReconciliationRequired,
+                ProcessLaunchLinkDeliveryState.NotRequested, "Inspect the original admission.")
+        });
+        ProjectStructureProcessNodeService.RequireAdmittedLaunchOrReportBlock(
+            new(plan.DefinitionId, plan.PlanId, ProcessRunId.New(), ProcessLaunchStage.Blocked, string.Empty, plan, []));
+    }
 
     [Fact]
     public void Reordered_wire_arguments_and_explicit_defaults_keep_one_exact_owner_receipt_payload() {

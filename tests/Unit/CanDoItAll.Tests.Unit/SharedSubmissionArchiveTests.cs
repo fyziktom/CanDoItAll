@@ -8,6 +8,40 @@ using CanDoItAll.SharedKernel;
 namespace CanDoItAll.Tests.Unit;
 
 public sealed class SharedSubmissionArchiveTests {
+    [Fact]
+    public void A_native_structure_link_is_portable_only_within_its_own_project_and_kind() {
+        var node = new ProjectObjectRecord { ProjectId = Guid.NewGuid(), ObjectType = ProjectObjectType.WorkItem };
+        var link = new ProjectNodeBindingRecord { Route = $"/projects/{node.ProjectId:D}/structure", ExternalArtifactKind = nameof(ProjectObjectType.WorkItem) };
+        Assert.True(PersonalProjectSubmission.IsLocalBinding(node, link));
+        link.ExternalArtifactId = Guid.NewGuid();
+        Assert.False(PersonalProjectSubmission.IsLocalBinding(node, link));
+        link.ExternalArtifactId = null;
+        link.ExternalArtifactKind = nameof(ProjectObjectType.File);
+        Assert.False(PersonalProjectSubmission.IsLocalBinding(node, link));
+        link.ExternalArtifactKind = nameof(ProjectObjectType.WorkItem);
+        link.Route = $"/projects/{Guid.NewGuid():D}/structure";
+        Assert.False(PersonalProjectSubmission.IsLocalBinding(node, link));
+    }
+
+    [Fact]
+    public void Creating_a_project_does_not_grant_structure_or_schedule_rights() {
+        var task = new ProjectSubmissionNode("a", ProjectObjectType.WorkItem, ProjectObjectSubtypePolicy.Task, "Prepare", "", "", "",
+            null, "", 0, 0, 0, 0, null, null, null);
+        var graph = new ProjectSubmissionDefinition(Guid.NewGuid(), new("Example", "", "", ProjectStatus.Draft, "", null), [], [],
+            [task, task with { Key = "b", Title = "Inspect" }], []);
+        var restricted = ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.Gantt;
+        Assert.Contains("Edit structure", ReviewedProjectDrafts.MissingPermission(graph, ProjectWorkspaceAccess.Read));
+        Assert.Null(ReviewedProjectDrafts.MissingPermission(graph, restricted));
+        Assert.Contains("Edit schedule", ReviewedProjectDrafts.MissingPermission(graph with { Nodes = [task with { Duration = 3600 }] }, restricted));
+        var dependency = new ProjectSubmissionLink("b", "a", ProjectObjectLinkKind.DependsOn);
+        var scheduled = graph with { Links = [dependency] };
+        Assert.Contains("Edit schedule", ReviewedProjectDrafts.MissingPermission(scheduled, restricted));
+        Assert.Null(ReviewedProjectDrafts.MissingPermission(scheduled, restricted | ProjectWorkspaceFeatures.EditSchedule));
+        Assert.Null(ProjectSubmissionGraph.GetDraftBlock(scheduled));
+        Assert.Contains("Duplicate", ProjectSubmissionGraph.GetDraftBlock(graph with { Links = [dependency, dependency] }));
+        Assert.Contains("cycle", ProjectSubmissionGraph.GetDraftBlock(graph with { Links = [dependency, new("a", "b", dependency.Kind)] }));
+    }
+
     [Theory]
     [InlineData(null, true)]
     [InlineData("https://team.example:8443/", true)]
@@ -28,6 +62,10 @@ public sealed class SharedSubmissionArchiveTests {
     [InlineData("dangling-link")]
     [InlineData("unbound-asset")]
     [InlineData("unassigned-person")]
+    [InlineData("duplicate-assignment")]
+    [InlineData("invalid-allocation")]
+    [InlineData("invalid-dates")]
+    [InlineData("non-file")]
     public void Destination_validates_the_relationships_independently_of_the_archive_hash(string scenario) {
         var person = new ProjectTransferPerson(Guid.NewGuid(), "Sample assignee", null, null);
         var task = new ProjectSubmissionNode("task", ProjectObjectType.WorkItem, ProjectObjectSubtypePolicy.Task, "Review", "", "", "",
@@ -40,13 +78,30 @@ public sealed class SharedSubmissionArchiveTests {
             [task, asset], [new(task.Key, asset.Key, ProjectObjectLinkKind.Uses)], [new(asset.Key, path)],
             [new(task.Key, person.Id, true, "", null, null, null)]);
         if (scenario == "complete") {
-            Assert.Equal(new ReviewedProjectGraph(2, 1, 1, 1), ProjectSubmissionGraph.Validate(manifest, graph));
+            var review = ProjectSubmissionGraph.Validate(manifest, graph);
+            Assert.Equal((2, 1, 1, 1), (review.Nodes, review.Links, review.Attachments, review.Assignments));
+            Assert.Null(review.DraftBlock);
+            Assert.Contains("Files", ReviewedProjectDrafts.MissingPermission(graph, ProjectWorkspaceFeatures.EditStructure));
+            Assert.Null(ReviewedProjectDrafts.MissingPermission(graph, ProjectWorkspaceAccess.All));
+            var proposed = new ProjectPersonChoice(person.Id, Guid.NewGuid());
+            var destination = person with { Id = proposed.Target };
+            var approval = new SharedTransferApproval(Guid.NewGuid(), "", "", false, "", TransferScanVerdict.Clean);
+            var plan = new ReviewedProjectDraftPlan(null, null, 0, 0, 0, 0, 0, null, null, null, 0);
+            var transfer = new ApprovedProject(null!, approval, manifest, graph, [], plan, [new(person, destination, false)]);
+            Assert.Throws<TransferTicketException>(() => ReviewedProjectDrafts.RequirePlan(transfer, null, false, [proposed]));
+            Assert.Throws<TransferTicketException>(() => ReviewedProjectDrafts.RequirePlan(transfer, null, true, []));
+            Assert.Throws<TransferTicketException>(() => ReviewedProjectDrafts.RequirePlan(transfer, null, true, [new(person.Id, person.Id)]));
+            ReviewedProjectDrafts.RequirePlan(transfer, null, true, [proposed]);
             return;
         }
         var invalid = scenario switch {
             "parent-cycle" => graph with { Nodes = [task with { Parent = asset.Key }, asset] },
             "dangling-link" => graph with { Links = [new(task.Key, "absent", ProjectObjectLinkKind.Uses)] },
             "unbound-asset" => graph with { Attachments = [] },
+            "duplicate-assignment" => graph with { Assignments = [graph.Assignments![0], graph.Assignments[0]] },
+            "invalid-allocation" => graph with { Assignments = [graph.Assignments![0] with { Allocation = 120 }] },
+            "invalid-dates" => graph with { Assignments = [graph.Assignments![0] with { Starts = DateTimeOffset.UnixEpoch.AddMinutes(5) }] },
+            "non-file" => graph with { Attachments = [new(task.Key, path)] },
             "unassigned-person" => graph with { Assignments = [] },
             _ => throw new ArgumentOutOfRangeException(nameof(scenario))
         };

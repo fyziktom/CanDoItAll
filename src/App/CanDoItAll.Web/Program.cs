@@ -121,6 +121,7 @@ var transferSettings = builder.Configuration.GetSection(SharedTransferOptions.Se
 if (sharedHosting || transferSettings.Enabled) {
     builder.Services.AddOptions<SharedTransferOptions>()
         .BindConfiguration(SharedTransferOptions.SectionName)
+        .Configure<IConfiguration>((options, configuration) => options.BindDedicatedAccounts(configuration))
         .Validate(options => options.LocalClamAvPort is null or (>= 1 and <= 65535), "Invalid local transfer scanner port.")
         .Validate(options => options.HasValidDestination(), "The transfer destination must be an HTTPS origin without credentials, query or fragment.")
         .ValidateOnStart();
@@ -174,6 +175,7 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedResourceAuthorization>();
     builder.Services.AddScoped<AccountAgentUsageStore>();
     builder.Services.AddScoped<IProjectManagerAccountUsage, SharedManagerAccountUsage>();
+    builder.Services.AddScoped<TransferredProjectHistory>();
     builder.Services.AddScoped<CanDoItAll.AgentFramework.Usage.IProviderUsageProjectionSource>(services =>
         services.GetRequiredService<AccountAgentUsageStore>());
     builder.Services.AddScoped<SharedAgentAutomation>();
@@ -194,9 +196,13 @@ if (sharedHosting) {
     if (transferSettings.Enabled) {
         builder.Services.AddScoped<ISharedTransferSession>(services => services.GetRequiredService<SharedProjectWebSession>());
         builder.Services.AddScoped<SharedTransferInbox>();
+        builder.Services.AddScoped<ITransferProviderHistory, TransferProviderHistory>();
+        builder.Services.AddScoped<ReviewedProjectResources>();
+        builder.Services.AddScoped<ReviewedProjectDrafts>();
         builder.Services.AddScoped<SharedTransferTickets>();
         builder.Services.AddScoped<ISharedTransferTargetCatalog, SharedTransferTargetCatalog>();
         builder.Services.AddScoped<ReviewedWorkflowDrafts>();
+        builder.Services.AddScoped<ReviewedTemplateDrafts>();
         builder.Services.AddSingleton<SharedTransferUploadCapacity>();
         builder.Services.AddHostedService<TransferQuarantineMaintenance>();
     }
@@ -208,6 +214,7 @@ if (sharedHosting) {
         builder.Services.AddSingleton<IShellNavigationContributor, PersonalTransferNavigation>();
         builder.Services.AddScoped<PersonalProjectSubmission>();
         builder.Services.AddScoped<PersonalWorkflowSubmission>();
+        builder.Services.AddScoped<PersonalTemplateSubmission>();
     }
 }
 builder.Services.AddCanDoItAllLlmChatsUi();
@@ -298,11 +305,13 @@ if (apiOptions.Authorization.Enabled || sharedHosting)
 
 if (!sharedHosting) {
     app.UseMiddleware<AccessContextReferenceMiddleware>();
+} else if (hosting.EnableSharedProviderApi) {
+    app.UseWhen(SharedWebEndpoints.IsProviderRequest, branch => branch.UseMiddleware<AccessContextReferenceMiddleware>());
 }
 app.UseAntiforgery();
 if (sharedHosting) {
     app.MapStaticAssets().WithMetadata(new SharedWebEndpoints.PublishedAsset());
-    app.MapSharedWeb();
+    app.MapSharedWeb(hosting.EnableSharedProviderApi);
 } else {
     app.MapStaticAssets().ShortCircuit();
     if (transferSettings.Enabled) {

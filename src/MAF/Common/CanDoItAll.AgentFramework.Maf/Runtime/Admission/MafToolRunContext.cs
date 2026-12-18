@@ -564,7 +564,7 @@ internal sealed class MafToolRunContext {
             return ValueTask.FromResult<IAsyncDisposable?>(null);
         }
 
-        throw new AgentToolAdmissionException("tool-admission.disclosure-authorization-unavailable",
+        throw new AgentToolAdmissionException(AgentToolAdmissionException.DisclosureUnavailableCode,
             "This saved tool result has no current owner disclosure check. Explicit recovery is required; the completed effect will not be repeated.");
     }
 

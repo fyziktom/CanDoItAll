@@ -382,6 +382,9 @@ public sealed class ProjectDefinitionWriter(
                     .ToArrayAsync(cancellationToken)
                 : options.Select(option => new ProjectDefinitionOptionInput(option.Id, option.Category, option.OptionName, option.Notes)).ToArray();
             using (transactions.Enter(context)) {
+                if (write.Creation is not null && write.Attempt?.Invocation.InitializeProject is { } initialize) {
+                    await initialize(admission, cancellationToken);
+                }
                 await search.UpsertForMutationAsync(BuildProjection(targetId, write.Scalars, projectionOptions), cancellationToken);
             }
             if (write.Attempt is { } operation) {

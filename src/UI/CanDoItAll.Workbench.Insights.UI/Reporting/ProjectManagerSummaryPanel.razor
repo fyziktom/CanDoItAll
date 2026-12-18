@@ -205,6 +205,7 @@
                             ProjectManagerCostCategory.ChatsAndAgents => "Assigned agent chats",
                             ProjectManagerCostCategory.Workflows => "Standalone workflows",
                             ProjectManagerCostCategory.Processes => "Processes including child workflows",
+                            ProjectManagerCostCategory.TransferredUsage => "Before transfer · shared provider",
                             _ => throw new InvalidOperationException("Unexpected account cost category.")
                         };
                         <Cluster Gap="LayoutGap.Small" data-testid="@($"project-account-usage-{group.Key}")">
@@ -231,7 +232,7 @@
                           Series="@costSeries"
                           Options="@CostDistributionOptions"
                           Height="280"
-                          EmptyText="No known USD cost is available for this scope." />
+                          EmptyText="No positive USD amounts to compare in this scope." />
             </Stack>
             <SurfaceCard Soft="true"
                          Class="project-manager-summary__latest">
@@ -567,6 +568,7 @@
             ProjectManagerCostCategory.ChatsAndAgents => "Chats · Agents",
             ProjectManagerCostCategory.Workflows => "Workflows",
             ProjectManagerCostCategory.Processes => "Processes",
+            ProjectManagerCostCategory.TransferredUsage => "Before transfer · shared provider",
             ProjectManagerCostCategory.Workforce => "Workforce",
             ProjectManagerCostCategory.External => "External",
             ProjectManagerCostCategory.Other => "Other",

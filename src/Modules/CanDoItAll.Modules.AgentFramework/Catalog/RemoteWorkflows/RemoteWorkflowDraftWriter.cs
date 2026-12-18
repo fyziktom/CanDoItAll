@@ -13,7 +13,7 @@ public sealed class RemoteWorkflowDraftWriter(PersistentWorkflowCatalogService w
     internal const string PackKey = "remote-workflows";
 
     public async Task<Guid> CreateAsync(Guid sourceId, RemoteWorkflowDocument document, IReadOnlyList<RemoteTemplateModelChoice> models,
-        AgentExecutionActivityWorkspaceIdentity original, Func<CancellationToken, ValueTask> checkSource, CancellationToken token) {
+        AgentExecutionActivityWorkspaceIdentity original, Func<CancellationToken, ValueTask> checkSource, CancellationToken token, bool keepPrivate = false) {
         RemoteWorkflowProjection.Validate(document);
         if (models.Count != document.Models.Count || models.Any(model => model is null || model.ProviderId == Guid.Empty || string.IsNullOrWhiteSpace(model.Model))) {
             throw new RemoteInstanceReadException("Choose a compatible provider and model for each workflow step.");
@@ -31,7 +31,7 @@ public sealed class RemoteWorkflowDraftWriter(PersistentWorkflowCatalogService w
                 throw new RemoteInstanceReadException("The local workspace changed. Reopen the workflow import.");
             }
         }
-        return await workflows.CreateRemoteDraftAsync(draft.Definition, draft.Components, Authorize, token);
+        return await workflows.CreateRemoteDraftAsync(draft.Definition, draft.Components, Authorize, token, keepPrivate);
     }
 
     internal static (WorkflowDefinition Definition, LlmCallComponent[] Components) Prepare(Guid sourceId, RemoteWorkflowDocument document,

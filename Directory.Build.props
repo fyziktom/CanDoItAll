@@ -8,8 +8,8 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <CanDoItAllComponentsPackageVersion>0.3.0</CanDoItAllComponentsPackageVersion>
     <CanDoItAllFileToolsPackageVersion>0.3.0</CanDoItAllFileToolsPackageVersion>
-    <MicrosoftAspNetCoreComponentsVersion>10.0.14</MicrosoftAspNetCoreComponentsVersion>
-    <MicrosoftExtensionsPackageVersion>10.0.14</MicrosoftExtensionsPackageVersion>
+    <MicrosoftAspNetCoreComponentsVersion>10.0.16</MicrosoftAspNetCoreComponentsVersion>
+    <MicrosoftExtensionsPackageVersion>10.0.16</MicrosoftExtensionsPackageVersion>
     <MicrosoftExtensionsAIPackageVersion>10.11.0</MicrosoftExtensionsAIPackageVersion>
     <DefaultItemExcludes>
       $(DefaultItemExcludes);

@@ -1258,12 +1258,18 @@ public sealed class ProcessWorkspaceShellProjectionService(
         }
 
         var metrics = record.Summary.Metrics;
+        var steps = metrics.CompletedStepCount == 1 ? "1 completed step" : FormattableString.Invariant($"{metrics.CompletedStepCount} completed steps");
+        if (metrics.CompletedStepCount != metrics.TotalStepCount) {
+            var skipped = record.Facts?.Steps.Count(step => step.Outcome == ProcessRunStepOutcome.Skipped);
+            steps += skipped is { } count
+                ? FormattableString.Invariant($", {count} skipped out of {metrics.TotalStepCount} defined")
+                : FormattableString.Invariant($" out of {metrics.TotalStepCount} defined (skipped steps excluded)");
+        }
         if (record.Summary.HasIncompleteUsage()) {
-            return FormattableString.Invariant(
-                $"{record.Summary.Disposition} run with {metrics.CompletedStepCount}/{metrics.TotalStepCount} completed steps. Usage is incomplete. Missing evidence ({record.Summary.MissingEvidenceSources}). Execution counts, token totals and costs cannot be confirmed.");
+            return $"{record.Summary.Disposition} run with {steps}. Usage is incomplete. Missing evidence ({record.Summary.MissingEvidenceSources}). Execution counts, token totals and costs cannot be confirmed.";
         }
         var hardFacts = FormattableString.Invariant(
-            $"{record.Summary.Disposition} run with {metrics.CompletedStepCount}/{metrics.TotalStepCount} completed steps, {metrics.ExecutionCount} executions, {metrics.TotalTokenCount:N0} tokens, and {metrics.ActualCost:0.####} actual cost.");
+            $"{record.Summary.Disposition} run with {steps}, {metrics.ExecutionCount} executions, {metrics.TotalTokenCount:N0} tokens, and {metrics.ActualCost:0.####} actual cost.");
         return record.Summary.Narrative is { } narrative
             ? $"{EnsureSentence(narrative.Overview)} {hardFacts}"
             : $"{hardFacts} Manager summary status: {record.Summary.NarrativeStatus}.";

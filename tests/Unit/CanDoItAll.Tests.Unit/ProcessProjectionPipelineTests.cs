@@ -2686,8 +2686,14 @@ public sealed class ProcessProjectionPipelineTests
             ActualCost: 0.11m,
             ToolCallCount: 2,
             ArtifactCount: 0);
+        var skipped = step with {
+            StepInstanceId = ProcessStepInstanceId.New(), StepDefinitionId = ProcessStepDefinitionId.New(),
+            StepKey = "conditional", Outcome = ProcessRunStepOutcome.Skipped, AttemptCount = 0,
+            StartedAtUtc = null, DurationMilliseconds = 0, InputTokenCount = 0, CachedInputTokenCount = 0,
+            OutputTokenCount = 0, ReasoningTokenCount = 0, TotalTokenCount = 0, EstimatedCost = 0, ActualCost = 0, ToolCallCount = 0
+        };
         var facts = new ProcessRunHardFacts(
-            Steps: [step],
+            Steps: [step, skipped],
             ParticipantIds: [],
             WorkflowIds: [],
             SubprocessRunIds: [],
@@ -2727,8 +2733,8 @@ public sealed class ProcessProjectionPipelineTests
             StartedAtUtc: endedAtUtc.AddMinutes(-10),
             endedAtUtc,
             DurationMilliseconds: 600_000,
-            TotalStepCount: 1,
-            ExecutableStepCount: 1,
+            TotalStepCount: 2,
+            ExecutableStepCount: 2,
             CompletedStepCount: 1,
             FailedStepCount: 0,
             CancelledStepCount: 0,
@@ -2823,7 +2829,7 @@ public sealed class ProcessProjectionPipelineTests
             activity.CallCount == 1 &&
             activity.LastUsedAtUtc == endedAtUtc.AddMinutes(-2).AddSeconds(40));
 
-        var compactShell = await service.GetShellAsync(new ProcessWorkspaceShellRequest(
+        var compactRequest = new ProcessWorkspaceShellRequest(
             ProcessWorkspaceShellScope.Global,
             new ProcessWorkspaceSelectionProjection(
                 ProcessId: null,
@@ -2851,14 +2857,31 @@ public sealed class ProcessProjectionPipelineTests
                     IncludeMetricHistory = false,
                     IncludeActiveAgents = false,
                     IncludeUsageTelemetry = false
-                })));
+                }));
 
+        var compactShell = await service.GetShellAsync(compactRequest);
         Assert.NotNull(compactShell.Runtime.SelectedRunRecord);
         Assert.Null(compactShell.Runtime.SelectedRunRecord.Facts);
         Assert.Equal(18, compactShell.Runtime.Stats.TotalTokens);
         Assert.Equal(0.12m, compactShell.Runtime.Stats.EstimatedCost);
         Assert.Equal(0.11m, compactShell.Runtime.Stats.ActualCost);
         Assert.Empty(compactShell.Runtime.MetricPoints);
+        var query = compactRequest.RuntimeQuery!;
+        var managerShell = await service.GetShellAsync(compactRequest with {
+            RuntimeQuery = query with {
+                LoadOptions = query.LoadOptions! with {
+                    IncludeRunRecordFacts = true,
+                    IncludeHistory = false,
+                    IncludeUsageTelemetry = true
+                }
+            }
+        });
+        Assert.Empty(managerShell.Runtime.Events);
+        var managerFacts = Assert.IsType<ProcessRunHardFacts>(managerShell.Runtime.SelectedRunRecord?.Facts);
+        Assert.Equal(step.StepInstanceId, Assert.Single(managerFacts.Steps, item => item.Outcome == ProcessRunStepOutcome.Completed).StepInstanceId);
+        Assert.Contains("1 skipped out of 2 defined", managerShell.Runtime.Summary, StringComparison.Ordinal);
+        Assert.Contains("skipped steps excluded", compactShell.Runtime.Summary, StringComparison.Ordinal);
+        Assert.Equal(compactShell.Runtime.Stats.TotalTokens, managerShell.Runtime.Stats.TotalTokens);
         Assert.Equal(missing != ProcessRunEvidenceSource.None, compactShell.Runtime.Stats.HasIncompleteUsage);
         if (missing == ProcessRunEvidenceSource.None) {
             Assert.Contains("18 tokens", compactShell.Runtime.Summary, StringComparison.Ordinal);

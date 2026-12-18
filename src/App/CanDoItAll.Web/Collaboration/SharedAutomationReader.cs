@@ -27,6 +27,11 @@ internal enum SharedWorkflowCommand { Inspect }
 internal sealed record SharedWorkflowGraph(WorkflowCatalogItem Item, CanvasWorkbenchSurface Canvas,
     IReadOnlyDictionary<string, SharedWorkflowPort[]> Ports, bool Editable, bool Supported, WorkflowDefinition? AuthoringDefinition, WorkflowEditorScope? Editor) {
     public bool CanEditCurrent { get; init; }
+    public bool IsCurrent { get; init; }
+    public bool CanOperate { get; init; }
+    public bool SupportsActivation { get; init; }
+    public bool IsPrivate => !Item.Tags.Any(DefinitionSharingTags.IsManaged);
+    public bool CanActivate => IsCurrent && CanOperate && CanEditCurrent && CanExecute && IsPrivate && SupportsActivation;
     public bool CanExecute { get; init; }
     public bool Executable => CanExecute && Supported;
 }
@@ -102,8 +107,44 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
             SharedWorkflowExecution.IsSupported(definition), editable ? definition : null,
             editable ? await OpenEditorAsync(definition, token) : null) {
                 CanEditCurrent = current.Has(id, AccountResourceRights.Edit),
+                IsCurrent = head.VersionId == item.VersionId,
+                CanOperate = (await session.RequireAccountAsync(token)).Scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace),
+                SupportsActivation = SupportsActivation(definition),
                 CanExecute = current.Has(id, AccountResourceRights.Execute)
             };
+    }
+
+    internal static bool SupportsActivation(WorkflowDefinition definition) =>
+        definition.Status == WorkflowLifecycleStatus.Draft &&
+        SharedWorkflowExecution.IsSupported(definition with { Status = WorkflowLifecycleStatus.Active });
+
+    internal async Task<WorkflowDefinitionSaveOutcome> ActivateAsync(WorkflowCatalogItem selected, CancellationToken token) {
+        var account = await session.RequireAccountAsync(token);
+        var scope = changes.Scope;
+        var id = selected.Id;
+        var version = selected.VersionId;
+        async ValueTask Authorize(bool write, CancellationToken cancellation) {
+            var current = await session.RequireAccountAsync(cancellation);
+            var access = await authorization.ReadAsync(AccountResourceKind.Workflow, cancellation, directOnly: true);
+            var head = (await lookup.LookupDefinitionsAsync(new([id]), cancellation)).SingleOrDefault();
+            if (head is null || head.Tags.Any(DefinitionSharingTags.IsManaged) ||
+                scope != changes.Scope || account.UserId != current.UserId || access.AccountId != current.UserId ||
+                !current.Scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace) ||
+                !access.Has(id.Value, AccountResourceRights.Read | AccountResourceRights.Edit | AccountResourceRights.Execute)) {
+                throw new UnauthorizedAccessException();
+            }
+        }
+        await Authorize(true, token);
+        var detail = await definitions.GetDefinitionAsync(id, version, token);
+        if (detail is null || !SupportsActivation(detail.Definition) || detail.Tags.Any(DefinitionSharingTags.IsManaged)) {
+            throw new UnauthorizedAccessException();
+        }
+        var saved = detail.Definition;
+        var owner = new WorkflowDocumentOwner(definitions, logger, changes, Authorize);
+        return await owner.Operations.Save(new(id, version, saved.Name, saved.Description, WorkflowLifecycleStatus.Active,
+            saved.Graph, saved.RuntimePolicy) {
+                InputParameters = saved.InputParameters, ExternalKey = saved.ExternalKey, ExternalNamespace = saved.ExternalNamespace
+            }, token);
     }
 
     internal async Task<(WorkflowHeadObservation? Head, bool CanExecute)> ObserveEditAsync(WorkflowId id, CancellationToken token) {

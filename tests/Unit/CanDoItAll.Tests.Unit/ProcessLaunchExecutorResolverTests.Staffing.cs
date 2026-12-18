@@ -59,37 +59,40 @@ public sealed partial class ProcessLaunchExecutorResolverTests {
         var step = new AgentProcessRoleReadinessRequest("deliver", "Deliver", "author", "author", "Author",
             [ProcessOperationContractNames.MutateProductTarget], ProcessOperationContractNames.ExternalProductTargetMutable);
         var noTarget = new Dictionary<string, string>();
-        Assert.Equal(ProcessStaffingFolderAccess.NotRequested, ProcessStaffingFolderReadiness.Evaluate(step, noTarget, null, factories));
+        Assert.Equal(ProcessStaffingFolderAccess.NotRequested, ProcessStaffingFolderReadiness.Evaluate(step, noTarget, null, factories).Access);
         Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(step with {
             AllowedOperations = [ProcessOperationContractNames.WriteExternalArtifactDestination]
-        }, noTarget, null, factories));
+        }, noTarget, null, factories).Access);
         foreach (var variable in ProcessExecutionMetadataBuilder.TrustedExternalTargetVariableNames) {
             Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(step,
-                new Dictionary<string, string> { [variable] = root.FullName }, null, factories));
+                new Dictionary<string, string> { [variable] = root.FullName }, null, factories).Access);
         }
-        Assert.Equal(ProcessStaffingFolderAccess.Write, ProcessStaffingFolderReadiness.Evaluate(step, variables, null, factories));
+        Assert.Equal(ProcessStaffingFolderAccess.Write, ProcessStaffingFolderReadiness.Evaluate(step, variables, null, factories).Access);
         var readOnly = CreateAgent(Guid.NewGuid()) with {
             ConfigurationJson = AgentWorkspaceToolAccessMetadata.Write("{}", AgentWorkspaceToolAccessProfiles.CreateSettings(AgentWorkspaceToolProfileKind.ReadOnly))
         };
-        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.ForAgent(ProcessStaffingFolderAccess.Write, readOnly));
+        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, new ProcessStaffingFolderReadiness(ProcessStaffingFolderAccess.Write).ForAgent(readOnly));
         var readCeiling = new ProcessLaunchAgentCeiling(Guid.NewGuid(), readOnly.Id, 1, ProcessLaunchSourceScopeKind.Organization,
             "org", true, true, "1", "fingerprint", [], [], [], [folder], []);
-        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(step, variables, readCeiling, factories));
+        var denied = ProcessStaffingFolderReadiness.Evaluate(step, variables, readCeiling, factories);
+        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, denied.Access);
+        Assert.True(denied.RestrictedByLauncher);
         var read = step with { AllowedOperations = [ProcessOperationContractNames.ReadProcessContext], OperationTargetScope = ProcessOperationContractNames.ExternalProductTargetReadOnly };
-        Assert.Equal(ProcessStaffingFolderAccess.Read, ProcessStaffingFolderReadiness.Evaluate(read, variables, readCeiling, factories));
+        Assert.Equal(ProcessStaffingFolderAccess.Read, ProcessStaffingFolderReadiness.Evaluate(read, variables, readCeiling, factories).Access);
         Assert.True(registry.TryCreateAlias(Path.Combine(root.FullName, "new", "reports"), out var child));
         variables[ProcessRuntimeLaunchVariables.OutputRootAlias] = child;
-        Assert.Equal(ProcessStaffingFolderAccess.Write, ProcessStaffingFolderReadiness.Evaluate(step, variables, null, factories));
-        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(read, variables, null, factories));
+        Assert.Equal(ProcessStaffingFolderAccess.Write, ProcessStaffingFolderReadiness.Evaluate(step, variables, null, factories).Access);
+        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(read, variables, null, factories).Access);
         variables.Remove(ProcessRuntimeLaunchVariables.OutputRootAlias);
-        Assert.Equal(ProcessStaffingFolderAccess.Unavailable,
-            ProcessStaffingFolderReadiness.Evaluate(step, variables, null, new ExternalTargetPathRegistryFactory()));
+        var unbound = ProcessStaffingFolderReadiness.Evaluate(step, variables, null, new ExternalTargetPathRegistryFactory());
+        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, unbound.Access);
+        Assert.False(unbound.RestrictedByLauncher);
         Assert.Empty(Directory.EnumerateFileSystemEntries(root.FullName));
         root.Delete();
-        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(step, variables, null, factories));
+        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(step, variables, null, factories).Access);
         await File.WriteAllTextAsync(root.FullName, "existing file");
-        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(step, variables, null, factories));
-        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(read, variables, null, factories));
+        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(step, variables, null, factories).Access);
+        Assert.Equal(ProcessStaffingFolderAccess.Unavailable, ProcessStaffingFolderReadiness.Evaluate(read, variables, null, factories).Access);
         Assert.Equal("existing file", await File.ReadAllTextAsync(root.FullName));
     }
 

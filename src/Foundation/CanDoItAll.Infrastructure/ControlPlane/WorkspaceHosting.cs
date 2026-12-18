@@ -10,6 +10,7 @@ public sealed class WorkspaceHostingOptions {
     public WorkspaceHostingMode Mode { get; init; }
     public Guid InstanceId { get; init; }
     public Guid ProfileId { get; init; }
+    public bool EnableSharedProviderApi { get; init; }
 
     public bool IsValid() => Mode switch {
         WorkspaceHostingMode.Personal => InstanceId == Guid.Empty && ProfileId == Guid.Empty,

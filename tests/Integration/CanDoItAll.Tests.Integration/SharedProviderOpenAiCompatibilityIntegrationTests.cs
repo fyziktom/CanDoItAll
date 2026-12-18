@@ -7,6 +7,9 @@ using System.Text.Json;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.Usage;
+using CanDoItAll.Composition;
+using CanDoItAll.Infrastructure.ControlPlane;
+using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.Security;
@@ -17,6 +20,7 @@ using CanDoItAll.SharedKernel;
 using CanDoItAll.SharedProviders.Abstractions;
 using CanDoItAll.SharedProviders.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -63,6 +67,78 @@ public sealed class SharedProviderOpenAiCompatibilityIntegrationTests(
         Assert.Equal(10, terminal.InputTokenCount);
         Assert.Equal(0.00004m, terminal.Price);
         Assert.False(terminal.FinalizationRecovered);
+    }
+
+    [Fact]
+    public void Dedicated_provider_bindings_require_unique_non_empty_ids() {
+        var credential = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        const string path = SharedTransferOptions.DedicatedCredentialsSection;
+        var values = new Dictionary<string, string?> { [$"{path}:{credential:D}"] = owner.ToString("D") };
+        var settings = Bind();
+        Assert.True(settings.HasDedicatedCredential(credential, owner));
+        Assert.False(settings.HasDedicatedCredential(credential, Guid.NewGuid()));
+        values[$"{path}:{credential:N}"] = Guid.NewGuid().ToString("D");
+        Assert.Throws<InvalidOperationException>(Bind);
+        values.Clear();
+        values[$"{path}:{credential:N}"] = Guid.Empty.ToString("D");
+        Assert.Throws<InvalidOperationException>(Bind);
+        values.Clear();
+        values[$"{path}:invalid"] = owner.ToString("D");
+        Assert.Throws<InvalidOperationException>(Bind);
+
+        SharedTransferOptions Bind() {
+            var options = new SharedTransferOptions();
+            options.BindDedicatedAccounts(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
+            return options;
+        }
+    }
+
+    [Fact]
+    public async Task Project_transfer_matches_only_the_dedicated_credential_and_explicit_project_scope() {
+        await using var host = await fixture.CreateAuthenticatedPersistedHostAsync();
+        const string subject = "transfer-share";
+        var registry = host.App.Services.GetRequiredService<IApiTokenRegistry>();
+        var first = IssueToken(host, ApiAccessScopeNames.InvokeSharedProviders, subject);
+        var dedicated = Assert.Single((await registry.SearchAsync(new(subject))).Items);
+        var second = IssueToken(host, ApiAccessScopeNames.InvokeSharedProviders, subject);
+        var project = Guid.NewGuid();
+        var account = Guid.NewGuid();
+        var start = DateTimeOffset.UtcNow.AddMinutes(-1);
+        await SendAsync(first, project);
+        await SendAsync(second, project);
+        await SendAsync(first, Guid.NewGuid());
+        await SendAsync(first, null);
+        await SendAsync(first, project, typed: false);
+        var window = new ProjectSubmissionCostWindow(start, DateTimeOffset.UtcNow);
+        var settings = new SharedTransferOptions();
+        var history = new TransferProviderHistory(host.App.Services.GetRequiredService<IDbContextFactory<ProvidersDbContext>>(),
+            registry, Options.Create(settings), TimeProvider.System);
+        Assert.Empty(await history.ReadAsync(account, project, window, CancellationToken.None));
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+            [$"{SharedTransferOptions.DedicatedCredentialsSection}:{dedicated.Id:N}"] = account.ToString("D")
+        }).Build();
+        settings.BindDedicatedAccounts(configuration);
+        Assert.Empty(await history.ReadAsync(Guid.NewGuid(), project, window, CancellationToken.None));
+        Assert.Empty(await history.ReadAsync(account, project, new(start.AddMinutes(-1), start), CancellationToken.None));
+        var charge = Assert.Single(await history.ReadAsync(account, project, window, CancellationToken.None));
+        Assert.Equal(0.000016m, charge.Usd);
+        Assert.True(charge.Tokens > 0);
+        await registry.RevokeAsync(dedicated.Id, DateTimeOffset.UtcNow);
+        Assert.Equal(charge, Assert.Single(await history.ReadAsync(account, project, window, CancellationToken.None)));
+
+        async Task SendAsync(AuthenticationHeaderValue credential, Guid? source, bool typed = true) {
+            using var request = CreatePost(SharedProviderRoutes.ChatCompletions, ChatJson(fixture.PersistedChatModelId));
+            request.Headers.Authorization = credential;
+            if (source.HasValue) {
+                request.Headers.Add(SharedProviderHeaders.AccessContextReference, source.Value.ToString("D"));
+                if (typed) {
+                    request.Headers.Add(SharedProviderHeaders.AccessContextReferenceType, AccessContextReferenceTypes.Project.Value);
+                }
+            }
+            using var response = await host.Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
     }
 
     [Fact]

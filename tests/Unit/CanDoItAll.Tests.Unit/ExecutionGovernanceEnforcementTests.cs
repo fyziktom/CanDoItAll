@@ -94,6 +94,22 @@ public sealed class ExecutionGovernanceEnforcementTests
     }
 
     [Fact]
+    public async Task Restricted_authority_filters_and_denies_unlisted_operations_even_with_auto_approval() {
+        var state = new RuntimeCapabilityState();
+        state.Tools.Add(AIFunctionFactory.Create(() => "written", ToolContractCatalog.WorkspaceWriteFile));
+        state.Tools.Add(AIFunctionFactory.Create(() => "read", ToolContractCatalog.WorkspaceReadFile));
+        var governance = AgentExecutionGovernanceSnapshot.FromAuthority(
+            CreateAuthorityRecord(true, true, allowedOperations: [ToolContractCatalog.WorkspaceReadFile]));
+
+        await MafRuntimeAgentFactory.FilterToolsOutsideExecutionGovernanceAsync(state, governance, (_, _, _) => Task.CompletedTask);
+        Assert.Equal(ToolContractCatalog.WorkspaceReadFile, Assert.Single(state.Tools).Name);
+        var context = CreateInteractiveContext(ToolContractCatalog.WorkspaceWriteFile, ToolInvocationClassification.Mutation,
+            governance, autoApprovalAllowed: true, approvalWrapperAvailable: true);
+        var decision = await new DefaultAgentToolInvocationPolicy().EvaluateAsync(context, CancellationToken.None);
+        Assert.Equal(ToolInvocationDecisionKind.Deny, decision.Kind);
+    }
+
+    [Fact]
     public async Task Composition_filter_keeps_all_tools_when_no_snapshot_is_present()
     {
         var capabilityState = new RuntimeCapabilityState();

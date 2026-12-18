@@ -491,6 +491,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await person.GetByTestId("workflow-canvas-save").ClickAsync();
         await Assertions.Expect(person.GetByTestId("shared-workflow-run")).ToHaveCountAsync(0, new() { Timeout = 20000 });
         await Assertions.Expect(person.GetByTestId("shared-workflow-inactive")).ToContainTextAsync("Draft");
+        await Assertions.Expect(person.GetByRole(AriaRole.Link, new() { Name = "Review saved draft" })).ToHaveCountAsync(0);
+        await Assertions.Expect(person.GetByRole(AriaRole.Button, new() { Name = "Activate reviewed version" })).ToHaveCountAsync(0);
         await Assertions.Expect(person.GetByTestId("workflow-canvas-editor")).ToBeVisibleAsync();
         await Assertions.Expect(inspector).ToHaveAttributeAsync("aria-pressed", "true");
         await person.ReloadAsync();

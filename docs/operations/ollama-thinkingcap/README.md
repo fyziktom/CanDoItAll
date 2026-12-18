@@ -1,0 +1,78 @@
+# ThinkingCap for direct and shared Ollama calls
+
+This profile was measured on 18 December 2026 with Ollama 0.40.24, a GeForce RTX 4090 Laptop GPU (16,376 MiB) and 64 GB of system memory. Treat the numbers as measurements of that machine. The installed tag `bottlecapai/thinkingcap-qwen4:35b-a3b-q4_K_M` had digest prefix `bebf75a894d9`. Despite the tag, `ollama show` reported architecture `qwen4exp`, 56.4B parameters, Q4_K_M and a 1,048,576-token context. Recheck those values if the tag moves.
+
+## Create a private working profile
+
+Use the supplied [Modelfile](Modelfile) in this directory. It inherits the model template and tool support. The commands assume the source is already installed.
+
+```powershell
+ollama show bottlecapai/thinkingcap-qwen4:35b-a3b-q4_K_M
+ollama create candoitall-thinkingcap:team -f ./Modelfile
+ollama show --modelfile candoitall-thinkingcap:team
+ollama run candoitall-thinkingcap:team "Answer with OK."
+ollama ps
+```
+
+**Use a 32,768-token window for interactive work.** Budget 28,672 tokens for the entire input, including system messages, history, tools and documents, leaving 4,096 for generation and reasoning. Reserve more for multi-step tasks. The agent here used roughly 8,600–12,000 input tokens per call even on a small plan. A 16K window left little room to grow. Reading almost 64K took about twice as long as 32K. The application may enforce lower limits per call.
+
+This is hybrid inference. At 32K, `ollama ps` reported 46% CPU and 54% GPU. The runner reported 13,022 MiB in VRAM. Total GPU use was roughly 14.5–15 GiB. The machine used Flash Attention, a q4_0 KV cache, one parallel slot and 14 threads. The Modelfile enables memory mapping. The initial load under memory pressure failed allocating pinned host memory. Allow room in system RAM, warm the model before interactive use and avoid concurrent large builds. An alias cold load alone took 39–56 seconds. The 32K alias accepted 32,689 input tokens and returned all codes. An oversized request with 33,000 filler words returned HTTP 400.
+
+## Timing and correctness
+
+A speed sample used roughly 607 input tokens and generated 96 tokens. Values below are single warm observations. Long reads used randomized one-token words with fresh codes near the beginning, middle and end. Long-read timing includes the short response. All listed long reads returned the three codes in order. A dash means only a short run was verified at that setting.
+
+| Window | Short input tokens/s | Output tokens/s | Verified long input | Long read, seconds |
+|---:|---:|---:|---:|---:|
+| 4,096 | 184 | 35.9 | — | — |
+| 8,192 | 156 | 36.1 | 7,930 | 18.3 |
+| 16,384 | 281 | 36.5 | 16,280 | 31.4 |
+| 32,768 | 288 | 33.7 | 32,681 | 58.4 |
+| 65,536 | 230 | 35.7 | 65,379 | 117.2 |
+| 131,072 | — | — | 130,960 | 302.6 |
+| 262,144 | 250 | 42.1 | 261,880 | 551.5 |
+| 524,288 | 176 | 20.3 | — | — |
+| 1,048,576 | 79 | 8.2 | — | — |
+
+A single timing is sensitive to load and generated text. Three warm repetitions using the alias without a client context override yielded 16.5, 32.1 and 36.2 output tokens/s. Some combined extraction-and-writing speed samples missed a code. Always verify important numbers and tool results. A loaded window alone says nothing about whether the model can read the entire window accurately.
+
+## Repeat the long-read check
+
+Run the following from an operator session on the Ollama host. It sends synthetic content to the loopback API and requires no project data. For other windows add `num_ctx` in the options and change the filler count. Increase one step at a time and monitor available RAM and GPU use. Keep temperature, reasoning mode and concurrency fixed. Record the actual prompt and response counts, wall time, load and both evaluation rates. Use a different seed and markers for each run to avoid cached prefixes.
+
+```powershell
+$random = [Random]::new(83)
+$words = 'blue green red road book home moon tree pool water train cloud lamp'.Split(' ')
+$fill = { (1..16300 | ForEach-Object { $words[$random.Next($words.Length)] }) -join ' ' }
+$codes = 1..3 | ForEach-Object { [guid]::NewGuid().ToString('N').Substring(0, 6) }
+$content = "Return only the three codes in order. BEGIN=$($codes[0]) $(& $fill) MIDDLE=$($codes[1]) $(& $fill) END=$($codes[2])"
+$request = @{
+    model = 'candoitall-thinkingcap:team'
+    stream = $false
+    think = $false
+    messages = @(@{ role = 'user'; content = $content })
+    options = @{ temperature = 0; num_predict = 32; seed = 13 }
+}
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$reply = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:11434/api/chat' -ContentType 'application/json' -Body ($request | ConvertTo-Json -Depth 5) -TimeoutSec 1800
+$clock.Stop()
+[pscustomobject]@{
+    Input = $reply.prompt_eval_count
+    Output = $reply.eval_count
+    InputPerSecond = 1e9 * $reply.prompt_eval_count / $reply.prompt_eval_duration
+    OutputPerSecond = 1e9 * $reply.eval_count / $reply.eval_duration
+    LoadSeconds = $reply.load_duration / 1e9
+    WallSeconds = $clock.Elapsed.TotalSeconds
+    InOrder = $reply.message.content -cmatch ($codes -join '(?s:.*?)')
+}
+ollama ps
+```
+
+## Exercise CanDoItAll
+
+1. Under Agents → Providers create a chat profile with Ollama's address as seen by the application. In Docker Desktop this lab reached the host via `host.docker.internal:11434`. Restrict access to the Ollama listener to trusted clients. Refresh the catalog, select the alias, save and test health after warm-up. For unbilled use select the explicit free price and save.
+2. Select that provider on a read-only agent limited to a synthetic project. Ask for its task names and dependencies in floating chat. Confirm the project identity, tool activity, final answer and persisted history.
+3. On the team server publish the model to authorized consumers. Follow [personal and shared setup](../personal-and-shared.md) to connect a personal profile over trusted HTTPS. Import and synchronize the model. Repeat step 2 with a second agent using the imported profile. The server must record the actual upstream model and personal project ID.
+4. Create a starter workflow twice, once per provider. Select the intended provider before the prompt snapshot is created. Check the LLM node, validate and run each preview with a different marker. For example, ask how many units remain after dispatching 7 out of 24. Verify 17 and the correct marker in each completed run. Check that the standalone workflow is excluded from project-specific transfers.
+
+See the [Ollama context guide](https://docs.ollama.com/context-length), [Modelfile reference](https://docs.ollama.com/modelfile) and [chat API](https://docs.ollama.com/api/chat).

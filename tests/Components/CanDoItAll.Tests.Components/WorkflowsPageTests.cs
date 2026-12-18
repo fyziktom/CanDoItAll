@@ -392,6 +392,7 @@ public sealed class WorkflowsPageTests
         });
 
         await cut.Find("[data-testid='workflows-create-starter']").ClickAsync();
+        await cut.WaitForElement("[data-testid='workflows-starter-provider']").ClickAsync();
 
         cut.WaitForAssertion(() =>
         {
@@ -441,6 +442,7 @@ public sealed class WorkflowsPageTests
             Assert.False(cut.Find("[data-testid='workflows-create-starter']").HasAttribute("disabled"));
         });
         await cut.Find("[data-testid='workflows-create-starter']").ClickAsync();
+        await cut.WaitForElement("[data-testid='workflows-starter-provider']").ClickAsync();
         cut.WaitForAssertion(() =>
         {
             Assert.Contains(notificationService.Messages, message => message.Summary == "Workflow created");
@@ -477,6 +479,7 @@ public sealed class WorkflowsPageTests
         });
 
         await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-create-starter']").ClickAsync());
+        await cut.InvokeAsync(() => cut.Find("[data-testid='workflows-starter-provider']").ClickAsync());
         var created = Assert.Single(await racingCatalog.ListDefinitionsAsync());
         var path = $"/agents/workflows/{created.Id.Value:D}";
         Assert.Equal(path, new Uri(navigation.Uri).AbsolutePath);

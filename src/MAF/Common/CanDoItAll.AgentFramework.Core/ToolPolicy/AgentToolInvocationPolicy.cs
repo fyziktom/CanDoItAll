@@ -338,6 +338,11 @@ public sealed class DefaultAgentToolInvocationPolicy : IAgentToolInvocationPolic
             return null;
         }
 
+        if (governance.AllowedOperations.Count > 0 && !governance.AllowedOperations.Contains(context.ToolName)) {
+            return ToolInvocationPolicyDecision.Deny(signature,
+                $"Tool '{context.ToolName}' is outside the operations admitted for this turn.");
+        }
+
         if (!governance.ReadAllowed &&
             context.Classification is ToolInvocationClassification.Read or ToolInvocationClassification.Mutation &&
             IsWorkspaceBoundaryTool(context.ToolName))
@@ -471,7 +476,11 @@ public sealed class DefaultAgentToolInvocationPolicy : IAgentToolInvocationPolic
         IReadOnlyList<string> writableAliases,
         IReadOnlyList<string> readOnlyAliases)
     {
-        if (writableAliases.Count > 0)
+        if (writableAliases.Count > 1 || writableAliases.Count == 0 && readOnlyAliases.Count > 1) {
+            return " Several roots are available. Use only the exact authorized target identified for this request. If the target is ambiguous, ask for clarification before accessing any of them.";
+        }
+
+        if (writableAliases.Count == 1)
         {
             return $" Current-run writable product root is '{writableAliases[0]}'. Abandon the denied external-target path and inspect or modify only that root, its children, or current-run managed artifact folders.";
         }

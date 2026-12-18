@@ -529,6 +529,12 @@ public sealed class ProjectTransferOwnerInspectionTests {
     }
 
     private static IEnumerable<RetainedRecord> RetainedEvidence() {
+        yield return new(ProjectTransferTargetStateArea.Workbench, "transferred project cost history", new TransferredProjectCharge {
+            InvocationId = Guid.NewGuid(), TicketId = Guid.NewGuid(), SubmitterId = Guid.NewGuid(),
+            SourceProfileId = Guid.NewGuid(), SourceProjectId = Guid.NewGuid(), SourceLifetimeId = Guid.NewGuid(),
+            ProjectId = Guid.NewGuid(), LifetimeId = Guid.NewGuid(), CompletedUtc = DateTimeOffset.UtcNow,
+            Tokens = 40, Usd = 0.03m
+        });
         const string payload = "{\"origin\":\"source-profile-evidence\",\"grant\":false}";
         for (var state = 0; state < 3; state++) {
             yield return new(ProjectTransferTargetStateArea.Workbench, "retained Process asset contributions", new ProjectProcessAssetContributionRecord {

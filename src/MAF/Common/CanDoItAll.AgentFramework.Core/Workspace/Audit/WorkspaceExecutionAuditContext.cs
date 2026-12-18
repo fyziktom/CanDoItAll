@@ -32,6 +32,9 @@ public static class WorkspaceExecutionAuditContext
         ArgumentNullException.ThrowIfNull(run);
 
         var previous = CurrentState.Value;
+        var source = contextWorkspaceScope ?? ExecutionInvocationMetadata.ResolveContextWorkspaceScope(run);
+        var writableTargets = ExecutionInvocationMetadata.ResolveAllowedExternalTargetAliases(run);
+        var targetedProjectChat = run.ChatSessionId.HasValue && source?.Kind == WorkspaceScopeKind.Project && writableTargets.Count > 0;
         CurrentState.Value = new WorkspaceExecutionAuditScopeState(
             run.Id,
             run.AgentId,
@@ -46,7 +49,7 @@ public static class WorkspaceExecutionAuditContext
             run.ProviderName,
             run.Model,
             ExecutionInvocationMetadata.ResolveExternalTargetRootBindings(run),
-            ExecutionInvocationMetadata.ResolveAllowedExternalTargetAliases(run),
+            writableTargets,
             ExecutionInvocationMetadata.ResolveReadOnlyExternalTargetAliases(run),
             ExecutionInvocationMetadata.ResolveAllowedManagedArtifactReadRefs(run),
             ExecutionInvocationMetadata.ResolveProcessCooperationMode(run),
@@ -58,13 +61,13 @@ public static class WorkspaceExecutionAuditContext
             ExecutionInvocationMetadata.ResolveProcessProductMutationRequiredBranchOutcomeKeys(run),
             ExecutionInvocationMetadata.ResolveProcessStepAllowedOperations(run),
             ExecutionInvocationMetadata.ResolveProcessStepTargetScope(run),
-            contextWorkspaceScope ?? ExecutionInvocationMetadata.ResolveContextWorkspaceScope(run),
+            source,
             ExecutionInvocationMetadata.ResolveProjectStructureLaunchAgent(run),
             ExecutionInvocationMetadata.ResolveProjectStructureProcessNodeContext(run),
             executionWorkspaceScope)
         {
             InvocationExternalTargetScopeIsAuthoritative =
-                ExecutionInvocationMetadata.IsTrustedGovernedProcessRun(run)
+                targetedProjectChat || ExecutionInvocationMetadata.IsTrustedGovernedProcessRun(run)
         };
         return new Scope(previous);
     }

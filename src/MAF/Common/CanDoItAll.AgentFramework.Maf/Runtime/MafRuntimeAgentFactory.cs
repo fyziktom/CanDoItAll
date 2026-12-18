@@ -872,7 +872,7 @@ internal sealed class MafRuntimeAgentFactory
         AgentExecutionGovernanceSnapshot? governance,
         Func<ExecutionState, string, string, Task> progressCallback)
     {
-        if (governance is null || (governance.MutationAllowed && governance.ReadAllowed))
+        if (governance is null || (governance.MutationAllowed && governance.ReadAllowed && governance.AllowedOperations.Count == 0))
         {
             return;
         }
@@ -881,6 +881,9 @@ internal sealed class MafRuntimeAgentFactory
             .Where(tool => !string.IsNullOrWhiteSpace(tool.Name))
             .Where(tool =>
             {
+                if (governance.AllowedOperations.Count > 0 && !governance.AllowedOperations.Contains(tool.Name)) {
+                    return true;
+                }
                 var classification = capabilityState.ToolPolicies.Classify(tool.Name);
                 if (!governance.MutationAllowed && classification == ToolInvocationClassification.Mutation)
                 {
@@ -904,7 +907,9 @@ internal sealed class MafRuntimeAgentFactory
                 .Select(tool => tool.Name)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
-        var authorityDescription = governance.ReadAllowed
+        var authorityDescription = governance.AllowedOperations.Count > 0
+            ? "restricted operations"
+            : governance.ReadAllowed
             ? "read-only authority"
             : "authority without workspace access";
         await progressCallback(

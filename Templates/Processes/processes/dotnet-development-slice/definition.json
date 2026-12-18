@@ -1587,7 +1587,7 @@
           "RebindPolicySummary": "Manager-assisted repair observation remains with a manager-capable role."
         },
         {
-          "RoleKey": "lead-engineer",
+          "RoleKey": "software-engineer",
           "ResponsibilityKind": "Reviewer",
           "IsRequired": true,
           "FallbackOrder": 0,

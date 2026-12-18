@@ -222,6 +222,27 @@ public sealed class ProjectManagedStorageDeletionTests
     }
 
     [Fact]
+    public void Transfer_accepts_only_the_matching_original_preview_of_a_stamped_file() {
+        var node = new ProjectObjectRecord { ProjectId = Guid.NewGuid(), ObjectType = ProjectObjectType.File };
+        var storage = CreateBootstrapStorage();
+        var original = new StorageObjectReference(storage.Id, StorageProviderKind.FileSystem, StorageLocatorKind.RelativePath,
+            $"managed-files/project-media/{node.ProjectId:N}/contract.txt") with { MetadataJson = "{\"revision\":2}" };
+        var stamped = ProjectManagedStorageProvenancePolicy.Stamp(original, original.Locator, storage.ToDriverInput(), CreatePhysicalIdentityPolicy());
+        var binding = new ProjectNodeBindingRecord {
+            MediaRelativePath = original.Locator, Route = StorageJson.BuildPreviewUrl(original),
+            StorageObjectReferenceJson = StorageJson.SerializeReference(stamped)
+        };
+        Assert.True(PersonalProjectSubmission.IsLocalBinding(node, binding));
+        binding.Route = StorageJson.BuildPreviewUrl(original with { MetadataJson = "{}" });
+        Assert.False(PersonalProjectSubmission.IsLocalBinding(node, binding));
+        binding.Route = StorageJson.BuildPreviewUrl(original with { StorageId = Guid.NewGuid() });
+        Assert.False(PersonalProjectSubmission.IsLocalBinding(node, binding));
+        binding.Route = StorageJson.BuildPreviewUrl(original);
+        binding.MediaRelativePath = "managed-files/project-media/files/other.txt";
+        Assert.False(PersonalProjectSubmission.IsLocalBinding(node, binding));
+    }
+
+    [Fact]
     public async Task Planner_rejects_managed_path_bound_to_an_unrelated_or_noncanonical_locator()
     {
         await using var dbContext = CreateDbContext(out var planner);

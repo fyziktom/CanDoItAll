@@ -471,6 +471,19 @@ public sealed class AgentToolInvocationPolicyTests
     }
 
     [Fact]
+    public async Task Ambiguous_external_root_denial_does_not_redirect_the_agent_to_the_first_folder() {
+        var context = CreateContext(
+            "workspace_read_file", ToolInvocationClassification.Read,
+            isKnownTool: true, autoApprovalAllowed: false, approvalWrapperAvailable: false,
+            arguments: new Dictionary<string, string> { ["path"] = "external-target/C/other/File.cs" },
+            allowedExternalTargetAliases: ["external-target/C/default", "external-target/C/requested"]);
+        var decision = await new DefaultAgentToolInvocationPolicy().EvaluateAsync(context, CancellationToken.None);
+        Assert.Equal(ToolInvocationDecisionKind.Deny, decision.Kind);
+        Assert.Contains("ask for clarification", decision.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("Current-run writable product root is", decision.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task EvaluateAsync_denial_guidance_prefers_writable_product_root_over_read_only_aliases()
     {
         var policy = new DefaultAgentToolInvocationPolicy();

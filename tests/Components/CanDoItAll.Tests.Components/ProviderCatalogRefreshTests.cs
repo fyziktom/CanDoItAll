@@ -48,6 +48,26 @@ public sealed class ProviderCatalogRefreshTests {
         Assert.DoesNotContain("openai", saved.Tags);
     }
 
+    [Fact]
+    public async Task An_unpriced_local_model_is_free_only_after_an_explicit_operator_choice() {
+        await using var harness = await ComponentTestHarness.CreateAsync();
+        var model = new ProviderProfileEditorModel {
+            DefaultModel = "offline:qa",
+            ModelPrices = [new() { Model = "offline:qa" }]
+        };
+        var cut = harness.Context.Render<ProviderModelPricingEditor>(parameters => parameters
+            .Add(item => item.Model, model).Add(item => item.PricingKind, ProviderKind.Ollama));
+        Assert.Contains("0 priced", cut.Markup, StringComparison.Ordinal);
+        var tariff = "[data-testid='provider-pricing-free-0']";
+        cut.Find(tariff).Change(true);
+        var prices = ProviderPricingDefaults.FromEditorModels(model.ModelPrices);
+        Assert.True(ProviderPricingDefaults.TryFindPrice(prices, model.DefaultModel, out var free));
+        Assert.Equal(ProviderTariffKind.ExplicitFree, free.TariffKind);
+        Assert.Contains("1 priced", cut.Markup, StringComparison.Ordinal);
+        cut.Find(tariff).Change(false);
+        Assert.False(ProviderPricingDefaults.TryFindPrice(ProviderPricingDefaults.FromEditorModels(model.ModelPrices), model.DefaultModel, out _));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.BadGateway, "{}")]
     [InlineData(HttpStatusCode.OK, "{}")]

@@ -3283,6 +3283,7 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
         public List<AgentRuntimeExecutionOptions?> ContinuationExecutionOptions { get; } = [];
 
         public List<bool> ContinuationSuppressApprovalRequirements { get; } = [];
+        public List<bool> InitialSuppressApprovalRequirements { get; } = [];
 
         public List<IReadOnlyList<PendingToolApprovalRecord>> ContinuationSessionPendingApprovals { get; } = [];
 
@@ -3380,6 +3381,7 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
             AgentRuntimeExecutionOptions? executionOptions = null)
         {
             RunStructuredOutputs.Add(structuredOutput);
+            InitialSuppressApprovalRequirements.Add(suppressApprovalRequirements);
             RunExecutionOptions.Add(executionOptions);
             if (!session.LatestExecutionRunId.HasValue)
             {

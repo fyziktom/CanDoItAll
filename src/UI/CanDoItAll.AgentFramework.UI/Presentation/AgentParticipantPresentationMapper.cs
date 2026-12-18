@@ -69,9 +69,7 @@ public static class AgentParticipantPresentationMapper
         bool showModel = true) {
         var displayName = string.IsNullOrWhiteSpace(agent.Name) ? "Agent" : agent.Name.Trim();
         var role = ResolveRole(agent);
-        var model = !showModel ? null : string.IsNullOrWhiteSpace(agent.Model)
-            ? "No model configured"
-            : provider?.GetModelDisplayName(agent.Model) ?? agent.Model.Trim();
+        var model = showModel ? ModelLabel(agent, provider) : null;
         var workload = AgentWorkloadDisplay.ResolveLabel(agent.Workload);
         var tags = VisibleTags(agent);
         var participant = new ConversationParticipantPresentation(
@@ -162,12 +160,20 @@ public static class AgentParticipantPresentationMapper
         return metadata;
     }
 
+    private static string ModelLabel(AgentDefinition agent, ProviderProfile? provider = null) {
+        var model = string.IsNullOrWhiteSpace(agent.Model) ? provider?.DefaultModel : agent.Model;
+        if (string.IsNullOrWhiteSpace(model)) {
+            return agent.ProviderProfileId is null ? "No model configured" : "Provider default";
+        }
+        return provider?.GetModelDisplayName(model) ?? model.Trim();
+    }
+
     private static string BuildCardDetails(
         AgentDefinition agent,
         IReadOnlyList<string> visibleTags,
         string role)
     {
-        var provider = string.IsNullOrWhiteSpace(agent.Model) ? "No model configured" : agent.Model;
+        var provider = ModelLabel(agent);
         var tagText = visibleTags.Count == 0
             ? "No visible tags."
             : $"Tags: {string.Join(", ", visibleTags)}.";

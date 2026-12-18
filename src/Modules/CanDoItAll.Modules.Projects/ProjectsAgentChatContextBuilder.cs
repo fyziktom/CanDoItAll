@@ -47,7 +47,7 @@ public static class ProjectsAgentChatContextBuilder
                 selectedProjectId)
             .Select(item => new AgentChatContextAgentAccess(
                 item.Agent.Id,
-                ResolvePermissions(item),
+                ResolvePermissions(item, selectedProjectId.HasValue),
                 item.ScopeLabel))
             .ToArray();
         var displayName = selectedProject is null
@@ -120,8 +120,8 @@ public static class ProjectsAgentChatContextBuilder
         const string content = """
 Projects portfolio workspace (sanitized)
 SelectedProject: None unless a separate selection fragment is present.
-Create a standalone project only when the request does not identify a parent.
-When the request asks for a project under or for the selected project, create a linked subproject of that selected project.
+Without a selection the only permitted change is creating a standalone project, and only if the agent has Can create standalone projects. If unavailable, explain that permission in the user's language and suggest an authorized agent or the Projects page's Create project action. For changes to an existing project ask the user to select it. Do not try another API.
+With a selection, only create a linked subproject when the request identifies that parent. For a standalone project ask the user to clear the selection first.
 Read hierarchy and project content only through the authorized project tools; do not infer related projects from this context.
 """;
         return new AgentChatContextFragment(
@@ -157,10 +157,10 @@ Read hierarchy and project content only through the authorized project tools; do
     }
 
     private static AgentChatContextPermission ResolvePermissions(
-        ContextualAgentAccessSummary access)
+        ContextualAgentAccessSummary access, bool hasSelection)
     {
         var permissions = AgentChatContextPermission.Read;
-        if (access.CanMutate)
+        if (hasSelection ? access.CanMutate : access.CanCreateProjects && access.Agent.Permissions.CanUseTools)
         {
             permissions |= AgentChatContextPermission.Mutate;
         }

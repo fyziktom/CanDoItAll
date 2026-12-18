@@ -8655,6 +8655,51 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.ToTable("Workbench_SharedTransferInbox", (string)null);
                 });
 
+            modelBuilder.Entity("CanDoItAll.Modules.Workbench.TransferredProjectCharge", b =>
+                {
+                    b.Property<Guid>("InvocationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CompletedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("LifetimeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReviewerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceLifetimeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SubmitterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Tokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("Usd")
+                        .HasColumnType("numeric");
+
+                    b.HasKey("InvocationId");
+
+                    b.HasIndex("ProjectId", "LifetimeId", "CompletedUtc");
+
+                    b.ToTable("Workbench_TransferredProjectCharges", (string)null);
+                });
+
             modelBuilder.Entity("CanDoItAll.Modules.Workspace.ConnectorCommandAuditRecord", b =>
                 {
                     b.Property<Guid>("Id")

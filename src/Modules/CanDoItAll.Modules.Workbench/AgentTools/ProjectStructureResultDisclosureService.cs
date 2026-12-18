@@ -101,7 +101,7 @@ internal sealed class ProjectStructureResultDisclosureService(
         try {
             evidence = ProjectStructureDisclosureEvidenceCodec.Read(disclosure.Evidence);
         } catch (Exception exception) when (exception is InvalidDataException or JsonException or ArgumentException) {
-            throw new AgentToolAdmissionException("tool-admission.disclosure-authorization-unavailable",
+            throw new AgentToolAdmissionException(AgentToolAdmissionException.DisclosureUnavailableCode,
                 "The original Structure result authority cannot be recovered safely.");
         }
         if (evidence.State != ProjectStructureDisclosureState.Complete) {
@@ -268,7 +268,7 @@ internal sealed class ProjectStructureResultDisclosureService(
         string? DestinationParentNodeId, IReadOnlyList<string>? NodeIds, IReadOnlyList<string>? SourceNodeIds,
         IReadOnlyList<string>? SubtreeRootIds);
 
-    private static AgentToolAdmissionException Unavailable() => new("tool-admission.disclosure-authorization-unavailable",
+    private static AgentToolAdmissionException Unavailable() => new(AgentToolAdmissionException.DisclosureUnavailableCode,
         "The saved Structure result lacks complete original lifetime provenance. It cannot be disclosed or reexecuted by recovery.");
 
     private static AgentToolAdmissionException Denied() => new("project-structure.result-disclosure-denied",

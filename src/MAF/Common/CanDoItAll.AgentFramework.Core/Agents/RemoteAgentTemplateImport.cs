@@ -101,7 +101,11 @@ internal sealed class RemoteAgentTemplateImport(
             Tags = [.. template.Tags],
             TemplateKey = $"remote-{id:N}",
             Status = AgentLifecycleStatus.Draft,
-            Permissions = AgentPermissionsPolicy.Default with { CanAskOtherAgents = false },
+            WorkspaceToolAccess = new() { CanReadFiles = false },
+            Permissions = AgentPermissionsPolicy.Default with {
+                CanAskOtherAgents = false,
+                CanUseTools = selected.Count > 0
+            },
             SelectedCapabilityIds = selected
         };
         var agent = AgentDefinitionFactory.Create(candidate, editor, id, null, DateTimeOffset.UtcNow, providers, "Remote template import");

@@ -19,6 +19,7 @@ public sealed class AgentToolAdmissionException : InvalidOperationException {
         CancelledSession = original.CancelledSession;
     }
 
+    public const string DisclosureUnavailableCode = "tool-admission.disclosure-authorization-unavailable";
     public const string ApprovalToolsChangedCode = "tool-admission.approval-tools-changed";
     public const string UnsupportedProtocolCode = "tool-admission.unsupported-protocol";
     public const string CancelledExecutionCode = "tool-admission.cancelled-execution";

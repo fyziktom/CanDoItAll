@@ -324,6 +324,7 @@ async function workflowWeb() {
     result.checks.push('Web Publish, template search, preview canvas and add draft');
     await navigate('/agents/workflows', true);
     await page.getByTestId('workflows-create-starter').click();
+    await page.getByTestId('workflows-starter-provider').first().click();
     await until(async () => (await workflowState()).saves > beforeTemplate + 1, 'starter creation');
     await workflowTab('editor');
     await page.getByTestId('workflow-canvas-editor').waitFor();

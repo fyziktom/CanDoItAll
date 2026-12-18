@@ -44,6 +44,10 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         await Assertions.Expect(page.GetByTestId("workflows-tab-editor")).ToHaveCountAsync(0);
         await page.GetByTestId("workflows-create-starter").WaitForAsync();
         await page.GetByTestId("workflows-create-starter").ClickAsync();
+        await page.GetByTestId("workflows-starter-cancel").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflows-starter-dialog")).ToHaveCountAsync(0);
+        await page.GetByTestId("workflows-create-starter").ClickAsync();
+        await page.GetByTestId("workflows-starter-provider").First.ClickAsync();
         await ExpectTextContainsAsync(page.Locator("body"), "Starter workflow and LLM component were created.", timeoutMs: 30_000);
 
         await Assertions.Expect(page.GetByTestId("workflows-tab-editor")).ToHaveAttributeAsync("aria-selected", "true");

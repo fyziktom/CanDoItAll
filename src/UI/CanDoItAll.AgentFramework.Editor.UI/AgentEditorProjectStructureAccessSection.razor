@@ -125,6 +125,7 @@
                 </div>
             }
             else {
+                var names = State.Projects.ToLookup(project => project.Name.Trim(), StringComparer.OrdinalIgnoreCase);
                 <div class="mt-3 max-h-64 overflow-y-auto rounded-2xl border border-chrome-200 bg-[var(--tone-surface)] p-4"
                      data-testid="agents-catalog-project-structure-projects">
                     <Stack GapScale="LayoutGap.Small">
@@ -133,7 +134,7 @@
                                             data-project-id="@project.Id"
                                             Value="@State.HasProjectStructureProjectAccess(project.Id)"
                                             ValueChanged="value => State.Changed.InvokeAsync(new AgentEditorAccessIntent.Project(project.Id, value))">
-                                @project.Name
+                                @(names[project.Name.Trim()].Skip(1).Any() ? $"{project.Name} · {project.Id:D}" : project.Name)
                             </CheckboxOption>
                         }
                     </Stack>

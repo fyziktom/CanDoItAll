@@ -8,7 +8,7 @@ public enum WorkflowAction {
     TestInputChanged, RunTest, CancelRun, SelectRun, RunDetails, EventDetails, RunPage, EventPage,
     ResponseChanged, Respond, TemplateSearch, SelectTemplate, PreviewTemplate, CatalogSearch, CatalogPage,
     InspectUnconfirmedDraft, OpenInspectedDraft, OpenDefinition, CloseDefinition, NewDraft,
-    CatalogStatus, CatalogBackend, ClearCatalogFilters
+    CatalogStatus, CatalogBackend, ClearCatalogFilters, SelectStarterProvider, CancelStarter
 }
 public readonly record struct WorkflowTreeKey(string Value);
 public readonly record struct WorkflowTemplateKey(string Value);
@@ -90,7 +90,9 @@ public sealed record WorkflowHistoryPresentation {
     public WorkflowPager EventPage { get; init; } = new(0, 1, 0, "");
 }
 
+public sealed record WorkflowStarterProvider(Guid Id, string Label);
 public sealed record WorkflowShellPresentation {
+    public ImmutableArray<WorkflowStarterProvider> StarterProviders { get; init; } = [];
     public long Revision { get; init; }
     public bool IsWorkspace { get; init; }
     public bool IsNewDraft { get; init; }

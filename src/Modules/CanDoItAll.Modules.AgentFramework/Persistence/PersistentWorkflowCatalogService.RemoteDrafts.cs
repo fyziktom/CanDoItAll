@@ -9,7 +9,7 @@ namespace CanDoItAll.Modules.AgentFramework;
 
 public sealed partial class PersistentWorkflowCatalogService {
     internal async Task<Guid> CreateRemoteDraftAsync(WorkflowDefinition definition, IReadOnlyList<LlmCallComponent> components,
-        Func<CancellationToken, ValueTask> authorize, CancellationToken token) {
+        Func<CancellationToken, ValueTask> authorize, CancellationToken token, bool keepPrivate = false) {
         await authorize(token);
         await changes.DemandCommitAsync(token);
         var workflowId = definition.Id;
@@ -44,6 +44,16 @@ public sealed partial class PersistentWorkflowCatalogService {
             await authorize(token);
             await changes.DemandCommitAsync(token);
             await context.SaveChangesAsync(token);
+            if (keepPrivate) {
+                var createdAt = await context.Set<WorkflowDefinitionRecord>().AsNoTracking()
+                    .Where(row => row.WorkflowId == workflowId.Value && row.VersionId == snapshot.VersionId.Value)
+                    .Select(row => row.CreatedAtUtc).SingleAsync(token);
+                context.Set<RemoteTemplatePublication>().Add(new() {
+                    Kind = RemoteTemplateKind.Workflow, DefinitionId = workflowId.Value, CreatedUtcTicks = createdAt.UtcTicks,
+                    ApiAvailable = false, SharedTemplate = false
+                });
+                await context.SaveChangesAsync(token);
+            }
             await authorize(token);
             await changes.DemandCommitAsync(token);
             await mutation.CommitAsync(token);

@@ -810,7 +810,7 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
                         string.IsNullOrWhiteSpace(run.RuntimeSessionKey) ? null : run.RuntimeSessionKey,
                         (state, phase, message) => ReportRuntimeProgressAsync(activityOperation, run, agent.Id,
                             state, phase, message, cancellationToken),
-                        SuppressApprovalRequirements: ShouldAutoApprovePendingToolCalls(agent, runtimeSession),
+                        SuppressApprovalRequirements: ShouldSuppressApprovalRequirements(runtimeExecutionOptions, agent, runtimeSession),
                         StructuredOutput: structuredOutput, ExecutionOptions: runtimeExecutionOptions), runtimeCancellationToken));
                 } else {
                     runtimeResponse = TrackRuntimeResponse(await continuationRuntime.ContinueAsync(
@@ -1737,7 +1737,7 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
                                 phase,
                                 message,
                                 cancellationToken),
-                            SuppressApprovalRequirements: ShouldAutoApprovePendingToolCalls(agent, runtimeSession),
+                            SuppressApprovalRequirements: ShouldSuppressApprovalRequirements(runtimeExecutionOptions, agent, runtimeSession),
                             StructuredOutput: request.StructuredOutput,
                             ExecutionOptions: runtimeExecutionOptions),
                         runtimeCancellationToken));
@@ -2419,6 +2419,9 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
 
         return exception switch {
             AgentExecutionGovernanceException governanceException => governanceException.SanitizedDisplayMessage,
+            AgentToolAdmissionException { Code: AgentToolAdmissionException.DisclosureUnavailableCode } =>
+                "Access to a previously completed tool result could not be verified. The run stopped without repeating that action. " +
+                "Ask the administrator to check current tool access and its result permissions. Review completed actions before starting a new run.",
             AgentToolAdmissionException { Code: AgentToolAdmissionException.ApprovalToolsChangedCode } =>
                 "Tool access or configuration changed while approval was pending. This approval cannot run the pending call. " +
                 "Ask the agent administrator to check the assigned tools and permissions. Review earlier actions before making a new request.",
@@ -3411,6 +3414,11 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
             ToolCapabilitiesEnabled = ExecutionInvocationMetadata.ResolveToolCapabilitiesEnabled(run),
             Purpose = ResolveRuntimeContextPurpose(run, isGovernedProcessStep)
         };
+    }
+
+    private static bool ShouldSuppressApprovalRequirements(AgentRuntimeExecutionOptions options, AgentDefinition agent, ChatSessionRecord session) {
+        // Interactive approvals are decided by the run loop. Keep the same tool wrappers on initial dispatch and replay.
+        return options.ContextIntent?.Purpose != AgentRuntimeContextPurpose.InteractiveChat && ShouldAutoApprovePendingToolCalls(agent, session);
     }
 
     private static AgentRuntimeContextPurpose ResolveRuntimeContextPurpose(

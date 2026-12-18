@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-18T02:00:15.394797+00:00",
+  "generated_utc": "2026-12-18T22:20:14.429128+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16388,
+  "allowance_count": 16399,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -94,7 +94,7 @@
     {
       "path": ".github/workflows/ci.yml",
       "category": "external-tool",
-      "source_fingerprint": "71058bf2f47c905db529fa13dd676c770f3841035ed0ffac7ef5d700abfbb226",
+      "source_fingerprint": "7ef1b352b1716acaefeff8168fdc7949c8f9ea2dd479207dc3044540fb91fa3b",
       "count": 1
     },
     {
@@ -6335,6 +6335,12 @@
       "path": "src/App/CanDoItAll.Composition/RuntimeHostServiceCollectionExtensions.cs",
       "category": "secret-provider",
       "source_fingerprint": "ae3812a7edb50a5688bd5321dbf371d0a0dac03686d3a90a8432089c352b832c",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Composition/SharedTransferTargetCatalog.cs",
+      "category": "case-policy",
+      "source_fingerprint": "9248e2de1a66bc227d3a09fdc849a92edd3b7b87d6b56f6a98c92378f1eb1a19",
       "count": 1
     },
     {
@@ -14393,6 +14399,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261216001457_AccountAgentUsage.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "ff2b7128a5cfae2d87bcd902d1fe4493cdb798a96d5ac712e429a5bd7643d317",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261218175205_TransferredProjectCharges.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "1988e9e0ad5fc7d452bc0b419097280483c8479b8e305fa90575233ee11024bd",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261218175205_TransferredProjectCharges.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "58ba8f69ae38a53e6415a256289ca14d24fdd3225000dc876f358cdbb0a956fc",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261218175205_TransferredProjectCharges.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "930aa2dc2f0c5602f426c14d165cae4296f71af80ae48240c8ba33dcf2bd1021",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261218175205_TransferredProjectCharges.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "e982ad364235c1e15fa577e78ad12d957f4b42f8fd261c940730cec1b088351c",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261218175205_TransferredProjectCharges.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "2f2d09a9c6fc21a3dbb42e731ff27bc4f962ca4910c2c5a83af5205020b6b994",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261218175205_TransferredProjectCharges.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "e8d5ab6acdb3b569fc81d1411f175714e4647aeaf66f8f70e6a3f6a49cb39463",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261218175205_TransferredProjectCharges.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "edb1214bac778bb4f57ca93f846b3083d4a64fb2502752d0eef93dc39459e69b",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261218175205_TransferredProjectCharges.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "ffe5bd9e28c89218ac7c306e2da776040d8ca95d28f4d144a9bbeec080d9ced5",
       "count": 1
     },
     {
@@ -52473,6 +52527,18 @@
     },
     {
       "path": "src/Modules/CanDoItAll.Modules.Processes/AgentChat/ProcessInvocationSnapshot.cs",
+      "category": "process-domain",
+      "source_fingerprint": "8a39af03745e44de8a298c4016563ec1e9aaefcd4990d98b618650316bebf16a",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/AgentChat/ProcessInvocationSnapshot.cs",
+      "category": "process-domain",
+      "source_fingerprint": "fcd22bbab1533359d116729a86f104ea5eca323725c27c22af9c5d3b76edb000",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/AgentChat/ProcessInvocationSnapshot.cs",
       "category": "windows-path",
       "source_fingerprint": "38d46ee41e42cfae994e2bc62c7ec84dd19e495ed59e83076d629b434505f960",
       "count": 1
@@ -70389,14 +70455,8 @@
     },
     {
       "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/SharedProjectUploads.cs",
-      "category": "case-policy",
-      "source_fingerprint": "207dfbdebd62877b59fbcbc6bb07a49be4c806060d51659ca9217166c9e9cc03",
-      "count": 1
-    },
-    {
-      "path": "src/Modules/CanDoItAll.Modules.Workbench/WorkManagement/SharedProjectUploads.cs",
       "category": "windows-path",
-      "source_fingerprint": "5c13cb7c76503dff35506fdad554839e92c42931277a44879583ac6c73e9cc0b",
+      "source_fingerprint": "e91abebf18793af5e153f779f41faec564c8714acf86ddc37ed819bae0fdb92c",
       "count": 1
     },
     {
@@ -78719,6 +78779,12 @@
       "path": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorCoreSurface.razor.cs",
       "category": "case-policy",
       "source_fingerprint": "56d7e0dd2dc5c4cfc9986c51389973b88c684f10c2c5b4b9173c3378f0dcb28c",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorProjectStructureAccessSection.razor",
+      "category": "case-policy",
+      "source_fingerprint": "0f470b8c81ddd1174384b7c3d755cdcd297adffa128da341603fa6b86084bc72",
       "count": 1
     },
     {

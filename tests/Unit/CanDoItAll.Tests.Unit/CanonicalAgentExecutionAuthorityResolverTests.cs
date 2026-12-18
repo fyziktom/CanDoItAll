@@ -287,10 +287,21 @@ public sealed partial class CanonicalAgentExecutionAuthorityResolverTests
             exception.Message);
     }
 
-    [Fact]
-    public async Task Projects_portfolio_without_selection_remains_read_only_sandboxed()
-    {
-        var agent = CreateAgent(new AgentProjectStructureAccessSettings());
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Projects_portfolio_limits_writes_to_explicit_standalone_creation(bool canCreate) {
+        var agent = CreateAgent(new AgentProjectStructureAccessSettings {
+            CanRead = true,
+            CanWrite = true,
+            CanCreateProjects = canCreate,
+            AllowAllProjects = true
+        });
+        var scope = ProjectsAgentChatContextBuilder.BuildScope(
+            AgentChatContextScopeId.Create(), null, [agent], AgentChatContextAccessState.Ready);
+        var hint = Assert.Single(scope.AgentAccess);
+        Assert.True(hint.CanRead);
+        Assert.Equal(canCreate, hint.CanMutate);
         var resolver = CreateResolverWithProviders(
             [new ProjectsExecutionAuthorityProvider(CreateProjectAdmissions())],
             agent);
@@ -305,7 +316,10 @@ public sealed partial class CanonicalAgentExecutionAuthorityResolverTests
 
         Assert.Equal(WorkspaceScopeDescriptor.Sandbox, authority.WorkspaceScope);
         Assert.True(authority.ReadAllowed);
-        Assert.False(authority.MutationAllowed);
+        Assert.Equal(canCreate, authority.MutationAllowed);
+        Assert.Equal(canCreate, authority.AllowedOperations.Contains(ProjectPortfolioOperations.CreateProject));
+        Assert.DoesNotContain(ProjectStructureToolPolicy.ProjectStructureProjectUpdate, authority.AllowedOperations);
+        Assert.DoesNotContain(ProjectStructureToolPolicy.ProjectStructureSubprojectCreate, authority.AllowedOperations);
     }
 
     [Fact]

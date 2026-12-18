@@ -159,8 +159,10 @@ public sealed class RemoteWorkflowSharingIntegrationTests {
         }
     }
 
-    [Fact]
-    public async Task Workflow_component_and_prompt_commit_together_and_repeated_import_preserves_local_edits() {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Workflow_component_and_prompt_commit_together_and_repeated_import_preserves_local_edits(bool keepPrivate) {
         await using var database = PostgresTestDatabaseLease.Create("remoteworkflowdraft");
         var factory = await WorkflowCatalogConcurrencyPersistenceIntegrationTests.CreateDatabaseFactoryAsync(database);
         var gallery = WorkflowCatalogConcurrencyPersistenceIntegrationTests.CreateGallery(factory);
@@ -183,22 +185,24 @@ public sealed class RemoteWorkflowSharingIntegrationTests {
         var refused = RemoteWorkflowDraftWriter.Prepare(source, document, [choice, alternative], workflow.RuntimePolicy);
         var authorizations = 0;
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => catalog.CreateRemoteDraftAsync(refused.Definition, refused.Components,
-            _ => ++authorizations == 3 ? ValueTask.FromException(new UnauthorizedAccessException("Authority revoked before commit.")) : ValueTask.CompletedTask, CancellationToken.None));
+            _ => ++authorizations == 3 ? ValueTask.FromException(new UnauthorizedAccessException("Authority revoked before commit.")) : ValueTask.CompletedTask, CancellationToken.None, keepPrivate));
         Assert.Equal(3, authorizations);
         await using (var before = factory.CreateDbContext()) {
             Assert.Empty(await before.Set<WorkflowDefinitionRecord>().ToArrayAsync());
+            Assert.Empty(await before.Set<RemoteTemplatePublication>().ToArrayAsync());
             Assert.Empty(await before.Set<WorkflowComponentRecord>().ToArrayAsync());
             Assert.Empty(await before.Set<PromptArtifact>().ToArrayAsync());
             Assert.Empty(await before.Set<PromptVersion>().ToArrayAsync());
         }
         async Task<Guid> ImportAsync() {
             var draft = RemoteWorkflowDraftWriter.Prepare(source, document, [choice, alternative], workflow.RuntimePolicy);
-            return await catalog.CreateRemoteDraftAsync(draft.Definition, draft.Components, _ => ValueTask.CompletedTask, CancellationToken.None);
+            return await catalog.CreateRemoteDraftAsync(draft.Definition, draft.Components, _ => ValueTask.CompletedTask, CancellationToken.None, keepPrivate);
         }
         var accepted = await Task.WhenAll(ImportAsync(), ImportAsync());
         Assert.Equal(accepted[0], accepted[1]);
         var imported = (await catalog.GetDefinitionAsync(new(accepted[0])))!;
-        Assert.Equal([DefinitionSharingTags.Api], imported.Tags);
+        string[] expectedTags = keepPrivate ? [] : [DefinitionSharingTags.Api];
+        Assert.Equal(expectedTags, imported.Tags);
         var local = imported.Definition;
         var importedComponents = await catalog.ListComponentsAsync();
         var importedComponent = Assert.Single(importedComponents, item => item.ProviderProfileId == choice.ProviderId);
@@ -215,7 +219,9 @@ public sealed class RemoteWorkflowSharingIntegrationTests {
         Assert.Equal(RemoteWorkflowDraftWriter.PackKey, local.TemplatePackKey);
         var edited = await catalog.SaveDefinitionAsync(new(local.Id, local.VersionId, "My private edits", local.Description, local.Status, local.Graph, local.RuntimePolicy));
         Assert.Equal(local.Id.Value, await ImportAsync());
-        Assert.Equal(edited.VersionId, (await catalog.GetDefinitionAsync(local.Id))!.Definition.VersionId);
+        var reopened = (await catalog.GetDefinitionAsync(local.Id))!;
+        Assert.Equal(edited.VersionId, reopened.Definition.VersionId);
+        Assert.Equal(expectedTags, reopened.Tags);
         await using var verify = factory.CreateDbContext();
         Assert.Equal(2, await verify.Set<WorkflowComponentRecord>().CountAsync());
         Assert.Equal(2, await verify.Set<PromptVersion>().CountAsync());

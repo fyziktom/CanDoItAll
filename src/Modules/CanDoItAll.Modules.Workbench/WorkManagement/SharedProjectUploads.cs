@@ -26,6 +26,18 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
 
     internal static bool CanAttach(string? subtype) => subtype is null or "" or "pdf" or "excel" or "docx" or "text" or "json" or "markdown" or "screenshot" or "log";
 
+    internal static bool CanImport(ProjectObjectType type, string subtype, string name) {
+        if (name.Length is 0 or > 200 || name != name.Trim() || name.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c))) {
+            return false;
+        }
+        var extension = Path.GetExtension(name).ToLowerInvariant();
+        return type switch {
+            ProjectObjectType.File => CanAttach(subtype) && AcceptedExtensions.Split(',').Contains(extension),
+            ProjectObjectType.ImageAsset => extension is ".jpg" or ".jpeg" or ".webp" or ".png",
+            _ => false
+        };
+    }
+
     public Task<Guid> AttachAsync(Guid projectId, Guid lifetime, string name, byte[] bytes, CancellationToken token) =>
         AttachAsync(new(database.Profile.Profile.Id, projectId, lifetime), name, bytes, null, null, token);
 
@@ -68,9 +80,8 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
     internal async Task<ProjectObjectCreateRequest> PrepareAsync(ProjectWriteAdmission project, ProjectObjectCreateRequest request, CancellationToken token) {
         await RequireAsync(project, token);
         if (request.ExpectedProjectAdmission != project || request.ObjectType != ProjectObjectType.File ||
-            !CanAttach(request.ObjectSubtype) || request.ExternalBinding is not null || request.Media is not { } media ||
-            media.FileName.Length is 0 or > 200 || media.FileName.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c)) ||
-            !AcceptedExtensions.Split(',').Contains(Path.GetExtension(media.FileName), StringComparer.OrdinalIgnoreCase)) {
+            request.ExternalBinding is not null || request.Media is not { } media ||
+            !CanImport(request.ObjectType, request.ObjectSubtype ?? string.Empty, media.FileName)) {
             throw new RejectedException($"Choose a project document or image ({AcceptedExtensions}).");
         }
         const int maximum = SharedProjectAttachments.MaximumContentBytes;
@@ -79,13 +90,25 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
         }
         var bytes = Convert.FromBase64String(media.Base64Data);
         await ScanAsync(scanner, bytes, token);
+        var catalog = await RequireStorageAsync(storage, token);
+        await RequireAsync(project, token);
+        var contentType = ContentType(media.FileName);
+        return request with {
+            ObjectSubtype = ResolveUploadSubtype(request.ObjectSubtype ?? string.Empty, media.FileName, contentType),
+            Media = media with { SharedStorageId = catalog.Id, ContentType = contentType }
+        };
+    }
+
+    internal static async Task<StorageDriverInput> RequireStorageAsync(IStorageCatalogService storage, CancellationToken token) {
         var catalog = await storage.EnsureBootstrapFileSystemStorageAsync(token);
         if (catalog is not { IsEnabled: true, IsSystemDefault: true, ProviderKind: StorageProviderKind.FileSystem } ||
             !catalog.CapabilityMask.HasFlag(StorageCapability.Write | StorageCapability.Read | StorageCapability.Download)) {
             throw new RejectedException("The default project storage cannot accept shared attachments.");
         }
-        await RequireAsync(project, token);
-        var contentType = Path.GetExtension(media.FileName).ToLowerInvariant() switch {
+        return catalog;
+    }
+
+    internal static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch {
             ".txt" or ".log" => "text/plain", ".md" => "text/markdown", ".json" => "application/json", ".csv" => "text/csv",
             ".pdf" => "application/pdf", ".png" => "image/png", ".jpeg" or ".jpg" => "image/jpeg", ".webp" => "image/webp",
             ".xlsx" => ProjectStructureFileInteractionPolicy.XlsxMediaType,
@@ -93,11 +116,6 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
             ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             _ => throw new RejectedException("Unsupported file type.")
         };
-        return request with {
-            ObjectSubtype = ResolveUploadSubtype(request.ObjectSubtype ?? string.Empty, media.FileName, contentType),
-            Media = media with { SharedStorageId = catalog.Id, ContentType = contentType }
-        };
-    }
 
     private static string ResolveUploadSubtype(string subtype, string name, string contentType) {
         if (!string.IsNullOrWhiteSpace(subtype) || string.IsNullOrWhiteSpace(name)) {

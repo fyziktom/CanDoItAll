@@ -1150,6 +1150,7 @@ public sealed partial class ProcessWorkspaceShellTests
         Assert.Equal(ProcessRuntimeHistoryWindow.OneDay, client.LastRequest?.RuntimeQuery?.HistoryWindow);
         Assert.True(client.LastRequest?.RuntimeQuery?.AutoSelectRun);
         Assert.True(managerRuntimeOptions.IncludeSelectedRun);
+        Assert.True(managerRuntimeOptions.IncludeRunRecordFacts);
         Assert.False(managerRuntimeOptions.IncludeHistory);
         Assert.False(managerRuntimeOptions.IncludeMetricHistory);
         Assert.False(managerRuntimeOptions.IncludeActiveAgents);

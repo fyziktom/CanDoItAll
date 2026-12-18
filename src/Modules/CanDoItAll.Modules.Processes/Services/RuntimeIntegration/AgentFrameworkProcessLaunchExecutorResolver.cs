@@ -915,7 +915,7 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
         return $"Resolved active agent '{candidate.Agent.Name}' by hybrid executor intent '{requestedExecutorKind}' for role '{roleQuery.BindingRoleKey}' using {candidate.Readiness.MatchSummary}. {candidate.Readiness.ReadinessSummary}";
     }
 
-    private AssessedCandidate Assess(AgentDefinition agent, AgentProcessRoleReadinessRequest step, ProcessStaffingFolderAccess folder,
+    private AssessedCandidate Assess(AgentDefinition agent, AgentProcessRoleReadinessRequest step, ProcessStaffingFolderReadiness folder,
         IReadOnlyDictionary<Guid, ProviderProfile> providers, bool needsBrowser, ProcessHostCapabilitySnapshot snapshot,
         IReadOnlyList<AgentCapabilityRequirement> requiredSkills, IReadOnlyList<CapabilityCatalogItem> catalog) {
         var readiness = AgentProcessReadinessEvaluator.Evaluate(agent, step);
@@ -926,10 +926,19 @@ internal sealed class AgentFrameworkProcessLaunchExecutorResolver(
             issues.Add(new(ProcessLaunchReadinessSeverity.Error, "process.launch.override_provider_unavailable",
                 $"Agent '{agent.Name}' has no enabled provider capable of governed process output.", step.StepKey, step.RoleKey));
         }
-        var access = ProcessStaffingFolderReadiness.ForAgent(folder, agent);
+        var access = folder.ForAgent(agent);
         if (access == ProcessStaffingFolderAccess.Unavailable) {
-            issues.Add(new ProcessLaunchReadinessFinding(ProcessLaunchReadinessSeverity.Error, "process.launch.folder_access_unavailable",
-                $"The configured external folder cannot be used by '{agent.Name}' for this step. Check its host binding, the step's folder scope and the required file permission.",
+            var (code, message) = folder switch {
+                { RestrictedByLauncher: true } => ("process.launch.launcher_folder_denied",
+                    "The initiating agent cannot delegate access to this external folder. A path in a message does not grant access. An authorized user can review the team and start the process directly from the project."),
+                { Access: ProcessStaffingFolderAccess.Write } => ("process.launch.executor_folder_denied",
+                    $"'{agent.Name}' needs tools and file write permission for this step. Select an authorized executor or ask an administrator."),
+                { Access: ProcessStaffingFolderAccess.Read } => ("process.launch.executor_folder_denied",
+                    $"'{agent.Name}' needs tools and file read permission for this step. Select an authorized executor or ask an administrator."),
+                _ => ("process.launch.folder_access_unavailable",
+                    "The external folder is unavailable. Check its host binding, the step's folder scope and file system access.")
+            };
+            issues.Add(new ProcessLaunchReadinessFinding(ProcessLaunchReadinessSeverity.Error, code, message,
                 step.StepKey, step.RoleKey) { MustBlockLaunch = true });
         }
         if (requiredSkills.Count > 0) {

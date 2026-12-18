@@ -109,6 +109,8 @@ public sealed record ProcessRuntimeWorkspaceLoadOptions
 
     public bool IncludeRunRecord { get; init; } = true;
 
+    public bool IncludeRunRecordFacts { get; init; }
+
     public bool IncludeHistory { get; init; } = true;
 
     public bool IncludeMetricHistory { get; init; } = true;

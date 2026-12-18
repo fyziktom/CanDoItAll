@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace CanDoItAll.Web.Collaboration;
 
 internal sealed class SharedManagerAccountUsage(AccountAgentUsageStore usage, WorkflowActivityReader workflows,
-    ProcessAccountActivityReader processes, SharedProjectWebSession session,
+    ProcessAccountActivityReader processes, TransferredProjectHistory history, SharedProjectWebSession session,
     SharedProjectPortfolio portfolio, ProjectWriteAdmissionService admissions, IOptions<WorkspaceHostingOptions> hosting)
     : IProjectManagerAccountUsage {
     public async Task<IReadOnlyList<ProjectAccountExpense>> ReadAsync(IReadOnlyList<Guid> projectIds, DateTimeOffset? from,
@@ -41,7 +41,8 @@ internal sealed class SharedManagerAccountUsage(AccountAgentUsageStore usage, Wo
             current.ToDictionary(item => item.ProjectId, item => item.LifetimeId), from, through, token);
         var workflow = workflows.ReadProjectChargesAsync(host.InstanceId, host.ProfileId, scopes, from ?? DateTimeOffset.MinValue, through, token);
         var process = processes.ReadProjectChargesAsync(host.InstanceId, host.ProfileId, scopes, from ?? DateTimeOffset.MinValue, through, token);
-        await Task.WhenAll(chats, workflow, process);
+        var transferred = history.ReadAsync(scopes, from, through, token);
+        await Task.WhenAll(chats, workflow, process, transferred);
         await RequireScopeAsync();
         var daily = (await chats).Select(day => new ProjectAccountExpense(ProjectManagerCostCategory.ChatsAndAgents,
             DateOnly.FromDateTime(day.DateUtc), day.Requests, day.Tokens, day.KnownUsd, day.Unpriced));
@@ -51,6 +52,6 @@ internal sealed class SharedManagerAccountUsage(AccountAgentUsageStore usage, Wo
         var roots = (await process).GroupBy(row => DateOnly.FromDateTime(row.Updated.UtcDateTime))
             .Select(group => new ProjectAccountExpense(ProjectManagerCostCategory.Processes, group.Key, group.Count(),
                 group.Sum(item => item.Tokens ?? 0), group.Sum(item => item.ActualCost ?? 0), group.Count(item => item.ActualCost is null)));
-        return [.. daily, .. standalone, .. roots];
+        return [.. daily, .. standalone, .. roots, .. await transferred];
     }
 }

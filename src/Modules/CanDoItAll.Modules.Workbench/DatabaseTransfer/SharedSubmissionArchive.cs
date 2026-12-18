@@ -6,7 +6,7 @@ using CanDoItAll.Modules.Projects;
 
 namespace CanDoItAll.Modules.Workbench;
 
-public enum SharedSubmissionKind { Project = 1, Workflow, Process }
+public enum SharedSubmissionKind { Project = 1, Workflow, Process, AgentTemplate }
 public enum SharedFileReview { Data = 1, ExecutableOrScript, Unknown }
 public sealed record SharedSubmissionFile(string Path, long Length, string Sha256);
 public sealed record SharedSubmissionManifest(int Version, SharedSubmissionKind Kind, Guid SourceProfileId, Guid SourceId,
@@ -135,7 +135,7 @@ public static class SharedSubmissionArchive {
         return await ReadEntryAsync(entry, token);
     }
 
-    private static SharedFileReview Classify(string path, ReadOnlySpan<byte> bytes) {
+    internal static SharedFileReview Classify(string path, ReadOnlySpan<byte> bytes) {
         if (bytes.StartsWith("MZ"u8) || bytes.StartsWith("#!"u8) || bytes.StartsWith(new byte[] { 0x7f, 0x45, 0x4c, 0x46 })) {
             return SharedFileReview.ExecutableOrScript;
         }

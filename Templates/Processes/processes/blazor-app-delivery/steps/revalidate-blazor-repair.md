@@ -16,6 +16,8 @@ For static delivery, revalidate the actual repaired publish output on the contra
 
 Use native `browser_click` and `browser_press_key` actions to exercise the contract's buttons and keyboard controls, then observe the resulting state. Cover each required control, including pause/resume and reset when declared. Do not replace interaction proof with JavaScript `.click()`, event dispatch, direct application-state changes or DOM edits. `browser_evaluate` may inspect state and perform explicitly described isolated test setup, such as seeding a persisted value for a reload check; distinguish that setup from evidence that the application writes the value.
 
+For required offline operation, begin in a fresh context. Wait for the worker to activate and control the page, then inspect the served script and cache entries for the actual entry point and required resources. Prove an offline reload by disconnecting that context or stopping the disposable proof host and navigating again in the same controlled context. Exercise a real interaction and check persistence across another reload when required. Restore connectivity and record cleanup. Registration alone cannot establish offline capability. If the offline reload fails, report the served worker, missing resources and concrete failure to the repair step. When local persistence includes failed-save recovery, also simulate a rejected write in isolation and compare the changed control, summary and stored state. Restore the test environment afterwards.
+
 ## Evidence
 
 Record declared targets and capabilities, commands, files, current startup and cleanup receipts, URLs, screenshots, browser state, console/page errors, failed criteria, and assumptions.

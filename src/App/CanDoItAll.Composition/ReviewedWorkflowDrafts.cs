@@ -36,10 +36,10 @@ public sealed class ReviewedWorkflowDrafts(SharedTransferInbox inbox, RemoteWork
             throw new InvalidOperationException("Select a compatible destination model for every workflow requirement.");
         }
         var original = await workspace.ReadAgentDecisionDataPolicyContextAsync(token);
-        var reserved = await inbox.ReserveWorkflowDraftAsync(candidate, bindings, token);
+        var reserved = await inbox.ReserveDefinitionDraftAsync(candidate, bindings, token);
         var draft = await writer.CreateAsync(id, document, choices, original,
-            current => new ValueTask(inbox.RequireReservedWorkflowAsync(id, reserved, current)), token);
-        await inbox.CompleteWorkflowDraftAsync(id, reserved, draft, token);
+            current => new ValueTask(inbox.RequireReservedDefinitionAsync(id, reserved, current)), token, keepPrivate: true);
+        await inbox.CompleteDefinitionDraftAsync(id, reserved, draft, token);
         return draft;
     }
 
@@ -47,7 +47,7 @@ public sealed class ReviewedWorkflowDrafts(SharedTransferInbox inbox, RemoteWork
         if (!options.Value.Enabled || !options.Value.EnableWorkflowDrafts) {
             throw new UnauthorizedAccessException();
         }
-        var candidate = await inbox.ReadApprovedWorkflowAsync(id, PersonalWorkflowSubmission.DefinitionPath, token);
+        var candidate = await inbox.ReadApprovedDefinitionAsync(id, SharedSubmissionKind.Workflow, PersonalWorkflowSubmission.DefinitionPath, token);
         var document = JsonSerializer.Deserialize<RemoteWorkflowDocument>(candidate.Content, JsonSerializerOptions.Web)
             ?? throw new InvalidDataException("The reviewed workflow definition is empty.");
         document = RemoteWorkflowImportFeature.ValidateForImport(document, executors);

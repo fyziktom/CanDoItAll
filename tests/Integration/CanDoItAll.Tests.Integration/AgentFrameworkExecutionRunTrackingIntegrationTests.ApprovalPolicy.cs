@@ -9,6 +9,34 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace CanDoItAll.Tests.Integration.AgentFramework;
 
 public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests {
+    [Fact]
+    public async Task Chat_auto_approval_preserves_tool_wrappers_from_first_dispatch_through_replay() {
+        var runtime = new StructuredOutputApprovalRuntime();
+        await using var environment = CanDoItAllTestEnvironment.Create("integration-agentframework-auto-chat-contract");
+        await using var provider = await TestApplicationBootstrap.BuildServiceProviderAsync(
+            environment.CreatePostgreSqlProfile("primary"), "CanDoItAll.Tests", TestSchemaBootstrapModules.Full,
+            configureServices: services => {
+                services.RemoveAll<IFakeAgentRuntime>();
+                services.RouteRuntimePortsThroughAgentRuntime();
+                services.AddSingleton<IFakeAgentRuntime>(runtime);
+                UseDirectWorkspaceService(services);
+            });
+        await using var scope = provider.CreateAsyncScope();
+        var workspace = scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>();
+        var agent = (await workspace.ListAgentsAsync(includeTemplates: false)).First(item => item.ProviderProfileId.HasValue);
+        var session = await workspace.GetOrCreateChatSessionAsync(agent.Id);
+        var result = await workspace.ExecuteRunAsync(new ExecutionRunRequest(
+            agent.Id, "Write the summary.", AgentExecutionOperationId.New(), session.Id, AutoApprovePendingToolCalls: true));
+
+        Assert.False(Assert.Single(runtime.InitialSuppressApprovalRequirements));
+        Assert.False(Assert.Single(runtime.ContinuationSuppressApprovalRequirements));
+        var store = scope.ServiceProvider.GetRequiredService<ISandboxWorkspaceExecutionRunStore>();
+        var saved = await store.GetExecutionRunDetailAsync(result.ExecutionRunId);
+        Assert.NotNull(saved);
+        Assert.Equal(ExecutionState.Completed, saved.Run.State);
+        Assert.Empty(saved.Run.PendingApprovals);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

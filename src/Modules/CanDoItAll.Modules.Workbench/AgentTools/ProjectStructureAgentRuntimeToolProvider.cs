@@ -17,6 +17,8 @@ using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.Modules.Workbench;
 
+internal sealed record ProjectProcessLinkSelection(Guid? ProcessDefinitionId = null, string? LeaseToken = null, string? TemplateKey = null);
+
 internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeToolProvider
 {
     private const int ProviderOrder = 900;
@@ -468,9 +470,9 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                     "project_structure_node_command_execute",
                     "Executes a supported project-structure node command such as Open, Wizard, or Test and returns the resulting artifact reference."),
                 AIFunctionFactory.Create(
-                    (Guid projectId, string nodeId, ProjectStructureProcessDefinitionLinkInput request, int? estimatedMinutes = null, CancellationToken cancellationToken = default) => ProjectStructureNodeProcessDefinitionLinkAsync(agent, accessState, projectId, nodeId, request, estimatedMinutes, cancellationToken),
+                    (Guid projectId, string nodeId, ProjectProcessLinkSelection request, int? estimatedMinutes = null, CancellationToken cancellationToken = default) => ProjectStructureNodeProcessDefinitionLinkAsync(agent, accessState, projectId, nodeId, request, estimatedMinutes, cancellationToken),
                     "project_structure_node_process_definition_link",
-                    "Links a non-canonical project-structure node to a process definition using a generic Uses link. Canonical WorkItem/task nodes are rejected; use project_task_resource_attach with the task's exact current execution snapshot so the process attachment and authoritative expected pricing are committed together."),
+                    "Links a project block or other non-task node to a process definition using a Uses link. Pass the exact local templateKey directly when known, or a processDefinitionId. This does not launch a run. For canonical WorkItem/task nodes use project_task_resource_attach with the task's exact current execution snapshot so the process attachment and authoritative expected pricing are committed together."),
                 AIFunctionFactory.Create(
                     (Guid projectId, string nodeId, ProjectStructureProcessNodeStartInput request, int? estimatedMinutes = null, CancellationToken cancellationToken = default) => ProjectStructureNodeProcessStartAsync(agent, accessState, projectId, nodeId, request, estimatedMinutes, cancellationToken),
                     "project_structure_node_process_start",
@@ -600,7 +602,7 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                     "Analyzes a project-authorized PNG, JPEG, GIF, or WebP asset by project id and node id without resolving its physical workspace path. Use this for projected process screenshots and managed image assets. SVG is text and must use project_structure_asset_text_get."));
             }
 
-            if (accessState.CanCreateProjects || ProjectDefinitionToolAdmission.UsesJournal(context)) {
+            if (accessState.CanCreateProjects && context.Governance?.WorkspaceScope.Kind != WorkspaceScopeKind.Project) {
                 tools.Add(AIFunctionFactory.Create(
                     (ProjectStructureProjectSaveRequest request, int? estimatedMinutes = null, CancellationToken cancellationToken = default) => ProjectStructureProjectCreateAsync(agent, accessState, request, estimatedMinutes, cancellationToken),
                     ProjectStructureToolPolicy.ProjectStructureProjectCreate,
@@ -1924,7 +1926,7 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
             ProjectStructureAccessState accessState,
             Guid projectId,
             string nodeId,
-            ProjectStructureProcessDefinitionLinkInput request,
+            ProjectProcessLinkSelection request,
             int? estimatedMinutes,
             CancellationToken cancellationToken)
         {
@@ -1941,7 +1943,8 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                     accessState.EnsureProjectWriteAllowed(projectId);
                     var projectAdmission = await CaptureNodeMutationAdmissionAsync(agent, accessState, projectId, cancellationToken);
                     await EnsureTaskFreeTargetsAsync(accessState, projectId, [nodeId], includeDescendants: false, cancellationToken);
-                    return await agentService.LinkProcessDefinitionAsync(projectId, nodeId, request, BuildAgentContext(agent, accessState, projectId) with { ExpectedProjectAdmission = projectAdmission }, cancellationToken);
+                    var link = await agentService.ResolveProcessLinkAsync(request);
+                    return await agentService.LinkProcessDefinitionAsync(projectId, nodeId, link, BuildAgentContext(agent, accessState, projectId) with { ExpectedProjectAdmission = projectAdmission }, cancellationToken);
                 },
                 cancellationToken);
         }

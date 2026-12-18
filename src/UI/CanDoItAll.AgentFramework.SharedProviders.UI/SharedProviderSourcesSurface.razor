@@ -160,7 +160,7 @@
                     }
                     <Grid Gap="LayoutGap.Small" ColumnsMd="2">
                         <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value="draft.IsEnabled" data-testid="shared-provider-source-enabled" /> Enabled</label>
-                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value="draft.AllowPrivateNetwork" data-testid="shared-provider-source-private" /> Allow HTTP on a private network</label>
+                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value="draft.AllowPrivateNetwork" data-testid="shared-provider-source-private" /> Allow access to this private network source (HTTPS or HTTP)</label>
                     </Grid>
                     @if (!string.IsNullOrWhiteSpace(state.EditorError)) {
                         <Alert AlertStyle="AlertStyle.Danger" Variant="Variant.Outlined" data-testid="shared-provider-source-editor-error">@state.EditorError</Alert>

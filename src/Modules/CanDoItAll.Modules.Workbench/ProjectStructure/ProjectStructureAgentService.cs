@@ -1066,6 +1066,18 @@ public sealed partial class ProjectStructureAgentService(
             cancellationToken);
     }
 
+    internal async Task<ProjectStructureProcessDefinitionLinkInput> ResolveProcessLinkAsync(ProjectProcessLinkSelection selection) {
+        var id = selection.ProcessDefinitionId;
+        if (!string.IsNullOrWhiteSpace(selection.TemplateKey)) {
+            var template = await processNodeService.ResolveTemplateIdAsync(selection.TemplateKey.Trim());
+            if (id.HasValue && id != template) {
+                throw InvalidAgentRequest(400, "ProcessDefinitionMismatch", "The process definition ID and template key do not match.");
+            }
+            id = template;
+        }
+        return new(id.GetValueOrDefault(), selection.LeaseToken);
+    }
+
     public Task<ProjectStructureLinkChangeResult> LinkProcessDefinitionAsync(
         Guid projectId,
         string sourceNodeId,

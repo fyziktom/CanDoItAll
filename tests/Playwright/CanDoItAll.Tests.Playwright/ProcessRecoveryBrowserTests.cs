@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using CanDoItAll.Processes.Abstractions;
 using CanDoItAll.Processes.Application;
@@ -22,9 +23,22 @@ public sealed class ProcessRecoveryBrowserTests {
     public async Task Managed_artifact_conflict_retries_once_only_when_safe_and_keeps_the_result_after_reload(ProcessDiagnosticRetrySafety safety) {
         var strategy = new ConflictStrategy(safety);
         await using var wire = await AgentResponseFixture.StartAsync("unused");
+        var managerInput = string.Empty;
+        wire.HoldReply = false;
+        wire.Steps = [input => {
+            managerInput = input.GetProperty("input").EnumerateArray()
+                .SelectMany(item => item.GetProperty("content").EnumerateArray())
+                .Select(part => part.GetProperty("text").GetString()!)
+                .Single(text => text.Contains("<application_context_json>", StringComparison.Ordinal));
+            return new([], "Review completed.");
+        }];
         await using var host = await ProcessNativeBrowserHost.StartAsync(wire.BaseUrl, cancellationRecovery: true,
-            configureServices: services => services.AddSingleton<IProcessRuntimeStrategyFactoryResolver>(strategy),
-            managedArtifacts: true);
+            configureServices: services => {
+                services.AddSingleton<IProcessRuntimeStrategyFactoryResolver>(strategy);
+                services.AddSingleton<IProcessExecutionObservationReader>(strategy);
+                services.AddSingleton<IProcessRuntimeUsageTelemetryReader>(strategy);
+            },
+            managedArtifacts: true, recordRuns: true);
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
         var page = await browser.NewPageAsync(new() { ViewportSize = new() { Width = 1600, Height = 960 } });
@@ -82,11 +96,68 @@ public sealed class ProcessRecoveryBrowserTests {
         Assert.Equal(strategy.Calls, reloaded.AppliedResults.Count);
         Assert.Equal(state.BlockedRecoveryActions.Count, reloaded.BlockedRecoveryActions.Count);
 
+        if (safe) {
+            using var recording = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            ProcessRunRecord? record;
+            do {
+                await Task.Delay(250, recording.Token);
+                record = await host.ReadAsync(services => services.GetRequiredService<IProcessRunRecordStore>().GetAsync(runId));
+            } while (record?.Summary.FactsStatus != ProcessRunFactsStatus.Completed);
+            Assert.Equal(0.037m, record.Summary.Metrics.ActualCost);
+            Assert.Equal(300, record.Summary.Metrics.TotalTokenCount);
+            Assert.Equal(2, Assert.Single(record.Facts!.Steps).AttemptCount);
+            await page.GotoAsync($"{host.BaseUrl}/processes?runId={runId.Value:D}&definitionKey={ProcessNativeBrowserHost.CompleteDefinition}");
+            await Assertions.Expect(page.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
+            await page.GetByTestId("processes-detail-tab-manager-chat").ClickAsync();
+            var manager = page.GetByTestId("processes-manager-chat-agent-select");
+            await Assertions.Expect(manager).ToBeEnabledAsync(new() { Timeout = 30_000 });
+            if (await manager.InputValueAsync() != host.AgentId.ToString("D")) {
+                await manager.SelectOptionAsync(host.AgentId.ToString("D"));
+            }
+            var chat = page.GetByTestId("processes-manager-chat-tab");
+            var question = chat.GetByTestId("chat-prompt-input");
+            await question.FillAsync("How much did the selected run cost including its retry? Show the attempts.");
+            await question.PressAsync("Tab");
+            await chat.GetByTestId("chat-send-button").ClickAsync();
+            await Assertions.Expect(chat.GetByTestId("agent-execution-activity-phase")).ToHaveTextAsync("Completed", new() { Timeout = 60_000 });
+            await page.ScreenshotAsync(new() { Path = Path.Combine(host.Evidence, "recovery-cost.png") });
+            using var context = JsonDocument.Parse(managerInput[(managerInput.IndexOf('{'))..(managerInput.LastIndexOf('}') + 1)]);
+            var runtime = context.RootElement.GetProperty("fragments").EnumerateArray()
+                .Select(fragment => fragment.GetProperty("content").GetString()!)
+                .Single(text => text.Contains("selectedRunFacts", StringComparison.Ordinal));
+            using var snapshot = JsonDocument.Parse(runtime);
+            var facts = snapshot.RootElement.GetProperty("selectedRunFacts");
+            var step = Assert.Single(facts.GetProperty("steps").EnumerateArray());
+            Assert.Equal(2, step.GetProperty("attemptCount").GetInt32());
+            Assert.Equal(0.037m, step.GetProperty("actualCostUsd").GetDecimal());
+            Assert.Equal(300, step.GetProperty("totalTokens").GetInt64());
+        }
+
         async Task<ProcessRuntimeStateSnapshot> ReadStateAsync() => (await host.ReadAsync(services =>
             services.GetRequiredService<IProcessRuntimeStateStore>().LoadAsync(runId)))!;
     }
 
-    private sealed class ConflictStrategy(ProcessDiagnosticRetrySafety safety) : IProcessRuntimeStrategyFactoryResolver, IProcessStrategy {
+    private sealed class ConflictStrategy(ProcessDiagnosticRetrySafety safety) : IProcessRuntimeStrategyFactoryResolver, IProcessStrategy,
+        IProcessExecutionObservationReader, IProcessRuntimeUsageTelemetryReader {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<ProcessExecutionObservation> executions = new();
+        private readonly System.Collections.Concurrent.ConcurrentQueue<ProcessRuntimeUsageObservation> usage = new();
+        private readonly Guid worker = Guid.NewGuid();
+
+        public ValueTask<IReadOnlyList<ProcessRuntimeUsageObservation>> ListAsync(ProcessRuntimeUsageTelemetryQuery query,
+            CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<ProcessRuntimeUsageObservation>>([..usage.Where(row => query.RunIds.Contains(row.RunId))]);
+
+        public async ValueTask<ProcessRuntimeUsageTelemetryReadResult> ReadAsync(ProcessRuntimeUsageTelemetryQuery query,
+            CancellationToken cancellationToken = default) => new(await ListAsync(query, cancellationToken), true);
+
+        public ValueTask<IReadOnlyList<ProcessExecutionObservation>> ListAsync(ProcessExecutionObservationQuery query,
+            CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult<IReadOnlyList<ProcessExecutionObservation>>([..executions.Where(row => query.RunIds.Contains(row.RunId) &&
+                (query.StepInstanceIds.Count == 0 || query.StepInstanceIds.Contains(row.StepInstanceId)))]);
+
+        public async ValueTask<ProcessExecutionObservationReadResult> ReadAsync(ProcessExecutionObservationQuery query,
+            CancellationToken cancellationToken = default) => new(await ListAsync(query, cancellationToken), true);
+
         private const string Code = "fixture.artifact.version_changed";
         private const string Summary = "A newer version of the inventory report is available.";
         private int calls;
@@ -100,12 +171,20 @@ public sealed class ProcessRecoveryBrowserTests {
             var conflict = Interlocked.Increment(ref calls) == 1;
             var summary = conflict ? Summary : "Reconciled the inventory report.";
             var hash = ProcessPlanHasher.ComputeContentHash(summary);
+            var execution = Guid.NewGuid();
+            var now = DateTimeOffset.UtcNow;
+            var step = context.StepId!.Value;
+            executions.Enqueue(new(execution, context.RunId, step, worker, "Inspector", "Fixture", "test", "Completed", "Succeeded",
+                now, now, now, now, "", summary, [], [], [], ""));
+            var tokens = conflict ? 100 : 200;
+            usage.Enqueue(new(Guid.NewGuid(), execution, context.RunId, step, now, "Fixture", "test", "Response", "Known", true,
+                tokens - 20, 0, 20, 0, tokens, 0m, conflict ? 0.012m : 0.025m));
             return ValueTask.FromResult(new StrategyResultEnvelope(
                 context.Binding.StrategyId, context.Binding.StrategyVersion, Guid.NewGuid(),
                 conflict ? StrategyOutcome.NeedsManager : StrategyOutcome.Succeeded, [], [],
                 conflict ? [new(new(Code), StrategyDiagnosticSensitivity.Normal, hash, summary, null, safety,
                     ProcessDiagnosticIdempotencyClassification.Idempotent)] : [],
-                conflict ? [new(new(Code), hash, summary)] : [], hash) { UserSafeSummary = summary });
+                conflict ? [new(new(Code), hash, summary)] : [], hash) { UserSafeSummary = summary, ExecutionRunId = new ProcessExecutionRunId(execution) });
         }
 
         private sealed class Factory(ProcessStrategyBindingSnapshot binding, IProcessStrategy strategy) : IProcessStrategyFactory {

@@ -123,10 +123,15 @@ public sealed class ProjectAgentSourceMutationAuthority(ICanonicalRuntimeDatabas
                 admission.FindCreatedProject(project) is { } child && child.ParentProjectId == scopeId && child.ParentLifetimeId == scopedProject.LifetimeId);
         var organizationScopeAllowed = ceiling.WorkspaceScope.Kind == WorkspaceScopeKind.Organization &&
             Guid.TryParse(ceiling.WorkspaceScope.Key, out var authorityProfile) && authorityProfile == profileId;
+        var portfolioCreationAllowed = ceiling.WorkspaceScope == WorkspaceScopeDescriptor.Sandbox &&
+            admission.SourceProject is null && admission.Domain == ProjectAgentMutationDomain.ProjectCreation &&
+            target.Purpose is ProjectMutationPurpose.ReserveRoot or ProjectMutationPurpose.CreateRoot &&
+            target.ExistingProjects.IsEmpty && admission.Operation == ProjectPortfolioOperations.CreateProject &&
+            ceiling.AllowedOperations.Contains(ProjectPortfolioOperations.CreateProject);
         if (ceiling.AgentId != admission.AgentId || ceiling.DatabaseProfileId != profileId ||
                 ceiling.DatabaseProfileGeneration != generations.GetGeneration() || !ceiling.ReadAllowed || !ceiling.MutationAllowed ||
                 ceiling.AllowedOperations.Count > 0 && (admission.Operation is null || !ceiling.AllowedOperations.Contains(admission.Operation)) ||
-                !(projectScopeAllowed || organizationScopeAllowed)) {
+                !(projectScopeAllowed || organizationScopeAllowed || portfolioCreationAllowed)) {
             throw Denied("The admitted execution ceiling does not permit this owner mutation in the current profile generation and scope.");
         }
     }

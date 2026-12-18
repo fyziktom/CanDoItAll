@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Runtime;
 
@@ -44,9 +45,25 @@ public sealed partial class ProjectStructureProcessNodeService {
         };
     }
 
+    internal static void RequireAdmittedLaunchOrReportBlock(ProcessLaunchResult launch) {
+        if (launch is not { Stage: ProcessLaunchStage.Blocked, RunId: null, Observation: null }) {
+            return;
+        }
+
+        var findings = launch.LaunchPlan.ReadinessFindings;
+        var blocker = findings.FirstOrDefault(item => item.MustBlockLaunch) ??
+            findings.FirstOrDefault(item => item.Severity == ProcessLaunchReadinessSeverity.Error);
+        var reason = blocker?.Message ?? launch.Warnings.FirstOrDefault() ?? "Review the launch plan in the project.";
+        throw ProjectStructureAgentException.CreateAgentVisible(
+            409, blocker?.Code ?? "process.launch.blocked",
+            $"No run was created. {reason} Plan {launch.LaunchPlanId.Value:D}.",
+            canRetryWithCorrectedInput: false, effectState: AgentToolEffectState.NotCommitted);
+    }
+
     private static async Task<ProjectStructureProcessNodeStartResult> BuildAdmittedStartResultAsync(
         ProjectStructureProcessNodeScopedDependencies dependencies, Guid projectId, string nodeId,
         ProjectStructureProcessNodeStartInput request, ProcessLaunchResult launch, CancellationToken cancellationToken) {
+        RequireAdmittedLaunchOrReportBlock(launch);
         var observation = launch.Observation;
         var warnings = launch.Warnings.ToList();
         if (observation is { AcceptedRunId: not null, LinkDeliveryState: not ProcessLaunchLinkDeliveryState.NotRequested }) {

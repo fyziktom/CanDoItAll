@@ -331,7 +331,15 @@ public readonly record struct ProcessInvocationUsageSnapshot(
     int OutputTokens,
     int TotalTokens,
     decimal EstimatedCost,
-    decimal ActualCost);
+    decimal ActualCost) {
+    public string Currency => "USD";
+}
+
+internal sealed record ProcessStepUsage(string StepKey, ProcessRunStepOutcome Outcome, int AttemptCount,
+    long? DurationMs, long? TotalTokens, decimal? ActualCostUsd);
+
+internal sealed record SelectedProcessFacts(ProcessRunRecordCompleteness Completeness, int? Escalations,
+    int? Reworks, int? Artifacts, int RecordedStepCount, ImmutableArray<ProcessStepUsage> Steps);
 
 public sealed class ProcessInvocationSnapshot : IAgentChatContextAttachment
 {
@@ -448,6 +456,8 @@ public sealed class ProcessInvocationSnapshot : IAgentChatContextAttachment
 
     public ProcessInvocationUsageSnapshot? Usage { get; }
 
+    internal SelectedProcessFacts? SelectedRunFacts { get; init; }
+
     public string AttentionSummary { get; }
 
     public ImmutableArray<ProcessInvocationSnapshotProvenance> Provenance { get; }
@@ -479,6 +489,8 @@ internal static partial class ProcessInvocationSnapshotMapper
     private const int MaximumPromptRunCount = 2;
     private const int MaximumPromptActiveAgentCount = 1;
     private const int MaximumPromptRecentEventCount = 1;
+    private const int MaximumPromptStepCount = 12;
+    private const int MaximumPromptStepKeyLength = 80;
     private const int MaximumIdentifierLength = 256;
     private const int MaximumLabelLength = 200;
     private const int MaximumSummaryLength = 600;
@@ -612,6 +624,9 @@ internal static partial class ProcessInvocationSnapshotMapper
         }
 
         AppendUsage(builder, snapshot.Usage);
+        if (snapshot.SelectedRunFacts is { } facts) {
+            AppendValue(builder, JsonSerializer.Serialize(facts, PromptSerializerOptions));
+        }
         AppendValue(builder, snapshot.AttentionSummary);
         foreach (var provenance in snapshot.Provenance)
         {
@@ -771,6 +786,9 @@ internal static partial class ProcessInvocationSnapshotMapper
             provenanceVector,
             ProcessWorkspaceProvenanceComponent.DerivedProjection);
         var trustedSelectedRunId = hasSelection ? selectedRunId : null;
+        var selectedFacts = hasDerivedProjection && HasPresentComponent(provenanceVector, ProcessWorkspaceProvenanceComponent.SelectedRunRecord)
+            ? MapSelectedFacts(shell.Runtime, trustedSelectedRunId, projectId, ref redactedValueCount)
+            : null;
         IReadOnlyList<ProcessLiveProcessSnapshot> sourceRuns =
             hasRuns &&
             selectedRun is not null &&
@@ -871,7 +889,9 @@ internal static partial class ProcessInvocationSnapshotMapper
             provenance,
             coverage,
             databaseProfileGeneration,
-            surface.ObservedProjectLifetime);
+            surface.ObservedProjectLifetime) {
+            SelectedRunFacts = selectedFacts
+        };
         var contentFingerprint = ComputeContentFingerprint(snapshot);
         var coverageFingerprint = ComputeCoverageFingerprint(snapshot);
         var freshnessFingerprint = ComputeFreshnessFingerprint(snapshot);
@@ -1008,6 +1028,7 @@ internal static partial class ProcessInvocationSnapshotMapper
                     snapshot.FocusedAgent,
                     snapshot.ActiveAgents.Take(MaximumPromptActiveAgentCount).ToArray(),
                     snapshot.Usage,
+                    snapshot.SelectedRunFacts,
                     snapshot.AttentionSummary,
                     snapshot.Provenance,
                     snapshot.Coverage),
@@ -1021,8 +1042,38 @@ internal static partial class ProcessInvocationSnapshotMapper
         return fragment;
     }
 
-    private static PromptRun ToPromptRun(ProcessInvocationRunSnapshot run)
-        => new(
+    private static SelectedProcessFacts? MapSelectedFacts(ProcessRuntimeWorkspaceProjection runtime, Guid? selectedRunId,
+        Guid? projectId, ref int redactedValueCount) {
+        if (runtime.SelectedRunRecord is not { Summary: var summary, Facts: { } facts } ||
+            summary.FactsStatus != ProcessRunFactsStatus.Completed || summary.LifecycleState != ProcessRunRecordLifecycleState.Current ||
+            summary.Identity.RunId.Value != selectedRunId || runtime.SelectedRunId != selectedRunId ||
+            projectId.HasValue && summary.Identity.ProjectId != projectId ||
+            runtime.Runs.Any(run => run.RunId == summary.Identity.RunId && run.IsActive)) {
+            return null;
+        }
+
+        var completeUsage = !runtime.Stats.HasIncompleteUsage && !summary.HasIncompleteUsage() &&
+            !summary.CompletenessWarnings.Contains(ProcessRunRecordWarningCode.UnallocatedUsage);
+        var steps = ImmutableArray.CreateBuilder<ProcessStepUsage>();
+        var recorded = 0;
+        foreach (var step in facts.Steps.Where(step => step.OwningRunId == summary.Identity.RunId)) {
+            recorded++;
+            if (steps.Count < MaximumPromptStepCount) {
+                steps.Add(new(NormalizeSafeText(step.StepKey, MaximumPromptStepKeyLength, "Unknown", ref redactedValueCount),
+                    step.Outcome, step.AttemptCount, step.DurationMilliseconds,
+                    completeUsage ? step.TotalTokenCount : null, completeUsage ? step.ActualCost : null));
+            }
+        }
+        var eventsAvailable = summary.AvailableEvidenceSources.HasFlag(ProcessRunEvidenceSource.RuntimeEvents);
+        return new(summary.Completeness, eventsAvailable ? summary.Metrics.EscalationCount : null,
+            eventsAvailable ? summary.Metrics.ReworkCount : null,
+            summary.AvailableEvidenceSources.HasFlag(ProcessRunEvidenceSource.ArtifactLineage) ? summary.Metrics.ArtifactCount : null,
+            recorded, steps.ToImmutable());
+    }
+
+    private static PromptRun ToPromptRun(ProcessInvocationRunSnapshot run) {
+        var hasProgress = run.ExecutableStepCount > 0 || !string.IsNullOrEmpty(run.ProgressLabel);
+        return new(
             run.RootRunId,
             run.RunId,
             run.Status,
@@ -1033,12 +1084,13 @@ internal static partial class ProcessInvocationSnapshotMapper
             run.ProjectName,
             run.ProcessName,
             run.IsSubprocess,
-            run.ExecutableStepCount,
-            run.CompletedStepCount,
-            run.TerminalStepCount,
-            run.ProgressLabel,
+            hasProgress ? run.ExecutableStepCount : null,
+            hasProgress ? run.CompletedStepCount : null,
+            hasProgress ? run.TerminalStepCount : null,
+            hasProgress ? run.ProgressLabel : null,
             run.CurrentStep,
             run.RecentEvents.Take(MaximumPromptRecentEventCount).ToArray());
+    }
 
     private static ProcessLiveProcessSnapshot? ResolveRun(
         ProcessWorkspaceShellProjection shell,
@@ -1127,7 +1179,7 @@ internal static partial class ProcessInvocationSnapshotMapper
             NormalizeSafeText(
                 run.ProgressLabel,
                 MaximumLabelLength,
-                "Progress unavailable",
+                string.Empty,
                 ref redactedValueCount),
             currentStep,
             mappedEvents);
@@ -1629,6 +1681,7 @@ internal static partial class ProcessInvocationSnapshotMapper
         ProcessInvocationActiveAgentSnapshot? FocusedAgent,
         IReadOnlyList<ProcessInvocationActiveAgentSnapshot> ActiveAgents,
         ProcessInvocationUsageSnapshot? Usage,
+        SelectedProcessFacts? SelectedRunFacts,
         string AttentionSummary,
         IReadOnlyList<ProcessInvocationSnapshotProvenance> Provenance,
         ProcessInvocationSnapshotCoverage Coverage);
@@ -1644,10 +1697,10 @@ internal static partial class ProcessInvocationSnapshotMapper
         string ProjectName,
         string ProcessName,
         bool IsSubprocess,
-        int ExecutableStepCount,
-        int CompletedStepCount,
-        int TerminalStepCount,
-        string ProgressLabel,
+        int? ExecutableStepCount,
+        int? CompletedStepCount,
+        int? TerminalStepCount,
+        string? ProgressLabel,
         ProcessInvocationCurrentStepSnapshot? CurrentStep,
         IReadOnlyList<ProcessInvocationEventSnapshot> RecentEvents);
 

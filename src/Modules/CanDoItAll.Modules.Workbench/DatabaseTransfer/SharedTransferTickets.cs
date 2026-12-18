@@ -124,11 +124,11 @@ public sealed class SharedTransferTickets(IDbContextFactory<WorkbenchDbContext> 
                 }
             }
             if (Convert.ToHexString(SHA256.HashData(bytes)) != row.Digest) {
-                throw new InvalidDataException("The file differs from the ZIP named in the ticket.");
+                throw new TransferTicketException("The ZIP fingerprint does not match the ticket. Verify the original file and ask the issuer for a new ticket.");
             }
             var inventory = await SharedSubmissionArchive.InspectAsync(bytes, token);
             if (inventory.Manifest.Kind != row.TicketKind || inventory.Manifest.Name != row.Name) {
-                throw new InvalidDataException("The archive type or name differs from the ticket.");
+                throw new TransferTicketException("The proposal type or name differs from the ticket. Check both with the issuer and request a new ticket.");
             }
             if (await session.CurrentAsync(token) != actor) {
                 throw new UnauthorizedAccessException();

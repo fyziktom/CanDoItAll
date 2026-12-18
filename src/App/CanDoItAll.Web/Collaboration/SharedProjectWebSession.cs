@@ -42,7 +42,10 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
 
     internal static SharedTransferActor TransferAccess(ApiSessionIdentity account) => new(account.UserId,
         account.Scopes.Contains(ApiAccessScopeNames.SubmitTransfer, StringComparer.Ordinal),
-        account.Scopes.Contains(ApiAccessScopeNames.ManageTransfers, StringComparer.Ordinal), account.IsAdministrator, account.UserName);
+        account.Scopes.Contains(ApiAccessScopeNames.ManageTransfers, StringComparer.Ordinal), account.IsAdministrator, account.UserName) {
+            CanAssignPeople = account.IsAdministrator || account.Scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace) &&
+                account.Scopes.Contains(ApiAccessScopeNames.ReadCrmHr) && account.Scopes.Contains(ApiAccessScopeNames.WriteCrmHr)
+        };
 
     public async Task<Guid> ResolveRecipientAsync(string userName, CancellationToken token) {
         var normalized = ApiIdentityRules.NormalizeUserName(userName);

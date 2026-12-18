@@ -8,14 +8,23 @@
 @inject Microsoft.Extensions.Options.IOptions<SharedTransferOptions> Transfers
 @inject PersonalProjectSubmission Source
 @inject PersonalWorkflowSubmission WorkflowSource
+@inject PersonalTemplateSubmission TemplateSource
 @inject IInteractiveAccessPrincipalProvider Operator
 
 <SectionCard Title="Prepare a project for review">
     @if (available) {
         <p>Download a basic project proposal to submit to the shared workspace. You can continue editing the local project during review.</p>
         <label><input type="checkbox" @bind="includeAssignees" /> Include assigned people’s names, primary public email and primary company</label>
+        <label><CheckBox TValue="bool" @bind-Value="requestCosts" aria-label="Request matching of my earlier shared-provider charges" /> Request matching of my earlier shared-provider charges on the receiving server</label>
+        <TextBlock TextStyle="TextStyle.Caption" Value="The reviewer can include verified requests in the new project's budget. The ZIP contains no request history, provider credentials or prices." />
         @foreach (var item in projects) {
-            <Button Text="@($"Download {item.Name}")" Href="@($"{PersonalSubmissionEndpoints.Route}/{item.Id:D}?includeAssignees={includeAssignees}")" download="" data-enhance-nav="false" />
+            <Cluster>
+                <Button Text="@($"Download {item.Name}")" Href="@($"{PersonalSubmissionEndpoints.Route}/{item.Id:D}?includeAssignees={includeAssignees}&requestCosts={requestCosts}")" download="" data-enhance-nav="false" />
+                <Button Text="@($"Check {item.Name}")" Variant="Variant.Outlined" Click="@(() => PreviewAsync(item.Id))" Disabled="@checking" />
+            </Cluster>
+            @if (preview is { } result && result.Id == item.Id && result.People == includeAssignees && result.Costs == requestCosts) {
+                <p role="status">@result.Message</p>
+            }
         }
     }
 </SectionCard>
@@ -28,6 +37,17 @@
 }
 
 @if (available) {
+    <SectionCard Title="Prepare an agent or process for review">
+        <TextBlock Value="Review the instructions before sending. Only agents marked for template sharing and global processes are listed. Tool keys are for review only. Skills, credentials, runtime assignments and model access must be configured separately." />
+        <TextBlock TextStyle="TextStyle.Caption" Value="Embedded components travel with the draft. Subprocesses and launch settings must match on the destination. Only their fingerprints travel. Schedules and automatic triggers stay on the source. An administrator must review the draft." />
+        <Button Text="List templates" Click="ListTemplatesAsync" />
+        @foreach (var item in templates) {
+            <Button Text="@($"Download {item.Kind} {item.Name}")" Href="@($"{PersonalSubmissionEndpoints.TemplateRoute}/{item.Kind}/{item.Id:D}")" download="" data-enhance-nav="false" />
+        }
+        @if (templateMessage is not null) {
+            <p role="status">@templateMessage</p>
+        }
+    </SectionCard>
     <SectionCard Title="Transfer ticket fingerprint">
         <label>Calculate SHA-256 of the downloaded ZIP
             <TransferArchiveInput OnChange="FingerprintAsync" />
@@ -43,6 +63,31 @@
 }
 
 @code {
+    private bool checking;
+    private (Guid Id, bool People, bool Costs, string Message)? preview;
+
+    private async Task PreviewAsync(Guid id) {
+        if (checking || await Operator.TryGetTrustedLocalOperatorAsync() is null) {
+            return;
+        }
+        checking = true;
+        var people = includeAssignees;
+        var costs = requestCosts;
+        preview = (id, people, costs, "Checking the current project…");
+        try {
+            var graph = await Source.PreviewAsync(id, people, costs, CancellationToken.None);
+            var next = graph.DraftBlock ?? "Eligible for a separate draft after approval and scanning.";
+            preview = (id, people, costs, $"Nodes {graph.Nodes} · Links {graph.Links} · Attachments {graph.Attachments} · Assignments {graph.Assignments}. {next}");
+        } catch (TransferTicketException error) {
+            preview = (id, people, costs, error.Message);
+        } catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException or KeyNotFoundException
+                or InvalidDataException or IOException or System.Text.Json.JsonException) {
+            preview = (id, people, costs, "Unable to verify the current revision. Check access, project details and files, then retry.");
+        } finally {
+            checking = false;
+        }
+    }
+
     private string? fingerprint;
     private async Task FingerprintAsync(InputFileChangeEventArgs change) {
         fingerprint = null;
@@ -60,8 +105,24 @@
 
     private bool available;
     private bool includeAssignees;
+    private bool requestCosts;
     private IReadOnlyList<PersonalSubmissionProject> projects = [];
     private IReadOnlyList<WorkflowCatalogItem> workflows = [];
+    private IReadOnlyList<PersonalTemplate> templates = [];
+    private string? templateMessage;
+
+    private async Task ListTemplatesAsync() {
+        if (await Operator.TryGetTrustedLocalOperatorAsync() is null) {
+            return;
+        }
+        templates = [];
+        try {
+            templates = await TemplateSource.ListAsync(CancellationToken.None);
+            templateMessage = templates.Count == 0 ? "No templates are available." : null;
+        } catch (Exception error) when (error is InvalidOperationException or InvalidDataException or IOException) {
+            templateMessage = "Unable to read the current catalogs. Check the selected workspace and retry.";
+        }
+    }
 
     protected override async Task OnInitializedAsync() {
         available = await Operator.TryGetTrustedLocalOperatorAsync() is not null;

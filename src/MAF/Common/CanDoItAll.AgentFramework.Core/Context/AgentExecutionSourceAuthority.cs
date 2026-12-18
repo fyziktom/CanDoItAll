@@ -36,6 +36,7 @@ public sealed record AgentExecutionSourceAuthorityDecision(
     bool MutationAllowed,
     string PolicyVersion) {
     public AgentProjectStructureLifetime? SourceProjectLifetime { get; init; }
+    public IReadOnlyList<string> AllowedOperations { get; init; } = [];
 }
 
 public static class AgentExecutionAuthorityPolicyVersions

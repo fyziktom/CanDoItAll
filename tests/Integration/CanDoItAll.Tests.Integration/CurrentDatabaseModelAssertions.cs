@@ -11,11 +11,11 @@ namespace CanDoItAll.Tests.Integration;
 internal static class CurrentDatabaseModelAssertions {
     internal const int WorkflowEntityCount = 18;
     internal const int ProjectsEntityCount = 11;
-    internal const int WorkbenchEntityCount = 17;
+    internal const int WorkbenchEntityCount = 18;
     internal const int CrmHrEntityCount = 31;
 
     internal static void Canonical(IModel model) {
-        Assert.Equal(195, model.GetEntityTypes().Count());
+        Assert.Equal(196, model.GetEntityTypes().Count());
         Assert.Equal("AgentFramework_AccountUsage", model.FindEntityType(typeof(AccountAgentUsage))?.GetTableName());
         Assert.Equal("AgentFramework_AccountConversations", model.FindEntityType(typeof(AccountAgentConversation))?.GetTableName());
         Assert.Equal("Infrastructure_WorkspaceHosting", model.FindEntityType(typeof(WorkspaceHostingRegistration))?.GetTableName());
@@ -23,6 +23,9 @@ internal static class CurrentDatabaseModelAssertions {
         Assert.Equal("CrmHr_ProjectAssigneeNameGrants", model.FindEntityType(typeof(ProjectAssigneeNameGrant))?.GetTableName());
         Assert.Equal("Projects_MemberFileGrants", model.FindEntityType(typeof(ProjectMemberFileGrant))?.GetTableName());
         Assert.Equal("Workbench_SharedTransferInbox", model.FindEntityType(typeof(SharedTransferRequest))?.GetTableName());
+        var charge = model.FindEntityType(typeof(TransferredProjectCharge))!;
+        Assert.Equal("Workbench_TransferredProjectCharges", charge.GetTableName());
+        Assert.Equal(nameof(TransferredProjectCharge.InvocationId), Assert.Single(charge.FindPrimaryKey()!.Properties).Name);
         var review = Assert.Single(model.GetEntityTypes(), entity => entity.GetTableName() == "process_staffing_reviews");
         Assert.Equal("IntentId", Assert.Single(review.FindPrimaryKey()!.Properties).Name);
         Assert.Equal("Workspace_RemoteTemplatePublications", model.FindEntityType(typeof(RemoteTemplatePublication))?.GetTableName());

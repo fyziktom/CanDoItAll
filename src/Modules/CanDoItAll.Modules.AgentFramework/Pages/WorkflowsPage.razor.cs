@@ -183,6 +183,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private bool isRunningTest;
     private bool isPreparingTest;
     private Task? definitionLoadTask;
+    private ImmutableArray<WorkflowStarterProvider> starterProviders = [];
     private bool isPreviewInputDialogOpen;
     private bool isTemplateCatalogueDialogOpen;
     private bool isTemplateCatalogueLoading;
@@ -362,6 +363,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private readonly HashSet<(WorkflowExternalRequestId Id, WorkflowExternalRequestVersion Version)> respondingRequests = [];
 
     private WorkflowShellPresentation ShellPresentation => new() {
+        StarterProviders = starterProviders,
         Revision = presentationRevision,
         ActiveTab = (WorkflowTab)activeWorkflowTabIndex,
         IsWorkspace = IsDefinitionWorkspace,
@@ -503,8 +505,15 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
                     await ApplyCatalogQueryAsync(catalogQuery.WithPage(nextPage));
                 }
                 break;
+            case WorkflowAction.CancelStarter:
+                starterProviders = [];
+                break;
+            case WorkflowAction.SelectStarterProvider when intent.TargetId is { } id && starterProviders.Any(choice => choice.Id == id):
+                starterProviders = [];
+                await CreateStarterWorkflowAsync(id);
+                break;
             case WorkflowAction.CreateStarter:
-                await CreateStarterWorkflowAsync();
+                await CreateStarterWorkflowAsync(null);
                 break;
             case WorkflowAction.OpenAgents:
                 OpenAgents();
@@ -1366,8 +1375,8 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
     }
 
-    private async Task CreateStarterWorkflowAsync() {
-        if (isBusy || draftCreationUnknown is not null) {
+    private async Task CreateStarterWorkflowAsync(Guid? providerId) {
+        if (isBusy || IsDefinitionWorkspace || draftCreationUnknown is not null) {
             return;
         }
 
@@ -1380,10 +1389,27 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             if (!componentLibraryLoaded || !Owns(owner)) {
                 return;
             }
-            var providerOption = ResolveDefaultProviderOption();
+            var available = providerOptions.Where(option => option.IsEnabled && option.Purpose == ProviderProfilePurpose.Chat &&
+                !string.IsNullOrWhiteSpace(option.DefaultModel)).ToArray();
+            if (available.Length == 0) {
+                errorMessage = "Configure an enabled chat provider with a default model before creating a starter.";
+                return;
+            }
+            if (providerId is null) {
+                starterProviders = [.. available.Select(option => {
+                    var label = option.ModelCatalog.FirstOrDefault(item => item.Id == option.DefaultModel)?.DisplayName ?? option.DefaultModel;
+                    return new WorkflowStarterProvider(option.ProviderProfileId, $"{option.Name} · {label}");
+                })];
+                return;
+            }
+            var providerOption = available.SingleOrDefault(option => option.ProviderProfileId == providerId);
+            if (providerOption is null) {
+                errorMessage = "The selected provider is no longer available. Select a provider again.";
+                return;
+            }
             var now = DateTimeOffset.UtcNow;
             var component = new LlmCallComponent(WorkflowComponentId.New(), $"Starter LLM call {now:HHmmss}",
-                providerOption?.ProviderProfileId, ResolveDefaultModel(providerOption), WorkflowModality.Text,
+                providerOption.ProviderProfileId, providerOption.DefaultModel, WorkflowModality.Text,
                 new(0.2, 800, false, string.Empty), "Summarize the workflow input and return a concise result.",
                 WorkflowValueShape.Text, WorkflowValueShape.Text, AgentPermissionsPolicy.Default, now, now);
             var prepared = new WorkflowDefinition(WorkflowId.New(), WorkflowVersionId.New(), $"Starter workflow {now:HHmmss}",
@@ -2673,23 +2699,6 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         return value.ToString("N")[..8];
     }
 
-    private WorkflowProviderOption? ResolveDefaultProviderOption() {
-        return providerOptions.FirstOrDefault(option => option.IsEnabled);
-    }
-
-    private static string ResolveDefaultModel(WorkflowProviderOption? providerOption) {
-        if (providerOption is null) {
-            return ManagedSeedProviderFallbacks.OpenAiDefaultModel;
-        }
-
-        if (!string.IsNullOrWhiteSpace(providerOption.DefaultModel)) {
-            return providerOption.DefaultModel;
-        }
-
-        return providerOption.ModelOptions.FirstOrDefault(model => !string.IsNullOrWhiteSpace(model)) ??
-               ManagedSeedProviderFallbacks.OpenAiDefaultModel;
-    }
-
     private void OpenAgents() {
         Navigation.NavigateTo(AgentsUrlCodec.Path);
     }
@@ -2795,6 +2804,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         testInputJson = WorkflowPreviewInputSupport.DefaultInputJson;
         isBusy = false;
         componentLibraryLoadTask = null;
+        starterProviders = [];
         CloseRunDetailDialog();
         CloseEventDetailDialog();
         ClosePreviewInputDialog();

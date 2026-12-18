@@ -17,7 +17,7 @@
                         </label>
                         <StatusBadge Tone="info" Text="@($"{CatalogModels.Count} model(s), {ConfiguredModelCount} priced")" />
                     </Cluster>
-                    <TextBlock TextStyle="TextStyle.Muted" Class="leading-5">Prices are USD per one million tokens. Image-generation profiles use text input rates, separate image input rates, and image output rates.</TextBlock>
+                    <TextBlock TextStyle="TextStyle.Muted" Class="leading-5">Prices are USD per one million tokens. Select No charge only when all rates are zero. Otherwise zero rates mean the price is unknown. Image profiles also support separate image input rates.</TextBlock>
                 </div>
 
                 <div class="provider-pricing-table overflow-x-auto rounded-md border border-chrome-200" data-testid="provider-pricing-table">
@@ -49,6 +49,12 @@
                                                    ValueChanged="@(value => Rename(price, value))"
                                                    class="form-input ui-input ui-input--outlined"
                                                    data-testid="@($"provider-pricing-model-{index}")" />
+                                        <label class="ui-checkbox-option">
+                                            <CheckBox TValue="bool" Value="@(price.TariffKind == ProviderTariffKind.ExplicitFree)"
+                                                      ValueChanged="@(value => SetFree(price, value))" Disabled="@SourceManaged"
+                                                      data-testid="@($"provider-pricing-free-{index}")" />
+                                            No charge
+                                        </label>
                                     </td>
                                     <td class="min-w-[10rem] px-3 py-2 align-top">
                                         <ProviderPriceInput @bind-Value="price.InputPerMillionTokensUsd"
@@ -221,7 +227,17 @@
 
     private bool PrivateProviderLocked => ProviderPricingDefaults.IsPrivateProvider(PricingKind);
 
-    private int ConfiguredModelCount => Model.ModelPrices.Count(price => !string.IsNullOrWhiteSpace(price.Model));
+    private int ConfiguredModelCount => ProviderPricingDefaults.FromEditorModels(Model.ModelPrices)
+        .Count(price => !string.IsNullOrWhiteSpace(price.Model) &&
+            (price.HasConfiguredStandardPrice || price.TariffKind == ProviderTariffKind.ExplicitFree));
+
+    private void SetFree(ProviderModelTokenPriceEditorModel price, bool value) {
+        if (SourceManaged || !Model.ModelPrices.Contains(price)) {
+            return;
+        }
+        price.TariffKind = value ? ProviderTariffKind.ExplicitFree : ProviderTariffKind.Unspecified;
+        Context?.NotifyFieldChanged(new(price, nameof(price.TariffKind)));
+    }
 
     private string PricingModeText => SourceManaged
         ? Model.IsPrivateProvider ? "Shared/private" : "Shared/provider catalog"

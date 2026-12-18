@@ -76,6 +76,18 @@ public sealed class ProcessExecutableDefinitionResolver(IProcessAuthoringStore s
             : throw new InvalidOperationException("The explicitly requested process definition is unavailable or ambiguous.");
     }
 
+    public async Task<IReadOnlyDictionary<string, string>> ReviewGlobalDependenciesAsync(ProcessAuthoringContent content, CancellationToken token) {
+        var address = await context.CaptureReadAddressAsync(ProcessWorkspaceShellScope.Global, new(content.Definition.Key), token);
+        var closure = await CloseAsync(address, Source(address, 0, null, null, content), token);
+        var reachable = SelectCaptured(closure, address.DefinitionKey);
+        if (reachable.Definitions.Count != closure.Definitions.Count) {
+            throw new InvalidOperationException("The process contains unrelated pinned definitions.");
+        }
+        ProcessAuthoringPublicationValidator.Validate(closure);
+        return closure.Definitions.Where(pair => pair.Key != address.DefinitionKey)
+            .ToDictionary(pair => pair.Key, pair => pair.Value.ContentHash, StringComparer.Ordinal);
+    }
+
     public async Task<ProcessAuthoringContent> PinPublicationAsync(ProcessAuthoringSession baseline, ProcessAuthoringContent content, CancellationToken cancellationToken) {
         content = content with { Dependencies = new Dictionary<string, ProcessExecutableDefinitionSource>() };
         var closure = await CloseAsync(baseline.Address, Source(baseline.Address, baseline.Revision + 1, null, null, content), cancellationToken);

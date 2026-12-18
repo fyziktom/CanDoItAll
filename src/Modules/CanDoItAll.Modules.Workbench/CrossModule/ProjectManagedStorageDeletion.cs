@@ -434,12 +434,13 @@ internal static class ProjectManagedStorageProvenancePolicy
         }
     }
 
-    internal static bool TryValidate(
-        StorageObjectReference reference,
-        string? mediaRelativePath,
-        out string error)
-    {
+    internal static bool TryValidate(StorageObjectReference reference, string? mediaRelativePath, out string error) =>
+        TryValidate(reference, mediaRelativePath, out error, out _);
+
+    internal static bool TryValidate(StorageObjectReference reference, string? mediaRelativePath,
+        out string error, out string? originalMetadata) {
         error = string.Empty;
+        originalMetadata = null;
         ProjectManagedStorageProvenance? provenance;
         try
         {
@@ -526,6 +527,7 @@ internal static class ProjectManagedStorageProvenancePolicy
             return false;
         }
 
+        originalMetadata = provenance.OriginalMetadataJson;
         return true;
     }
 

@@ -184,6 +184,43 @@ public sealed class AgentWorkspaceToolAccessMetadataTests
         Assert.False(access.CanRead("external-target/C/repositories/configured/README.md"));
     }
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public void Only_a_targeted_project_chat_isolates_its_writable_folder_from_agent_defaults(
+        bool project, bool target, bool isolated) {
+        var protector = new EphemeralDataProtectionProvider();
+        var configuredRegistry = new ExternalTargetPathRegistry(protector);
+        Assert.True(configuredRegistry.TryCreateAlias(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), out var other));
+        var settings = new AgentWorkspaceToolAccessSettings {
+            CanReadFiles = true,
+            CanWriteFiles = true,
+            AllowedExternalTargetAliases = [other]
+        };
+        var agent = CreateAgent(AgentWorkspaceToolAccessMetadata.Write("{}", settings, configuredRegistry));
+        var requestedRegistry = new ExternalTargetPathRegistry(protector);
+        Assert.True(requestedRegistry.TryCreateAlias(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), out var requested));
+        var metadata = target
+            ? ExecutionInvocationMetadata.ApplyExternalTargetRootBindings(
+                JsonSerializer.Serialize(new Dictionary<string, string[]> {
+                    [ExecutionInvocationMetadata.AllowedExternalTargetAliasesMetadataKey] = [requested]
+                }), requestedRegistry.ExportBindings([requested]))
+            : "{}";
+        var run = CreateExecutionRun(metadata) with { ChatSessionId = Guid.NewGuid() };
+        var source = project ? WorkspaceScopeDescriptor.Project(Guid.NewGuid().ToString("N")) : WorkspaceScopeDescriptor.Sandbox;
+        using var scope = WorkspaceExecutionAuditContext.BeginScope(run, source);
+        var audit = Assert.IsType<WorkspaceExecutionAuditContext.WorkspaceExecutionAuditScopeState>(WorkspaceExecutionAuditContext.Current);
+        Assert.Equal(isolated, audit.InvocationExternalTargetScopeIsAuthoritative);
+        var access = EffectiveExternalTargetAccessResolver.Resolve(settings, audit.AllowedExternalTargetAliases,
+            audit.ReadOnlyExternalTargetAliases, audit.InvocationExternalTargetScopeIsAuthoritative);
+        Assert.Equal(!isolated, access.CanRead(other));
+        Assert.Equal(target, access.CanWrite(requested));
+        var registry = new ExternalTargetPathRegistryFactory(protector).Create(ExternalTargetRootBindingScope.Resolve(agent));
+        Assert.Equal(!isolated, registry.TryResolve(other, out _, out _) == ExternalTargetAliasResolutionKind.Resolved);
+        Assert.Equal(target, registry.TryResolve(requested, out _, out _) == ExternalTargetAliasResolutionKind.Resolved);
+    }
+
     [Fact]
     public void Governed_process_external_target_binding_scope_canonicalizes_to_invocation_identity()
     {

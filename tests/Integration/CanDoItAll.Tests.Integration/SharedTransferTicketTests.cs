@@ -91,7 +91,9 @@ public sealed class SharedTransferTicketTests : IAsyncLifetime {
         var ticket = await IssueAsync(wrongFile ? Name : "Other agenda");
         var bytes = wrongFile ? "ordinary text"u8.ToArray() : archive;
         var tickets = Tickets(accounts.Author);
-        await Assert.ThrowsAsync<InvalidDataException>(() => tickets.UploadAsync(ticket.Id, bytes.Length, () => new MemoryStream(bytes), default));
+        var reason = await Assert.ThrowsAsync<TransferTicketException>(() => tickets.UploadAsync(ticket.Id, bytes.Length, () => new MemoryStream(bytes), default));
+        Assert.Contains(wrongFile ? "fingerprint" : "type or name", reason.Message, StringComparison.Ordinal);
+        Assert.Contains("new ticket", reason.Message, StringComparison.Ordinal);
         await MustNotOpenAsync(tickets, ticket.Id);
         var row = await StoredAsync(ticket.Id);
         Assert.Equal(SharedTransferState.UploadFailed, row.State);

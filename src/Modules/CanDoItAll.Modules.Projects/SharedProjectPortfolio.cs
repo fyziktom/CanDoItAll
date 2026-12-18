@@ -333,8 +333,11 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         CancellationToken cancellationToken = default) =>
         CreateAsync(new ProjectEditorModel { Name = name, Status = ProjectStatus.Draft }, operationId, cancellationToken);
 
+    public Task<ProjectDefinitionOutcome<ProjectEditorAcknowledgement>> CreateAsync(ProjectEditorModel model, Guid operationId,
+        CancellationToken cancellationToken = default) => CreateAsync(model, operationId, null, cancellationToken);
+
     public async Task<ProjectDefinitionOutcome<ProjectEditorAcknowledgement>> CreateAsync(ProjectEditorModel model, Guid operationId,
-        CancellationToken cancellationToken = default) {
+        Func<ProjectWriteAdmission, CancellationToken, Task>? initializeProject, CancellationToken cancellationToken) {
         var actor = await session.RequireCurrentAsync(cancellationToken);
         if (!CanCreateProject(actor) || model.Id.HasValue || model.ExternalKey is not null || model.ExternalNamespace is not null) {
             throw new UnauthorizedAccessException();
@@ -343,7 +346,10 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         var context = await protocol.GetWriteContextAsync(caller, cancellationToken);
         ProjectDefinitionInputBounds.Validate(model, context.Limits);
         var access = new CurrentAccess(this, actor, null);
-        var invocation = new ProjectDefinitionInvocation(caller, access, currentWrite: access) { CreatorAccountId = (actor as SharedProjectActor.Member)?.AccountId };
+        var invocation = new ProjectDefinitionInvocation(caller, access, currentWrite: access) {
+            CreatorAccountId = (actor as SharedProjectActor.Member)?.AccountId,
+            InitializeProject = initializeProject
+        };
         return await writer.CreateAsync(new ProjectDefinitionRequest<CreateProjectDefinitionCommand>(new(context.Namespace, context.Epoch, operationId, context.CallerBinding),
             ProjectDefinitionRequestVersion.VersionOne, Pages.ProjectNativeDefinitionOperations.MapDefinition(model)),
             invocation, cancellationToken);

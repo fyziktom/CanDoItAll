@@ -3,6 +3,7 @@ using System.Text.Json;
 using CanDoItAll.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.Extensions.Configuration;
 
 namespace CanDoItAll.Modules.Workbench;
 
@@ -11,7 +12,28 @@ public sealed class SharedTransferOptions {
     public bool Enabled { get; init; }
     public int? LocalClamAvPort { get; init; }
     public bool EnableWorkflowDrafts { get; init; }
+    public bool EnableTemplateDrafts { get; init; }
     public Uri? DestinationOrigin { get; init; }
+
+    public const string DedicatedCredentialsSection = SectionName + ":DedicatedProviderCredentials";
+    private readonly Dictionary<Guid, Guid> dedicatedAccounts = [];
+
+    public bool HasDedicatedCredential(Guid credential, Guid account)
+        => dedicatedAccounts.TryGetValue(credential, out var owner) && owner == account;
+
+    public void BindDedicatedAccounts(IConfiguration configuration) {
+        var section = configuration.GetSection(DedicatedCredentialsSection);
+        if (section.Value is not null) {
+            throw new InvalidOperationException($"{section.Path} must map credential IDs to account IDs.");
+        }
+        foreach (var entry in section.GetChildren()) {
+            if ((!Guid.TryParseExact(entry.Key, "N", out var credential) && !Guid.TryParseExact(entry.Key, "D", out credential)) ||
+                    credential == Guid.Empty || !Guid.TryParse(entry.Value, out var owner) || owner == Guid.Empty ||
+                    entry.GetChildren().Any() || !dedicatedAccounts.TryAdd(credential, owner)) {
+                throw new InvalidOperationException($"{section.Path} requires unique credential IDs and non-empty account IDs.");
+            }
+        }
+    }
 
     public bool HasValidDestination() => DestinationOrigin is null || DestinationOrigin is { IsAbsoluteUri: true } origin &&
         origin.Scheme == Uri.UriSchemeHttps && origin.Host.Length > 0 && origin.AbsolutePath == "/" &&
@@ -21,6 +43,7 @@ public sealed class SharedTransferOptions {
 public enum SharedTransferState { InReview = 1, Approved, Rejected, CreatingDraft, DraftCreated, Invited, Receiving, Withdrawn, UploadFailed, LegacyClosed }
 public enum TransferScanVerdict { Unavailable, Clean, Threat }
 public sealed record SharedTransferActor(Guid? AccountId, bool MaySubmit, bool MayManage, bool Administrator, string UserName) {
+    public bool CanAssignPeople { get; init; } = Administrator;
     public bool CanIssue => Administrator || MayManage && AccountId.HasValue;
     public bool CanReview(Guid? issuer, Guid recipient) => CanIssue && AccountId == issuer && AccountId != recipient;
 }
@@ -84,7 +107,8 @@ public sealed record SharedTransferPersonMatch(CanDoItAll.Modules.Projects.Proje
 public sealed record SharedTransferCandidate(string Key, string Name, string Revision, string? StoredDefinitionDigest, SharedTransferPersonMatch? Person = null);
 public sealed record SharedWorkflowModelBinding(Guid ProviderId, string Model);
 public sealed record SharedTransferApproval(Guid PreviousRevision, string ReviewedDigest, string CandidateDigest, bool KeepSeparate,
-    string Reviewer, TransferScanVerdict Scan, SharedWorkflowModelBinding[]? DraftBindings = null, Guid? DraftId = null);
+    string Reviewer, TransferScanVerdict Scan, SharedWorkflowModelBinding[]? DraftBindings = null, Guid? DraftId = null,
+    int MatchedRequests = 0, ProjectPersonChoice[]? AssignedPeople = null, int ImportedFiles = 0);
 public sealed record SharedApprovedDefinition(Guid RequestId, Guid Revision, SharedTransferState State, SharedSubmissionManifest Manifest,
     byte[] Content, SharedTransferApproval Approval);
 public interface ISharedTransferTargetCatalog {
@@ -93,7 +117,7 @@ public interface ISharedTransferTargetCatalog {
 public sealed record SharedTransferReview(SharedTransferSummary Submission, SharedSubmissionInventory Inventory,
     IReadOnlyList<SharedTransferCandidate> Candidates, string CandidateDigest, ReviewedProjectGraph? ProjectGraph, string? ProjectGraphError);
 
-public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> contexts, ISharedTransferSession session, ISharedTransferScanner scanner,
+public sealed partial class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> contexts, ISharedTransferSession session, ISharedTransferScanner scanner,
     ISharedTransferTargetCatalog catalog, TimeProvider clock) {
 
     public async Task<IReadOnlyList<SharedTransferSummary>> ListAsync(CancellationToken token) {
@@ -144,7 +168,7 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
         if (approve) {
             var inventory = await SharedSubmissionArchive.InspectAsync(row.Archive, token);
             var candidates = await catalog.FindAsync(inventory.Manifest, token);
-            if (candidates.Count > 100 || CandidateDigest(candidates) != candidateDigest || candidates.Count > 0 && !keepSeparate) {
+            if (candidates.Count > 100 || CandidateDigest(candidates) != candidateDigest || candidates.Any(candidate => candidate.Person is null) && !keepSeparate) {
                 throw new InvalidOperationException("Review the current destination candidates and resolve the name conflict.");
             }
             row.Scan = await scanner.ScanAsync(row.Archive, token);
@@ -170,7 +194,7 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
         return Summary(row);
     }
 
-    public async Task<SharedApprovedDefinition> ReadApprovedWorkflowAsync(Guid id, string path, CancellationToken token) {
+    public async Task<SharedApprovedDefinition> ReadApprovedDefinitionAsync(Guid id, SharedSubmissionKind kind, string path, CancellationToken token) {
         await using var db = await contexts.CreateDbContextAsync(token);
         var row = await FindReviewedAsync(db, id, token);
         if (row.State is not (SharedTransferState.Approved or SharedTransferState.CreatingDraft or SharedTransferState.DraftCreated)) {
@@ -178,7 +202,7 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
         }
         var approval = ReadApproval(row);
         var inventory = await SharedSubmissionArchive.InspectAsync(row.Archive, token);
-        if (inventory.Manifest.Kind != SharedSubmissionKind.Workflow || inventory.Files.Count != 1 || inventory.Files[0].Path != path ||
+        if (kind == SharedSubmissionKind.Project || row.TicketKind != kind || inventory.Manifest.Kind != kind || inventory.Files.Count != 1 || inventory.Files[0].Path != path ||
                 inventory.Digest != row.Digest || approval.ReviewedDigest != row.Digest || approval.Scan != TransferScanVerdict.Clean) {
             throw new InvalidDataException("This approved archive does not contain one portable workflow definition.");
         }
@@ -187,11 +211,12 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
         return new(id, row.Revision, row.State, inventory.Manifest, content, approval);
     }
 
-    public async Task<Guid> ReserveWorkflowDraftAsync(SharedApprovedDefinition candidate, SharedWorkflowModelBinding[] choices, CancellationToken token) {
+    public async Task<Guid> ReserveDefinitionDraftAsync(SharedApprovedDefinition candidate, SharedWorkflowModelBinding[] choices, CancellationToken token) {
         await using var db = await contexts.CreateDbContextAsync(token);
         var row = await FindReviewedAsync(db, candidate.RequestId, token);
         var approval = ReadApproval(row);
-        if (row.Revision != candidate.Revision || row.Digest != approval.ReviewedDigest || row.Scan != TransferScanVerdict.Clean) {
+        if (row.Revision != candidate.Revision || row.Digest != approval.ReviewedDigest || row.Scan != TransferScanVerdict.Clean ||
+                row.TicketKind is null or SharedSubmissionKind.Project || row.TicketKind != candidate.Manifest.Kind) {
             throw new InvalidOperationException("The reviewed proposal changed.");
         }
         if (row.State == SharedTransferState.CreatingDraft && approval.DraftBindings is { } saved && saved.SequenceEqual(choices)) {
@@ -210,7 +235,7 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
         return row.Revision;
     }
 
-    public async Task RequireReservedWorkflowAsync(Guid id, Guid revision, CancellationToken token) {
+    public async Task RequireReservedDefinitionAsync(Guid id, Guid revision, CancellationToken token) {
         await using var db = await contexts.CreateDbContextAsync(token);
         var row = await FindReviewedAsync(db, id, token);
         if (row.State != SharedTransferState.CreatingDraft || row.Revision != revision) {
@@ -218,7 +243,7 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
         }
     }
 
-    public async Task CompleteWorkflowDraftAsync(Guid id, Guid reservedRevision, Guid draftId, CancellationToken token) {
+    public async Task CompleteDefinitionDraftAsync(Guid id, Guid reservedRevision, Guid draftId, CancellationToken token) {
         await using var db = await contexts.CreateDbContextAsync(token);
         var row = await FindReviewedAsync(db, id, token);
         var approval = ReadApproval(row);
@@ -226,7 +251,7 @@ public sealed class SharedTransferInbox(IDbContextFactory<WorkbenchDbContext> co
             return;
         }
         if (row.State != SharedTransferState.CreatingDraft || row.Revision != reservedRevision || draftId == Guid.Empty) {
-            throw new InvalidOperationException("The stored workflow draft receipt does not match the reservation.");
+            throw new InvalidOperationException("The stored draft receipt does not match the reservation.");
         }
         row.State = SharedTransferState.DraftCreated;
         row.Revision = Guid.NewGuid();

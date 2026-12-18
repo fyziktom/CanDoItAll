@@ -79,6 +79,9 @@ internal static class ProjectDefinitionGovernedReadPolicy {
         }
         return governance.WorkspaceScope.Kind switch {
             WorkspaceScopeKind.Organization => Guid.TryParse(governance.WorkspaceScope.Key, out var profile) && profile == original.DatabaseProfileId,
+            WorkspaceScopeKind.Sandbox => created && reservation!.ParentProjectId is null &&
+                original.Operation == ProjectPortfolioOperations.CreateProject &&
+                governance.AllowedOperations.Contains(ProjectPortfolioOperations.CreateProject),
             WorkspaceScopeKind.Project => Guid.TryParse(governance.WorkspaceScope.Key, out var project) &&
                 original.SourceProject is { } source && source.ProjectId == project &&
                 (source.ProjectId == target.ProjectId && source.LifetimeId == target.LifetimeId ||

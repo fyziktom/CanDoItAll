@@ -308,7 +308,7 @@ public sealed class ProcessRuntimeProjectionQueryService(
             ? null
             : await LoadSelectedRunRecordAsync(
                     selectedRunRecordId,
-                    includeFacts: loadOptions.IncludeMetricHistory,
+                    includeFacts: loadOptions.IncludeMetricHistory || loadOptions.IncludeRunRecordFacts,
                     cancellationToken)
                 .ConfigureAwait(false);
         var hasTerminalRecord = selectedRunRecord is not null;
@@ -2330,16 +2330,18 @@ public sealed class ProcessRuntimeProjectionQueryService(
             };
         }
 
-        var completedStepCount = executableSteps.Count(step =>
-            step.Status is ProcessRuntimeStepStatus.Completed or ProcessRuntimeStepStatus.Skipped);
+        var completedStepCount = executableSteps.Count(step => step.Status == ProcessRuntimeStepStatus.Completed);
+        var skippedStepCount = executableSteps.Count(step => step.Status == ProcessRuntimeStepStatus.Skipped);
         var terminalStepCount = executableSteps.Count(step => ProcessRuntimeTerminalStates.IsStepTerminal(step.Status));
 
         return run with
         {
             ExecutableStepCount = executableSteps.Length,
-            CompletedStepCount = completedStepCount,
+            CompletedStepCount = completedStepCount + skippedStepCount,
             TerminalStepCount = terminalStepCount,
-            ProgressLabel = $"{completedStepCount.ToString(CultureInfo.InvariantCulture)} of {executableSteps.Length.ToString(CultureInfo.InvariantCulture)} executable steps complete"
+            ProgressLabel = skippedStepCount > 0
+                ? FormattableString.Invariant($"{completedStepCount} completed, {skippedStepCount} skipped out of {executableSteps.Length} executable steps")
+                : FormattableString.Invariant($"{completedStepCount} of {executableSteps.Length} executable steps complete")
         };
     }
 

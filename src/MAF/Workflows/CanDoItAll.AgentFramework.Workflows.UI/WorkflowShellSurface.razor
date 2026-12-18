@@ -124,6 +124,24 @@
                 }
             </Tabs>
         }
+        @if (AllowCreation && !Presentation.IsWorkspace && !Presentation.StarterProviders.IsDefaultOrEmpty) {
+            <Dialog IsOpen="true" Title="Select a starter provider" DenseChrome="true"
+                    Subtitle="The starter prompt will be configured for the selected provider and its default model."
+                    OnClose="@CancelStarterAsync" TestId="workflows-starter-dialog">
+                <ChildContent>
+                    <Stack GapScale="LayoutGap.Small">
+                        @foreach (var choice in Presentation.StarterProviders) {
+                            <Button @key="choice.Id" Text="@choice.Label" Tone="ButtonTone.Default"
+                                    Disabled="@(Presentation.IsBusy || Presentation.CreationBlocked)"
+                                    Click="@(() => SelectStarterAsync(choice.Id))" data-testid="workflows-starter-provider" />
+                        }
+                    </Stack>
+                </ChildContent>
+                <Footer>
+                    <Button Text="Cancel" Tone="ButtonTone.Default" Click="@CancelStarterAsync" data-testid="workflows-starter-cancel" />
+                </Footer>
+            </Dialog>
+        }
         @Overlays
     }
 </ChildContent>
@@ -147,6 +165,8 @@
     [Parameter] public RenderFragment? Analytics { get; set; }
     [Parameter] public RenderFragment? Overlays { get; set; }
     private Task RefreshAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.Refresh));
+    private Task SelectStarterAsync(Guid id) => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.SelectStarterProvider, id));
+    private Task CancelStarterAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.CancelStarter));
     private Task CreateStarterAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.CreateStarter));
     private Task InspectUnconfirmedDraftAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.InspectUnconfirmedDraft));
     private Task OpenInspectedDraftAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowAction.OpenInspectedDraft));

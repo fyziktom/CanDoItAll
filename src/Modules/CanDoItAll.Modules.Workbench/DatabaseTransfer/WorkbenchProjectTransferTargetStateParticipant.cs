@@ -11,6 +11,7 @@ internal sealed class WorkbenchProjectTransferTargetStateParticipant(ProjectTran
     public IReadOnlyCollection<Type> EntityTypesToLock { get; } =
     [
         typeof(ProjectCrossModuleMutationRecord),
+        typeof(TransferredProjectCharge),
         typeof(ProjectNodeBindingRecord),
         typeof(ProjectNodeLifecycleEventRecord),
         typeof(ProjectNodeReferenceRecord),
@@ -45,6 +46,9 @@ internal sealed class WorkbenchProjectTransferTargetStateParticipant(ProjectTran
             await dbContext.Set<ProjectStructureProjectionLayoutRecord>().AsNoTracking().AnyAsync(cancellationToken) ||
             await dbContext.Set<ProjectWorkbenchViewStateRecord>().AsNoTracking().AnyAsync(cancellationToken);
         var residues = new List<ProjectTransferTargetStateResidue>();
+        if (await dbContext.Set<TransferredProjectCharge>().AnyAsync(cancellationToken)) {
+            residues.Add(new("transferred project cost history") { BlocksSourceTransfer = true });
+        }
         if (hasTransferResidue) {
             residues.Add(new("project workbench records"));
         }

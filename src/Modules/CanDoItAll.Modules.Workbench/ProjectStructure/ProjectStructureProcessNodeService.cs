@@ -16,6 +16,16 @@ public sealed partial class ProjectStructureProcessNodeService(
     IServiceScopeFactory serviceScopeFactory)
 {
     private const string ProjectIdVariableName = "ProjectId";
+
+    internal async Task<Guid> ResolveTemplateIdAsync(string key) {
+        await using var scope = serviceScopeFactory.CreateAsyncScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<ProcessDefinitionCatalogProjectionService>();
+        var id = ProcessDefinitionCatalogProjectionService.CreateDefinitionId(new(key));
+        if (catalog.ResolveDefinitionKey(id) != key) {
+            throw new ArgumentException("The exact process template key was not found in the local catalog.", nameof(key));
+        }
+        return id.Value;
+    }
     private const string ProjectNodeIdVariableName = "ProjectNodeId";
     private const string ProjectNodeTitleVariableName = "ProjectNodeTitle";
     private const string ProjectNodeSubtitleVariableName = "ProjectNodeSubtitle";

@@ -13,10 +13,12 @@
 @inject ILogger<SharedTransferPanel> Logger
 @inject Microsoft.Extensions.Options.IOptions<SharedTransferOptions> Options
 @inject ReviewedWorkflowDrafts Drafts
+@inject ReviewedProjectDrafts Projects
+@inject ReviewedTemplateDrafts Templates
 
 @if (actor is { CanIssue: true } or { MaySubmit: true }) {
     <Grid Gap="LayoutGap.Large" Class="items-start" ColumnTemplateLg="@(review is null ? null : "minmax(0, 1fr) minmax(0, 1fr)")">
-    <SectionCard Title="Tickets and submissions" Description="@(actor.CanIssue ? "Invite a colleague to submit a project or workflow, then review the uploaded files." : "Upload the agreed project or workflow using a ticket issued to you.")">
+    <SectionCard Title="Tickets and submissions" Description="@(actor.CanIssue ? "Invite a colleague to submit a project, workflow, agent template or process, then review the uploaded files." : "Upload the agreed proposal using a ticket issued to you.")">
         <HeaderActions>
             <Button Text="Refresh requests" Icon="refresh" Variant="Variant.Outlined" Size="ButtonSize.Small" Click="RefreshAsync" Disabled="@busy" />
             @if (actor.CanIssue) {
@@ -91,6 +93,9 @@
                 }
                 @if (review.ProjectGraph is { } graph) {
                     <p>Nodes @graph.Nodes · Links @graph.Links · Attachments @graph.Attachments · Assignments @graph.Assignments</p>
+                    @if (project is null && graph.DraftBlock is { } blocked) {
+                        <TextBlock Value="@blocked" />
+                    }
                 } else if (review.ProjectGraphError is { } graphError) {
                     <p role="alert">@graphError</p>
                 }
@@ -131,13 +136,82 @@
                             }
                         }
                     </ul>
-                    <label><input type="checkbox" @bind="keepSeparate" /> Keep the submission as a separate candidate</label>
+                    @if (review.Submission.State == SharedTransferState.InReview && review.Candidates.Any(candidate => candidate.Person is null)) {
+                        <TextBlock Value="Existing records will be preserved. Confirm a separate copy before approving, or reject this submission." />
+                        <label><input type="checkbox" @bind="keepSeparate" disabled="@busy" /> Keep the submission as a separate candidate</label>
+                    }
                 }
                 @if (review.Submission.State == SharedTransferState.InReview) {
                     <Cluster>
-                        <Button Text="Scan and approve for staging" Icon="verified_user" Size="ButtonSize.Small" Click="@(() => DecideAsync(true))" Disabled="@busy" />
+                        <Button Text="Scan and approve for staging" Icon="verified_user" Size="ButtonSize.Small" Click="@(() => DecideAsync(true))"
+                                Disabled="@(busy || review.Candidates.Any(candidate => candidate.Person is null) && !keepSeparate)" />
                         <Button Text="Reject submission" Tone="ButtonTone.Danger" Variant="Variant.Outlined" Size="ButtonSize.Small" Click="@(() => DecideAsync(false))" Disabled="@busy" />
                     </Cluster>
+                }
+                @if (project is { } plan) {
+                    <SectionCard Title="Shared project">
+                        @if (plan.DraftId is { } projectId) {
+                            <TextBlock Value="@($"Draft created · {projectId:D}")" />
+                            <TextBlock Value="@($"Earlier shared-provider requests included · {plan.MatchedRequests}")" />
+                            <TextBlock Value="@($"Copied files · {plan.ImportedFiles} · Mapped people · {plan.AssignedPeople}")" />
+                            <Button Text="Open project" Href="@($"/projects/{projectId:D}/structure")" />
+                        } else if (plan.Block is { } reason) {
+                            <TextBlock Value="@reason" />
+                        } else {
+                            <TextBlock Value="Create a separate draft with new IDs. Manage membership in Project access. The local project remains editable." />
+                            @if (review.ProjectGraph is { Attachments: > 0 } source) {
+                                <label><CheckBox TValue="bool" @bind-Value="copyFiles" Disabled="@busy" aria-label="Copy reviewed files" />
+                                    Scan and copy all @source.Attachments reviewed files into project storage</label>
+                            }
+                            @if (peopleToMap.Count > 0) {
+                                <TextBlock Value="Map each assignee to a distinct CRM person. This grants no project access." />
+                                @foreach (var mapping in peopleToMap) {
+                                    <FormField Text="@mapping.Name" @key="mapping.Source">
+                                        <SelectInput TValue="Guid" @bind-Value="mapping.Target" disabled="@busy" aria-label="@($"Destination for {mapping.Name}")">
+                                            <option value="@Guid.Empty">Choose a person</option>
+                                            @foreach (var match in review.Candidates.Select(item => item.Person).OfType<SharedTransferPersonMatch>()
+                                                .Where(item => item.Proposed.Id == mapping.Source)) {
+                                                <option value="@match.Destination.Id">@match.Destination.Name · @match.Destination.PrimaryOrganization · @match.Destination.PublicEmail · @match.Destination.Id</option>
+                                            }
+                                        </SelectInput>
+                                    </FormField>
+                                }
+                                @if (DuplicateTargets) {
+                                    <TextBlock Value="Each proposed assignee needs a different person." />
+                                }
+                            }
+                            @if (plan.MatchingIssue is { } warning) {
+                                <TextBlock Value="@warning" />
+                            } else if (plan.Window is { } window) {
+                                <TextBlock Value="@($"Source project {review.Inventory.Manifest.SourceId:D} · {review.Submission.RecipientName} · {window.Created.UtcDateTime:u} – {window.Through.UtcDateTime:u}")" />
+                                <TextBlock Value="@($"{plan.Requests} eligible {(plan.Requests == 1 ? "request" : "requests")} · {plan.Tokens:N0} tokens · USD {plan.KnownUsd:0.########} known · {plan.Unpriced} unpriced · {plan.AlreadyAssigned} already matched")" />
+                                @if (plan.Requests > 0) {
+                                    <TextBlock TextStyle="TextStyle.Caption" Value="Verify the source project and period. Older references identify a project by ID only. Including these charges updates the project report once and does not bill the provider again." />
+                                    <label><CheckBox TValue="bool" @bind-Value="confirmCosts" Disabled="@busy" aria-label="Include the reviewed charges" /> Include the reviewed charges</label>
+                                } else {
+                                    <TextBlock TextStyle="TextStyle.Caption" Value="No unassigned requests could be verified for this submitter, source project and period. Check provider identity, request attribution and history retention before proceeding." />
+                                }
+                            } else {
+                                <TextBlock TextStyle="TextStyle.Caption" Value="The author did not request earlier charges. Export again to include them." />
+                            }
+                            <Button Text="@(confirmCosts ? "Create draft with reviewed charges" : "Create project draft without earlier charges")" Click="ApplyProjectAsync" Disabled="@(busy || !ResourcesConfirmed)" />
+                        }
+                    </SectionCard>
+                }
+                @if (review.Inventory.Manifest.Kind is SharedSubmissionKind.AgentTemplate or SharedSubmissionKind.Process) {
+                    @if (!Options.Value.EnableTemplateDrafts || actor.Administrator == false) {
+                        <TextBlock Value="Review only. Creating an agent or process draft requires an administrator-issued ticket and enabled template drafts." />
+                    } else if (template is { } candidatePlan) {
+                        <SectionCard Title="@candidatePlan.Summary">
+                            <details><summary>Review instructions and scope</summary><p>@candidatePlan.Detail</p></details>
+                            @if (candidatePlan.ExistingDraft is { } copyId) {
+                                <TextBlock Value="@($"Saved draft · {copyId:D}")" />
+                            } else {
+                                <TextBlock Value="Review the instructions and policies before activation. Creating a separate draft does not publish or launch it. Agent tools, skills and models remain unassigned." />
+                                <Button Text="Create separate template draft" Disabled="@busy" Click="ApplyTemplateAsync" />
+                            }
+                        </SectionCard>
+                    }
                 }
                 @if (workflow is not null) {
                     @if (workflow.ExistingDraft is { } draft) {
@@ -194,6 +268,21 @@
     private string digest = string.Empty;
     private SharedSubmissionKind kind = SharedSubmissionKind.Workflow;
     private ReviewedWorkflowDraftPlan? workflow;
+    private ReviewedProjectDraftPlan? project;
+    private ReviewedTemplateDraftPlan? template;
+    private sealed class PersonMapping(Guid source, string name) {
+        public Guid Source => source;
+        public string Name => name;
+        public Guid Target { get; set; }
+    }
+
+    private bool confirmCosts;
+    private bool copyFiles;
+    private List<PersonMapping> peopleToMap = [];
+    private bool DuplicateTargets => peopleToMap.Where(person => person.Target != Guid.Empty)
+        .GroupBy(person => person.Target).Any(group => group.Count() > 1);
+    private bool ResourcesConfirmed => (copyFiles || review?.ProjectGraph?.Attachments == 0) &&
+        peopleToMap.All(person => person.Target != Guid.Empty) && !DuplicateTargets;
     private int[] selectedModels = [];
 
     protected override Task OnInitializedAsync() => RefreshAsync();
@@ -202,12 +291,48 @@
     private Task OpenAsync(Guid id) => RunAsync(async () => {
         keepSeparate = false;
         workflow = null;
+        confirmCosts = false;
+        copyFiles = false;
+        peopleToMap.Clear();
+        project = null;
+        review = null;
+        template = null;
         review = await Inbox.OpenAsync(id, lifetime.Token);
+        if (Options.Value.EnableTemplateDrafts && actor is { Administrator: true } &&
+                review.Inventory.Manifest.Kind is SharedSubmissionKind.Process or SharedSubmissionKind.AgentTemplate &&
+                review.Submission.State is SharedTransferState.Approved or SharedTransferState.CreatingDraft or SharedTransferState.DraftCreated) {
+            template = await Templates.PreviewAsync(id, review.Inventory.Manifest.Kind, lifetime.Token);
+        }
+        if (review.Inventory.Manifest.Kind == SharedSubmissionKind.Project &&
+            review.Submission.State is SharedTransferState.Approved or SharedTransferState.DraftCreated) {
+            project = await Projects.PreviewAsync(id, review.Submission.Revision, lifetime.Token);
+            peopleToMap = (review.Inventory.Manifest.People ?? []).Select(person => new PersonMapping(person.Id, person.Name)).ToList();
+        }
         if (Options.Value.EnableWorkflowDrafts && review.Inventory.Manifest.Kind == SharedSubmissionKind.Workflow &&
                 review.Submission.State is SharedTransferState.Approved or SharedTransferState.CreatingDraft or SharedTransferState.DraftCreated) {
             workflow = await Drafts.PreviewAsync(id, lifetime.Token);
             selectedModels = Enumerable.Repeat(-1, workflow.Requirements.Count).ToArray();
         }
+    });
+
+    private Task ApplyTemplateAsync() => RunAsync(async () => {
+        if (review is null || template is not { ExistingDraft: null }) {
+            return;
+        }
+        var draft = await Templates.CreateAsync(review.Submission.Id, review.Inventory.Manifest.Kind, review.Submission.Revision, lifetime.Token);
+        await ReloadAsync();
+        message = $"Separate template draft created · {draft:D}.";
+    });
+
+    private Task ApplyProjectAsync() => RunAsync(async () => {
+        if (review is null || project is not { DraftId: null, Block: null }) {
+            return;
+        }
+        var ticket = review.Submission;
+        var draft = await Projects.CreateAsync(ticket.Id, ticket.Revision, confirmCosts ? project.CostDigest : null,
+            lifetime.Token, copyFiles, peopleToMap.Select(person => new ProjectPersonChoice(person.Source, person.Target)).ToArray());
+        await ReloadAsync();
+        message = $"Project draft created · {draft:D}. Open the ticket to view the project.";
     });
 
     private Task ApplyWorkflowAsync() => RunAsync(async () => {
@@ -232,7 +357,9 @@
         actor = await Session.CurrentAsync(lifetime.Token);
         requests = actor.MaySubmit || actor.CanIssue ? await Inbox.ListAsync(lifetime.Token) : [];
         review = null;
+        project = null;
         workflow = null;
+        template = null;
         keepSeparate = false;
     }
 
@@ -292,7 +419,7 @@
             }
         } catch (Exception error) when (error is TransferTicketException or ArgumentException) {
             message = error.Message;
-        } catch (Exception error) when (error is InvalidDataException or IOException or InvalidOperationException or DbUpdateConcurrencyException or KeyNotFoundException or System.Text.Json.JsonException) {
+        } catch (Exception error) when (error is InvalidDataException or IOException or InvalidOperationException or DbUpdateException or KeyNotFoundException or System.Text.Json.JsonException) {
             Logger.LogWarning("Transfer operation refused ({Reason}).", error.GetType().Name);
             review = null;
             message = "The transfer could not be completed. Refresh the requests to check the ticket status.";

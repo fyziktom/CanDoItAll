@@ -18,6 +18,9 @@ internal static class SharedWebEndpoints {
     internal static string AttachmentUrl(Guid project, Guid lifetime, Guid node) => $"{AttachmentsPath}/{project:D}/{lifetime:D}/{node:D}";
     internal sealed class PublishedAsset { }
     private sealed class AdministratorFileResource { }
+    private sealed class ProviderEndpoint { }
+    internal static bool IsProviderRequest(HttpContext context) =>
+        context.GetEndpoint()?.Metadata.GetMetadata<ProviderEndpoint>() is not null;
     internal sealed record FileDownloadSession(System.Security.Claims.ClaimsPrincipal Principal);
     internal static async Task AdmitAsync(HttpContext context, RequestDelegate next) {
         var path = context.Request.Path;
@@ -31,7 +34,7 @@ internal static class SharedWebEndpoints {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
-        if (path.StartsWithSegments("/api/access") || path.StartsWithSegments("/api/team")) {
+        if (path.StartsWithSegments("/api/access") || path.StartsWithSegments("/api/team") || IsProviderRequest(context)) {
             await next(context);
             return;
         }
@@ -78,7 +81,7 @@ internal static class SharedWebEndpoints {
         await next(context);
     }
 
-    internal static void MapSharedWeb(this WebApplication app) {
+    internal static void MapSharedWeb(this WebApplication app, bool enableSharedProviderApi) {
         app.MapGroup("").WithMetadata(new AdministratorFileResource()).RequireAuthorization(policy => policy
             .AddAuthenticationSchemes(SharedWebAuthentication.Cookie).RequireRole(SharedWebAuthentication.AdminRole)).MapCanDoItAllManagedFiles();
         app.MapGet(AttachmentsPath + "/{project:guid}/{lifetime:guid}/{node:guid}", async (Guid project, Guid lifetime, Guid node,
@@ -92,6 +95,18 @@ internal static class SharedWebEndpoints {
             }
         });
         var apiOptions = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ApiAccessOptions>>().Value;
+        if (enableSharedProviderApi) {
+            if (!apiOptions.Enabled || !apiOptions.Authorization.Enabled) {
+                throw new InvalidOperationException("The shared provider API requires Api:Enabled and Api:Authorization:Enabled.");
+            }
+            ProviderRoutes(ApiAccessScopeNames.ReadSharedProviderCatalog).MapSharedProviderCatalogApi();
+            ProviderRoutes(ApiAccessScopeNames.InvokeSharedProviders).MapSharedProviderInferenceApi();
+
+            RouteGroupBuilder ProviderRoutes(string scope) => app.MapGroup("")
+                .WithMetadata(new ProviderEndpoint())
+                .RequireAuthorization(policy => policy.RequireAuthenticatedUser()
+                    .RequireAssertion(context => ApiAuthorizationPolicies.HasScope(context.User, scope)));
+        }
         if (apiOptions.Enabled && apiOptions.Authorization.Enabled) {
             app.MapGroup("/api").MapAccess(apiOptions);
             var projects = app.MapGroup("/api/team/projects").RequireAuthorization(ApiAuthorizationPolicies.UserSession);

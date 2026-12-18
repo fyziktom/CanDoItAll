@@ -30,7 +30,8 @@ public enum ProjectManagerCostCategory
     Processes,
     Workforce,
     External,
-    Other
+    Other,
+    TransferredUsage
 }
 
 public enum ProjectManagerActivityKind
