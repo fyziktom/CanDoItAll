@@ -38,7 +38,8 @@ public sealed class ProjectsWorkbenchDbContextTests {
             "Workbench_ProjectStructureLeases", "Workbench_ProjectNodeBindings", "Workbench_ProjectNodeReferences",
             "Workbench_ProjectNodeLifecycleEvents", "Workbench_ProjectCrossModuleMutations",
             "Workbench_WorkAssignments", "Workbench_WorkflowAdmissions", "Workbench_WorkflowContributionReceipts",
-            "Workbench_ProcessAssetContributions", "Workbench_WorkAssignmentHistory", "Workbench_TaskPlanReceipts", "Workbench_SharedTransferInbox"
+            "Workbench_ProcessAssetContributions", "Workbench_WorkAssignmentHistory", "Workbench_TaskPlanReceipts",
+            "Workbench_SharedTransferInbox", "Workbench_TransferredProjectCharges"
         }.Order(), context.Model.GetEntityTypes().Select(entity => entity.GetTableName()).Order());
         Assert.Equal(new[] {
             typeof(ProjectObjectRecord), typeof(ProjectObjectLinkRecord), typeof(ProjectWorkbenchViewStateRecord),
@@ -47,9 +48,13 @@ public sealed class ProjectsWorkbenchDbContextTests {
             typeof(ProjectNodeLifecycleEventRecord), typeof(ProjectCrossModuleMutationRecord),
             typeof(ProjectWorkflowContributionRecord), typeof(ProjectWorkflowAdmissionRecord), typeof(ProjectWorkAssignmentRecord),
             typeof(ProjectProcessAssetContributionRecord), typeof(ProjectWorkAssignmentHistoryRecord), typeof(ProjectTaskPlanReceiptRecord),
-            typeof(SharedTransferRequest)
+            typeof(SharedTransferRequest), typeof(TransferredProjectCharge)
         }.OrderBy(type => type.Name), context.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name));
-        foreach (var retainedType in new[] { typeof(ProjectProcessAssetContributionRecord), typeof(ProjectWorkAssignmentHistoryRecord) }) {
+        var charge = context.Model.FindEntityType(typeof(TransferredProjectCharge))!;
+        Assert.Equal(nameof(TransferredProjectCharge.InvocationId), Assert.Single(charge.FindPrimaryKey()!.Properties).Name);
+        foreach (var retainedType in new[] {
+            typeof(ProjectProcessAssetContributionRecord), typeof(ProjectWorkAssignmentHistoryRecord), typeof(TransferredProjectCharge)
+        }) {
             var retained = context.Model.FindEntityType(retainedType)!;
             Assert.Empty(retained.GetForeignKeys());
             Assert.Empty(retained.GetReferencingForeignKeys());

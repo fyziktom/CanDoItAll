@@ -150,7 +150,11 @@ internal static class SharedProviderMetadataUiChecks {
         var definitionName = $"UI shared catalog {label}";
         await SharedProviderTwoInstanceUiAcceptanceTests.NavigateAsync(page,
             $"{baseUrl}/agents?tab=simple-chats&simpleChatView=definitions", navigate);
-        var card = page.Locator("article[data-testid^='llm-chat-definition-']").Filter(new() { HasTextString = definitionName });
+        var catalog = page.GetByTestId("llm-chat-definition-catalog");
+        await catalog.GetByTestId("llm-chat-definition-grid")
+            .Or(catalog.GetByText("No definitions match the current filters", new() { Exact = true })).WaitForAsync();
+        var card = catalog.Locator("article[data-testid^='llm-chat-definition-']")
+            .Filter(new() { Has = page.GetByText(definitionName, new() { Exact = true }) });
         if (await card.CountAsync() == 0) {
             await page.GetByTestId("llm-chat-definition-create").ClickAsync();
         } else {
@@ -181,7 +185,7 @@ internal static class SharedProviderMetadataUiChecks {
         await dialog.WaitForAsync(new() { State = WaitForSelectorState.Detached });
         await card.GetByRole(AriaRole.Button, new() { Name = "Edit", Exact = true }).ClickAsync();
         await dialog.GetByTestId("llm-chat-definition-tab-runtime").ClickAsync();
-        Assert.Equal(selectedModel, await dialog.GetByTestId("llm-chat-definition-model").Locator("option:checked").InnerTextAsync());
+        await Assertions.Expect(selector.Locator("option:checked")).ToHaveTextAsync(selectedModel);
         var activate = dialog.GetByTestId("llm-chat-definition-status-active");
         if (await activate.CountAsync() > 0) {
             await activate.ClickAsync();

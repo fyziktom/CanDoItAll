@@ -31,10 +31,12 @@ A speed sample used roughly 607 input tokens and generated 96 tokens. Values bel
 | 65,536 | 230 | 35.7 | 65,379 | 117.2 |
 | 131,072 | — | — | 130,960 | 302.6 |
 | 262,144 | 250 | 42.1 | 261,880 | 551.5 |
-| 524,288 | 176 | 20.3 | — | — |
+| 524,288 | 176 | 20.3 | 524,180 | 1,147.3 |
 | 1,048,576 | 79 | 8.2 | — | — |
 
-A single timing is sensitive to load and generated text. Three warm repetitions using the alias without a client context override yielded 16.5, 32.1 and 36.2 output tokens/s. Some combined extraction-and-writing speed samples missed a code. Always verify important numbers and tool results. A loaded window alone says nothing about whether the model can read the entire window accurately.
+The longest verified input was 524,180 tokens. At that length prefill averaged 458 tokens/s and generation fell to 7.6 tokens/s. The runner accepted a short request with a 1,048,576-token window. Under concurrent load available host memory dropped to about 1.2 GiB, so that setting remains unverified for a full prompt.
+
+A single timing is sensitive to load and generated text. The last three warm calls through the alias with no client override produced 39.8, 32.8 and 31.1 tokens/s (median 32.8). With concurrent work a warm call dropped to 16.5 tokens/s. The alias also returned all three codes for a 28,671-token input in 65.2 seconds. Some combined extraction-and-writing speed samples missed a code. Always verify important numbers and tool results. A loaded window alone says nothing about whether the model can read the entire window accurately.
 
 ## Repeat the long-read check
 

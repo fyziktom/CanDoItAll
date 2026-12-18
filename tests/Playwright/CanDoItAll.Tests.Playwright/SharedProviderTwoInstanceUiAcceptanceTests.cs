@@ -4,9 +4,7 @@ using CanDoItAll.Modules.Workspace.ApiAccess;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Security;
-using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using System.Text;
 using System.Text.Json;
 using Xunit.Sdk;
 
@@ -46,14 +44,16 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
         await using var clientContext = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 1920, Height = 1080 } });
         var source = await sourceContext.NewPageAsync();
         var client = await clientContext.NewPageAsync();
-        await AuthorizeSimpleChatsBrowserAsync(client, settings);
+        await using var chatContext = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 1920, Height = 1080 } });
+        var chat = await chatContext.NewPageAsync();
+        await AuthorizeSimpleChatsBrowserAsync(chat, settings);
         foreach (var (provider, defaultModel, selectedModel, label) in new[] {
             (OpenAiChatProviderName, "e2e-duplicate-model", AlternateChatModel, "openai"),
             (OllamaProviderName, "e2e-ollama", "e2e-ollama-vision", "ollama") }) {
             var models = await SharedProviderMetadataUiChecks.AssertMirroredAsync(source, client,
                 settings.SharedUrl, settings.ClientUrl, provider, settings.EvidenceDirectory, label);
-            await SharedProviderMetadataUiChecks.ExerciseSimpleChatAsync(client, settings.ClientUrl,
-                provider, defaultModel, models, selectedModel, settings.EvidenceDirectory, label);
+            await SharedProviderMetadataUiChecks.ExerciseSimpleChatAsync(chat, settings.ClientUrl,
+                provider, defaultModel, models, selectedModel, settings.EvidenceDirectory, $"existing-{label}");
         }
     }
 
@@ -416,12 +416,13 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
     private static async Task ExerciseClientAgentsAsync(IPage page, AcceptanceSettings settings)
     {
         await NavigateAsync(page, $"{settings.ClientUrl}/agents?tab=chat");
-        await page.GetByTestId("agents-chat-panel").WaitForAsync();
-        var chatWorkspace = page.GetByTestId("chat-workspace-panel");
+        var panel = page.GetByTestId("agents-chat-panel").Filter(new() { Has = page.GetByTestId("agent-switch-button") });
+        await panel.WaitForAsync();
+        var chatWorkspace = panel.GetByTestId("chat-workspace-panel");
 
         await SwitchAgentAsync(page, OllamaAgentName);
-        await EnsureNewThreadAsync(page);
-        await SendPromptAsync(page, "Reply with a short confirmation from the shared Ollama provider.");
+        await EnsureNewThreadAsync(page, panel);
+        await SendPromptAsync(chatWorkspace, "Reply with a short confirmation from the shared Ollama provider.");
         try
         {
             await chatWorkspace.GetByText("deterministic fixture response", new() { Exact = true }).WaitForAsync(
@@ -435,16 +436,16 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
         await ScreenshotAsync(page, settings, "06-client-ollama-shared-chat.png");
 
         await SwitchAgentAsync(page, MultimediaAgentName);
-        await EnsureNewThreadAsync(page);
-        await page.GetByTestId("chat-approve-once-button").WaitForAsync(
+        await EnsureNewThreadAsync(page, panel);
+        await chatWorkspace.GetByTestId("chat-approve-once-button").WaitForAsync(
             new LocatorWaitForOptions
             {
                 State = WaitForSelectorState.Detached,
                 Timeout = 30_000
             });
-        await SendPromptAsync(page, "Create an image of a blue geometric lighthouse for this acceptance test.");
+        await SendPromptAsync(chatWorkspace, "Create an image of a blue geometric lighthouse for this acceptance test.");
         await chatWorkspace.GetByText("image_generation_create", new() { Exact = true }).WaitForAsync();
-        var approveOnceButton = page.GetByTestId("chat-approve-once-button");
+        var approveOnceButton = chatWorkspace.GetByTestId("chat-approve-once-button");
         await approveOnceButton.WaitForAsync(new LocatorWaitForOptions { Timeout = 30_000 });
         await ScreenshotAsync(page, settings, "07a-client-shared-image-generation-approval.png");
         await approveOnceButton.ClickAsync();
@@ -460,10 +461,10 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
             new LocatorWaitForOptions { Timeout = 30_000 });
         await ScreenshotAsync(page, settings, "07-client-shared-image-generation.png");
 
-        await EnsureNewThreadAsync(page);
-        await page.GetByTestId("chat-image-attachment-input").SetInputFilesAsync(settings.VisionImagePath);
-        await page.GetByText("1 staged", new() { Exact = true }).WaitForAsync();
-        await SendPromptAsync(page, "Analyze the attached image and confirm that you received visual input.");
+        await EnsureNewThreadAsync(page, panel);
+        await chatWorkspace.GetByTestId("chat-image-attachment-input").SetInputFilesAsync(settings.VisionImagePath);
+        await chatWorkspace.GetByText("1 staged", new() { Exact = true }).WaitForAsync();
+        await SendPromptAsync(chatWorkspace, "Analyze the attached image and confirm that you received visual input.");
         await chatWorkspace.GetByText("deterministic fixture analyzed the attached image", new() { Exact = true }).WaitForAsync(
             new LocatorWaitForOptions { Timeout = 90_000 });
         await ScreenshotAsync(page, settings, "08-client-shared-image-analysis.png");
@@ -573,8 +574,8 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
             await page.GetByTestId("settings-secret-value").FillAsync(value);
             await page.GetByRole(AriaRole.Button, new() { Name = "Save secret", Exact = true }).ClickAsync();
             await page.GetByTestId("settings-operation").First.GetByText("SaveSecret: Committed", new() { Exact = true }).WaitForAsync();
-            await Assertions.Expect(FieldByLabel(page, "Name")).ToHaveValueAsync(string.Empty);
-            await AssertSecretValueRoundTripsThroughUiAsync(page, name, value);
+            await Assertions.Expect(page.GetByTestId("secret-name")).ToHaveValueAsync(string.Empty);
+            await AssertStoredSecretIsWriteOnlyAsync(page, name);
             return;
         }
 
@@ -587,25 +588,18 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
         await page.GetByTestId("settings-secret-value").FillAsync(value);
         await page.GetByRole(AriaRole.Button, new() { Name = "Save secret", Exact = true }).ClickAsync();
         await page.GetByTestId("settings-operation").First.GetByText("SaveSecret: Committed", new() { Exact = true }).WaitForAsync();
-        await Assertions.Expect(FieldByLabel(page, "Name")).ToHaveValueAsync(string.Empty);
-        await AssertSecretValueRoundTripsThroughUiAsync(page, name, value);
+        await Assertions.Expect(page.GetByTestId("secret-name")).ToHaveValueAsync(string.Empty);
+        await AssertStoredSecretIsWriteOnlyAsync(page, name);
     }
 
-    private static async Task AssertSecretValueRoundTripsThroughUiAsync(
-        IPage page,
-        string name,
-        string expectedValue)
-    {
+    private static async Task AssertStoredSecretIsWriteOnlyAsync(IPage page, string name) {
         await Assertions.Expect(page.GetByTestId("secrets-refresh")).ToBeEnabledAsync();
         var secret = page.GetByText(name, new() { Exact = true });
         await Assertions.Expect(secret).ToHaveCountAsync(1);
         await SelectSecretForEditingAsync(page, secret, name);
-        var actualValue = await page.GetByTestId("settings-secret-value").InputValueAsync();
-        var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(expectedValue));
-        var actualHash = SHA256.HashData(Encoding.UTF8.GetBytes(actualValue));
         Assert.True(
-            CryptographicOperations.FixedTimeEquals(expectedHash, actualHash),
-            $"Secret '{name}' did not round-trip through the UI with the submitted value.");
+            string.IsNullOrEmpty(await page.GetByTestId("settings-secret-value").InputValueAsync()),
+            $"Editing secret '{name}' must not reveal the stored value.");
     }
 
     private static async Task SelectSecretForEditingAsync(
@@ -614,7 +608,7 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
         string expectedName)
     {
         await secret.ClickAsync();
-        var nameField = FieldByLabel(page, "Name");
+        var nameField = page.GetByTestId("secret-name");
         var timeoutAt = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < timeoutAt)
         {
@@ -707,7 +701,7 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
         string? imageProviderName)
     {
         await dialog.GetByRole(AriaRole.Tab, new() { Name = "Runtime", Exact = true }).ClickAsync();
-        await FieldByLabel(dialog, "Status").SelectOptionAsync("Active");
+        await dialog.GetByLabel("Status", new() { Exact = true }).SelectOptionAsync("Active");
         await SelectOptionContainingAsync(dialog.GetByTestId("agents-catalog-provider"), runtimeProviderName);
         var approvalCheckbox = dialog.GetByTestId("agents-catalog-require-external-approval");
         if (await approvalCheckbox.IsCheckedAsync())
@@ -744,19 +738,17 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
         await ExpectTextAsync(page.GetByTestId("agent-thread-selected-agent"), agentName);
     }
 
-    private static async Task EnsureNewThreadAsync(IPage page)
-    {
-        await page.GetByRole(AriaRole.Button, new() { Name = "New thread", Exact = true }).First.ClickAsync();
+    private static async Task EnsureNewThreadAsync(IPage page, ILocator panel) {
+        await panel.GetByRole(AriaRole.Button, new() { Name = "New thread", Exact = true }).First.ClickAsync();
         await page.GetByText("New thread created.", new() { Exact = true }).WaitForAsync();
-        await page.GetByTestId("chat-prompt-input").WaitForAsync();
+        await panel.GetByTestId("chat-prompt-input").WaitForAsync();
     }
 
-    private static async Task SendPromptAsync(IPage page, string prompt)
-    {
-        await page.GetByTestId("chat-prompt-input").FillAsync(prompt);
-        await page.GetByTestId("chat-prompt-input").PressAsync("Tab");
-        await Assertions.Expect(page.GetByTestId("chat-prompt-input")).ToHaveValueAsync(prompt);
-        await page.GetByTestId("chat-send-button").ClickAsync();
+    private static async Task SendPromptAsync(ILocator panel, string prompt) {
+        await panel.GetByTestId("chat-prompt-input").FillAsync(prompt);
+        await panel.GetByTestId("chat-prompt-input").PressAsync("Tab");
+        await Assertions.Expect(panel.GetByTestId("chat-prompt-input")).ToHaveValueAsync(prompt);
+        await panel.GetByTestId("chat-send-button").ClickAsync();
     }
 
     private static async Task AssertProviderVisibleAsync(IPage page, string providerName)
@@ -799,18 +791,6 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
 
     private static Task DismissStartupModalIfPresentAsync(IPage page)
         => PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
-
-    private static ILocator FieldByLabel(IPage page, string label)
-        => page.Locator("label.cda-field-label")
-            .Filter(new LocatorFilterOptions { HasTextString = label })
-            .First
-            .Locator("xpath=following-sibling::*[1]");
-
-    private static ILocator FieldByLabel(ILocator root, string label)
-        => root.Locator("label.cda-field-label")
-            .Filter(new LocatorFilterOptions { HasTextString = label })
-            .First
-            .Locator("xpath=following-sibling::*[1]");
 
     private static async Task ExpectTextAsync(ILocator locator, string expected)
     {
