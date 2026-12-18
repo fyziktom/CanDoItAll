@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.Processes.AgentChat;
 using CanDoItAll.Processes.Abstractions;
@@ -66,6 +67,11 @@ public sealed class ProcessInvocationSnapshotTests
         var serializedFragment = Assert.Single(publication.ContributorPublications)
             .Fragment
             .Content;
+        using var contextJson = JsonDocument.Parse(serializedFragment);
+        var usage = contextJson.RootElement.GetProperty("usage");
+        Assert.Equal(14, usage.GetProperty("totalTokens").GetInt32());
+        Assert.Equal(0.01m, usage.GetProperty("actualCost").GetDecimal());
+        Assert.Equal(0.01m, usage.GetProperty("estimatedCost").GetDecimal());
         Assert.DoesNotContain("super-secret", serializedFragment, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(@"C:\private", serializedFragment, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("[REDACTED]", serializedFragment, StringComparison.Ordinal);

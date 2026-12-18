@@ -503,6 +503,34 @@ public sealed class MafRuntimeArchitectureServicesTests
             StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, null, "inventory-check", "Kontrola zásob")]
+    [InlineData("Inventura skladu", "", "inventory-check", "Kontrola zásob")]
+    [InlineData("inventory-review", "Use for stock taking.", "inventory-review", "Use for stock taking.")]
+    public void Inline_skill_metadata_uses_a_stable_sdk_name_and_nonempty_description(
+        string? configuredName, string? configuredDescription, string expectedName, string expectedDescription) {
+        var capability = new CapabilityCatalogItem(Guid.NewGuid(), ModelCapabilityKind.Skill, "inventory-check", "Kontrola zásob",
+            "", "", "{}", CapabilityProofStatus.Verified, "", DateTimeOffset.UtcNow, false);
+        var metadata = RuntimeCapabilityDescriptorCatalog.ResolveInlineSkillMetadata(capability,
+            new() { Name = configuredName, Description = configuredDescription });
+
+        Assert.Equal(expectedName, metadata.Name.Value);
+        Assert.Equal(expectedDescription, metadata.Description);
+        _ = new AgentInlineSkill(metadata.Name.Value, metadata.Description, "Check inventory.");
+    }
+
+    [Fact]
+    public void Inline_skill_long_metadata_preserves_unique_identity_and_complete_unicode_characters() {
+        var capability = new CapabilityCatalogItem(Guid.NewGuid(), ModelCapabilityKind.Skill, new string('x', 65), "Inventory",
+            new string('x', 1022) + "📦 report", "", "{}", CapabilityProofStatus.Verified, "", DateTimeOffset.UtcNow, false);
+        var metadata = RuntimeCapabilityDescriptorCatalog.ResolveInlineSkillMetadata(capability, new());
+        var other = RuntimeCapabilityDescriptorCatalog.ResolveInlineSkillMetadata(capability with { Id = Guid.NewGuid() }, new());
+
+        Assert.NotEqual(metadata.Name, other.Name);
+        Assert.Equal(new string('x', 1022) + "…", metadata.Description);
+        _ = new AgentInlineSkill(metadata.Name.Value, metadata.Description, "Check inventory.");
+    }
+
     [Fact]
     public void RuntimeCapabilityDescriptorCatalog_creates_tool_descriptor_without_composer()
     {

@@ -48,6 +48,10 @@ internal static class MafRuntimeSessionBuilder
                 runtimeOptions.RequireDurableToolProtocol, cancellationToken);
         }
 
+        if (isApprovalContinuation && pendingApprovalCount > 0) {
+            evaluation.RequireUnchangedApprovalTools();
+        }
+
         if (evaluation.FailClosedReason is { } failClosedReason)
         {
             return await FailClosedOrCreateSessionAsync(
@@ -79,7 +83,14 @@ internal static class MafRuntimeSessionBuilder
         bool ShouldRestore,
         RuntimeStateCompatibilityDecision? Decision,
         string? RestorePayloadJson,
-        string? FailClosedReason);
+        string? FailClosedReason) {
+        internal void RequireUnchangedApprovalTools() {
+            if (Decision is { Outcome: RuntimeStateCompatibilityOutcome.Incompatible, ToolAccessChanged: true }) {
+                throw new AgentToolAdmissionException(AgentToolAdmissionException.ApprovalToolsChangedCode,
+                    "The available tools or their permissions changed after the approval request.");
+            }
+        }
+    }
 
     internal static async ValueTask<AgentSession> RestoreToolAdmissionSessionAsync(
         AIAgent runtimeAgent,

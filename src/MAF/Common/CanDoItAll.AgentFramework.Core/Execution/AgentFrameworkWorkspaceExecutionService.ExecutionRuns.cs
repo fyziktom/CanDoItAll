@@ -2419,6 +2419,9 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
 
         return exception switch {
             AgentExecutionGovernanceException governanceException => governanceException.SanitizedDisplayMessage,
+            AgentToolAdmissionException { Code: AgentToolAdmissionException.ApprovalToolsChangedCode } =>
+                "Tool access or configuration changed while approval was pending. This approval cannot run the pending call. " +
+                "Ask the agent administrator to check the assigned tools and permissions. Review earlier actions before making a new request.",
             AgentToolAdmissionException { Code: AgentToolAdmissionException.UnsupportedProtocolCode } =>
                 "The saved tool or approval checkpoint is incompatible with this runtime. Reconcile saved approvals and effects using the original runtime " +
                 "or a verified migration before starting replacement work in a new thread. Preserve the history, journal and artifacts together; do not retry the saved approval.",

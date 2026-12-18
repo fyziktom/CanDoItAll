@@ -1271,6 +1271,8 @@ public sealed record ProcessRuntimeStatsProjection(
     decimal EstimatedCost,
     decimal ActualCost)
 {
+    public bool HasIncompleteUsage { get; init; }
+
     public static ProcessRuntimeStatsProjection Empty { get; } = new(
         ObservedRunCount: 0,
         ActiveRunCount: 0,

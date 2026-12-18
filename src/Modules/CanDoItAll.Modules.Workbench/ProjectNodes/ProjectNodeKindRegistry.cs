@@ -244,6 +244,16 @@ internal static class ProjectNodeKindRegistry
         return metadata.File?.FileSubtype ?? ProjectFileSubtype.Unknown;
     }
 
+    internal static string? FindRuntimeSubtype(ProjectObjectType type, ProjectObjectMetadataEnvelope metadata) =>
+        Descriptors.Keys.Where(key => key.ObjectType == type && key.ObjectSubtype.Length != 0)
+            .Select(key => key.ObjectSubtype)
+            .SingleOrDefault(subtype => type switch {
+                ProjectObjectType.Script => ResolveScriptKind(subtype) == metadata.Script?.ScriptKind,
+                ProjectObjectType.Environment => ResolveEnvironmentKind(subtype) == metadata.Environment?.EnvironmentKind,
+                ProjectObjectType.Infrastructure => ResolveInfrastructureKind(subtype) == metadata.Infrastructure?.InfrastructureKind,
+                _ => false
+            });
+
     public static ProjectScriptKind ResolveScriptKind(string? objectSubtype)
     {
         var metadata = NormalizeMetadata(ProjectObjectType.Script, objectSubtype, new ProjectObjectMetadataEnvelope(), string.Empty, null);

@@ -39,4 +39,14 @@ public sealed class ProcessManagerChatPromptClassifierTests
 
         Assert.False(result);
     }
+
+    [Theory]
+    [InlineData("Kolik běh stál? Vycházej pouze z kontextu.", true)]
+    [InlineData("Kolik stál poslední běh a jaká byla spotřeba tokenů?", false)]
+    [InlineData("Ukaž stav a spotřebu bez nástrojů.", true)]
+    [InlineData("Show results and list files already mentioned. Do not use tools.", true)]
+    [InlineData("Přečti artefakt. Nepoužívej nástroje.", true)]
+    public void Manager_respects_the_requested_scope(string prompt, bool disabled) {
+        Assert.Equal(disabled, ProcessManagerChatPromptClassifier.ShouldDisableRuntimeTools(prompt));
+    }
 }

@@ -285,6 +285,7 @@ public static class WorkbenchModuleServiceCollectionExtensions
         services.TryAddSingleton<ProjectStructureRuntimeReadinessProbe>();
         services.AddScoped<ProjectStructureRuntimeNodeMetadataBoundary>();
         services.AddScoped<IProjectStructureNodeFileScopeProvider, ProjectStructureFileScopeResolver>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IFileToolsDownloadNameSource, ProjectDownloadNameSource>());
         services.TryAddEnumerable(
             ServiceDescriptor.Scoped<IFileToolsStorageBindingSource, ProjectStructureFileScopeResolver>());
         services.AddScoped<ProjectStructureKnownFileInteractionCoordinator>();

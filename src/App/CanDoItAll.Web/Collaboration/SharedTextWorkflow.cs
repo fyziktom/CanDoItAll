@@ -1,6 +1,19 @@
+using System.Diagnostics;
+using System.Globalization;
 using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.Web.Collaboration;
+
+internal sealed record SharedWorkflowTestReceipt(int CompletedSteps, int TotalSteps, long ElapsedMilliseconds, SharedTurnUsage Usage) {
+    internal string Summary(bool cs) {
+        var cost = Usage.CostUsd is { } usd
+            ? "USD " + usd.ToString("0.00######", CultureInfo.InvariantCulture)
+            : cs ? "cena nezjištěna" : "cost unavailable";
+        var prefix = cs ? "Zkouška workflow" : "Workflow test";
+        var steps = cs ? "dokončené kroky" : "completed steps";
+        return $"{prefix} · {steps} {CompletedSteps}/{TotalSteps} · {ElapsedMilliseconds} ms · {Usage.Tokens} tokens · {cost}";
+    }
+}
 
 internal sealed record SharedTextWorkflow(string Name, string Instructions, SharedWorkflowStep[]? Steps = null) {
     internal LlmCallComponent[]? CreateComponents(AgentDefinition agent, DateTimeOffset now) {
@@ -24,6 +37,7 @@ internal sealed record SharedTextWorkflow(string Name, string Instructions, Shar
     internal static async Task<SharedActionReceipt> TryStepsAsync(IReadOnlyList<LlmCallComponent> steps, string input, bool cs,
         Func<CancellationToken, ValueTask> authorize, Func<string, string, CancellationToken, Task<SharedModelReply>> sample,
         CancellationToken token) {
+        var started = Stopwatch.GetTimestamp();
         var usage = new SharedTurnUsage(0, 0m);
         var results = new List<string>();
         for (var i = 0; i < steps.Count; i++) {
@@ -35,7 +49,7 @@ internal sealed record SharedTextWorkflow(string Name, string Instructions, Shar
             } catch (SharedProjectAssistant.PromptRejectedException) {
                 var failed = cs ? $"Zkouška skončila chybou v kroku {i + 1}. Zkontrolujte využití modelu před opakováním."
                     : $"Test failed at step {i + 1}. Check model usage before retrying.";
-                return new(failed, usage, Succeeded: false);
+                return Finish(failed, false);
             }
             usage = new(usage.Tokens + output.Usage.Tokens, usage.CostUsd + output.Usage.CostUsd);
             await authorize(token);
@@ -43,6 +57,11 @@ internal sealed record SharedTextWorkflow(string Name, string Instructions, Shar
             input = output.Answer;
         }
         var heading = cs ? "Výsledek zkoušky" : "Test result";
-        return new(heading + "\n\n" + string.Join("\n\n", results), usage);
+        return Finish(heading + "\n\n" + string.Join("\n\n", results), true);
+
+        SharedActionReceipt Finish(string message, bool succeeded) {
+            var receipt = new SharedWorkflowTestReceipt(results.Count, steps.Count, Stopwatch.GetElapsedTime(started).Ticks / TimeSpan.TicksPerMillisecond, usage);
+            return new($"{message}\n\n{receipt.Summary(cs)}", usage, succeeded, receipt);
+        }
     }
 }

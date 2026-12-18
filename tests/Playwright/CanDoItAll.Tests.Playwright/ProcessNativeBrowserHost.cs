@@ -53,12 +53,12 @@ internal sealed class ProcessNativeBrowserHost : IAsyncDisposable {
 
     internal static async Task<ProcessNativeBrowserHost> StartAsync(string upstream, bool allowVoice = false, bool failFirstRunRead = false,
         ProcessAuthoringBrowserControl? authoring = null, bool cancellationRecovery = false,
-        Action<IServiceCollection>? configureServices = null) {
+        Action<IServiceCollection>? configureServices = null, bool managedArtifacts = false) {
         var host = new ProcessNativeBrowserHost {
             authoring = authoring, cancellationRecovery = cancellationRecovery, configureServices = configureServices
         };
         try {
-            await host.StartCoreAsync(upstream, allowVoice);
+            await host.StartCoreAsync(upstream, allowVoice, managedArtifacts);
             host.readFault.Armed = failFirstRunRead;
             return host;
         } catch {
@@ -66,7 +66,7 @@ internal sealed class ProcessNativeBrowserHost : IAsyncDisposable {
             throw;
         }
     }
-    private async Task StartCoreAsync(string upstream, bool allowVoice) {
+    private async Task StartCoreAsync(string upstream, bool allowVoice, bool managedArtifacts) {
         Directory.CreateDirectory(Evidence);
         profile = environment.CreatePostgreSqlProfile("native");
         await using (var seed = await TestApplicationBootstrap.BuildServiceProviderAsync(profile, "ProcessNativeBrowserSeed", TestSchemaBootstrapModules.Full)) {
@@ -100,7 +100,7 @@ internal sealed class ProcessNativeBrowserHost : IAsyncDisposable {
                 ProjectStructureAccess = new() { CanRead = true, AllowedProjectIds = [ProjectId] }
             });
         }
-        pack = WritePack();
+        pack = WritePack(managedArtifacts);
         StartApplication();
     }
     private void StartApplication() {
@@ -119,7 +119,7 @@ internal sealed class ProcessNativeBrowserHost : IAsyncDisposable {
         await using var scope = app!.Services.CreateAsyncScope();
         return await action(scope.ServiceProvider);
     }
-    private string WritePack() {
+    private string WritePack(bool managedArtifacts) {
         var root = Path.Combine(environment.RootPath, "templates");
         Directory.CreateDirectory(root);
         var manifest = new ProcessTemplatePackManifest {
@@ -156,6 +156,10 @@ internal sealed class ProcessNativeBrowserHost : IAsyncDisposable {
                     OperationTargetScope = ProcessOperationContractNames.ExternalProductTargetReadOnly,
                     RoleAssignments = [new() { RoleKey = "workflow-owner", ResponsibilityKind = "Responsible", IsRequired = true }] }]
             };
+            if (managedArtifacts && key == CompleteDefinition) {
+                definition.Steps[0].OperationTargetScope = ProcessOperationContractNames.ManagedProcessArtifactsOnly;
+                definition.Steps[0].AllowedOperations.Add(ProcessOperationContractNames.WriteManagedProcessArtifacts);
+            }
             if (authoring is not null) {
                 definition.Steps[0].DecisionRoleKey = "workflow-owner";
                 definition.RoleUsages.Add(new() { Key = "second-owner", DisplayName = "Second owner", PreferredExecutorKind = "person-or-agent", DefaultAllocationPercent = 50 });

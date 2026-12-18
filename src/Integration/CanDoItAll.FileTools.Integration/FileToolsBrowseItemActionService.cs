@@ -17,7 +17,8 @@ internal sealed class FileToolsBrowseItemActionService(
     IFileApplicationPreferenceService applicationPreferences,
     AuthorizedFileContentSource contentSource,
     IDesktopFileLauncher desktopFileLauncher,
-    ILogger<FileToolsBrowseItemActionService> logger) :
+    ILogger<FileToolsBrowseItemActionService> logger,
+    IEnumerable<IFileToolsDownloadNameSource> downloadNames) :
     IFileToolsBrowseItemActionService,
     IFileToolsKnownFileActionService
 {
@@ -148,9 +149,18 @@ internal sealed class FileToolsBrowseItemActionService(
                 authorized.Storage.Id,
                 scope.Kind,
                 Path.GetExtension(occurrence.FileName));
+            var fileName = occurrence.FileName;
+            var source = downloadNames.SingleOrDefault(item => item.ScopeKind == scope.Kind);
+            if (source is not null && authorized.Reference.LocatorKind == StorageLocatorKind.RelativePath) {
+                var original = await source.FindAsync(scope, authorized.Storage.Id, authorized.Reference.Locator, cancellationToken);
+                if (original is not null && SharedKernel.PortablePhysicalFileNamePolicy.IsPortable(original) &&
+                    string.Equals(Path.GetExtension(original), Path.GetExtension(fileName), StringComparison.OrdinalIgnoreCase)) {
+                    fileName = original;
+                }
+            }
             return new AuthorizedFileToolsDownloadLease(
                 occurrence.File,
-                occurrence.FileName,
+                fileName,
                 contentSource.For(occurrence.File, FileAccessOperation.Download, authorizeRead),
                 authorizationCoordinator);
         }

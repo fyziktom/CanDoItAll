@@ -32,6 +32,10 @@ internal static partial class ProjectStructureDotNetRuntimeMetadataHydrator
             return;
         }
 
+        if (metadata.Environment is null && string.IsNullOrWhiteSpace(objectSubtype)) {
+            return;
+        }
+
         metadata.Environment ??= new ProjectEnvironmentMetadata();
         var environment = metadata.Environment;
         var environmentKind = environment.EnvironmentKind == default && !string.IsNullOrWhiteSpace(objectSubtype)

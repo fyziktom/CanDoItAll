@@ -52,7 +52,7 @@ internal sealed class SharedAgentAutomation(SharedAutomationReader reader, Share
             return Message("Nemáte přístup ke katalogu procesů. Požádejte vedoucího nebo správce o oprávnění číst procesy.",
                 "You cannot read the process catalog. Ask your lead or administrator for process read access.");
         }
-        if (action is SharedActionKind.CrmChange or SharedActionKind.AgentTemplate or SharedActionKind.EditWorkflow) {
+        if (action is SharedActionKind.CrmChange or SharedActionKind.AgentTemplate or SharedActionKind.EditWorkflow or SharedActionKind.CapabilityChange) {
             return new(SharedChatActions.ExplainModule(action, actor.Scopes, cs), usage);
         }
         if (action == SharedActionKind.CreateAgentTemplate && !SharedResourceAuthorization.CanInspectCapabilities(actor)) {

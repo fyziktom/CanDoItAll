@@ -398,7 +398,7 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                 AIFunctionFactory.Create(
                     (Guid projectId, ProjectStructureNodeCreateInput request, int? estimatedMinutes = null, CancellationToken cancellationToken = default) => ProjectStructureNodeCreateAsync(agent, accessState, projectId, request, estimatedMinutes, cancellationToken),
                     "project_structure_node_create",
-                    "Creates a new non-task, non-file project-structure node through the internal workspace service. Canonical WorkItem/task nodes are rejected here and must use project_task_create so lifecycle, assignment, and authoritative pricing are applied. File and Mermaid assets cannot be created with this tool; use project_structure_asset_create with media, sourceWorkspacePath, or sourceUrl so content is stored in the managed asset pipeline. Notes are descriptive only and are never asset content. For typed block variants, keep objectType as ProjectBlock and set objectSubtype to a lowercase key such as feature, architecture, implementation, testing, delivery, research, risk, deployment, operations, repos, or dockers. Delivery target blocks should set metadata.projectBlock.outputRoot or metadata.projectBlock.targetRoot to the destination folder. Runnable commands must not be ProjectBlock delivery nodes: use Script for shell/test/build commands, Environment for language runtimes such as dotnet-runtime or python, or Infrastructure for container/runtime commands, and include the matching runtime metadata. For dotnet-runtime, dotnet-watch, and dotnet-release, recursively inspect the selected project root first and set metadata.environment.projectPath to the exact existing .csproj, .fsproj, or .vbproj application file. A directory is valid only with exactly one top-level project file; solution files and recursive guessing are rejected. If inspection is denied, preserve the current node and report the access blocker instead of inventing or saving a target. Every created node needs parentNodeKey: use project:{projectId} for top-level nodes or an existing parent node id."),
+                    "Creates a new non-task, non-file project-structure node through the internal workspace service. Canonical WorkItem/task nodes are rejected here and must use project_task_create so lifecycle, assignment, and authoritative pricing are applied. File and Mermaid assets cannot be created with this tool; use project_structure_asset_create with media, sourceWorkspacePath, or sourceUrl so content is stored in the managed asset pipeline. Notes are descriptive only and are never asset content. For typed block variants, keep objectType as ProjectBlock and set objectSubtype to a lowercase key such as feature, architecture, implementation, testing, delivery, research, risk, deployment, operations, repos, or dockers. Delivery target blocks should set metadata.projectBlock.outputRoot or metadata.projectBlock.targetRoot to the destination folder. Runnable commands must not be ProjectBlock delivery nodes: use Script for shell/test/build commands, Environment for language runtimes such as dotnet-runtime or python, or Infrastructure for container/runtime commands, and include the matching runtime metadata. For a runnable node, use the exact catalog subtype. If the runtime, command or target is unknown, ask for that missing detail before proposing the operation. Never invent a runtime or path or solicit a secret value. For dotnet-runtime, dotnet-watch, and dotnet-release, recursively inspect the selected project root first and set metadata.environment.projectPath to the exact existing .csproj, .fsproj, or .vbproj application file. A directory is valid only with exactly one top-level project file; solution files and recursive guessing are rejected. If inspection is denied, preserve the current node and report the access blocker instead of inventing or saving a target. Every created node needs parentNodeKey: use project:{projectId} for top-level nodes or an existing parent node id."),
                 AIFunctionFactory.Create(
                     (Guid projectId, string nodeId, ProjectStructureNodeEditInput request, int? estimatedMinutes = null, CancellationToken cancellationToken = default) => ProjectStructureNodeUpdateAsync(agent, accessState, projectId, nodeId, request, estimatedMinutes, cancellationToken),
                     "project_structure_node_update",
@@ -1359,12 +1359,13 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                 {
                     accessState.EnsureProjectWriteAllowed(projectId);
                     var projectAdmission = await CaptureNodeMutationAdmissionAsync(agent, accessState, projectId, cancellationToken);
-                    EnsureAgentMetadataPayloadValid(request.MetadataJson);
+                    var metadata = EnsureAgentMetadataPayloadValid(request.MetadataJson);
                     ProjectStructureAgentRootAuthorityWriteGuard.EnsureAllowed(
                         request.MetadataJson,
                         workspaceRoot,
                         externalTargetPathRegistryFactory);
                     var effectiveRequest = ProjectAgentInput.WithMilestoneTime(NormalizeGovernedProcessCreateParent(accessState, request));
+                    effectiveRequest = ProjectStructureRuntimeNodeKindPolicy.WithExplicitRuntimeKind(effectiveRequest, metadata);
                     if (string.IsNullOrWhiteSpace(effectiveRequest.Title) &&
                         ProjectAgentInput.TitleFromNotes(effectiveRequest.ObjectType, effectiveRequest.Notes) is { } title) {
                         effectiveRequest = effectiveRequest with { Title = title };
@@ -2961,19 +2962,14 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
             return response;
         }
 
-        private static void EnsureAgentMetadataPayloadValid(string? metadataJson)
-        {
-            if (!ProjectWorkbenchObjectModeling.HasMeaningfulMetadata(metadataJson))
-            {
-                return;
+        private static ProjectObjectMetadataEnvelope? EnsureAgentMetadataPayloadValid(string? metadataJson) {
+            if (!ProjectWorkbenchObjectModeling.HasMeaningfulMetadata(metadataJson)) {
+                return null;
             }
 
-            try
-            {
-                _ = ProjectObjectMetadataSerializer.Parse(metadataJson);
-            }
-            catch (ProjectObjectMetadataPayloadException exception)
-            {
+            try {
+                return ProjectObjectMetadataSerializer.Parse(metadataJson);
+            } catch (ProjectObjectMetadataPayloadException exception) {
                 const string errorCode = "InvalidProjectObjectMetadata";
                 var jsonPath = string.IsNullOrWhiteSpace(exception.JsonPath)
                     ? "$"

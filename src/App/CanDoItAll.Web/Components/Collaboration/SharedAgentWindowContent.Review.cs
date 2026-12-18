@@ -49,7 +49,7 @@ public partial class SharedAgentWindowContent {
         var last = thread.Turns[^1];
         var usage = result.Usage is { } extra && last.Usage is { } first
             ? new SharedTurnUsage(first.Tokens + extra.Tokens, first.CostUsd + extra.CostUsd) : last.Usage;
-        var receipt = last with { Answer = last.Answer + "\n\n" + result.Message, Usage = usage };
+        var receipt = last with { Answer = last.Answer + "\n\n" + result.Message, Usage = usage, WorkflowTest = result.WorkflowTest };
         thread = thread with { Turns = [.. thread.Turns.SkipLast(1), receipt] };
         unsaved = true;
         var now = DateTimeOffset.UtcNow;

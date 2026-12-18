@@ -340,7 +340,10 @@ public sealed record ProcessRunRecordSummary(
     long SourceGlobalSequence,
     long SourceRootSequence,
     string SchemaVersion,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc) {
+    public bool HasIncompleteUsage() => (MissingEvidenceSources & (ProcessRunEvidenceSource.ExecutionObservations |
+        ProcessRunEvidenceSource.UsageTelemetry | ProcessRunEvidenceSource.Pricing)) != ProcessRunEvidenceSource.None;
+}
 
 public sealed record ProcessRunRecord(
     ProcessRunRecordSummary Summary,

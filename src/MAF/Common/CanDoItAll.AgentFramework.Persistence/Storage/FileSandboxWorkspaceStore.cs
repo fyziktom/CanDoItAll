@@ -1223,7 +1223,17 @@ public sealed partial class FileSandboxWorkspaceStore :
             originalRun: ReferenceEquals(snapshot?.Run, previousDetail?.Run) ? snapshot : null);
         await using var publication = await operation.AcquireAsync(
             FileSandboxWorkspaceWriteSet.Run(previousDetail?.Run, detail.Run, includeCatalog),
-            witness, cancellationToken, requireCurrentAuthority);
+            witness, cancellationToken, requireCurrentAuthority,
+            canAcceptNewerIndexes: includeCatalog && previousDetail?.Run.ChatSessionId is not null &&
+                previousDetail.Run.ChatSessionId == detail.Run.ChatSessionId ? IsCurrentChatRunAsync : null);
+
+        // The witness still checks catalog, run and transcript bytes. Build the commit from the
+        // latest shared indexes under the guard without replaying the approval callback.
+        async Task<bool> IsCurrentChatRunAsync(CancellationToken token) {
+            var session = await chatProjectionStore.GetChatSessionAsync(detail.Run.ChatSessionId!.Value, token);
+            return session?.LatestExecutionRunId == detail.Run.Id && session.AgentId == detail.Run.AgentId;
+        }
+
         if (unchanged) {
             return previousDetail!;
         }

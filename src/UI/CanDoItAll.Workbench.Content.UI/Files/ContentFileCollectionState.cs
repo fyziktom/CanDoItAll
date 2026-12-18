@@ -38,6 +38,7 @@ public sealed record ContentFilePreviewView(
     FileInteractionComponentComposition Composition,
     int MaximumContentBytes,
     EventCallback<FileInteractionRequest> OpenExternally) {
+    public string? DownloadUrl { get; init; }
     public EventCallback<FileInteractionMode> ModeChanged { get; init; }
     public EventCallback<FileInteractionSaveRequestedEventArgs> SaveRequested { get; init; }
 }

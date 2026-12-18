@@ -114,6 +114,12 @@ public sealed record FileToolsBrowseItemActionResult
         => new(message, failureCode);
 }
 
+public interface IFileToolsDownloadNameSource {
+    FileToolsSemanticScopeKind ScopeKind { get; }
+
+    ValueTask<string?> FindAsync(FileToolsSemanticScope scope, Guid storageId, string locator, CancellationToken cancellationToken);
+}
+
 public interface IFileToolsDownloadLease : IAsyncDisposable
 {
     string FileName { get; }

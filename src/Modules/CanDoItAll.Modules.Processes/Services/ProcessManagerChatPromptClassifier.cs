@@ -17,7 +17,15 @@ internal static class ProcessManagerChatPromptClassifier
         "operator actions",
         "active",
         "completed",
-        "attention"
+        "attention",
+        "tokenů",
+        "tokeny",
+        "spotřeba",
+        "náklady",
+        "cena",
+        "stál",
+        "stav",
+        "trvání"
     ];
 
     private static readonly string[] ArtifactPromptTokens =
@@ -47,6 +55,15 @@ internal static class ProcessManagerChatPromptClassifier
         "preloaded context",
         "pre loaded context",
         "loaded context",
+        "pouze z kontextu",
+        "jen z kontextu"
+    ];
+
+    private static readonly string[] NoToolPromptTokens = [
+        "bez nástrojů",
+        "nepoužívej nástroje",
+        "nepoužij nástroje",
+        "nespouštěj nástroje",
         "do not use tools",
         "dont use tools",
         "without tools",
@@ -61,6 +78,10 @@ internal static class ProcessManagerChatPromptClassifier
         }
 
         var normalized = NormalizePromptText(prompt);
+        if (NoToolPromptTokens.Any(token => ContainsPromptToken(normalized, token))) {
+            return true;
+        }
+
         var asksForTelemetry = TelemetryPromptTokens.Any(token => ContainsPromptToken(normalized, token));
         if (!asksForTelemetry)
         {

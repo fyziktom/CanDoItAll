@@ -122,7 +122,7 @@ internal sealed class MafRuntimeStateCompatibilityPolicy : IRuntimeStateCompatib
         {
             return new RuntimeStateCompatibilityDecision(
                 RuntimeStateCompatibilityOutcome.Incompatible,
-                "The composed runtime toolset no longer matches the tool names captured with this schema-v1 state.");
+                "The composed runtime toolset no longer matches the tool names captured with this schema-v1 state.") { ToolAccessChanged = true };
         }
 
         if (!string.Equals(envelope.ContextPolicyFingerprint, request.CurrentContextPolicyFingerprint, StringComparison.Ordinal))
@@ -146,7 +146,7 @@ internal sealed class MafRuntimeStateCompatibilityPolicy : IRuntimeStateCompatib
         {
             return new RuntimeStateCompatibilityDecision(
                 RuntimeStateCompatibilityOutcome.Incompatible,
-                "The composed runtime toolset contracts (names, schemas, classifications, approval wrappers) no longer match the contracts captured with this state.");
+                "The composed runtime toolset contracts (names, schemas, classifications, approval wrappers) no longer match the contracts captured with this state.") { ToolAccessChanged = true };
         }
 
         if (!string.Equals(envelope.ContextPolicyFingerprint, request.CurrentContextPolicyFingerprint, StringComparison.Ordinal))
@@ -160,14 +160,14 @@ internal sealed class MafRuntimeStateCompatibilityPolicy : IRuntimeStateCompatib
         {
             return new RuntimeStateCompatibilityDecision(
                 RuntimeStateCompatibilityOutcome.Incompatible,
-                "The admitted execution authority policy changed since this state was captured.");
+                "The admitted execution authority policy changed since this state was captured.") { ToolAccessChanged = true };
         }
 
         if (!string.Equals(envelope.CapabilityPolicyFingerprint, request.CurrentCapabilityPolicyFingerprint, StringComparison.Ordinal))
         {
             return new RuntimeStateCompatibilityDecision(
                 RuntimeStateCompatibilityOutcome.Incompatible,
-                "The effectively exposed capability set changed since this state was captured.");
+                "The effectively exposed capability set changed since this state was captured.") { ToolAccessChanged = true };
         }
 
         return new RuntimeStateCompatibilityDecision(

@@ -391,7 +391,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Actions for " + storedName, Exact = true }).ClickAsync();
         var menu = dialog.GetByRole(AriaRole.Group, new() { Name = "Actions for " + storedName, Exact = true });
         var download = await fixture.Page.RunAndWaitForDownloadAsync(() => menu.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true }).ClickAsync());
-        Assert.Equal(storedName, download.SuggestedFilename);
+        Assert.Equal(node.MediaOriginalFileName ?? storedName, download.SuggestedFilename);
         Assert.Null(await download.FailureAsync());
         var path = Path.Combine(fixture.Settings.Evidence, "consumer-roundtrip-download.bin");
         await download.SaveAsAsync(path);

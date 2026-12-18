@@ -137,7 +137,7 @@ public sealed class ProjectStructureRuntimeNodeMetadataBoundary(
         if (metadata.Environment is null)
         {
             throw InvalidRuntimeMetadata(
-                "Environment runtime nodes require metadata.environment with environmentKind, projectPath, and workingDirectory fields.");
+                "Environment runtime nodes require metadata.environment. Ask which runtime and project or environment path to use before requesting approval. Do not invent a target.");
         }
 
         var resolution = EnsureLaunchReady(

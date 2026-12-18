@@ -68,14 +68,12 @@ internal sealed class RuntimeCapabilityDescriptorCatalog(AgentToolPolicyCatalog?
         if (inlineSkill is not null && !string.IsNullOrWhiteSpace(inlineSkill.Instructions))
         {
             var classifications = ToClassificationSet();
-            var skillName = SkillName.TryCreate(inlineSkill.Name, out var configuredSkillName)
-                ? configuredSkillName.Value
-                : SkillName.Normalize(capability.Key).Value;
+            var (skillName, description) = ResolveInlineSkillMetadata(capability, inlineSkill);
             var descriptor = SkillDescriptorFactory.Inline(
                 CapabilityKey.Create(capability.Key),
                 ResolveCapabilityDisplayName(capability),
-                ResolveCapabilityDescription(capability),
-                skillName,
+                description,
+                skillName.Value,
                 inlineSkill.Instructions,
                 ResolveInlineSkillResources(inlineSkill),
                 ResolveCatalogTags(capability, null, classifications),
@@ -325,6 +323,29 @@ internal sealed class RuntimeCapabilityDescriptorCatalog(AgentToolPolicyCatalog?
         string adapterKind,
         string capabilityKey)
         => ImplementationKey.Create($"maf.{adapterKind}.{capabilityKey}");
+
+    internal static (SkillName Name, string Description) ResolveInlineSkillMetadata(
+        CapabilityCatalogItem capability, InlineSkillDefinition skill) {
+        const int maximumNameLength = 64;
+        const int maximumDescriptionLength = 1024;
+        var name = SkillName.TryCreate(skill.Name, out var configured) && configured.Value.Length <= maximumNameLength
+            ? configured
+            : SkillName.Normalize(capability.Key);
+        if (name.Value.Length > maximumNameLength) {
+            name = SkillName.Create($"skill-{capability.Id:N}");
+        }
+
+        var description = string.IsNullOrWhiteSpace(skill.Description)
+            ? ResolveCapabilityDescription(capability)
+            : skill.Description;
+        if (description.Length > maximumDescriptionLength) {
+            var end = char.IsHighSurrogate(description[maximumDescriptionLength - 2])
+                ? maximumDescriptionLength - 2
+                : maximumDescriptionLength - 1;
+            description = description[..end] + "…";
+        }
+        return (name, description);
+    }
 
     public static string ResolveCapabilityDisplayName(CapabilityCatalogItem capability)
         => string.IsNullOrWhiteSpace(capability.Name)

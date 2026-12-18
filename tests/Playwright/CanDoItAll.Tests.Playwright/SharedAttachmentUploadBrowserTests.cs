@@ -139,6 +139,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var collection = canvas.GetByTestId("project-structure-file-browser-window");
         await collection.GetByText(name, new() { Exact = true }).First.DblClickAsync();
         await AssertReadablePreviewAsync(collection.GetByTestId("file-interaction"), marker);
+        var downloadLink = collection.GetByTestId("project-structure-file-browser-download");
+        var href = await downloadLink.GetAttributeAsync("href");
+        Assert.NotNull(href);
+        var downloaded = await canvas.RunAndWaitForDownloadAsync(() => downloadLink.ClickAsync());
+        Assert.Equal(name, downloaded.SuggestedFilename);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(await downloaded.PathAsync()));
 
         await using var work = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>().UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
         var file = await work.Set<ProjectObjectRecord>().AsNoTracking().SingleAsync(row => row.ProjectId == project.Id && row.ObjectType == ProjectObjectType.File);
@@ -149,6 +155,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         });
         await db.SaveChangesAsync();
         await Assertions.Expect(collection.GetByTestId("file-interaction")).ToHaveCountAsync(0, new() { Timeout = 20000 });
+        await Assertions.Expect(downloadLink).ToHaveCountAsync(0);
+        var revoked = await context.APIRequest.GetAsync(new Uri(new Uri(canvas.Url), href).AbsoluteUri);
+        Assert.Equal(404, revoked.Status);
         await Assertions.Expect(resources.GetByTestId("file-interaction")).ToHaveCountAsync(0, new() { Timeout = 20000 });
     }
 }

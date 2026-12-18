@@ -177,7 +177,8 @@ public sealed class AgentPolicyRecoveryBrowserTests {
             await host.SeedAsync(async services => {
                 var workspace = services.GetRequiredService<IAgentFrameworkWorkspaceService>();
                 Assert.Equal(TimeSpan.FromMinutes(3), (await workspace.ReadAgentDecisionDataPolicyAsync(agentId)).Policy!.MaximumWorkDuration);
-                await workspace.DeleteAgentAsync(agentId);
+                var current = Assert.Single(await workspace.ListAgentsAsync(false), item => item.Id == agentId);
+                await workspace.DeleteAgentAsync(agentId, current.UpdatedAtUtc);
                 Assert.DoesNotContain(await workspace.ListAgentsAsync(false), item => item.Id == agentId);
                 return true;
             });

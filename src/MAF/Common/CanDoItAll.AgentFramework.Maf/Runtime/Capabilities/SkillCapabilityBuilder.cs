@@ -137,10 +137,8 @@ internal sealed class SkillCapabilityBuilder(
                 continue;
             }
 
-            var skill = new AgentInlineSkill(
-                name: string.IsNullOrWhiteSpace(inlineSkill.Name) ? capability.Key : inlineSkill.Name,
-                description: string.IsNullOrWhiteSpace(inlineSkill.Description) ? capability.Description : inlineSkill.Description,
-                instructions: inlineSkill.Instructions);
+            var (name, description) = RuntimeCapabilityDescriptorCatalog.ResolveInlineSkillMetadata(capability, inlineSkill);
+            var skill = new AgentInlineSkill(name.Value, description, inlineSkill.Instructions);
 
             foreach (var resource in inlineSkill.Resources ?? [])
             {

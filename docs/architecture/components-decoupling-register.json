@@ -6708,7 +6708,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Review.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.Review.cs",
-      "sha256_lf": "46b95a685389a63b019c815efdc0dd4f23773d583696a7bca2f8eb3a05cbbfbc",
+      "sha256_lf": "3256485b57119683402e6dc9449bb24f34e918c454b7a52041cd5999eb1c4475",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -14282,7 +14282,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Processes/Components/LiveProcessesDashboard.razor",
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/LiveProcessesDashboard.razor",
-      "sha256_lf": "483c140e2eec0497855854403d3892d8c247263b6e135feaa2a19c15b463a0f4",
+      "sha256_lf": "b3312e5708a7d57d6f3824e9f2d4e5707e0619edfa16611d4c263a32f659868c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Processes.LiveProcessesDashboard",
@@ -15647,7 +15647,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureFileBrowserWindow.razor",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/Components/ProjectStructure/ProjectStructureFileBrowserWindow.razor",
-      "sha256_lf": "8b2f64dcf26a977f60405ac7c29f683944f3bf0b18781c365bd66c12bdac799c",
+      "sha256_lf": "6b7ad0412f45d4dffadc8f417ac045d325866a198eae61d20271b543b09cacc9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructureFileBrowserWindow",
@@ -35059,7 +35059,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/LiveProcessesSurface.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/LiveProcessesSurface.razor",
-      "sha256_lf": "c0706e60e6f2c3eb42b4736bc48e5024fb4861914dd7c43527ce9ae78d58cdd0",
+      "sha256_lf": "596781ad61b9797bc901515271a3891db49813e8b31d78e0033afb918136405c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.LiveProcessesSurface",
@@ -35605,7 +35605,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessWorkspaceSurface.razor",
-      "sha256_lf": "31aaefab070541055742fef3a88a0b3f805dd6fde4da4b4c950f8600cf718c33",
+      "sha256_lf": "c22ff90f733de8011c135066732dc46d71e5e6b31358049161c05d07cf40014d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessWorkspaceSurface",
@@ -37228,7 +37228,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Content.UI/Files/ContentFileCollectionWindow.razor",
       "path": "src/UI/CanDoItAll.Workbench.Content.UI/Files/ContentFileCollectionWindow.razor",
-      "sha256_lf": "799959a3c8937bfddcc17933a85a8d48ab7c1998b9bf472f9515bffdb311f0ab",
+      "sha256_lf": "73509542e777c0e0f6c444ed0db3dd52332b1dd7c5586b2b3b6df4a427507c30",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Content.UI.ContentFileCollectionWindow",

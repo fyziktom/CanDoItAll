@@ -111,6 +111,8 @@ public sealed record RuntimeStateCompatibilityDecision(
 {
     private readonly string reason = ValidateReason(Reason);
 
+    public bool ToolAccessChanged { get; init; }
+
     public string Reason
     {
         get => reason;

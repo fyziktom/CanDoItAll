@@ -94,7 +94,7 @@ public sealed class SharedChatActionsTests {
 
     [Fact]
     public void Module_rights_and_unsupported_operations_have_distinct_messages() {
-        foreach (var action in new[] { SharedActionKind.AgentTemplate, SharedActionKind.CrmChange, SharedActionKind.EditWorkflow, SharedActionKind.EditProcess }) {
+        foreach (var action in new[] { SharedActionKind.CapabilityChange, SharedActionKind.AgentTemplate, SharedActionKind.CrmChange, SharedActionKind.EditWorkflow, SharedActionKind.EditProcess }) {
             var scope = SharedChatActions.ScopeFor(action);
             Assert.Contains("Nemáte oprávnění", SharedChatActions.ExplainModule(action, [], true));
             Assert.Contains("nepodporuje", SharedChatActions.ExplainModule(action, [scope], true));
@@ -191,6 +191,27 @@ public sealed class SharedChatActionsTests {
         Assert.True(receipt.Succeeded);
         Assert.Contains("valueAB", receipt.Message);
         Assert.Equal(new SharedTurnUsage(6, 0.5m), receipt.Usage);
+        var proof = Assert.IsType<SharedWorkflowTestReceipt>(receipt.WorkflowTest);
+        Assert.Equal(receipt.Usage, proof.Usage);
+        Assert.Equal(2, proof.CompletedSteps);
+        Assert.Contains("USD 0.50", receipt.Message);
+        var turn = new SharedAssistantTurn("test", receipt.Message) { WorkflowTest = proof };
+        var stored = System.Text.Json.JsonSerializer.Serialize(turn);
+        Assert.Equal(proof, System.Text.Json.JsonSerializer.Deserialize<SharedAssistantTurn>(stored)!.WorkflowTest);
+        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<SharedAssistantTurn>("""{"Question":"before","Answer":"yes"}""")!.WorkflowTest);
+    }
+
+    [Fact]
+    public async Task Failed_test_separates_completed_steps_and_unknown_price_from_free_calls() {
+        var chain = new SharedTextWorkflow("Estimate", "", [new("Read", "A"), new("Check", "B")]);
+        var steps = chain.CreateComponents(Reviewer(), DateTimeOffset.UtcNow)!;
+        var receipt = await SharedTextWorkflow.TryStepsAsync(steps, "value", true, _ => ValueTask.CompletedTask,
+            (instruction, input, _) => instruction == "A" ? Task.FromResult(new SharedModelReply(input, new(6, null)))
+                : throw new SharedProjectAssistant.PromptRejectedException("Rejected"), CancellationToken.None);
+        Assert.False(receipt.Succeeded);
+        Assert.Contains("1/2", receipt.Message);
+        Assert.Contains("cena nezjištěna", receipt.Message);
+        Assert.Equal(new SharedTurnUsage(6, null), receipt.WorkflowTest!.Usage);
     }
 
     [Fact]

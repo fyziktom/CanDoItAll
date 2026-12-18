@@ -159,9 +159,9 @@ internal sealed class ProjectStructureProcessRunRecordProjector(
             $"Started: {metrics.StartedAtUtc?.ToString("u") ?? "unknown"}",
             $"Ended: {metrics.EndedAtUtc:u}",
             $"Steps: {metrics.CompletedStepCount}/{metrics.TotalStepCount} completed, {metrics.FailedStepCount} failed, {metrics.CancelledStepCount} cancelled, {metrics.RepetitionCount} repetitions.",
-            FormattableString.Invariant(
+            summary.HasIncompleteUsage() ? "Usage is incomplete. Token and cost totals cannot be confirmed." : FormattableString.Invariant(
                 $"Usage: {metrics.TotalTokenCount:N0} tokens ({metrics.InputTokenCount:N0} input, {metrics.CachedInputTokenCount:N0} cached input, {metrics.OutputTokenCount:N0} output, {metrics.ReasoningTokenCount:N0} reasoning); estimated cost {metrics.EstimatedCost:0.####}; actual cost {metrics.ActualCost:0.####}."),
-            $"Execution: {metrics.ExecutionCount} executions, {metrics.ToolCallCount} tool calls, {metrics.ArtifactCount} artifacts, {metrics.SubprocessCount} subprocesses.",
+            $"Observed execution data: {metrics.ExecutionCount} executions, {metrics.ToolCallCount} tool calls, {metrics.ArtifactCount} artifacts, {metrics.SubprocessCount} subprocesses.",
             $"Operational events: {metrics.ReworkCount} reworks, {metrics.IncidentCount} incidents, {metrics.EscalationCount} escalations.",
             $"Participants: {string.Join(", ", summary.ParticipantIds.Select(participantId => participantId.Value))}",
             $"Evidence available: {summary.AvailableEvidenceSources}.",

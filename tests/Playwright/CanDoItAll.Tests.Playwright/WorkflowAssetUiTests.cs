@@ -195,7 +195,7 @@ public sealed class WorkflowAssetUiTests {
             await Assertions.Expect(preview).ToContainTextAsync(marker);
             await page.ScreenshotAsync(new() { Path = host.Artifact(live ? "workflow-live-preview.png" : "workflow-scripted-preview.png") });
             await ProjectsFilesBrowserProof.ReopenProducedAssetAsync(host, page, oracle, projectId,
-                node.MediaRelativePath!, output, "workflow-produced-file");
+                node.MediaRelativePath!, node.MediaOriginalFileName!, output, "workflow-produced-file");
             if (!live) {
                 Assert.Equal(1, scripted!.Requests);
                 await oracle.NavigateAsync($"{host.BaseUrl}/test-lab?projectId={projectId:D}");

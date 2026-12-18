@@ -118,9 +118,12 @@ public sealed class ProcessNativeBrowserTests {
             await Assertions.Expect(page.GetByTestId("processes-manager-chat-reload")).ToBeEnabledAsync();
             var chat = page.GetByTestId("processes-manager-chat-tab");
             await Assertions.Expect(chat.Locator(".chat-panel-header").GetByAltText("PC1 process manager")).ToBeVisibleAsync();
-            await chat.GetByTestId("chat-prompt-input").FillAsync("Explain the selected process in one sentence.");
+            var question = projectScoped
+                ? "Vysvětli stav vybraného běhu, náklady a počet tokenů. Nepoužívej nástroje."
+                : "Explain the selected process in one sentence.";
+            await chat.GetByTestId("chat-prompt-input").FillAsync(question);
             await chat.GetByTestId("chat-prompt-input").PressAsync("Tab");
-            await Assertions.Expect(chat.GetByTestId("chat-prompt-input")).ToHaveValueAsync("Explain the selected process in one sentence.");
+            await Assertions.Expect(chat.GetByTestId("chat-prompt-input")).ToHaveValueAsync(question);
             await chat.GetByTestId("chat-send-button").ClickAsync();
             await wire.PrefixFlushed.Task.WaitAsync(TimeSpan.FromSeconds(60));
             try {
@@ -139,6 +142,16 @@ public sealed class ProcessNativeBrowserTests {
             Assert.Equal(RunOutcome.Succeeded, execution.Run.Outcome);
             Assert.Equal(marker, Assert.Single(execution.ChatSession!.Messages, message => message.Role == ChatMessageRole.Assistant).Content);
             Assert.Contains(runId.Value.ToString("N"), submittedContext.Replace("-", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
+            // This workflow-only fixture has no provider usage record for its process step.
+            Assert.Contains("selectedRunDetail", submittedContext, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Usage data is incomplete", submittedContext, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("totalTokens", submittedContext, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("actualCost", submittedContext, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("estimatedCost", submittedContext, StringComparison.OrdinalIgnoreCase);
+            if (projectScoped) {
+                using var payload = JsonDocument.Parse(submittedContext);
+                Assert.False(payload.RootElement.TryGetProperty("tools", out var tools) && tools.GetArrayLength() > 0);
+            }
             Assert.DoesNotContain("local-fixture-credential", submittedContext, StringComparison.Ordinal);
             Assert.Equal(1, wire.Requests);
             const string attachmentContent = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=";

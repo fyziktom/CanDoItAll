@@ -9,13 +9,13 @@ using Microsoft.Playwright;
 namespace CanDoItAll.Tests.Playwright.Smoke;
 
 internal static class ProjectsFilesBrowserProof {
-    public static async Task DownloadAsync(LiveUiHost host, IPage page, ILocator surface, string fileName, byte[] expected, string evidenceName) {
+    public static async Task DownloadAsync(LiveUiHost host, IPage page, ILocator surface, string fileName, byte[] expected, string evidenceName, string? originalName = null) {
         await surface.GetByRole(AriaRole.Button, new() { Name = $"Actions for {fileName}", Exact = true }).ClickAsync();
         var menu = surface.GetByRole(AriaRole.Group, new() { Name = $"Actions for {fileName}", Exact = true });
         await Assertions.Expect(menu).ToBeInViewportAsync(new() { Ratio = 1 });
         await page.ScreenshotAsync(new() { Path = host.Artifact(evidenceName + "-menu.png") });
         var download = await page.RunAndWaitForDownloadAsync(() => menu.GetByRole(AriaRole.Button, new() { Name = "Download", Exact = true }).ClickAsync());
-        Assert.Equal(fileName, download.SuggestedFilename);
+        Assert.Equal(originalName ?? fileName, download.SuggestedFilename);
         Assert.Equal(Path.GetFileName(download.SuggestedFilename), download.SuggestedFilename);
         Assert.Null(await download.FailureAsync());
         string saved = host.Artifact(evidenceName + "-download.bin");
@@ -29,7 +29,7 @@ internal static class ProjectsFilesBrowserProof {
     }
 
     public static async Task ReopenProducedAssetAsync(LiveUiHost host, IPage page, CrmHrBrowserOracle oracle,
-        Guid projectId, string relativePath, string expected, string evidenceName) {
+        Guid projectId, string relativePath, string originalName, string expected, string evidenceName) {
         Assert.False(string.IsNullOrWhiteSpace(relativePath));
         string fileName = Path.GetFileName(relativePath.Replace('\\', '/'));
         byte[] bytes = Encoding.UTF8.GetBytes(expected);
@@ -54,7 +54,8 @@ internal static class ProjectsFilesBrowserProof {
         await Assertions.Expect(card).ToHaveCountAsync(1);
         await card.GetByTestId("project-card-files-button").ClickAsync();
         var dialog = page.GetByTestId("project-files-dialog");
-        await DownloadAsync(host, page, dialog, fileName, bytes, evidenceName);
+        Assert.False(string.IsNullOrWhiteSpace(originalName));
+        await DownloadAsync(host, page, dialog, fileName, bytes, evidenceName, originalName);
         await dialog.Locator(".ft-file-browser__item-main").Filter(new() { HasText = fileName }).PressAsync("Enter");
         string viewer = Path.GetExtension(fileName) == ".md" ? "interaction-markdown-view" : "interaction-text-view";
         await Assertions.Expect(dialog.GetByTestId(viewer)).ToContainTextAsync(expected.TrimStart('#', ' '));

@@ -30,6 +30,28 @@ public sealed partial class FileToolsBrowseItemActionServiceTests
         Assert.Equal(1, fixture.Authorization.RevokeCount);
     }
 
+    [Theory]
+    [InlineData("Výkaz dílny.XLSX", "Výkaz dílny.XLSX")]
+    [InlineData("../report.xlsx", "report.xlsx")]
+    [InlineData("report.xlsx.exe", "report.xlsx")]
+    [InlineData("CON.xlsx", "report.xlsx")]
+    public async Task Download_keeps_original_name_only_for_a_safe_matching_extension(string originalName, string expected) {
+        using var fixture = new ActionFixture("report.xlsx", originalName: originalName);
+        await using var lease = await fixture.Sut.AuthorizeDownloadAsync(fixture.Scope, fixture.ItemKey);
+        Assert.Equal(expected, lease.FileName);
+    }
+
+    private sealed class DownloadNameSource(string original) : IFileToolsDownloadNameSource {
+        public FileToolsSemanticScopeKind ScopeKind => FileToolsSemanticScopeKind.ProjectNode;
+
+        public ValueTask<string?> FindAsync(FileToolsSemanticScope scope, Guid storageId, string locator, CancellationToken cancellationToken) {
+            Assert.Equal(ScopeKind, scope.Kind);
+            Assert.NotEqual(Guid.Empty, storageId);
+            Assert.EndsWith("report.xlsx", locator);
+            return ValueTask.FromResult<string?>(original);
+        }
+    }
+
     [Fact]
     public async Task AuthorizeDownloadAsync_keeps_authority_until_the_owned_lease_is_disposed()
     {
@@ -316,7 +338,8 @@ public sealed partial class FileToolsBrowseItemActionServiceTests
         public ActionFixture(
             string fileName,
             LocalOpenRejection rejection = LocalOpenRejection.None,
-            Action<string>? recordOwnedRoot = null)
+            Action<string>? recordOwnedRoot = null,
+            string? originalName = null)
         {
             recordOwnedRoot?.Invoke(rootPath);
             Scope = CreateScope();
@@ -376,7 +399,8 @@ public sealed partial class FileToolsBrowseItemActionServiceTests
                 Preferences,
                 contentSource,
                 Launcher,
-                NullLogger<FileToolsBrowseItemActionService>.Instance);
+                NullLogger<FileToolsBrowseItemActionService>.Instance,
+                originalName is null ? [] : [new DownloadNameSource(originalName)]);
             ItemKey = SessionFactory.CreateItemKey(Scope);
         }
 

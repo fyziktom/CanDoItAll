@@ -19,6 +19,7 @@ public sealed record SharedAssistantTurn(string Question, string Answer, DateTim
     IReadOnlyList<string>? ImageNames = null, SharedTurnUsage? Usage = null) {
     public bool UsedGantt { get; init; }
     [System.Text.Json.Serialization.JsonInclude] internal SharedTextWorkflow? Workflow { get; init; }
+    [System.Text.Json.Serialization.JsonInclude] internal SharedWorkflowTestReceipt? WorkflowTest { get; init; }
     [System.Text.Json.Serialization.JsonInclude] [System.Text.Json.Serialization.JsonPropertyName("Presentation")]
     internal SharedGeneratedDocument? Generated { get; init; }
     [System.Text.Json.Serialization.JsonInclude] internal SharedDocumentProof[] Sources { get; init; } = [];
@@ -429,6 +430,10 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
             messages.Add(new(LlmMessageRole.User, turn.Question));
             var prior = turn.Generated?.Text ?? turn.Answer;
             messages.Add(new(LlmMessageRole.Assistant, prior[..Math.Min(2000, prior.Length)]));
+            if (turn.WorkflowTest is { } test) {
+                messages.Add(new(LlmMessageRole.System, "Verified application receipt for the preceding workflow test, excluding chat. " +
+                    "Report the recorded model usage and elapsed time when asked. Failed tests count only completed calls. " + test.Summary(false)));
+            }
         }
         if (data is not null) {
             messages.Add(new(LlmMessageRole.User, data));

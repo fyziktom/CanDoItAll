@@ -108,13 +108,20 @@ public sealed class CrmHrOpportunityJourneyTests
                 new[] { OpportunityStage.Proposal, OpportunityStage.Qualified },
                 edited.StageHistory.OrderByDescending(item => item.ChangedAtUtc).Select(item => item.Stage).ToArray());
 
-            // Advance one stage with the board's action.
             await detailDialog.GetByTestId("crmhr-opportunity-detail-close").ClickAsync();
             await Assertions.Expect(detailDialog).ToHaveCountAsync(0);
             var advance = page.GetByTestId($"crmhr-opportunity-advance-{opportunityId:N}");
+
+            async Task AdvanceAndOpenAsync(OpportunityStage expectedStage) {
+                var card = page.GetByTestId($"crmhr-opportunity-card-{opportunityId:N}");
+                await advance.ClickAsync();
+                await Assertions.Expect(card).ToContainTextAsync(expectedStage.ToString(), new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
+                await card.ClickAsync();
+                await Assertions.Expect(detailDialog).ToBeVisibleAsync(new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
+            }
+
             await Assertions.Expect(advance).ToContainTextAsync("Advance to Negotiation", new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
-            await advance.ClickAsync();
-            await Assertions.Expect(detailDialog).ToBeVisibleAsync(new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
+            await AdvanceAndOpenAsync(OpportunityStage.Negotiation);
             await Assertions.Expect(detailDialog).ToContainTextAsync("Advanced from Proposal to Negotiation.");
             var advanced = await ReadAsync(owner, opportunityId);
             Assert.Equal(OpportunityStage.Negotiation, advanced.Stage);
@@ -140,6 +147,7 @@ public sealed class CrmHrOpportunityJourneyTests
             Assert.Equal(advanced.UpdatedAtUtc, afterRejection.UpdatedAtUtc);
             Assert.Equal(3, afterRejection.StageHistory.Count);
             await editDialog.GetByTestId("crmhr-opportunity-edit-cancel").ClickAsync();
+            await page.GetByRole(AriaRole.Button, new() { Name = "Discard draft and leave", Exact = true }).ClickAsync();
             await Assertions.Expect(editDialog).ToHaveCountAsync(0);
             await Assertions.Expect(detailDialog).ToBeVisibleAsync();
             await Assertions.Expect(detailDialog.Locator(".cda-dialog__title")).ToHaveTextAsync(seed.Title);
@@ -148,8 +156,7 @@ public sealed class CrmHrOpportunityJourneyTests
             await detailDialog.GetByTestId("crmhr-opportunity-detail-close").ClickAsync();
             await Assertions.Expect(detailDialog).ToHaveCountAsync(0);
             await Assertions.Expect(advance).ToContainTextAsync("Advance to Won", new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
-            await advance.ClickAsync();
-            await Assertions.Expect(detailDialog).ToBeVisibleAsync(new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
+            await AdvanceAndOpenAsync(OpportunityStage.Won);
             var convert = detailDialog.GetByTestId("crmhr-opportunity-convert-button");
             await Assertions.Expect(convert).ToBeVisibleAsync(new() { Timeout = CrmHrWorkspaceJourneySupport.DefaultTimeoutMs });
             Assert.Equal(OpportunityStage.Won, (await ReadAsync(owner, opportunityId)).Stage);

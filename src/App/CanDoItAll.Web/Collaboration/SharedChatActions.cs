@@ -8,7 +8,8 @@ using CanDoItAll.Modules.Workspace.ApiAccess;
 
 namespace CanDoItAll.Web.Collaboration;
 
-internal sealed record SharedActionReceipt(string Message, SharedTurnUsage? Usage = null, bool Succeeded = true);
+internal sealed record SharedActionReceipt(string Message, SharedTurnUsage? Usage = null, bool Succeeded = true,
+    SharedWorkflowTestReceipt? WorkflowTest = null);
 
 internal sealed class SharedChatReview(Guid thread, AgentDefinition agent, bool czech, Func<CancellationToken, Task<SharedActionReceipt>> apply) {
     private int used;
@@ -104,8 +105,10 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
             return new(Explain(ProjectEditBlock.UserGantt, cs), usage);
         }
         if (request.Action == SharedActionKind.OtherProjectChange) {
-            return new(cs ? "Tento typ změny zatím sdílený chat nepodporuje. Použijte editor struktury nebo Gantt."
-                : "This change is not supported in shared chat yet. Use the Structure or Gantt editor.", usage);
+            var guidance = cs
+                ? "Tuto změnu sdílený chat nepodporuje v jednom kroku. Při vytváření větve přidávejte uzly postupně od rodiče. Pro ostatní typy uzlů použijte editor struktury. Nic se neuložilo."
+                : "Shared chat cannot apply this change in one step. Add non-task nodes one at a time, starting with the parent. Use the structure editor for other types and settings. Nothing was saved.";
+            return new(string.IsNullOrWhiteSpace(request.Answer) ? guidance : $"{request.Answer.Trim()}\n\n{guidance}", usage);
         }
         try {
             var edit = await projects.ReviewAsync(agent, thread, graph, request.Edits, AuthorizeAsync, token);
@@ -264,6 +267,7 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
 
     private static (string Scope, string Area) Module(SharedActionKind action, bool cs) => action switch {
         SharedActionKind.CrmChange or SharedActionKind.CrmPerson or SharedActionKind.CrmOrganization or SharedActionKind.CrmAffiliation => (ApiAccessScopeNames.WriteCrmHr, "CRM / HR"),
+        SharedActionKind.CapabilityChange => (ApiAccessScopeNames.WriteAgents, cs ? "úpravy dovedností, nástrojů a serverů MCP" : "editing skills, tools and MCP servers"),
         SharedActionKind.AgentTemplate or SharedActionKind.CreateAgentTemplate => (ApiAccessScopeNames.WriteAgents, cs ? "šablony agentů" : "agent templates"),
         SharedActionKind.RunProcess => (ApiAccessScopeNames.ExecuteProcesses, cs ? "spuštění procesu" : "running processes"),
         SharedActionKind.EditProcess or SharedActionKind.RenameProcessStep => (ApiAccessScopeNames.WriteProcesses, cs ? "úpravy procesů" : "editing processes"),
@@ -277,6 +281,11 @@ internal sealed class SharedChatActions(SharedProjectWebSession session, SharedR
         if (!scopes.Contains(scope)) {
             return cs ? $"Nemáte oprávnění pro {area}. Požádejte vedoucího nebo správce o úpravu práv."
                 : $"Your account lacks permission for {area}. Ask your lead or administrator to review your access.";
+        }
+        if (action == SharedActionKind.CapabilityChange) {
+            return cs
+                ? "Sdílený chat nepodporuje úpravy dovedností, nástrojů ani serverů MCP. Sdílený katalog je pouze pro čtení. Požádejte správce o změnu ve zdrojovém pracovním prostoru. Nic se nezměnilo."
+                : "Shared chat does not support editing skills, tools or MCP servers. The shared catalog is read-only. Ask the operator to make the change in the source workspace. Nothing changed.";
         }
         return cs ? $"Sdílený chat zatím tuto akci nepodporuje ({area}). Použijte příslušný editor. Nic se nezměnilo."
             : $"Shared chat does not yet support this operation ({area}). Use the corresponding editor. Nothing changed.";

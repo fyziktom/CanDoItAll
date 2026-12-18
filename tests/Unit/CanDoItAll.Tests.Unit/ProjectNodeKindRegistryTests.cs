@@ -7,6 +7,33 @@ namespace CanDoItAll.Tests.Unit.Projects;
 
 public sealed class ProjectNodeKindRegistryTests
 {
+    [Theory]
+    [InlineData(ProjectObjectType.Script, """{"script":{"scriptKind":"powerShell"}}""", "powershell")]
+    [InlineData(ProjectObjectType.Environment, """{"Environment":{"EnvironmentKind":"pythonEnvironment"}}""", "python")]
+    [InlineData(ProjectObjectType.Infrastructure, """{"infrastructure":{"infrastructureKind":"database"}}""", "database")]
+    [InlineData(ProjectObjectType.Environment, """{"environment":{}}""", null)]
+    [InlineData(ProjectObjectType.Script, """{"environment":{"environmentKind":"pythonEnvironment"}}""", null)]
+    public void Creation_uses_only_an_explicit_runtime_kind_from_its_own_family(ProjectObjectType type, string json, string? expected) {
+        var input = new ProjectStructureNodeCreateInput(type, "Target", "", "", null, MetadataJson: json);
+        var metadata = ProjectObjectMetadataSerializer.Parse(json);
+        var resolved = ProjectStructureRuntimeNodeKindPolicy.WithExplicitRuntimeKind(input, metadata);
+        Assert.Equal(input with { ObjectSubtype = expected }, resolved);
+        if (expected is not null) {
+            Assert.True(ProjectStructureRuntimeNodeKindPolicy.TryValidateAndApply(type, resolved.ObjectSubtype, json, metadata, out _));
+        }
+    }
+
+    [Fact]
+    public void Conflicting_explicit_subtype_still_fails_validation() {
+        const string json = """{"environment":{"environmentKind":"pythonEnvironment"}}""";
+        var input = new ProjectStructureNodeCreateInput(ProjectObjectType.Environment, "Target", "", "", null,
+            ObjectSubtype: "dotnet-runtime", MetadataJson: json);
+        var metadata = ProjectObjectMetadataSerializer.Parse(json);
+        Assert.Same(input, ProjectStructureRuntimeNodeKindPolicy.WithExplicitRuntimeKind(input, metadata));
+        Assert.False(ProjectStructureRuntimeNodeKindPolicy.TryValidateAndApply(input.ObjectType, input.ObjectSubtype, json, metadata, out var reason));
+        Assert.Contains("pythonEnvironment", reason, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Generic_group_can_receive_notes_and_replace_a_specialized_block_without_becoming_a_file_folder() {
         var descriptor = ProjectNodeKindRegistry.ResolveDescriptor(ProjectObjectType.ProjectBlock, string.Empty);

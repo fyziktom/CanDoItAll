@@ -103,6 +103,7 @@
                 EventCallback.Factory.Create<FileBrowserItemActionEventArgs>(this, value => ActionRequestedAsync(origin, currentWorkspace, value))),
             Preview = attachment is not null ? new(attachment.Request, attachment, InteractionComposition,
                 SharedProjectAttachments.MaximumContentBytes, default) {
+                    DownloadUrl = origin.Member?.AttachmentDownload?.Invoke(attachment.Attachment.NodeId),
                     ModeChanged = attachment.CanEdit ? EventCallback.Factory.Create<FileInteractionMode>(this, mode => {
                         if (IsCurrent(origin) && ReferenceEquals(attachment, assignedPreview)) {
                             attachment.ChangeMode(mode);

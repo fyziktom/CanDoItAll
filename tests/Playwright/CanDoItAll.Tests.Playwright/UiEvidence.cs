@@ -51,7 +51,8 @@ internal sealed class UiEvidence(string scenario) {
                 .Single(item => item.Id == agent.ProviderProfileId);
             var model = ManagedSeedProviderFallbacks.ResolveModel(agent, profile);
             Assert.Equal(ProviderKind.OpenAi, profile.Kind);
-            Assert.Equal(ManagedSeedProviderFallbacks.OpenAiDefaultModel, model);
+            Assert.Equal(string.IsNullOrWhiteSpace(agent.Model) ? profile.DefaultModel : agent.Model, model);
+            Assert.Contains(model, ManagedSeedProviderFallbacks.OpenAiSuggestedModels);
             return (object)new { kind = profile.Kind, name = profile.Name, transport = profile.Transport, model, agentId = agent.Id, agentName = agent.Name };
         });
     }

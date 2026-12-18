@@ -5,6 +5,23 @@ namespace CanDoItAll.Modules.Workbench;
 
 internal static class ProjectStructureRuntimeNodeKindPolicy
 {
+    internal static ProjectStructureNodeCreateInput WithExplicitRuntimeKind(
+        ProjectStructureNodeCreateInput input, ProjectObjectMetadataEnvelope? metadata) {
+        if (!string.IsNullOrWhiteSpace(input.ObjectSubtype) || metadata is null || string.IsNullOrWhiteSpace(input.MetadataJson)) {
+            return input;
+        }
+
+        var hasKind = input.ObjectType switch {
+            ProjectObjectType.Script => HasProperty(input.MetadataJson, "script", "scriptKind"),
+            ProjectObjectType.Environment => HasProperty(input.MetadataJson, "environment", "environmentKind"),
+            ProjectObjectType.Infrastructure => HasProperty(input.MetadataJson, "infrastructure", "infrastructureKind"),
+            _ => false
+        };
+        return hasKind && ProjectNodeKindRegistry.FindRuntimeSubtype(input.ObjectType, metadata) is { } subtype
+            ? input with { ObjectSubtype = subtype }
+            : input;
+    }
+
     public static bool TryValidateAndApply(
         ProjectObjectType objectType,
         string? objectSubtype,

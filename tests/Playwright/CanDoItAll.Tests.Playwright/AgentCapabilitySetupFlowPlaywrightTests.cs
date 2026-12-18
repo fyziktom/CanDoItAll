@@ -153,21 +153,8 @@ public sealed class AgentCapabilitySetupFlowPlaywrightTests
             Path.Combine(profileRoot, "manager-artifacts"));
     }
 
-    private static async Task ExpectTextContainsAsync(ILocator locator, string expectedValue, int timeoutMs = 10_000)
-    {
-        var timeoutAt = DateTimeOffset.UtcNow.AddMilliseconds(timeoutMs);
-        while (DateTimeOffset.UtcNow < timeoutAt)
-        {
-            if ((await locator.InnerTextAsync()).Contains(expectedValue, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            await Task.Delay(200);
-        }
-
-        throw new TimeoutException($"Timed out waiting for text '{expectedValue}'.");
-    }
+    private static Task ExpectTextContainsAsync(ILocator locator, string expectedValue) =>
+        Assertions.Expect(locator).ToContainTextAsync(expectedValue, new() { Timeout = 10_000 });
 
     // The startup database prompt is raised by the layout after its asynchronous profile load, which can complete after the
     // routed page has already rendered; a fixed short poll therefore races it. Use the fixture's startup contract instead.

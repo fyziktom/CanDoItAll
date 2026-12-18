@@ -2623,8 +2623,12 @@ public sealed class ProcessProjectionPipelineTests
             shell.Provenance.UsageTelemetry.AbsenceReason);
     }
 
-    [Fact]
-    public async Task Shell_projection_uses_exact_durable_event_aggregates_without_fabricating_manager_end_point()
+    [Theory]
+    [InlineData(ProcessRunEvidenceSource.None)]
+    [InlineData(ProcessRunEvidenceSource.ExecutionObservations)]
+    [InlineData(ProcessRunEvidenceSource.UsageTelemetry)]
+    [InlineData(ProcessRunEvidenceSource.Pricing)]
+    public async Task Shell_projection_uses_exact_durable_event_aggregates_without_fabricating_manager_end_point(ProcessRunEvidenceSource missing)
     {
         await using var dbContext = CreateDbContext();
         var projectionStore = new EfProcessProjectionStore(dbContext);
@@ -2748,9 +2752,9 @@ public sealed class ProcessProjectionPipelineTests
                 identity,
                 claim.SourceGlobalSequence,
                 claim.ClaimToken,
-                ProcessRunRecordCompleteness.Complete,
-                ProcessRunEvidenceSource.All,
-                ProcessRunEvidenceSource.None,
+                missing == ProcessRunEvidenceSource.None ? ProcessRunRecordCompleteness.Complete : ProcessRunRecordCompleteness.Partial,
+                ProcessRunEvidenceSource.All & ~missing,
+                missing,
                 CompletenessWarnings: [],
                 metrics,
                 facts,
@@ -2855,8 +2859,15 @@ public sealed class ProcessProjectionPipelineTests
         Assert.Equal(0.12m, compactShell.Runtime.Stats.EstimatedCost);
         Assert.Equal(0.11m, compactShell.Runtime.Stats.ActualCost);
         Assert.Empty(compactShell.Runtime.MetricPoints);
-        Assert.Contains("18 tokens", compactShell.Runtime.Summary, StringComparison.Ordinal);
-        Assert.Contains("0.11 actual cost", compactShell.Runtime.Summary, StringComparison.Ordinal);
+        Assert.Equal(missing != ProcessRunEvidenceSource.None, compactShell.Runtime.Stats.HasIncompleteUsage);
+        if (missing == ProcessRunEvidenceSource.None) {
+            Assert.Contains("18 tokens", compactShell.Runtime.Summary, StringComparison.Ordinal);
+            Assert.Contains("0.11 actual cost", compactShell.Runtime.Summary, StringComparison.Ordinal);
+        } else {
+            Assert.Contains("Usage is incomplete", compactShell.Runtime.Summary, StringComparison.Ordinal);
+            Assert.Contains(missing.ToString(), compactShell.Runtime.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("0.11 actual cost", compactShell.Runtime.Summary, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

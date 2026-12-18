@@ -353,6 +353,7 @@ public sealed class RuntimeStateEnvelopeCompatibilityTests
         var decision = policy.Evaluate(request);
 
         Assert.Equal(RuntimeStateCompatibilityOutcome.Incompatible, decision.Outcome);
+        Assert.True(decision.ToolAccessChanged);
         Assert.Contains("toolset", decision.Reason, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -366,7 +367,18 @@ public sealed class RuntimeStateEnvelopeCompatibilityTests
         var decision = policy.Evaluate(request);
 
         Assert.Equal(RuntimeStateCompatibilityOutcome.Incompatible, decision.Outcome);
+        Assert.False(decision.ToolAccessChanged);
         Assert.Contains("context-policy", decision.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Approval_access_change_includes_policy_and_assignment_but_not_a_compatible_restore() {
+        var policy = new MafRuntimeStateCompatibilityPolicy();
+        var request = CreateCurrentRequest(CreateEnvelope());
+
+        Assert.False(policy.Evaluate(request).ToolAccessChanged);
+        Assert.True(policy.Evaluate(request with { CurrentAuthorityPolicyFingerprint = "new-policy" }).ToolAccessChanged);
+        Assert.True(policy.Evaluate(request with { CurrentCapabilityPolicyFingerprint = "new-assignment" }).ToolAccessChanged);
     }
 
     [Fact]

@@ -576,8 +576,13 @@
     private RenderFragment RenderGraphMetricGrid(string title) => @<Stack GapScale="LayoutGap.Medium"
                                                                           data-testid="processes-graph-metric-grid">
         <Grid Gap="LayoutGap.Medium" ColumnsLg="4">
-            @RenderMetricCard("Cost", Session.FormatCurrency(Session.CurrentShell.Runtime.Stats.ActualCost), Session.CurrentShell.Runtime.Stats.ActualCost > 0 ? "success" : "neutral", $"{title}: actual cost projected from runtime usage data when provider metrics are linked.")
-            @RenderMetricCard("Tokens", FormatTokenCount(ResolveRuntimeTotalTokens(Session.CurrentShell.Runtime.Stats)), ResolveRuntimeTotalTokens(Session.CurrentShell.Runtime.Stats) > 0 ? "info" : "neutral", "Provider-reported total tokens for the selected history scope, including hidden reasoning tokens when reported.")
+            @if (Session.CurrentShell.Runtime.Stats.HasIncompleteUsage) {
+                @RenderMetricCard("Cost", "Incomplete", "warning", "Some execution, usage or pricing evidence is missing. The total cannot be confirmed.")
+                @RenderMetricCard("Tokens", "Incomplete", "warning", "Some execution, usage or pricing evidence is missing. The total cannot be confirmed.")
+            } else {
+                @RenderMetricCard("Cost", Session.FormatCurrency(Session.CurrentShell.Runtime.Stats.ActualCost), Session.CurrentShell.Runtime.Stats.ActualCost > 0 ? "success" : "neutral", $"{title}: actual cost projected from runtime usage data when provider metrics are linked.")
+                @RenderMetricCard("Tokens", FormatTokenCount(ResolveRuntimeTotalTokens(Session.CurrentShell.Runtime.Stats)), ResolveRuntimeTotalTokens(Session.CurrentShell.Runtime.Stats) > 0 ? "info" : "neutral", "Provider-reported total tokens for the selected history scope, including hidden reasoning tokens when reported.")
+            }
             @RenderMetricCard("Time", FormatDuration(Session.CurrentShell.Runtime.Stats.DurationMs), Session.CurrentShell.Runtime.Stats.DurationMs > 0 ? "info" : "neutral", "Observed runtime span in the selected history page.")
             @RenderMetricCard("Tool usage", Session.CurrentShell.Runtime.Stats.ToolCallCount.ToString(CultureInfo.InvariantCulture), Session.CurrentShell.Runtime.Stats.ToolCallCount > 0 ? "warning" : "neutral", "Runtime dispatch, step, and manager events grouped as tool/activity usage.")
         </Grid>

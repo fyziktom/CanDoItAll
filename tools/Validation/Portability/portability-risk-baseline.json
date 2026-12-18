@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-17T21:49:30.652741+00:00",
+  "generated_utc": "2026-12-18T02:00:15.394797+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16375,
+  "allowance_count": 16388,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7742,6 +7742,12 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedActionRequest.cs",
+      "category": "mcp",
+      "source_fingerprint": "615311aa6b00ef065795ac48b273d6eeb7b4bfdd65eaa6bd178b8ef002af8498",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAgentAutomation.cs",
       "category": "case-policy",
       "source_fingerprint": "66733ac3303043f90775fdab0fec415d0585f18332423b7511476d629c20bcd6",
@@ -7775,6 +7781,24 @@
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedChatActions.cs",
       "category": "case-policy",
       "source_fingerprint": "74eef777d679ebea6c8ad3fb64e58c91fb46dcafe36e0174f73f48175b8ce6fb",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedChatActions.cs",
+      "category": "mcp",
+      "source_fingerprint": "1adcdc314ba186285feb4fbf6fd5388c35dd0dfbd518ecb323a5f2a5516c5faf",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedChatActions.cs",
+      "category": "mcp",
+      "source_fingerprint": "db244e6e5c0c1df13cbc273c5dc6c4ab4a91f37bca9e0ebf589f4b7ebcf872c6",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedChatActions.cs",
+      "category": "mcp",
+      "source_fingerprint": "feba8669207e531bd4a4daa988b00dce927ef73abf447c900d422f093bffc991",
       "count": 1
     },
     {
@@ -17194,13 +17218,31 @@
     {
       "path": "src/Integration/CanDoItAll.FileTools.Integration.Abstractions/FileToolsBrowseItemActionContracts.cs",
       "category": "external-tool",
+      "source_fingerprint": "36f32143e9a5cd091bae6c765180a1235b63ea78d8d1c8fafe0c1071b98ba0f0",
+      "count": 1
+    },
+    {
+      "path": "src/Integration/CanDoItAll.FileTools.Integration.Abstractions/FileToolsBrowseItemActionContracts.cs",
+      "category": "external-tool",
       "source_fingerprint": "3d14cd6014d33ae285ccbdec81fe21b6dafba19c0a664691f74cd1b99cb09b9d",
       "count": 1
     },
     {
       "path": "src/Integration/CanDoItAll.FileTools.Integration.Abstractions/FileToolsBrowseItemActionContracts.cs",
       "category": "external-tool",
+      "source_fingerprint": "4765e31b2a6f9258bd0d4f49cb8ea2e9646ae35b40b94ed1e656e414e87f2d6a",
+      "count": 1
+    },
+    {
+      "path": "src/Integration/CanDoItAll.FileTools.Integration.Abstractions/FileToolsBrowseItemActionContracts.cs",
+      "category": "external-tool",
       "source_fingerprint": "4b4f50656f3f658c06e108561588935fb43b1d012ed820bc0d7c03ecc205a42d",
+      "count": 1
+    },
+    {
+      "path": "src/Integration/CanDoItAll.FileTools.Integration.Abstractions/FileToolsBrowseItemActionContracts.cs",
+      "category": "external-tool",
+      "source_fingerprint": "4b630a0647403e2e86d98ed445f0b9e7acbd79ee15d3bb4c83efdde6cf4eb2ee",
       "count": 1
     },
     {
@@ -18093,6 +18135,12 @@
     },
     {
       "path": "src/Integration/CanDoItAll.FileTools.Integration/FileToolsBrowseItemActionService.cs",
+      "category": "case-policy",
+      "source_fingerprint": "40fac0533e738787a8da3f3f7496d96e18a784c9245b8e34d593405b3989fe20",
+      "count": 1
+    },
+    {
+      "path": "src/Integration/CanDoItAll.FileTools.Integration/FileToolsBrowseItemActionService.cs",
       "category": "external-tool",
       "source_fingerprint": "02bb6998f4baeb8d3c28a765b1b386643e02999a16672b0bd96822ce379a1f1e",
       "count": 1
@@ -18119,12 +18167,6 @@
       "path": "src/Integration/CanDoItAll.FileTools.Integration/FileToolsBrowseItemActionService.cs",
       "category": "external-tool",
       "source_fingerprint": "25446e2d9bf30f80d44931a73b35ed919f1db8b0e33e82451e6300f80f374c1e",
-      "count": 1
-    },
-    {
-      "path": "src/Integration/CanDoItAll.FileTools.Integration/FileToolsBrowseItemActionService.cs",
-      "category": "external-tool",
-      "source_fingerprint": "28101c963323365be9bd60173cd6b5459782237dfb96277c4942fabe775fdb26",
       "count": 1
     },
     {
@@ -18244,6 +18286,12 @@
     {
       "path": "src/Integration/CanDoItAll.FileTools.Integration/FileToolsBrowseItemActionService.cs",
       "category": "external-tool",
+      "source_fingerprint": "a86522909848cea7e64d81e57d0ac127422a21a37b3bdc58dcca11d9aeb8edd6",
+      "count": 1
+    },
+    {
+      "path": "src/Integration/CanDoItAll.FileTools.Integration/FileToolsBrowseItemActionService.cs",
+      "category": "external-tool",
       "source_fingerprint": "a9acba97dc3825efd8eb7b8de38bf817887a44209acd7a0fd1fad8ae33867bcd",
       "count": 1
     },
@@ -18329,6 +18377,12 @@
       "path": "src/Integration/CanDoItAll.FileTools.Integration/FileToolsBrowseItemActionService.cs",
       "category": "external-tool",
       "source_fingerprint": "f1aa5b669fa5b2a0f0d62e7129a1351b65f03ba5bc7a657cb2525a65e6916a52",
+      "count": 1
+    },
+    {
+      "path": "src/Integration/CanDoItAll.FileTools.Integration/FileToolsBrowseItemActionService.cs",
+      "category": "external-tool",
+      "source_fingerprint": "fd518df43edfb766cb927e87bd770618882b57b27c33e32956da4b8a50aaf5ca",
       "count": 1
     },
     {
@@ -32560,14 +32614,14 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Capabilities/SkillCapabilityBuilder.cs",
       "category": "process-start",
-      "source_fingerprint": "48566057574fbb3ab457080668bf6c837273ff3189668171e1cc55f520de826e",
-      "count": 3
+      "source_fingerprint": "0e1db28b24f288cf129336200a53356d2c71a5e271f55e4b123bd72e268289cf",
+      "count": 1
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Capabilities/SkillCapabilityBuilder.cs",
       "category": "process-start",
-      "source_fingerprint": "9e545df63c159a0aeaa3543e622aa5b083897dc2e7de6a534e178e004d2dff00",
-      "count": 1
+      "source_fingerprint": "48566057574fbb3ab457080668bf6c837273ff3189668171e1cc55f520de826e",
+      "count": 3
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Capabilities/SkillScriptExecutionBoundary.cs",
@@ -64856,6 +64910,30 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectDownloadNameSource.cs",
+      "category": "external-tool",
+      "source_fingerprint": "115b61402f35a4687674dcb85ed24fc0ab116bf795d826fcd3e8be4e613a7545",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectDownloadNameSource.cs",
+      "category": "external-tool",
+      "source_fingerprint": "6a874ea7fa4554f4ef789a1ce1db48c66a0c974a146d5fab2406a6d57a4aa0a7",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectDownloadNameSource.cs",
+      "category": "external-tool",
+      "source_fingerprint": "88b10d275b7b87fc93eefa37c87bdc5db04f5a229250ae83aaba951f52cf7490",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectDownloadNameSource.cs",
+      "category": "external-tool",
+      "source_fingerprint": "edff391e327a58b0f893103fb0661ebf04dbc2d575e388c235a522cd994218f9",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectGovernedInvocationSource.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "cd08bf3ce39882594fbe7c2e9d0877517e78cb350baa30fb245ce90aab558f08",
@@ -69422,12 +69500,6 @@
       "count": 1
     },
     {
-      "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectStructureRuntimeNodeMetadataBoundary.cs",
-      "category": "absolute-path-field",
-      "source_fingerprint": "f582b27d0190d81484cd121c46a0bff781b057028ea401594ed4ef1241cfa8bd",
-      "count": 1
-    },
-    {
       "path": "src/Modules/CanDoItAll.Modules.Workbench/ProjectStructure/ProjectStructureRuntimePathResolver.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "74913a858028bfb8bbb1c8877ed1a584913c1669c66fa163d5fe343c4e8c5450",
@@ -70181,6 +70253,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Services/WorkbenchModuleServiceCollectionExtensions.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "4bf73d0a010c2bbedc501530579a6656d81a4433bbc0dd29cd21a3d956be32d2",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Workbench/Services/WorkbenchModuleServiceCollectionExtensions.cs",
+      "category": "external-tool",
+      "source_fingerprint": "039f066eac87dc0b4023568395037629cfaf68c17afb1c04519954a37155718c",
       "count": 1
     },
     {

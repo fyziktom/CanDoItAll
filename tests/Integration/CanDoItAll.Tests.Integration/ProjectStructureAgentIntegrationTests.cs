@@ -4586,6 +4586,22 @@ public sealed class ProjectStructureAgentIntegrationTests
     }
 
     [Fact]
+    public async Task AgentService_CreateNodeAsync_requires_missing_runtime_information_without_inventing_a_kind() {
+        await using var application = await TestApplication.CreateAsync();
+        await using var scope = application.Services.CreateAsyncScope();
+        var project = await CreateProjectAsync(scope.ServiceProvider.GetRequiredService<ProjectsService>(), "Empty runtime");
+        var service = scope.ServiceProvider.GetRequiredService<ProjectStructureAgentService>();
+        var input = new ProjectStructureNodeCreateInput(ProjectObjectType.Environment, "Unspecified", "", "", $"project:{project}");
+        var error = await Assert.ThrowsAsync<ProjectStructureAgentException>(() => service.CreateNodeAsync(project, input, DefaultAgent));
+
+        Assert.Equal("InvalidRuntimeMetadata", error.ErrorCode);
+        Assert.True(error.IsSafeToExpose && error.CanRetryWithCorrectedInput);
+        Assert.Contains("Ask which runtime", error.Message, StringComparison.Ordinal);
+        var surface = await scope.ServiceProvider.GetRequiredService<ProjectWorkbenchService>().GetStructureAsync(project);
+        Assert.DoesNotContain(surface.Nodes, node => node.Title == input.Title);
+    }
+
+    [Fact]
     public async Task AgentService_CreateNodeAsync_rejects_a_subtype_and_environment_kind_mismatch()
     {
         await using var application = await TestApplication.CreateAsync();

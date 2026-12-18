@@ -864,8 +864,10 @@ internal static partial class ProcessInvocationSnapshotMapper
             mappedFocusedEvent,
             mappedFocusedAgent,
             mappedAgents,
-            hasDerivedProjection ? MapUsage(shell.Runtime.Stats) : null,
-            attentionSummary,
+            hasDerivedProjection && !shell.Runtime.Stats.HasIncompleteUsage ? MapUsage(shell.Runtime.Stats) : null,
+            hasDerivedProjection && shell.Runtime.Stats.HasIncompleteUsage
+                ? "Usage data is incomplete. Execution, token and cost totals cannot be verified. " + attentionSummary
+                : attentionSummary,
             provenance,
             coverage,
             databaseProfileGeneration,

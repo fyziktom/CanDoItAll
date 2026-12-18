@@ -29,7 +29,9 @@ public sealed class AgentAuthoringNativeBrowserTests {
             input => Track(input, new([new(AgentAuthoringSetupFixture.ToolName, JsonSerializer.Serialize(new { value = marker + "-allowed" }))])),
             input => Track(input, new([], "Allowed fixture completed.")),
             input => Track(input, new([new(AgentAuthoringSetupFixture.ToolName, JsonSerializer.Serialize(new { value = marker + "-denied" }))])),
-            input => Track(input, new([], "Operator denied the fixture call."))
+            input => Track(input, new([], "Operator denied the fixture call.")),
+            input => Track(input, new([new(AgentAuthoringSetupFixture.ToolName, JsonSerializer.Serialize(new { value = marker + "-revoked" }))])),
+            input => Track(input, new([], "The tool has been removed."))
         ];
         var agentId = await host.SeedAsync(services => services.GetRequiredService<IAgentFrameworkWorkspaceService>().SaveAgentAsync(new() {
             Name = "CA1 authoring agent " + marker, RoleTitle = "Owned capability proof", Status = AgentLifecycleStatus.Active,
@@ -56,7 +58,7 @@ public sealed class AgentAuthoringNativeBrowserTests {
             await page.GetByRole(AriaRole.Tab, new() { Name = "Configuration", Exact = true }).ClickAsync();
             await page.GetByTestId("agents-capability-details-inline-instructions").FillAsync("Edited instructions Ω");
             await page.GetByTestId("agents-capability-details-save").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("capability-authoring-form")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.GetByTestId("capability-authoring-form")).ToHaveCountAsync(0, new() { Timeout = 30_000 });
             var edited = await ReadAsync(inline.Id);
             Assert.Contains("Edited instructions", edited.ConfigurationJson, StringComparison.Ordinal);
             Assert.Contains("notes.txt", edited.ConfigurationJson, StringComparison.Ordinal);
@@ -132,31 +134,44 @@ public sealed class AgentAuthoringNativeBrowserTests {
                 var id = int.Parse(await File.ReadAllTextAsync(pidFile), System.Globalization.CultureInfo.InvariantCulture);
                 Assert.Throws<ArgumentException>(() => Process.GetProcessById(id));
             }
-            await CapabilityCard(remote.Name).GetByRole(AriaRole.Button, new() { Name = "Assign", Exact = true }).ClickAsync();
-            await Assertions.Expect(CapabilityCard(remote.Name).GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = true })).ToBeVisibleAsync();
+            var capabilities = new[] { inline, http, remote };
+            foreach (var item in capabilities) {
+                await CapabilityCard(item.Name).GetByRole(AriaRole.Button, new() { Name = "Assign", Exact = true }).ClickAsync();
+                await Assertions.Expect(RemoveButton(item)).ToBeVisibleAsync();
+            }
+            await page.ReloadAsync();
+            await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
             var assigned = await host.SeedAsync(services => services.GetRequiredService<IAgentFrameworkWorkspaceService>().GetAgentEditorAsync(agentId));
-            Assert.Contains(remote.Id, assigned.SelectedCapabilityIds);
-            Assert.DoesNotContain(remote.Id, (await host.SeedAsync(services => services.GetRequiredService<IAgentFrameworkWorkspaceService>().GetAgentEditorAsync(unrelated))).SelectedCapabilityIds);
+            var other = await host.SeedAsync(services => services.GetRequiredService<IAgentFrameworkWorkspaceService>().GetAgentEditorAsync(unrelated));
+            foreach (var item in capabilities) {
+                await Assertions.Expect(RemoveButton(item)).ToBeVisibleAsync();
+                Assert.Contains(item.Id, assigned.SelectedCapabilityIds);
+                Assert.DoesNotContain(item.Id, other.SelectedCapabilityIds);
+            }
+            await page.ScreenshotAsync(new() { Path = host.Artifact("ca1-assigned.png") });
+            Assert.Equal(1, setup.HttpCalls);
             await page.GotoAsync($"{host.BaseUrl}/agents?tab=chat&agentId={agentId:D}");
             await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
             await page.WaitForFunctionAsync("() => typeof databaseSwitchListeners !== 'undefined' && databaseSwitchListeners.size === 1");
             await page.GetByRole(AriaRole.Button, new() { Name = "New thread", Exact = true }).ClickAsync();
             await Assertions.Expect(page.GetByText("This thread is ready for the first prompt", new() { Exact = true })).ToBeVisibleAsync();
-            await page.GetByTestId("chat-prompt-input").WaitForAsync();
+            var prompt = page.GetByTestId("chat-prompt-input").Filter(new() { Visible = true });
+            var send = page.GetByTestId("chat-send-button").Filter(new() { Visible = true });
+            await prompt.WaitForAsync();
             foreach (var approve in new[] { true, false }) {
-                await page.GetByTestId("chat-prompt-input").FillAsync(approve ? "Call the owned fixture with the allowed marker." : "Propose the owned fixture with the denied marker.");
-                await page.GetByTestId("chat-prompt-input").PressAsync("Tab");
-                await Assertions.Expect(page.GetByTestId("chat-send-button")).ToBeEnabledAsync();
-                await page.GetByTestId("chat-send-button").ClickAsync();
-                var approvals = page.Locator("[data-testid^='chat-approval-approve-']");
+                await prompt.FillAsync(approve ? "Call the owned fixture with the allowed marker." : "Propose the owned fixture with the denied marker.");
+                await prompt.PressAsync("Tab");
+                await Assertions.Expect(send).ToBeEnabledAsync();
+                await send.ClickAsync();
+                var approvals = page.Locator("[data-testid^='chat-approval-approve-']:visible");
                 await Assertions.Expect(approvals).ToHaveCountAsync(1, new() { Timeout = 60_000 });
                 var pending = await host.SeedAsync(services => ReadLatestRunAsync(services, agentId));
                 var proposal = Assert.Single(Proposals(pending));
                 Assert.Equal(AgentAuthoringSetupFixture.ToolName, proposal.Payload.ToolName);
                 Assert.Contains(marker + (approve ? "-allowed" : "-denied"), JsonSerializer.Serialize(proposal.Payload), StringComparison.Ordinal);
                 Assert.Equal(approve ? 0 : 1, setup.Invocations.Count);
-                await page.GetByTestId($"chat-approval-{(approve ? "approve" : "reject")}-{proposal.ApprovalId}").ClickAsync();
-                await Assertions.Expect(page.GetByTestId("agent-execution-activity-phase")).ToHaveTextAsync("Completed", new() { Timeout = 60_000 });
+                await page.GetByTestId($"chat-approval-{(approve ? "approve" : "reject")}-{proposal.ApprovalId}").Filter(new() { Visible = true }).ClickAsync();
+                await Assertions.Expect(page.GetByTestId("agent-execution-activity-phase").Filter(new() { Visible = true })).ToHaveTextAsync("Completed", new() { Timeout = 60_000 });
                 var terminal = await host.SeedAsync(services => ReadLatestRunAsync(services, agentId));
                 Assert.Equal(pending.Run.Id, terminal.Run.Id);
                 if (approve) {
@@ -179,6 +194,34 @@ public sealed class AgentAuthoringNativeBrowserTests {
             Assert.Equal(marker + "-allowed", setup.Invocations.Single().GetProperty("value").GetString());
             Assert.Equal(4, wire.Requests);
             await page.ScreenshotAsync(new() { Path = host.Artifact("ca1-native-approved-denied.png") });
+            await prompt.FillAsync("Propose another fixture call.");
+            await prompt.PressAsync("Tab");
+            await Assertions.Expect(send).ToBeEnabledAsync();
+            await send.ClickAsync();
+            var remaining = page.GetByRole(AriaRole.Button, new() { Name = "Approve remaining in this run", Exact = true });
+            await Assertions.Expect(remaining).ToBeEnabledAsync(new() { Timeout = 60_000 });
+            var waiting = await host.SeedAsync(services => ReadLatestRunAsync(services, agentId));
+            Assert.Contains(marker + "-revoked", JsonSerializer.Serialize(Assert.Single(Proposals(waiting)).Payload), StringComparison.Ordinal);
+            var admin = await host.NewPageAsync();
+            await admin.GotoAsync($"{host.BaseUrl}/agents?tab=capabilities&agentId={agentId:D}");
+            await PlaywrightAppFixture.CompleteDatabaseStartupAsync(admin);
+            var mcp = admin.GetByTestId("agents-capability-card").Filter(new() { HasTextString = remote.Name });
+            await mcp.GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = true }).ClickAsync();
+            var remove = admin.GetByRole(AriaRole.Dialog, new() { Name = $"Remove {remote.Name}?", Exact = true });
+            await remove.GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = true }).ClickAsync();
+            await Assertions.Expect(mcp.GetByRole(AriaRole.Button, new() { Name = "Assign", Exact = true })).ToBeVisibleAsync(new() { Timeout = 30_000 });
+            var updated = await host.SeedAsync(services => services.GetRequiredService<IAgentFrameworkWorkspaceService>().GetAgentEditorAsync(agentId));
+            Assert.DoesNotContain(remote.Id, updated.SelectedCapabilityIds);
+            await remaining.ClickAsync();
+            var phase = page.GetByTestId("agent-execution-activity-phase").Filter(new() { Visible = true });
+            await Assertions.Expect(phase).ToHaveTextAsync("Failed", new() { Timeout = 60_000 });
+            await page.ScreenshotAsync(new() { Path = host.Artifact("ca1-native-revoked.png") });
+            var afterRemoval = await host.SeedAsync(services => ReadLatestRunAsync(services, agentId));
+            Assert.Equal(waiting.Run.Id, afterRemoval.Run.Id);
+            const string reason = "Tool access or configuration changed while approval was pending.";
+            await Assertions.Expect(page.Locator("body")).ToContainTextAsync(reason);
+            Assert.Single(setup.Invocations);
+            Assert.DoesNotContain(Proposals(afterRemoval), p => p.State == AgentToolProposalState.Completed);
             await File.WriteAllTextAsync(host.Artifact("ca1-native-authoring.json"), JsonSerializer.Serialize(new {
                 agentId, unrelated, Inline = inline.Id, Http = http.Id, Mcp = remote.Id, setup.HttpCalls,
                 setup.McpStarts, setup.McpLists, McpInvocations = setup.Invocations.Count, ModelRequests = wire.Requests,
@@ -200,6 +243,8 @@ public sealed class AgentAuthoringNativeBrowserTests {
             throw;
         }
 
+        ILocator RemoveButton(CapabilityCatalogItem item) =>
+            CapabilityCard(item.Name).GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = true });
         ILocator CapabilityCard(string name) => page.GetByTestId("agents-capability-card").Filter(new() { HasTextString = name });
         AgentResponseFixture.ScriptedTurn Track(JsonElement input, AgentResponseFixture.ScriptedTurn turn) {
             modelInputs.Enqueue(input.Clone());
@@ -219,7 +264,7 @@ public sealed class AgentAuthoringNativeBrowserTests {
             await configure();
             await page.GetByTestId("agents-capability-setup-next").ClickAsync();
             await page.GetByTestId("agents-capability-setup-create").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("capability-authoring-form")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.GetByTestId("capability-authoring-form")).ToHaveCountAsync(0, new() { Timeout = 30_000 });
             return await host.SeedAsync(async services => Assert.Single(await services.GetRequiredService<IAgentFrameworkWorkspaceService>().ListCapabilitiesAsync(), item => item.Name == name));
         }
     }

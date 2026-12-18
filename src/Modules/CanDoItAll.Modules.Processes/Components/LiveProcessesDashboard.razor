@@ -1065,7 +1065,7 @@
             return $"Current: {EnsureSentence(run.CurrentStep.Summary)}";
         }
 
-        var runtimeEvent = ResolveRunCardEvent(run.RecentEvents);
+        var runtimeEvent = ResolveRunCardEvent(run);
         return runtimeEvent is null
             ? "No recent runtime events are attached to this run."
             : $"{runtimeEvent.EventType}: {runtimeEvent.Summary}";
@@ -1129,11 +1129,14 @@
             : EnsureSentence(run.CurrentStep.Summary);
     }
 
-    private static ProcessLiveRunEventProjection? ResolveRunCardEvent(IReadOnlyList<ProcessLiveRunEventProjection> events)
-        => events
-            .OrderByDescending(item => IsAttentionEventType(item.EventType))
+    private static ProcessLiveRunEventProjection? ResolveRunCardEvent(ProcessLiveProcessSnapshot run) {
+        var prioritizeProblem = run.Status is ProcessProjectedRunStatus.NeedsAttention or ProcessProjectedRunStatus.Failed;
+        return run.RecentEvents
+            .OrderByDescending(item => prioritizeProblem && IsAttentionEventType(item.EventType))
+            .ThenByDescending(item => item.GlobalSequence)
             .ThenByDescending(item => item.OccurredAtUtc)
             .FirstOrDefault();
+    }
 
     private string FormatCurrency(decimal value)
         => CurrencyFormatter.Format(value);

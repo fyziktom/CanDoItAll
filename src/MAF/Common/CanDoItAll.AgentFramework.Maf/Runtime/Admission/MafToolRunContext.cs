@@ -108,6 +108,7 @@ internal sealed class MafToolRunContext {
             var evaluation = MafRuntimeSessionBuilder.ResolveRestoreEvaluation(agent, provider, model, chat, options,
                 isApprovalContinuation: true);
             if (!evaluation.ShouldRestore) {
+                evaluation.RequireUnchangedApprovalTools();
                 throw Denied("The saved approval SDK checkpoint is incompatible with current execution authority.");
             }
 

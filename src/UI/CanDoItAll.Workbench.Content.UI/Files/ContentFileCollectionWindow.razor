@@ -97,8 +97,11 @@
                             Text="Back to files"
                             data-testid="project-structure-file-browser-back"
                             Click="view.Back" />
-                    <StatusBadge Tone="info"
-                                 Text="Read only" />
+                    @if (preview.DownloadUrl is { } href) {
+                        <Button Text="Download" Icon="download" Size="ButtonSize.Small" Href="@href" download="" data-enhance-nav="false"
+                                data-testid="project-structure-file-browser-download" />
+                    }
+                    <StatusBadge Tone="info" Text="@(preview.SaveRequested.HasDelegate ? "Editable" : "Read only")" />
                 </Cluster>
                 <FileInteraction Request="preview.Request"
                                  ContentSource="preview.ContentSource"

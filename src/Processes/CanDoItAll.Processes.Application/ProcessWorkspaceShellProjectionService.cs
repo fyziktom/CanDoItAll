@@ -881,7 +881,9 @@ public sealed class ProcessWorkspaceShellProjectionService(
             SaturateToInt(metrics.OutputTokenCount),
             SaturateToInt(metrics.TotalTokenCount),
             decimal.Round(metrics.EstimatedCost, 6, MidpointRounding.AwayFromZero),
-            decimal.Round(metrics.ActualCost, 6, MidpointRounding.AwayFromZero));
+            decimal.Round(metrics.ActualCost, 6, MidpointRounding.AwayFromZero)) {
+            HasIncompleteUsage = record.Summary.HasIncompleteUsage()
+        };
     }
 
     private static IReadOnlyList<ProcessRuntimeMetricPointProjection> BuildMetricPoints(
@@ -1256,6 +1258,10 @@ public sealed class ProcessWorkspaceShellProjectionService(
         }
 
         var metrics = record.Summary.Metrics;
+        if (record.Summary.HasIncompleteUsage()) {
+            return FormattableString.Invariant(
+                $"{record.Summary.Disposition} run with {metrics.CompletedStepCount}/{metrics.TotalStepCount} completed steps. Usage is incomplete. Missing evidence ({record.Summary.MissingEvidenceSources}). Execution counts, token totals and costs cannot be confirmed.");
+        }
         var hardFacts = FormattableString.Invariant(
             $"{record.Summary.Disposition} run with {metrics.CompletedStepCount}/{metrics.TotalStepCount} completed steps, {metrics.ExecutionCount} executions, {metrics.TotalTokenCount:N0} tokens, and {metrics.ActualCost:0.####} actual cost.");
         return record.Summary.Narrative is { } narrative
