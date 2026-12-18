@@ -822,10 +822,10 @@ function Write-AndValidateComposeConfig {
         "db" = "postgres:18.6-alpine"
         "deterministic-personal-upstream" = $UpstreamImage
         "deterministic-upstream" = $UpstreamImage
-        "e2e-central" = "mcr.microsoft.com/dotnet/aspnet:10.0.14"
-        "e2e-client-a" = "mcr.microsoft.com/dotnet/aspnet:10.0.14"
-        "e2e-client-b" = "mcr.microsoft.com/dotnet/aspnet:10.0.14"
-        "e2e-runner" = "mcr.microsoft.com/dotnet/aspnet:10.0.14"
+        "e2e-central" = $ToolImage
+        "e2e-client-a" = $ToolImage
+        "e2e-client-b" = $ToolImage
+        "e2e-runner" = $ToolImage
     }
     $expectedPorts = @{
         "central" = @($PortBase, 8080)
