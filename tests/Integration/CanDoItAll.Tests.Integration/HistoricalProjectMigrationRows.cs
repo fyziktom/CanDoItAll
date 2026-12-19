@@ -13,7 +13,7 @@ namespace CanDoItAll.Tests.Integration;
 
 internal static class HistoricalProjectMigrationRows {
     internal static Task InsertCleanupAsync(AppDbContext database, ProjectCrossModuleMutationRecord row)
-        => database.Database.ExecuteSqlInterpolatedAsync($"""
+        => database.Database.ExecuteSqlAsync($"""
             INSERT INTO "Workbench_ProjectCrossModuleMutations"
                 ("Id", "ProjectId", "ScopeNodeKey", "MutationKind", "Status", "PayloadJson", "ErrorMessage",
                  "AttemptCount", "CreatedAtUtc", "UpdatedAtUtc", "CompletedAtUtc", "ApprovalState", "LastAttemptAtUtc")
@@ -24,7 +24,7 @@ internal static class HistoricalProjectMigrationRows {
 
     internal static Task InsertReservationAsync(AppDbContext database, ProjectCreationReservationRecord row) {
         var imported = row.ImportedHistory is null ? null : JsonSerializer.Serialize(row.ImportedHistory, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        return database.Database.ExecuteSqlInterpolatedAsync($"""
+        return database.Database.ExecuteSqlAsync($"""
             INSERT INTO "Projects_ProjectCreationReservations"
                 ("Id", "DatabaseProfileId", "ProjectId", "LifetimeId", "RequesterId", "ParentProjectId", "ParentLifetimeId",
                  "State", "CreatedAtUtc", "ConsumedAtUtc", "CancelledAtUtc", "ImportedHistory")
@@ -35,7 +35,7 @@ internal static class HistoricalProjectMigrationRows {
     }
 
     internal static Task InsertResourceAsync(AppDbContext database, ProjectResource row)
-        => database.Database.ExecuteSqlInterpolatedAsync($"""
+        => database.Database.ExecuteSqlAsync($"""
             INSERT INTO "Resources_ProjectResources"
                 ("Id", "ProjectId", "ProjectLifetimeId", "OwnerPartyId", "MaintainerPartyId", "ResourceKind", "Name", "Description",
                  "ConnectorPluginKey", "ConfigSchemaVersion", "LocationOrIdentifier", "ConfigJson", "LinkedSecretIdsJson",
@@ -71,7 +71,7 @@ internal static class HistoricalProjectMigrationRows {
     }
 
     internal static Task InsertWorkflowDefinitionAsync(AppDbContext database, WorkflowDefinitionRecord row)
-        => database.Database.ExecuteSqlInterpolatedAsync($"""
+        => database.Database.ExecuteSqlAsync($"""
             INSERT INTO "AgentFramework_WorkflowDefinitions"
                 ("WorkflowId", "VersionId", "Revision", "Name", "Description", "Status", "PreferredBackend", "DefinitionJson",
                  "InstructionSnapshotSchemaVersion", "CreatedAtUtc", "UpdatedAtUtc")
@@ -80,7 +80,7 @@ internal static class HistoricalProjectMigrationRows {
             """);
 
     private static Task InsertSchedulerPlanAsync(AppDbContext database, SchedulerPlan row)
-        => database.Database.ExecuteSqlInterpolatedAsync($"""
+        => database.Database.ExecuteSqlAsync($"""
             INSERT INTO "SchedulerPlanner_Plans" ("Id", "Name", "Description", "TargetKind", "TargetId", "TargetVersionId",
                 "TargetNameSnapshot", "CronExpression", "CronDescription", "TimeZoneId", "MisfirePolicy", "IsEnabled",
                 "StartAtUtc", "EndAtUtc", "InputJson", "StructureAuthorityJson", "AutomationTriggerId", "AutomationTriggerKey",
@@ -92,7 +92,7 @@ internal static class HistoricalProjectMigrationRows {
             """);
 
     private static Task InsertTestPlanAsync(AppDbContext database, TestPlan row)
-        => database.Database.ExecuteSqlInterpolatedAsync($"""
+        => database.Database.ExecuteSqlAsync($"""
             INSERT INTO "TestLab_TestPlans" ("Id", "ProjectId", "ProjectLifetimeId", "ResponsiblePartyId", "Title", "Phase",
                 "CoverageGoal", "PlaywrightSpecPath", "CreatedAtUtc", "UpdatedAtUtc")
             VALUES ({row.Id}, {row.ProjectId}, {row.ProjectLifetimeId}, {row.ResponsiblePartyId}, {row.Title},
@@ -100,7 +100,7 @@ internal static class HistoricalProjectMigrationRows {
             """);
 
     internal static Task InsertPreparedLaunchAsync(AppDbContext context, ProcessPreparedLaunchEntity row)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
+        => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "process_prepared_launches"
                 ("Id", "CallerIntentId", "RunId", "PlanId", "RequestFingerprint", "PreparationFingerprint", "PayloadJson",
                  "PreparedAtUtc", "AcceptedAtUtc", "Execute", "State", "ContinuationOwner", "ContinuationGeneration",
@@ -112,7 +112,7 @@ internal static class HistoricalProjectMigrationRows {
             """);
 
     internal static Task InsertAssignmentAsync(AppDbContext context, ProcessRuntimeStepAssignmentEntity row)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
+        => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "process_runtime_step_assignments"
                 ("RunId", "StepInstanceId", "PlanId", "StepKey", "RoleKey", "RoleResourceKey", "RoleDisplayName", "ExecutorKind",
                  "ExecutorId", "ExecutorDisplayName", "WorkflowId", "WorkflowVersionId", "WorkflowOutputMapping", "Prompt",

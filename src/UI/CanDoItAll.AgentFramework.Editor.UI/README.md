@@ -10,7 +10,7 @@ partial whole-agent request.
 
 ## Project Type
 
-Razor class library targeting `net10.0`. Build with:
+Razor class library targeting `net11.0`. Build with:
 
 ```powershell
 dotnet build src/UI/CanDoItAll.AgentFramework.Editor.UI/CanDoItAll.AgentFramework.Editor.UI.csproj

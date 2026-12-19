@@ -9,7 +9,7 @@ and tuning endpoints.
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Web`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

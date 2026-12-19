@@ -7,7 +7,7 @@ Portable deterministic tests of the actual Resources controllers, renderer, conf
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 
 ```powershell
 dotnet test tests/Components/CanDoItAll.Resources.UI.Tests/CanDoItAll.Resources.UI.Tests.csproj --configuration Release /m:1

@@ -1658,7 +1658,7 @@ public sealed partial class PersistentWorkflowRunStore(IDbContextFactory<Workflo
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             isPostgres ? IsolationLevel.ReadCommitted : IsolationLevel.Serializable,
             cancellationToken);
-        var currentQuery = isPostgres ? dbContext.Set<WorkflowRunRecordEntity>().FromSqlInterpolated(
+        var currentQuery = isPostgres ? dbContext.Set<WorkflowRunRecordEntity>().FromSql(
             $"SELECT * FROM \"AgentFramework_WorkflowRuns\" WHERE \"RunId\" = {runId.Value} FOR UPDATE")
             : dbContext.Set<WorkflowRunRecordEntity>();
         var current = await currentQuery.AsNoTracking().SingleOrDefaultAsync(row => row.RunId == runId.Value, cancellationToken);
@@ -1909,7 +1909,7 @@ public sealed partial class PersistentWorkflowRunStore(IDbContextFactory<Workflo
         if (source is not null) {
             await source.RequireForMutationAsync(cancellationToken);
         }
-        var query = guarded && dbContext.Database.IsNpgsql() ? dbContext.Set<WorkflowRunRecordEntity>().FromSqlInterpolated(
+        var query = guarded && dbContext.Database.IsNpgsql() ? dbContext.Set<WorkflowRunRecordEntity>().FromSql(
             $"SELECT * FROM \"AgentFramework_WorkflowRuns\" WHERE \"RunId\" = {run.RunId.Value} FOR UPDATE")
             : dbContext.Set<WorkflowRunRecordEntity>();
         var record = await query.SingleOrDefaultAsync(item => item.RunId == run.RunId.Value, cancellationToken);

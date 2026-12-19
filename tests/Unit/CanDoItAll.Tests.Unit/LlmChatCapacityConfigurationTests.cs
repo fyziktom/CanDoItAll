@@ -11,7 +11,7 @@ namespace CanDoItAll.Tests.Unit.LlmChats;
 public sealed class LlmChatCapacityConfigurationTests
 {
     [Fact]
-    public void Configured_streaming_and_dispatch_values_bind_from_configuration()
+    public async Task Configured_streaming_and_dispatch_values_bind_from_configuration()
     {
         using var provider = BuildProvider(new Dictionary<string, string?>
         {
@@ -27,7 +27,7 @@ public sealed class LlmChatCapacityConfigurationTests
             ["LlmChats:Transfer:MaximumTotalRecords"] = "50000"
         });
 
-        provider.GetRequiredService<IStartupValidator>().Validate();
+        await provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
         var streaming = provider.GetRequiredService<LlmChatStreamingOptions>();
         var dispatcher = provider.GetRequiredService<LlmChatExecutionLeaseOptions>();
         var transfer = provider.GetRequiredService<LlmChatTransferOptions>();
@@ -47,11 +47,11 @@ public sealed class LlmChatCapacityConfigurationTests
     }
 
     [Fact]
-    public void Omitted_configuration_preserves_validated_safe_defaults()
+    public async Task Omitted_configuration_preserves_validated_safe_defaults()
     {
         using var provider = BuildProvider(new Dictionary<string, string?>());
 
-        provider.GetRequiredService<IStartupValidator>().Validate();
+        await provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
         var streaming = provider.GetRequiredService<LlmChatStreamingOptions>();
         var dispatcher = provider.GetRequiredService<LlmChatExecutionLeaseOptions>();
         var transfer = provider.GetRequiredService<LlmChatTransferOptions>();
@@ -62,7 +62,7 @@ public sealed class LlmChatCapacityConfigurationTests
     }
 
     [Fact]
-    public void Invalid_streaming_bound_combination_fails_startup()
+    public async Task Invalid_streaming_bound_combination_fails_startup()
     {
         using var provider = BuildProvider(new Dictionary<string, string?>
         {
@@ -70,8 +70,8 @@ public sealed class LlmChatCapacityConfigurationTests
                 (LlmChatStreamingLimits.MaximumPersistedEventTextBytes + 1).ToString()
         });
 
-        var exception = Assert.Throws<OptionsValidationException>(
-            () => provider.GetRequiredService<IStartupValidator>().Validate());
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(
+            async () => await provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None));
         Assert.Contains("LLM Chat streaming configuration is invalid", exception.Message, StringComparison.Ordinal);
     }
 

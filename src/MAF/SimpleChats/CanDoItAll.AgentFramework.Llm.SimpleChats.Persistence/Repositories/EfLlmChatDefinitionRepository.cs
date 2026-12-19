@@ -42,7 +42,7 @@ public sealed class EfLlmChatDefinitionRepository(SimpleChatsDbContext dbContext
 
         var receipt = claim.Receipt;
         var key = receipt.Key;
-        var affected = await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        var affected = await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO "LlmChats_DefinitionCreateReceipts"
                 ("Producer", "Actor", "HistoryNamespace", "IntentId", "SemanticVersion", "SemanticFingerprint",
                  "DefinitionId", "DefinitionRevision", "OriginalConcurrencyToken", "CreatedAtUtc")
@@ -81,7 +81,7 @@ public sealed class EfLlmChatDefinitionRepository(SimpleChatsDbContext dbContext
         CancellationToken cancellationToken = default)
     {
         var row = await dbContext.Set<LlmChatDefinitionRow>()
-            .FromSqlInterpolated($"""
+            .FromSql($"""
                 SELECT *
                 FROM "LlmChats_Definitions"
                 WHERE "Id" = {id.Value}

@@ -84,11 +84,11 @@ public sealed class LocalOperatorUiAccessTests {
     [InlineData("::")]
     [InlineData("::ffff:0.0.0.0")]
     [InlineData("255.255.255.255")]
-    public void API_BOUNDARY_invalid_trust_configuration_fails_startup(string trustedAddress) {
+    public async Task API_BOUNDARY_invalid_trust_configuration_fails_startup(string trustedAddress) {
         using var services = CreateServices(false, trustedAddress);
 
-        var error = Assert.Throws<OptionsValidationException>(() =>
-            services.GetRequiredService<IStartupValidator>().Validate());
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(async () =>
+            await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None));
 
         Assert.Contains("explicit IP addresses", error.Message, StringComparison.Ordinal);
     }

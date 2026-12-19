@@ -7,7 +7,7 @@ Shared production/scenario presentation policy. SchedulerWorkspace owns view and
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 - Authoritative dependencies: [CanDoItAll.Modules.SchedulerPlanner.Presentation.csproj](CanDoItAll.Modules.SchedulerPlanner.Presentation.csproj)
 
 ## Validation

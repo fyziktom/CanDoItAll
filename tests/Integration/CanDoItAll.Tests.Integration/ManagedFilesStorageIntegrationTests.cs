@@ -316,8 +316,6 @@ internal sealed class ManagedFilesTestHost : IAsyncDisposable
     public static async Task<ManagedFilesTestHost> CreateAsync(bool authorizationEnabled = false)
     {
         var testEnvironment = CanDoItAllTestEnvironment.Create("managed-files-host");
-        Quartz.Logging.LogProvider.IsDisabled = false;
-        Quartz.Logging.LogProvider.SetCurrentLogProvider(new NoOpQuartzLogProvider());
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -420,32 +418,5 @@ internal sealed class ManagedFilesTestHost : IAsyncDisposable
             ["DevelopmentManager:ManagerBaseUrl"] = "http://127.0.0.1:6407",
             [LocalRuntimeHostedWorkerPolicy.LaneKindConfigurationKey] = LocalRuntimeHostedWorkerPolicy.McpToolHostLaneKind
         };
-    }
-
-    private sealed class NoOpQuartzLogProvider : Quartz.Logging.ILogProvider
-    {
-        public Quartz.Logging.Logger GetLogger(string name)
-        {
-            return static (_, _, _, _) => false;
-        }
-
-        public IDisposable OpenNestedContext(string message)
-        {
-            return NoOpDisposable.Instance;
-        }
-
-        public IDisposable OpenMappedContext(string key, object value, bool destructure = false)
-        {
-            return NoOpDisposable.Instance;
-        }
-    }
-
-    private sealed class NoOpDisposable : IDisposable
-    {
-        public static readonly IDisposable Instance = new NoOpDisposable();
-
-        public void Dispose()
-        {
-        }
     }
 }

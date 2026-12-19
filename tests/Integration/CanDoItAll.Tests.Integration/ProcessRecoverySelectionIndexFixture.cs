@@ -31,7 +31,7 @@ internal static class ProcessRecoverySelectionIndexFixture {
         var budget = JsonSerializer.Serialize(new ProcessDecisionBudgetEntity {
             Revision = 1, MaximumWorkTicks = 100, MaximumBasisAgeTicks = TimeSpan.TicksPerMinute
         });
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO process_runtime_states ("RunId", "RootRunId", "PlanId", "PlanHash", "Status", "UpdatedAtUtc", "ConcurrencyToken", "BlockedRecoveryActionsJson")
             SELECT md5(ordinal::text)::uuid,
                 CASE WHEN ordinal <= 20000 THEN {HotRoot} WHEN ordinal <= 21000 THEN {SparseRoot} ELSE md5(('root-' || (ordinal % 300))::text)::uuid END,

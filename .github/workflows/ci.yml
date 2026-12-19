@@ -35,9 +35,9 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_NOLOGO: true
   NUGET_XMLDOC_MODE: skip
-  CANDOITALL_COMPONENTS_COMMIT: c8bdae4bce97c1bf126ef8908775e46facb97161
-  CANDOITALL_IPFS_COMMIT: f77e222961d1a6a2b33d551e7540b5353371065d
-  CANDOITALL_FILETOOLS_COMMIT: ce672c533a09ed1c1b3517183d543f2d40ed7083
+  CANDOITALL_COMPONENTS_COMMIT: 89892c89b1d7a305adf5249e7312003aebbc5597
+  CANDOITALL_IPFS_COMMIT: f56f0983fd652d27719b74c8ed8b5fa43d10fec7
+  CANDOITALL_FILETOOLS_COMMIT: fd03a1d8d7d1875278cbc541afcfe21d98b9cffc
 
 jobs:
   dependencies:
@@ -328,7 +328,7 @@ jobs:
 
       - name: Install Chromium for portability browser gates
         shell: pwsh
-        run: ./tests/Playwright/CanDoItAll.Tests.Playwright/bin/Release/net10.0/playwright.ps1 install chromium
+        run: ./tests/Playwright/CanDoItAll.Tests.Playwright/bin/Release/net11.0/playwright.ps1 install chromium
 
       - name: Verify floating chat, Project Structure and shared collaboration in Chromium
         if: runner.os == 'Linux'

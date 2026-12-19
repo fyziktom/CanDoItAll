@@ -32,7 +32,7 @@ New-Item -ItemType Directory -Path $probeRoot | Out-Null
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -43,7 +43,7 @@ dotnet build (Join-Path $probeRoot 'NativeFileOpenProbe.csproj') -c Release
 if ($LASTEXITCODE -ne 0) {
     throw 'The probe build failed.'
 }
-$env:CANDOITALL_FILE_OPEN_PROBE = Join-Path $probeRoot 'bin/Release/net10.0/NativeFileOpenProbe.exe'
+$env:CANDOITALL_FILE_OPEN_PROBE = Join-Path $probeRoot 'bin/Release/net11.0/NativeFileOpenProbe.exe'
 $env:CANDOITALL_FILE_OPEN_PROBE_RECEIPT = Join-Path $probeRoot 'launch.jsonl'
 dotnet test tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj -c Release --filter 'FullyQualifiedName~ProjectStructureNativeLocalActionsTests'
 ```

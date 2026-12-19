@@ -54,7 +54,7 @@ public sealed class BlazorDeliveryLiveTests(ITestOutputHelper output) {
         Directory.CreateDirectory(productRoot);
         var workbench = services.GetRequiredService<ProjectWorkbenchService>();
         var requirements = deliveryBlock
-            ? "Build a complete playable client-only .NET 10 Blazor WebAssembly PWA falling-block game at /. " +
+            ? "Build a complete playable client-only .NET 11 Blazor WebAssembly PWA falling-block game at /. " +
                 "Use one C# game-state owner for a 10 by 20 playfield, seven tetromino shapes with distinct colors, " +
                 "collision detection, locking/stacking, line clearing, score, increasing level/gravity speed and a next-piece preview using the same queue. " +
                 "Support arrow-key movement, rotation and Space hard drop, with visible keyboard instructions, Start/Pause and Reset controls. " +
@@ -67,7 +67,7 @@ public sealed class BlazorDeliveryLiveTests(ITestOutputHelper output) {
                 "inspect ordered screenshots, and verify PWA registration and offline reload after caching. " +
                 "Stop the proof host and register a verified screenshot ImageAsset under the current process-run node. " +
                 "Record the accepted result and runtime node under this selected delivery block."
-            : "Build a small standalone .NET 10 Blazor WebAssembly application (not PWA). " +
+            : "Build a small standalone .NET 11 Blazor WebAssembly application (not PWA). " +
             "At / show heading 'Delivery counter', counter initially 0, Increment adds one, Reset returns to 0. " +
             "Use a small independently testable C# counter model and meaningful automated tests for increment/reset. " +
             "No backend, authentication, database, persistence, offline behavior, external deployment or external services. " +

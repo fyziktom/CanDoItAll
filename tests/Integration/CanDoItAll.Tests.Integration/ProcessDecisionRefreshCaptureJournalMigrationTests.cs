@@ -57,7 +57,7 @@ public sealed class ProcessDecisionRefreshCaptureJournalMigrationTests {
             Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
         }
         foreach (var length in new[] { 1, 1_048_577 }) {
-            var error = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync($"""
+            var error = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync($"""
                 INSERT INTO process_decision_refresh_capture_payloads ("RunId", "ReservationCommandId", "PayloadJson")
                 SELECT "RunId", "ReservationCommandId", repeat('x', {length}) FROM process_decision_refresh_captures
                 """));

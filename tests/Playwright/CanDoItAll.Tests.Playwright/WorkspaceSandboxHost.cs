@@ -21,7 +21,7 @@ internal sealed class WorkspaceSandboxHost : IAsyncDisposable {
             WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
-        start.ArgumentList.Add(Path.Combine(root, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net10.0", "CanDoItAll.Workspace.UiSandbox.dll"));
+        start.ArgumentList.Add(Path.Combine(root, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net11.0", "CanDoItAll.Workspace.UiSandbox.dll"));
         start.ArgumentList.Add("--urls");
         start.ArgumentList.Add(BaseUrl);
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";

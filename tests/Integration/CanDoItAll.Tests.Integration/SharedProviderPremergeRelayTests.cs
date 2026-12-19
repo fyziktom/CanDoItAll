@@ -143,7 +143,7 @@ public sealed class SharedProviderPremergeRelayTests(SharedProviderStreamingApiF
             } else {
                 var options = new CreateResponseOptions { Model = dispatcher.ModelId.Value, StoredOutputEnabled = false, StreamingEnabled = true };
                 options.InputItems.Add(ResponseItem.CreateUserMessageItem("hello"));
-                await foreach (var update in client.GetResponsesClient().CreateResponseStreamingAsync(options)) {
+                await foreach (var update in await client.GetResponsesClient().CreateResponseStreamingAsync(options)) {
                     if (update is StreamingResponseOutputTextDeltaUpdate delta) {
                         text.Append(delta.Delta);
                         consumedFirstChunk.TrySetResult();

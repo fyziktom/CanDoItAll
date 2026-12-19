@@ -50,7 +50,7 @@
     }
   ],
   "prerequisites": [
-    ".NET 10 ASP.NET Core runtime matching the artifact architecture",
+    ".NET 11 ASP.NET Core runtime matching the artifact architecture",
     "PostgreSQL 16 with a dedicated non-superuser application role",
     "certificate-backed ASP.NET Core Data Protection key-ring protection on Unix Production hosts",
     "owned writable workspace and control-plane purpose roots",

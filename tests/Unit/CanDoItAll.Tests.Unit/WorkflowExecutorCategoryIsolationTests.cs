@@ -136,19 +136,19 @@ public sealed class WorkflowExecutorCategoryIsolationTests
         AssertProjectReferences(
             "src/MAF/WorkflowExecutors/Standard/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Control/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Control.csproj",
             ["CanDoItAll.AgentFramework.Models", "CanDoItAll.AgentFramework.WorkflowExecutors.Core", "CanDoItAll.AgentFramework.Workflows.Runtime"],
-            ["Microsoft.Extensions.DependencyInjection.Abstractions"]);
+            Array.Empty<string>());
         AssertProjectReferences(
             "src/MAF/WorkflowExecutors/Standard/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Transforms/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Transforms.csproj",
             ["CanDoItAll.AgentFramework.Core", "CanDoItAll.AgentFramework.Models", "CanDoItAll.AgentFramework.WorkflowExecutors.Core", "CanDoItAll.AgentFramework.Workflows.Core", "CanDoItAll.AgentFramework.Workflows.Definitions"],
-            ["Microsoft.Extensions.DependencyInjection.Abstractions"]);
+            Array.Empty<string>());
         AssertProjectReferences(
             "src/MAF/WorkflowExecutors/Standard/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Workspace/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Workspace.csproj",
             ["CanDoItAll.AgentFramework.Core", "CanDoItAll.AgentFramework.Models", "CanDoItAll.AgentFramework.WorkflowExecutors.Core", "CanDoItAll.Infrastructure.Abstractions", "CanDoItAll.SharedKernel"],
-            ["ExcelDataReader", "Microsoft.Extensions.DependencyInjection.Abstractions"]);
+            ["ExcelDataReader"]);
         AssertProjectReferences(
             "src/MAF/WorkflowExecutors/Standard/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Network/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Network.csproj",
             ["CanDoItAll.AgentFramework.Core", "CanDoItAll.AgentFramework.Models", "CanDoItAll.AgentFramework.WorkflowExecutors.Core", "CanDoItAll.AgentFramework.Workflows.Core", "CanDoItAll.AgentFramework.Workflows.Definitions", "CanDoItAll.SharedKernel"],
-            ["Microsoft.Extensions.DependencyInjection.Abstractions"]);
+            Array.Empty<string>());
         var httpDependencies = typeof(HttpFetchWorkflowExecutor).GetConstructors()
             .SelectMany(constructor => constructor.GetParameters()).Select(parameter => parameter.ParameterType).ToArray();
         Assert.Contains(typeof(IWorkflowHttpSecretHeaderApplier), httpDependencies);
@@ -156,15 +156,15 @@ public sealed class WorkflowExecutorCategoryIsolationTests
         AssertProjectReferences(
             "src/MAF/WorkflowExecutors/Standard/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Documents/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Documents.csproj",
             ["CanDoItAll.AgentFramework.Core", "CanDoItAll.AgentFramework.Models", "CanDoItAll.AgentFramework.WorkflowExecutors.Core", "CanDoItAll.Tools.Documents"],
-            ["Microsoft.Extensions.DependencyInjection.Abstractions"]);
+            Array.Empty<string>());
         AssertProjectReferences(
             "src/MAF/WorkflowExecutors/Standard/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Media/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Media.csproj",
             ["CanDoItAll.AgentFramework.Core", "CanDoItAll.AgentFramework.Models", "CanDoItAll.AgentFramework.WorkflowExecutors.Core"],
-            ["Microsoft.Extensions.DependencyInjection.Abstractions"]);
+            Array.Empty<string>());
         AssertProjectReferences(
             "src/MAF/WorkflowExecutors/Standard/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.ProjectStructure/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.ProjectStructure.csproj",
             ["CanDoItAll.AgentFramework.Core", "CanDoItAll.AgentFramework.Models", "CanDoItAll.AgentFramework.WorkflowExecutors.Core", "CanDoItAll.AgentFramework.Workflows.Core", "CanDoItAll.AgentFramework.Workflows.Definitions", "CanDoItAll.SharedKernel"],
-            ["Microsoft.Extensions.DependencyInjection.Abstractions"]);
+            Array.Empty<string>());
     }
 
     [Fact]

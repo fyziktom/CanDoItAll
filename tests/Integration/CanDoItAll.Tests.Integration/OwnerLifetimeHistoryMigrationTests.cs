@@ -68,7 +68,7 @@ public sealed partial class OwnerLifetimeHistoryMigrationTests {
             var duplicate = await Assert.ThrowsAsync<PostgresException>(() => HistoricalProjectMigrationRows.InsertReservationAsync(database, Reservation(projectId)));
             Assert.Equal(PostgresErrorCodes.UniqueViolation, duplicate.SqlState);
             database.ChangeTracker.Clear();
-            var clearMarker = await Assert.ThrowsAsync<PostgresException>(() => database.Database.ExecuteSqlInterpolatedAsync($"""
+            var clearMarker = await Assert.ThrowsAsync<PostgresException>(() => database.Database.ExecuteSqlAsync($"""
                 UPDATE "Projects_ProjectCreationReservations" SET "ImportedHistory" = NULL WHERE "Id" = {imported.Id}
                 """));
             Assert.Equal(PostgresErrorCodes.UniqueViolation, clearMarker.SqlState);

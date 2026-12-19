@@ -41,7 +41,7 @@ public sealed partial class ProjectDeletionIntegrationTests {
         await holder.SaveChangesAsync();
         await using var held = await holder.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
         await SerializableMutationScope.AcquireRelationalScopeLocksAsync(holder, [key], CancellationToken.None);
-        await holder.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Projects_Projects\" SET \"Name\" = 'Committed during wait' WHERE \"Id\" = {projectId}");
+        await holder.Database.ExecuteSqlAsync($"UPDATE \"Projects_Projects\" SET \"Name\" = 'Committed during wait' WHERE \"Id\" = {projectId}");
         await using var owner = fixture.Owner();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var pending = ProjectDeletionTransactionEntry.BeginAsync(owner, fixture.Binding, [key], deadline.Token);
@@ -95,7 +95,7 @@ public sealed partial class ProjectDeletionIntegrationTests {
         await using var fixture = await DeletionEntryFixture.CreateAsync();
         fixture.Probe.AfterPrelude = async () => {
             await using var independent = fixture.Owner(observed: false);
-            await independent.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Infrastructure_DatasetLifecycle\" SET \"MaintenanceId\" = {Guid.NewGuid()} WHERE \"Id\" = 1");
+            await independent.Database.ExecuteSqlAsync($"UPDATE \"Infrastructure_DatasetLifecycle\" SET \"MaintenanceId\" = {Guid.NewGuid()} WHERE \"Id\" = 1");
         };
         await using var owner = fixture.Owner();
         await Assert.ThrowsAsync<DatasetActivationMismatchException>(() => fixture.EnterAsync(owner));

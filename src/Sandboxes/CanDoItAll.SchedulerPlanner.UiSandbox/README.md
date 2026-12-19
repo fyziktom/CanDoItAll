@@ -7,7 +7,7 @@ Standalone representative Scheduler workspace using the shipped renderers and pr
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Web`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 - Authoritative dependencies: [CanDoItAll.SchedulerPlanner.UiSandbox.csproj](CanDoItAll.SchedulerPlanner.UiSandbox.csproj)
 
 ## Validation

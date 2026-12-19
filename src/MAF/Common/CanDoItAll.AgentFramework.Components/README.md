@@ -7,7 +7,7 @@ Razor components for AgentFramework administration, catalog, execution, and runt
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Razor`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

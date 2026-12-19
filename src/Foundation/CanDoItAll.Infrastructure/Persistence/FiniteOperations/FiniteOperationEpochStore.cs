@@ -116,7 +116,7 @@ public sealed class FiniteOperationEpochStore(DbContextOptions<FiniteOperationDb
         await DatasetLifecycleStore.RequireActiveForMaintenanceAsync(context, current, cancellationToken);
         var observation = await ObserveAsync(context, current, pool, previous.Namespace.Value, 0, cancellationToken);
         _ = RequireMetadata(observation, current, pool, null);
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             UPDATE "Infrastructure_FiniteOperationEpochs" AS e SET "State" = {(int)FiniteOperationEpochState.Closed}, "ClosedAtUtc" = clock_timestamp()
             WHERE e."NamespaceId" = {previous.Namespace.Value} AND e."PoolId" = {pool.Pool.Value}
                 AND e."State" = {(int)FiniteOperationEpochState.Open}
@@ -194,7 +194,7 @@ public sealed class FiniteOperationEpochStore(DbContextOptions<FiniteOperationDb
         if (current.AdmissionClosesAtUtc > current.ObservedAtUtc) {
             return FiniteOperationRotationResult.Unchanged;
         }
-        var epoch = await context.Set<FiniteOperationEpochRecord>().FromSqlInterpolated($"""
+        var epoch = await context.Set<FiniteOperationEpochRecord>().FromSql($"""
             SELECT e.* FROM "Infrastructure_FiniteOperationEpochs" AS e
             WHERE e."NamespaceId" = {binding.Namespace.Value} AND e."PoolId" = {pool.Pool.Value} AND e."Epoch" = {state.CurrentEpoch}
                 AND e."State" = {(int)FiniteOperationEpochState.Open} AND e."AdmissionClosesAtUtc" <= clock_timestamp()
@@ -252,7 +252,7 @@ public sealed class FiniteOperationEpochStore(DbContextOptions<FiniteOperationDb
             _ = await RequireCurrentAsync(context, binding, pool, cancellationToken);
             return new(FiniteOperationRetirementStatus.Unchanged, retired);
         }
-        var changed = await context.Database.ExecuteSqlInterpolatedAsync($"""
+        var changed = await context.Database.ExecuteSqlAsync($"""
             UPDATE "Infrastructure_FiniteOperationState" AS s SET "RetiredThroughEpoch" = {retired}
             WHERE s."NamespaceId" = {binding.Namespace.Value} AND s."PoolId" = {pool.Pool.Value}
                 AND s."RetentionProtocolVersion" = {pool.ProtocolVersion} AND s."RetiredThroughEpoch" = {state.RetiredThroughEpoch}
@@ -310,7 +310,7 @@ public sealed class FiniteOperationEpochStore(DbContextOptions<FiniteOperationDb
 
     private static async Task<FiniteOperationStateRecord?> LockStateAsync(FiniteOperationDbContext context,
         DatasetActivationBinding binding, FiniteOperationPoolRegistration pool, CancellationToken cancellationToken) {
-        var state = await context.Set<FiniteOperationStateRecord>().FromSqlInterpolated($"""
+        var state = await context.Set<FiniteOperationStateRecord>().FromSql($"""
             SELECT * FROM "Infrastructure_FiniteOperationState"
             WHERE "NamespaceId" = {binding.Namespace.Value} AND "PoolId" = {pool.Pool.Value} FOR UPDATE SKIP LOCKED
             """).SingleOrDefaultAsync(cancellationToken);
@@ -402,7 +402,7 @@ public sealed class FiniteOperationEpochStore(DbContextOptions<FiniteOperationDb
 
     private static Task<int> InstallDeadlinesAsync(DbContext context, TimeSpan transaction,
         TimeSpan statement, TimeSpan locking, CancellationToken cancellationToken)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
+        => context.Database.ExecuteSqlAsync($"""
             SELECT set_config('transaction_timeout', {Milliseconds(transaction)}, true),
                 set_config('statement_timeout', {Milliseconds(statement)}, true), set_config('lock_timeout', {Milliseconds(locking)}, true)
             """, cancellationToken);

@@ -28,7 +28,7 @@ public sealed class SharedTransferTicketMigrationTests {
         var nodeId = Guid.NewGuid();
         var contentHash = new string('A', 64);
         var bindingHash = new string('B', 64);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlAsync($"""
             INSERT INTO "Projects_Projects" ("Id", "LifetimeId", "Name", "Slug", "Description", "Objective", "Status", "CurrentPhase", "CreatedAtUtc", "UpdatedAtUtc")
             VALUES ({projectId}, {lifetimeId}, 'Retained project', 'retained-project', '', '', {(int)ProjectStatus.Draft}, '', now(), now());
             INSERT INTO "Projects_Memberships" ("ProjectId", "LifetimeId", "AccountId", "Role")
@@ -84,7 +84,7 @@ public sealed class SharedTransferTicketMigrationTests {
             SharedTransferState.Rejected, SharedTransferState.DraftCreated];
         foreach (var state in states) {
             var name = state.ToString();
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO "Workbench_SharedTransferInbox"
                 ("Id", "Revision", "SubmitterId", "ReceivedUtc", "ExpiresUtc", "Name", "Digest", "Archive", "State", "Scan")
                 VALUES ({Guid.NewGuid()}, {Guid.NewGuid()}, {Guid.NewGuid()}, now(), now() + interval '1 day', {name},

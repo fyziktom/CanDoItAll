@@ -45,7 +45,7 @@ Build and run the local helper from the repository root:
 
 ```powershell
 dotnet build tools/ApiAccess/ApiPasswordHash/ApiPasswordHash.csproj --configuration Release
-dotnet tools/ApiAccess/ApiPasswordHash/bin/Release/net10.0/ApiPasswordHash.dll
+dotnet tools/ApiAccess/ApiPasswordHash/bin/Release/net11.0/ApiPasswordHash.dll
 ```
 
 Enter a developer/operator-owned password at the hidden prompt. The helper accepts no

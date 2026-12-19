@@ -9,7 +9,7 @@ This project owns the reusable batching contracts and local dispatcher used by p
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

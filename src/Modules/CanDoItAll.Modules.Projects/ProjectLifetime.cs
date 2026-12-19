@@ -123,7 +123,7 @@ public sealed partial class ProjectWriteAdmissionService(
         Guid[] projectIds, CancellationToken cancellationToken) {
         IQueryable<Project> projects;
         if (context.Database.IsNpgsql()) {
-            projects = context.Set<Project>().FromSqlInterpolated($"""
+            projects = context.Set<Project>().FromSql($"""
                 SELECT * FROM "Projects_Projects"
                 WHERE "Id" = ANY ({projectIds})
                 ORDER BY "Id"

@@ -24,7 +24,7 @@ public sealed class ProcessDecisionPolicyMigrationTests {
         await context.SaveChangesAsync();
         foreach (var invalid in new[] { string.Empty, new string('x', ProcessDecisionDataPolicyAdmission.MaximumUtf8Bytes + 1),
             new string('漢', ProcessDecisionDataPolicyAdmission.MaximumUtf8Bytes / 3 + 1) }) {
-            var failure = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync($"""
+            var failure = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync($"""
                 UPDATE process_runtime_step_assignments SET "DecisionDataPolicyJson" = {invalid} WHERE "RunId" = {row.RunId}
                 """));
             Assert.Equal(PostgresErrorCodes.CheckViolation, failure.SqlState);
@@ -32,7 +32,7 @@ public sealed class ProcessDecisionPolicyMigrationTests {
         }
         var policy = ProcessDecisionPolicyFixture.Create(new(Guid.NewGuid()), new(row.StepInstanceId));
         var encoded = ProcessDecisionDataPolicyAdmissionCodec.Serialize(policy);
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             UPDATE process_runtime_step_assignments SET "DecisionDataPolicyJson" = {encoded} WHERE "RunId" = {row.RunId}
             """);
         Assert.Equal(encoded, (await context.Set<ProcessRuntimeStepAssignmentEntity>().AsNoTracking().SingleAsync()).DecisionDataPolicyJson);

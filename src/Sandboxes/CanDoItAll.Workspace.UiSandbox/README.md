@@ -9,7 +9,7 @@ the original store. Receipts never retain payloads or full commands.
 
 ## Project Type
 
-.NET 10 interactive server host. It has no database, vault, API, provider account, file
+.NET 11 interactive server host. It has no database, vault, API, provider account, file
 launcher or worker configuration. Deferred surfaces are explicitly outside this proof.
 
 ## Dependencies and assets

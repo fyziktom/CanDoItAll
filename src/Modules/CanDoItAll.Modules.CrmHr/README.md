@@ -7,7 +7,7 @@ Product module for parties, CRM accounts, recruiting, workforce/staffing, AI-age
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Razor`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

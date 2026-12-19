@@ -1,8 +1,7 @@
 using System.Globalization;
-using System.Reflection;
 using CanDoItAll.Modules.SchedulerPlanner;
 using Quartz;
-using Quartz.Spi;
+using Quartz.Extensibility;
 
 namespace CanDoItAll.Tests.Unit.SchedulerPlanner;
 
@@ -47,7 +46,7 @@ public sealed class SchedulerProjectionDecisionTests {
         }
         Assert.Equal(SchedulerPlanProjectionKind.Ready, result.Kind);
         Assert.Same(trigger, result.Trigger);
-        Assert.Equal(occurrence, trigger.GetNextFireTimeUtc());
+        Assert.Equal(occurrence, trigger.NextFireTimeUtc);
         if (scenario == ScheduleCase.Future) {
             return;
         }
@@ -55,11 +54,11 @@ public sealed class SchedulerProjectionDecisionTests {
         trigger.UpdateAfterMisfire(null);
         var after = DateTimeOffset.UtcNow;
         if (policy == SchedulerPlanMisfirePolicy.DoNothing) {
-            Assert.Null(trigger.GetNextFireTimeUtc());
+            Assert.Null(trigger.NextFireTimeUtc);
         } else if (policy == SchedulerPlanMisfirePolicy.FireOnceNow) {
-            Assert.InRange(trigger.GetNextFireTimeUtc()!.Value, before, after);
+            Assert.InRange(trigger.NextFireTimeUtc!.Value, before, after);
         } else {
-            Assert.Equal(occurrence, trigger.GetNextFireTimeUtc());
+            Assert.Equal(occurrence, trigger.NextFireTimeUtc);
         }
     }
 
@@ -75,7 +74,7 @@ public sealed class SchedulerProjectionDecisionTests {
             SnapshotJson = snapshot.ToJson(), SnapshotFingerprint = snapshot.Fingerprint() };
         var result = SchedulerPlanProjection.Prepare(plan, Build(plan), history, admission, now);
         Assert.Equal(SchedulerPlanProjectionKind.Ready, result.Kind);
-        Assert.Equal(remaining, result.Trigger!.GetNextFireTimeUtc());
+        Assert.Equal(remaining, result.Trigger!.NextFireTimeUtc);
         admission.State = SchedulerFireAdmissionState.Prepared;
         var unresolved = SchedulerPlanProjection.Prepare(plan, Build(plan), history, admission, now.AddHours(1));
         Assert.Equal(SchedulerPlanProjectionKind.RecoveryPending, unresolved.Kind);
@@ -93,26 +92,26 @@ public sealed class SchedulerProjectionDecisionTests {
         var last = DateTimeOffset.Parse(fired, CultureInfo.InvariantCulture);
         var plan = new SchedulerPlan { CronExpression = "0 0 9 ? * *", TimeZoneId = zone, StartAtUtc = last.AddDays(-1), LastFiredAtUtc = last };
         var result = SchedulerPlanProjection.Prepare(plan, Build(plan), null, null, last);
-        Assert.Equal(DateTimeOffset.Parse(expected, CultureInfo.InvariantCulture), result.Trigger!.GetNextFireTimeUtc());
+        Assert.Equal(DateTimeOffset.Parse(expected, CultureInfo.InvariantCulture), result.Trigger!.NextFireTimeUtc);
         Assert.Null(result.Trigger.CalendarName);
     }
 
     [Fact]
     public void Invalid_configuration_is_not_reclassified_as_exhaustion() {
         var plan = new SchedulerPlan { CronExpression = "invalid" };
-        Assert.IsType<FormatException>(Assert.Throws<TargetInvocationException>(() => Build(plan)).InnerException);
+        Assert.Throws<FormatException>(() => Build(plan));
         plan.CronExpression = "0 * * ? * *";
         plan.TimeZoneId = "Owned/Missing-Time-Zone";
-        Assert.IsType<TimeZoneNotFoundException>(Assert.Throws<TargetInvocationException>(() => Build(plan)).InnerException);
+        Assert.Throws<TimeZoneNotFoundException>(() => Build(plan));
         plan.TimeZoneId = "UTC";
         plan.StartAtUtc = DateTimeOffset.UtcNow;
         plan.EndAtUtc = plan.StartAtUtc.Value.AddDays(-1);
-        Assert.IsAssignableFrom<ArgumentException>(Assert.Throws<TargetInvocationException>(() => Build(plan)).InnerException);
+        Assert.ThrowsAny<ArgumentException>(() => Build(plan));
     }
 
     private static IOperableTrigger Build(SchedulerPlan plan) {
-        var method = typeof(SchedulerPlannerTriggerScheduler).GetMethod("BuildQuartzTrigger", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var trigger = Assert.IsAssignableFrom<IOperableTrigger>(method.Invoke(null, [plan, new JobKey("owned"), new TriggerKey("owned")]));
+        var trigger = SchedulerPlannerTriggerScheduler.BuildQuartzTrigger(
+            plan, new JobKey("owned"), new TriggerKey("owned"), DateTimeOffset.UtcNow);
         trigger.Validate();
         return trigger;
     }

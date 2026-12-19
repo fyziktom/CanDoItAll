@@ -7,7 +7,7 @@ Product module for workbench views, projections, canvas state, and user workspac
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Razor`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

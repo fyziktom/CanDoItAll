@@ -472,9 +472,8 @@ internal static class ProjectStructureHttpJsonContract
 
             foreach (var mediaType in response.Content.Values)
             {
-                if (mediaType?.Schema is { } schema)
-                {
-                    mediaType.Schema = CloneProjectStructureResponseSchema(
+                if (mediaType is OpenApiMediaType { Schema: { } schema } concrete) {
+                    concrete.Schema = CloneProjectStructureResponseSchema(
                         schema,
                         new HashSet<IOpenApiSchema>(ReferenceEqualityComparer.Instance));
                 }

@@ -1,0 +1,17 @@
+{
+  "writer": "1.28.0.0",
+  "sha256_lf": {
+    "local-blocking-ordinary.json": "2e1c97ef15b7d0612f3cd9428ecd60d471929e7b0f24d90c368eb2ea3fcd9b42",
+    "local-blocking-pending.json": "f79848c5ac1e2e2c57481f3ba0336864edf2cedccb69f6d72cf7a231100c51dc",
+    "local-blocking-settled.json": "73a37869468e8d9ef558cfb4a28c75b31cb9174d1cfdab9e6a377f4d1269a6f1",
+    "local-streaming-ordinary.json": "2e1c97ef15b7d0612f3cd9428ecd60d471929e7b0f24d90c368eb2ea3fcd9b42",
+    "local-streaming-pending.json": "f79848c5ac1e2e2c57481f3ba0336864edf2cedccb69f6d72cf7a231100c51dc",
+    "local-streaming-settled.json": "b086b0d3f34d273005b9243b4b291f8561e692f2630553ccf73dcee7f4ed417e",
+    "service-blocking-ordinary.json": "2e4c4091edfb3e36edeab1fcc18fd3feaf15d744ef8368518766cbb8f31d07c9",
+    "service-blocking-pending.json": "2a35ba6602bc64b8ee9096d92a50ce7afb9f6c703d6b2034c1ecbb2dfdacd80a",
+    "service-blocking-settled.json": "2e4c4091edfb3e36edeab1fcc18fd3feaf15d744ef8368518766cbb8f31d07c9",
+    "service-streaming-ordinary.json": "2e4c4091edfb3e36edeab1fcc18fd3feaf15d744ef8368518766cbb8f31d07c9",
+    "service-streaming-pending.json": "2a35ba6602bc64b8ee9096d92a50ce7afb9f6c703d6b2034c1ecbb2dfdacd80a",
+    "service-streaming-settled.json": "2e4c4091edfb3e36edeab1fcc18fd3feaf15d744ef8368518766cbb8f31d07c9"
+  }
+}

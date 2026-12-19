@@ -41,7 +41,7 @@ public sealed class HistoryDatabaseTransferHandler(IEnumerable<IHistoryTransferP
         DatabaseTransferOwnerRequest transfer, CancellationToken cancellationToken) {
         await using var source = await sessions.CreateSourceAsync<ProviderHistoryDbContext>(transfer, static options => new ProviderHistoryDbContext(options), cancellationToken);
         await using var target = await sessions.CreateTargetAsync<ProviderHistoryDbContext>(transfer, static options => new ProviderHistoryDbContext(options), cancellationToken);
-        await target.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({HistoryPartitionStore.InitializationLockKey})", cancellationToken);
+        await target.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({HistoryPartitionStore.InitializationLockKey})", cancellationToken);
         if (!await source.Set<HistoryStorageIdentity>().AnyAsync(cancellationToken) ||
             !await IsEmptyTargetAsync(target, cancellationToken) ||
             !context.ReplaceExisting && await target.Set<HistoryStorageIdentity>().AnyAsync(cancellationToken)) {

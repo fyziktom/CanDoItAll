@@ -64,9 +64,9 @@ public sealed class SchedulerProjectionRestartTests {
                     NullLogger<SchedulerPlannerProjectionHostedService>.Instance);
                 await hosted.StartAsync(CancellationToken.None);
                 await hosted.StartAsync(CancellationToken.None);
-                Assert.False(await scheduler.CheckExists(Job(completed.Id)));
+                Assert.False(await scheduler.Exists(Job(completed.Id)));
                 var trigger = Assert.Single(await scheduler.GetTriggersOfJob(Job(future.Id)));
-                Assert.Equal(next, trigger.GetNextFireTimeUtc());
+                Assert.Equal(next, trigger.NextFireTimeUtc);
                 await using var database = await Factory(application).CreateDbContextAsync();
                 var saved = await database.Set<SchedulerPlan>().AsNoTracking().SingleAsync(row => row.Id == completed.Id);
                 Assert.True(saved.IsEnabled);
@@ -118,7 +118,7 @@ public sealed class SchedulerProjectionRestartTests {
             var projection = services.GetRequiredService<ISchedulerPlannerTriggerScheduler>();
             await projection.SynchronizeAsync();
             await projection.SynchronizeAsync();
-            Assert.False(await scheduler.CheckExists(Job(unresolved.Id)));
+            Assert.False(await scheduler.Exists(Job(unresolved.Id)));
             var original = Assert.Single(await scheduler.GetTriggersOfJob(Job(future.Id)));
             await using (var database = await Factory(application).CreateDbContextAsync()) {
                 var plan = await database.Set<SchedulerPlan>().SingleAsync(row => row.Id == future.Id);
@@ -126,8 +126,8 @@ public sealed class SchedulerProjectionRestartTests {
                 await database.SaveChangesAsync();
             }
             await Assert.ThrowsAsync<FormatException>(() => projection.SynchronizePlanAsync(future.Id));
-            Assert.Equal(original.GetNextFireTimeUtc(), Assert.Single(await scheduler.GetTriggersOfJob(Job(future.Id))).GetNextFireTimeUtc());
-            Assert.True(await scheduler.CheckExists(Job(neighbor.Id)));
+            Assert.Equal(original.NextFireTimeUtc, Assert.Single(await scheduler.GetTriggersOfJob(Job(future.Id))).NextFireTimeUtc);
+            Assert.True(await scheduler.Exists(Job(neighbor.Id)));
             using (var canceled = new CancellationTokenSource()) {
                 canceled.Cancel();
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => projection.SynchronizePlanAsync(neighbor.Id, canceled.Token));
@@ -139,8 +139,8 @@ public sealed class SchedulerProjectionRestartTests {
                 await database.SaveChangesAsync();
             }
             await projection.SynchronizeAsync();
-            Assert.False(await scheduler.CheckExists(Job(future.Id)));
-            Assert.False(await scheduler.CheckExists(Job(neighbor.Id)));
+            Assert.False(await scheduler.Exists(Job(future.Id)));
+            Assert.False(await scheduler.Exists(Job(neighbor.Id)));
             await using var readback = await Factory(application).CreateDbContextAsync();
             var admission = Assert.Single(await readback.Set<SchedulerFireAdmissionRecord>().AsNoTracking().ToArrayAsync());
             var history = Assert.Single(await readback.Set<SchedulerPlanRun>().AsNoTracking().ToArrayAsync());

@@ -345,13 +345,13 @@ public sealed partial class ProcessDecisionMaterialPersistenceTests {
         await Owner(context, app.Services).CommitAsync(request);
         var material = request.DecisionMaterial!;
         var tooLarge = "{\"x\":\"" + new string('漢', ProcessDecisionMaterial.MaximumPayloadUtf8Bytes / 3) + "\"}";
-        var byteBound = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+        var byteBound = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
             $"UPDATE process_decision_materials SET \"PayloadJson\" = {tooLarge}, \"PayloadUtf8Bytes\" = octet_length({tooLarge}) WHERE \"MaterialId\" = {material.Reference.MaterialId.Value}"));
         Assert.Equal(PostgresErrorCodes.CheckViolation, byteBound.SqlState);
-        var duplicate = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+        var duplicate = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
             $"INSERT INTO process_decision_material_scopes (\"ScopeId\", \"DatabaseProfileId\", \"WorkspaceNamespaceId\", \"RootRunId\", \"OwnerRunId\", \"StepInstanceId\", \"ContractId\", \"ContractVersion\", \"Executor\") SELECT {Guid.NewGuid()}, \"DatabaseProfileId\", \"WorkspaceNamespaceId\", \"RootRunId\", \"OwnerRunId\", \"StepInstanceId\", \"ContractId\", \"ContractVersion\", \"Executor\" FROM process_decision_material_scopes WHERE \"ScopeId\" = {material.Scope.Id.Value}"));
         Assert.Equal(PostgresErrorCodes.UniqueViolation, duplicate.SqlState);
-        var deletion = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+        var deletion = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
             $"DELETE FROM process_decision_materials WHERE \"MaterialId\" = {material.Reference.MaterialId.Value}"));
         Assert.Equal(PostgresErrorCodes.RestrictViolation, deletion.SqlState);
         material.RequireOriginal((await Reader(context, app.Services).ReadAsync(material.Scope, material.Reference))!);

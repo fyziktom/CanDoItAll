@@ -17,7 +17,7 @@ internal static class IntegrationTestPaths
             projectDirectoryName,
             "bin",
             BuildConfiguration,
-            "net10.0",
+            "net11.0",
             assemblyFileName);
         if (!File.Exists(assemblyPath))
         {

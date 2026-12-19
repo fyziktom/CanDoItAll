@@ -55,7 +55,7 @@ public sealed partial class OwnerLifetimeHistoryMigrationTests {
         return new(captured with { PayloadJson = " \n" + captured.PayloadJson + "\n ", ImportedHistory = ImportChain() });
     }
 
-    private static Task InsertLegacyProjectAsync(AppDbContext database, Project project) => database.Database.ExecuteSqlInterpolatedAsync($"""
+    private static Task InsertLegacyProjectAsync(AppDbContext database, Project project) => database.Database.ExecuteSqlAsync($"""
         INSERT INTO "Projects_Projects" ("Id", "LifetimeId", "LegacyAgentAccessBindingEligible", "Name", "Slug",
             "Description", "Objective", "Status", "CurrentPhase", "TargetDateUtc", "CreatedAtUtc", "UpdatedAtUtc")
         VALUES ({project.Id}, {project.LifetimeId}, FALSE, {project.Name}, {project.Slug}, {project.Description},
@@ -65,7 +65,7 @@ public sealed partial class OwnerLifetimeHistoryMigrationTests {
     private static async Task InsertLegacyReferencesAsync(AppDbContext database, Guid? projectId) {
         var notes = "Original reference\nwith trailing spaces  ";
         if (projectId is not null) {
-            await database.Database.ExecuteSqlInterpolatedAsync($"""
+            await database.Database.ExecuteSqlAsync($"""
                 INSERT INTO "Resources_ProjectResources" ("Id", "ProjectId", "OwnerPartyId", "MaintainerPartyId", "ResourceKind", "Name", "Description",
                     "ConnectorPluginKey", "ConfigSchemaVersion", "LocationOrIdentifier", "ConfigJson", "LinkedSecretIdsJson", "ValidationStatus", "Sensitivity",
                     "SupportsPreview", "SupportsIndexing", "CreatedAtUtc", "UpdatedAtUtc", "Revision")
@@ -81,7 +81,7 @@ public sealed partial class OwnerLifetimeHistoryMigrationTests {
                     {23.123456789m}, {SavedAt}, {SavedAt.AddDays(4)}, TRUE, 'Original CRM source', {notes});
                 """);
         }
-        await database.Database.ExecuteSqlInterpolatedAsync($"""
+        await database.Database.ExecuteSqlAsync($"""
             INSERT INTO "TestLab_TestPlans" ("Id", "ProjectId", "ResponsiblePartyId", "Title", "Phase", "CoverageGoal", "PlaywrightSpecPath", "CreatedAtUtc", "UpdatedAtUtc")
             VALUES ({Guid.NewGuid()}, {projectId}, NULL, 'Saved plan', 'Original phase', {notes}, 'saved.spec.cs', {SavedAt}, {SavedAt});
             INSERT INTO "CrmHr_StaffingRequests" ("Id", "ProjectId", "RequestedByPartyId", "DeliveryUnitPartyId", "Title", "NeededRole", "NeededSkillsJson",

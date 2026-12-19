@@ -134,7 +134,7 @@ public sealed class PersistentWorkflowStructureOutputStore(
 
     private static async Task RequireRunForMutationAsync(WorkflowDbContext database, WorkflowStructureOutputPlan plan,
         CancellationToken cancellationToken) {
-        var runs = database.Database.IsNpgsql() ? database.Set<WorkflowRunRecordEntity>().FromSqlInterpolated(
+        var runs = database.Database.IsNpgsql() ? database.Set<WorkflowRunRecordEntity>().FromSql(
             $"SELECT * FROM \"AgentFramework_WorkflowRuns\" WHERE \"RunId\" = {plan.Identity.Occurrence.RunId.Value} FOR SHARE")
             : database.Set<WorkflowRunRecordEntity>();
         var run = await runs.AsNoTracking().SingleOrDefaultAsync(row => row.RunId == plan.Identity.Occurrence.RunId.Value, cancellationToken)

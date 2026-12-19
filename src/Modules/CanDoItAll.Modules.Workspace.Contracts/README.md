@@ -8,7 +8,7 @@ stable. Secret metadata and transient editor values come from Security.Abstracti
 
 ## Project Type
 
-.NET 10 class library. No persistence, vault, provider implementation or Blazor dependency.
+.NET 11 class library. No persistence, vault, provider implementation or Blazor dependency.
 
 ## Dependencies
 

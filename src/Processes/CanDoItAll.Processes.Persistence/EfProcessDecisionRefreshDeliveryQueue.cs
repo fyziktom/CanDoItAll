@@ -18,7 +18,7 @@ public sealed class EfProcessDecisionRefreshDeliveryQueue(IDbContextFactory<Proc
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token).ConfigureAwait(false);
         await SetLimitsAsync(context, token).ConfigureAwait(false);
         var lease = Guid.NewGuid();
-        var rows = await context.RefreshDeliveries.FromSqlInterpolated($"""
+        var rows = await context.RefreshDeliveries.FromSql($"""
             WITH selected AS MATERIALIZED (
                 SELECT "RunId", "AdmissionCommandId" FROM process_decision_refresh_delivery
                 WHERE "Disposition" = 0 AND "DueAtUtc" <= statement_timestamp()
@@ -47,7 +47,7 @@ public sealed class EfProcessDecisionRefreshDeliveryQueue(IDbContextFactory<Proc
         await using var context = await OpenAsync(token).ConfigureAwait(false);
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token).ConfigureAwait(false);
         await SetLimitsAsync(context, token).ConfigureAwait(false);
-        var rows = await context.RefreshDeliveries.FromSqlInterpolated($"""
+        var rows = await context.RefreshDeliveries.FromSql($"""
             SELECT * FROM process_decision_refresh_delivery
             WHERE "RunId" = {claim.RunId.Value} AND "AdmissionCommandId" = {claim.AdmissionId.Value} FOR UPDATE SKIP LOCKED
             """).AsNoTracking().ToArrayAsync(token).ConfigureAwait(false);
@@ -63,7 +63,7 @@ public sealed class EfProcessDecisionRefreshDeliveryQueue(IDbContextFactory<Proc
         var disposition = woken ? ProcessDecisionRefreshDeliveryDisposition.Ready : checkpoint.Disposition;
         var reason = woken ? ProcessDecisionRefreshDeliveryReason.Admitted : checkpoint.Reason;
         var delay = woken ? TimeSpan.Zero : checkpoint.RetryAfter ?? TimeSpan.Zero;
-        var changed = await context.Database.ExecuteSqlInterpolatedAsync($"""
+        var changed = await context.Database.ExecuteSqlAsync($"""
             WITH moment AS MATERIALIZED (SELECT clock_timestamp() AS now)
             UPDATE process_decision_refresh_delivery SET "Disposition" = {(int)disposition}, "Reason" = {(int)reason},
                 "ProgressRevision" = "ProgressRevision" + 1, "LeaseToken" = NULL, "LeaseExpiresAtUtc" = NULL,

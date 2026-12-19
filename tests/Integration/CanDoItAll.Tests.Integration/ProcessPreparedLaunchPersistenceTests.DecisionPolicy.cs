@@ -91,13 +91,13 @@ public sealed partial class ProcessPreparedLaunchPersistenceTests {
             Assert.Equal(encoded, Encode(Assert.Single(retained.Preparation.InitialCommit.InitialAssignments!).DecisionDataPolicy));
         }
         await using var corrupted = new ProcessPersistenceDbContext(ProcessOptions(services));
-        await corrupted.Database.ExecuteSqlInterpolatedAsync($"""
+        await corrupted.Database.ExecuteSqlAsync($"""
             UPDATE process_runtime_step_assignments SET "DecisionDataPolicyJson" = {"{}"} WHERE "RunId" = {assignment.RunId.Value}
             """);
         var reader = new EfProcessRuntimeStepAssignmentStore(corrupted);
         await Assert.ThrowsAsync<System.Text.Json.JsonException>(() => reader.LoadByRunAsync(assignment.RunId).AsTask());
         var substituted = Encode(policy with { StepInstanceId = CanDoItAll.Processes.Abstractions.ProcessStepInstanceId.New() });
-        await corrupted.Database.ExecuteSqlInterpolatedAsync($"""
+        await corrupted.Database.ExecuteSqlAsync($"""
             UPDATE process_runtime_step_assignments SET "DecisionDataPolicyJson" = {substituted} WHERE "RunId" = {assignment.RunId.Value}
             """);
         await Assert.ThrowsAsync<InvalidDataException>(() => reader.LoadByRunAsync(assignment.RunId).AsTask());

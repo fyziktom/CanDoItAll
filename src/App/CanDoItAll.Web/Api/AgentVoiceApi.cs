@@ -36,7 +36,8 @@ internal static class AgentVoiceApi {
             })
             .Produces<AgentVoiceTranscriptionApiResponse>()
             .AddOpenApiOperationTransformer(async (operation, context, cancellationToken) => {
-                operation.RequestBody!.Content!["multipart/form-data"].Schema = await context.GetOrCreateSchemaAsync(
+                var media = (OpenApiMediaType)operation.RequestBody!.Content!["multipart/form-data"];
+                media.Schema = await context.GetOrCreateSchemaAsync(
                     typeof(AgentVoiceTranscriptionApiRequest), parameterDescription: null, cancellationToken);
             })
             .ProducesApiErrors(400, 401, 403, 409, 413, 415, 503)
@@ -62,7 +63,7 @@ internal static class AgentVoiceApi {
             .WithMetadata(new RequestSizeLimitAttribute(64 * 1024))
             .Produces(StatusCodes.Status200OK, typeof(byte[]), "audio/mpeg", "audio/wav", "audio/ogg", "audio/aac", "audio/flac")
             .AddOpenApiOperationTransformer((operation, _, _) => {
-                foreach (var media in operation.Responses!["200"].Content!.Values) {
+                foreach (OpenApiMediaType media in operation.Responses!["200"].Content!.Values) {
                     media.Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "binary", Description = "Synthesized audio bytes." };
                 }
                 return Task.CompletedTask;

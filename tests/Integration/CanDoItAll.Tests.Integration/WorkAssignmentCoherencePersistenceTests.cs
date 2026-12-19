@@ -204,27 +204,27 @@ public sealed class WorkAssignmentCoherencePersistenceTests {
     };
 
     private static Task<int> UpdateReferenceAsync(DbContext database, ReferenceOwner owner, Guid id, Guid? projectId, Guid? lifetimeId) => owner switch {
-        ReferenceOwner.Work => database.Database.ExecuteSqlInterpolatedAsync($"""
+        ReferenceOwner.Work => database.Database.ExecuteSqlAsync($"""
             UPDATE "Workbench_WorkAssignments" SET "ProjectId" = {projectId}, "ProjectLifetimeId" = {lifetimeId} WHERE "Id" = {id}
             """),
-        ReferenceOwner.Participation => database.Database.ExecuteSqlInterpolatedAsync($"""
+        ReferenceOwner.Participation => database.Database.ExecuteSqlAsync($"""
             UPDATE "CrmHr_ProjectPartyAssignments" SET "ProjectId" = {projectId}, "ProjectLifetimeId" = {lifetimeId} WHERE "Id" = {id}
             """),
-        ReferenceOwner.Staffing => database.Database.ExecuteSqlInterpolatedAsync($"""
+        ReferenceOwner.Staffing => database.Database.ExecuteSqlAsync($"""
             UPDATE "CrmHr_StaffingRequests" SET "ProjectId" = {projectId}, "ProjectLifetimeId" = {lifetimeId} WHERE "Id" = {id}
             """),
         _ => throw new ArgumentOutOfRangeException(nameof(owner))
     };
 
     private static Task<int> UpdateMoveAsync(CrmHrDbContext database, Guid id, Guid? profile, Guid? source, Guid? target)
-        => database.Database.ExecuteSqlInterpolatedAsync($"""
+        => database.Database.ExecuteSqlAsync($"""
             UPDATE "CrmHr_ProjectPartyAssignmentMoveReceipts"
             SET "DatabaseProfileId" = {profile}, "SourceProjectLifetimeId" = {source}, "TargetProjectLifetimeId" = {target}
             WHERE "OperationId" = {id}
             """);
 
     private static Task<int> UpdateMoveProjectsAsync(CrmHrDbContext database, Guid id, Guid source, Guid target)
-        => database.Database.ExecuteSqlInterpolatedAsync($"""
+        => database.Database.ExecuteSqlAsync($"""
             UPDATE "CrmHr_ProjectPartyAssignmentMoveReceipts"
             SET "SourceProjectId" = {source}, "TargetProjectId" = {target} WHERE "OperationId" = {id}
             """);

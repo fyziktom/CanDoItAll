@@ -24,7 +24,7 @@ public sealed class ProjectOperationMaintenanceTests {
         await fixture.SeedReceiptsAsync(1, 1, 3);
         await using var owner = fixture.Context();
         await using var transaction = await owner.Database.BeginTransactionAsync();
-        await owner.Database.ExecuteSqlInterpolatedAsync($"""
+        await owner.Database.ExecuteSqlAsync($"""
             SELECT "Epoch" FROM "Infrastructure_FiniteOperationEpochs" WHERE "NamespaceId" = {fixture.Binding.Namespace.Value}
                 AND "Epoch" = 130 FOR SHARE
             """);
@@ -60,7 +60,7 @@ public sealed class ProjectOperationMaintenanceTests {
         await using var fixture = await RetainedFixtureAsync();
         await using var owner = fixture.Context();
         await using var transaction = await owner.Database.BeginTransactionAsync();
-        await owner.Database.ExecuteSqlInterpolatedAsync($"""
+        await owner.Database.ExecuteSqlAsync($"""
             SELECT "CurrentEpoch" FROM "Infrastructure_FiniteOperationState" WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} FOR UPDATE
             """);
 
@@ -189,7 +189,7 @@ public sealed class ProjectOperationMaintenanceTests {
         await fixture.Service.AdvanceRetirementAsync(fixture.Binding, fixture.Pool, CancellationToken.None);
         await using var owner = fixture.Context();
         await using var transaction = await owner.Database.BeginTransactionAsync();
-        await owner.Database.ExecuteSqlInterpolatedAsync($"""
+        await owner.Database.ExecuteSqlAsync($"""
             SELECT "OperationId" FROM "Projects_DefinitionReceipts" WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} FOR UPDATE
             """);
         var first = fixture.CreateCycle();

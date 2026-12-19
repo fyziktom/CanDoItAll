@@ -108,7 +108,7 @@ public sealed class ProcessCancellationRecoveryRestartTests(ITestOutputHelper ou
         internal static async Task<Child> StartAsync(TestDatabaseProfile profile, Guid profileId, Guid rootId,
             RecoveryHostMode mode, ITestOutputHelper output, CancellationToken token) {
             var assembly = Path.Combine(IntegrationTestPaths.RepositoryRoot, "tests", "Support", "CanDoItAll.ProcessRecovery.TestHost",
-                "bin", IntegrationTestPaths.BuildConfiguration, "net10.0", "CanDoItAll.ProcessRecovery.TestHost.dll");
+                "bin", IntegrationTestPaths.BuildConfiguration, "net11.0", "CanDoItAll.ProcessRecovery.TestHost.dll");
             Assert.True(File.Exists(assembly), "Build the standard-configuration recovery child before running this row.");
             var intent = new { Owner = nameof(ProcessCancellationRecoveryRestartTests), Mode = mode, ProfileId = profileId, RootId = rootId,
                 Assembly = assembly, Sha256 = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(assembly, token))),

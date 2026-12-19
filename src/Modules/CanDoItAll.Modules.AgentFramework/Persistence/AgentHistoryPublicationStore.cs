@@ -73,7 +73,7 @@ public sealed class AgentHistoryPublicationStore(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         using var coordination = transactions.Enter(db);
         await partitions.RequireForWriteAsync(partition, cancellationToken);
-        var locators = await db.Set<AgentHistoryLocator>().FromSqlInterpolated($"""
+        var locators = await db.Set<AgentHistoryLocator>().FromSql($"""
             SELECT locator.*
             FROM "AgentFramework_HistoryLocators" AS locator
             WHERE locator."PartitionId" = {partition.StorageLineageId}

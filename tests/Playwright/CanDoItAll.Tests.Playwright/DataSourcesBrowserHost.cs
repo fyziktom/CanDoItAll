@@ -145,7 +145,7 @@ internal sealed class DataSourcesBrowserHost : IAsyncDisposable {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
         start.ArgumentList.Add(publishedDirectory is null
-            ? Path.Combine(start.WorkingDirectory, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net10.0", "CanDoItAll.Web.dll")
+            ? Path.Combine(start.WorkingDirectory, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net11.0", "CanDoItAll.Web.dll")
             : Path.Combine(publishedDirectory, "CanDoItAll.Web.dll"));
         start.ArgumentList.Add("--urls");
         start.ArgumentList.Add(BaseUrl);

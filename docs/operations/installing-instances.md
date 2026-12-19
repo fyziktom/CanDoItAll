@@ -32,7 +32,7 @@ dotnet restore ./src/App/CanDoItAll.Web/CanDoItAll.Web.csproj --runtime <RID> -p
 dotnet publish ./src/App/CanDoItAll.Web/CanDoItAll.Web.csproj --configuration Release --runtime <RID> --self-contained false --no-restore --output <ABSOLUTE_OUTPUT> -p:UseLocalCanDoItAllLibraries=true
 ```
 
-Framework-dependent artifacts require the matching .NET 10 ASP.NET Core runtime on the
+Framework-dependent artifacts require the matching .NET 11 ASP.NET Core runtime on the
 target host. Do not add self-contained, trimming, single-file, or Native AOT properties to
 that deployment contract. Verify that the artifact contains `CanDoItAll.Web.dll`,
 `runtime-support.json`, `Templates`, and the static Web assets.

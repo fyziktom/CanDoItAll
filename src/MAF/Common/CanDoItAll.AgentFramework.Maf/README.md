@@ -7,7 +7,7 @@ Microsoft Agent Framework adapter that connects CanDoItAll execution runs to pro
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell
@@ -16,9 +16,9 @@ dotnet build src/MAF/Common/CanDoItAll.AgentFramework.Maf/CanDoItAll.AgentFramew
 
 ## Dependencies
 
-The .NET 10 adapter uses Microsoft Agent Framework 1.28.0, the matching A2A preview, Microsoft.Extensions.AI 10.11.0 and OpenAI SDK 2.14.0. The durable tool codec resolves the individual SDK model recorded in each checkpoint. See the [package references](CanDoItAll.AgentFramework.Maf.csproj) and [version pins](../../MicrosoftAgentFramework.Packages.props).
+The .NET 11 adapter uses Microsoft Agent Framework 1.29.0, A2A 1.29.0-rc1, Hosting.A2A 1.29.0-preview.261207.1, Microsoft.Extensions.AI 11.1.0 and OpenAI SDK 2.15.0. The durable tool codec resolves the individual SDK model recorded in each checkpoint. See the [package references](CanDoItAll.AgentFramework.Maf.csproj) and [version pins](../../MicrosoftAgentFramework.Packages.props).
 
-Native conversation and approval state from MAF 1.20.0, 1.22.0 and 1.28.0 can be restored when its provider, model, history and policy match. Durable tool proposals also carry their original SDK fingerprint. An incompatible journal requires reconciliation before an operator starts replacement work. Preserve the journal and recorded effects when upgrading. See the [retained-state scenarios](../../../../docs/architecture/maf-1.22-upgrade.md).
+Native conversation and approval state from MAF 1.20.0, 1.22.0, 1.28.0 and 1.29.0 can be restored when its provider, model, history and policy match. Durable tool proposals also carry their original SDK fingerprint. An incompatible journal requires reconciliation before an operator starts replacement work. Preserve the journal and recorded effects when upgrading. See the [retained-state scenarios](../../../../docs/architecture/maf-1.22-upgrade.md).
 
 Approval continuations pass the operator's decision directly through the context compaction stage. MAF binds each decision to the saved proposal before invoking its tool. Ordinary conversation turns continue to use the configured compaction thresholds.
 

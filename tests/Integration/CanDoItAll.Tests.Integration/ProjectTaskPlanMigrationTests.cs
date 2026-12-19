@@ -60,7 +60,7 @@ public sealed class ProjectTaskPlanMigrationTests {
     }
 
     private static Task InsertReceiptAsync(AppDbContext context, Guid namespaceId, InvalidReceipt? invalid = null)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
+        => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "Workbench_TaskPlanReceipts" ("NamespaceId", "Epoch", "CallerKind", "CallerKey", "OperationId",
                 "SchemaVersion", "NormalizationVersion", "ResultVersion", "SemanticDigest", "ProjectId", "LifetimeId",
                 "OriginalDefinitionRevision", "DecisionId", "DecisionGeneration", "SourceKind", "SourceVersion", "SourceFingerprint", "AcceptedAtUtc", "AcceptedPayload")

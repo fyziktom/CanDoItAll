@@ -51,7 +51,7 @@ public sealed class PromptArtifactProjectionQueryService(
         CancellationToken cancellationToken = default) {
         await using var context = await transactions.CreateEnlistedAsync(options, static value => new PromptsDbContext(value), cancellationToken);
         var artifacts = context.Database.IsNpgsql()
-            ? context.Set<PromptArtifact>().FromSqlInterpolated($"""
+            ? context.Set<PromptArtifact>().FromSql($"""
                 SELECT * FROM "Prompts_PromptArtifacts" WHERE "Id" = {promptId} FOR SHARE
                 """)
             : context.Set<PromptArtifact>().Where(item => item.Id == promptId);

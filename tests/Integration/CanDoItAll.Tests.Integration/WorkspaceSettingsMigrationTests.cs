@@ -66,14 +66,14 @@ public sealed partial class WorkspaceSettingsMigrationTests {
         var rejected = new LegacyRow(Guid.NewGuid(), SavedAt.AddSeconds(2), null);
         await InsertInactiveAsync(context, current);
         await InsertInactiveAsync(context, inactive);
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             UPDATE "Workspace_Settings" SET "IsCurrent" = true WHERE "Id" = {current.Id}
             """);
         var before = await context.Set<WorkspaceSettings>().AsNoTracking().OrderBy(row => row.Id)
             .Select(row => new HeadObservation(row.Id, row.IsCurrent, row.ConcurrencyToken)).ToArrayAsync();
         Assert.All(before, row => Assert.NotEqual(Guid.Empty, row.Revision));
         Assert.Equal(2, before.Select(row => row.Revision).Distinct().Count());
-        var failure = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync($"""
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync($"""
             UPDATE "Workspace_Settings" SET "IsCurrent" = true WHERE "Id" = {inactive.Id}
             """));
         Assert.Equal(PostgresErrorCodes.UniqueViolation, failure.SqlState);
@@ -85,7 +85,7 @@ public sealed partial class WorkspaceSettingsMigrationTests {
     }
 
     private static Task InsertInactiveAsync(AppDbContext context, LegacyRow row)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
+        => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "Workspace_Settings" ("Id", "WorkspaceName", "DefaultProviderProfileId", "DefaultPromptOutputFormat",
                 "CurrencyCode", "CurrencyCultureName", "Notes", "UpdatedAtUtc", "IsCurrent")
             VALUES ({row.Id}, {"  Retained workspace  "}, {row.Provider}, {" JSON "}, {"CZK"}, {"cs-CZ"},

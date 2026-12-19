@@ -208,7 +208,7 @@ public sealed class WorkflowHttpSecretHeaderApplier(
         WorkflowExternalRequestId requestId, CancellationToken cancellationToken)
         => WorkflowPersistenceProvider.IsInMemory(database)
             ? database.Set<WorkflowExternalRequestRecordEntity>().SingleOrDefaultAsync(row => row.Id == requestId.Value, cancellationToken)
-            : database.Set<WorkflowExternalRequestRecordEntity>().FromSqlInterpolated($"""
+            : database.Set<WorkflowExternalRequestRecordEntity>().FromSql($"""
                 SELECT * FROM "AgentFramework_WorkflowExternalRequests" WHERE "Id" = {requestId.Value} FOR UPDATE
                 """).SingleOrDefaultAsync(cancellationToken);
 
@@ -216,7 +216,7 @@ public sealed class WorkflowHttpSecretHeaderApplier(
         WorkflowRunId runId, CancellationToken cancellationToken)
         => WorkflowPersistenceProvider.IsInMemory(database)
             ? database.Set<WorkflowRunRecordEntity>().SingleOrDefaultAsync(row => row.RunId == runId.Value, cancellationToken)
-            : database.Set<WorkflowRunRecordEntity>().FromSqlInterpolated($"""
+            : database.Set<WorkflowRunRecordEntity>().FromSql($"""
                 SELECT * FROM "AgentFramework_WorkflowRuns" WHERE "RunId" = {runId.Value} FOR UPDATE
                 """).SingleOrDefaultAsync(cancellationToken);
 
@@ -225,7 +225,7 @@ public sealed class WorkflowHttpSecretHeaderApplier(
         => WorkflowPersistenceProvider.IsInMemory(database)
             ? database.Set<WorkflowDefinitionRecord>().SingleOrDefaultAsync(row => row.WorkflowId == workflowId.Value &&
                 row.VersionId == versionId.Value, cancellationToken)
-            : database.Set<WorkflowDefinitionRecord>().FromSqlInterpolated($"""
+            : database.Set<WorkflowDefinitionRecord>().FromSql($"""
                 SELECT * FROM "AgentFramework_WorkflowDefinitions"
                 WHERE "WorkflowId" = {workflowId.Value} AND "VersionId" = {versionId.Value} FOR SHARE
                 """).SingleOrDefaultAsync(cancellationToken);

@@ -6,7 +6,7 @@
     {
       "name": "Unit",
       "projectPath": "tests/Unit/CanDoItAll.Tests.Unit/CanDoItAll.Tests.Unit.csproj",
-      "assemblyPath": "tests/Unit/CanDoItAll.Tests.Unit/bin/{configuration}/net10.0/CanDoItAll.Tests.Unit.dll",
+      "assemblyPath": "tests/Unit/CanDoItAll.Tests.Unit/bin/{configuration}/net11.0/CanDoItAll.Tests.Unit.dll",
       "trxFileName": "runtime-portability-unit.trx",
       "expectedCaseCount": 447,
       "expectedClasses": [
@@ -28,7 +28,7 @@
     {
       "name": "Integration",
       "projectPath": "tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj",
-      "assemblyPath": "tests/Integration/CanDoItAll.Tests.Integration/bin/{configuration}/net10.0/CanDoItAll.Tests.Integration.dll",
+      "assemblyPath": "tests/Integration/CanDoItAll.Tests.Integration/bin/{configuration}/net11.0/CanDoItAll.Tests.Integration.dll",
       "trxFileName": "runtime-portability-integration.trx",
       "expectedCaseCount": 44,
       "expectedClasses": [
@@ -45,7 +45,7 @@
     {
       "name": "Browser",
       "projectPath": "tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj",
-      "assemblyPath": "tests/Playwright/CanDoItAll.Tests.Playwright/bin/{configuration}/net10.0/CanDoItAll.Tests.Playwright.dll",
+      "assemblyPath": "tests/Playwright/CanDoItAll.Tests.Playwright/bin/{configuration}/net11.0/CanDoItAll.Tests.Playwright.dll",
       "trxFileName": "runtime-portability-browser.trx",
       "expectedCaseCount": 1,
       "expectedClasses": [

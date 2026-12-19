@@ -101,7 +101,7 @@ public sealed class EfProcessPreparedLaunchStore(
         }
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes("process-launch-intent:" + intent.Value.ToString("D")));
         var key = BinaryPrimitives.ReadInt64LittleEndian(bytes);
-        return context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", token);
+        return context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", token);
     }
 
     public async Task<ProcessLaunchContinuationClaim?> ClaimContinuationAsync(ProcessLaunchAdmissionId admissionId,
@@ -251,7 +251,7 @@ public sealed class EfProcessPreparedLaunchStore(
         ProcessLaunchAdmissionId admissionId, CancellationToken cancellationToken) {
         RequireSupportedProvider(context);
         var query = context.Database.IsNpgsql()
-            ? context.PreparedLaunches.FromSqlInterpolated($"SELECT * FROM process_prepared_launches WHERE \"Id\" = {admissionId.Value} FOR UPDATE")
+            ? context.PreparedLaunches.FromSql($"SELECT * FROM process_prepared_launches WHERE \"Id\" = {admissionId.Value} FOR UPDATE")
             : context.PreparedLaunches.Where(item => item.Id == admissionId.Value);
         return await query.SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Process launch admission '{admissionId.Value:D}' was not found.");

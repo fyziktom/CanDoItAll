@@ -28,7 +28,7 @@ public sealed class ProjectDefinitionMigrationTests {
     }
 
     private static Task InsertWithoutRevisionAsync(AppDbContext context, Guid projectId, string name)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
+        => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "Projects_Projects"
                 ("Id", "LifetimeId", "Name", "Slug", "Description", "Objective", "Status", "CurrentPhase",
                  "ExternalNamespace", "ExternalKey", "CreatedAtUtc", "UpdatedAtUtc")

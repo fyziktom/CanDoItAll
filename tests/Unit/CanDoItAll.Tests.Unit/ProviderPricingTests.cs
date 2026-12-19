@@ -13,15 +13,18 @@ namespace CanDoItAll.Tests.Unit.AgentFramework;
 
 public sealed class ProviderPricingTests
 {
+    public static TheoryData<string, decimal, decimal, decimal, decimal> CurrentRateCases => new() {
+        { OpenAiModelIds.Gpt62Sol, 2m, 0.1m, 2.5m, 10m },
+        { OpenAiModelIds.Gpt62Astra, 8m, 0.4m, 10m, 40m },
+        { OpenAiModelIds.Gpt61Terra, 1m, 0.05m, 1.25m, 5m },
+        { OpenAiModelIds.Gpt61Sol, 2m, 0.1m, 2.5m, 10m },
+        { OpenAiModelIds.Gpt6Sol, 2m, 0.2m, 2.5m, 10m },
+        { OpenAiModelIds.Gpt6Luna, 0.1m, 0.01m, 0.125m, 0.5m },
+    };
+
     [Theory]
-    [InlineData(OpenAiModelIds.Gpt62Sol, 2, 0.1, 2.5, 10)]
-    [InlineData(OpenAiModelIds.Gpt62Astra, 8, 0.4, 10, 40)]
-    [InlineData(OpenAiModelIds.Gpt61Terra, 1, 0.05, 1.25, 5)]
-    [InlineData(OpenAiModelIds.Gpt61Sol, 2, 0.1, 2.5, 10)]
-    [InlineData(OpenAiModelIds.Gpt6Sol, 2, 0.2, 2.5, 10)]
-    [InlineData(OpenAiModelIds.Gpt6Luna, 0.1, 0.01, 0.125, 0.5)]
-    public void Current_openai_rates_survive_snapshot_discovery_and_long_context_pricing(
-        string model, decimal input, decimal cached, decimal writes, decimal output) {
+    [MemberData(nameof(CurrentRateCases))]
+    public void Current_openai_rates_survive_snapshot_discovery_and_long_context_pricing(string model, decimal input, decimal cached, decimal writes, decimal output) {
         var snapshot = model + "-2026-10-06";
         var merged = ProviderPricingDefaults.MergeDiscoveredModelPrices(ProviderKind.OpenAi, snapshot, [],
             [new ProviderDiscoveredModelPrice(snapshot, null, null, null)]);
@@ -39,10 +42,14 @@ public sealed class ProviderPricingTests
         Assert.Equal((272001 * input * 2 + 100 * output * 1.5m) / 1000000, longContext.TotalUsd);
     }
 
+    public static TheoryData<string, decimal, decimal, decimal> Gpt41RateCases => new() {
+        { "gpt-4.1", 2m, 0.5m, 8m },
+        { "gpt-4.1-mini", 0.4m, 0.1m, 1.6m },
+        { "gpt-4.1-nano", 0.1m, 0.025m, 0.4m },
+    };
+
     [Theory]
-    [InlineData("gpt-4.1", 2, 0.5, 8)]
-    [InlineData("gpt-4.1-mini", 0.4, 0.1, 1.6)]
-    [InlineData("gpt-4.1-nano", 0.1, 0.025, 0.4)]
+    [MemberData(nameof(Gpt41RateCases))]
     public void Gpt41_snapshot_prices_are_available(string model, decimal input, decimal cached, decimal output) {
         var snapshot = model + "-2025-04-14";
         var prices = ProviderPricingDefaults.CreateDefaultPrices(ProviderKind.OpenAi, snapshot);
@@ -193,9 +200,13 @@ public sealed class ProviderPricingTests
             ProviderPricingSnapshot.CreateProfileHash(provider with { ModelPrices = [price with { ImageInputPerMillionTokensUsd = 9m }] }));
     }
 
+    public static TheoryData<int, decimal> AstraRateCases => new() {
+        { 272000, 3.26105m },
+        { 272001, 6.522095m },
+    };
+
     [Theory]
-    [InlineData(272000, 3.26105)]
-    [InlineData(272001, 6.522095)]
+    [MemberData(nameof(AstraRateCases))]
     public void Astra_prices_use_documented_threshold_for_the_entire_request(int input, decimal expected) {
         var price = Assert.Single(ProviderPricingDefaults.CreateDefaultPrices(ProviderKind.OpenAi, OpenAiModelIds.Gpt6Astra),
             candidate => candidate.Model == OpenAiModelIds.Gpt6Astra);

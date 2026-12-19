@@ -22,7 +22,7 @@ internal static class ProcessAcceptedAssignmentGuard {
     internal static async Task RequireAsync(ProcessPersistenceDbContext context, ProcessRuntimeStateEntity state,
         ProcessStepInstanceId stepId, ProcessDecisionExecutionContract contract, CancellationToken cancellationToken) {
         if (context.Database.IsNpgsql()) {
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
+            await context.Database.ExecuteSqlAsync($"""
                 SELECT 1 FROM process_runtime_step_assignments
                 WHERE "RunId" = {state.RunId} AND "StepInstanceId" = {stepId.Value} FOR SHARE
                 """, cancellationToken).ConfigureAwait(false);

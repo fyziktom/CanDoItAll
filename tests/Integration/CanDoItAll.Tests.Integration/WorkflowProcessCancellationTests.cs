@@ -124,7 +124,7 @@ public sealed class WorkflowProcessCancellationTests {
         await using var database = Context(services);
         if (evidence is InvalidEvidence.MalformedOrigin or InvalidEvidence.OversizedOrigin) {
             var origin = evidence == InvalidEvidence.MalformedOrigin ? "{" : new string('x', 32769);
-            await database.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "AgentFramework_WorkflowRuns" SET "OriginJson" = {origin} WHERE "RunId" = {run.RunId.Value}""");
+            await database.Database.ExecuteSqlAsync($"""UPDATE "AgentFramework_WorkflowRuns" SET "OriginJson" = {origin} WHERE "RunId" = {run.RunId.Value}""");
         }
         Assert.Equal(WorkflowProcessCancellationStatus.ReconciliationRequired,
             await Owner(services).StopAsync(evidence == InvalidEvidence.WrongProcess ? new(Guid.NewGuid()) : process, run.RunId, default));

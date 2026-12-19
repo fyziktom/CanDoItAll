@@ -1,4 +1,4 @@
-using Quartz.Spi;
+using Quartz.Extensibility;
 
 namespace CanDoItAll.Modules.SchedulerPlanner;
 
@@ -51,7 +51,7 @@ internal sealed record SchedulerPlanProjection(SchedulerPlanProjectionKind Kind,
         // Without the original schedule in the receipt, an edited schedule cannot safely adopt that cursor.
         if (plan.TargetId != snapshot.TargetId || plan.TargetVersionId != snapshot.TargetVersionId ||
             plan.MisfirePolicy != SchedulerPlanMisfirePolicy.IgnoreMisfire ||
-            !new Quartz.CronExpression(plan.CronExpression) { TimeZone = TimeZoneInfo.FindSystemTimeZoneById(plan.TimeZoneId) }.IsSatisfiedBy(remaining) ||
+            !new Quartz.CronExpression(plan.CronExpression, TimeZoneInfo.FindSystemTimeZoneById(plan.TimeZoneId)).IsSatisfiedBy(remaining) ||
             plan.StartAtUtc > remaining || plan.EndAtUtc < remaining) {
             throw new InvalidOperationException("The saved missed Scheduler occurrence requires reconciliation with the current plan.");
         }

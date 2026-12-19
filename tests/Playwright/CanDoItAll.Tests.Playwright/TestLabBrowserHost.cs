@@ -32,7 +32,7 @@ internal sealed class TestLabBrowserHost : IAsyncDisposable {
             WorkingDirectory = Path.Combine(root, project), UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
-        start.ArgumentList.Add(Path.Combine(root, project, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net10.0", assembly));
+        start.ArgumentList.Add(Path.Combine(root, project, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net11.0", assembly));
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
         start.Environment["DOTNET_ENVIRONMENT"] = "Development";
         if (sandbox) {

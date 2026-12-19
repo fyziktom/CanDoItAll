@@ -23,7 +23,7 @@ This repository owns:
 - composition of the packaged libraries in the web host.
 
 `CanDoItAll.AppComponents` currently consumes BaseLib, CanvasLib, and Common `0.1.18`,
-`Microsoft.AspNetCore.Components.Web` `10.0.10`, and the FileTools component contracts.
+`Microsoft.AspNetCore.Components.Web` `11.0.1`, and the FileTools component contracts.
 Its adjacent
 [project file](../../src/UI/CanDoItAll.AppComponents/CanDoItAll.AppComponents.csproj)
 is the authoritative dependency list.

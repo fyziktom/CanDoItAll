@@ -662,7 +662,7 @@ Independent rendering tests do not replace that scope decision or portability en
 `ProjectStructureNativeLocalActionsTests` requires interactive Windows and the isolated
 PostgreSQL fixture. Compile the reviewed
 [native file-open probe](../tests/Integration/CanDoItAll.Tests.Integration/Fixtures/NativeFileOpenProbe.cs.fixture)
-as a standalone .NET 10 `WinExe` with implicit usings enabled, using the standard
+as a standalone .NET 11 `WinExe` with implicit usings enabled, using the standard
 `Release` output. Record ownership of its temporary project and outputs before creation.
 Set `CANDOITALL_FILE_OPEN_PROBE` to the built executable and
 `CANDOITALL_FILE_OPEN_PROBE_RECEIPT` to a new, absolute receipt path in the owned proof
@@ -1313,7 +1313,7 @@ Build the Playwright project and install Chromium once per machine:
 
 ```powershell
 dotnet build .\tests\Solutions\CanDoItAll.Tests.Playwright.slnx --configuration Release
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Playwright\CanDoItAll.Tests.Playwright\bin\Release\net10.0\playwright.ps1 install chromium
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Playwright\CanDoItAll.Tests.Playwright\bin\Release\net11.0\playwright.ps1 install chromium
 ```
 
 Run the non-quarantined browser gate:

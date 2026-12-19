@@ -47,7 +47,7 @@ public sealed class WorkflowFoundationHardeningCheckpointTests
                     "CanDoItAll.AgentFramework.Workflows.Definitions",
                     "CanDoItAll.SharedKernel"
                 ],
-                ["Microsoft.Extensions.DependencyInjection.Abstractions"]),
+                Array.Empty<string>()),
             new ProjectDependencyRule(
                 "CanDoItAll.AgentFramework.Workflows.Runtime",
                 [
@@ -65,7 +65,7 @@ public sealed class WorkflowFoundationHardeningCheckpointTests
                     "CanDoItAll.Infrastructure.Abstractions",
                     "CanDoItAll.SharedKernel"
                 ],
-                ["Microsoft.Extensions.DependencyInjection.Abstractions"])
+                Array.Empty<string>())
         };
 
         foreach (var rule in rules)

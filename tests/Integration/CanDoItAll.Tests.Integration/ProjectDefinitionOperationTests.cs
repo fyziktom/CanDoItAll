@@ -241,7 +241,7 @@ public sealed partial class ProjectDefinitionOperationTests {
         };
         if (invalid == InvalidContext.DrainingEpoch) {
             await using var database = await DatabaseAsync(services);
-            await database.Database.ExecuteSqlInterpolatedAsync($"""
+            await database.Database.ExecuteSqlAsync($"""
                 UPDATE "Infrastructure_FiniteOperationEpochs" SET "OpenedAtUtc" = clock_timestamp() - interval '2 hours',
                     "AdmissionClosesAtUtc" = clock_timestamp() - interval '1 hour'
                 WHERE "NamespaceId" = {issued.Namespace.Value} AND "PoolId" = {ProjectFiniteOperationPool.Pool.Value}

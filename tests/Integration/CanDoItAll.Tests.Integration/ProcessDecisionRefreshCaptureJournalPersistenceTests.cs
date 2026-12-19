@@ -187,7 +187,7 @@ public sealed class ProcessDecisionRefreshCaptureJournalPersistenceTests {
         var commands = await context.IdempotencyKeys.CountAsync();
         await using var transaction = await context.Database.BeginTransactionAsync();
         var key = ProcessRootAdvisoryKey.From(state.RootRunId.Value);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})");
+        await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})");
         ProcessDecisionCaptureInvocationId invocation = new(Guid.NewGuid());
         var pending = store.BeginAsync(saved.Reservation, invocation);
         try {

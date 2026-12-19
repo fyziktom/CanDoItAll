@@ -34,7 +34,7 @@ public sealed partial class AppSmokeTests {
         var marker = "WB5 owned runtime " + Guid.NewGuid().ToString("N");
         var receiptPath = Path.Combine(root, "processes.json");
         var projectPath = Path.Combine(root, "OwnedRuntime.csproj");
-        await File.WriteAllTextAsync(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>");
+        await File.WriteAllTextAsync(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup></Project>");
         await File.WriteAllTextAsync(Path.Combine(root, "Program.cs"), $$"""
             using System.Diagnostics;
             using System.Text.Json;

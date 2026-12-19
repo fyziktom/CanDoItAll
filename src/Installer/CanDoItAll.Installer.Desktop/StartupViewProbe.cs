@@ -31,7 +31,7 @@ internal static class StartupViewProbe {
         """;
 
     private static bool Enabled { get; } = Console.IsOutputRedirected &&
-        Environment.GetCommandLineArgs().Skip(1).SequenceEqual([Switch], StringComparer.Ordinal);
+        Environment.GetCommandLineArgs().Skip(1).SequenceEqual(new[] { Switch }, StringComparer.Ordinal);
     private static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web);
 
     internal static void Starting() {

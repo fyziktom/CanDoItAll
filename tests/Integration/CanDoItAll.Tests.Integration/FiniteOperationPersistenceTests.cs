@@ -140,7 +140,7 @@ public sealed class FiniteOperationPersistenceTests {
         await using var fixture = await FiniteOperationPersistenceFixture.CreateAsync();
         await using var held = fixture.Owner.Context();
         await using var transaction = await held.Database.BeginTransactionAsync();
-        await held.Database.ExecuteSqlInterpolatedAsync($"""
+        await held.Database.ExecuteSqlAsync($"""
             SELECT "CurrentEpoch" FROM "Infrastructure_FiniteOperationState"
             WHERE "NamespaceId"={fixture.Binding.Namespace.Value} AND "PoolId"={fixture.Pool.Pool.Value} FOR UPDATE
             """);
@@ -278,7 +278,7 @@ public sealed class FiniteOperationPersistenceTests {
             var gate = new BeforeMetadataDelete(async () => {
                 await using var edit = fixture.Owner.Context();
                 if (changeBinding) {
-                    await edit.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Infrastructure_DatasetLifecycle\" SET \"NamespaceId\"={Guid.NewGuid()} WHERE \"Id\"=1");
+                    await edit.Database.ExecuteSqlAsync($"UPDATE \"Infrastructure_DatasetLifecycle\" SET \"NamespaceId\"={Guid.NewGuid()} WHERE \"Id\"=1");
                 } else {
                     await edit.Set<FiniteOperationStateRecord>().Where(row => row.PoolId == fixture.Pool.Pool.Value)
                         .ExecuteUpdateAsync(update => update.SetProperty(row => row.RetentionProtocolVersion, 2));

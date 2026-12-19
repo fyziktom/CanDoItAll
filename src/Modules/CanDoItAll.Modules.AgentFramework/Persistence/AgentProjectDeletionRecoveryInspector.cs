@@ -37,7 +37,7 @@ public sealed class AgentProjectDeletionRecoveryInspector(DbContextOptions<Agent
             if (expected.Binding is not null || actual != expected || expected.State.Obligation.Participant != Id) {
                 throw new InvalidDataException($"Agent deletion {row.Id} changed before legacy binding.");
             }
-            int changed = await context.Database.ExecuteSqlInterpolatedAsync($"""
+            int changed = await context.Database.ExecuteSqlAsync($"""
                 UPDATE "AgentFramework_ProjectAccessRevocations"
                 SET "CompletionNamespaceId" = {original.Completion.Namespace.Value}, "CompletionId" = {original.Completion.Id.Value}
                 WHERE "Id" = {row.Id} AND "CompletionNamespaceId" IS NULL AND "CompletionId" IS NULL

@@ -25,7 +25,7 @@ public sealed class PluginWorkflowExecutorBoundaryTests
             },
             references.ProjectReferences.Order(StringComparer.Ordinal));
         Assert.Equal(
-            new[] { "Microsoft.Extensions.DependencyInjection.Abstractions" },
+            Array.Empty<string>(),
             references.PackageReferences.Order(StringComparer.Ordinal));
     }
 

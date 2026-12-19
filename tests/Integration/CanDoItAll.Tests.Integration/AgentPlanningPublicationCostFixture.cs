@@ -146,7 +146,7 @@ internal sealed class AgentPlanningPublicationCostFixture(string outputRoot, Age
         var effectiveTimeout = holder.Database.GetCommandTimeout() ?? new NpgsqlConnectionStringBuilder(profile!.ConnectionString).CommandTimeout;
         Assert.InRange(effectiveTimeout, 1, 30);
         await using var heldTransaction = await holder.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token);
-        await holder.Database.ExecuteSqlInterpolatedAsync(
+        await holder.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({ProjectMutationScopeKeys.ForProject(fixture.Project.ProjectId)}, 0))", token);
         var holderPid = ((NpgsqlConnection)holder.Database.GetDbConnection()).ProcessID;
         fixture.Probe.Reset();

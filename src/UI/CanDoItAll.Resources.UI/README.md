@@ -7,7 +7,7 @@ The complete Resources Registry and Browse renderer, including connector fields,
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Razor`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 
 ```powershell
 dotnet build src/UI/CanDoItAll.Resources.UI/CanDoItAll.Resources.UI.csproj --configuration Release /m:1

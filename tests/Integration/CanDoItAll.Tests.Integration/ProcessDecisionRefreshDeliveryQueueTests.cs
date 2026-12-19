@@ -46,9 +46,9 @@ public sealed class ProcessDecisionRefreshDeliveryQueueTests {
         var third = await SeedAsync(context);
         await using var locked = Context(app.Services);
         await using var transaction = await locked.Database.BeginTransactionAsync();
-        await locked.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM process_decision_refresh_delivery WHERE "RunId" = {first.RunId} FOR UPDATE""");
+        await locked.Database.ExecuteSqlAsync($"""SELECT 1 FROM process_decision_refresh_delivery WHERE "RunId" = {first.RunId} FOR UPDATE""");
         var key = ProcessRootAdvisoryKey.From(second.RootRunId);
-        await locked.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})");
+        await locked.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})");
         var claims = await Task.WhenAll(Queue(app.Services).ClaimAsync(Lease), Queue(app.Services).ClaimAsync(Lease)).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(new[] { second.RunId, third.RunId }.Order(), claims.Select(item => item!.RunId.Value).Order());
         Assert.Null(await Queue(app.Services).ClaimAsync(Lease));

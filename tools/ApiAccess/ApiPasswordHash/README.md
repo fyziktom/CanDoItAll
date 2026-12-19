@@ -8,7 +8,7 @@ From the repository root:
 
 ```powershell
 dotnet build tools/ApiAccess/ApiPasswordHash/ApiPasswordHash.csproj --configuration Release
-dotnet tools/ApiAccess/ApiPasswordHash/bin/Release/net10.0/ApiPasswordHash.dll
+dotnet tools/ApiAccess/ApiPasswordHash/bin/Release/net11.0/ApiPasswordHash.dll
 ```
 
 Interactive input is hidden. Trusted provisioning may supply one bounded line through

@@ -83,7 +83,7 @@ internal sealed class ProcessAuthoringRestartHost : IAsyncDisposable {
             WorkingDirectory = Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "src", "App", "CanDoItAll.Web"),
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
-        start.ArgumentList.Add(Path.Combine(start.WorkingDirectory, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net10.0", "CanDoItAll.Web.dll"));
+        start.ArgumentList.Add(Path.Combine(start.WorkingDirectory, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net11.0", "CanDoItAll.Web.dll"));
         start.ArgumentList.Add("--urls");
         start.ArgumentList.Add(BaseUrl);
         foreach (var pair in profile.CreateEnvironmentVariables(configuration)) {

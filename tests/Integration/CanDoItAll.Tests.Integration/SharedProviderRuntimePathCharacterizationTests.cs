@@ -72,7 +72,7 @@ public sealed class SharedProviderRuntimePathCharacterizationTests
         var streamedResponseText = new StringBuilder();
         var responseUpdateTypes = new List<string>();
         var streamingResponseOptions = CreateResponseOptions(mapped.DefaultModel, "response stream", streaming: true);
-        await foreach (var update in responsesClient.CreateResponseStreamingAsync(streamingResponseOptions))
+        await foreach (var update in await responsesClient.CreateResponseStreamingAsync(streamingResponseOptions))
         {
             responseUpdateTypes.Add(update.GetType().Name);
             if (update is StreamingResponseOutputTextDeltaUpdate delta)

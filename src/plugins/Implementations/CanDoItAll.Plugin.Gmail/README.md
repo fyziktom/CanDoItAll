@@ -7,7 +7,7 @@ Bundled Gmail plugin for workflow executors that download messages by label and 
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

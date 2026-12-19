@@ -8,7 +8,7 @@ and bounded redacted receipts. Production and the scenario host use the same con
 
 ## Project Type
 
-.NET 10 class library with the ASP.NET Core framework reference for EditContext.
+.NET 11 class library with the ASP.NET Core framework reference for EditContext.
 
 ## Dependencies
 

@@ -38,7 +38,7 @@ internal sealed class ApiAccessSandboxHost : IAsyncDisposable {
         listener.Stop();
         var start = StartInfo(directory);
         start.ArgumentList.Add(published ? Path.Combine(directory, "CanDoItAll.Workspace.ApiAccess.UiSandbox.dll")
-            : Path.Combine(root, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net10.0", "CanDoItAll.Workspace.ApiAccess.UiSandbox.dll"));
+            : Path.Combine(root, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net11.0", "CanDoItAll.Workspace.ApiAccess.UiSandbox.dll"));
         start.ArgumentList.Add("--urls");
         start.ArgumentList.Add(BaseUrl);
         start.Environment["ASPNETCORE_ENVIRONMENT"] = published ? "Production" : "Development";

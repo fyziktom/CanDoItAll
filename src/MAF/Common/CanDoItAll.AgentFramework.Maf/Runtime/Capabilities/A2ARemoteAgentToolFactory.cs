@@ -60,8 +60,9 @@ internal sealed class A2ARemoteAgentToolFactory(
         var httpClient = CreateHttpClient(endpoint);
         var disposables = new List<IDisposable> { httpClient };
         try {
+            var baseUri = new Uri(endpoint.BaseUri, UriKind.Absolute);
             var resolver = new A2ACardResolver(
-                new Uri(endpoint.BaseUri, UriKind.Absolute),
+                baseUri,
                 httpClient,
                 endpoint.AgentCardPath,
                 resolverLogger);
@@ -71,12 +72,10 @@ internal sealed class A2ARemoteAgentToolFactory(
             }
 
             var a2aAgent = agentCard.AsAIAgent(
+                allowedHosts: [baseUri.GetComponents(UriComponents.HostAndPort, UriFormat.UriEscaped)],
                 httpClient,
                 CreateClientOptions(endpoint),
                 loggerFactory);
-            if (a2aAgent is IDisposable disposableAgent) {
-                disposables.Add(disposableAgent);
-            }
 
             var allowedSkillNames = endpoint.AllowedSkillNames.Count == 0
                 ? null

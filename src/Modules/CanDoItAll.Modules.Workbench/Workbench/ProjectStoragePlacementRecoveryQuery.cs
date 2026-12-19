@@ -45,7 +45,7 @@ public sealed partial class ProjectStoragePlacementRecoveryQuery(IDbContextFacto
         }
         IQueryable<ProjectProcessAssetContributionRecord> processRows = database.Set<ProjectProcessAssetContributionRecord>();
         if (forMutation && database.Database.IsNpgsql()) {
-            processRows = database.Set<ProjectProcessAssetContributionRecord>().FromSqlInterpolated($"""
+            processRows = database.Set<ProjectProcessAssetContributionRecord>().FromSql($"""
                 SELECT * FROM "Workbench_ProcessAssetContributions"
                 WHERE "StorageIntentId" = ANY ({ids}) ORDER BY "IntentId" FOR SHARE
                 """);
@@ -58,7 +58,7 @@ public sealed partial class ProjectStoragePlacementRecoveryQuery(IDbContextFacto
             }).ToArrayAsync(cancellationToken);
         IQueryable<ProjectWorkflowContributionRecord> workflowRows = database.Set<ProjectWorkflowContributionRecord>();
         if (forMutation && database.Database.IsNpgsql()) {
-            workflowRows = database.Set<ProjectWorkflowContributionRecord>().FromSqlInterpolated($"""
+            workflowRows = database.Set<ProjectWorkflowContributionRecord>().FromSql($"""
                 SELECT * FROM "Workbench_WorkflowContributionReceipts"
                 WHERE "StoragePlacementIntentId" = ANY ({ids}) ORDER BY "RunId", "OccurrencePath", "Slot" FOR SHARE
                 """);

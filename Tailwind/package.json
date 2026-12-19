@@ -2,8 +2,8 @@
   "name": "candoitall-main-tailwind",
   "private": true,
   "devDependencies": {
-    "@tailwindcss/cli": "^4.1.7",
-    "tailwindcss": "^4.1.7"
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
   },
   "scripts": {
     "workflow-authoring:build": "tailwindcss -i ./workflow-authoring-fast.css -o ../src/Sandboxes/CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox/wwwroot/css/workflow-authoring-fast.css",

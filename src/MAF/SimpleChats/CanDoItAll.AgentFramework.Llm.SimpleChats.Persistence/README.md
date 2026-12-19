@@ -9,7 +9,7 @@ adapters for the MAF Simple Chats application boundary.
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 - Focused build:
 
 ```powershell

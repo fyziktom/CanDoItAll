@@ -11,7 +11,7 @@ internal static class ProjectDefinitionOperationOpenApiSchemas {
 
     internal static async Task AddAccessDeniedResponseAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context,
         CancellationToken cancellationToken) {
-        var response = operation.Responses!["403"].Content!["application/json"];
+        var response = (OpenApiMediaType)operation.Responses!["403"].Content!["application/json"];
         response.Schema = new OpenApiSchema {
             AnyOf = [response.Schema!, await context.GetOrCreateSchemaAsync(typeof(ApiErrorResponse), null, cancellationToken)]
         };
@@ -19,7 +19,8 @@ internal static class ProjectDefinitionOperationOpenApiSchemas {
 
     internal static async Task AddUnavailableWriteResponseAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context,
         CancellationToken cancellationToken) {
-        operation.Responses!["503"].Content!["application/json"].Schema = new OpenApiSchema {
+        var response = (OpenApiMediaType)operation.Responses!["503"].Content!["application/json"];
+        response.Schema = new OpenApiSchema {
             OneOf = [await context.GetOrCreateSchemaAsync(typeof(ProjectDefinitionRejectedApiResponse), null, cancellationToken),
                 await context.GetOrCreateSchemaAsync(typeof(ProjectDefinitionUnconfirmedApiResponse), null, cancellationToken)],
             Discriminator = new OpenApiDiscriminator { PropertyName = "status" },

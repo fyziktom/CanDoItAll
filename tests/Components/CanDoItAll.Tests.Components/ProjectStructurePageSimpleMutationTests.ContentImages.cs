@@ -265,7 +265,7 @@ public sealed partial class ProjectStructurePageSimpleMutationTests {
         Assert.Equal(("Image generation running", "progress", initialProgress ?? 0), (running.Status, running.ProgressMode, running.ProgressPercent));
         if (revisedProgress is { } revised) {
             Assert.Equal(1, await workbench.UpdateObjectProgressAsync(request.ProjectId, [running.Id], "progress", revised,
-                expectedStates: [ProjectStructureNodeStateGuard.Capture(running, surface.ExpectedProjectAdmission)]));
+                expectedStates: [Assert.IsType<ProjectStructureNodeState>(ProjectStructureNodeStateGuard.Capture(running, surface.ExpectedProjectAdmission))]));
         }
         image.CompleteGeneration();
         var accepted = await queue.Handle!.Completion.WaitAsync(TimeSpan.FromSeconds(20));

@@ -9,11 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Quartz;
-using Quartz.Logging;
-using Quartz.Simpl;
-using Quartz.Spi;
 
 namespace CanDoItAll.Modules.SchedulerPlanner;
 
@@ -37,17 +33,10 @@ public static class SchedulerPlannerModuleServiceCollectionExtensions
             configuration[LocalRuntimeHostedWorkerPolicy.LaneKindConfigurationKey],
             configuration["LaneKind"]);
 
-        // Quartz resolves its configuration processor before the scheduler factory binds logging.
-        services.TryAddSingleton<ITypeLoadHelper>(provider => {
-            LogContext.SetCurrentLogProvider(provider.GetRequiredService<ILoggerFactory>());
-            return new SimpleTypeLoadHelper();
-        });
-
-        services.AddQuartz(options =>
-        {
-            options.SchedulerId = "CanDoItAll.SchedulerPlanner";
-            options.SchedulerName = "CanDoItAll SchedulerPlanner";
-        });
+        services.AddQuartz(builder => builder.ConfigureScheduler(options => {
+            options.InstanceId = "CanDoItAll.SchedulerPlanner";
+            options.InstanceName = "CanDoItAll SchedulerPlanner";
+        }));
         services.AddScoped<ICronDescriptionService, QuartzCronDescriptionService>();
         services.AddScoped<ISchedulerWorkflowInputSchemaService, SchedulerWorkflowInputSchemaService>();
         services.AddScoped<ISchedulerWorkflowInputOptionService, SchedulerWorkflowInputOptionService>();

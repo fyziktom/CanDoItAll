@@ -95,7 +95,7 @@ public sealed partial class ProcessCatalogAuthorityPersistenceTests {
         var admission = Assert.IsType<ProjectProcessMutationAdmission>(await services.GetRequiredService<ProjectProcessExecutionMutationService>().ObserveAsync(run.Id));
         await using var blocker = fixture.Context();
         await using var transaction = await blocker.Database.BeginTransactionAsync();
-        await blocker.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({NativeRootKey(admission.Dispatch.RootRunId.Value)})");
+        await blocker.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({NativeRootKey(admission.Dispatch.RootRunId.Value)})");
         probe.WaitForRoot = true;
         var mutation = NativeChangeAsync(services.GetRequiredService<ProjectWorkbenchService>(), admission, "", ProcessNativeChange.Create);
         var backendId = await probe.RootRequested.Task.WaitAsync(TimeSpan.FromSeconds(10));

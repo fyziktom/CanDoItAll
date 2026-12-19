@@ -822,10 +822,10 @@ public sealed partial class ResourceMetadataOwnerTests {
         }
         var original = Assert.IsType<ResourceMetadataSaveOutcome.Accepted>(await fixture.Service.SaveAsync(New(projects[0]).Save!, token)).Snapshot;
         await using (var owner = await fixture.OwnerAsync()) {
-            await owner.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Resources_ProjectResources\" SET \"ConfigJson\"={new string('x', ResourceMetadataLimits.ConfigJsonBytes + 1)}, \"Revision\"={Guid.NewGuid()} WHERE \"Id\"={original.Expected.ResourceId}", token);
+            await owner.Database.ExecuteSqlAsync($"UPDATE \"Resources_ProjectResources\" SET \"ConfigJson\"={new string('x', ResourceMetadataLimits.ConfigJsonBytes + 1)}, \"Revision\"={Guid.NewGuid()} WHERE \"Id\"={original.Expected.ResourceId}", token);
         }
         await using (var search = await fixture.SearchAsync()) {
-            await search.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Infrastructure_SearchDocuments\" SET \"Body\"={new string('s', 2 * 1024 * 1024)} WHERE \"SourceType\"={SearchDocument.ResourceSourceType} AND \"SourceKey\"={original.Expected.ResourceId.ToString()}", token);
+            await search.Database.ExecuteSqlAsync($"UPDATE \"Infrastructure_SearchDocuments\" SET \"Body\"={new string('s', 2 * 1024 * 1024)} WHERE \"SourceType\"={SearchDocument.ResourceSourceType} AND \"SourceKey\"={original.Expected.ResourceId.ToString()}", token);
         }
         var header = Assert.IsType<ResourceMetadataReadResult.MetadataOnly>(await fixture.Service.ReadAsync(original.Expected.ResourceId, token));
         var deletion = new CapacityRequest(null, new(header.Expected), null, null);

@@ -51,7 +51,7 @@ $ToolPublishRoot = Join-Path $ArtifactRoot "tool-publish"
 $ComposeFile = Join-Path $RepositoryRoot "compose.shared-providers.e2e.yaml"
 $ComposeEnvironmentFile = Join-Path $RepositoryRoot ".env.shared-providers.e2e.example"
 $ToolProject = Join-Path $RepositoryRoot "tools\SharedProviders\CanDoItAll.SharedProviders.E2E\CanDoItAll.SharedProviders.E2E.csproj"
-$ToolAssembly = Join-Path $RepositoryRoot "tools\SharedProviders\CanDoItAll.SharedProviders.E2E\bin\$Configuration\net10.0\CanDoItAll.SharedProviders.E2E.dll"
+$ToolAssembly = Join-Path $RepositoryRoot "tools\SharedProviders\CanDoItAll.SharedProviders.E2E\bin\$Configuration\net11.0\CanDoItAll.SharedProviders.E2E.dll"
 $AppDockerfile = Join-Path $RepositoryRoot "src\App\CanDoItAll.Web\Dockerfile"
 $UpstreamRoot = Join-Path $RepositoryRoot "tests\Support\CanDoItAll.SharedProviders.TestUpstream"
 $UpstreamDockerfile = Join-Path $UpstreamRoot "Dockerfile"
@@ -525,8 +525,8 @@ function Set-ChildEnvironmentAssignments {
         "E2E_APP_UID=$AppUid",
         "E2E_APP_GID=$AppGid",
         "DOCKER_CONTEXT=default",
-        "DOTNET_SDK_VERSION=10.0.403",
-        "DOTNET_RUNTIME_VERSION=10.0.14",
+        "DOTNET_SDK_VERSION=11.0.101",
+        "DOTNET_RUNTIME_VERSION=11.0.1",
         "POSTGRES_IMAGE_TAG=18.6-alpine",
         "BUSYBOX_VERSION=1.37.0-musl"
     )

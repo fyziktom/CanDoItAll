@@ -9,7 +9,7 @@ providers, and captures auditable invocation evidence.
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 - Validation command:
 
 ```powershell

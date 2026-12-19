@@ -77,7 +77,7 @@ public sealed class ProcessCancellationRecoveryBacklogTests(ITestOutputHelper ou
                 (await queue.CheckpointAsync(corrupt, new(corrupt.Position, original, RetryAfter: TimeSpan.Zero), token)).Status);
             const string malformed = "{invalid-retained-position";
             var due = DateTimeOffset.UtcNow.AddMinutes(-1);
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
+            await context.Database.ExecuteSqlAsync($"""
                 UPDATE process_cancellation_recovery SET "PositionJson" = {malformed}, "DueAtUtc" = {due}
                 WHERE "RootRunId" = {corrupt.RootRunId.Value}
                 """, token);

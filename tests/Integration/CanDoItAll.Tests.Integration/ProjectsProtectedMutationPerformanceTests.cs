@@ -276,7 +276,7 @@ public sealed class ProjectsProtectedMutationPerformanceTests(ITestOutputHelper 
         const int MaximumSyntheticPayloadBytes = 64 * 1024 * 1024;
         var rows = Math.Min(requestedRows, MaximumSyntheticPayloadBytes / payloadBytes);
         var inactiveNamespace = Guid.NewGuid();
-        await database.Database.ExecuteSqlInterpolatedAsync($"""
+        await database.Database.ExecuteSqlAsync($"""
             INSERT INTO "Infrastructure_FiniteOperationState" ("NamespaceId", "PoolId", "RetentionProtocolVersion", "CurrentEpoch", "RetiredThroughEpoch")
             VALUES ({inactiveNamespace}, {pool.Pool.Value}, {pool.ProtocolVersion}, 1, 0);
             INSERT INTO "Infrastructure_FiniteOperationEpochs" ("NamespaceId", "PoolId", "Epoch", "State", "OpenedAtUtc", "AdmissionClosesAtUtc",

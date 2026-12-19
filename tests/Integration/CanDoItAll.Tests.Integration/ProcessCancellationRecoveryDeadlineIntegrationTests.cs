@@ -41,7 +41,7 @@ public sealed class ProcessCancellationRecoveryDeadlineIntegrationTests(Xunit.Ab
         IAsyncDisposable blocker;
         if (databaseWait) {
             blocker = await blockerContext.Database.BeginTransactionAsync(deadline.Token);
-            await blockerContext.Database.ExecuteSqlInterpolatedAsync($"""
+            await blockerContext.Database.ExecuteSqlAsync($"""
                 SELECT 1 FROM process_runtime_states WHERE "RunId" = {root.RunId.Value} FOR UPDATE
                 """, deadline.Token);
         } else {

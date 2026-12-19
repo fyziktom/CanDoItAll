@@ -7,7 +7,7 @@ Registry and Browse state policy shared by the production Resources host and sta
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 
 ```powershell
 dotnet build src/Modules/CanDoItAll.Modules.Resources.Presentation/CanDoItAll.Modules.Resources.Presentation.csproj --configuration Release /m:1

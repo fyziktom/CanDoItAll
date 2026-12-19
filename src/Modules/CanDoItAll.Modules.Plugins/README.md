@@ -7,7 +7,7 @@ Product module for plugin catalog, installation state, capability grants, OAuth 
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Razor`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

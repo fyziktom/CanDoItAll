@@ -126,7 +126,7 @@ public sealed class EfProcessAuthoringStore(IDbContextFactory<ProcessPersistence
         using var participation = transactions.Enter(context);
         await admissions.RequireAsync(command.Address, command.CallerId, true, cancellationToken);
         var operationLock = $"process-authoring-operation:{command.Address.DatabaseProfileId:N}:{command.CallerId}:{command.OperationId:N}";
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({operationLock}, 0))", cancellationToken);
+        await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({operationLock}, 0))", cancellationToken);
         var replay = await FindReceipt(context, command.Address, command.CallerId, command.OperationId, command.RequestFingerprint, cancellationToken);
         if (replay is not null) {
             return replay;

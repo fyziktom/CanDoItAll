@@ -130,7 +130,7 @@ public sealed class SerializableMutationScope : IAsyncDisposable
                      .Distinct(StringComparer.Ordinal)
                      .Order(StringComparer.Ordinal))
         {
-            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            await dbContext.Database.ExecuteSqlAsync(
                 $"SELECT pg_advisory_xact_lock(hashtextextended({scopeKey}, 0))",
                 cancellationToken);
         }

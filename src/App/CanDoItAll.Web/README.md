@@ -7,7 +7,7 @@ Blazor Web App host that composes the runtime, maps development endpoints, loads
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Web`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

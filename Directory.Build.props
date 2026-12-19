@@ -6,11 +6,11 @@
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <IsPackable>false</IsPackable>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <CanDoItAllComponentsPackageVersion>0.3.0</CanDoItAllComponentsPackageVersion>
-    <CanDoItAllFileToolsPackageVersion>0.3.0</CanDoItAllFileToolsPackageVersion>
-    <MicrosoftAspNetCoreComponentsVersion>10.0.16</MicrosoftAspNetCoreComponentsVersion>
-    <MicrosoftExtensionsPackageVersion>10.0.16</MicrosoftExtensionsPackageVersion>
-    <MicrosoftExtensionsAIPackageVersion>10.11.0</MicrosoftExtensionsAIPackageVersion>
+    <CanDoItAllComponentsPackageVersion>0.4.0</CanDoItAllComponentsPackageVersion>
+    <CanDoItAllFileToolsPackageVersion>0.4.0</CanDoItAllFileToolsPackageVersion>
+    <MicrosoftAspNetCoreComponentsVersion>11.0.1</MicrosoftAspNetCoreComponentsVersion>
+    <MicrosoftExtensionsPackageVersion>11.0.1</MicrosoftExtensionsPackageVersion>
+    <MicrosoftExtensionsAIPackageVersion>11.1.0</MicrosoftExtensionsAIPackageVersion>
     <DefaultItemExcludes>
       $(DefaultItemExcludes);
       .mcp-state/**;

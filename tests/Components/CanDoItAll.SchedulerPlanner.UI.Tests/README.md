@@ -9,7 +9,7 @@ waits. No PostgreSQL, Quartz scheduler, production application or live Agent sta
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 - Authoritative dependencies: [CanDoItAll.SchedulerPlanner.UI.Tests.csproj](CanDoItAll.SchedulerPlanner.UI.Tests.csproj)
 
 ## Validation

@@ -147,7 +147,7 @@ public sealed class EfLlmChatOperationEventRepository(SimpleChatsDbContext dbCon
             throw new InvalidOperationException("Deleting LLM Chat operation events requires an active transaction.");
         }
 
-        return await dbContext.Database.ExecuteSqlInterpolatedAsync(
+        return await dbContext.Database.ExecuteSqlAsync(
             $"""
             WITH candidates AS
             (

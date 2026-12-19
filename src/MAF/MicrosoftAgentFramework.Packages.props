@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup>
-    <MicrosoftAgentsAIStableVersion>1.28.0</MicrosoftAgentsAIStableVersion>
-    <MicrosoftAgentsAIPreviewVersion>1.28.0-preview.261106.1</MicrosoftAgentsAIPreviewVersion>
+    <MicrosoftAgentsAIStableVersion>1.29.0</MicrosoftAgentsAIStableVersion>
+    <MicrosoftAgentsAIA2AVersion>1.29.0-rc1</MicrosoftAgentsAIA2AVersion>
+    <MicrosoftAgentsAIPreviewVersion>1.29.0-preview.261207.1</MicrosoftAgentsAIPreviewVersion>
   </PropertyGroup>
 </Project>

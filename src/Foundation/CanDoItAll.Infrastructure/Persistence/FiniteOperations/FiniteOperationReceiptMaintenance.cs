@@ -95,7 +95,7 @@ public sealed class FiniteOperationReceiptMaintenance {
         await RequireCleanupContextAsync(owner, binding, pool, cancellationToken);
         var namespaces = empty.Select(candidate => candidate.Namespace.Value).ToArray();
         var epochs = empty.Select(candidate => candidate.Epoch).ToArray();
-        var deletedEpochs = await owner.Database.ExecuteSqlInterpolatedAsync($"""
+        var deletedEpochs = await owner.Database.ExecuteSqlAsync($"""
             DELETE FROM "Infrastructure_FiniteOperationEpochs" AS e
             USING unnest({namespaces}, {epochs}) AS candidate("NamespaceId", "Epoch"), "Infrastructure_FiniteOperationState" AS s
             WHERE e."NamespaceId" = candidate."NamespaceId" AND e."Epoch" = candidate."Epoch" AND e."PoolId" = {pool.Pool.Value}
@@ -111,7 +111,7 @@ public sealed class FiniteOperationReceiptMaintenance {
                     AND d."SchemaVersion" = {binding.SchemaVersion} AND d."GuardProtocol" = {(int)binding.GuardProtocol}
                     AND d."State" = {(int)DatasetLifecycleState.Active})
             """, cancellationToken);
-        var deletedStates = await owner.Database.ExecuteSqlInterpolatedAsync($"""
+        var deletedStates = await owner.Database.ExecuteSqlAsync($"""
             WITH empty_states AS (
                 SELECT s."NamespaceId", s."PoolId" FROM "Infrastructure_FiniteOperationState" AS s
                 WHERE s."PoolId" = {pool.Pool.Value} AND s."RetentionProtocolVersion" = {pool.ProtocolVersion}

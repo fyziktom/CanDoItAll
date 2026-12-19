@@ -962,7 +962,7 @@ public sealed class SharedProviderRuntimeProjectionIntegrationTests(
             indexDropped = true;
             context.Add(duplicate);
             await context.SaveChangesAsync();
-            await context.Database.ExecuteSqlInterpolatedAsync(
+            await context.Database.ExecuteSqlAsync(
                 $"""UPDATE "Workspace_SharedProviderSources" SET "LastCatalogETag" = 'invalid' WHERE "Id" = {seed.SourceId}""");
             var loader = scope.ServiceProvider.GetRequiredService<IProviderRuntimeProfileSnapshotLoader>();
             Assert.Null(await loader.LoadAsync(seed.ProfileId));
@@ -984,7 +984,7 @@ public sealed class SharedProviderRuntimeProjectionIntegrationTests(
     public async Task Revision_set_preserves_invalid_unrelated_source_value_conversion_failure() {
         var seed = await SeedGraphAsync();
         await using var context = await fixture.Factory.CreateDbContextAsync();
-        await context.Database.ExecuteSqlInterpolatedAsync(
+        await context.Database.ExecuteSqlAsync(
             $"""UPDATE "Workspace_SharedProviderSources" SET "LastCatalogETag" = 'invalid' WHERE "Id" = {seed.SourceId}""");
         try {
             await using var scope = fixture.Services.CreateAsyncScope();

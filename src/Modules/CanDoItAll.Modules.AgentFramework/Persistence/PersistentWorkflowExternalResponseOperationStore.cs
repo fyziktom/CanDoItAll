@@ -246,7 +246,7 @@ public sealed class PersistentWorkflowExternalResponseOperationStore :
             ? await dbContext.Set<WorkflowRunRecordEntity>()
                 .SingleOrDefaultAsync(item => item.RunId == identity.RunId, cancellationToken)
             : await dbContext.Set<WorkflowRunRecordEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowRuns"
@@ -554,7 +554,7 @@ public sealed class PersistentWorkflowExternalResponseOperationStore :
             ? dbContext.Set<WorkflowExternalRequestRecordEntity>()
                 .SingleOrDefaultAsync(item => item.Id == requestId.Value, cancellationToken)
             : dbContext.Set<WorkflowExternalRequestRecordEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowExternalRequests"
@@ -571,7 +571,7 @@ public sealed class PersistentWorkflowExternalResponseOperationStore :
             ? dbContext.Set<WorkflowExternalResponseOperationEntity>()
                 .SingleOrDefaultAsync(item => item.RequestId == requestId.Value, cancellationToken)
             : dbContext.Set<WorkflowExternalResponseOperationEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowExternalResponseOperations"
@@ -588,7 +588,7 @@ public sealed class PersistentWorkflowExternalResponseOperationStore :
             ? dbContext.Set<WorkflowExternalResponseOperationEntity>()
                 .SingleOrDefaultAsync(item => item.Id == operationId.Value, cancellationToken)
             : dbContext.Set<WorkflowExternalResponseOperationEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowExternalResponseOperations"

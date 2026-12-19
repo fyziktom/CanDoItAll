@@ -26,7 +26,7 @@ public sealed class ProcessCancellationRecoveryMigrationTests(ITestOutputHelper 
         await context.Database.MigrateAsync();
         await SeedHistoryAsync(context, 64);
         var position = ProcessCancellationRecoveryCodec.WritePosition(ProcessCancellationRecoveryPosition.Initial);
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO process_cancellation_recovery ("RootRunId", "Origin", "LeaseGeneration", "ProgressRevision", "Cycle", "PositionJson", "Pending", "Completed")
             SELECT "RunId", 1, 0, 0, 0, {position}, 0, FALSE FROM process_runtime_states WHERE "Status" = 'Cancelled' LIMIT 1
             """);
@@ -71,7 +71,7 @@ public sealed class ProcessCancellationRecoveryMigrationTests(ITestOutputHelper 
         var position = ProcessCancellationRecoveryCodec.WritePosition(ProcessCancellationRecoveryPosition.Initial);
         var completedPosition = ProcessCancellationRecoveryCodec.WritePosition(new(ProcessCancellationRecoveryStage.Completed));
         timer.Restart();
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO process_cancellation_recovery ("RootRunId", "Origin", "LeaseGeneration", "ProgressRevision", "Cycle", "PositionJson", "Pending", "Completed")
             SELECT "RunId", 1, 0, 0, 0,
                 CASE WHEN row_number() OVER (ORDER BY "RunId") > 16 THEN {completedPosition} ELSE {position} END,
@@ -94,7 +94,7 @@ public sealed class ProcessCancellationRecoveryMigrationTests(ITestOutputHelper 
             historyWriteMs, queueWriteMs, seedPlan, queuePlan }));
     }
 
-    private static Task SeedHistoryAsync(AppDbContext context, int count) => context.Database.ExecuteSqlInterpolatedAsync($"""
+    private static Task SeedHistoryAsync(AppDbContext context, int count) => context.Database.ExecuteSqlAsync($"""
         INSERT INTO process_runtime_states ("RunId", "RootRunId", "PlanId", "PlanHash", "Status", "UpdatedAtUtc", "ConcurrencyToken", "BlockedRecoveryActionsJson")
         SELECT md5(ordinal::text)::uuid, md5(ordinal::text)::uuid, gen_random_uuid(), 'migration-fixture',
             CASE WHEN ordinal % 32 = 0 THEN 'Cancelled' ELSE 'Completed' END, clock_timestamp(), gen_random_uuid(), '[]'

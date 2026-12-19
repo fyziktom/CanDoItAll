@@ -73,7 +73,7 @@ public sealed partial class ProjectDefinitionOperationTests {
             original = Assert.IsType<ProjectDefinitionOutcome<ProjectEditorAcknowledgement>.Accepted>(
                 await services.GetRequiredService<ProjectDefinitionWriter>().CreateAsync(request, invocation, deadline.Token));
             await using var database = await DatabaseAsync(services);
-            Assert.Equal(1, await database.Database.ExecuteSqlInterpolatedAsync($"""
+            Assert.Equal(1, await database.Database.ExecuteSqlAsync($"""
                 UPDATE "Infrastructure_FiniteOperationEpochs" SET "State" = {(int)FiniteOperationEpochState.Closed}, "ClosedAtUtc" = clock_timestamp()
                 WHERE "NamespaceId" = {request.Operation.Namespace.Value} AND "PoolId" = {ProjectFiniteOperationPool.Pool.Value}
                     AND "Epoch" = {request.Operation.Epoch.Value}

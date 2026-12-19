@@ -163,7 +163,7 @@ public sealed partial class ProcessProjectAdmissionPersistenceTests {
     private static Task<int> LockPublicationRootAsync(ProcessPersistenceDbContext context, Guid rootId, CancellationToken cancellationToken) {
         var bytes = rootId.ToByteArray();
         var key = BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(0, 8)) ^ BinaryPrimitives.ReadInt64LittleEndian(bytes.AsSpan(8, 8));
-        return context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken);
+        return context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken);
     }
 
     private sealed class BeforeRootPause : DbCommandInterceptor {

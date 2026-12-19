@@ -112,7 +112,7 @@ public sealed class ProcessCancellationProgressTests(ITestOutputHelper output) {
                 pending = ProcessCancellationRecoveryPending.InvalidEvidence;
                 break;
             case Corruption.ActiveRuntime:
-                await context.Database.ExecuteSqlInterpolatedAsync($"""UPDATE process_runtime_states SET "Status" = 'Active' WHERE "RunId" = {root.RunId.Value}""");
+                await context.Database.ExecuteSqlAsync($"""UPDATE process_runtime_states SET "Status" = 'Active' WHERE "RunId" = {root.RunId.Value}""");
                 break;
             case Corruption.OversizedPosition:
                 await context.Database.ExecuteSqlRawAsync("""
@@ -123,7 +123,7 @@ public sealed class ProcessCancellationProgressTests(ITestOutputHelper output) {
             default:
                 throw new ArgumentOutOfRangeException(nameof(corruption));
         }
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             UPDATE process_cancellation_recovery SET "PositionJson" = {position}, "Completed" = {completed}, "Pending" = {(int)pending}, "ProgressRevision" = 1
             WHERE "RootRunId" = {root.RunId.Value}
             """);
@@ -177,7 +177,7 @@ public sealed class ProcessCancellationProgressTests(ITestOutputHelper output) {
         await using var app = await TestApplication.CreateAsync();
         await using var context = Context(app.Services);
         var root = await RootAsync(context);
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO process_runtime_states ("RunId", "RootRunId", "PlanId", "PlanHash", "Status", "UpdatedAtUtc", "ConcurrencyToken", "BlockedRecoveryActionsJson")
             SELECT id, id, source."PlanId", source."PlanHash", 'CancelRequested', source."UpdatedAtUtc", gen_random_uuid(), '[]'
             FROM process_runtime_states source CROSS JOIN (SELECT gen_random_uuid() AS id FROM generate_series(1, 2000)) history

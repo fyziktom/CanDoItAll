@@ -32,7 +32,7 @@ internal sealed class StorageCatalogBrowserHost : IAsyncDisposable {
             WorkingDirectory = publishedDirectory ?? Path.Combine(root, project), UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
-        start.ArgumentList.Add(publishedDirectory is null ? Path.Combine(root, project, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net10.0", assembly) : Path.Combine(publishedDirectory, assembly));
+        start.ArgumentList.Add(publishedDirectory is null ? Path.Combine(root, project, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net11.0", assembly) : Path.Combine(publishedDirectory, assembly));
         start.Environment["ASPNETCORE_ENVIRONMENT"] = publishedDirectory is null ? "Development" : "Production";
         start.Environment["DOTNET_ENVIRONMENT"] = publishedDirectory is null ? "Development" : "Production";
         if (sandbox) {

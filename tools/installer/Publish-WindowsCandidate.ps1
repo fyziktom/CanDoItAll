@@ -159,7 +159,7 @@ try {
     $payload = Join-Path $package 'payload'
     Publish-Project 'src/App/CanDoItAll.Web/CanDoItAll.Web.csproj' $payload
     $companion = Join-Path $package 'ipfs'
-    Publish-Project (Join-Path $ipfs 'src/CanDoItAll.IPFS.NodeControl/CanDoItAll.IPFS.NodeControl.csproj') $companion @('--framework','net10.0')
+    Publish-Project (Join-Path $ipfs 'src/CanDoItAll.IPFS.NodeControl/CanDoItAll.IPFS.NodeControl.csproj') $companion @('--framework','net11.0')
     Publish-Project (Join-Path $ipfs 'src/CanDoItAll.IPFS.Engine/CanDoItAll.IPFS.Engine.csproj') (Join-Path $companion 'node')
     foreach ($legal in 'LICENSE','THIRD-PARTY-NOTICES.md','Apache-2.0.txt') {
         Copy-Item -LiteralPath (Join-Path $ipfs $legal) -Destination $companion

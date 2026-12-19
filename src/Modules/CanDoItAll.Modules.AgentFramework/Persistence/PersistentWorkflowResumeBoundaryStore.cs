@@ -151,7 +151,7 @@ public sealed class PersistentWorkflowResumeBoundaryStore : IWorkflowResumeBound
             ? await dbContext.Set<WorkflowExternalRequestRecordEntity>()
                 .SingleOrDefaultAsync(item => item.Id == operationIdentity.RequestId, cancellationToken)
             : await dbContext.Set<WorkflowExternalRequestRecordEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowExternalRequests"
@@ -179,7 +179,7 @@ public sealed class PersistentWorkflowResumeBoundaryStore : IWorkflowResumeBound
             ? await dbContext.Set<WorkflowRunRecordEntity>()
                 .SingleOrDefaultAsync(item => item.RunId == operation.RunId, cancellationToken)
             : await dbContext.Set<WorkflowRunRecordEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowRuns"
@@ -313,7 +313,7 @@ public sealed class PersistentWorkflowResumeBoundaryStore : IWorkflowResumeBound
             ? await dbContext.Set<WorkflowExternalRequestRecordEntity>()
                 .SingleOrDefaultAsync(item => item.Id == request.RequestId.Value, cancellationToken)
             : await dbContext.Set<WorkflowExternalRequestRecordEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowExternalRequests"
@@ -331,7 +331,7 @@ public sealed class PersistentWorkflowResumeBoundaryStore : IWorkflowResumeBound
             ? await dbContext.Set<WorkflowExternalResponseOperationEntity>()
                 .SingleOrDefaultAsync(item => item.RequestId == request.RequestId.Value, cancellationToken)
             : await dbContext.Set<WorkflowExternalResponseOperationEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowExternalResponseOperations"
@@ -343,7 +343,7 @@ public sealed class PersistentWorkflowResumeBoundaryStore : IWorkflowResumeBound
             ? await dbContext.Set<WorkflowRunRecordEntity>()
                 .SingleOrDefaultAsync(item => item.RunId == request.RunId.Value, cancellationToken)
             : await dbContext.Set<WorkflowRunRecordEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowRuns"

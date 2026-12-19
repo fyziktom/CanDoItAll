@@ -20,12 +20,12 @@ Browser regression suite for the CanDoItAll web application and its cross-module
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell
 dotnet build tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj --configuration Release
-powershell -NoProfile -ExecutionPolicy Bypass -File tests/Playwright/CanDoItAll.Tests.Playwright/bin/Release/net10.0/playwright.ps1 install chromium
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/Playwright/CanDoItAll.Tests.Playwright/bin/Release/net11.0/playwright.ps1 install chromium
 dotnet test tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj --configuration Release --no-build --filter "Category!=Quarantined" /m:1
 ```
 

@@ -77,7 +77,7 @@ public sealed class HistoryPolicyStore(
     }
 
     internal static Task<HistoryPolicyRow> LockAsync(ProviderHistoryDbContext db, Guid partitionId, CancellationToken cancellationToken)
-        => db.Set<HistoryPolicyRow>().FromSqlInterpolated(
+        => db.Set<HistoryPolicyRow>().FromSql(
             $"""SELECT * FROM "ProviderHistory_Policies" WHERE "PartitionId" = {partitionId} FOR UPDATE""")
             .SingleAsync(cancellationToken);
 

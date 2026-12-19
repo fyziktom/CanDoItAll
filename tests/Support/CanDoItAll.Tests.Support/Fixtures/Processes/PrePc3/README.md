@@ -31,7 +31,7 @@ parameters; this setup does not claim that a provider executed the historical st
 Neither plan is reconstructed or rewritten. This storage-import fixture is separate from
 the populated-schema upgrade and real workflow execution proof lanes.
 
-To regenerate, copy `generator.cs.txt` to `Program.cs` in an isolated scratch .NET 10
+To regenerate, copy `generator.cs.txt` to `Program.cs` in an isolated scratch .NET 11
 executable project with implicit usings, nullable enabled, and a framework reference to
 `Microsoft.AspNetCore.App`. Run it with the absolute predecessor Unit output directory
 and a new output directory as its two arguments. Keep the predecessor outputs and their
@@ -39,6 +39,6 @@ distributed templates together. Run the generator from the reviewed source check
 the template loader sees that source version. New runs allocate new run/plan/step IDs and
 timestamps, so byte hashes differ; record their observed binary versions and hashes.
 
-Generation used SDK 10.0.303. No private signing material, provider credentials, ordinary
+Generation used SDK 11.0.101. No private signing material, provider credentials, ordinary
 database content or developer-machine paths are part of these payloads. The source
 generator is retained as text so it is not compiled into the test-support assembly.

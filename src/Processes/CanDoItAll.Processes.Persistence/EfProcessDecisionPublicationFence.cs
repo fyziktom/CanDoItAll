@@ -39,7 +39,7 @@ public sealed class EfProcessDecisionPublicationFence(DbContextOptions<ProcessPe
             throw new NotSupportedException("Process decision publication requires the effect owner's PostgreSQL ReadCommitted transaction.");
         }
         var key = ProcessRootAdvisoryKey.From(original.Address.RootRunId.Value);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken).ConfigureAwait(false);
+        await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken).ConfigureAwait(false);
         var current = await EfProcessDecisionChildQuery.ReadCoreAsync(context, original.Address, cancellationToken).ConfigureAwait(false)
             ?? throw Mismatch("The exact enrolled Process child no longer exists.");
         var observation = current.Observation;

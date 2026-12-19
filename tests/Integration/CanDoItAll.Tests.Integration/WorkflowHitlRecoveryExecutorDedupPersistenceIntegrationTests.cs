@@ -610,7 +610,7 @@ public sealed class WorkflowHitlRecoveryExecutorDedupPersistenceIntegrationTests
             InvocationCount++;
             IdempotencyKeys.Add(idempotencyKey);
             await using var dbContext = factory.CreateDbContext();
-            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            await dbContext.Database.ExecuteSqlAsync(
                 $"""
                 INSERT INTO "Test_WorkflowExecutorEffects" ("IdempotencyKey", "PayloadJson")
                 VALUES ({idempotencyKey.Value}, {input.PayloadJson})

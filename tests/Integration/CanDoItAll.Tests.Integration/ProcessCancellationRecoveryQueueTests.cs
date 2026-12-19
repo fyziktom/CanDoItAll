@@ -19,7 +19,7 @@ public sealed class ProcessCancellationRecoveryQueueTests {
         const string malformed = "{malformed-position";
         var originalIntent = ProcessCancellationRecoveryCodec.WriteIntent(first.RootRunId, new ProcessCancellationCancelRun(first.RunId,
             ProcessCancellationRecoveryIntent.CreateContext(first.RootRunId, DateTimeOffset.UtcNow)));
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             UPDATE process_cancellation_recovery SET "PositionJson" = {malformed}, "IntentJson" = {originalIntent} WHERE "RootRunId" = {first.RootRunId.Value}
             """);
         var queue = Queue(app.Services);

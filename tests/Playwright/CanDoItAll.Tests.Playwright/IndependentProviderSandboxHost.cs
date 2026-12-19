@@ -36,8 +36,8 @@ internal sealed class IndependentProviderSandboxHost(ProviderSandboxKind kind) :
         };
         var root = Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "src", "Sandboxes", projectName);
         var sourceBinaryRoot = kind is ProviderSandboxKind.History or ProviderSandboxKind.Teams or ProviderSandboxKind.AgentChat
-            ? Path.Combine(root, "bin", "Parity", PlaywrightTestHostPaths.BuildConfiguration, "net10.0")
-            : Path.Combine(root, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net10.0");
+            ? Path.Combine(root, "bin", "Parity", PlaywrightTestHostPaths.BuildConfiguration, "net11.0")
+            : Path.Combine(root, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net11.0");
         var directory = published ? Path.Combine(environment.RootPath, "publish") : root;
         if (published) {
             var publish = StartInfo(root);

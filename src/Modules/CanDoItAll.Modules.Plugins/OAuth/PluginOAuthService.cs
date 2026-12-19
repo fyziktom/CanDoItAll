@@ -385,7 +385,7 @@ public sealed class PluginOAuthService(
         var requestedScopes = NormalizeScopes(scopes);
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var candidates = await dbContext.Set<PluginOAuthConnectionRecord>()
-            .FromSqlInterpolated($"""
+            .FromSql($"""
                 SELECT oauth.*
                 FROM "Plugins_OAuthConnections" AS oauth
                 INNER JOIN "Plugins_Connections" AS connections

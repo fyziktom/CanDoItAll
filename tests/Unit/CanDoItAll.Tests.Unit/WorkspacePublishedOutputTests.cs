@@ -28,7 +28,7 @@ public sealed class WorkspacePublishedOutputTests {
             Directory.CreateDirectory(Path.Combine(root, "site"));
             await File.WriteAllTextAsync(Path.Combine(root, "Sample.csproj"), """
                 <Project Sdk="Microsoft.NET.Sdk">
-                  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+                  <PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>
                   <ItemGroup><Content Include="site/**" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="Always" /></ItemGroup>
                 </Project>
                 """);
@@ -118,7 +118,7 @@ public sealed class WorkspacePublishedOutputTests {
             Directory.CreateDirectory(Path.Combine(root, "site"));
             await File.WriteAllTextAsync(Path.Combine(root, "Sample.csproj"), """
                 <Project Sdk="Microsoft.NET.Sdk">
-                  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+                  <PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>
                   <ItemGroup><Content Include="site/**" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="Always" /></ItemGroup>
                 </Project>
                 """);

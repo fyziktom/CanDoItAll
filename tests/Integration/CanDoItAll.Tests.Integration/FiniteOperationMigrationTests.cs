@@ -114,13 +114,13 @@ public sealed class FiniteOperationMigrationTests {
             var pool = invalid is InvalidMetadata.StatePool or InvalidMetadata.EpochPool ? Guid.Empty : ProjectFiniteOperationPool.Pool.Value;
             Task inserting = invalid switch {
                 InvalidMetadata.StateNamespace or InvalidMetadata.StatePool or InvalidMetadata.Protocol or InvalidMetadata.StateEpoch
-                    => context.Database.ExecuteSqlInterpolatedAsync($"""
+                    => context.Database.ExecuteSqlAsync($"""
                         INSERT INTO "Infrastructure_FiniteOperationState"
                             ("NamespaceId", "PoolId", "RetentionProtocolVersion", "CurrentEpoch", "RetiredThroughEpoch")
                         VALUES ({namespaceId}, {pool}, {(invalid == InvalidMetadata.Protocol ? 0 : 1)}, 1,
                             {(invalid == InvalidMetadata.StateEpoch ? 1 : 0)})
                         """),
-                _ => context.Database.ExecuteSqlInterpolatedAsync($"""
+                _ => context.Database.ExecuteSqlAsync($"""
                     INSERT INTO "Infrastructure_FiniteOperationEpochs"
                         ("NamespaceId", "PoolId", "Epoch", "State", "OpenedAtUtc", "AdmissionClosesAtUtc", "ClosedAtUtc",
                          "MutationDeadlineMilliseconds", "ReplayRetentionSeconds")
@@ -132,7 +132,7 @@ public sealed class FiniteOperationMigrationTests {
             var failure = await Assert.ThrowsAsync<PostgresException>(() => inserting);
             Assert.Equal(PostgresErrorCodes.CheckViolation, failure.SqlState);
         }
-        var duplicate = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync($"""
+        var duplicate = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "Infrastructure_FiniteOperationEpochs"
                 ("NamespaceId", "PoolId", "Epoch", "State", "OpenedAtUtc", "AdmissionClosesAtUtc", "ClosedAtUtc",
                  "MutationDeadlineMilliseconds", "ReplayRetentionSeconds")

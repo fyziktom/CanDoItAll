@@ -164,7 +164,7 @@ public sealed partial class ProjectLifecycleOperationTests {
             Assert.IsType<ProjectLifecycleLookup.UnknownFutureEpoch>(await fixture.Reader.LookupAsync(future,
                 new(fixture.Invocation.Caller, fixture.Invocation.ReceiptAccess)));
             await fixture.MutateAsync(async context => {
-                await context.Database.ExecuteSqlInterpolatedAsync($"""
+                await context.Database.ExecuteSqlAsync($"""
                     INSERT INTO "Projects_LifecycleReceipts" ("NamespaceId", "Epoch", "CallerKind", "CallerKey", "OperationId",
                         "DatabaseProfileId", "SchemaVersion", "NormalizationVersion", "ResultVersion", "CommandKind",
                         "SemanticDigest", "ProjectId", "LifetimeId", "AcceptedAtUtc", "AcceptedPayload")
@@ -183,7 +183,7 @@ public sealed partial class ProjectLifecycleOperationTests {
             Assert.IsNotType<ProjectLifecycleOutcome.Accepted>(await fixture.Writer.SubmitAsync(futureSubmission, fixture.Invocation));
             beforeRetry.RequireEqual(await fixture.StateAsync());
             await fixture.MutateAsync(async context => {
-                await context.Database.ExecuteSqlInterpolatedAsync($"""
+                await context.Database.ExecuteSqlAsync($"""
                     DELETE FROM "Projects_LifecycleReceipts" WHERE "NamespaceId" = {future.Namespace.Value}
                         AND "Epoch" = {future.Epoch.Value} AND "OperationId" = {future.Id}
                     """);

@@ -88,7 +88,7 @@ internal static class ScenarioHarnessCatalog
             "SC03",
             "Generated Blazor App Delivery",
             "Generate a Blazor Web App, replace the home page with a small interactive surface, and build it through the controlled command surface.",
-            "SC03 - Generate a .NET 10 Blazor Web App, turn the home page into a compact work-item surface, write a README, and build it with the standard dotnet recipe surface.",
+            "SC03 - Generate a .NET 11 Blazor Web App, turn the home page into a compact work-item surface, write a README, and build it with the standard dotnet recipe surface.",
             ScenarioAutomationMode.Automated,
             false,
             ["coding", "file", "dotnet"],

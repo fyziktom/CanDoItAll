@@ -45,7 +45,7 @@ public sealed class PersistentWorkflowProcessAssignmentRunQuery(IDbContextFactor
         var rows = WorkflowPersistenceProvider.IsInMemory(database)
             ? await database.Set<WorkflowLaunchIdempotencyRecordEntity>().AsNoTracking()
                 .Where(row => row.ReservedRunId == child.RunId.Value).ToArrayAsync(cancellationToken)
-            : await database.Set<WorkflowLaunchIdempotencyRecordEntity>().FromSqlInterpolated($"""
+            : await database.Set<WorkflowLaunchIdempotencyRecordEntity>().FromSql($"""
                 SELECT * FROM "AgentFramework_WorkflowLaunchIdempotency" WHERE "ReservedRunId" = {child.RunId.Value} FOR SHARE
                 """).AsNoTracking().ToArrayAsync(cancellationToken);
         if (rows.Length != 1) {

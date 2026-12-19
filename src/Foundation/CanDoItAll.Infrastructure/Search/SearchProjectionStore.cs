@@ -78,7 +78,7 @@ public sealed class SearchProjectionStore(
             await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
             using (transactions.Enter(context)) {
                 if (context.Database.IsNpgsql()) {
-                    await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({partition.AdvisoryLockId})", cancellationToken);
+                    await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({partition.AdvisoryLockId})", cancellationToken);
                 }
                 var result = await mutation(context, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);

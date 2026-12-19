@@ -44,7 +44,7 @@ public sealed class ProjectTaskPlanBasisCaptureTests {
         var capture = fixture.CaptureAsync();
         try {
             await fixture.Probe.ProjectGateReached.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            await owner.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Projects_Projects\" SET \"Objective\" = {"Committed objective"}, \"ConcurrencyToken\" = {Guid.NewGuid()} WHERE \"Id\" = {fixture.Project.ProjectId}");
+            await owner.Database.ExecuteSqlAsync($"UPDATE \"Projects_Projects\" SET \"Objective\" = {"Committed objective"}, \"ConcurrencyToken\" = {Guid.NewGuid()} WHERE \"Id\" = {fixture.Project.ProjectId}");
             owner.Add(TaskRow(fixture.Project.ProjectId, 0));
             await owner.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -91,7 +91,7 @@ public sealed class ProjectTaskPlanBasisCaptureTests {
             await using var transaction = await owner.Database.BeginTransactionAsync();
             writerAttempt.TrySetResult();
             await fixture.LockProjectAsync(owner);
-            await owner.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Projects_Projects\" SET \"Objective\" = {"Later objective"}, \"ConcurrencyToken\" = {Guid.NewGuid()} WHERE \"Id\" = {fixture.Project.ProjectId}");
+            await owner.Database.ExecuteSqlAsync($"UPDATE \"Projects_Projects\" SET \"Objective\" = {"Later objective"}, \"ConcurrencyToken\" = {Guid.NewGuid()} WHERE \"Id\" = {fixture.Project.ProjectId}");
             owner.Add(TaskRow(fixture.Project.ProjectId, 1));
             await owner.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -111,7 +111,7 @@ public sealed class ProjectTaskPlanBasisCaptureTests {
         try {
             var capturePid = await fixture.Probe.CaptureBackend.Task.WaitAsync(TimeSpan.FromSeconds(2));
             await WaitForLifecycleWaiterAsync(owner, capturePid);
-            await owner.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Infrastructure_DatasetLifecycle\" SET \"NamespaceId\" = {Guid.NewGuid()} WHERE \"Id\" = 1");
+            await owner.Database.ExecuteSqlAsync($"UPDATE \"Infrastructure_DatasetLifecycle\" SET \"NamespaceId\" = {Guid.NewGuid()} WHERE \"Id\" = 1");
             await transaction.CommitAsync();
         } finally {
             await transaction.DisposeAsync();

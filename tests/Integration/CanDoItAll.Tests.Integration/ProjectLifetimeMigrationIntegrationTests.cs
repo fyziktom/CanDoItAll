@@ -64,7 +64,7 @@ public sealed class ProjectLifetimeMigrationIntegrationTests {
     }
 
     private static Task InsertLegacyProjectAsync(AppDbContext context, Guid projectId, string name)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
+        => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "Projects_Projects"
                 ("Id", "Name", "Slug", "Description", "Objective", "Status", "CurrentPhase", "TargetDateUtc", "CreatedAtUtc", "UpdatedAtUtc")
             VALUES ({projectId}, {name}, {projectId.ToString("N")}, {"Retained description"}, {"Retained objective"},
@@ -72,7 +72,7 @@ public sealed class ProjectLifetimeMigrationIntegrationTests {
             """);
 
     private static Task InsertRecoveryAsync(AppDbContext context, Guid projectId, Guid? profileId, Guid? lifetimeId)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
+        => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "AgentFramework_ProjectAccessRevocations"
                 ("Id", "ProjectId", "DatabaseProfileId", "ProjectLifetimeId", "Status", "CreatedAtUtc", "UpdatedAtUtc", "AttemptCount")
             VALUES ({Guid.NewGuid()}, {projectId}, {profileId}, {lifetimeId},

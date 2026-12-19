@@ -52,7 +52,7 @@ internal static class ProjectLifecycleApi {
 
     private static async Task AddInvalidRequestResponseAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context,
         CancellationToken cancellationToken) {
-        var response = operation.Responses!["400"].Content!["application/json"];
+        var response = (OpenApiMediaType)operation.Responses!["400"].Content!["application/json"];
         response.Schema = new OpenApiSchema {
             AnyOf = [response.Schema!, await context.GetOrCreateSchemaAsync(typeof(ProjectLifecycleApiResponse.Refused), null, cancellationToken)]
         };

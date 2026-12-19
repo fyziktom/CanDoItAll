@@ -71,11 +71,11 @@ public sealed class ResourceMetadataMigrationTests {
         Assert.NotEqual(Guid.Empty, originalRevision);
         owner.Add(row);
         await owner.SaveChangesAsync();
-        var nullRevision = await Assert.ThrowsAsync<PostgresException>(() => canonical.Database.ExecuteSqlInterpolatedAsync($"""
+        var nullRevision = await Assert.ThrowsAsync<PostgresException>(() => canonical.Database.ExecuteSqlAsync($"""
             UPDATE "Resources_ProjectResources" SET "Revision" = NULL WHERE "Id" = {row.Id}
             """));
         Assert.Equal(PostgresErrorCodes.NotNullViolation, nullRevision.SqlState);
-        var emptyRevision = await Assert.ThrowsAsync<PostgresException>(() => canonical.Database.ExecuteSqlInterpolatedAsync($"""
+        var emptyRevision = await Assert.ThrowsAsync<PostgresException>(() => canonical.Database.ExecuteSqlAsync($"""
             UPDATE "Resources_ProjectResources" SET "Revision" = {Guid.Empty} WHERE "Id" = {row.Id}
             """));
         Assert.Equal(PostgresErrorCodes.CheckViolation, emptyRevision.SqlState);
@@ -97,7 +97,7 @@ public sealed class ResourceMetadataMigrationTests {
     ];
 
     private static Task InsertLegacyAsync(AppDbContext context, RetainedRow row)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
+        => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "Resources_ProjectResources" ("Id", "ProjectId", "ProjectLifetimeId", "OwnerPartyId", "MaintainerPartyId",
                 "ResourceKind", "Name", "Description", "ConnectorPluginKey", "ConfigSchemaVersion", "LocationOrIdentifier",
                 "ConfigJson", "LinkedSecretIdsJson", "ValidationStatus", "Sensitivity", "SupportsPreview", "SupportsIndexing", "CreatedAtUtc", "UpdatedAtUtc")

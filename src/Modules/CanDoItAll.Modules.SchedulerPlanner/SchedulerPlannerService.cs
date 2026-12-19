@@ -680,10 +680,7 @@ public sealed class SchedulerPlannerService(
         int maxCount)
     {
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(plan.TimeZoneId);
-        var cron = new CronExpression(plan.CronExpression)
-        {
-            TimeZone = timeZone
-        };
+        var cron = new CronExpression(plan.CronExpression, timeZone);
 
         var cursor = fromUtc.AddSeconds(-1);
         for (var index = 0; index < maxCount; index++)
@@ -797,7 +794,7 @@ public sealed class SchedulerPlannerService(
         }
 
         if (string.IsNullOrWhiteSpace(editor.CronExpression) ||
-            !CronExpression.IsValidExpression(editor.CronExpression))
+            !CronExpression.TryParse(editor.CronExpression, out _))
         {
             throw new SchedulerPlanValidationException(
                 $"CRON expression '{editor.CronExpression}' is not a valid Quartz CRON expression. Quartz expressions start with a seconds field, for example '0 0 9 ? * MON-FRI'.");
@@ -884,7 +881,7 @@ public sealed class QuartzCronDescriptionService : ICronDescriptionService
 
     public string Describe(string cronExpression, string timeZoneId)
     {
-        if (!CronExpression.IsValidExpression(cronExpression))
+        if (!CronExpression.TryParse(cronExpression, out _))
         {
             throw new InvalidOperationException($"CRON expression '{cronExpression}' is not a valid Quartz CRON expression.");
         }

@@ -12,7 +12,7 @@ consumer of AppComponents still sees the family.
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Razor`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 
 Validation command, from the repository root:
 

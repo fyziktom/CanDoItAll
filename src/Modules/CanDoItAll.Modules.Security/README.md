@@ -7,7 +7,7 @@ Product module for app security surfaces and security-related runtime services.
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

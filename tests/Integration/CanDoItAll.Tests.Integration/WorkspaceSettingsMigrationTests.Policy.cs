@@ -54,7 +54,7 @@ public sealed partial class WorkspaceSettingsMigrationTests {
     private static async Task<PolicyRowIds> SeedPolicyRowsAsync(AppDbContext context) {
         var ids = new PolicyRowIds(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         foreach (var id in new[] { ids.Current, ids.Inactive, ids.Legacy }) {
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
+            await context.Database.ExecuteSqlAsync($"""
                 INSERT INTO "Workspace_Settings" ("Id", "WorkspaceName", "DefaultProviderProfileId", "DefaultPromptOutputFormat",
                     "CurrencyCode", "CurrencyCultureName", "Notes", "UpdatedAtUtc", "ConcurrencyToken", "IsCurrent")
                 VALUES ({id}, {"Retained policy workspace"}, {Guid.NewGuid()}, {"JSON"}, {"CZK"}, {"cs-CZ"},
@@ -65,7 +65,7 @@ public sealed partial class WorkspaceSettingsMigrationTests {
     }
 
     private static Task SetPolicyTextAsync(AppDbContext context, Guid id, string? text)
-        => context.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Workspace_Settings\" SET \"DecisionDataPolicyJson\" = {text} WHERE \"Id\" = {id}");
+        => context.Database.ExecuteSqlAsync($"UPDATE \"Workspace_Settings\" SET \"DecisionDataPolicyJson\" = {text} WHERE \"Id\" = {id}");
 
     private static Task<string[]> PolicyFullPayloadsAsync(AppDbContext context) => context.Database.SqlQueryRaw<string>("""
         SELECT to_jsonb(retained)::text AS "Value" FROM "Workspace_Settings" retained ORDER BY retained."Id"

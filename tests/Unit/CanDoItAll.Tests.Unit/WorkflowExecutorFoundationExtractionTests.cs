@@ -30,7 +30,7 @@ public sealed class WorkflowExecutorFoundationExtractionTests
             ],
             coreReferences.ProjectReferences);
         Assert.Equal(
-            ["Microsoft.Extensions.DependencyInjection.Abstractions"],
+            Array.Empty<string>(),
             coreReferences.PackageReferences);
 
         var forbiddenReferences = new[]

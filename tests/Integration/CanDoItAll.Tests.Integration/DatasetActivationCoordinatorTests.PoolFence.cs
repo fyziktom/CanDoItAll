@@ -79,7 +79,7 @@ public sealed partial class DatasetActivationCoordinatorTests {
                         await context.SaveChangesAsync();
                         break;
                     case InstallationFault.MissingPreviousRetainedPrefix:
-                        await context.Database.ExecuteSqlInterpolatedAsync($"""
+                        await context.Database.ExecuteSqlAsync($"""
                             UPDATE "Infrastructure_FiniteOperationEpochs" SET "Epoch" = 2
                             WHERE "NamespaceId" = {binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value};
                             UPDATE "Infrastructure_FiniteOperationState" SET "CurrentEpoch" = 2
@@ -87,7 +87,7 @@ public sealed partial class DatasetActivationCoordinatorTests {
                             """);
                         break;
                     case InstallationFault.ClosedPreviousCurrentEpoch:
-                        await context.Database.ExecuteSqlInterpolatedAsync($"""
+                        await context.Database.ExecuteSqlAsync($"""
                             UPDATE "Infrastructure_FiniteOperationEpochs" SET "State" = {(int)FiniteOperationEpochState.Closed},
                                 "ClosedAtUtc" = clock_timestamp()
                             WHERE "NamespaceId" = {binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value}

@@ -6,13 +6,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Quartz;
-using Quartz.Simpl;
-using Quartz.Spi;
+using Quartz.Extensibility;
 
 namespace CanDoItAll.Tests.Integration;
 
 public sealed partial class SchedulerWorkspaceOwnerPersistenceTests {
-    private const string QuartzProcessorCategory = "Quartz.ContainerConfigurationProcessor";
+    private const string QuartzProcessorCategory = "Quartz.Configuration.ContainerConfigurationProcessor";
 
     [Theory]
     [InlineData(false)]
@@ -25,7 +24,7 @@ public sealed partial class SchedulerWorkspaceOwnerPersistenceTests {
         var plan = CreatePlan();
         plan.StartAtUtc = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds());
         ILoggerFactory firstFactory;
-        ITypeLoadHelper firstHelper;
+        ITypeLoader firstHelper;
         TestApplication? next = null;
         try {
             await using (var first = await TestApplication.CreateAsync(LoggingHarness(firstLogs))) {
@@ -36,9 +35,8 @@ public sealed partial class SchedulerWorkspaceOwnerPersistenceTests {
                 }
                 await using var scope = first.Services.CreateAsyncScope();
                 var projection = scope.ServiceProvider.GetRequiredService<ISchedulerPlannerTriggerScheduler>();
-                firstHelper = scope.ServiceProvider.GetRequiredService<ITypeLoadHelper>();
-                Assert.IsType<SimpleTypeLoadHelper>(firstHelper);
-                Assert.Same(firstHelper, first.Services.GetRequiredService<ITypeLoadHelper>());
+                firstHelper = scope.ServiceProvider.GetRequiredService<ITypeLoader>();
+                Assert.Same(firstHelper, first.Services.GetRequiredService<ITypeLoader>());
                 var scheduler = await scope.ServiceProvider.GetRequiredService<ISchedulerFactory>().GetScheduler();
                 try {
                     await projection.SynchronizePlanAsync(plan.Id);
@@ -60,11 +58,9 @@ public sealed partial class SchedulerWorkspaceOwnerPersistenceTests {
             Assert.NotSame(firstFactory, next.Services.GetRequiredService<ILoggerFactory>());
             await using var nextScope = next.Services.CreateAsyncScope();
             var nextProjection = nextScope.ServiceProvider.GetRequiredService<ISchedulerPlannerTriggerScheduler>();
-            var nextHelper = nextScope.ServiceProvider.GetRequiredService<ITypeLoadHelper>();
-            Assert.IsType<SimpleTypeLoadHelper>(nextHelper);
+            var nextHelper = nextScope.ServiceProvider.GetRequiredService<ITypeLoader>();
             Assert.NotSame(firstHelper, nextHelper);
-            Assert.Same(nextHelper, next.Services.GetRequiredService<ITypeLoadHelper>());
-            Assert.Contains(QuartzProcessorCategory, nextLogs.Categories);
+            Assert.Same(nextHelper, next.Services.GetRequiredService<ITypeLoader>());
             var nextScheduler = await nextScope.ServiceProvider.GetRequiredService<ISchedulerFactory>().GetScheduler();
             try {
                 await nextProjection.SynchronizePlanAsync(plan.Id);
@@ -100,19 +96,19 @@ public sealed partial class SchedulerWorkspaceOwnerPersistenceTests {
         services.AddLogging();
         var configuration = new ConfigurationBuilder().Build();
         services.AddSingleton<IConfiguration>(configuration);
-        var created = new List<ITypeLoadHelper>();
-        var custom = new ServiceDescriptor(typeof(ITypeLoadHelper), _ => {
-            var helper = new SimpleTypeLoadHelper();
+        var created = new List<ITypeLoader>();
+        var custom = new ServiceDescriptor(typeof(ITypeLoader), _ => {
+            var helper = new TestTypeLoader();
             created.Add(helper);
             return helper;
         }, lifetime);
         services.Add(custom);
         services.AddSchedulerPlannerModule(configuration);
         services.AddSchedulerPlannerModule(configuration);
-        Assert.Same(custom, Assert.Single(services, descriptor => descriptor.ServiceType == typeof(ITypeLoadHelper)));
+        Assert.Same(custom, Assert.Single(services, descriptor => descriptor.ServiceType == typeof(ITypeLoader)));
         await using var provider = services.BuildServiceProvider();
-        var first = provider.GetRequiredService<ITypeLoadHelper>();
-        var second = provider.GetRequiredService<ITypeLoadHelper>();
+        var first = provider.GetRequiredService<ITypeLoader>();
+        var second = provider.GetRequiredService<ITypeLoader>();
         Assert.Same(created[0], first);
         if (lifetime == ServiceLifetime.Singleton) {
             Assert.Same(first, second);
@@ -122,16 +118,14 @@ public sealed partial class SchedulerWorkspaceOwnerPersistenceTests {
             Assert.Equal(2, created.Count);
             Assert.Same(created[1], second);
         }
-        first.Initialize();
-        Assert.Equal(typeof(SchedulerPlannerQuartzJob), first.LoadType(typeof(SchedulerPlannerQuartzJob).AssemblyQualifiedName));
+        Assert.Equal(typeof(SchedulerPlannerQuartzJob), first.LoadType(typeof(SchedulerPlannerQuartzJob).AssemblyQualifiedName!));
     }
 
     private static async Task AssertQuartzProjectionAsync(TestApplication application, IScheduler scheduler, SchedulerPlan original) {
-        Assert.False(scheduler.IsStarted);
-        Assert.False(scheduler.IsShutdown);
+        Assert.Equal(SchedulerStatus.Created, scheduler.Status);
         var jobKey = new JobKey($"plan-{original.Id:N}", "candoitall-scheduler-planner");
         var job = Assert.IsAssignableFrom<IJobDetail>(await scheduler.GetJobDetail(jobKey));
-        Assert.Equal(typeof(SchedulerPlannerQuartzJob), job.JobType);
+        Assert.Equal(typeof(SchedulerPlannerQuartzJob), job.JobType.Type);
         Assert.Equal(original.Id.ToString("N"), job.JobDataMap.GetString(SchedulerPlannerQuartzJob.PlanIdKey));
         Assert.Equal(original.SchedulerTriggerId.ToString("N"), job.JobDataMap.GetString(SchedulerPlannerQuartzJob.SchedulerTriggerIdKey));
         Assert.Equal(original.SchedulerTriggerKey, job.JobDataMap.GetString(SchedulerPlannerQuartzJob.SchedulerTriggerKeyKey));
@@ -141,7 +135,7 @@ public sealed partial class SchedulerWorkspaceOwnerPersistenceTests {
         Assert.Equal(original.CronExpression, trigger.CronExpressionString);
         Assert.Equal(original.TimeZoneId, trigger.TimeZone.Id);
         Assert.Equal(original.StartAtUtc, trigger.StartTimeUtc);
-        Assert.NotNull(trigger.GetNextFireTimeUtc());
+        Assert.NotNull(trigger.NextFireTimeUtc);
         await using var database = await application.Services.GetRequiredService<IDbContextFactory<SchedulerPlannerDbContext>>().CreateDbContextAsync();
         var saved = await database.Set<SchedulerPlan>().AsNoTracking().SingleAsync(row => row.Id == original.Id);
         Assert.Equal(original.TargetId, saved.TargetId);
@@ -152,7 +146,7 @@ public sealed partial class SchedulerWorkspaceOwnerPersistenceTests {
         Assert.Equal(original.CronExpression, saved.CronExpression);
         Assert.Equal(original.InputJson, saved.InputJson);
         Assert.Equal(original.StructureAuthorityJson, saved.StructureAuthorityJson);
-        Assert.Equal(trigger.GetNextFireTimeUtc(), saved.NextPlannedFireAtUtc);
+        Assert.Equal(trigger.NextFireTimeUtc, saved.NextPlannedFireAtUtc);
         Assert.False(await database.Set<SchedulerPlanRun>().AnyAsync(row => row.PlanId == original.Id));
     }
 
@@ -162,6 +156,10 @@ public sealed partial class SchedulerWorkspaceOwnerPersistenceTests {
         Assert.Contains(logs.Events, entry => entry.Category == QuartzProcessorCategory);
         Assert.Contains(logs.Events, entry => entry.Category == typeof(SchedulerPlannerTriggerScheduler).FullName &&
             entry.Message.Contains(planId.ToString(), StringComparison.Ordinal));
+    }
+
+    private sealed class TestTypeLoader : ITypeLoader {
+        public Type LoadType(string name) => Type.GetType(name, throwOnError: true)!;
     }
 
     private sealed class QuartzOwnerLogs : ILoggerProvider {

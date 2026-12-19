@@ -107,7 +107,7 @@ public sealed class ProjectOperationEpochTests {
         await fixture.SetDeadlineAsync(TimeSpan.FromSeconds(2));
         await using var blocker = fixture.Context();
         await using var blocking = await blocker.Database.BeginTransactionAsync();
-        await blocker.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({OwnerWaitKey})");
+        await blocker.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({OwnerWaitKey})");
         await using var owner = fixture.Context();
         await using var transaction = await owner.Database.BeginTransactionAsync();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -127,7 +127,7 @@ public sealed class ProjectOperationEpochTests {
         Assert.Equal(FiniteOperationAdmissionFailure.AdmissionDeadlineElapsed, rejected.Failure);
 
         async Task WaitForOwnerKeyAsync() {
-            await owner.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({OwnerWaitKey})", deadline.Token);
+            await owner.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({OwnerWaitKey})", deadline.Token);
             await fixture.Service.RequireAdmissibleAsync(owner, admitted, deadline.Token);
         }
     }
@@ -504,7 +504,7 @@ public sealed class ProjectOperationEpochTests {
 
         public async Task SeedReceiptsAsync(long epoch, int count, int payloadBytes) {
             await using var context = Context();
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
+            await context.Database.ExecuteSqlAsync($"""
                 INSERT INTO "Projects_DefinitionReceipts" ("NamespaceId", "Epoch", "CallerKind", "CallerKey", "OperationId",
                     "SchemaVersion", "NormalizationVersion", "ResultVersion", "CommandKind", "SemanticDigest", "ProjectId",
                     "LifetimeId", "AcceptedRevision", "AcceptedAtUtc", "AcceptedPayload")

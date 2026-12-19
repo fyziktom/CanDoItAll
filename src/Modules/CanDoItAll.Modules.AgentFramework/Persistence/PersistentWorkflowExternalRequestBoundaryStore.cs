@@ -35,7 +35,7 @@ public sealed class PersistentWorkflowExternalRequestBoundaryStore(
                     current => current.Id == boundary.RequestId.Value,
                     cancellationToken)
             : await dbContext.Set<WorkflowExternalRequestRecordEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowExternalRequests"

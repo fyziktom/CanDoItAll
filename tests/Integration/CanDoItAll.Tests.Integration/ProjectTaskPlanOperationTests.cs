@@ -270,7 +270,7 @@ public sealed class ProjectTaskPlanOperationTests {
         var holderPid = ((NpgsqlConnection)holder.Database.GetDbConnection()).ProcessID;
         await using var epochWriter = await fixture.ContextAsync();
         await using var epochTransaction = await epochWriter.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
-        await epochWriter.Database.ExecuteSqlInterpolatedAsync($"""
+        await epochWriter.Database.ExecuteSqlAsync($"""
             SELECT "Epoch" FROM "Infrastructure_FiniteOperationEpochs"
             WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value} AND "Epoch" = {command.Operation.Epoch}
             FOR UPDATE
@@ -286,7 +286,7 @@ public sealed class ProjectTaskPlanOperationTests {
                 """).SingleAsync(deadline.Token)) {
                 await Task.Delay(TimeSpan.FromMilliseconds(10), deadline.Token);
             }
-            Assert.Equal(1, await epochWriter.Database.ExecuteSqlInterpolatedAsync($"""
+            Assert.Equal(1, await epochWriter.Database.ExecuteSqlAsync($"""
                 UPDATE "Infrastructure_FiniteOperationEpochs" SET "AdmissionClosesAtUtc" = clock_timestamp() + interval '3 seconds'
                 WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value} AND "Epoch" = {command.Operation.Epoch}
                 """, deadline.Token));
@@ -320,7 +320,7 @@ public sealed class ProjectTaskPlanOperationTests {
         Assert.Equal(ProjectTaskPlanRefusal.EpochUnavailable,
             Assert.IsType<ProjectTaskPlanOutcome.Rejected>(await fixture.Publisher().PublishAsync(future, fixture.Invocation)).Reason);
         await using var edit = await fixture.ContextAsync();
-        await edit.Database.ExecuteSqlInterpolatedAsync($"""
+        await edit.Database.ExecuteSqlAsync($"""
             INSERT INTO "Infrastructure_FiniteOperationEpochs"
                 ("NamespaceId", "PoolId", "Epoch", "State", "OpenedAtUtc", "AdmissionClosesAtUtc", "ClosedAtUtc", "MutationDeadlineMilliseconds", "ReplayRetentionSeconds")
             VALUES ({fixture.Binding.Namespace.Value}, {fixture.Pool.Pool.Value}, {long.MaxValue}, 2,
@@ -329,17 +329,17 @@ public sealed class ProjectTaskPlanOperationTests {
         Assert.Equal(ProjectTaskPlanLookupStatus.Unavailable, (await fixture.LookupAsync(future.Operation)).Status);
         Assert.Equal(future.Operation,
             Assert.IsType<ProjectTaskPlanOutcome.Unconfirmed>(await fixture.Publisher().PublishAsync(future, fixture.Invocation)).Operation);
-        await edit.Database.ExecuteSqlInterpolatedAsync($"""
+        await edit.Database.ExecuteSqlAsync($"""
             DELETE FROM "Infrastructure_FiniteOperationEpochs"
             WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value} AND "Epoch" = {long.MaxValue}
             """);
-        await edit.Database.ExecuteSqlInterpolatedAsync($"""
+        await edit.Database.ExecuteSqlAsync($"""
             UPDATE "Infrastructure_FiniteOperationEpochs" SET "OpenedAtUtc" = clock_timestamp() - interval '1 hour',
                 "AdmissionClosesAtUtc" = clock_timestamp() - interval '1 minute'
             WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value} AND "Epoch" = 1
             """);
         Assert.Equal(ProjectTaskPlanLookupStatus.Draining, (await fixture.LookupAsync(command.Operation)).Status);
-        await edit.Database.ExecuteSqlInterpolatedAsync($"""
+        await edit.Database.ExecuteSqlAsync($"""
             UPDATE "Infrastructure_FiniteOperationEpochs" SET "State" = 2, "ClosedAtUtc" = clock_timestamp()
             WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value} AND "Epoch" = 1;
             INSERT INTO "Infrastructure_FiniteOperationEpochs"
@@ -352,7 +352,7 @@ public sealed class ProjectTaskPlanOperationTests {
         Assert.Equal(ProjectTaskPlanLookupStatus.ClosedAbsent, closed.Status);
         Assert.NotNull(closed.ClosedAtUtc);
         Assert.True(closed.RetainedUntilUtc > closed.ClosedAtUtc);
-        await edit.Database.ExecuteSqlInterpolatedAsync($"""
+        await edit.Database.ExecuteSqlAsync($"""
             UPDATE "Infrastructure_FiniteOperationState" SET "RetentionProtocolVersion" = 2
             WHERE "NamespaceId" = {fixture.Binding.Namespace.Value} AND "PoolId" = {fixture.Pool.Pool.Value}
             """);

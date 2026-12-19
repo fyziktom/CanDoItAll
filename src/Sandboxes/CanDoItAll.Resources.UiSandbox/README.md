@@ -7,7 +7,7 @@ A directly runnable, database-free Resources development host. It mounts the pro
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Web`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 
 ```powershell
 dotnet build src/Sandboxes/CanDoItAll.Resources.UiSandbox/CanDoItAll.Resources.UiSandbox.csproj --configuration Release /m:1

@@ -57,7 +57,7 @@ public sealed partial class StorageStablePlacementService {
         StoragePlacementIntentRecord row, CancellationToken cancellationToken) {
         IQueryable<StorageCatalogRecord> query;
         if (database.Database.IsNpgsql()) {
-            query = database.Set<StorageCatalogRecord>().FromSqlInterpolated($"""
+            query = database.Set<StorageCatalogRecord>().FromSql($"""
                 SELECT * FROM "Storage_Catalog" WHERE "Id" = {row.StorageId} FOR SHARE
                 """);
         } else if (database.Database.IsInMemory()) {

@@ -29,7 +29,7 @@ public sealed partial class StorageStablePlacementService {
                 static options => new StorageDbContext(options), cancellationToken);
         IQueryable<StoragePlacementIntentRecord> query;
         if (database.Database.IsNpgsql()) {
-            query = database.Set<StoragePlacementIntentRecord>().FromSqlInterpolated($"""
+            query = database.Set<StoragePlacementIntentRecord>().FromSql($"""
                 SELECT * FROM "Storage_PlacementIntents" WHERE "Id" = {receipt.IntentId.Value} FOR SHARE
                 """);
         } else if (database.Database.IsInMemory()) {

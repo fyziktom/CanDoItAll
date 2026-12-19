@@ -425,7 +425,7 @@ public sealed class ProjectStructureProjectCreatePendingTests {
         var definitions = services.GetRequiredService<ProjectNativeDefinitionOperations>();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         await using (var context = new ProjectsDbContext(services.GetRequiredService<DbContextOptions<ProjectsDbContext>>())) {
-            Assert.Equal(1, await context.Database.ExecuteSqlInterpolatedAsync($"""
+            Assert.Equal(1, await context.Database.ExecuteSqlAsync($"""
                 UPDATE "Infrastructure_FiniteOperationEpochs"
                 SET "OpenedAtUtc" = clock_timestamp() - interval '1 hour',
                     "AdmissionClosesAtUtc" = clock_timestamp() - interval '1 second'

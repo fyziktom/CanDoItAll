@@ -205,7 +205,7 @@ public sealed class ProjectTaskPlanRetentionTests {
         var maintenance = fixture.Services.GetRequiredService<FiniteOperationReceiptMaintenance>();
         await using var holder = await fixture.ContextAsync();
         await using var transaction = await holder.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
-        await holder.Database.ExecuteSqlInterpolatedAsync($"SELECT \"OperationId\" FROM \"Workbench_TaskPlanReceipts\" WHERE \"NamespaceId\" = {retired} FOR UPDATE");
+        await holder.Database.ExecuteSqlAsync($"SELECT \"OperationId\" FROM \"Workbench_TaskPlanReceipts\" WHERE \"NamespaceId\" = {retired} FOR UPDATE");
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var skipped = await maintenance.PurgeRetiredBatchAsync(fixture.Binding, fixture.Pool, WorkbenchTaskPlanFiniteOperations.Family, deadline.Token);
         Assert.Equal(0, skipped.DeletedReceipts);
@@ -251,7 +251,7 @@ public sealed class ProjectTaskPlanRetentionTests {
                 await observed.Task.WaitAsync(deadline.Token);
                 await using var owner = await fixture.ContextAsync(deadline.Token);
                 await using var transaction = await owner.Database.BeginTransactionAsync(deadline.Token);
-                await owner.Database.ExecuteSqlInterpolatedAsync($"""
+                await owner.Database.ExecuteSqlAsync($"""
                     UPDATE "Infrastructure_FiniteOperationEpochs" SET "State" = 2,
                         "OpenedAtUtc" = clock_timestamp() - interval '30 days', "AdmissionClosesAtUtc" = clock_timestamp() - interval '29 days',
                         "ClosedAtUtc" = clock_timestamp() - interval '28 days'
@@ -276,7 +276,7 @@ public sealed class ProjectTaskPlanRetentionTests {
         var inactive = Guid.NewGuid();
         await using var context = await fixture.ContextAsync();
         await using var transaction = await context.Database.BeginTransactionAsync();
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO "Infrastructure_FiniteOperationState" ("NamespaceId", "PoolId", "RetentionProtocolVersion", "CurrentEpoch", "RetiredThroughEpoch")
                 VALUES ({inactive}, {fixture.Pool.Pool.Value}, 1, 1, 0);
             INSERT INTO "Infrastructure_FiniteOperationEpochs"

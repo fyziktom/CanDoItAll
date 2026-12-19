@@ -9,7 +9,7 @@ execution leases, retention, and profile-scoped access through explicit ports.
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 - Validation command:
 
 ```powershell

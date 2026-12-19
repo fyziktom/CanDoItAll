@@ -95,7 +95,7 @@ internal sealed class ApiAccessProductionHost : IAsyncDisposable {
             WorkingDirectory = webRoot, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
-        info.ArgumentList.Add(Path.Combine(webRoot, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net10.0", "CanDoItAll.Web.dll"));
+        info.ArgumentList.Add(Path.Combine(webRoot, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net11.0", "CanDoItAll.Web.dll"));
         info.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
         info.Environment["DOTNET_ENVIRONMENT"] = "Production";
         info.Environment["ASPNETCORE_URLS"] = HttpUrl + ";" + HttpsUrl;
@@ -175,7 +175,7 @@ internal sealed class ApiAccessProductionHost : IAsyncDisposable {
 
     private static async Task<string> HashWithHelperAsync(string password) {
         var helper = Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "tools", "ApiAccess", "ApiPasswordHash", "bin",
-            PlaywrightTestHostPaths.BuildConfiguration, "net10.0", "ApiPasswordHash.dll");
+            PlaywrightTestHostPaths.BuildConfiguration, "net11.0", "ApiPasswordHash.dll");
         var info = new ProcessStartInfo("dotnet") { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         info.ArgumentList.Add(helper);

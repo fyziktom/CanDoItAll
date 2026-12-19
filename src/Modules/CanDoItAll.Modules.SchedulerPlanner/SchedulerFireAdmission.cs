@@ -354,7 +354,7 @@ public sealed class SchedulerWorkflowAuthorityPolicy(
             .SingleOrDefaultAsync(row => row.Id == authority.FireAdmissionId && row.PlanId == authority.PlanId, cancellationToken);
         var snapshot = admission is null ? null : SchedulerFireAdmissionStore.ReadSnapshot(admission);
         var plans = forMutation && database.Database.IsRelational()
-            ? database.Set<SchedulerPlan>().FromSqlInterpolated($"SELECT * FROM \"SchedulerPlanner_Plans\" WHERE \"Id\" = {authority.PlanId} FOR SHARE")
+            ? database.Set<SchedulerPlan>().FromSql($"SELECT * FROM \"SchedulerPlanner_Plans\" WHERE \"Id\" = {authority.PlanId} FOR SHARE")
             : database.Set<SchedulerPlan>();
         var current = await plans.AsNoTracking().SingleOrDefaultAsync(row => row.Id == authority.PlanId, cancellationToken);
         if (snapshot?.Authority is not { } savedAuthority || current is not { IsEnabled: true, StructureAuthorityJson: not null } ||

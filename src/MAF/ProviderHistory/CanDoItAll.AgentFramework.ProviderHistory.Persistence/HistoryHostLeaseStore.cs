@@ -21,7 +21,7 @@ public sealed class HistoryHostLeaseStore(IDbContextFactory<ProviderHistoryDbCon
             await using var db = await factory.CreateDbContextAsync(cancellationToken);
             await HistoryPartitionStore.RequireAsync(db, partition, cancellationToken);
             var expires = clock.GetUtcNow().AddSeconds(90);
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO "ProviderHistory_HostLeases" ("Id", "PartitionId", "ExpiresAtUtc")
                 VALUES ({hostId}, {partition.StorageLineageId}, {expires})
                 ON CONFLICT ("Id") DO UPDATE SET "ExpiresAtUtc" = EXCLUDED."ExpiresAtUtc"

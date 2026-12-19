@@ -225,7 +225,7 @@ public sealed class PersistentWorkflowBackendCheckpointPayloadStore :
         }
 
         WorkflowPersistenceProvider.EnsureRelational(dbContext);
-        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+        await dbContext.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "AgentFramework_WorkflowBackendCheckpointSessions"
                 ("Id", "RunId", "WorkflowId", "WorkflowVersionId", "Backend", "Format", "FormatVersion", "CompilerContractVersion", "TopologyFingerprint", "NextCommitOrdinal")
@@ -235,7 +235,7 @@ public sealed class PersistentWorkflowBackendCheckpointPayloadStore :
             """,
             cancellationToken);
         return await dbContext.Set<WorkflowBackendCheckpointSessionEntity>()
-            .FromSqlInterpolated(
+            .FromSql(
                 $"""
                 SELECT *
                 FROM "AgentFramework_WorkflowBackendCheckpointSessions"

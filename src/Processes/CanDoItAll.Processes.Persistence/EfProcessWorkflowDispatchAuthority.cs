@@ -26,20 +26,20 @@ public sealed class EfProcessWorkflowDispatchAuthority(IDbContextFactory<Process
             throw new NotSupportedException("Mapped Workflow dispatch fencing requires the actual PostgreSQL owner transaction.");
         }
         var key = ProcessRootAdvisoryKey.From(expected.RootRunId.Value);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken);
+        await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken);
         var request = expected.Request;
-        await context.RuntimeStates.FromSqlInterpolated($"""
+        await context.RuntimeStates.FromSql($"""
             SELECT * FROM process_runtime_states WHERE "RunId" = {request.RunId.Value} FOR SHARE
             """).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-        await context.RuntimeStepAssignments.FromSqlInterpolated($"""
+        await context.RuntimeStepAssignments.FromSql($"""
             SELECT * FROM process_runtime_step_assignments
             WHERE "RunId" = {request.RunId.Value} AND "StepInstanceId" = {request.StepInstanceId.Value} FOR SHARE
             """).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-        await context.RuntimeSteps.FromSqlInterpolated($"""
+        await context.RuntimeSteps.FromSql($"""
             SELECT * FROM process_runtime_steps
             WHERE "RunId" = {request.RunId.Value} AND "StepInstanceId" = {request.StepInstanceId.Value} FOR SHARE
             """).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-        await context.DispatchClaims.FromSqlInterpolated($"""
+        await context.DispatchClaims.FromSql($"""
             SELECT * FROM process_dispatch_claims
             WHERE "RunId" = {request.RunId.Value} AND "ClaimToken" = {request.Claim.Value} FOR SHARE
             """).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
@@ -63,21 +63,21 @@ public sealed class EfProcessWorkflowDispatchAuthority(IDbContextFactory<Process
             throw new NotSupportedException("Mapped Workflow continuation fencing requires the actual PostgreSQL owner transaction.");
         }
         var key = ProcessRootAdvisoryKey.From(expected.Dispatch.RootRunId.Value);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken);
+        await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken);
         var request = expected.Request;
-        await context.RuntimeStates.FromSqlInterpolated($"""
+        await context.RuntimeStates.FromSql($"""
             SELECT * FROM process_runtime_states
             WHERE "RunId" = {request.RunId.Value} OR "RunId" = {expected.Dispatch.RootRunId.Value} FOR SHARE
             """).AsNoTracking().ToArrayAsync(cancellationToken);
-        await context.RuntimeStepAssignments.FromSqlInterpolated($"""
+        await context.RuntimeStepAssignments.FromSql($"""
             SELECT * FROM process_runtime_step_assignments
             WHERE "RunId" = {request.RunId.Value} AND "StepInstanceId" = {request.StepInstanceId.Value} FOR SHARE
             """).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-        await context.RuntimeSteps.FromSqlInterpolated($"""
+        await context.RuntimeSteps.FromSql($"""
             SELECT * FROM process_runtime_steps
             WHERE "RunId" = {request.RunId.Value} AND "StepInstanceId" = {request.StepInstanceId.Value} FOR SHARE
             """).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-        await context.DispatchClaims.FromSqlInterpolated($"""
+        await context.DispatchClaims.FromSql($"""
             SELECT * FROM process_dispatch_claims
             WHERE "RunId" = {request.RunId.Value} AND "StepInstanceId" = {request.StepInstanceId.Value} FOR SHARE
             """).AsNoTracking().ToArrayAsync(cancellationToken);

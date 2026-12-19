@@ -21,7 +21,7 @@ internal static class ProjectDeletionReleasePersistence {
         }
         var original = evidence.Original;
         var reserved = (evidence.Origin as ProjectDeletionOriginEvidence.ReservedCancellation)?.Target;
-        return await context.Database.ExecuteSqlInterpolatedAsync($"""
+        return await context.Database.ExecuteSqlAsync($"""
             UPDATE "Projects_DeletionCompletions" AS c
             SET "ReleaseState" = {(int)ProjectDeletionCompletionReleaseState.Released}, "ReleasedAtUtc" = {now}
             WHERE c."NamespaceId" = {original.Completion.Namespace.Value} AND c."CompletionId" = {original.Completion.Id.Value}

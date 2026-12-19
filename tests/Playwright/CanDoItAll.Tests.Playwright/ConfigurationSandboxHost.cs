@@ -40,7 +40,7 @@ internal sealed class ConfigurationSandboxHost : IAsyncDisposable {
         listener.Stop();
         var start = StartInfo(directory);
         start.ArgumentList.Add(published ? Path.Combine(directory, "CanDoItAll.Configuration.UiSandbox.dll")
-            : Path.Combine(root, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net10.0", "CanDoItAll.Configuration.UiSandbox.dll"));
+            : Path.Combine(root, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net11.0", "CanDoItAll.Configuration.UiSandbox.dll"));
         start.ArgumentList.Add("--urls");
         start.ArgumentList.Add(BaseUrl);
         start.Environment["ASPNETCORE_ENVIRONMENT"] = published ? "Production" : "Development";

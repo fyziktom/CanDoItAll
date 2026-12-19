@@ -21,7 +21,7 @@ public sealed class WorkflowProcessCancellationQueryTests(ITestOutputHelper outp
         var unrelated = await RunAsync(services, new(Guid.NewGuid()));
         var unrelatedRequest = await RequestAsync(services, unrelated);
         await using var database = Context(services);
-        await database.Database.ExecuteSqlInterpolatedAsync($"""
+        await database.Database.ExecuteSqlAsync($"""
             INSERT INTO "AgentFramework_WorkflowRuns"
             SELECT (jsonb_populate_record(NULL::"AgentFramework_WorkflowRuns", to_jsonb(seed) ||
                 jsonb_build_object('RunId', md5('workflow-recovery-' || ordinal)::uuid))).*

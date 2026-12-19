@@ -243,7 +243,7 @@ internal static partial class OpenApiDescriptionText
             VisitContent(concrete.Content);
         }
 
-        private void VisitContent(IDictionary<string, OpenApiMediaType>? content)
+        private void VisitContent(IDictionary<string, IOpenApiMediaType>? content)
         {
             foreach (var mediaType in Items(content?.Values))
             {

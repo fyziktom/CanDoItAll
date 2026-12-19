@@ -7,7 +7,7 @@ Pure Scheduler target, plan/run, input-schema, history-query and observed mutati
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 - Authoritative dependencies: [CanDoItAll.Modules.SchedulerPlanner.Contracts.csproj](CanDoItAll.Modules.SchedulerPlanner.Contracts.csproj)
 
 ## Validation

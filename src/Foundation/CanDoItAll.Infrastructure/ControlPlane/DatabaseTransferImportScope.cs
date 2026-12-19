@@ -30,7 +30,7 @@ internal static class DatabaseTransferImportScope {
             opened = true;
             foreach (var key in keys) {
                 pendingSessionKeys.Add(key);
-                await context.Database.ExecuteSqlInterpolatedAsync(
+                await context.Database.ExecuteSqlAsync(
                     $"SELECT pg_advisory_lock(hashtextextended({key}, 0))", cancellationToken);
             }
             transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);

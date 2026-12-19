@@ -81,11 +81,7 @@ internal sealed class OllamaToolResultProtocolHandler(HttpMessageHandler innerHa
             }
 
             var existingToolName = message[ToolNamePropertyName]?.GetValue<string>();
-            var functionResult = string.IsNullOrWhiteSpace(existingToolName)
-                ? ParseFunctionResult(message[ContentPropertyName]?.GetValue<string>())
-                : new NormalizedFunctionResult(
-                    string.Empty,
-                    message[ContentPropertyName]?.GetValue<string>() ?? string.Empty);
+            var functionResult = ParseFunctionResult(message[ContentPropertyName]?.GetValue<string>());
             var pendingCallIndex = ResolvePendingCallIndex(
                 pendingCalls,
                 functionResult.CallId,
@@ -128,6 +124,7 @@ internal sealed class OllamaToolResultProtocolHandler(HttpMessageHandler innerHa
         {
             using var document = JsonDocument.Parse(content);
             if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                document.RootElement.GetPropertyCount() != 2 ||
                 !TryGetPropertyIgnoreCase(
                     document.RootElement,
                     FunctionCallIdPropertyName,
@@ -195,6 +192,10 @@ internal sealed class OllamaToolResultProtocolHandler(HttpMessageHandler innerHa
             {
                 if (string.Equals(pendingCalls[index].CallId, resultCallId, StringComparison.Ordinal))
                 {
+                    if (!string.IsNullOrWhiteSpace(toolName) && !string.Equals(pendingCalls[index].Name, toolName, StringComparison.Ordinal)) {
+                        throw new InvalidOperationException("Ollama tool name does not match the correlated function call.");
+                    }
+
                     return index;
                 }
             }

@@ -281,7 +281,7 @@ public sealed class ProjectDefinitionConcurrencyTests {
             await probe.Writing.Task.WaitAsync(deadline.Token);
             await using var competing = await application.Services.GetRequiredService<IDbContextFactory<ProjectsDbContext>>()
                 .CreateDbContextAsync(deadline.Token);
-            await competing.Database.ExecuteSqlInterpolatedAsync(
+            await competing.Database.ExecuteSqlAsync(
                 $"UPDATE \"Projects_Projects\" SET \"ConcurrencyToken\" = {competingRevision} WHERE \"Id\" = {id}", deadline.Token);
         } finally {
             probe.Release.TrySetResult();

@@ -114,7 +114,7 @@ public sealed class WorkspaceSettingsV2HttpTests {
         await using var host = await ApiTestHost.CreateAsync(false);
         await using var context = await host.App.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         const string corrupt = "not-json-private-fixture-marker";
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             UPDATE "Workspace_Settings" SET "DecisionDataPolicyJson" = {corrupt} WHERE "IsCurrent"
             """);
         using var unavailable = await host.Client.GetAsync(Route);

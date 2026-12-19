@@ -212,7 +212,7 @@ public sealed class InstalledProductMaintenanceTests {
         Assert.NotEqual(first.ProviderId, second.ProviderId);
         Assert.Equal(local.Model, second.Model);
         Assert.Equal(2, both.AgentTeams.Count);
-        Assert.NotEmpty(both.Agents.Where(agent => agent.ProviderProfileId == second.ProviderId && agent.Model == local.Model));
+        Assert.Contains(both.Agents, agent => agent.ProviderProfileId == second.ProviderId && agent.Model == local.Model);
         Assert.Equal(first, Assert.Single(both.StarterTeamImports!, item => item.TeamKey == first.TeamKey));
         await VerifyManagedLoginAsync();
         var rotation = New(ProductMaintenanceAction.Reactivate) with {

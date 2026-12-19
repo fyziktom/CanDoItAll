@@ -13,7 +13,7 @@ if ([string]::IsNullOrWhiteSpace($OutputPath)) {
 }
 
 $projectPath = Join-Path $RepoRoot "src\plugins\Implementations\CanDoItAll.Plugin.Docker\CanDoItAll.Plugin.Docker.csproj"
-$targetDir = Join-Path $RepoRoot "src\plugins\Implementations\CanDoItAll.Plugin.Docker\bin\$Configuration\net10.0"
+$targetDir = Join-Path $RepoRoot "src\plugins\Implementations\CanDoItAll.Plugin.Docker\bin\$Configuration\net11.0"
 $stageRoot = Join-Path $RepoRoot ".codex\plugin-packages\docker"
 $manifestPath = Join-Path $stageRoot "plugin.package.json"
 $iconPath = Join-Path $stageRoot "icon.svg"

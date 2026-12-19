@@ -6,8 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Quartz;
-using Quartz.Impl.Matchers;
-using Quartz.Spi;
+using Quartz.Extensibility;
+using Quartz.Impl.Triggers;
 
 namespace CanDoItAll.Modules.SchedulerPlanner;
 
@@ -104,7 +104,7 @@ public sealed class SchedulerPlannerTriggerScheduler(
         var triggerKey = BuildTriggerKey(plan.Id);
         var projection = await PrepareProjectionAsync(dbContext, plan, jobKey, triggerKey, cancellationToken);
 
-        if (await scheduler.CheckExists(jobKey, cancellationToken))
+        if (await scheduler.Exists(jobKey, cancellationToken))
         {
             await scheduler.DeleteJob(jobKey, cancellationToken);
         }
@@ -127,9 +127,9 @@ public sealed class SchedulerPlannerTriggerScheduler(
             .RequestRecovery()
             .Build();
 
-        await scheduler.ScheduleJob(job, quartzTrigger, cancellationToken);
+        await scheduler.ScheduleJob(job, quartzTrigger, cancellationToken: cancellationToken);
 
-        plan.NextPlannedFireAtUtc = quartzTrigger.GetNextFireTimeUtc();
+        plan.NextPlannedFireAtUtc = quartzTrigger.NextFireTimeUtc;
         plan.UpdatedAtUtc = clock.GetUtcNow();
         logger.LogInformation(
             "Projected scheduler plan {PlanId} into local Quartz runtime. Enabled={IsEnabled}, NextFireAtUtc={NextFireAtUtc}.",
@@ -143,7 +143,7 @@ public sealed class SchedulerPlannerTriggerScheduler(
         if (!plan.IsEnabled) {
             return new(SchedulerPlanProjectionKind.Disabled, null);
         }
-        var trigger = (IOperableTrigger)BuildQuartzTrigger(plan, jobKey, triggerKey);
+        var trigger = BuildQuartzTrigger(plan, jobKey, triggerKey, clock.GetUtcNow());
         trigger.Validate();
         var latest = await database.Set<SchedulerPlanRun>().AsNoTracking().Where(row => row.PlanId == plan.Id)
             .OrderByDescending(row => row.FiredAtUtc).FirstOrDefaultAsync(cancellationToken);
@@ -152,36 +152,39 @@ public sealed class SchedulerPlannerTriggerScheduler(
         return SchedulerPlanProjection.Prepare(plan, trigger, latest, admission, clock.GetUtcNow());
     }
 
-    private static ITrigger BuildQuartzTrigger(
+    internal static IOperableTrigger BuildQuartzTrigger(
         SchedulerPlan plan,
         JobKey jobKey,
-        TriggerKey triggerKey)
-    {
-        var builder = TriggerBuilder.Create()
-            .WithIdentity(triggerKey)
-            .ForJob(jobKey);
-
-        var start = plan.StartAtUtc ?? SystemTime.UtcNow();
-        builder = builder.StartAt(start);
-
-        if (plan.EndAtUtc.HasValue && (plan.StartAtUtc.HasValue || plan.EndAtUtc >= start))
-        {
-            builder = builder.EndAt(plan.EndAtUtc.Value);
-        }
-
-        var cronBuilder = CronScheduleBuilder.CronSchedule(plan.CronExpression)
-            .InTimeZone(TimeZoneInfo.FindSystemTimeZoneById(plan.TimeZoneId));
-        cronBuilder = plan.MisfirePolicy switch
-        {
-            SchedulerPlanMisfirePolicy.DoNothing => cronBuilder.WithMisfireHandlingInstructionDoNothing(),
-            SchedulerPlanMisfirePolicy.IgnoreMisfire => cronBuilder.WithMisfireHandlingInstructionIgnoreMisfires(),
-            SchedulerPlanMisfirePolicy.FireOnceNow => cronBuilder.WithMisfireHandlingInstructionFireAndProceed(),
+        TriggerKey triggerKey,
+        DateTimeOffset now) {
+        var start = plan.StartAtUtc ?? now;
+        var misfire = plan.MisfirePolicy switch {
+            SchedulerPlanMisfirePolicy.DoNothing => CronTriggerMisfireInstruction.DoNothing,
+            SchedulerPlanMisfirePolicy.IgnoreMisfire => CronTriggerMisfireInstruction.IgnoreMisfires,
+            SchedulerPlanMisfirePolicy.FireOnceNow => CronTriggerMisfireInstruction.FireAndProceed,
             _ => throw new ArgumentOutOfRangeException(nameof(plan.MisfirePolicy))
         };
+        return new ProjectedCronTrigger {
+            Key = triggerKey,
+            JobKey = jobKey,
+            StartTimeUtc = start,
+            EndTimeUtc = plan.StartAtUtc.HasValue || plan.EndAtUtc >= start ? plan.EndAtUtc : null,
+            CronExpression = new CronExpression(plan.CronExpression, TimeZoneInfo.FindSystemTimeZoneById(plan.TimeZoneId)),
+            MisfireInstructionCode = (int)misfire
+        };
+    }
 
-        return builder
-            .WithSchedule(cronBuilder)
-            .Build();
+    // Quartz 4 skips past occurrences on initial scheduling. Preserve the projected cursor until misfire handling runs.
+    private sealed class ProjectedCronTrigger : CronTriggerImpl {
+        public override DateTimeOffset? ComputeFirstFireTimeUtc(ICalendar? calendar) {
+            var next = GetFireTimeAfter(StartTimeUtc.AddSeconds(-1));
+            while (next.HasValue && calendar is not null && !calendar.IsTimeIncluded(next.Value)) {
+                next = GetFireTimeAfter(next);
+            }
+
+            NextFireTimeUtc = next;
+            return next;
+        }
     }
 
     private static JobKey BuildJobKey(Guid planId)
@@ -223,9 +226,7 @@ public sealed class SchedulerPlannerQuartzJob(
     public const string SchedulerTriggerIdKey = "CanDoItAll.SchedulerPlanner.TriggerId";
     public const string SchedulerTriggerKeyKey = "CanDoItAll.SchedulerPlanner.TriggerKey";
 
-    public async Task Execute(IJobExecutionContext context)
-    {
-        var cancellationToken = context.CancellationToken;
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken) {
         var planId = ParseRequiredGuid(context.MergedJobDataMap.GetString(PlanIdKey), PlanIdKey);
         var fireRequest = new SchedulerPlanFireRequest(
             planId,

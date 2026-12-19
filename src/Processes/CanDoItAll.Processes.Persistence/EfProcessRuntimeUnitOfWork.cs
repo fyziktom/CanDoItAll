@@ -630,7 +630,7 @@ public sealed class EfProcessRuntimeUnitOfWork(
 
         var lockKey = ProcessRootAdvisoryKey.From(rootRunId);
         await dbContext.Database
-            .ExecuteSqlInterpolatedAsync(
+            .ExecuteSqlAsync(
                 $"SELECT pg_advisory_xact_lock({lockKey})",
                 cancellationToken)
             .ConfigureAwait(false);

@@ -334,7 +334,7 @@ internal sealed class AgentProjectStructureAccessDeletionParticipant(
             WHERE "Id" = {recoveryId} AND "ProjectId" = {projectId}
             FOR UPDATE
             """).ToArrayAsync(cancellationToken);
-        var affected = await dbContext.Database.ExecuteSqlInterpolatedAsync(update, cancellationToken);
+        var affected = await dbContext.Database.ExecuteSqlAsync(update, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return affected;
     }

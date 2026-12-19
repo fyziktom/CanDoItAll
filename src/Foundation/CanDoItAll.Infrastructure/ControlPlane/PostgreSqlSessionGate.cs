@@ -22,7 +22,7 @@ internal static class PostgreSqlSessionGate {
             context.Database.SetCommandTimeout(TimeSpan.FromSeconds(5));
             foreach (var key in keys) {
                 pending.Add(key);
-                await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock({key})", cancellationToken);
+                await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_lock({key})", cancellationToken);
                 acquired.Add(key);
             }
             context.Database.SetCommandTimeout(timeout);
@@ -80,7 +80,7 @@ internal static class PostgreSqlSessionGate {
                 throw new InvalidOperationException("Session locks require their target transaction before handoff.");
             }
             foreach (var key in keys) {
-                await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", token);
+                await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", token);
             }
             while (pending.Count > 0) {
                 var key = pending[^1];

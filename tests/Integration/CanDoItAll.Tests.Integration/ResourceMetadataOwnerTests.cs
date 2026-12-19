@@ -167,7 +167,7 @@ public sealed partial class ResourceMetadataOwnerTests {
 
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         // The holder commits on the server as soon as the real writer queues, within its production lock timeout.
-        var commit = holder.Database.ExecuteSqlInterpolatedAsync(
+        var commit = holder.Database.ExecuteSqlAsync(
             $"SELECT pg_temp.replace_on_project_wait({gate}, {original.Expected.ResourceId}, {revision})", deadline.Token);
         Exception? primaryFailure = null;
         try {

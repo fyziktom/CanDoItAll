@@ -14,7 +14,7 @@ canonical guidance for using it.
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 
 Validation command, from the repository root:
 
@@ -44,7 +44,7 @@ AppComponents' canvas, file and conversation dependencies.
   pushed before a pending Back runs.
 - `IAppNavigationHistory` is the host seam for Back and for the state of the current entry,
   which Blazor does not report after a reload. `AddAppNavigation` registers the browser
-  implementation (it reads `history.state` through .NET 10 JS interop); a native host can
+  implementation (it reads `history.state` through .NET 11 JS interop); a native host can
   register its own, and one that cannot tell the entry state keeps the default `null`.
 
 ## Related Docs

@@ -112,13 +112,13 @@ public sealed class AiTechnicalAgentProjectionStore(
         AiTechnicalProjectionSource source, DateTimeOffset timestamp, CancellationToken cancellationToken) {
         if (context.Database.IsNpgsql()) {
             var kind = source.Scope.Kind.ToString();
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
+            await context.Database.ExecuteSqlAsync($"""
                 INSERT INTO "CrmHr_AiTechnicalProjectionCursors"
                     ("DatabaseProfileId", "SourceScopeKind", "SourceScopeKey", "CatalogRevision", "ProjectionSha256", "UpdatedAtUtc")
                 VALUES ({source.DatabaseProfileId}, {kind}, {source.Scope.Key}, 0, '', {timestamp})
                 ON CONFLICT ("DatabaseProfileId", "SourceScopeKind", "SourceScopeKey") DO NOTHING
                 """, cancellationToken);
-            return await context.Set<AiTechnicalProjectionCursor>().FromSqlInterpolated($"""
+            return await context.Set<AiTechnicalProjectionCursor>().FromSql($"""
                 SELECT * FROM "CrmHr_AiTechnicalProjectionCursors"
                 WHERE "DatabaseProfileId" = {source.DatabaseProfileId}
                     AND "SourceScopeKind" = {kind} AND "SourceScopeKey" = {source.Scope.Key}

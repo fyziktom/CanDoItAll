@@ -62,7 +62,7 @@ public sealed class ProjectWorkbenchDeletionRecoveryInspector(DbContextOptions<W
             if (expected.Binding is not null || actual != expected || expected.State.Obligation.Participant != Id) {
                 throw new InvalidDataException($"Workbench deletion {row.Id} changed before legacy binding.");
             }
-            int changed = await context.Database.ExecuteSqlInterpolatedAsync($"""
+            int changed = await context.Database.ExecuteSqlAsync($"""
                 UPDATE "Workbench_ProjectCrossModuleMutations"
                 SET "CompletionNamespaceId" = {original.Completion.Namespace.Value}, "CompletionId" = {original.Completion.Id.Value}
                 WHERE "Id" = {row.Id} AND "CompletionNamespaceId" IS NULL AND "CompletionId" IS NULL

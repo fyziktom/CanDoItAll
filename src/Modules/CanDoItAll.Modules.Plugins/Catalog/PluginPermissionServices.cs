@@ -169,7 +169,7 @@ public sealed class PluginConnectionStore(
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var record = await dbContext.Set<PluginConnectionRecord>()
-            .FromSqlInterpolated($"""
+            .FromSql($"""
                 SELECT *
                 FROM "Plugins_Connections"
                 WHERE "PluginId" = {pluginId.Value}

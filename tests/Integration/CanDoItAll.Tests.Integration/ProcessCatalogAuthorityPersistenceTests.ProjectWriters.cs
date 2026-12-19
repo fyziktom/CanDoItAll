@@ -331,7 +331,7 @@ public sealed partial class ProcessCatalogAuthorityPersistenceTests {
         var before = await ProjectWriterStateAsync(services);
         await using var blocker = fixture.Context();
         await using var transaction = await blocker.Database.BeginTransactionAsync();
-        await blocker.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({NativeRootKey(admission.Dispatch.RootRunId.Value)})");
+        await blocker.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({NativeRootKey(admission.Dispatch.RootRunId.Value)})");
         probe.WaitForRoot = true;
         var pending = write();
         var backend = await probe.RootRequested.Task.WaitAsync(TimeSpan.FromSeconds(10));

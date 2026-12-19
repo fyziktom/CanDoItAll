@@ -31,7 +31,7 @@ internal sealed class WorkflowExternalResponseOpenApiContract
         {
             Description = RequestBodyDescription,
             Required = true,
-            Content = new Dictionary<string, OpenApiMediaType>(StringComparer.OrdinalIgnoreCase)
+            Content = new Dictionary<string, IOpenApiMediaType>(StringComparer.OrdinalIgnoreCase)
             {
                 ["application/json"] = new OpenApiMediaType { Schema = schema },
                 ["application/*+json"] = new OpenApiMediaType { Schema = schema }

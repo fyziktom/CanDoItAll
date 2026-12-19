@@ -150,13 +150,13 @@ public sealed partial class ProcessDecisionFundingPersistenceTests {
         var reserved = await owner.CommitAsync(Change(state, Reserve(Step(state), await BudgetAsync(context, state), 100)));
         var local = reserved.DecisionBudget!.Change.Balance.BudgetId.Value;
         var parent = reserved.DecisionBudget.Funding!.Receipt.Change.Balance.BudgetId.Value;
-        var half = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+        var half = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
             $"UPDATE process_decision_budget_allocations SET \"FundingAllocationId\" = NULL WHERE \"BudgetId\" = {local}"));
         Assert.Equal(PostgresErrorCodes.CheckViolation, half.SqlState);
-        var removeParent = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+        var removeParent = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
             $"DELETE FROM process_decision_budgets WHERE \"BudgetId\" = {parent}"));
         Assert.Equal(PostgresErrorCodes.RestrictViolation, removeParent.SqlState);
-        var removeAdmission = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+        var removeAdmission = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
             $"DELETE FROM process_runtime_idempotency_keys WHERE \"RunId\" = {state.RunId.Value} AND \"CommandId\" = {initial.CommandId.Value}"));
         Assert.Equal(PostgresErrorCodes.RestrictViolation, removeAdmission.SqlState);
         var copy = await context.DecisionBudgets.AsNoTracking().SingleAsync(item => item.BudgetId == parent);
@@ -177,7 +177,7 @@ public sealed partial class ProcessDecisionFundingPersistenceTests {
         var original = Reserve(Step(state), await BudgetAsync(context, state), 100);
         var result = await owner.CommitAsync(Change(state, original));
         var parent = result.DecisionBudget!.Funding!.Receipt;
-        await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE process_decision_budget_allocations SET \"GrantedWorkTicks\" = 101 WHERE \"BudgetId\" = {parent.Change.Balance.BudgetId.Value}");
+        await context.Database.ExecuteSqlAsync($"UPDATE process_decision_budget_allocations SET \"GrantedWorkTicks\" = 101 WHERE \"BudgetId\" = {parent.Change.Balance.BudgetId.Value}");
         var replay = original with { Expectation = original.Expectation with { Revision = result.DecisionBudget.Change.Balance.Revision } };
         await Assert.ThrowsAsync<InvalidDataException>(() => owner.CommitAsync(Change(result.State, replay)));
         Assert.Equal(result.DecisionBudget.Change.Balance, await BudgetAsync(context, state));

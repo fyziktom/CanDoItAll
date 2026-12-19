@@ -8,7 +8,7 @@ accepts active deferred slots; Data Sources, Storage and API Access stay in prod
 
 ## Project Type
 
-.NET 10 Razor class library. State and intent contracts expose no backend services.
+.NET 11 Razor class library. State and intent contracts expose no backend services.
 
 ## Dependencies
 

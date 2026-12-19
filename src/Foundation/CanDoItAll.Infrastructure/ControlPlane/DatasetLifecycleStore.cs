@@ -67,7 +67,7 @@ public sealed class DatasetLifecycleStore(
 
     public static async Task<DatasetLifecycleSnapshot?> ReadForActivationAsync(DbContext owner, CancellationToken cancellationToken = default) {
         RequirePostgreSqlTransaction(owner);
-        await owner.Database.ExecuteSqlInterpolatedAsync(
+        await owner.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({ActivationScopeKey}, 0))", cancellationToken);
         return await ReadGuardedAsync(owner, exclusive: true, cancellationToken);
     }

@@ -84,7 +84,7 @@ public sealed class DatabaseTransferPlanTests {
         var activation = await target.ActivateDatasetAsync();
         await using var blocker = target.Factory.CreateDbContext();
         await using var transaction = await blocker.Database.BeginTransactionAsync();
-        await blocker.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({SecondGate})");
+        await blocker.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({SecondGate})");
         var probe = new GateProbe();
         await using var sourceContext = source.Factory.CreateDbContext();
         await using var targetContext = target.Factory.WithInterceptor(probe).CreateDbContext();

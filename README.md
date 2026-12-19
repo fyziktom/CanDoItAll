@@ -1,12 +1,12 @@
 # CanDoItAll
 
 [![CI](https://github.com/fyziktom/CanDoItAll/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/fyziktom/CanDoItAll/actions/workflows/ci.yml)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ![aicandoitall](https://aicandoitall.com/assets/images/product/gallery/framework-development-paths.png)
 
-CanDoItAll is a local-first .NET 10 Blazor application for governed project delivery,
+CanDoItAll is a local-first .NET 11 Blazor application for governed project delivery,
 durable process execution, workforce coordination, and AI-agent automation. Product
 information is available at [aicandoitall.com](https://aicandoitall.com); this repository
 focuses on the implementation and its engineering contracts.

@@ -365,7 +365,7 @@ public sealed class ProcessDecisionPublicationFenceTests {
             Assert.False(pending.IsCompleted);
             await using var unrelated = Context(services);
             await QuiesceAsync(unrelated, other.State, ProcessDecisionPhaseChange.BeginReconciliation).WaitAsync(TimeSpan.FromSeconds(15));
-            await effect.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO decision_fence_effects (\"RunId\") VALUES ({first.State.RunId.Value})");
+            await effect.Database.ExecuteSqlAsync($"INSERT INTO decision_fence_effects (\"RunId\") VALUES ({first.State.RunId.Value})");
             if (commit) {
                 await transaction.CommitAsync();
             } else {

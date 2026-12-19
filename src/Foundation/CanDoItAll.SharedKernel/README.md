@@ -7,7 +7,7 @@ Shared low-level domain and application primitives used across modules and infra
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

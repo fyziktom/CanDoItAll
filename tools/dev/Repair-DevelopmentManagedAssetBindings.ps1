@@ -134,7 +134,7 @@ $manifest = @'
 
 $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $launchSettingsPath = Join-Path $repositoryRoot 'src\App\CanDoItAll.Web\Properties\launchSettings.json'
-$webOutputPath = Join-Path $repositoryRoot 'src\App\CanDoItAll.Web\bin\Release\net10.0'
+$webOutputPath = Join-Path $repositoryRoot 'src\App\CanDoItAll.Web\bin\Release\net11.0'
 
 function Import-Npgsql {
     if ('Npgsql.NpgsqlConnection' -as [type]) {
@@ -153,7 +153,7 @@ function Import-Npgsql {
         Sort-Object Version -Descending
     $runtime = $runtimeCandidates | Select-Object -First 1
     if ($null -eq $runtime) {
-        throw 'A .NET 10 Microsoft.AspNetCore.App runtime is required.'
+        throw 'A .NET 11 Microsoft.AspNetCore.App runtime is required.'
     }
 
     foreach ($assemblyName in @(

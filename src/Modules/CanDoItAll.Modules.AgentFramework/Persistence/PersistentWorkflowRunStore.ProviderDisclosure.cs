@@ -37,7 +37,7 @@ public sealed partial class PersistentWorkflowRunStore {
         if (WorkflowPersistenceProvider.IsInMemory(database)) {
             lockedRuns = await database.Set<WorkflowRunRecordEntity>().Where(row => runIds.Contains(row.RunId)).ToArrayAsync(cancellationToken);
         } else {
-            lockedRuns = await database.Set<WorkflowRunRecordEntity>().FromSqlInterpolated($"""
+            lockedRuns = await database.Set<WorkflowRunRecordEntity>().FromSql($"""
                 SELECT * FROM "AgentFramework_WorkflowRuns"
                 WHERE "RunId" = ANY ({runIds}) ORDER BY "RunId" FOR UPDATE
                 """).ToArrayAsync(cancellationToken);

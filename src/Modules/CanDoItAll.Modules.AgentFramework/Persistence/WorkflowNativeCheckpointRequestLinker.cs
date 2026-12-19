@@ -40,7 +40,7 @@ internal static class WorkflowNativeCheckpointRequestLinker
                     item => item.Id == continuation.Checkpoint.CheckpointId.Value,
                     cancellationToken)
             : await dbContext.Set<WorkflowBackendCheckpointPayloadEntity>()
-                .FromSqlInterpolated(
+                .FromSql(
                     $"""
                     SELECT *
                     FROM "AgentFramework_WorkflowBackendCheckpointPayloads"

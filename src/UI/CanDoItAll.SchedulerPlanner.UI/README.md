@@ -7,7 +7,7 @@ Complete Scheduler rendering: Calendar, Schedules, New schedule, History, target
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Razor`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 - Authoritative dependencies: [CanDoItAll.SchedulerPlanner.UI.csproj](CanDoItAll.SchedulerPlanner.UI.csproj)
 
 ## Validation

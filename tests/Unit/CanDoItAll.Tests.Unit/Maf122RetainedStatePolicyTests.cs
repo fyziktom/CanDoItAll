@@ -10,6 +10,8 @@ public sealed class Maf122RetainedStatePolicyTests {
     [InlineData("1.20.0+recorded-build", true)]
     [InlineData("1.22.0", true)]
     [InlineData("1.28.0", true)]
+    [InlineData("1.29.0", true)]
+    [InlineData("1.30.0", false)]
     [InlineData("1.27.0", false)]
     [InlineData("1.24.0", false)]
     [InlineData("1.17.0", false)]

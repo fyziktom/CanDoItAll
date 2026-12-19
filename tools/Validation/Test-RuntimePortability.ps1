@@ -412,7 +412,7 @@ function New-SelfTestStamp {
         sourceFingerprint = $Fingerprint
         configuration = 'Release'
         dependencyMode = $DependencyMode
-        sdkVersion = '10.0.303'
+        sdkVersion = '11.0.101'
         catalogVersion = 'catalog-a'
         componentsSource = $null
         fileToolsSource = $null

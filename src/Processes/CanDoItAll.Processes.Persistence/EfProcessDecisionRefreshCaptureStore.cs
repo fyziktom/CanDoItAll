@@ -106,7 +106,7 @@ public sealed class EfProcessDecisionRefreshCaptureStore(IDbContextFactory<Proce
         await context.Database.ExecuteSqlRawAsync("SET LOCAL transaction_timeout = '5s'; SET LOCAL statement_timeout = '2s'; SET LOCAL lock_timeout = '1s'", token).ConfigureAwait(false);
         using var local = await ProcessRuntimeRootSequenceLocks.AcquireAsync([reservation.RootRunId.Value], token).ConfigureAwait(false);
         var key = ProcessRootAdvisoryKey.From(reservation.RootRunId.Value);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", token).ConfigureAwait(false);
+        await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", token).ConfigureAwait(false);
         var row = await ProcessDecisionRefreshCaptureRows.Query(context, reservation.RunId, reservation.ReservationId).SingleOrDefaultAsync(token).ConfigureAwait(false)
             ?? throw new InvalidDataException("Refresh reservation has no durable invocation protocol; its work remains unknown.");
         var current = row.Read(database.Profile.Profile.Id);

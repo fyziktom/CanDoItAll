@@ -9,7 +9,7 @@ gateways to the application services.
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Razor`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 - Validation command:
 
 ```powershell

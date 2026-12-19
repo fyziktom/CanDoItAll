@@ -360,7 +360,7 @@ public sealed partial class MigrationAuthorityIntegrationTests {
             RetryCategory = SchedulerPlanRunRetryCategory.WorkflowWaitingForApproval, DispatchedAtUtc = SavedAt.AddSeconds(1),
             CreatedAtUtc = SavedAt, UpdatedAtUtc = SavedAt.AddSeconds(1)
         };
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO "SchedulerPlanner_Plans" ("Id", "Name", "Description", "TargetKind", "TargetId", "TargetVersionId",
                 "TargetNameSnapshot", "CronExpression", "CronDescription", "TimeZoneId", "MisfirePolicy", "IsEnabled", "StartAtUtc", "EndAtUtc",
                 "InputJson", "AutomationTriggerId", "AutomationTriggerKey", "NextPlannedFireAtUtc", "LastFiredAtUtc", "LastError", "CreatedAtUtc", "UpdatedAtUtc")

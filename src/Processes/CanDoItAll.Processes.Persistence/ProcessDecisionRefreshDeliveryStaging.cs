@@ -12,7 +12,7 @@ internal static class ProcessDecisionRefreshDeliveryStaging {
     }
 
     internal static Task<int> WakeAsync(ProcessPersistenceDbContext context, ProcessDecisionRefreshCaptureReservation reservation, CancellationToken cancellationToken)
-        => context.Database.ExecuteSqlInterpolatedAsync($"""
+        => context.Database.ExecuteSqlAsync($"""
             WITH moment AS MATERIALIZED (SELECT clock_timestamp() AS now)
             UPDATE process_decision_refresh_delivery SET "WakeRevision" = "WakeRevision" + 1,
                 "Disposition" = 0, "Reason" = CASE WHEN "LeaseToken" IS NULL THEN 0 ELSE "Reason" END,

@@ -1,6 +1,6 @@
 # Development Runtime
 
-The application runs as a .NET 10 Blazor Web App backed by PostgreSQL.
+The application runs as a .NET 11 Blazor Web App backed by PostgreSQL.
 
 ## Database
 

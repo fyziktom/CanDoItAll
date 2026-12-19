@@ -34,7 +34,7 @@ internal sealed class StorageRecoveryBrowserHost : IAsyncDisposable {
             WorkingDirectory = Path.Combine(root, "tests", "Playwright", "StorageRecoveryBrowserFixture"),
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
-        start.ArgumentList.Add(Path.Combine(start.WorkingDirectory, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net10.0", "StorageRecoveryBrowserFixture.dll"));
+        start.ArgumentList.Add(Path.Combine(start.WorkingDirectory, "bin", PlaywrightTestHostPaths.BuildConfiguration, "net11.0", "StorageRecoveryBrowserFixture.dll"));
         start.ArgumentList.Add(Path.Combine(root, "src", "App", "CanDoItAll.Web"));
         start.ArgumentList.Add(port.ToString(CultureInfo.InvariantCulture));
         start.ArgumentList.Add(credentialPath);

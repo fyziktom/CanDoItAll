@@ -7,7 +7,7 @@ Stable Resource metadata, connector configuration values, project admission and 
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 
 ```powershell
 dotnet build src/Modules/CanDoItAll.Modules.Resources.Contracts/CanDoItAll.Modules.Resources.Contracts.csproj --configuration Release /m:1

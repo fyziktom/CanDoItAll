@@ -48,7 +48,7 @@ public sealed class EfProcessExecutionMutationGuard(
             throw new NotSupportedException("Process native mutation fencing requires the PostgreSQL owner transaction.");
         }
         var key = ProcessRootAdvisoryKey.From(expected.RootRunId.Value);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken);
+        await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", cancellationToken);
         var evidence = expected.Evidence;
         await ProcessExecutionSourceRowLocks.AcquireAsync(context, expected.RootRunId, evidence, cancellationToken);
         var result = await EfProcessExecutionAuthorityQuery.ReadCoreAsync(context, evidence, clock.GetUtcNow(), cancellationToken);

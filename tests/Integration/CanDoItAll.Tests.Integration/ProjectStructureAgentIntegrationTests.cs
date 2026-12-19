@@ -698,7 +698,7 @@ public sealed class ProjectStructureAgentIntegrationTests
             """
             <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
               <PropertyGroup>
-                <TargetFramework>net10.0</TargetFramework>
+                <TargetFramework>net11.0</TargetFramework>
               </PropertyGroup>
             </Project>
             """);
@@ -709,7 +709,7 @@ public sealed class ProjectStructureAgentIntegrationTests
             """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <TargetFramework>net10.0</TargetFramework>
+                <TargetFramework>net11.0</TargetFramework>
               </PropertyGroup>
             </Project>
             """);
@@ -2049,7 +2049,7 @@ public sealed class ProjectStructureAgentIntegrationTests
                   "template": "xunit",
                   "frameworkPreference": "xUnit"
                 },
-                "targetFramework": "net10.0"
+                "targetFramework": "net11.0"
               }
             }
             ```
@@ -2141,7 +2141,7 @@ public sealed class ProjectStructureAgentIntegrationTests
         Assert.Equal(testProjectDirectory, scaffoldAssignment.LaunchVariables["DotNetTestProjectDirectory"]);
         Assert.Equal("xunit", scaffoldAssignment.LaunchVariables["DotNetTestTemplate"]);
         Assert.Equal("xUnit", scaffoldAssignment.LaunchVariables["DotNetTestFrameworkPreference"]);
-        Assert.Equal("net10.0", scaffoldAssignment.LaunchVariables["DotNetTargetFramework"]);
+        Assert.Equal("net11.0", scaffoldAssignment.LaunchVariables["DotNetTargetFramework"]);
         AssertExternalTargetAliasResolves(
             scaffoldAssignment,
             "DotNetWorkspaceAlias",

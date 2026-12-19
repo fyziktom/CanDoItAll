@@ -51,7 +51,7 @@ public sealed class HistoryPartitionStore(
             return ToPartition(existing);
         }
         if (ownerContext.Database.IsRelational()) {
-            await ownerContext.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({InitializationLockKey})", cancellationToken);
+            await ownerContext.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({InitializationLockKey})", cancellationToken);
             existing = await ReadAsync(ownerContext, cancellationToken);
             if (existing is not null) {
                 return ToPartition(existing);

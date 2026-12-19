@@ -27,7 +27,7 @@ public sealed class ProcessAcceptedSourceMigrationTests {
         context.Add(row);
         await context.SaveChangesAsync();
         foreach (var item in source.Assignments) {
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
+            await context.Database.ExecuteSqlAsync($"""
                 INSERT INTO process_accepted_assignment_sources ("AdmissionId", "StepInstanceId", "PayloadJson", "Fingerprint")
                 VALUES ({row.Id}, {item.Key.Value}, {item.Value.PayloadJson}, {item.Value.Fingerprint})
                 """);

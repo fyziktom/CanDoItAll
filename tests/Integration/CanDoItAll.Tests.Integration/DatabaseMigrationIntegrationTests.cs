@@ -25,7 +25,7 @@ public sealed class MigrationBootstrapIntegrationTests
         await using var database = await provider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         await database.GetService<IMigrator>().MigrateAsync(BetaMigration);
         var sentinel = Guid.NewGuid();
-        await database.Database.ExecuteSqlInterpolatedAsync($"""
+        await database.Database.ExecuteSqlAsync($"""
             INSERT INTO "Workspace_Settings" ("Id", "WorkspaceName", "DefaultPromptOutputFormat", "Notes", "UpdatedAtUtc", "IsCurrent")
             VALUES ({sentinel}, 'Personal workspace', 'JSON', 'Before upgrade', NOW(), FALSE)
             """);
@@ -148,7 +148,7 @@ public sealed class MigrationBootstrapIntegrationTests
         var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
         await using var database = await factory.CreateDbContextAsync();
         var sentinel = Guid.NewGuid();
-        await database.Database.ExecuteSqlInterpolatedAsync($"""
+        await database.Database.ExecuteSqlAsync($"""
             INSERT INTO "Workspace_Settings" ("Id", "WorkspaceName", "DefaultPromptOutputFormat", "Notes", "UpdatedAtUtc", "IsCurrent")
             VALUES ({sentinel}, 'Retained workspace', 'JSON', 'Retained notes', NOW(), FALSE)
             """);
@@ -156,7 +156,7 @@ public sealed class MigrationBootstrapIntegrationTests
             await database.Database.ExecuteSqlRawAsync("""DELETE FROM "__EFMigrationsHistory" """);
         }
         if (otherMigration is not null) {
-            await database.Database.ExecuteSqlInterpolatedAsync($"""
+            await database.Database.ExecuteSqlAsync($"""
                 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ({otherMigration}, '10.0.14')
                 """);
         }

@@ -43,7 +43,7 @@ internal sealed class ProcessesSandboxHost : IAsyncDisposable {
         listener.Stop();
         var start = StartInfo(directory);
         start.ArgumentList.Add(published ? Path.Combine(directory, "CanDoItAll.Processes.UiSandbox.dll")
-            : Path.Combine(root, "bin", assetMode, PlaywrightTestHostPaths.BuildConfiguration, "net10.0", "CanDoItAll.Processes.UiSandbox.dll"));
+            : Path.Combine(root, "bin", assetMode, PlaywrightTestHostPaths.BuildConfiguration, "net11.0", "CanDoItAll.Processes.UiSandbox.dll"));
         start.ArgumentList.Add("--urls");
         start.ArgumentList.Add(BaseUrl);
         start.Environment["ASPNETCORE_ENVIRONMENT"] = published ? "Production" : "Development";

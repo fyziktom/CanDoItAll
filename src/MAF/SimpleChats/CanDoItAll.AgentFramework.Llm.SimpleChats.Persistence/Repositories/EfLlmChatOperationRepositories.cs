@@ -26,7 +26,7 @@ public sealed class EfLlmChatOperationRepository(SimpleChatsDbContext dbContext)
         CancellationToken cancellationToken = default)
     {
         var row = await dbContext.Set<LlmChatOperationRow>()
-            .FromSqlInterpolated($"""
+            .FromSql($"""
                 SELECT *
                 FROM "LlmChats_Operations"
                 WHERE "Id" = {id.Value}
@@ -47,7 +47,7 @@ public sealed class EfLlmChatOperationRepository(SimpleChatsDbContext dbContext)
     {
         ArgumentNullException.ThrowIfNull(operation);
         await LlmChatWriteAdmission.RequireTargetAsync(operation.ConversationId.Value, cancellationToken, LlmChatWriteResource.ConversationOperation);
-        var inserted = await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+        var inserted = await dbContext.Database.ExecuteSqlAsync($"""
             INSERT INTO "LlmChats_Operations"
                 ("Id", "ConversationId", "Kind", "RequestFingerprint", "ExpectedTranscriptRevision",
                  "Status", "AttributionScopeKind", "AttributionScopeKey", "HistoryCaller",
@@ -168,7 +168,7 @@ public sealed class EfLlmChatTurnStateRepository(SimpleChatsDbContext dbContext)
         CancellationToken cancellationToken = default)
     {
         var conversation = await dbContext.Set<LlmChatConversationRow>()
-            .FromSqlInterpolated($"""
+            .FromSql($"""
                 SELECT *
                 FROM "LlmChats_Conversations"
                 WHERE "Id" = {conversationId.Value}

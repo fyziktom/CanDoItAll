@@ -127,7 +127,7 @@ public sealed class SharedProviderPublicationApplicationService(
         CancellationToken cancellationToken) {
         try {
             var profiles = db.Database.IsNpgsql()
-                ? db.Set<ProviderProfile>().FromSqlInterpolated($"SELECT * FROM \"Workspace_ProviderProfiles\" WHERE \"Id\" = {id} AND \"ConcurrencyToken\" = {original} FOR UPDATE")
+                ? db.Set<ProviderProfile>().FromSql($"SELECT * FROM \"Workspace_ProviderProfiles\" WHERE \"Id\" = {id} AND \"ConcurrencyToken\" = {original} FOR UPDATE")
                 : db.Set<ProviderProfile>().Where(profile => profile.Id == id && profile.ConcurrencyToken == original);
             return await profiles.AsNoTracking().SingleOrDefaultAsync(cancellationToken)
                 ?? throw new SharedProviderConcurrencyException(nameof(ProviderProfile), id);

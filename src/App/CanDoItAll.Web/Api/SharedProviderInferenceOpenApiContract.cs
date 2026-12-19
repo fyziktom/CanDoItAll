@@ -45,7 +45,7 @@ internal sealed class SharedProviderInferenceOpenApiContract
             Required = true,
             Description =
                 $"Bounded JSON body with at most {SharedProviderInferenceApi.MaximumRequestBodyBytes} UTF-8 bytes.",
-            Content = new Dictionary<string, OpenApiMediaType>(StringComparer.OrdinalIgnoreCase)
+            Content = new Dictionary<string, IOpenApiMediaType>(StringComparer.OrdinalIgnoreCase)
             {
                 [MediaTypeNames.Application.Json] = new OpenApiMediaType
                 {

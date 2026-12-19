@@ -20,7 +20,7 @@ public sealed class ProjectDeletionLegacyQueryPlanTests(Xunit.Abstractions.ITest
         await using var fixture = await DatasetActivationTestFixture.CreateAsync();
         var original = await ProjectDeletionLegacyTestState.SeedAsync(fixture);
         await using var context = fixture.Projects();
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO "AgentFramework_ProjectAccessRevocations"
                 ("Id", "ProjectId", "DatabaseProfileId", "ProjectLifetimeId", "Status", "CreatedAtUtc", "UpdatedAtUtc", "AttemptCount", "CompletedAtUtc")
             SELECT gen_random_uuid(), {original.Project.ProjectId}, {original.Project.DatabaseProfileId}, gen_random_uuid(), 4, now(), now(), 0, now()

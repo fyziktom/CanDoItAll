@@ -29,15 +29,15 @@ public sealed class SchedulerUiContractTests {
     }
 
     [Theory]
-    [InlineData(SchedulerPlanMisfirePolicy.FireOnceNow, MisfireInstruction.CronTrigger.FireOnceNow)]
-    [InlineData(SchedulerPlanMisfirePolicy.DoNothing, MisfireInstruction.CronTrigger.DoNothing)]
-    [InlineData(SchedulerPlanMisfirePolicy.IgnoreMisfire, MisfireInstruction.IgnoreMisfirePolicy)]
-    public void Installed_trigger_builder_preserves_misfire_zone_and_UTC_bounds(SchedulerPlanMisfirePolicy policy, int instruction) {
+    [InlineData(SchedulerPlanMisfirePolicy.FireOnceNow, CronTriggerMisfireInstruction.FireAndProceed)]
+    [InlineData(SchedulerPlanMisfirePolicy.DoNothing, CronTriggerMisfireInstruction.DoNothing)]
+    [InlineData(SchedulerPlanMisfirePolicy.IgnoreMisfire, CronTriggerMisfireInstruction.IgnoreMisfires)]
+    public void Installed_trigger_builder_preserves_misfire_zone_and_UTC_bounds(SchedulerPlanMisfirePolicy policy, CronTriggerMisfireInstruction instruction) {
         var start = new DateTimeOffset(2026, 3, 28, 0, 0, 0, TimeSpan.Zero);
         var plan = new SchedulerPlan { Name = "Fixture", CronExpression = "0 0 9 ? * *", TimeZoneId = "Europe/Prague",
             MisfirePolicy = policy, StartAtUtc = start, EndAtUtc = start.AddDays(5) };
-        var method = typeof(SchedulerPlannerTriggerScheduler).GetMethod("BuildQuartzTrigger", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var trigger = Assert.IsAssignableFrom<ICronTrigger>(method.Invoke(null, [plan, new JobKey("fixture"), new TriggerKey("fixture")]));
+        var trigger = Assert.IsAssignableFrom<ICronTrigger>(SchedulerPlannerTriggerScheduler.BuildQuartzTrigger(
+            plan, new JobKey("fixture"), new TriggerKey("fixture"), DateTimeOffset.UtcNow));
         Assert.Equal(instruction, trigger.MisfireInstruction);
         Assert.Equal(plan.TimeZoneId, trigger.TimeZone.Id);
         Assert.Equal(plan.StartAtUtc, trigger.StartTimeUtc);

@@ -56,10 +56,10 @@ public sealed partial class ProcessDecisionMaterialPersistenceTests {
         var request = await OriginalAsync(context, app.Services, sharedContent: true);
         await Owner(context, app.Services).CommitAsync(request);
         var material = request.DecisionMaterial!;
-        var unknown = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+        var unknown = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
             $"UPDATE process_decision_material_scopes SET \"MaterialProtocol\" = 99 WHERE \"ScopeId\" = {material.Scope.Id.Value}"));
         Assert.Equal(PostgresErrorCodes.CheckViolation, unknown.SqlState);
-        var executor = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+        var executor = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
             $"UPDATE process_decision_material_scopes SET \"Executor\" = 0 WHERE \"ScopeId\" = {material.Scope.Id.Value}"));
         Assert.Equal(PostgresErrorCodes.CheckViolation, executor.SqlState);
         var scope = await context.DecisionMaterialScopes.SingleAsync();

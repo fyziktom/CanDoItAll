@@ -26,7 +26,7 @@ public sealed class WorkspaceDotnetScaffoldingTests {
             var productRoot = Path.Combine(workspaceRoot, "product");
             var solutionPath = Assert.Single(Directory.EnumerateFiles(productRoot, "SampleSuite.sln*"));
             var originalSolution = await File.ReadAllBytesAsync(solutionPath);
-            var project = await commands.DotnetNew(template, "SampleApp", "product", targetFramework: "net10.0");
+            var project = await commands.DotnetNew(template, "SampleApp", "product", targetFramework: "net11.0");
             Assert.True(project.Succeeded, Describe(project));
 
             var childRoot = Path.Combine(productRoot, "SampleApp");

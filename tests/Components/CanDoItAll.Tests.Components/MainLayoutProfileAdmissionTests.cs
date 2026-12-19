@@ -140,7 +140,7 @@ public sealed class MainLayoutProfileAdmissionTests {
         Assert.All(cut.FindComponents<CanDoItAll.Components.BaseLib.CopyButton>(), copy =>
             Assert.DoesNotContain(editor.PostgresPassword, copy.Instance.Value ?? string.Empty, StringComparison.Ordinal));
         Assert.DoesNotContain("Password=", cut.Markup, StringComparison.OrdinalIgnoreCase);
-        Assert.NotNull(cut.FindComponent<ShellUtilitiesSurface>().Instance.View.Details);
+        Assert.NotNull(cut.FindComponent<ShellUtilitiesSurface>().Instance.View?.Details);
     }
 
     private static async Task<ComponentTestHarness> CreateHarnessAsync(ActivationGate gate) {

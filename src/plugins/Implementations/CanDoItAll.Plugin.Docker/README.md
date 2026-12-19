@@ -7,7 +7,7 @@ Bundled Docker plugin for workflow executors that list containers, pull images, 
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

@@ -45,7 +45,7 @@ internal sealed class RazorSandboxHost(RazorSandboxTarget target = RazorSandboxT
             Assert.Equal(0, publishing.ExitCode);
         }
         var outputRoot = target == RazorSandboxTarget.AgentChat ? Path.Combine(root, "bin", "Parity") : Path.Combine(root, "bin");
-        var binaryRoot = published ? directory : Path.Combine(outputRoot, PlaywrightTestHostPaths.BuildConfiguration, "net10.0");
+        var binaryRoot = published ? directory : Path.Combine(outputRoot, PlaywrightTestHostPaths.BuildConfiguration, "net11.0");
         var hashes = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var file in Directory.EnumerateFiles(binaryRoot, "*", SearchOption.AllDirectories)
                      .Where(file => Path.GetExtension(file) is ".dll" or ".pdb" or ".css" or ".woff2")) {

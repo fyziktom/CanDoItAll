@@ -1,6 +1,6 @@
 # Projects UI component tests
 
-This .NET 10 xUnit/bUnit project tests the actual Projects P1 renderer and isolated sandbox
+This .NET 11 xUnit/bUnit project tests the actual Projects P1 renderer and isolated sandbox
 closure. It covers raw input and validation across all five mounted steps, unblurred text,
 submission capture before asynchronous validation, retired forms, held mutation admission,
 accepted child identities and newer or replaced local rows. Boundary tests reject forbidden

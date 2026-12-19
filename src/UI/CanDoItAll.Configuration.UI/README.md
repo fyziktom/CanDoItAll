@@ -8,7 +8,7 @@ configuration hosts. It uses the existing SharedKernel schema/state and BaseLib 
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk.Razor`
-- Target framework: `net10.0`
+- Target framework: `net11.0`
 
 ```powershell
 dotnet build src/UI/CanDoItAll.Configuration.UI/CanDoItAll.Configuration.UI.csproj --configuration Release /m:1

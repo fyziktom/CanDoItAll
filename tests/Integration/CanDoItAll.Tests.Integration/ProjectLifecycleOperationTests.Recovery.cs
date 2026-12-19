@@ -170,7 +170,7 @@ public sealed partial class ProjectLifecycleOperationTests {
             await using (var holder = new ProjectsDbContext(recovery.Options)) {
                 await using var transaction = await holder.Database.BeginTransactionAsync();
                 string key = Assert.Single(fixture.Participant.PreparationScopeKeys).Value;
-                await holder.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))");
+                await holder.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))");
                 var refused = Assert.IsType<ProjectDeletionRecoveryResult.Refused>(await coordinator.ReconcileAsync(
                     completion.Original.Completion, plan.Digest, ProjectDeletionRecoveryPrecondition.AllWriterHostsStopped));
                 Assert.Equal(ProjectDeletionRecoveryRefusal.ExclusionBusy, refused.Reason);

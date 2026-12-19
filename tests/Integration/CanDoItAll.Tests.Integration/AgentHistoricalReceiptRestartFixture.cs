@@ -97,7 +97,7 @@ internal sealed class AgentHistoricalReceiptRestartFixture(string rowRoot, Guid 
         });
         await RecordAsync("profile-resolved", new { ProfileId = profileId });
         var assembly = Path.Combine(IntegrationTestPaths.RepositoryRoot, "tests", "Support", "CanDoItAll.HistoricalReceiptSeed.TestHost",
-            "bin", IntegrationTestPaths.BuildConfiguration, "net10.0", "CanDoItAll.HistoricalReceiptSeed.TestHost.dll");
+            "bin", IntegrationTestPaths.BuildConfiguration, "net11.0", "CanDoItAll.HistoricalReceiptSeed.TestHost.dll");
         var output = Path.Combine(rowRoot, "seeded.json");
         var seed = await LaunchAsync("seed-A", assembly, [kind.ToString(), nonce.ToString("D"), profileId.ToString("D"), output], null);
         using (var seedDeadline = CancellationTokenSource.CreateLinkedTokenSource(rowDeadline.Token)) {

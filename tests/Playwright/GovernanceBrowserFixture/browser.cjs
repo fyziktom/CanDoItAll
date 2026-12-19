@@ -228,8 +228,8 @@ async function sandboxScenarios() {
 }
 (async () => {
     const log = fs.createWriteStream(path.join(raw, 'browser-' + mode + '.log'));
-    const args = mode === 'web' ? [path.join(root, 'tests/Playwright/GovernanceBrowserFixture/bin/Release/net10.0/GovernanceBrowserFixture.dll'), 'serve', root]
-        : [path.join(root, 'src/Sandboxes/CanDoItAll.AgentFramework.UiSandbox/bin', mode, 'Release/net10.0/CanDoItAll.AgentFramework.UiSandbox.dll')];
+    const args = mode === 'web' ? [path.join(root, 'tests/Playwright/GovernanceBrowserFixture/bin/Release/net11.0/GovernanceBrowserFixture.dll'), 'serve', root]
+        : [path.join(root, 'src/Sandboxes/CanDoItAll.AgentFramework.UiSandbox/bin', mode, 'Release/net11.0/CanDoItAll.AgentFramework.UiSandbox.dll')];
     child = spawn('dotnet', args, { cwd: mode === 'web' ? root : path.join(root, 'src/Sandboxes/CanDoItAll.AgentFramework.UiSandbox'),
         env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', DOTNET_ENVIRONMENT: 'Development', ASPNETCORE_URLS: base, CatalogAssetMode: mode },
         windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });

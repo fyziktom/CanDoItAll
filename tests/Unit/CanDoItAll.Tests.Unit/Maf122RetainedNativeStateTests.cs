@@ -9,20 +9,28 @@ public sealed class Maf122RetainedNativeStateTests {
     [Theory]
     [InlineData(false, false, false, 20)]
     [InlineData(false, false, false, 22)]
+    [InlineData(false, false, false, 28)]
     [InlineData(false, true, false, 20)]
     [InlineData(false, true, false, 22)]
+    [InlineData(false, true, false, 28)]
     [InlineData(true, false, false, 20)]
     [InlineData(true, false, false, 22)]
+    [InlineData(true, false, false, 28)]
     [InlineData(true, true, false, 20)]
     [InlineData(true, true, false, 22)]
+    [InlineData(true, true, false, 28)]
     [InlineData(false, false, true, 20)]
     [InlineData(false, false, true, 22)]
+    [InlineData(false, false, true, 28)]
     [InlineData(false, true, true, 20)]
     [InlineData(false, true, true, 22)]
+    [InlineData(false, true, true, 28)]
     [InlineData(true, false, true, 20)]
     [InlineData(true, false, true, 22)]
+    [InlineData(true, false, true, 28)]
     [InlineData(true, true, true, 20)]
     [InlineData(true, true, true, 22)]
+    [InlineData(true, true, true, 28)]
     public async Task Genuine_retained_pending_state_restores_native_authority_once(bool serviceManaged, bool streaming, bool approve, int writerMinor) {
         var fixture = await ReadFixtureAsync(serviceManaged, streaming, "pending", writerMinor);
         var effects = new List<string>();
@@ -47,20 +55,28 @@ public sealed class Maf122RetainedNativeStateTests {
     [Theory]
     [InlineData(false, false, "ordinary", 20)]
     [InlineData(false, false, "ordinary", 22)]
+    [InlineData(false, false, "ordinary", 28)]
     [InlineData(false, true, "ordinary", 20)]
     [InlineData(false, true, "ordinary", 22)]
+    [InlineData(false, true, "ordinary", 28)]
     [InlineData(true, false, "ordinary", 20)]
     [InlineData(true, false, "ordinary", 22)]
+    [InlineData(true, false, "ordinary", 28)]
     [InlineData(true, true, "ordinary", 20)]
     [InlineData(true, true, "ordinary", 22)]
+    [InlineData(true, true, "ordinary", 28)]
     [InlineData(false, false, "settled", 20)]
     [InlineData(false, false, "settled", 22)]
+    [InlineData(false, false, "settled", 28)]
     [InlineData(false, true, "settled", 20)]
     [InlineData(false, true, "settled", 22)]
+    [InlineData(false, true, "settled", 28)]
     [InlineData(true, false, "settled", 20)]
     [InlineData(true, false, "settled", 22)]
+    [InlineData(true, false, "settled", 28)]
     [InlineData(true, true, "settled", 20)]
     [InlineData(true, true, "settled", 22)]
+    [InlineData(true, true, "settled", 28)]
     public async Task Genuine_retained_ordinary_and_settled_state_remains_readable_without_reexecuting_effects(
         bool serviceManaged, bool streaming, string stage, int writerMinor) {
         var fixture = await ReadFixtureAsync(serviceManaged, streaming, stage, writerMinor);
@@ -106,7 +122,7 @@ public sealed class Maf122RetainedNativeStateTests {
         var json = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", $"Maf1{writerMinor}", "Native", file));
         var fixture = JsonSerializer.Deserialize<NativeFixture>(json, JsonSerializerOptions.Web)!;
         Assert.Equal($"1.{writerMinor}.0.0", fixture.MafVersion);
-        Assert.Equal(new Version(1, 28, 0, 0), typeof(AIAgent).Assembly.GetName().Version);
+        Assert.Equal(new Version(1, 29, 0, 0), typeof(AIAgent).Assembly.GetName().Version);
         return fixture;
     }
 

@@ -12,7 +12,7 @@ public sealed class EfProcessCancellationRecoveryQueue(IDbContextFactory<Process
         }
         await using var context = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
-        var selected = await context.CancellationRecoveries.FromSqlInterpolated($"""
+        var selected = await context.CancellationRecoveries.FromSql($"""
             SELECT * FROM process_cancellation_recovery
             WHERE "Origin" = {(int)origin} AND NOT "Completed" AND "DueAtUtc" <= statement_timestamp()
             ORDER BY "DueAtUtc", "RootRunId" LIMIT 1 FOR UPDATE SKIP LOCKED
@@ -22,7 +22,7 @@ public sealed class EfProcessCancellationRecoveryQueue(IDbContextFactory<Process
         }
         var root = selected[0].RootRunId;
         var token = Guid.NewGuid();
-        var changed = await context.CancellationRecoveries.FromSqlInterpolated($"""
+        var changed = await context.CancellationRecoveries.FromSql($"""
             WITH moment AS MATERIALIZED (SELECT clock_timestamp() AS now)
             UPDATE process_cancellation_recovery SET "LeaseToken" = {token}, "LeaseGeneration" = "LeaseGeneration" + 1,
                 "LeaseExpiresAtUtc" = moment.now + {leaseDuration}, "DueAtUtc" = moment.now + {leaseDuration}, "UpdatedAtUtc" = moment.now
@@ -33,7 +33,7 @@ public sealed class EfProcessCancellationRecoveryQueue(IDbContextFactory<Process
             claim = ProcessCancellationRecoveryCodec.ReadClaim(changed.Single());
             if (claim.Position.CoverageVersion < ProcessCancellationRecoveryPosition.CurrentCoverageVersion && claim.Intent is null) {
                 var initial = ProcessCancellationRecoveryCodec.WritePosition(ProcessCancellationRecoveryPosition.Initial);
-                var upgraded = await context.CancellationRecoveries.FromSqlInterpolated($"""
+                var upgraded = await context.CancellationRecoveries.FromSql($"""
                     UPDATE process_cancellation_recovery SET "PositionJson" = {initial}, "Pending" = 0,
                         "ProgressRevision" = "ProgressRevision" + 1, "Cycle" = "Cycle" + 1
                     WHERE "RootRunId" = {root} AND "LeaseToken" = {token} RETURNING *
@@ -41,7 +41,7 @@ public sealed class EfProcessCancellationRecoveryQueue(IDbContextFactory<Process
                 claim = ProcessCancellationRecoveryCodec.ReadClaim(upgraded.Single());
             }
         } catch (InvalidDataException error) {
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
+            await context.Database.ExecuteSqlAsync($"""
                 WITH moment AS MATERIALIZED (SELECT clock_timestamp() AS now)
                 UPDATE process_cancellation_recovery SET "LeaseToken" = NULL, "LeaseExpiresAtUtc" = NULL,
                     "Pending" = {(int)ProcessCancellationRecoveryPending.InvalidEvidence}, "ProgressRevision" = "ProgressRevision" + 1,
@@ -62,7 +62,7 @@ public sealed class EfProcessCancellationRecoveryQueue(IDbContextFactory<Process
         claim.Validate();
         await using var context = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
-        var rows = await context.CancellationRecoveries.FromSqlInterpolated($"""
+        var rows = await context.CancellationRecoveries.FromSql($"""
             SELECT * FROM process_cancellation_recovery WHERE "RootRunId" = {claim.RootRunId.Value} FOR UPDATE SKIP LOCKED
             """).AsNoTracking().ToArrayAsync(cancellationToken).ConfigureAwait(false);
         var row = rows.SingleOrDefault();
@@ -84,7 +84,7 @@ public sealed class EfProcessCancellationRecoveryQueue(IDbContextFactory<Process
         var delay = checkpoint.RetryAfter ?? TimeSpan.Zero;
         var cycle = checked(saved.Cycle + (upgrade || saved.Position.Stage == ProcessCancellationRecoveryStage.Quiescence &&
             checkpoint.Position.Stage == ProcessCancellationRecoveryStage.Runtime ? 1 : 0));
-        var changed = await context.CancellationRecoveries.FromSqlInterpolated($"""
+        var changed = await context.CancellationRecoveries.FromSql($"""
             WITH moment AS MATERIALIZED (SELECT clock_timestamp() AS now)
             UPDATE process_cancellation_recovery SET "PositionJson" = {position}, "IntentJson" = {intent}, "Pending" = {(int)checkpoint.Pending},
                 "Completed" = {completed}, "Cycle" = {cycle}, "ProgressRevision" = "ProgressRevision" + 1, "UpdatedAtUtc" = moment.now,
@@ -110,7 +110,7 @@ public sealed class EfProcessCancellationRecoveryQueue(IDbContextFactory<Process
         }
         await using var context = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
-        var rows = await context.CancellationRecoverySeeds.FromSqlInterpolated($"""
+        var rows = await context.CancellationRecoverySeeds.FromSql($"""
             SELECT * FROM process_cancellation_recovery_seed WHERE "Id" = {ProcessCancellationRecoverySeedEntity.SingletonId} FOR UPDATE SKIP LOCKED
             """).AsNoTracking().ToArrayAsync(cancellationToken).ConfigureAwait(false);
         if (rows.Length == 0) {
@@ -136,13 +136,13 @@ public sealed class EfProcessCancellationRecoveryQueue(IDbContextFactory<Process
         var reopened = 0;
         if (roots.Length > 0) {
             var position = ProcessCancellationRecoveryCodec.WritePosition(ProcessCancellationRecoveryPosition.Initial);
-            inserted = await context.Database.ExecuteSqlInterpolatedAsync($"""
+            inserted = await context.Database.ExecuteSqlAsync($"""
                 INSERT INTO process_cancellation_recovery
                     ("RootRunId", "Origin", "LeaseGeneration", "ProgressRevision", "Cycle", "PositionJson", "Pending", "Completed")
                 SELECT root, {(int)ProcessCancellationRecoveryOrigin.LegacySeed}, 0, 0, 0, {position}, {(int)ProcessCancellationRecoveryPending.None}, FALSE
                 FROM unnest({roots}) AS root ON CONFLICT ("RootRunId") DO NOTHING
                 """, cancellationToken).ConfigureAwait(false);
-            var historical = await context.CancellationRecoveries.FromSqlInterpolated($"""
+            var historical = await context.CancellationRecoveries.FromSql($"""
                 SELECT * FROM process_cancellation_recovery WHERE "RootRunId" = ANY({roots}) AND "Completed"
                 ORDER BY "RootRunId" LIMIT {take} FOR UPDATE
                 """).AsNoTracking().ToArrayAsync(cancellationToken).ConfigureAwait(false);
@@ -160,7 +160,7 @@ public sealed class EfProcessCancellationRecoveryQueue(IDbContextFactory<Process
                 if (previousPosition.CoverageVersion == ProcessCancellationRecoveryPosition.CurrentCoverageVersion) {
                     continue;
                 }
-                reopened += await context.Database.ExecuteSqlInterpolatedAsync($"""
+                reopened += await context.Database.ExecuteSqlAsync($"""
                     UPDATE process_cancellation_recovery SET "Completed" = FALSE, "PositionJson" = {position},
                         "ProgressRevision" = "ProgressRevision" + 1, "Cycle" = "Cycle" + 1,
                         "UpdatedAtUtc" = clock_timestamp(), "DueAtUtc" = clock_timestamp()
@@ -170,7 +170,7 @@ public sealed class EfProcessCancellationRecoveryQueue(IDbContextFactory<Process
         }
         var last = roots.Length == 0 ? saved.LastRootRunId : roots[^1];
         var completed = roots.Length == 0;
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             UPDATE process_cancellation_recovery_seed SET "LastRootRunId" = {last}, "Completed" = {completed}, "Revision" = "Revision" + 1
             WHERE "Id" = {ProcessCancellationRecoverySeedEntity.SingletonId}
             """, cancellationToken).ConfigureAwait(false);

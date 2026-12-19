@@ -9,7 +9,7 @@ This project owns concrete provider drivers, provider capability contracts, prov
 ## Project Type
 
 - SDK: `Microsoft.NET.Sdk`
-- Target framework(s): `net10.0`
+- Target framework(s): `net11.0`
 - Validation command:
 
 ```powershell

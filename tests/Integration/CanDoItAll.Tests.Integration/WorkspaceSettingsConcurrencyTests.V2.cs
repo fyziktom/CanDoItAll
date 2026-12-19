@@ -294,7 +294,7 @@ public sealed partial class WorkspaceSettingsConcurrencyTests {
 
     private static async Task WritePolicyTextAsync(TestApplication application, string? json) {
         await using var context = await CanonicalAsync(application);
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             UPDATE "Workspace_Settings" SET "DecisionDataPolicyJson" = {json} WHERE "IsCurrent"
             """);
     }

@@ -40,7 +40,7 @@ public sealed partial class MigrationAuthorityIntegrationTests {
         var fileName = "saved-evidence.txt";
         var filePath = Path.Combine(profile.WorkspaceRootPath, fileName);
         await File.WriteAllBytesAsync(filePath, SavedFileBytes);
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO "Projects_Projects"
                 ("Id", "Name", "Slug", "Description", "Objective", "Status", "CurrentPhase", "TargetDateUtc", "CreatedAtUtc", "UpdatedAtUtc")
             VALUES ({projectId}, 'Saved reference graph', {projectId.ToString("N")}, 'Original description', 'Original objective',
@@ -79,7 +79,7 @@ public sealed partial class MigrationAuthorityIntegrationTests {
             new("sha256:saved-governance", []), string.Empty);
         processPlan = processPlan with { PlanHash = ProcessPlanHasher.Compute(processPlan) };
         await services.GetRequiredService<IProcessInstancePlanStore>().PersistAsync(processPlan);
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO "process_runtime_states"
                 ("RunId", "RootRunId", "PlanId", "PlanHash", "Status", "UpdatedAtUtc", "ConcurrencyToken", "BlockedRecoveryActionsJson")
             VALUES ({processRunId}, {processRunId}, {processPlan.Header.PlanId.Value}, {processPlan.PlanHash},
@@ -90,7 +90,7 @@ public sealed partial class MigrationAuthorityIntegrationTests {
         var origin = new WorkflowLaunchOrigin.ProjectStructureNode(projectId, new(workflowNodeKey),
             new(WorkflowLaunchActorKind.User, "fixture-operator"), new("saved-project-session"), new("saved-project-correlation"));
         var originJson = WorkflowRunRecordEntity.SerializeOrigin(origin);
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO "AgentFramework_WorkflowRuns"
                 ("RunId", "WorkflowId", "VersionId", "State", "Backend", "BackendRunId", "Summary", "CreatedAtUtc",
                     "UpdatedAtUtc", "TerminalAtUtc", "ReportingActivityAtUtc", "OriginJson", "OriginKind", "OriginProjectId", "OriginProcessRunId")

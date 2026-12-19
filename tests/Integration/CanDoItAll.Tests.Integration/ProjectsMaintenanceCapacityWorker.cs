@@ -78,7 +78,7 @@ internal sealed class ProjectsMaintenanceCapacityWorker : IAsyncDisposable {
         this.cadence = cadence;
         Accounting = new(run, ordinal);
         assembly = Path.Combine(IntegrationTestPaths.RepositoryRoot, "tests", "Support", "CanDoItAll.ProjectsMaintenance.TestHost",
-            "bin", IntegrationTestPaths.BuildConfiguration, "net10.0", "CanDoItAll.ProjectsMaintenance.TestHost.dll");
+            "bin", IntegrationTestPaths.BuildConfiguration, "net11.0", "CanDoItAll.ProjectsMaintenance.TestHost.dll");
         if (!File.Exists(assembly)) {
             throw new FileNotFoundException("The maintenance child must be built in the standard configuration.", assembly);
         }

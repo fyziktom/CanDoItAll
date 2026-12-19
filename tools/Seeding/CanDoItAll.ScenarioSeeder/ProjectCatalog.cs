@@ -58,7 +58,7 @@ internal static class ProjectCatalog
             new ProjectOptionEditorModel
             {
                 Category = ProjectOptionCategory.Language,
-                OptionName = "C# / .NET 10",
+                OptionName = "C# / .NET 11",
                 Notes = "Shared runtime and modules stay strongly typed."
             },
             new ProjectOptionEditorModel

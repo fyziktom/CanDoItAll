@@ -95,7 +95,7 @@ public sealed class ProcessCancellationCoverageUpgradeTests {
         await using var context = Context(app.Services);
         var root = await RootAsync(context);
         const string malformed = """{"version":1,"stage":4,"unexpected":true}""";
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             UPDATE process_cancellation_recovery SET "PositionJson" = {malformed}, "Completed" = TRUE
             """);
         var retained = await RowsAsync(context);
@@ -125,7 +125,7 @@ public sealed class ProcessCancellationCoverageUpgradeTests {
     private static Task StorePositionAsync(ProcessPersistenceDbContext context, ProcessCancellationRecoveryPosition position,
         string? intent = null, bool completed = false) {
         var json = ProcessCancellationRecoveryCodec.WritePosition(position);
-        return context.Database.ExecuteSqlInterpolatedAsync($"""
+        return context.Database.ExecuteSqlAsync($"""
             UPDATE process_cancellation_recovery SET "PositionJson" = {json}, "IntentJson" = {intent}, "Completed" = {completed},
                 "ProgressRevision" = CASE WHEN {completed} THEN 1 ELSE "ProgressRevision" END
             """);

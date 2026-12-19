@@ -40,7 +40,7 @@ internal static class ProjectDeletionTransactionEntry {
             await DatasetLifecycleStore.RequireActiveForMutationAsync(owner, binding, token);
             foreach (var key in orderedKeys) {
                 attemptedKeys.Add(key);
-                await owner.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({key}, 0))", token);
+                await owner.Database.ExecuteSqlAsync($"SELECT pg_advisory_lock(hashtextextended({key}, 0))", token);
                 acknowledgedKeys.Add(key);
             }
             await transaction.RollbackAsync(token);
@@ -54,7 +54,7 @@ internal static class ProjectDeletionTransactionEntry {
             transaction = await owner.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
             await DatasetLifecycleStore.RequireActiveForDeletionHandoffAsync(owner, binding, token);
             foreach (var key in orderedKeys) {
-                await owner.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", token);
+                await owner.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", token);
             }
             for (var index = attemptedKeys.Count - 1; index >= 0; index--) {
                 var key = attemptedKeys[index];
