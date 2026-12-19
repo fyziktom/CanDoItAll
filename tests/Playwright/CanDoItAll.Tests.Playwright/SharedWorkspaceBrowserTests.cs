@@ -706,6 +706,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await OpenAsync("/crm-hr/workforce", "crmhr-workforce-search");
             await OpenAsync("/crm-hr/agents", "crmhr-agent-search");
             await OpenAsync("/crm-hr/assignments", "crmhr-assignments-workspace-tabs");
+            if (!personalHost) {
+                await page.WaitForURLAsync(shared.HttpsUrl + $"/crm-hr/assignments?projectId={liveProject.Id:D}");
+            }
             await OpenAsync("/collaboration", "collaboration-create-toggle");
             await Assertions.Expect(page.GetByTestId("collaboration-thread-message-item").First).ToBeVisibleAsync();
             await page.WaitForURLAsync(new System.Text.RegularExpressions.Regex("[?&]threadId="));

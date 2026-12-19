@@ -387,14 +387,16 @@ public sealed class AgentChatEffectOwnershipTests {
         var cut = Render(context, agent, first);
         var dialogs = context.Services.GetRequiredService<DialogService>();
         _ = dialogs.OpenAsync("Unrelated", _ => builder => builder.AddContent(0, "Keep this overlay"));
-        cut.Find("[data-testid='agents-chat-open-runtime-details']").Click();
-        Assert.Equal(2, dialogs.Dialogs.Count);
+        const string runtimeButton = "[data-testid='agents-chat-open-runtime-details']";
+        await cut.WaitForAssertionAsync(() => Assert.False(cut.Find(runtimeButton).HasAttribute("disabled")));
+        await cut.Find(runtimeButton).ClickAsync();
+        await cut.InvokeAsync(() => Assert.Equal(new[] { "Unrelated", "Runtime details" }, dialogs.Dialogs.Select(dialog => dialog.Title)));
         if (dispose) {
             await cut.InvokeAsync(() => cut.Instance.DisposeAsync().AsTask());
         } else {
             await Select(cut, agent, second);
         }
-        Assert.Equal("Unrelated", Assert.Single(dialogs.Dialogs).Title);
+        await cut.InvokeAsync(() => Assert.Equal("Unrelated", Assert.Single(dialogs.Dialogs).Title));
     }
 
     [Theory]
