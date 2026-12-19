@@ -602,7 +602,9 @@ internal sealed class ProjectStructureAgentRuntimeToolProvider : IAgentRuntimeTo
                     "Analyzes a project-authorized PNG, JPEG, GIF, or WebP asset by project id and node id without resolving its physical workspace path. Use this for projected process screenshots and managed image assets. SVG is text and must use project_structure_asset_text_get."));
             }
 
-            if (accessState.CanCreateProjects && context.Governance?.WorkspaceScope.Kind != WorkspaceScopeKind.Project) {
+            if (context.Governance?.WorkspaceScope.Kind != WorkspaceScopeKind.Project &&
+                    (accessState.CanCreateProjects || ProjectDefinitionToolAdmission.UsesJournal(context) &&
+                        definitionAdmission!.IncludesProjectCreation(context))) {
                 tools.Add(AIFunctionFactory.Create(
                     (ProjectStructureProjectSaveRequest request, int? estimatedMinutes = null, CancellationToken cancellationToken = default) => ProjectStructureProjectCreateAsync(agent, accessState, request, estimatedMinutes, cancellationToken),
                     ProjectStructureToolPolicy.ProjectStructureProjectCreate,

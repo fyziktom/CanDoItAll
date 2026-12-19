@@ -36,8 +36,8 @@ public sealed partial class ProjectStructureResultDisclosureIntegrationTests {
         Assert.Equal(structureWrite, metadata.Any(item => item.ToolName == ProjectStructureToolPolicy.ProjectStructureNodeCreate));
         Assert.Equal(structureWrite, metadata.Any(item => item.ToolName == ProjectStructureToolPolicy.ProjectStructureNodeProcessStart));
         Assert.DoesNotContain(metadata, item => item.ToolName == ProjectStructureToolPolicy.ProjectPlanSummaryGet);
-        foreach (var name in new[] { ProjectStructureToolPolicy.ProjectStructureProjectCreate,
-                ProjectStructureToolPolicy.ProjectStructureSubprojectCreate, ProjectStructureToolPolicy.ProjectStructureProjectUpdate }) {
+        Assert.DoesNotContain(metadata, item => item.ToolName == ProjectStructureToolPolicy.ProjectStructureProjectCreate);
+        foreach (var name in new[] { ProjectStructureToolPolicy.ProjectStructureSubprojectCreate, ProjectStructureToolPolicy.ProjectStructureProjectUpdate }) {
             var definition = Assert.Single(metadata, item => item.ToolName == name);
             Assert.NotNull(definition.PrepareAdmission);
             Assert.NotNull(definition.RestoreAdmission);

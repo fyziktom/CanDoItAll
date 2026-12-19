@@ -11,6 +11,7 @@ namespace CanDoItAll.AgentFramework.Core;
 
 internal sealed partial class AgentFrameworkWorkspaceExecutionService
 {
+    private static readonly ProviderProfileService ProviderFeatureService = new();
     private const string UnclassifiedRunFailureMessage =
         "The agent run failed outside a confirmed provider failure. Inspect the persisted run and its tool traces using the execution-run ID.";
 
@@ -810,7 +811,7 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
                         string.IsNullOrWhiteSpace(run.RuntimeSessionKey) ? null : run.RuntimeSessionKey,
                         (state, phase, message) => ReportRuntimeProgressAsync(activityOperation, run, agent.Id,
                             state, phase, message, cancellationToken),
-                        SuppressApprovalRequirements: ShouldSuppressApprovalRequirements(runtimeExecutionOptions, agent, runtimeSession),
+                        SuppressApprovalRequirements: ShouldSuppressApprovalRequirements(runtimeExecutionOptions, provider, agent, runtimeSession),
                         StructuredOutput: structuredOutput, ExecutionOptions: runtimeExecutionOptions), runtimeCancellationToken));
                 } else {
                     runtimeResponse = TrackRuntimeResponse(await continuationRuntime.ContinueAsync(
@@ -1737,7 +1738,7 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
                                 phase,
                                 message,
                                 cancellationToken),
-                            SuppressApprovalRequirements: ShouldSuppressApprovalRequirements(runtimeExecutionOptions, agent, runtimeSession),
+                            SuppressApprovalRequirements: ShouldSuppressApprovalRequirements(runtimeExecutionOptions, provider, agent, runtimeSession),
                             StructuredOutput: request.StructuredOutput,
                             ExecutionOptions: runtimeExecutionOptions),
                         runtimeCancellationToken));
@@ -3416,9 +3417,12 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
         };
     }
 
-    private static bool ShouldSuppressApprovalRequirements(AgentRuntimeExecutionOptions options, AgentDefinition agent, ChatSessionRecord session) {
-        // Interactive approvals are decided by the run loop. Keep the same tool wrappers on initial dispatch and replay.
-        return options.ContextIntent?.Purpose != AgentRuntimeContextPurpose.InteractiveChat && ShouldAutoApprovePendingToolCalls(agent, session);
+    private static bool ShouldSuppressApprovalRequirements(AgentRuntimeExecutionOptions options, ProviderProfile provider,
+        AgentDefinition agent, ChatSessionRecord session) {
+        // Keep approval wrappers stable for interactive replay when the provider can carry them.
+        return ShouldAutoApprovePendingToolCalls(agent, session) &&
+            (options.ContextIntent?.Purpose != AgentRuntimeContextPurpose.InteractiveChat ||
+                !ProviderFeatureService.ResolveFeatureMatrix(provider).SupportsApprovalRequiredAIFunction);
     }
 
     private static AgentRuntimeContextPurpose ResolveRuntimeContextPurpose(

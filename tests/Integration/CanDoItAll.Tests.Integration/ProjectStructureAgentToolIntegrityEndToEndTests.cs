@@ -34,6 +34,17 @@ public sealed class ProjectStructureAgentToolIntegrityEndToEndTests
     private static readonly JsonSerializerOptions ApiJsonOptions = CreateApiJsonOptions();
 
     [Fact]
+    public async Task Ollama_without_auto_approval_keeps_read_tools_and_withholds_writes() {
+        await using var fixture = await CreateFixtureAsync(IntegrityScenarioKind.RequiresApproval);
+        var before = await ReadStructureAsync(fixture);
+        var observation = await ExecuteAsync(fixture, "Create a new asset.", autoApprovePendingToolCalls: false);
+        var detail = await ReadRunAsync(fixture, observation.ExecutionRunId);
+        AssertRunCompleted(detail, detail.ToolReceipts);
+        Assert.Empty(AssetReceipts(detail));
+        Assert.Equal(before.Nodes.Select(node => node.Id), (await ReadStructureAsync(fixture)).Nodes.Select(node => node.Id));
+    }
+
+    [Fact]
     public async Task Malformed_call_followed_by_future_prose_creates_no_node_and_persists_failed_status()
     {
         await using var fixture = await CreateFixtureAsync(IntegrityScenarioKind.MalformedThenClaim);
@@ -313,7 +324,8 @@ public sealed class ProjectStructureAgentToolIntegrityEndToEndTests
                 projectId,
                 canWriteWorkspaceFiles: scenario is
                     IntegrityScenarioKind.WorkspaceWriteThenRegister or
-                    IntegrityScenarioKind.RegisterBeforeWorkspaceWrite);
+                    IntegrityScenarioKind.RegisterBeforeWorkspaceWrite,
+                autoApprove: scenario != IntegrityScenarioKind.RequiresApproval);
             var session = await workspaceService.GetOrCreateChatSessionAsync(agentId);
             var chatClient = host.App.Services.GetRequiredService<IntegrityScenarioChatClient>();
             chatClient.Configure(scenario, projectId, primaryParentNodeId, secondaryParent.Id);
@@ -369,10 +381,11 @@ public sealed class ProjectStructureAgentToolIntegrityEndToEndTests
     private static async Task<Guid> CreateAgentAsync(
         IAgentFrameworkWorkspaceService workspaceService,
         Guid projectId,
-        bool canWriteWorkspaceFiles)
+        bool canWriteWorkspaceFiles,
+        bool autoApprove)
     {
         var provider = (await workspaceService.ListProvidersAsync())
-            .First(item => item.IsEnabled && item.SupportsTools && item.Purpose == ProviderProfilePurpose.Chat);
+            .First(item => item.Kind == ProviderKind.Ollama && item.IsEnabled && item.SupportsTools && item.Purpose == ProviderProfilePurpose.Chat);
         var editor = await workspaceService.GetAgentEditorAsync();
         editor.Name = "Project Structure Tool Integrity Agent";
         editor.RoleTitle = "Portfolio architect";
@@ -386,7 +399,7 @@ public sealed class ProjectStructureAgentToolIntegrityEndToEndTests
         editor.TemplateKey = string.Empty;
         editor.Permissions = AgentPermissionsPolicy.Default with
         {
-            AutoApproveExternalCallsByDefault = true
+            AutoApproveExternalCallsByDefault = autoApprove
         };
         editor.ProjectStructureAccess = new AgentProjectStructureAccessSettings
         {
@@ -407,7 +420,7 @@ public sealed class ProjectStructureAgentToolIntegrityEndToEndTests
         return await workspaceService.SaveAgentAsync(editor);
     }
 
-    private static async Task<RunObservation> ExecuteAsync(IntegrityFixture fixture, string prompt)
+    private static async Task<RunObservation> ExecuteAsync(IntegrityFixture fixture, string prompt, bool autoApprovePendingToolCalls = true)
     {
         var metadataJson = ExecutionInvocationMetadata.ApplyContextWorkspaceScope(
             "{}",
@@ -426,7 +439,7 @@ public sealed class ProjectStructureAgentToolIntegrityEndToEndTests
                     RequestedBy: "integration-test",
                     RequestedByKind: "test",
                     MetadataJson: metadataJson),
-                autoApprovePendingToolCalls = true
+                autoApprovePendingToolCalls
             });
         var body = await response.Content.ReadAsStringAsync();
 
@@ -526,7 +539,8 @@ internal enum IntegrityScenarioKind
     UnrelatedSuccess,
     WorkspaceWriteThenRegister,
     RegisterBeforeWorkspaceWrite,
-    SnapshotReadRetry
+    SnapshotReadRetry,
+    RequiresApproval
 }
 
 internal sealed class IntegrityScenarioMafProviderAgentFactory(
@@ -595,6 +609,11 @@ internal sealed class IntegrityScenarioChatClient : IChatClient
         {
             var configured = scenario
                 ?? throw new InvalidOperationException("The integrity scenario was not configured.");
+            if (configured.Kind == IntegrityScenarioKind.RequiresApproval) {
+                EnsureToolIsAvailable(options, ProjectStructureToolPolicy.ProjectStructureRead);
+                Assert.DoesNotContain(options!.Tools!, tool => tool.Name == ProjectStructureToolPolicy.ProjectStructureAssetCreate);
+                return Task.FromResult(CreateCompletionResponse("A supported approval path is required."));
+            }
             EnsureAssetToolIsAvailable(options);
 
             if (ContainsUserText(messageSnapshot, ProjectStructureAgentToolIntegrityEndToEndTests.FollowUpPrompt))

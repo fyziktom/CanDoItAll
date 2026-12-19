@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CanDoItAll.AgentFramework.Models;
@@ -15,10 +16,17 @@ public sealed record AgentToolSessionObservation(AgentToolSessionAdmission Sessi
     [JsonIgnore]
     public AgentPlanningDecisionObservation? Planning { get; internal init; }
 
+    [JsonIgnore]
+    public ImmutableHashSet<string> DispatchedToolNames { get; internal init; } = [];
+
     internal static AgentToolSessionObservation From(ExecutionRunRecord run)
         => new(run.ToolAdmission!.Session, AgentTurnContextMetadata.TryReadTurnContextReference(run.MetadataJson),
             AgentTurnContextMetadata.TryReadExecutionGovernanceSnapshot(run.MetadataJson)) {
-            Planning = AgentPlanningDecisionObservation.From(run)
+            Planning = AgentPlanningDecisionObservation.From(run),
+            DispatchedToolNames = run.ToolAdmission.Batches.SelectMany(batch => batch.Proposals)
+                .Where(proposal => proposal.State is AgentToolProposalState.Executing or AgentToolProposalState.Completed
+                    or AgentToolProposalState.ReconciliationRequired or AgentToolProposalState.OwnerReceiptConfirmed)
+                .Select(proposal => proposal.Payload.ToolName).ToImmutableHashSet(StringComparer.Ordinal)
         };
 }
 

@@ -22,6 +22,7 @@ public sealed partial class FileSandboxWorkspaceStore :
     ISandboxWorkspaceExecutionRunReservationStore,
     IAgentRecruitingEvidenceStore
 {
+    private static readonly TimeSpan CancellationKeyWait = TimeSpan.FromMilliseconds(250);
     private const string ChatBackedRunCommitJournalVersion = "1.0";
     private const string GenericNewRunCommitJournalVersion = "1.0";
     private const string ExistingRunDetailCommitJournalVersion = "1.0";
@@ -1225,7 +1226,10 @@ public sealed partial class FileSandboxWorkspaceStore :
             FileSandboxWorkspaceWriteSet.Run(previousDetail?.Run, detail.Run, includeCatalog),
             witness, cancellationToken, requireCurrentAuthority,
             canAcceptNewerIndexes: includeCatalog && previousDetail?.Run.ChatSessionId is not null &&
-                previousDetail.Run.ChatSessionId == detail.Run.ChatSessionId ? IsCurrentChatRunAsync : null);
+                previousDetail.Run.ChatSessionId == detail.Run.ChatSessionId ? IsCurrentChatRunAsync : null,
+            // Bound only the lock wait so a busy child cannot consume the entire recovery slice.
+            keyWaitLimit: requireCurrentAuthority is not null && detail.Run.Outcome == RunOutcome.Cancelled
+                ? CancellationKeyWait : null);
 
         // The witness still checks catalog, run and transcript bytes. Build the commit from the
         // latest shared indexes under the guard without replaying the approval callback.

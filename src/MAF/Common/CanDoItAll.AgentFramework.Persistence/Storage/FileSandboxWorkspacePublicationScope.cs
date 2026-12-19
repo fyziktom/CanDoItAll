@@ -43,7 +43,8 @@ internal sealed class FileSandboxWorkspacePublicationScope : IAsyncDisposable {
         FileSandboxWorkspaceMutationWitness witness, CancellationToken cancellationToken,
         Func<CancellationToken, Task>? requireCurrentAuthority = null,
         Func<CancellationToken, Task<IAsyncDisposable>>? acquireAuthority = null,
-        Func<CancellationToken, Task<bool>>? canAcceptNewerIndexes = null) {
+        Func<CancellationToken, Task<bool>>? canAcceptNewerIndexes = null,
+        TimeSpan? keyWaitLimit = null) {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (heldGate is null || heldWorkspace is null) {
             throw new InvalidOperationException("A prepared workspace publication requires the short workspace guard.");
@@ -61,13 +62,17 @@ internal sealed class FileSandboxWorkspacePublicationScope : IAsyncDisposable {
         await ExitWorkspaceAsync().ConfigureAwait(false);
         try {
             var acquisitionStarted = timeProvider.GetTimestamp();
-            using (AgentFrameworkTelemetry.ActivitySource.StartActivity("workspace.publication.keys.wait")) {
+            try {
+                using var activity = AgentFrameworkTelemetry.ActivitySource.StartActivity("workspace.publication.keys.wait");
                 foreach (var path in writeSet.LockPaths(layout)) {
                     var remaining = RequireRemainingBudget();
                     heldKeys.Add(await writer.AcquireCoordinationAsync(layout.RootPath, path, remaining,
                         requirePrivateUnixMode: false, cancellationToken).ConfigureAwait(false));
                     _ = RequireRemainingBudget();
                 }
+            } catch (TimeoutException timeout) when (keyWaitLimit.HasValue) {
+                cancellationToken.ThrowIfCancellationRequested();
+                throw new IOException("The workspace keys are still busy. No publication was attempted.", timeout);
             }
             if (requireCurrentAuthority is not null) {
                 await requireCurrentAuthority(cancellationToken).ConfigureAwait(false);
@@ -91,7 +96,7 @@ internal sealed class FileSandboxWorkspacePublicationScope : IAsyncDisposable {
                 if (elapsed < TimeSpan.Zero) {
                     throw new InvalidOperationException("The workspace publication clock moved backwards.");
                 }
-                var remaining = KeyAcquisitionTimeout - elapsed;
+                var remaining = (keyWaitLimit ?? KeyAcquisitionTimeout) - elapsed;
                 if (remaining <= TimeSpan.Zero) {
                     throw new TimeoutException("Timed out acquiring the complete workspace publication key set.");
                 }

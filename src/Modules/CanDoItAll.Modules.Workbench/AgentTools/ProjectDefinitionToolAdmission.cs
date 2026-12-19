@@ -46,8 +46,13 @@ public sealed class ProjectDefinitionToolAdmission(IAgentToolAdmissionVerifier a
             metadata.Epoch, metadata.CallerBinding, ProjectDefinitionRequestVersion.VersionOne, agent, process));
         sources.Remove(context);
         sources.Add(context, new(envelope, new(observed.Session.Profile.ProfileId, metadata.Namespace,
-            metadata.CallerBinding, metadata.Epoch, metadata.AdmissionDeadlineUtc, metadata.ReplayUntilUtc)));
+            metadata.CallerBinding, metadata.Epoch, metadata.AdmissionDeadlineUtc, metadata.ReplayUntilUtc),
+            process?.SourceAuthority?.ProjectMutations?.CanCreateProjects == true ||
+            observed.DispatchedToolNames.Contains(ProjectStructureToolPolicy.ProjectStructureProjectCreate)));
     }
+
+    internal bool IncludesProjectCreation(AgentRuntimeToolProviderContext context)
+        => Original(context).IncludesProjectCreation;
 
     internal AgentToolProtocolEnvelope OriginalSource(AgentRuntimeToolProviderContext context)
         => Original(context).Envelope;
@@ -264,7 +269,8 @@ public sealed class ProjectDefinitionToolAdmission(IAgentToolAdmissionVerifier a
             ack.Phases.Count, child ? 1 : 0, 0, accepted.AcceptedAtUtc) { ExpectedProjectAdmission = ack.Definition.Project };
     }
     private static AgentToolAdmissionException Denied(string message) => ProjectDefinitionToolProposalCodec.Denied(message);
-    private sealed record CapturedSource(AgentToolProtocolEnvelope Envelope, ProjectLifecycleWriteContext LifecycleContext);
+    private sealed record CapturedSource(AgentToolProtocolEnvelope Envelope, ProjectLifecycleWriteContext LifecycleContext,
+        bool IncludesProjectCreation);
     private sealed class CompletedCheck : IAsyncDisposable {
         internal static CompletedCheck Instance { get; } = new();
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
