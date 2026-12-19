@@ -10337,7 +10337,7 @@
     {
       "identity": "src/MAF/Tools/CanDoItAll.Tools.Documents/CanDoItAll.Tools.Documents.csproj",
       "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/CanDoItAll.Tools.Documents.csproj",
-      "sha256_lf": "b814418d5bc7df10cd48e523bc6715f642b17b14b4090147a8525ae8f0731225",
+      "sha256_lf": "9d7b64ab0052c6627c8f82708719569b7e4007ec7dcf8c2d7ed7375bdf9a147b",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
