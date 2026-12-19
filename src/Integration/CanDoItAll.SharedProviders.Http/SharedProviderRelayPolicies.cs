@@ -77,6 +77,9 @@ public static class SharedProviderRelayUriPolicy
 
 public static class SharedProviderRelayFailureMapper
 {
+    private const string ContextLengthExceeded = "context_length_exceeded";
+    private const string OllamaContextLimit = "the prompt is longer than the context length currently available to the model";
+
     public static (string Code, string Parameter) DescribeUpstreamFailure(ReadOnlyMemory<byte> body) {
         try {
             using var document = JsonDocument.Parse(body);
@@ -84,8 +87,14 @@ public static class SharedProviderRelayFailureMapper
                 !document.RootElement.TryGetProperty("error", out var error) || error.ValueKind != JsonValueKind.Object) {
                 return ("unclassified", "unclassified");
             }
+            if (error.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
+                type.ValueEquals("invalid_request_error") && error.TryGetProperty("message", out var message) &&
+                message.ValueKind == JsonValueKind.String && message.GetString()!.StartsWith(OllamaContextLimit, StringComparison.OrdinalIgnoreCase)) {
+                return (ContextLengthExceeded, "messages");
+            }
             var code = error.TryGetProperty("code", out var codeValue) && codeValue.ValueKind == JsonValueKind.String
                 ? codeValue.GetString() switch {
+                    ContextLengthExceeded => ContextLengthExceeded,
                     "unsupported_value" => "unsupported_value",
                     "unsupported_parameter" => "unsupported_parameter",
                     "invalid_value" => "invalid_value",
@@ -110,9 +119,17 @@ public static class SharedProviderRelayFailureMapper
     public static SharedProviderFailure FromUpstream(
         HttpStatusCode statusCode,
         string? retryAfter,
-        string? rawResponseBody)
-    {
-        _ = rawResponseBody;
+        string? diagnosticCode) {
+        if (statusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity) {
+            return diagnosticCode == ContextLengthExceeded
+                ? new SharedProviderFailure(SharedProviderFailureCategory.Validation,
+                    new SharedProviderFailureCode(ContextLengthExceeded),
+                    "The request exceeds the model's context window. Shorten the input or history, or select a model with a larger context window.")
+                : new SharedProviderFailure(SharedProviderFailureCategory.Validation,
+                    new SharedProviderFailureCode("shared_provider_upstream_invalid_request"),
+                    "The upstream provider rejected this request. Check the input and model settings.");
+        }
+
         var category = statusCode switch
         {
             HttpStatusCode.TooManyRequests => SharedProviderFailureCategory.RateLimited,

@@ -41,6 +41,32 @@ public sealed class SharedProviderPremergeRelayTests(SharedProviderStreamingApiF
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "the prompt is longer than the context length currently available to the model; private", null, "context_length_exceeded")]
+    [InlineData(HttpStatusCode.BadRequest, "private", "context_length_exceeded", "context_length_exceeded")]
+    [InlineData(HttpStatusCode.BadRequest, "private", "private", "shared_provider_upstream_invalid_request")]
+    [InlineData(HttpStatusCode.UnprocessableEntity, "private", null, "shared_provider_upstream_invalid_request")]
+    public async Task InvalidInput_IsSanitizedAndNotRetriedByDefaultSdk(HttpStatusCode status, string message, string? code, string expected) {
+        var attempts = 0;
+        await using var dispatcher = DispatcherHarness.Create(_ => {
+            Interlocked.Increment(ref attempts);
+            var body = JsonSerializer.Serialize(new { error = new { type = "invalid_request_error", message, code, param = "private" } });
+            return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        });
+        fixture.Relay.Configure((request, cancellationToken) => dispatcher.DispatchAsync(request.Operation, cancellationToken, stream: false));
+        var client = new OpenAIClient(new ApiKeyCredential("fixture-key"), new OpenAIClientOptions {
+            Endpoint = new Uri(fixture.Host.Client.BaseAddress!, SharedProviderRoutes.OpenAiBase),
+            Transport = new HttpClientPipelineTransport(fixture.Host.Client)
+        });
+        var error = await Assert.ThrowsAnyAsync<ClientResultException>(async () => {
+            await client.GetChatClient(dispatcher.ModelId.Value).CompleteChatAsync([new UserChatMessage("hello")]);
+        });
+        Assert.Equal(400, error.Status);
+        Assert.Equal(1, attempts);
+        Assert.Contains(expected, error.Message);
+        Assert.DoesNotContain("private", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.TooManyRequests, false)]
     [InlineData(HttpStatusCode.TooManyRequests, true)]
     [InlineData(HttpStatusCode.GatewayTimeout, false)]

@@ -47,6 +47,9 @@ internal sealed class SharedProviderHttpRelayClient(
                 headers.UpstreamRequestId);
             if (!response.IsSuccessStatusCode)
             {
+                var errorBody = await ReadDiagnosticPrefixAsync(response.Content, timeoutSource.Token, cancellationToken)
+                    .ConfigureAwait(false);
+                var diagnostic = SharedProviderRelayFailureMapper.DescribeUpstreamFailure(errorBody);
                 var failure = SharedProviderRelayFailureMapper.FromUpstream(
                     response.StatusCode,
                     response.Headers.TryGetValues("retry-after", out var retryValues)
@@ -54,10 +57,7 @@ internal sealed class SharedProviderHttpRelayClient(
                             ? retryAfter
                             : null
                         : null,
-                    rawResponseBody: null);
-                var errorBody = await ReadDiagnosticPrefixAsync(response.Content, timeoutSource.Token, cancellationToken)
-                    .ConfigureAwait(false);
-                var diagnostic = SharedProviderRelayFailureMapper.DescribeUpstreamFailure(errorBody);
+                    diagnostic.Code);
                 logger.LogWarning(
                     "Shared-provider upstream rejected {Operation} for connector {ConnectorPluginKey} with HTTP {StatusCode}: {Code}, parameter {Parameter}.",
                     request.Request.Operation,
