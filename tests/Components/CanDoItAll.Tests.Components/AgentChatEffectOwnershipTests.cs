@@ -477,10 +477,17 @@ public sealed class AgentChatEffectOwnershipTests {
             .SetResult(new() { Base64 = Convert.ToBase64String([1, 2, 3]) });
         var cut = Render(context, agent, first);
         await cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        voice.ReadTranscription = _ => {
+            started.SetResult();
+            return voice.Transcription.Task;
+        };
         var transcription = cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
-        Assert.True(Workspace(cut).IsVoiceTranscribing);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await cut.WaitForAssertionAsync(() => Assert.True(Workspace(cut).IsVoiceTranscribing));
         await Select(cut, targetAgent, targetThread);
         await cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
+        await cut.WaitForAssertionAsync(() => Assert.True(Workspace(cut).IsVoiceRecording));
         voice.Transcription.SetResult(new("Obsolete spoken prompt", "fixture"));
         await transcription;
         Assert.True(Workspace(cut).IsVoiceRecording);
