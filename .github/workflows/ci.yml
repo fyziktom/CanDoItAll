@@ -36,7 +36,7 @@ env:
   DOTNET_NOLOGO: true
   NUGET_XMLDOC_MODE: skip
   CANDOITALL_COMPONENTS_COMMIT: c8bdae4bce97c1bf126ef8908775e46facb97161
-  CANDOITALL_IPFS_COMMIT: da77d68610f1c5d43d7dbf9aa560a21923e48170
+  CANDOITALL_IPFS_COMMIT: f77e222961d1a6a2b33d551e7540b5353371065d
   CANDOITALL_FILETOOLS_COMMIT: ce672c533a09ed1c1b3517183d543f2d40ed7083
 
 jobs:
@@ -97,13 +97,26 @@ jobs:
           ref: ${{ env.CANDOITALL_COMPONENTS_COMMIT }}
           path: CanDoItAll.Components
 
-      - name: Record Components commit for every build job
+      - name: Check out the IPFS submodule metadata
+        uses: actions/checkout@v6
+        with:
+          repository: fyziktom/CanDoItAll.IPFS
+          ref: ${{ env.CANDOITALL_IPFS_COMMIT }}
+          path: CanDoItAll.IPFS
+          sparse-checkout: .gitmodules
+          sparse-checkout-cone-mode: false
+
+      - name: Verify and record the shared Components revision
         id: components
         shell: pwsh
         run: |
           $commit = git -C CanDoItAll.Components rev-parse --verify HEAD
           if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') {
             throw 'Cannot resolve the checked-out Components commit.'
+          }
+          $ipfsComponents = git -C CanDoItAll.IPFS rev-parse --verify 'HEAD:vendor/CanDoItAll.Components'
+          if ($LASTEXITCODE -ne 0 -or $ipfsComponents -cne $commit) {
+            throw "IPFS $env:CANDOITALL_IPFS_COMMIT pins Components $ipfsComponents. The installer requires $commit. Update both pins together."
           }
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "commit=$commit"
           Write-Host "Components commit: $commit"
