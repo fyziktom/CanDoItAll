@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.AgentFramework.ProviderManagement;
 using CanDoItAll.Modules.Workspace;
 using CanDoItAll.SharedProviders.Abstractions;
@@ -10,6 +11,43 @@ namespace CanDoItAll.Tests.Unit;
 
 public sealed class SharedProviderRelayPolicyTests
 {
+    [Theory]
+    [InlineData(SharedProviderRelayOperation.ChatCompletions, "prompt_tokens", "completion_tokens", 0, 6120)]
+    [InlineData(SharedProviderRelayOperation.ChatCompletions, "prompt_tokens", "completion_tokens", 1000, 6620)]
+    [InlineData(SharedProviderRelayOperation.Responses, "input_tokens", "output_tokens", 1000, 6620)]
+    public void Cache_writes_are_priced_in_buffered_and_streamed_usage(
+        SharedProviderRelayOperation operation, string input, string output, int writes, int expectedMicroUsd) {
+        var json = $$$"""
+            {"usage":{"{{{input}}}":3025,"{{{output}}}":7,"{{{input}}}_details":{"cached_tokens":0,"cache_write_tokens":{{{writes}}}} }}
+            """;
+        var buffered = SharedProviderRelayUsageExtractor.ExtractBuffered(operation, Encoding.UTF8.GetBytes(json));
+        var streamed = SharedProviderRelayUsageExtractor.ExtractServerSentEvents(operation, [new(null, json), new(null, "[DONE]")]);
+        Assert.Equal(buffered, streamed);
+        Assert.Equal(writes, buffered.CacheWriteTokens);
+        var tariff = ProviderExecutionPricing.Freeze(Guid.NewGuid(), "test",
+            [new ProviderModelTokenPrice("test", 2m, 0.1m, 10m) { CacheWritePerMillionTokensUsd = 2.5m }], "1");
+        var price = ProviderExecutionPricing.Evaluate(tariff, buffered.InputTokens, buffered.CachedInputTokens,
+            buffered.CacheWriteTokens, buffered.OutputTokens, true);
+        Assert.Equal(ProviderPriceEvidenceKind.Calculated, price.Kind);
+        Assert.Equal(expectedMicroUsd / 1_000_000m, price.Amount);
+    }
+
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData("0", null)]
+    [InlineData("null", null)]
+    [InlineData("-1", null)]
+    [InlineData("2", null)]
+    public void Contradictory_or_invalid_cache_write_counts_do_not_create_prices(string count, int? expected) {
+        var json = $$$"""
+            {"usage":{"prompt_tokens":1,"completion_tokens":3,"prompt_tokens_details":{"cache_write_tokens":{{{count}}}},"cache_creation_input_tokens":1}}
+            """;
+        var usage = SharedProviderRelayUsageExtractor.ExtractBuffered(SharedProviderRelayOperation.ChatCompletions, Encoding.UTF8.GetBytes(json));
+        Assert.Equal(expected, usage.CacheWriteTokens);
+        Assert.Equal(expected.HasValue ? SharedProviderRelayUsageCompleteness.Complete : SharedProviderRelayUsageCompleteness.Unavailable,
+            usage.Completeness);
+    }
+
     [Fact]
     public void Usage_extractor_preserves_observed_categories_without_inventing_missing_counts() {
         var usage = SharedProviderRelayUsageExtractor.ExtractBuffered(SharedProviderRelayOperation.ChatCompletions,

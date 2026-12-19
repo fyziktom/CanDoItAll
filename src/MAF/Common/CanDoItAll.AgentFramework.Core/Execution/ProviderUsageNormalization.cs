@@ -119,24 +119,27 @@ internal static class OpenAiProviderUsageNormalizer
                 root = usageProperty;
             }
 
-            var inputTokens = ReadTokenCount(root, "input_tokens", "inputTokens", "inputTokenCount")
+            var inputTokens = ReadTokenCount(root, "input_tokens", "prompt_tokens", "inputTokens", "inputTokenCount")
                 ?? fallback.InputTokens;
             var cachedInputTokens = ReadNestedTokenCount(root, "input_tokens_details", "cached_tokens")
+                ?? ReadNestedTokenCount(root, "prompt_tokens_details", "cached_tokens")
                 ?? ReadNestedTokenCount(root, "inputTokensDetails", "cachedTokens")
                 ?? ReadTokenCount(root, "cached_input_tokens", "cachedInputTokens", "cachedInputTokenCount")
-                ?? ReadAdditionalCount(root, "input_tokens_details.cached_tokens", "cached_tokens", "cachedInputTokens", "CachedInputTokenCount")
+                ?? ReadAdditionalCount(root, "input_tokens_details.cached_tokens", "prompt_tokens_details.cached_tokens", "cached_tokens", "cachedInputTokens", "CachedInputTokenCount")
                 ?? fallback.CachedInputTokens;
             var cacheWriteTokens = ReadNestedTokenCount(root, "input_tokens_details", "cache_write_tokens")
+                ?? ReadNestedTokenCount(root, "prompt_tokens_details", "cache_write_tokens")
                 ?? ReadNestedTokenCount(root, "inputTokensDetails", "cacheWriteTokens")
                 ?? ReadTokenCount(root, "cache_write_tokens", "cacheWriteTokens", "cacheWriteTokenCount")
-                ?? ReadAdditionalCount(root, "input_tokens_details.cache_write_tokens", "cache_write_tokens", "cacheWriteTokens", "CacheWriteTokenCount")
+                ?? ReadAdditionalCount(root, "input_tokens_details.cache_write_tokens", "prompt_tokens_details.cache_write_tokens", "cache_write_tokens", "cacheWriteTokens", "CacheWriteTokenCount")
                 ?? fallback.CacheWriteTokens;
-            var outputTokens = ReadTokenCount(root, "output_tokens", "outputTokens", "outputTokenCount")
+            var outputTokens = ReadTokenCount(root, "output_tokens", "completion_tokens", "outputTokens", "outputTokenCount")
                 ?? fallback.OutputTokens;
             var reasoningTokens = ReadNestedTokenCount(root, "output_tokens_details", "reasoning_tokens")
+                ?? ReadNestedTokenCount(root, "completion_tokens_details", "reasoning_tokens")
                 ?? ReadNestedTokenCount(root, "outputTokensDetails", "reasoningTokens")
                 ?? ReadTokenCount(root, "reasoning_tokens", "reasoningTokens", "ReasoningTokens")
-                ?? ReadAdditionalCount(root, "output_tokens_details.reasoning_tokens", "reasoning_tokens", "reasoningTokens", "ReasoningTokens")
+                ?? ReadAdditionalCount(root, "output_tokens_details.reasoning_tokens", "completion_tokens_details.reasoning_tokens", "reasoning_tokens", "reasoningTokens", "ReasoningTokens")
                 ?? fallback.ReasoningTokens;
             var totalTokens = ReadTokenCount(root, "total_tokens", "totalTokens", "totalTokenCount")
                 ?? fallback.TotalTokens;

@@ -99,7 +99,9 @@ public static class SharedProviderRelayUsageExtractor {
         var output = ReadTokenCount(usage, outputProperty);
         var cached = ReadNestedTokenCount(usage, inputProperty + "_details", "cached_tokens");
         var reasoning = ReadNestedTokenCount(usage, outputProperty + "_details", "reasoning_tokens");
-        var written = ReadTokenCount(usage, "cache_creation_input_tokens");
+        var written = ReadNestedTokenCount(usage, inputProperty + "_details", "cache_write_tokens")
+            .Combine(ReadTokenCount(usage, "cache_write_tokens"))
+            .Combine(ReadTokenCount(usage, "cache_creation_input_tokens"));
         if (input.IsInvalid || output.IsInvalid || cached.IsInvalid || written.IsInvalid || reasoning.IsInvalid
             || cached.Value.HasValue && !input.Value.HasValue || written.Value.HasValue && !input.Value.HasValue
             || reasoning.Value.HasValue && !output.Value.HasValue
@@ -153,6 +155,13 @@ public static class SharedProviderRelayUsageExtractor {
                 : new TokenCount(Value: null, IsInvalid: true);
     }
 
-    private readonly record struct TokenCount(long? Value, bool IsInvalid);
+    private readonly record struct TokenCount(long? Value, bool IsInvalid) {
+        public TokenCount Combine(TokenCount other) {
+            if (IsInvalid || other.IsInvalid || Value.HasValue && other.Value.HasValue && Value != other.Value) {
+                return new(null, true);
+            }
+            return Value.HasValue ? this : other;
+        }
+    }
 }
 

@@ -5,21 +5,22 @@ namespace CanDoItAll.Tests.Unit.AgentFramework;
 
 public sealed class ProviderUsageNormalizationTests
 {
-    [Fact]
-    public void Normalize_reads_openai_responses_usage_details()
-    {
-        const string rawResponseJson = """
+    [Theory]
+    [InlineData("input_tokens", "output_tokens")]
+    [InlineData("prompt_tokens", "completion_tokens")]
+    public void Normalize_reads_openai_usage_details(string input, string output) {
+        var rawResponseJson = $$"""
                                        {
                                          "id": "resp_123",
                                          "status": "completed",
                                          "usage": {
-                                           "input_tokens": 75,
-                                           "input_tokens_details": {
+                                           "{{input}}": 75,
+                                           "{{input}}_details": {
                                              "cached_tokens": 25,
                                              "cache_write_tokens": 10
                                            },
-                                           "output_tokens": 1186,
-                                           "output_tokens_details": {
+                                           "{{output}}": 1186,
+                                           "{{output}}_details": {
                                              "reasoning_tokens": 1024
                                            },
                                            "total_tokens": 1261
