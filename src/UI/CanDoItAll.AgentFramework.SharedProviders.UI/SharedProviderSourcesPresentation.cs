@@ -57,11 +57,13 @@ public sealed class SharedProviderCatalogSelection(SharedProviderSourceOrigin or
     public string SourceName { get; } = sourceName;
     public IReadOnlyList<SharedProviderCatalogPublication> Publications { get; } = publications;
     public int SelectedCount => selection.Count;
+    public IEnumerable<SharedProviderPublicationId> UnavailableImports =>
+        originalSelection.Union(selection).Except(Publications.Select(item => item.PublicationId)).OrderBy(id => id.Value);
     public bool ReadbackConflict { get; set; }
     public SharedProviderCatalogComparison? Comparison { get; private set; }
     public bool IsSelected(SharedProviderPublicationId id) => selection.Contains(id);
     public void Select(SharedProviderPublicationId id, bool selected) {
-        if (!Publications.Any(publication => publication.PublicationId == id)) {
+        if (!originalSelection.Contains(id) && !selection.Contains(id) && !Publications.Any(publication => publication.PublicationId == id)) {
             return;
         }
         inputRevision++;

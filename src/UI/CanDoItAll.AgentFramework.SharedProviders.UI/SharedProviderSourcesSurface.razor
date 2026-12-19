@@ -201,7 +201,7 @@
                 </Stack>
             } else {
             <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
-                @if (catalog.Publications.Count == 0) {
+                @if (catalog.Publications.Count == 0 && !catalog.UnavailableImports.Any()) {
                     <EmptyState Eyebrow="Empty catalog" Title="This instance has no published providers"
                                 Description="Publish an eligible local provider on the remote instance, then refresh discovery." />
                 } else {
@@ -220,6 +220,17 @@
                                     <small>@string.Join(", ", publication.Models.SelectMany(model => model.Capabilities).Distinct())</small>
                                 </span>
                                 <StatusBadge Tone="@HealthTone(publication.Health.State)" Text="@FormatStatus(publication.Health.State)" />
+                            </label>
+                        }
+                        @foreach (var unavailable in catalog.UnavailableImports) {
+                            <label class="shared-provider-catalog-item" @key="unavailable">
+                                <input type="checkbox" checked="@catalog.IsSelected(unavailable)"
+                                       @onchange="@(args => catalog.Select(unavailable, args.Value is true))" data-testid="shared-provider-catalog-unavailable" />
+                                <span class="min-w-0">
+                                    <strong>Provider @unavailable.Value</strong>
+                                    <small>This provider is missing from the current catalog. Clear the checkbox and apply the selection to retire the local import.</small>
+                                </span>
+                                <StatusBadge Tone="warning" Text="Unavailable" />
                             </label>
                         }
                     </div>

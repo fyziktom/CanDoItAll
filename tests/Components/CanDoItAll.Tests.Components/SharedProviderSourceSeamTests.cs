@@ -17,6 +17,40 @@ namespace CanDoItAll.Tests.Components.AgentFramework;
 
 [Trait("Category", "HostPlatform")]
 public sealed class SharedProviderSourceSeamTests {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Missing_publications_remain_selected_until_the_operator_explicitly_retires_them(int available) {
+        var remote = new CatalogResponse();
+        NativeSourceProxy? proxy = null;
+        await using var harness = await HarnessAsync(value => proxy = value, remote);
+        var seed = await SharedProviderLocalConcurrencyTests.CreateImportAsync(harness.Context.Services);
+        var catalog = seed.Catalog with { Providers = seed.Catalog.Providers.Take(available).ToArray() };
+        remote.Catalog = catalog with { CatalogRevision = SharedProviderCanonicalRevision.ComputeCatalog(catalog) };
+        var cut = harness.Context.Render<SharedProviderSourcesDialog>(p => p.Add(c => c.ProvidersChanged,
+            (SharedProviderChangeDelivery delivery) => delivery.ReconcileAsync(() => Task.CompletedTask)));
+        await cut.WaitForElement("[data-testid='shared-provider-source-discover']").ClickAsync();
+        var dialog = Assert.IsType<SharedProviderCatalogSelection>(cut.Instance.Presentation.Catalog);
+        const string missing = "[data-testid='shared-provider-catalog-unavailable']";
+        Assert.Equal(2 - available, cut.FindAll(missing).Count);
+        Assert.All(cut.FindAll(missing), item => Assert.True(((IHtmlInputElement)item).IsChecked));
+        cut.Find(missing).Change(false);
+        Assert.Equal(1, dialog.SelectedCount);
+        cut.Find(missing).Change(true);
+        Assert.Equal(2, dialog.SelectedCount);
+        dialog.Select(new(Guid.NewGuid()), true);
+        Assert.Equal(2, dialog.SelectedCount);
+        for (var index = 0; index < 2 - available; index++) {
+            cut.FindAll(missing)[index].Change(false);
+        }
+        Assert.Equal(available, dialog.SelectedCount);
+        Assert.Empty(proxy!.Synchronizations);
+        await cut.Find("[data-testid='shared-provider-catalog-apply']").ClickAsync();
+        Assert.True(Assert.Single(proxy.Synchronizations).SetEquals(catalog.Providers.Select(provider => provider.PublicationId)));
+        var imports = Assert.Single(await proxy.Owner.ListSourcesAsync()).Imports;
+        Assert.Equal(2 - available, imports.Count(item => item.SelectionState == SharedProviderSelectionState.Retired));
+    }
+
     [Fact]
     public async Task A_peer_retirement_without_a_source_hint_preserves_the_peer_and_requires_catalog_review_before_remote_work() {
         var remote = new CatalogResponse();
