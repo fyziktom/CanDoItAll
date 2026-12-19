@@ -886,6 +886,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var permitted = live ? "Atlas" : "Cedar-" + Guid.NewGuid().ToString("N")[..8];
         var withheld = "Birch-" + Guid.NewGuid().ToString("N")[..8];
         var marker = "Juniper-" + Guid.NewGuid().ToString("N")[..8];
+        var description = "Pallets-" + Guid.NewGuid().ToString("N")[..8];
+        var objective = "Handover-" + Guid.NewGuid().ToString("N")[..8];
+        var hiddenText = "Other-project-" + Guid.NewGuid().ToString("N")[..8];
         var requests = 0;
         const string emptyPrompt = "Simulate an empty completion.";
         var emptyAttempts = 0;
@@ -961,6 +964,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
             }
             Interlocked.Increment(ref requests);
             observedOnlyAuthorizedContent = !content.Contains(withheld, StringComparison.Ordinal) &&
+                !content.Contains(hiddenText, StringComparison.Ordinal) &&
+                content.Contains(description, StringComparison.Ordinal) == (requests is 1 or 2) &&
+                content.Contains(objective, StringComparison.Ordinal) == (requests is 1 or 2) &&
                 content.Contains(permitted, StringComparison.Ordinal) == (requests is 1 or 2) &&
                 content.Contains(marker, StringComparison.Ordinal) == (requests == 2) &&
                 content.Contains("Manager intake", StringComparison.Ordinal) == (requests == 4) &&
@@ -988,8 +994,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
                 ..live ? Array.Empty<string>() : new[] { ApiAccessScopeNames.ReadProcesses, ApiAccessScopeNames.WriteProcesses, ApiAccessScopeNames.ExecuteProcesses }]));
         create.EnsureSuccessStatusCode();
         var user = (await create.Content.ReadFromJsonAsync<ApiUserDetails>())!;
-        var mine = new Project { Name = permitted, Slug = "assigned", CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow };
-        var other = new Project { Name = withheld, Slug = "unassigned" };
+        var mine = new Project {
+            Name = permitted, Slug = "assigned", Description = description, Objective = objective,
+            CreatedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow
+        };
+        var other = new Project { Name = withheld, Slug = "unassigned", Description = hiddenText, Objective = hiddenText };
         await using var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
         db.AddRange(mine, other);
         await db.SaveChangesAsync();
