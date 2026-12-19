@@ -27626,7 +27626,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.SharedProviders.UI/SharedProviderSourcesSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.SharedProviders.UI/SharedProviderSourcesSurface.razor",
-      "sha256_lf": "2d76c5434c814c59ed35fa2cc934e2d86837361b060388d4db823e412765418d",
+      "sha256_lf": "a019c0e67cea2693d18191936ebb49fe999f6f2576a37ba8a83c7859bceae1ad",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.SharedProviders.UI.SharedProviderSourcesSurface",
@@ -27644,7 +27644,7 @@
       "assets": "CanDoItAll.AgentFramework.SharedProviders.UI",
       "scenario": "CanDoItAll.AgentFramework.SharedProviders.UI",
       "evidence": "CanDoItAll.AgentFramework.SharedProviders.UI",
-      "rationale": "Renders the host-supplied Settings link alongside existing source and provider catalog intents. Source writes and navigation policy remain with the host."
+      "rationale": "Renders the Settings link and available or missing catalog choices. Checkboxes update the typed selection draft. The host still owns synchronization, retirement and navigation."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.SharedProviders.UI/SharedProviderSourcesSurface.razor.css",
