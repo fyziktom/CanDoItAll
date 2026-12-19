@@ -415,7 +415,7 @@ internal sealed class ProjectStructureNodeCreateInputJsonConverter : JsonConvert
             options);
     }
 
-    private sealed class ProjectStructureNodeCreateJsonModel
+    internal sealed class ProjectStructureNodeCreateJsonModel
     {
         public JsonElement? ObjectType { get; set; }
 
@@ -493,7 +493,7 @@ internal sealed class ProjectStructureNodeEditInputJsonConverter : JsonConverter
             options);
     }
 
-    private sealed class ProjectStructureNodeEditJsonModel
+    internal sealed class ProjectStructureNodeEditJsonModel
     {
         public ProjectStructureNodeState? ExpectedState { get; set; }
 

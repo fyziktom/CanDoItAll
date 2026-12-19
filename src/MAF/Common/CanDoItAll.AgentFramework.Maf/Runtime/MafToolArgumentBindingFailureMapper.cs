@@ -164,7 +164,11 @@ internal static class MafToolArgumentBindingFailureMapper
 
         if (!MatchesDeclaredType(schema, value))
         {
-            failure = CreateFailure(path, "has an invalid JSON type");
+            var quotedObject = value.ValueKind == JsonValueKind.String &&
+                schema.GetProperty("type") is { ValueKind: JsonValueKind.String } type && type.ValueEquals("object");
+            failure = CreateFailure(path, quotedObject
+                ? "must be a nested JSON object. Remove the surrounding string quotes and send the object directly"
+                : "has an invalid JSON type");
             return false;
         }
 
