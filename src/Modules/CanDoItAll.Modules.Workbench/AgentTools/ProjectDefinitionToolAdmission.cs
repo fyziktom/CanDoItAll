@@ -48,7 +48,7 @@ public sealed class ProjectDefinitionToolAdmission(IAgentToolAdmissionVerifier a
         sources.Add(context, new(envelope, new(observed.Session.Profile.ProfileId, metadata.Namespace,
             metadata.CallerBinding, metadata.Epoch, metadata.AdmissionDeadlineUtc, metadata.ReplayUntilUtc),
             process?.SourceAuthority?.ProjectMutations?.CanCreateProjects == true ||
-            observed.DispatchedToolNames.Contains(ProjectStructureToolPolicy.ProjectStructureProjectCreate)));
+            observed.WasDispatched(ProjectStructureToolPolicy.ProjectStructureProjectCreate)));
     }
 
     internal bool IncludesProjectCreation(AgentRuntimeToolProviderContext context)

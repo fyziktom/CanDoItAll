@@ -41,6 +41,37 @@ public sealed class AgentToolSessionObservationIntegrationTests {
     }
 
     [Fact]
+    public async Task Observation_distinguishes_proposals_from_dispatches_and_retains_value_equality_after_restart() {
+        await using var fixture = await AgentToolAdmissionJournalFixture.CreateAsync();
+        var journal = fixture.NewJournal();
+        var verifier = new AgentToolAdmissionVerifier();
+        var payload = AgentToolAdmissionJournalFixture.Payload();
+        AgentToolSessionObservation dispatched;
+        await using (var lease = await journal.AcquireRunAsync(fixture.Session, default)) {
+            using var bound = lease.Bind();
+            var envelope = AgentToolAdmissionJournalFixture.Envelope();
+            await journal.BeginSegmentAsync(lease, envelope, null, default);
+            const string callId = "observed-call";
+            var admitted = await journal.AdmitBatchAsync(lease, payload.Digest, envelope, [new(callId, payload, false)], default);
+            var pending = await verifier.RequireSessionObservationAsync(fixture.Session);
+            Assert.False(pending.WasDispatched(payload.ToolName));
+
+            await journal.ClaimInvocationAsync(lease, admitted.Batches[0].Id, callId, payload, default);
+            dispatched = await verifier.RequireSessionObservationAsync(fixture.Session);
+            Assert.True(dispatched.WasDispatched(payload.ToolName));
+            Assert.NotEqual(pending, dispatched);
+        }
+
+        var restarted = fixture.NewJournal(fixture.NewStore());
+        await using var restoredLease = await restarted.AcquireRunAsync(fixture.Session, default);
+        using var restoredBinding = restoredLease.Bind();
+        var restored = await verifier.RequireSessionObservationAsync(fixture.Session);
+        Assert.True(restored.WasDispatched(payload.ToolName));
+        Assert.Equal(dispatched, restored);
+        Assert.Equal(dispatched.GetHashCode(), restored.GetHashCode());
+    }
+
+    [Fact]
     public async Task Observation_cannot_select_a_different_saved_session_or_journal_under_an_active_lease() {
         await using var first = await AgentToolAdmissionJournalFixture.CreateAsync();
         await using var second = await AgentToolAdmissionJournalFixture.CreateAsync(profileBinding: first.Profile);

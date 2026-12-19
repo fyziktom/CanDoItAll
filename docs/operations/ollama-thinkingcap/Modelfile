@@ -1,3 +1,3 @@
 FROM bottlecapai/thinkingcap-qwen4:35b-a3b-q4_K_M
-PARAMETER num_ctx 32768
+PARAMETER num_ctx 65536
 PARAMETER use_mmap true

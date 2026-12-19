@@ -13,6 +13,29 @@ using ProviderProfile = CanDoItAll.Modules.AgentFramework.ProviderManagement.Pro
 
 public sealed class SharedProviderRuntimeProfileMaterializerTests(Xunit.Abstractions.ITestOutputHelper output) {
     [Theory]
+    [InlineData(null, 45)]
+    [InlineData(5, 5)]
+    [InlineData(240, 240)]
+    [InlineData(600, 600)]
+    public void Imported_inference_timeout_is_local_and_preserves_the_catalog(int? seconds, int expected) {
+        var settings = new ProviderInitializationOptions { ImportedInferenceTimeoutSeconds = seconds };
+        var materialized = Materialize(CreateGraph());
+        var profile = new SharedProviderProfileMapper().Map(materialized, settings);
+
+        using var json = JsonDocument.Parse(profile.ConfigurationJson!);
+        Assert.Equal(expected, json.RootElement.GetProperty(ProviderConnectorFieldKeys.TimeoutSeconds).GetInt32());
+        Assert.Equal(45, materialized.Profile!.TimeoutSeconds);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(601)]
+    public void Imported_inference_timeout_rejects_values_outside_the_relay_range(int seconds) {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ProviderInitializationOptions { ImportedInferenceTimeoutSeconds = seconds });
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Source_metadata_survives_materializer_mapper_and_editor_without_invented_prices(bool isPrivate) {

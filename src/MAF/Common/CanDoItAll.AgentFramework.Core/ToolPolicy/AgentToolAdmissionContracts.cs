@@ -16,17 +16,24 @@ public sealed record AgentToolSessionObservation(AgentToolSessionAdmission Sessi
     [JsonIgnore]
     public AgentPlanningDecisionObservation? Planning { get; internal init; }
 
-    [JsonIgnore]
-    public ImmutableHashSet<string> DispatchedToolNames { get; internal init; } = [];
+    private DispatchedTools Dispatches { get; init; } = new([]);
+
+    public bool WasDispatched(string toolName) => Dispatches.Names.Contains(toolName);
+
+    private sealed record DispatchedTools(ImmutableHashSet<string> Names) {
+        public bool Equals(DispatchedTools? other) => other is not null && Names.SetEquals(other.Names);
+
+        public override int GetHashCode() => Names.Aggregate(0, (hash, name) => hash ^ StringComparer.Ordinal.GetHashCode(name));
+    }
 
     internal static AgentToolSessionObservation From(ExecutionRunRecord run)
         => new(run.ToolAdmission!.Session, AgentTurnContextMetadata.TryReadTurnContextReference(run.MetadataJson),
             AgentTurnContextMetadata.TryReadExecutionGovernanceSnapshot(run.MetadataJson)) {
             Planning = AgentPlanningDecisionObservation.From(run),
-            DispatchedToolNames = run.ToolAdmission.Batches.SelectMany(batch => batch.Proposals)
+            Dispatches = new(run.ToolAdmission.Batches.SelectMany(batch => batch.Proposals)
                 .Where(proposal => proposal.State is AgentToolProposalState.Executing or AgentToolProposalState.Completed
                     or AgentToolProposalState.ReconciliationRequired or AgentToolProposalState.OwnerReceiptConfirmed)
-                .Select(proposal => proposal.Payload.ToolName).ToImmutableHashSet(StringComparer.Ordinal)
+                .Select(proposal => proposal.Payload.ToolName).ToImmutableHashSet(StringComparer.Ordinal))
         };
 }
 

@@ -26,4 +26,14 @@ V profilech 5251 a 5252 nebyl starší tiket s kopií workflow ani importované 
 | Shared, přenesený Orion | Gantt i agent potvrdili návaznost přípravy a revize smluv a celkem 16 hodin. Výběr práv rozlišuje stejnojmenné projekty podle ID. |
 | Dvě workflow na Personal | Výběr poskytovatele před vznikem snímku promptu, validace, náhled a záznam výsledku. Přímé i přenesené volání vrátilo 17 a správnou kontrolní značku. Vydavatel zaznamenal skutečný model. |
 
+## Zápis do Ganttu a další dotaz ve stejném vlákně
+
+Pro tento postup sloužila osobní kopie Orionu. Přenesenou kopii na serveru jsme ponechali se dvěma úkoly. Právo na úpravu úkolů dovolilo přidat dvouhodinovou kontrolu předání. Samotné pořadí řádků a navazující čas nevytvořily závislost. Pro nástroj, který zapisuje vazby, dostal dočasný agent oprávnění k celé struktuře jen v Orionu. Po testu jsme mu odebrali všechna projektová oprávnění, vypnuli nástroje a automatické schvalování a ověřili archivaci.
+
+Při přímém volání se po přidání vazby odpověď zastavila na hranici okna 32 768. Model dostal 32 697 tokenů a stihl vygenerovat dalších 70. Agent ohlásil chybu, ale po opětovném otevření projektu byly uloženy tři úkoly a dvě závislosti. Dva dřívější požadavky přes vydavatele vrátily HTTP 400. Přesnou příčinu těchto dvou odmítnutí nelze ze záznamu vydavatele určit.
+
+Pro další práci s celou strukturou jsme zvolili okno 65 536. U obou testovacích poskytovatelů jsme nastavili 240 sekund pro vyřízení požadavku. V osobní instanci totéž platí pro importy díky volitelnému nastavení `AgentFramework__Providers__ImportedInferenceTimeoutSeconds`. Požadavek přes vydavatele se studeným modelem trval 140 sekund. Agent vytvořil Předávací zápis 39 od 06.00 do 07.00 UTC dne 19. prosince 2026 a připojil závislost na Kontrole předání 39 bez prodlevy. Běh trval 5 minut 12 sekund, navazující kontrola 2 minuty 25 sekund. Po znovunačtení Gantt zobrazil čtyři úkoly a tři závislosti.
+
+Integrační testy s řízenými odpověďmi poskytovatele samostatně pokrývají dostupnost zápisu při automatickém schválení. Pokud Ollama nepodporuje požadované interaktivní schválení a automatické schválení je vypnuté, zápis se nenabídne. Oprávnění uživatele a agenta se vyhodnocují i při automatickém schválení.
+
 [Měření a Modelfile](../../../docs/operations/ollama-thinkingcap/README.md) · [Postup pro správce](../../../docs/operations/personal-and-shared.md)

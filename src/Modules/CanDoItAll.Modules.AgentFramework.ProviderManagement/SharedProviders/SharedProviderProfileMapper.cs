@@ -9,7 +9,8 @@ using AgentFrameworkProviderProfile = CanDoItAll.AgentFramework.Models.ProviderP
 internal sealed class SharedProviderProfileMapper
 {
     public AgentFrameworkProviderProfile Map(
-        SharedProviderRuntimeProfileMaterializationResult materialization)
+        SharedProviderRuntimeProfileMaterializationResult materialization,
+        ProviderInitializationOptions? settings = null)
     {
         ArgumentNullException.ThrowIfNull(materialization);
         var provider = materialization.Profile
@@ -17,7 +18,7 @@ internal sealed class SharedProviderProfileMapper
                 "A shared-provider runtime profile cannot be projected from an invalid source graph.");
         var configurationJson = JsonSerializer.Serialize(new
         {
-            timeoutSeconds = Math.Max(5, provider.TimeoutSeconds)
+            timeoutSeconds = settings?.ImportedInferenceTimeoutSeconds ?? Math.Max(5, provider.TimeoutSeconds)
         });
         var allowedModels = provider.Models
             .Select(model => model.Id.Value)

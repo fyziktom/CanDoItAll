@@ -223,7 +223,7 @@ internal sealed class DatabaseProviderRuntimeProfileSnapshotLoader(
         return materialization.Profile is null || source is null
             ? null
             : new CanonicalProviderRuntimeProfile(
-                sharedProviderMapper.Map(materialization),
+                sharedProviderMapper.Map(materialization, providerInitialization.Value),
                 CreateCompositeRevision(provider, import, source));
     }
 
