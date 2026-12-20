@@ -1106,21 +1106,8 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
                     ExecutionRunId = run.Id
                 },
                 failureProvider);
-            var failureUsageObservations = lastRuntimeResponse is null
-                ? UsageObservationAssembler.BuildFailureUsageObservations(
-                    run,
-                    runtimeAgent ?? agent,
-                    failureProvider,
-                    failureMetric,
-                    exception,
-                    failureModel)
-                : UsageObservationAssembler.BuildRuntimeResponseUsageObservations(
-                    run,
-                    runtimeAgent ?? agent,
-                    failureProvider,
-                    failureMetric,
-                    lastRuntimeResponse,
-                    failureModel);
+            var failureUsageObservations = UsageObservationAssembler.BuildFailureUsageObservations(
+                run, runtimeAgent ?? agent, failureProvider, failureMetric, lastRuntimeResponse, exception, failureModel);
             var failureToolReceipts = CreateToolInvocationTraceReceipts(
                 run,
                 failureToolInvocationTraces,
@@ -2015,21 +2002,8 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
                     ExecutionRunId = run.Id
                 },
                 failureProvider);
-            var failureUsageObservations = lastRuntimeResponse is null
-                ? UsageObservationAssembler.BuildFailureUsageObservations(
-                    run,
-                    runtimeAgent ?? agent,
-                    failureProvider,
-                    failureMetric,
-                    exception,
-                    failureModel)
-                : UsageObservationAssembler.BuildRuntimeResponseUsageObservations(
-                    run,
-                    runtimeAgent ?? agent,
-                    failureProvider,
-                    failureMetric,
-                    lastRuntimeResponse,
-                    failureModel);
+            var failureUsageObservations = UsageObservationAssembler.BuildFailureUsageObservations(
+                run, runtimeAgent ?? agent, failureProvider, failureMetric, lastRuntimeResponse, exception, failureModel);
             var failureToolReceipts = CreateToolInvocationTraceReceipts(
                 run,
                 failureToolInvocationTraces,

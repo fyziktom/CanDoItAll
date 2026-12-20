@@ -434,8 +434,11 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
                 },
                 cancellationToken);
 
-            currentResponse = continuationResponse with
-            {
+            currentResponse = continuationResponse with {
+                UsageObservations = [
+                    .. ProviderUsageHistory.Attach(currentResponse.UsageObservations, currentResponse.HistoryEvidence),
+                    .. ProviderUsageHistory.Attach(continuationResponse.UsageObservations, continuationResponse.HistoryEvidence)
+                ],
                 ToolInvocationTraces = AggregateToolInvocationTraces(
                     currentResponse.ToolInvocationTraces,
                     continuationResponse.ToolInvocationTraces)

@@ -1283,9 +1283,17 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
         }
     }
 
-    [Fact]
-    public async Task ExecuteRunAsync_persists_provider_usage_without_prompt_double_counting()
-    {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteRunAsync_persists_provider_usage_without_prompt_double_counting(bool observed) {
+        var first = CreateUsageObservation(ProviderUsageSourcePhases.AgentRuntime, 7, 3, 11);
+        var last = CreateUsageObservation(ProviderUsageSourcePhases.AgentRuntime, 5, 2, 13);
+        var image = CreateUsageObservation(ProviderUsageSourcePhases.ImageGeneration, 42, 0, 110) with {
+            ProviderProfileId = Guid.NewGuid(),
+            Model = "image",
+            CalculatedCostUsd = 0.07m
+        };
         await using var testEnvironment = CanDoItAllTestEnvironment.Create("integration-agentframework-provider-usage-metrics");
         var profile = testEnvironment.CreatePostgreSqlProfile("primary");
         await using var provider = await TestApplicationBootstrap.BuildServiceProviderAsync(
@@ -1298,6 +1306,8 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
                 services.RouteRuntimePortsThroughAgentRuntime();
                 services.AddSingleton(new StructuredOutputApprovalRuntime
                 {
+                    InitialUsageObservations = observed ? [first, image] : [],
+                    ContinuationUsageObservations = observed ? [last] : [],
                     InitialCachedInputTokens = 3,
                     ContinuationCachedInputTokens = 2,
                     InitialToolInvocationTraces =
@@ -1347,16 +1357,28 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
         Assert.Equal(1, metric.ToolCalls);
         Assert.Equal(result.ExecutionRunId, metric.ExecutionRunId);
 
-        var usage = Assert.Single(detail.UsageObservations);
-        Assert.Equal(ProviderUsageObservationStatus.ObservedFromMetric, usage.UsageStatus);
-        Assert.Equal(ProviderUsageSourcePhases.AgentRuntime, usage.SourcePhase);
-        Assert.Equal(12, usage.InputTokens);
-        Assert.Equal(5, usage.CachedInputTokens);
-        Assert.Equal(24, usage.OutputTokens);
-        Assert.Equal(36, usage.TotalTokens);
-        Assert.Equal("run-001", usage.ProcessRunId);
-        Assert.Equal("step-001", usage.ProcessStepId);
-        Assert.Equal(result.ExecutionRunId, usage.ExecutionRunId);
+        if (observed) {
+            Assert.Equal(3, detail.UsageObservations.Count);
+            Assert.All(detail.UsageObservations, observation => Assert.Equal(result.ExecutionRunId, observation.ExecutionRunId));
+            Assert.Contains(detail.UsageObservations, observation => observation.Id == first.Id);
+            Assert.Contains(detail.UsageObservations, observation => observation.Id == last.Id);
+            var recordedImage = Assert.Single(detail.UsageObservations, observation => observation.Id == image.Id);
+            Assert.Equal(image.ProviderProfileId, recordedImage.ProviderProfileId);
+            Assert.Equal(image.SourcePhase, recordedImage.SourcePhase);
+            Assert.Equal(image.Model, recordedImage.Model);
+            Assert.Equal(image.CalculatedCostUsd, recordedImage.CalculatedCostUsd);
+        } else {
+            var usage = Assert.Single(detail.UsageObservations);
+            Assert.Equal(ProviderUsageObservationStatus.ObservedFromMetric, usage.UsageStatus);
+            Assert.Equal(ProviderUsageSourcePhases.AgentRuntime, usage.SourcePhase);
+            Assert.Equal(12, usage.InputTokens);
+            Assert.Equal(5, usage.CachedInputTokens);
+            Assert.Equal(24, usage.OutputTokens);
+            Assert.Equal(36, usage.TotalTokens);
+            Assert.Equal("run-001", usage.ProcessRunId);
+            Assert.Equal("step-001", usage.ProcessStepId);
+            Assert.Equal(result.ExecutionRunId, usage.ExecutionRunId);
+        }
 
         var traceReceipts = detail.ToolReceipts
             .Where(receipt => receipt.ToolFamily == "agent-tool-trace")
@@ -1370,6 +1392,9 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
     public async Task ExecuteRunAsync_persists_successful_auto_approval_continuation_traces_when_later_continuation_fails()
     {
         var expectedEvidence = CreateRequestCompatibilityEvidence(providerProfileId: null);
+        var first = CreateUsageObservation(ProviderUsageSourcePhases.AgentRuntime, 7, 0, 11);
+        var next = CreateUsageObservation(ProviderUsageSourcePhases.AgentRuntime, 3, 0, 4);
+        var failed = CreateUsageObservation(ProviderUsageSourcePhases.AgentRuntime, 1, 0, 2);
         var continuationResponse = new AgentRuntimeResponse(
             ResponseText: "Another approval is pending.",
             InputTokens: 3,
@@ -1388,6 +1413,7 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
                     "{\"path\":\"src/App.csproj\"}")
             ])
         {
+            UsageObservations = [next],
             ToolInvocationTraces =
             [
                 CreateToolInvocationTrace(
@@ -1410,6 +1436,7 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
                 services.AddSingleton(new StructuredOutputApprovalRuntime
                 {
                     InitialRequestCompatibilityEvidence = expectedEvidence,
+                    InitialUsageObservations = [first],
                     InitialToolInvocationTraces =
                     [
                         CreateToolInvocationTrace(
@@ -1418,8 +1445,10 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
                             sequence: 1)
                     ],
                     ContinuationResponses = [continuationResponse],
-                    ContinuationException = new InvalidOperationException(
-                        "Fake provider failed during the later continuation.")
+                    ContinuationException = new AgentRuntimeUsageException(
+                        "Fake provider failed during the later continuation.",
+                        new InvalidOperationException("Failure after observed usage."),
+                        [next, failed])
                 });
                 services.AddSingleton<IFakeAgentRuntime>(serviceProvider =>
                     serviceProvider.GetRequiredService<StructuredOutputApprovalRuntime>());
@@ -1448,6 +1477,10 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
 
         Assert.NotNull(detail);
         Assert.Equal(ExecutionState.Failed, detail.Run.State);
+        Assert.Equal(3, detail.UsageObservations.Count);
+        Assert.Contains(detail.UsageObservations, observation => observation.Id == first.Id);
+        Assert.Contains(detail.UsageObservations, observation => observation.Id == next.Id);
+        Assert.Contains(detail.UsageObservations, observation => observation.Id == failed.Id);
         Assert.Equal(expectedEvidence, detail.Run.EntryAgentRequestCompatibilityEvidence);
         Assert.Equal(2, runtime.ContinuationSuppressApprovalRequirements.Count);
         Assert.All(runtime.ContinuationSuppressApprovalRequirements, Assert.False);
@@ -3313,6 +3346,7 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
         public IReadOnlyList<AgentToolInvocationTrace> InitialToolInvocationTraces { get; init; } = [];
 
         public IReadOnlyList<ProviderUsageObservation> InitialUsageObservations { get; init; } = [];
+        public IReadOnlyList<ProviderUsageObservation> ContinuationUsageObservations { get; init; } = [];
 
         public AgentRuntimeContextAssemblyManifest? InitialContextAssemblyManifest { get; init; }
 
@@ -3461,6 +3495,7 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
                 PendingApprovals: [])
             {
                 CachedInputTokens = ContinuationCachedInputTokens,
+                UsageObservations = ContinuationUsageObservations,
                 FinalizerInvocations = ContinuationFinalizerInvocations,
                 ToolInvocationTraces = ContinuationToolInvocationTraces.Count == 0
                     ? CreateFinalizerToolInvocationTraces(ContinuationFinalizerInvocations)

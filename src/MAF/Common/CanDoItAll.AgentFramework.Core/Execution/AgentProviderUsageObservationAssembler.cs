@@ -30,7 +30,28 @@ internal sealed class AgentProviderUsageObservationAssembler
             .ToList();
     }
 
-    public IReadOnlyList<ProviderUsageObservation> BuildRuntimeResponseUsageObservations(
+    public IReadOnlyList<ProviderUsageObservation> BuildFailureUsageObservations(
+        ExecutionRunRecord run,
+        AgentDefinition agent,
+        ProviderProfile provider,
+        AgentRunMetric failureMetric,
+        AgentRuntimeResponse? lastResponse,
+        Exception exception,
+        string resolvedModel) {
+        if (lastResponse is null) {
+            return BuildExceptionUsageObservations(run, agent, provider, failureMetric, exception, resolvedModel);
+        }
+
+        var prior = BuildRuntimeResponseUsageObservations(run, agent, provider, failureMetric, lastResponse, resolvedModel);
+        if (exception is not AgentRuntimeUsageException { UsageObservations.Count: > 0 }) {
+            return prior;
+        }
+
+        var failed = BuildExceptionUsageObservations(run, agent, provider, failureMetric, exception, resolvedModel);
+        return prior.Concat(failed).DistinctBy(observation => observation.Id).ToArray();
+    }
+
+    private static IReadOnlyList<ProviderUsageObservation> BuildRuntimeResponseUsageObservations(
         ExecutionRunRecord run,
         AgentDefinition agent,
         ProviderProfile provider,
@@ -51,7 +72,7 @@ internal sealed class AgentProviderUsageObservationAssembler
             .ToList();
     }
 
-    public IReadOnlyList<ProviderUsageObservation> BuildFailureUsageObservations(
+    private static IReadOnlyList<ProviderUsageObservation> BuildExceptionUsageObservations(
         ExecutionRunRecord run,
         AgentDefinition agent,
         ProviderProfile provider,
