@@ -213,7 +213,10 @@ public sealed class ProcessCancellationRecoveryContentionTests(ITestOutputHelper
                     siblingObservedDuringLoad, finishedAtSiblingStop, siblingStopMilliseconds,
                     elapsedMilliseconds = elapsed.Elapsed.TotalMilliseconds, allocatedBytes = elapsed.IsRunning ? (long?)null : allocated,
                     writeMilliseconds = Distribution(writes), conflictMilliseconds = Distribution(conflicts),
-                    beforeRelease = beforeRelease.Select(row => new { row.RootRunId, row.Completed, row.Pending, row.LeaseGeneration, row.ProgressRevision, row.PositionJson }),
+                    beforeRelease = beforeRelease.Select(row => new {
+                        row.RootRunId, row.Completed, row.Pending, row.LeaseGeneration, row.ProgressRevision, row.PositionJson,
+                        row.CreatedAtUtc, row.UpdatedAtUtc, row.DueAtUtc, row.LeaseExpiresAtUtc
+                    }),
                     recovery = rows.Select(row => new { row.Completed, row.Pending, row.LeaseGeneration, row.ProgressRevision, row.PositionJson }),
                     scope = "Real children and registered worker; default two-second slice; five-second test lease; finite single-attempt load; cache uncontrolled."
                 }));

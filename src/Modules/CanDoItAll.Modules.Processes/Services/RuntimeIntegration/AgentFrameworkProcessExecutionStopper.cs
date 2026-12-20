@@ -34,7 +34,7 @@ public sealed class AgentFrameworkProcessExecutionStopper(ISandboxWorkspaceExecu
         }
         try {
             await RequireStoppedRootAsync(cancellationToken).ConfigureAwait(false);
-            var original = (await runs.GetExecutionRunDetailAsync(executionRunId.Value, cancellationToken).ConfigureAwait(false))?.Run;
+            var original = (await runs.GetExecutionRunAdmissionSnapshotAsync(executionRunId.Value, cancellationToken).ConfigureAwait(false))?.Run;
             if (original?.ToolAdmission is not { } journal) {
                 return ProcessCancellationRecoveryPending.MissingJournal;
             }

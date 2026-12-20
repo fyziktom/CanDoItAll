@@ -56,11 +56,15 @@ internal sealed class AgentInheritedParentStopFixture : ISandboxWorkspaceExecuti
     internal Task<AgentParentStopOutcome> StopAsync(CancellationToken token = default)
         => Owner.StopAsync(Detail!.Run.Id, Parent, token);
 
-    public Task<ExecutionRunDetail?> GetExecutionRunDetailAsync(Guid executionRunId, CancellationToken cancellationToken = default) {
+    public Task<ExecutionRunAdmissionSnapshot?> GetExecutionRunAdmissionSnapshotAsync(Guid executionRunId,
+        CancellationToken cancellationToken = default) {
         cancellationToken.ThrowIfCancellationRequested();
         Assert.True(Detail is null || Detail.Run.Id == executionRunId);
-        return Task.FromResult(Detail);
+        return Task.FromResult(Detail is null ? null : new ExecutionRunAdmissionSnapshot(Detail.Run, Detail.ChatSession));
     }
+
+    public Task<ExecutionRunDetail?> GetExecutionRunDetailAsync(Guid executionRunId, CancellationToken cancellationToken = default)
+        => throw new InvalidOperationException("Parent observations must not load the execution history.");
 
     public ValueTask<IAsyncDisposable> AcquireToolDispatchLeaseAsync(Guid executionRunId, CancellationToken cancellationToken = default) {
         cancellationToken.ThrowIfCancellationRequested();

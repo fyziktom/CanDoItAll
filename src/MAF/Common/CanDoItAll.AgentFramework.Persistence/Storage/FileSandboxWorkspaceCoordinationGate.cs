@@ -58,8 +58,16 @@ internal sealed class FileSandboxWorkspaceCoordinationGate(string lockPath) {
                     continue;
                 }
                 entry.ConsecutiveControl = control ? Math.Min(MaximumControlBurst, entry.ConsecutiveControl + 1) : 0;
-                waiter.Completion.SetResult(new Lease(entry));
-                return;
+                if (control) {
+                    waiter.Completion.SetResult(new Lease(entry));
+                    return;
+                }
+                // A chain of local writer continuations can starve timers and I/O needed to enqueue a stop.
+                if (ThreadPool.UnsafeQueueUserWorkItem(static grant => grant.Waiter.Completion.SetResult(new Lease(grant.Entry)),
+                    (Waiter: waiter, Entry: entry), preferLocal: false)) {
+                    return;
+                }
+                waiter.Completion.SetException(new InvalidOperationException("Could not schedule the next workspace writer."));
             }
             Entries.Remove(entry.Key);
         }

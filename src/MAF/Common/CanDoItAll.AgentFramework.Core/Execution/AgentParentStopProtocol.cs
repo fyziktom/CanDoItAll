@@ -17,7 +17,7 @@ internal sealed class AgentParentStopProtocol(ISandboxWorkspaceExecutionRunStore
             throw new ArgumentException("Parent stopping requires the original execution identity.", nameof(executionRunId));
         }
         cancellationToken.ThrowIfCancellationRequested();
-        if (await reader.GetExecutionRunDetailAsync(executionRunId, cancellationToken).ConfigureAwait(false) is not { Run.ToolAdmission: not null } original) {
+        if (await reader.GetExecutionRunAdmissionSnapshotAsync(executionRunId, cancellationToken).ConfigureAwait(false) is not { Run.ToolAdmission: not null } original) {
             return AgentParentStopOutcome.MissingJournal;
         }
         await requireCurrent(original.Run, cancellationToken).ConfigureAwait(false);
@@ -33,7 +33,7 @@ internal sealed class AgentParentStopProtocol(ISandboxWorkspaceExecutionRunStore
             return AgentParentStopOutcome.LeaseBusy;
         }
         await using var held = handle;
-        var observed = (await reader.GetExecutionRunDetailAsync(executionRunId, cancellationToken).ConfigureAwait(false))?.Run
+        var observed = (await reader.GetExecutionRunAdmissionSnapshotAsync(executionRunId, cancellationToken).ConfigureAwait(false))?.Run
             ?? throw new InvalidDataException("The original execution disappeared while acquiring its stop lease.");
         await requireCurrent(observed, cancellationToken).ConfigureAwait(false);
         if (observe(observed) is { } pending) {
