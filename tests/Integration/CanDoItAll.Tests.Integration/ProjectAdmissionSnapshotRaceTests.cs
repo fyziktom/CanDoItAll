@@ -57,8 +57,7 @@ public sealed class ProjectAdmissionSnapshotRaceTests {
         await deletion.SaveChangesAsync(timeout.Token);
         await deletionTransaction.CommitAsync(timeout.Token);
 
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => attemptedSave);
-        var postgres = Assert.IsType<PostgresException>(failure.InnerException);
+        var postgres = await Assert.ThrowsAsync<PostgresException>(() => attemptedSave);
         Assert.Equal(PostgresErrorCodes.SerializationFailure, postgres.SqlState);
         Assert.True(probe.FinalProjectLockRequested);
         await using var resources = await services.ServiceProvider.GetRequiredService<IDbContextFactory<ResourcesDbContext>>()

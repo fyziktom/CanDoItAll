@@ -20,7 +20,7 @@ public sealed class ProviderHistoryWorkspaceTests {
         cut.Find("[data-testid='history-more-filters']").Click();
         cut.Find("[data-testid='history-search-form']").Submit();
         Assert.Empty(backend.Queries);
-        Assert.NotEmpty(cut.FindAll(".validation-message"));
+        Assert.Contains(cut.FindAll(".validation-message"), message => !string.IsNullOrWhiteSpace(message.TextContent));
         cut.Find("[data-testid='history-more-filters']").Click();
         cut.Find("[data-testid='history-page-size']").Change("2");
         cut.Find("[data-testid='history-search-form']").Submit();

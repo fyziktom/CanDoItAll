@@ -172,9 +172,8 @@ public sealed class ProjectDeletionCompletionParticipantTests {
                     : "SELECT \"Id\" FROM \"AgentFramework_ProjectAccessRevocations\" WHERE \"Id\" = {0} FOR UPDATE";
                 await holding.Database.ExecuteSqlRawAsync(query, recoveryId);
                 await fixture.InOwnerAsync(async () => {
-                    var wrapped = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Inspector(owner)
+                    var busy = await Assert.ThrowsAsync<PostgresException>(() => fixture.Inspector(owner)
                         .InspectAsync(original, recoveryId, ProjectDeletionRecoveryReadMode.Exclusive));
-                    var busy = Assert.IsType<PostgresException>(wrapped.InnerException);
                     Assert.Equal(PostgresErrorCodes.LockNotAvailable, busy.SqlState);
                 }, commit: false);
             });

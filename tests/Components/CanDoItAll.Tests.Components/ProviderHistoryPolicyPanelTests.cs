@@ -91,7 +91,7 @@ public sealed class ProviderHistoryPolicyPanelTests {
         cut.WaitForElement($"[data-testid='history-policy-{field}']").Input(value);
         cut.Find("[data-testid='history-policy-form']").Submit();
         cut.Find("[data-testid='history-policy-preview']").Click();
-        Assert.NotEmpty(cut.FindAll(".validation-message"));
+        Assert.Contains(cut.FindAll(".validation-message"), message => !string.IsNullOrWhiteSpace(message.TextContent));
         Assert.Empty(policy.Updates);
         Assert.Equal(0, policy.Previews);
     }

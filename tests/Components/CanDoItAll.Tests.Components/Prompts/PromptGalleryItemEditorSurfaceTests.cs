@@ -197,7 +197,7 @@ public sealed class PromptGalleryItemEditorSurfaceTests
         cut.Find("form").Submit();
         Assert.Empty(intents);
         Assert.Contains("Correct the highlighted fields", cut.Find("[data-testid='prompt-gallery-editor-validation']").TextContent, StringComparison.Ordinal);
-        Assert.NotEmpty(cut.FindAll(".validation-message"));
+        Assert.Contains(cut.FindAll(".validation-message"), message => !string.IsNullOrWhiteSpace(message.TextContent));
 
         cut.Find("[data-testid='prompt-gallery-editor-finalize']").Click();
         Assert.Empty(intents);
@@ -220,7 +220,7 @@ public sealed class PromptGalleryItemEditorSurfaceTests
         Assert.Equal(1200, submission.Recommendations.MaxOutputTokens);
         Assert.Equal("Numeric guard", submission.Title);
         Assert.Empty(cut.FindAll("[data-testid='prompt-gallery-editor-validation']"));
-        Assert.Empty(cut.FindAll(".validation-message"));
+        Assert.DoesNotContain(cut.FindAll(".validation-message"), message => !string.IsNullOrWhiteSpace(message.TextContent));
         Assert.Same(form, cut.Instance.CurrentForm);
     }
 

@@ -21,7 +21,7 @@ public sealed class ProviderHistoryFilterTests {
         cut.Find($"[data-testid='{testId}']").Change(value);
         cut.Find("[data-testid='history-search-form']").Submit();
         Assert.Empty(backend.Queries);
-        Assert.NotEmpty(cut.FindAll(".validation-message"));
+        Assert.Contains(cut.FindAll(".validation-message"), message => !string.IsNullOrWhiteSpace(message.TextContent));
     }
 
     [Theory]

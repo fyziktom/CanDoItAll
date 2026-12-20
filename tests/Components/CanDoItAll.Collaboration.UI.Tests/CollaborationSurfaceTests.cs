@@ -54,7 +54,7 @@ public sealed class CollaborationSurfaceTests : BunitContext {
             cut.Find("[data-testid=collaboration-thread-context-route]").Change(new string('c', 501));
         });
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
-        Assert.True(cut.FindAll(".validation-message").Count >= 4);
+        Assert.True(cut.FindAll(".validation-message").Count(message => !string.IsNullOrWhiteSpace(message.TextContent)) >= 4);
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-reply-form]").SubmitAsync());
         Assert.Contains("The MessageBody field is required.", cut.Find("[data-testid=collaboration-reply-form]").TextContent);
         Assert.Equal(3, view.Workspace!.Threads.Count);

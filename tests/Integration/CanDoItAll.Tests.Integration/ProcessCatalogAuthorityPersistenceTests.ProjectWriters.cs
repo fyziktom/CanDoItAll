@@ -327,7 +327,7 @@ public sealed partial class ProcessCatalogAuthorityPersistenceTests {
         var fixture = await Fixture.CreateAsync(services);
         var run = await CreateClaimedExecutionAsync(services, fixture, clock, authority: await CaptureProjectOperationsAsync(fixture));
         var admission = (await services.GetRequiredService<ProjectProcessExecutionMutationService>().ObserveAsync(run.Id))!;
-        var write = await PrepareProcessProjectWriteAsync(services, admission, ProcessProjectWrite.Update);
+        var write = await PrepareProcessProjectUpdateAsync(services, admission);
         var before = await ProjectWriterStateAsync(services);
         await using var blocker = fixture.Context();
         await using var transaction = await blocker.Database.BeginTransactionAsync();
@@ -347,9 +347,9 @@ public sealed partial class ProcessCatalogAuthorityPersistenceTests {
         state.Status = ProcessRuntimeStatus.CancelRequested;
         await blocker.SaveChangesAsync();
         await transaction.CommitAsync();
-        var failure = await Record.ExceptionAsync(() => pending);
-        Assert.NotNull(failure);
-        Assert.True(failure is ProcessExecutionAuthorityMismatchException || SerializableMutationScope.IsConflict(failure));
+        var result = await pending;
+        Assert.True(result.IsFailure);
+        Assert.Equal(ProjectErrorCodes.DefinitionTransactionConflict, Assert.Single(result.Errors).Code);
         Assert.Equal(before, await ProjectWriterStateAsync(services));
     }
 
@@ -437,16 +437,24 @@ public sealed partial class ProcessCatalogAuthorityPersistenceTests {
         return captured;
     }
 
+    private static async Task<Func<Task<Result<Guid>>>> PrepareProcessProjectUpdateAsync(IServiceProvider services,
+        ProjectProcessMutationAdmission admission) {
+        var projects = services.GetRequiredService<ProjectsService>();
+        var editor = await projects.GetAsync(admission.ProjectAdmission.ProjectId);
+        editor.Name = "Process owner edit";
+        var authorization = services.GetRequiredService<ProjectProcessExecutionMutationService>()
+            .BindProjectSource(admission, [admission.ProjectAdmission], ProjectProcessProjectOperation.Update);
+        return () => projects.SaveAsync(editor, authorization: authorization);
+    }
+
     private static async Task<Func<Task>> PrepareProcessProjectWriteAsync(IServiceProvider services, ProjectProcessMutationAdmission admission,
         ProcessProjectWrite kind) {
+        if (kind == ProcessProjectWrite.Update) {
+            var write = await PrepareProcessProjectUpdateAsync(services, admission);
+            return async () => Assert.True((await write()).IsSuccess);
+        }
         var projects = services.GetRequiredService<ProjectsService>();
         var policy = services.GetRequiredService<ProjectProcessExecutionMutationService>();
-        if (kind == ProcessProjectWrite.Update) {
-            var editor = await projects.GetAsync(admission.ProjectAdmission.ProjectId);
-            editor.Name = "Process owner edit";
-            var authorization = policy.BindProjectSource(admission, [admission.ProjectAdmission], ProjectProcessProjectOperation.Update);
-            return async () => { Assert.True((await projects.SaveAsync(editor, authorization: authorization)).IsSuccess); };
-        }
         var child = kind == ProcessProjectWrite.Child;
         var createAuthority = policy.BindProjectSource(admission, child ? [admission.ProjectAdmission] : [],
             child ? ProjectProcessProjectOperation.CreateChild : ProjectProcessProjectOperation.CreateRoot);
