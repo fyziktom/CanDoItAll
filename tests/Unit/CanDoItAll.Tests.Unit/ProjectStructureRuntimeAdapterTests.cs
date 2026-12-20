@@ -177,22 +177,41 @@ public sealed partial class ProjectStructureRuntimeAdapterTests
 
     [Fact]
     [Trait("Category", "UnixPortabilityCore")]
-    public async Task Direct_adapter_starts_a_real_cross_platform_executable_without_a_shell()
-    {
-        await using var registry = CreateRegistry(new LocalWorkspaceProcessHost());
-        var adapter = new ProjectStructureRuntimeExecutionAdapter(
-            registry,
-            new ProjectStructureExecutableResolver(new WorkspaceExecutableLocator()),
-            NullLogger<ProjectStructureRuntimeExecutionAdapter>.Instance,
-            TimeSpan.Zero);
-        var plan = CreatePlan(
-            arguments: ["--version"],
-            workingDirectory: AppContext.BaseDirectory);
+    public async Task Direct_adapter_starts_a_real_cross_platform_executable_without_a_shell() {
+        const string node = "actual-host-node";
+        var host = Path.Combine(AppContext.BaseDirectory, "CanDoItAll.DurableFileWriter.TestHost.dll");
+        Assert.True(File.Exists(host), $"Missing test host at {host}");
+        var directory = Directory.CreateTempSubdirectory("cdia-direct-");
+        try {
+            await using var registry = CreateRegistry(new LocalWorkspaceProcessHost());
+            var adapter = new ProjectStructureRuntimeExecutionAdapter(
+                registry,
+                new ProjectStructureExecutableResolver(new WorkspaceExecutableLocator()),
+                NullLogger<ProjectStructureRuntimeExecutionAdapter>.Instance,
+                TimeSpan.Zero);
+            // A version probe can exit before Windows assigns the process to its job.
+            var ready = Path.Combine(directory.FullName, "ready");
+            var plan = CreatePlan(
+                arguments: [host, "write-and-wait-before-commit", Path.Combine(directory.FullName, "target"), ready],
+                workingDirectory: directory.FullName);
 
-        var result = await adapter.LaunchAsync(plan, "actual-host-node", CancellationToken.None);
+            var result = await adapter.LaunchAsync(plan, node, CancellationToken.None);
 
-        Assert.True(result.IsSuccess, result.Message);
-        Assert.Contains("Started .NET runtime directly as process", result.Message, StringComparison.Ordinal);
+            Assert.True(result.IsSuccess, result.Message);
+            Assert.Contains("Started .NET runtime directly as process", result.Message, StringComparison.Ordinal);
+            Assert.NotNull(result.Identity);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            while (!File.Exists(ready)) {
+                Assert.True(registry.IsRunning(node), registry.GetLastExit(node)?.Describe());
+                await Task.Delay(TimeSpan.FromMilliseconds(25), timeout.Token);
+            }
+            Assert.Equal(result.Identity, registry.GetIdentity(node));
+            var stopped = await adapter.StopAsync(node, result.Identity, CancellationToken.None);
+            Assert.True(stopped.IsSuccess, stopped.Message);
+            Assert.False(registry.IsRunning(node));
+        } finally {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]
