@@ -40,6 +40,7 @@ public sealed class AgentToolAdmissionException : InvalidOperationException {
             null => "The saved execution has no confirmed outcome.",
             _ when resultReturned => "The tool returned a result, but its checkpoint could not be confirmed.",
             ProviderFailureBoundaryException { DiagnosticStatusCode: >= 100 and <= 599 } boundary => $"The provider returned HTTP {boundary.DiagnosticStatusCode}.",
+            ProviderImageRequestException rejection => rejection.Message,
             HttpRequestException { StatusCode: { } status } when (int)status is >= 100 and <= 599 => $"The request returned HTTP {(int)status}.",
             TimeoutException or OperationCanceledException { InnerException: TimeoutException } or
                 ProviderFailureBoundaryException { IsTimeout: true } => "The request timed out.",

@@ -535,9 +535,8 @@ public sealed class ImageGenerationAgentRuntimeToolProvider : IAgentRuntimeToolP
             var value = string.IsNullOrWhiteSpace(requestedValue)
                 ? string.IsNullOrWhiteSpace(providerDefaultValue) ? fallbackValue : providerDefaultValue.Trim()
                 : requestedValue.Trim();
-            if (allowedValues.Contains(value))
-            {
-                return value;
+            if (allowedValues.Contains(value)) {
+                return value.ToLowerInvariant();
             }
 
             throw new ImageGenerationToolException(
@@ -916,7 +915,9 @@ public sealed class ImageGenerationAgentRuntimeToolProvider : IAgentRuntimeToolP
 public sealed record ImageGenerationCreateInput(
     string Prompt,
     string OutputWorkspacePath,
+    [property: Description("Omit to use the image provider configured for this agent. Never guess a provider ID.")]
     Guid? ProviderProfileId = null,
+    [property: Description("Omit to use the configured image model unless a specific model was requested. Do not substitute a chat model or guess a model ID.")]
     string? Model = null,
     [property: Description("Image size: auto, 1024x1024, 1024x1536, or 1536x1024. Omit to use the provider default. Other dimensions are unsupported; describe desired composition in the prompt.")]
     string? Size = null,

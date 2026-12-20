@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
+using CanDoItAll.Modules.AgentFramework;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework.Providers;
 
@@ -108,6 +110,38 @@ public sealed class ConcreteProviderDriverTests
         var provider = CreateProvider(ProviderKind.OpenAi, "https://api.openai.test/v1", "gpt-image", purpose: ProviderProfilePurpose.ImageGeneration);
         var result = await driver.GenerateImageAsync(new(provider, provider.DefaultModel, "Garden", "1024x1024", "low", ProviderGeneratedImageFormat.Png, []));
         Assert.Equal(valid ? new ProviderImageTokenUsage(10, 40, 50, 0, 0) : null, result.Usage);
+    }
+
+    [Theory]
+    [InlineData("content_policy_violation", "prompt", "content policy")]
+    [InlineData("model_not_found", null, "model and access")]
+    [InlineData("invalid_value", "size", "dimensions")]
+    [InlineData(null, "quality", "quality")]
+    [InlineData(null, "output_format", "format")]
+    [InlineData(null, "image[]", "input image")]
+    [InlineData("private-code", "private-param", "HTTP 400")]
+    public async Task Image_rejection_explains_only_recognized_parameters_without_replaying(
+        string? code, string? parameter, string expected) {
+        var sent = 0;
+        using var client = new HttpClient(new CapturingHandler((_, _) => {
+            sent++;
+            var response = JsonResponse(JsonSerializer.Serialize(new {
+                error = new { code, param = parameter, message = "private prompt and token" }
+            }));
+            response.StatusCode = HttpStatusCode.BadRequest;
+            return response;
+        }));
+        var driver = new OpenAiProviderDriver(client, new FixedCredentialResolver("test-key"));
+        var provider = CreateProvider(ProviderKind.OpenAi, "https://api.openai.test/v1", "gpt-image", purpose: ProviderProfilePurpose.ImageGeneration);
+        var failure = await Assert.ThrowsAnyAsync<HttpRequestException>(() => driver.GenerateImageAsync(
+            new(provider, provider.DefaultModel, "Garden", "1024x1024", "low", ProviderGeneratedImageFormat.Png, [])));
+        var dispatch = AgentToolAdmissionException.UnconfirmedDispatch(ImageGenerationToolPolicy.ImageGenerationCreate, failure);
+        Assert.Equal(HttpStatusCode.BadRequest, failure.StatusCode);
+        Assert.Contains(expected, dispatch.Message);
+        Assert.Contains("Automatic replay was blocked", dispatch.Message);
+        Assert.DoesNotContain("private", failure.ToString());
+        Assert.DoesNotContain("private", dispatch.Message);
+        Assert.Equal(1, sent);
     }
 
     [Theory]

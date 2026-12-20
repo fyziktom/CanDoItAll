@@ -48,10 +48,11 @@ public sealed partial class ImageGenerationAgentRuntimeToolProviderTests
         Assert.Empty(imageService.Requests);
 
         var result = await InvokeImageGenerationToolAsync(tool,
-            request with { Size = "1536x1024", Quality = "low", OutputFormat = "png" });
+            request with { Size = "1536X1024", Quality = "Low", OutputFormat = "PNG" });
 
         Assert.True(result.Success);
         Assert.Equal("1536x1024", Assert.Single(imageService.Requests).Size);
+        Assert.Equal("low", imageService.Requests.Single().Quality);
         Assert.Equal("gpt-image-1-mini", result.Model);
     }
 
@@ -71,6 +72,7 @@ public sealed partial class ImageGenerationAgentRuntimeToolProviderTests
             CreateContext(agent, provider), CancellationToken.None)));
         var properties = tool.JsonSchema.GetProperty("properties").GetProperty("request").GetProperty("properties");
 
+        Assert.Contains("configured image model", properties.GetProperty("model").GetProperty("description").GetString());
         Assert.Contains("1536x1024", properties.GetProperty("size").GetProperty("description").GetString());
         Assert.Contains("provider default", properties.GetProperty("size").GetProperty("description").GetString());
         Assert.Contains("medium", properties.GetProperty("quality").GetProperty("description").GetString());

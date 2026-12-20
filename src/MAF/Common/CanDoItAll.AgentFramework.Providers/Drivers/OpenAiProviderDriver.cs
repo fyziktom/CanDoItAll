@@ -449,8 +449,7 @@ public sealed class OpenAiProviderDriver(
             .SendAsync(httpRequest, cancellationToken)
             .ConfigureAwait(false);
         if (!response.IsSuccessStatusCode) {
-            throw new HttpRequestException($"OpenAI image generation failed with HTTP {(int)response.StatusCode}.",
-                inner: null, statusCode: response.StatusCode);
+            throw await ProviderImageRequestException.FromResponseAsync(response, cancellationToken).ConfigureAwait(false);
         }
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
