@@ -12,7 +12,29 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CanDoItAll.Tests.Integration;
 
+[Trait("Category", "HostPlatform")]
 public sealed class ProviderHistoryCaptureIntegrationTests {
+    [Fact]
+    public async Task Empty_history_details_round_trip_and_require_the_original_provider() {
+        await using var fixture = await HistoryPersistenceTestDatabase.CreateAsync();
+        var start = fixture.Start();
+        var text = fixture.Text;
+        var empty = await text.CaptureAsync(start, string.Empty, HistoryDetailPart.Input, 0,
+            fixture.Clock.GetUtcNow(), 4096, CancellationToken.None);
+        Assert.Equal(0, empty.CapturedBytes);
+        Assert.True(empty.StoredBytes > 0);
+        Assert.Equal(Encoding.UTF8.GetByteCount(empty.ProtectedText), empty.StoredBytes);
+        Assert.Empty(text.Read(empty).Text);
+
+        var other = new HistoryTextProtector(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), fixture.Secrets);
+        Assert.Throws<ProviderHistoryException>(() => other.Read(empty));
+
+        const string literal = "empty-v1:";
+        var response = await text.CaptureAsync(start, literal, HistoryDetailPart.Response, 0,
+            fixture.Clock.GetUtcNow(), 4096, CancellationToken.None);
+        Assert.Equal(literal, text.Read(response).Text);
+    }
+
     [Fact]
     public async Task Actual_recorder_keeps_input_expiry_after_orphan_cleanup_but_allows_new_revision() {
         await using var fixture = await HistoryPersistenceTestDatabase.CreateAsync();
@@ -130,6 +152,9 @@ public sealed class ProviderHistoryCaptureIntegrationTests {
             Assert.Equal(3, bodies.Length);
             var input = Assert.Single(bodies, row => row.Part == HistoryDetailPart.Input);
             Assert.Equal("current [redacted]", fixture.Text.Read(input).Text);
+            var responses = bodies.Where(row => row.Part == HistoryDetailPart.Response)
+                .Select(row => fixture.Text.Read(row).Text).Order(StringComparer.Ordinal);
+            Assert.Equal([string.Empty, "answer [redacted]"], responses);
             Assert.All(bodies, row => Assert.DoesNotContain("prior-", fixture.Text.Read(row).Text, StringComparison.Ordinal));
         }
     }

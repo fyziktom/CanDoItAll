@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.DataProtection;
 namespace CanDoItAll.AgentFramework.ProviderHistory.Persistence;
 
 public sealed class HistoryTextProtector(IDataProtectionProvider protection, IProviderHistorySecrets secrets) {
+    private const string EmptyPrefix = "empty-v1:";
+    private const string EmptyPurpose = "CanDoItAll.ProviderHistory.EmptyDetail.v1";
     private readonly ConditionalWeakTable<HistoryAttemptStart, Lazy<Task<IReadOnlyList<string>>>> snapshots = new();
 
     public Task FreezeAsync(HistoryAttemptStart start, CancellationToken cancellationToken) =>
@@ -44,14 +46,26 @@ public sealed class HistoryTextProtector(IDataProtectionProvider protection, IPr
             OriginalBytes = captured.OriginalBytes,
             Flags = captured.Flags
         };
-        row.ProtectedText = Protector(row).Protect(captured.Text);
+        // Windows .NET 11.0.1 can fail to read a protected zero-length payload. Protect a nonempty marker instead.
+        var protector = Protector(row);
+        row.ProtectedText = captured.Text.Length == 0
+            ? EmptyPrefix + protector.CreateProtector(EmptyPurpose).Protect(EmptyPrefix)
+            : protector.Protect(captured.Text);
         row.StoredBytes = Encoding.UTF8.GetByteCount(row.ProtectedText);
         return row;
     }
 
     public HistoryCapturedText Read(HistoryDetailRow row) {
         try {
-            return new(Protector(row).Unprotect(row.ProtectedText), row.OriginalBytes, row.CapturedBytes, row.Flags);
+            var protector = Protector(row);
+            if (row.ProtectedText.StartsWith(EmptyPrefix, StringComparison.Ordinal)) {
+                var marker = protector.CreateProtector(EmptyPurpose).Unprotect(row.ProtectedText[EmptyPrefix.Length..]);
+                if (marker != EmptyPrefix || row.CapturedBytes != 0) {
+                    throw new ProviderHistoryException(HistoryFailure.Unavailable, "The empty history detail is inconsistent.");
+                }
+                return new(string.Empty, row.OriginalBytes, row.CapturedBytes, row.Flags);
+            }
+            return new(protector.Unprotect(row.ProtectedText), row.OriginalBytes, row.CapturedBytes, row.Flags);
         } catch (CryptographicException) {
             throw new ProviderHistoryException(HistoryFailure.Unavailable, "History detail protection keys are unavailable.");
         }
