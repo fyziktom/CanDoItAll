@@ -42,11 +42,11 @@ public sealed class TestLabScenarioWorkspace : ITestLabWorkspaceView, IDisposabl
         State.Filter = scenario == TestLabScenario.FilteredEmpty ? new("no matching plan") : new();
         State.EditorRead = scenario == TestLabScenario.MissingPlan ? TestLabReadState.Missing : TestLabReadState.Ready;
         if (scenario != TestLabScenario.MissingPlan) {
-            State.Draft = new(State.Plans.FirstOrDefault() is { } first ? Store.Read(first.Id)! : new());
+            var model = State.Plans.FirstOrDefault() is { } first ? Store.Read(first.Id)! : new TestPlanEditorModel();
             if (scenario == TestLabScenario.InvalidEditor) {
-                State.Draft.Model.Title = string.Empty;
-                State.Draft.Context.Validate();
+                model.Title = string.Empty;
             }
+            State.Draft = new(model, validateInitialInput: scenario == TestLabScenario.InvalidEditor);
             if (scenario == TestLabScenario.ReferenceFailure) {
                 State.Draft.ChangeProject(null, null);
             }
@@ -126,7 +126,7 @@ public sealed class TestLabScenarioWorkspace : ITestLabWorkspaceView, IDisposabl
     }
 
     public async Task SaveAsync(TestLabDraft origin, long? targetVersion = null) {
-        if (!AcceptIntent(origin, targetVersion) || origin.BeginSave() is not { } submission) {
+        if (!AcceptIntent(origin, targetVersion) || await origin.BeginSaveAsync() is not { } submission) {
             return;
         }
         Changed();

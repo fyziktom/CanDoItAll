@@ -367,11 +367,13 @@ public sealed partial class ImageGenerationAgentRuntimeToolProviderTests
         }
 
         var evidence = Assert.IsAssignableFrom<IAgentToolFailureEffectEvidence>(failure);
+        Assert.Equal(outputHeldOpen ? 0 : 1, imageService.Requests.Count);
         Assert.Equal(outputHeldOpen ? "OutputFileUnavailable" : "ImageProviderReturnedNoImage", evidence.ErrorCode);
         Assert.Equal(AgentToolEffectState.NotCommitted, evidence.EffectState);
         Assert.True(evidence.IsSafeToExpose);
-        Assert.True(evidence.CanRetryWithCorrectedInput);
+        Assert.Equal(outputHeldOpen, evidence.CanRetryWithCorrectedInput);
         Assert.Equal(original, await File.ReadAllBytesAsync(outputPath));
+        Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(outputPath)!, "*.tmp"));
     }
 
     [Fact]

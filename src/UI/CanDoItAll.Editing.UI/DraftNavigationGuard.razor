@@ -34,7 +34,6 @@
         if (MustRetain && KeepsEditor?.Invoke(context.TargetLocation) != true) {
             context.PreventNavigation();
             target = context.TargetLocation;
-            StateHasChanged();
         }
         return Task.CompletedTask;
     }

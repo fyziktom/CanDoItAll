@@ -72,7 +72,10 @@ public sealed class SharedProviderSourceDraft {
     public SharedProviderSourceSubmission Capture() => new(Id, SourceId, ExpectedToken, values,
         new(Revision(nameof(Name)), Revision(nameof(BaseUri)), Revision(nameof(CredentialReference)),
             Revision(nameof(IsEnabled)), Revision(nameof(AllowPrivateNetwork))));
-    public bool CanSubmit(SharedProviderSourceSubmission submission) => !ReadbackConflict && submission == Capture() && Context.Validate();
+    public async Task<bool> CanSubmitAsync(SharedProviderSourceSubmission submission) {
+        bool IsCurrent() => !ReadbackConflict && submission == Capture();
+        return IsCurrent() && await Context.ValidateAsync() && IsCurrent();
+    }
 
     public void AcceptIdentity(SharedProviderSourceSubmission submission, Guid sourceId, Guid token) {
         if (submission.DraftId != Id || sourceId != SourceId) {
@@ -124,12 +127,17 @@ public sealed class SharedProviderSourceDraft {
         }
     }
 
-    public void Compare() {
+    public async Task CompareAsync() {
         if (Latest is null) {
             return;
         }
-        comparisonSubmission = Capture();
-        Comparison = new(Original, values, Latest, !Context.Validate());
+        var snapshot = Capture();
+        var current = Latest;
+        var valid = await Context.ValidateAsync();
+        if (Latest == current && snapshot == Capture()) {
+            comparisonSubmission = snapshot;
+            Comparison = new(Original, values, current, !valid);
+        }
     }
 
     public bool ApplyComparison() {

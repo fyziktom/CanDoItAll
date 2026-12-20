@@ -424,6 +424,7 @@ public sealed class ProjectFilesSurfaceSessionTests {
             => throw new InvalidOperationException("Download was not requested by this control.");
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class NoJs : IJSRuntime {
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => throw new InvalidOperationException("Unexpected JS call");
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => InvokeAsync<TValue>(identifier, args);

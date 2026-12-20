@@ -352,7 +352,7 @@
     }
 
     private async Task HandleSaveAsync() {
-        if (isSaving || SaveDisabled || pending.Count > 0 || !context.Validate()) {
+        if (isSaving || SaveDisabled || pending.Count > 0 || !await context.ValidateAsync()) {
             return;
         }
 

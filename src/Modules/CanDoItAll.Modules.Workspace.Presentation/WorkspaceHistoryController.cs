@@ -45,13 +45,16 @@ public sealed class WorkspaceHistoryController(IProviderHistoryPolicyService pol
         Message = conflict ? "Saved policy is ready to compare with your draft." : "The saved policy is current. Your draft remains open.";
     }
 
-    public void OpenComparison() {
+    public async Task OpenComparisonAsync() {
         if (!CanCompare) {
             return;
         }
-        if (!ValidateDraft()) {
+        if (!await ValidateDraftAsync()) {
             Error = "Correct unfinished policy fields before comparing. Your draft remains open.";
             Notify();
+            return;
+        }
+        if (!CanCompare) {
             return;
         }
         Comparison = new(Snapshot!, Draft.ToPolicy(), current!);
@@ -100,14 +103,20 @@ public sealed class WorkspaceHistoryController(IProviderHistoryPolicyService pol
 
     private void FieldChanged(object? sender, FieldChangedEventArgs args) => DraftChanged();
 
-    private bool ValidateDraft() => EditContext.Validate() && Validator.TryValidateObject(Draft, new(Draft), [], true);
+    private async Task<bool> ValidateDraftAsync() {
+        var context = EditContext;
+        return await context.ValidateAsync() && context == EditContext && !disposed &&
+            Validator.TryValidateObject(Draft, new(Draft), [], true);
+    }
 
-    public Task ApplyFutureAsync() => !CanApply || !ValidateDraft()
-        ? Task.CompletedTask
-        : ApplyAsync(new(Draft.ToPolicy(), Snapshot!.Version, false));
+    public async Task ApplyFutureAsync() {
+        if (CanApply && await ValidateDraftAsync() && CanApply) {
+            await ApplyAsync(new(Draft.ToPolicy(), Snapshot!.Version, false));
+        }
+    }
 
     public async Task PreviewAsync() {
-        if (!CanApply || !ValidateDraft()) {
+        if (!CanApply || !await ValidateDraftAsync() || !CanApply) {
             return;
         }
         var policy = Draft.ToPolicy();
@@ -120,12 +129,12 @@ public sealed class WorkspaceHistoryController(IProviderHistoryPolicyService pol
         });
     }
 
-    public Task ConfirmShorterAsync() {
-        if (!CanApply || Preview is not { Preview.ExceedsLimit: false } pending || !ValidateDraft() ||
-            pending.Policy != Draft.ToPolicy() || pending.Version != Snapshot?.Version) {
-            return Task.CompletedTask;
+    public async Task ConfirmShorterAsync() {
+        if (!CanApply || Preview is not { Preview.ExceedsLimit: false } pending || !await ValidateDraftAsync() ||
+            !CanApply || pending != Preview || pending.Policy != Draft.ToPolicy() || pending.Version != Snapshot?.Version) {
+            return;
         }
-        return ApplyAsync(new(pending.Policy, pending.Version, true));
+        await ApplyAsync(new(pending.Policy, pending.Version, true));
     }
 
     private Task ApplyAsync(HistoryPolicyUpdate update) {

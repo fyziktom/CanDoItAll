@@ -13,7 +13,7 @@
        data-testid="project-structure-gantt-task-dialog-content">
     <PlanningTaskComparison @ref="comparison" Owner="ComparisonOwner" ReadInput="CaptureInput" OriginalInput="initialInput"
                             ApplyLocal="ApplyComparison" ResourceOptions="ResourceOptions" IsSaving="submissionState.IsBusy"
-                            CanAccept="submissionState.CanAcceptComparison" Changed="ComparisonChanged" />
+                            CanAccept="submissionState.CanAcceptComparison" Changed="StateHasChanged" />
     <Stack GapScale="LayoutGap.Large" AlignItems="AlignItems.Stretch" inert="@(submissionState.IsBusy || comparison?.BlocksInput == true ? string.Empty : null)">
     @if (ResourceWarnings.Count > 0)
     {
@@ -207,10 +207,6 @@
     private PlanningTaskComparisonCurrent? acceptedComparison;
     private int? acceptedProgressPercent;
     [Parameter] public IPlanningTaskComparisonOwner? ComparisonOwner { get; set; }
-    private Task ComparisonChanged() {
-        StateHasChanged();
-        return Task.CompletedTask;
-    }
 
     private bool ApplyComparison(PlanningTaskLocalPatch patch, Func<bool> accept) {
         if (!submissionState.CanAcceptComparison || CaptureInput() != patch.Expected ||

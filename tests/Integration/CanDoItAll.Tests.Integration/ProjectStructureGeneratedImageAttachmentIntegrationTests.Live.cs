@@ -85,7 +85,21 @@ public sealed partial class ProjectStructureGeneratedImageAttachmentIntegrationT
                 agentId, session.Id, prompt, AgentExecutionOperationId.New(),
                 services.GetRequiredService<IAgentExecutionProfileGenerationSource>().GetGeneration(), AgentChatExecutionBehavior.Default));
             Assert.NotNull(capture.Authority);
-            var result = await workspace.SendMessageAsync(agentId, session.Id, capture.Invocation.Prompt, capture.Invocation.Options, timeout.Token);
+            AgentChatRunResult result;
+            try {
+                result = await workspace.SendMessageAsync(agentId, session.Id, capture.Invocation.Prompt, capture.Invocation.Options, timeout.Token);
+            } catch (AgentChatRunFailedException failure) {
+                var failed = await workspace.GetExecutionRunDetailAsync(failure.ExecutionRunId);
+                await File.WriteAllTextAsync(Path.Combine(evidence, phase + ".failed.json"), JsonSerializer.Serialize(new {
+                    failure.ExecutionRunId,
+                    failure.FailureCategory,
+                    failure.SanitizedDisplayMessage,
+                    ImageFilePresent = File.Exists(Resolve("output/garden.png")),
+                    Usage = failed?.UsageObservations.Select(item => new { item.SourcePhase, item.UsageStatus, item.CalculatedCostUsd }),
+                    Tools = failed?.ToolReceipts.Select(item => new { item.ToolName, item.InvocationOutcome, item.FailureCode })
+                }, FunctionResultJsonOptions));
+                throw;
+            }
             var detail = await workspace.GetExecutionRunDetailAsync(result.ExecutionRunId);
             Assert.NotNull(detail);
             await File.WriteAllTextAsync(Path.Combine(evidence, phase + ".json"), JsonSerializer.Serialize(new {

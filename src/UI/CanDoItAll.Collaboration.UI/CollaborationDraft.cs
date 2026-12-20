@@ -14,8 +14,8 @@ public sealed class CollaborationDraft<T>(T model) where T : class {
     public string? Message { get; set; }
     public Guid? SavedThreadId { get; set; }
 
-    public bool TryBegin() {
-        if (IsLocked || !Context.Validate() || !Validator.TryValidateObject(Model, new ValidationContext(Model), [], true)) {
+    public async Task<bool> TryBeginAsync() {
+        if (IsLocked || !await Context.ValidateAsync() || IsLocked || !Validator.TryValidateObject(Model, new ValidationContext(Model), [], true)) {
             return false;
         }
 

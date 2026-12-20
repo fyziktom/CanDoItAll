@@ -599,7 +599,7 @@
     private async Task HandleSaveAsync() {
         bool open = openAfterSubmit;
         openAfterSubmit = false;
-        if (!IsEditorMode || validating || retired || !SubmissionReady || !Draft.CanMutate || !Draft.Validate()) {
+        if (!IsEditorMode || validating || retired || !SubmissionReady || !Draft.CanMutate) {
             return;
         }
         var origin = Draft;
@@ -607,9 +607,12 @@
             return;
         }
         validating = true;
-        var submitted = origin.Capture();
-        var save = open ? SaveAndOpenStructure : Save;
         try {
+            if (!await origin.ValidateAsync() || !IsCurrent(origin) || !origin.CanMutate || !SubmissionReady) {
+                return;
+            }
+            var submitted = origin.Capture();
+            var save = open ? SaveAndOpenStructure : Save;
             if (!await InspectFormAsync(origin)) {
                 return;
             }
@@ -674,7 +677,6 @@
     private void UndoMerge() => Draft.UndoMerge();
     private void ReviewChanged() {
         Draft.Definition.Review?.RecordInput();
-        StateHasChanged();
     }
 
     private async Task<bool> InspectFormAsync(ProjectEditorDraft origin, string? invalidMessage = null, string? inspectedForm = null) {
@@ -683,7 +685,7 @@
         if (module is null || !IsCurrent(origin)) {
             return false;
         }
-        var validity = await module.InvokeAsync<ProjectFormValidity>("inspect", inspectedForm ?? formId);
+        var validity = await BrowserInterop.InvokeAsync<ProjectFormValidity>(module, "inspect", inspectedForm ?? formId);
         if (!IsCurrent(origin)) {
             return false;
         }
@@ -716,7 +718,7 @@
     private bool IsCurrent(ProjectEditorDraft origin) => !retired && ReferenceEquals(Draft, origin);
 
     private async Task<IJSObjectReference?> AcquireModuleAsync() {
-        var module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/CanDoItAll.Projects.UI/project-editor.js");
+        var module = await BrowserInterop.InvokeAsync<IJSObjectReference>(JS, "import", "./_content/CanDoItAll.Projects.UI/project-editor.js");
         if (retired) {
             await ReleaseModuleAsync(module);
             return null;

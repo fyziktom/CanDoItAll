@@ -109,9 +109,13 @@
         }
     }
 
-    private Task SaveAsync(SharedProviderImportDraft draft, EventCallback<SharedProviderImportSubmission> save) =>
-        !IsBusy && ReferenceEquals(draft, Draft) && !draft.HasConflict && draft.Context.Validate()
-            ? save.InvokeAsync(draft.Capture()) : Task.CompletedTask;
+    private async Task SaveAsync(SharedProviderImportDraft draft, EventCallback<SharedProviderImportSubmission> save) {
+        var submission = draft.Capture();
+        if (!IsBusy && ReferenceEquals(draft, Draft) && await draft.CanSubmitAsync(submission) &&
+            !IsBusy && ReferenceEquals(draft, Draft)) {
+            await save.InvokeAsync(submission);
+        }
+    }
 
     private static string ResolveAvailabilityTone(SharedProviderImportAvailability state) => state switch
     {

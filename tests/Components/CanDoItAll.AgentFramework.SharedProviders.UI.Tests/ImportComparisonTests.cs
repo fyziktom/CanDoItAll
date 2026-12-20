@@ -5,6 +5,19 @@ namespace CanDoItAll.Tests.Components.SharedProvidersUi;
 
 public sealed class ImportComparisonTests {
     [Fact]
+    public async Task Changing_input_during_async_validation_prevents_dispatch_of_a_stale_submission() {
+        var draft = new SharedProviderImportDraft(Original());
+        var validation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        draft.Context.OnValidationRequested += (_, args) => args.AddAsyncValidator(_ => validation.Task);
+        var pending = draft.CanSubmitAsync(draft.Capture());
+        Assert.False(pending.IsCompleted);
+        draft.LocalAlias = "Updated while validating";
+        validation.SetResult();
+        Assert.False(await pending);
+        Assert.True(await draft.CanSubmitAsync(draft.Capture()));
+    }
+
+    [Fact]
     public void A_review_preserves_the_local_alias_and_takes_the_peers_independent_enabled_change_without_saving() {
         var original = Original();
         var draft = new SharedProviderImportDraft(original) { LocalAlias = "My unfinished alias" };
@@ -47,7 +60,7 @@ public sealed class ImportComparisonTests {
     }
 
     [Fact]
-    public void Invalid_raw_alias_survives_review_and_remains_invalid_for_a_separate_save() {
+    public async Task Invalid_raw_alias_survives_review_and_remains_invalid_for_a_separate_save() {
         var original = Original();
         var draft = new SharedProviderImportDraft(original) { LocalAlias = " " };
         draft.Reconcile(original with { ProviderToken = Guid.NewGuid(), Settings = new("Peer alias", false) });
@@ -57,7 +70,7 @@ public sealed class ImportComparisonTests {
         review.KeepIncomplete = true;
         Assert.True(draft.ApplyComparison());
         Assert.Equal(" ", draft.LocalAlias);
-        Assert.False(draft.CanSubmit(draft.Capture()));
+        Assert.False(await draft.CanSubmitAsync(draft.Capture()));
     }
 
     [Fact]

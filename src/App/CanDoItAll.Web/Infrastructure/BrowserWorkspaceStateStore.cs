@@ -1,3 +1,4 @@
+using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Infrastructure.Configuration;
 using CanDoItAll.Infrastructure.ControlPlane;
 using System.Text.Json;
@@ -20,7 +21,7 @@ public sealed class BrowserWorkspaceStateStore(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var activeProfile = RequireOriginalProfile();
-        var payload = await jsRuntime.InvokeAsync<string?>(
+        var payload = await BrowserInterop.InvokeAsync<string?>(jsRuntime,
             "CanDoItAll.browserState.load",
             cancellationToken,
             BuildStorageKey(activeProfile));
@@ -63,7 +64,7 @@ public sealed class BrowserWorkspaceStateStore(
             },
             _serializerOptions);
 
-        await jsRuntime.InvokeVoidAsync(
+        await BrowserInterop.InvokeVoidAsync(jsRuntime,
             "CanDoItAll.browserState.save",
             cancellationToken,
             BuildStorageKey(activeProfile),

@@ -111,6 +111,7 @@ internal sealed class WorkflowExternalResponsePageActorContextProvider(
     IAgentExecutionProfileGenerationSource profileGenerationSource,
     TimeProvider timeProvider) : IWorkflowExternalResponsePageActorContextProvider
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0013", Justification = "Reads the current principal per operation. No identity is retained between calls.")]
     public async ValueTask<WorkflowExternalResponseActorContext> GetCurrentAsync(
         CancellationToken cancellationToken = default)
     {

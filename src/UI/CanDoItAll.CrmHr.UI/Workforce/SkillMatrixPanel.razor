@@ -204,10 +204,24 @@
         }
     }
     private Task SelectSkillAsync(Guid id) => disposed ? Task.CompletedTask : SkillSelected.InvokeAsync(id);
-    private Task SubmitSkillAsync() => disposed || WritesDisabled || SkillSaveDisabled || pending.Count > 0 || !skillContext.Validate()
-        ? Task.CompletedTask : SavePartySkill.InvokeAsync();
-    private Task SubmitDefinitionAsync() => disposed || WritesDisabled || DefinitionSaveDisabled || !definitionContext.Validate()
-        ? Task.CompletedTask : SaveSkillDefinition.InvokeAsync();
+    private async Task SubmitSkillAsync() {
+        if (disposed || WritesDisabled || SkillSaveDisabled || pending.Count > 0) {
+            return;
+        }
+        var current = skillContext;
+        if (await current.ValidateAsync() && ReferenceEquals(current, skillContext) && !(disposed || WritesDisabled || SkillSaveDisabled || pending.Count > 0)) {
+            await SavePartySkill.InvokeAsync();
+        }
+    }
+    private async Task SubmitDefinitionAsync() {
+        if (disposed || WritesDisabled || DefinitionSaveDisabled) {
+            return;
+        }
+        var current = definitionContext;
+        if (await current.ValidateAsync() && ReferenceEquals(current, definitionContext) && !(disposed || WritesDisabled || DefinitionSaveDisabled)) {
+            await SaveSkillDefinition.InvokeAsync();
+        }
+    }
     private Task SkillTextAsync(WorkforceSkillField field) {
         if (disposed) {
             return Task.CompletedTask;

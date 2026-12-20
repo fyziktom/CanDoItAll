@@ -824,7 +824,7 @@
         if (disposed || !ReferenceEquals(draft, View.Editor)) {
             return false;
         }
-        var valid = context.Validate() && validity.IsValid;
+        var valid = await context.ValidateAsync() && validity.IsValid;
         if (!valid) {
             if (validity.SectionIndex is int section && section != View.SelectedEditorTabIndex) {
                 await View.HandleEditorTabChangedAsync(section);

@@ -109,7 +109,7 @@ public sealed class CapabilityAuthoringDraft : IDisposable {
         return true;
     }
 
-    public CapabilityAuthoringSubmission? Prepare(StringComparer environmentNameComparer, bool identityOnly = false) {
+    public async Task<CapabilityAuthoringSubmission?> PrepareAsync(StringComparer environmentNameComparer, bool identityOnly = false) {
         messages.Clear();
         var errors = new List<string>();
         var submission = CapabilityAuthoringSubmission.Capture(Model).ToEditorModel();
@@ -163,7 +163,7 @@ public sealed class CapabilityAuthoringDraft : IDisposable {
             messages.Add(new FieldIdentifier(Model, string.Empty), error);
         }
         Context.NotifyValidationStateChanged();
-        return Context.Validate() ? CapabilityAuthoringSubmission.Capture(submission) : null;
+        return await Context.ValidateAsync() ? CapabilityAuthoringSubmission.Capture(submission) : null;
     }
 
     private void RefreshConfiguration() {

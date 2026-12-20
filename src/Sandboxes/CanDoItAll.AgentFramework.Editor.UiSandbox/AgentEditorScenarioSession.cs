@@ -460,7 +460,7 @@ public sealed class AgentEditorScenarioSession(object receiver, AgentEditorScena
         if (!Draft.SelectedCapabilityIds.Remove(id)) {
             Draft.SelectedCapabilityIds.Add(id);
         }
-        if (Draft.Id.HasValue && context.Validate()) {
+        if (Draft.Id.HasValue && await context.ValidateAsync()) {
             await SaveAsync(context);
         }
     }

@@ -8,7 +8,7 @@
         <Button Text="Load current policy" Tone="ButtonTone.Default" Click="State.LoadAsync" Disabled="@State.IsBusy"
                 IsBusy="@State.IsBusy" data-testid="history-policy-load" />
         @if (State.CanCompare) {
-            <Button Text="Compare saved policy" Tone="ButtonTone.Default" Click="State.OpenComparison" data-testid="history-policy-compare" />
+            <Button Text="Compare saved policy" Tone="ButtonTone.Default" Click="State.OpenComparisonAsync" data-testid="history-policy-compare" />
         }
     </FormSection>
     @if (State.Error is not null) {

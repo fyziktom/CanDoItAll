@@ -43,7 +43,7 @@
             return;
         }
         playbackStarted = true;
-        await JsRuntime.InvokeVoidAsync(PlayAudioFunction, cancellationToken, audioOwnerId, Convert.ToBase64String(result.AudioBytes), result.ContentType);
+        await BrowserInterop.InvokeVoidAsync(JsRuntime, PlayAudioFunction, cancellationToken, audioOwnerId, Convert.ToBase64String(result.AudioBytes), result.ContentType);
     }
     private async Task OpenAsync() {
         try {

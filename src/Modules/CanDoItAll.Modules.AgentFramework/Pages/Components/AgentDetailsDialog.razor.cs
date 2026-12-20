@@ -615,7 +615,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
             NotificationService.Error(failureTitle, "Enter an agent name before saving. Your draft is preserved.");
             return false;
         }
-        if (!owner.Context.Validate()) {
+        if (!await owner.Context.ValidateAsync()) {
             return false;
         }
         using var request = CancellationTokenSource.CreateLinkedTokenSource(owner.CancellationToken);

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-19T23:19:18.000849+00:00",
+  "generated_utc": "2026-12-20T08:47:49.162843+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16400,
+  "allowance_count": 16403,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -47188,13 +47188,25 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/AgentTools/ImageGenerationAgentRuntimeToolProvider.cs",
       "category": "atomic-write",
-      "source_fingerprint": "1932723a04fe13ca94fc5e0b3696ef44d88bda2b60dabf6c0b1eddd9a98b569d",
+      "source_fingerprint": "6dc1481155e6f6c53af64fad31e51586e5fbb41a9ec145504082e5a9a2b56ffd",
       "count": 1
     },
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/AgentTools/ImageGenerationAgentRuntimeToolProvider.cs",
       "category": "atomic-write",
-      "source_fingerprint": "1fe2abe7260b450fc23829ab2f737fae648c889af993e84a49a8fedf006a880c",
+      "source_fingerprint": "80a4b74f0b9bbc3c923d1995f09e609538f2365ad8304b3bd830d3fd99dcf254",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/AgentTools/ImageGenerationAgentRuntimeToolProvider.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "c07f25c52bb5d5f7efb3b249e401dabbaab25713e5d0a9fc3f7c555720c66008",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/AgentTools/ImageGenerationAgentRuntimeToolProvider.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "ef75b95bede6b85443caae7fcd8ff5d5edf139c31125668048cfdccdd834801c",
       "count": 1
     },
     {
@@ -47238,6 +47250,12 @@
       "category": "link-reparse",
       "source_fingerprint": "5684bd7a2e2cd95442a22454a872e498d4824b3c39a3fe99701ba66bc5dd8159",
       "count": 2
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/AgentTools/ImageGenerationAgentRuntimeToolProvider.cs",
+      "category": "path-api",
+      "source_fingerprint": "8eace6a000d4061a1ff32afa88b4f43f726b6d06939846b1a4b21da99156eed3",
+      "count": 1
     },
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/AgentTools/ImageGenerationAgentRuntimeToolProvider.cs",

@@ -113,7 +113,7 @@ public sealed class AppToolbarState(IJSRuntime js) : IPageHeaderOutlet {
     }
 
     public async Task SetStatsVisibleAsync(bool visible) {
-        await js.InvokeVoidAsync("CanDoItAll.browserState.saveCookie", StatsVisibleCookieName, visible ? "true" : "false");
+        await BrowserInterop.InvokeVoidAsync(js, "CanDoItAll.browserState.saveCookie", StatsVisibleCookieName, visible ? "true" : "false");
         StatsVisible = visible;
         Changed?.Invoke();
     }

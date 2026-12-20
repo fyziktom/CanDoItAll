@@ -39,12 +39,12 @@
         objectReference ??= DotNetObjectReference.Create(this);
         if (!initialized)
         {
-            await JsRuntime.InvokeVoidAsync("CanDoItAll.workbenchCanvas.create", host, objectReference, Surface, SelectedNodeId, Surface.ViewStateJson);
+            await BrowserInterop.InvokeVoidAsync(JsRuntime, "CanDoItAll.workbenchCanvas.create", host, objectReference, Surface, SelectedNodeId, Surface.ViewStateJson);
             initialized = true;
             return;
         }
 
-        await JsRuntime.InvokeVoidAsync("CanDoItAll.workbenchCanvas.update", host, Surface, SelectedNodeId, Surface.ViewStateJson);
+        await BrowserInterop.InvokeVoidAsync(JsRuntime, "CanDoItAll.workbenchCanvas.update", host, Surface, SelectedNodeId, Surface.ViewStateJson);
     }
 
     [JSInvokable]
@@ -71,7 +71,7 @@
     {
         if (initialized)
         {
-            await JsRuntime.InvokeVoidAsync("CanDoItAll.workbenchCanvas.dispose", host);
+            await BrowserInterop.InvokeVoidAsync(JsRuntime, "CanDoItAll.workbenchCanvas.dispose", host);
         }
 
         objectReference?.Dispose();

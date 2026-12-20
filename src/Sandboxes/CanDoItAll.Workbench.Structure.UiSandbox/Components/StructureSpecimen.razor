@@ -83,7 +83,6 @@
 
     private async Task HandleDialogAsync(StructureDialogIntent intent) {
         var operation = scenario!.HandleDialogAsync(intent);
-        StateHasChanged();
         await operation;
     }
 

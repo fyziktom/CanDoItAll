@@ -247,7 +247,7 @@
     private async Task SaveAsync(ProjectEditorSubmission submitted, bool navigate) {
         var target = draft;
         var owner = store;
-        if (!target.CanMutate || !target.Validate()) {
+        if (!target.CanMutate || !await target.ValidateAsync() || !target.CanMutate) {
             return;
         }
         target.Mutation = ProjectEditorMutationState.Saving;

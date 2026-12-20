@@ -116,14 +116,14 @@ public sealed class ProviderRendererTests {
         await Tab(cut, ProviderEditorSection.Thinking);
         await Tab(cut, ProviderEditorSection.Prices);
         Assert.Equal("1e-", cut.Find("[data-testid='provider-pricing-input-0']").GetAttribute("value"));
-        await cut.InvokeAsync(() => Assert.False(view.Editor.Validate()));
+        await cut.InvokeAsync(async () => Assert.False(await view.Editor.ValidateAsync()));
         await cut.InvokeAsync(() => view.ExecuteAsync(new(Target(view), ProviderEditorAction.Save)));
         Assert.Equal(0, view.SaveCount);
         Assert.Equal("{unclosed", view.Editor.Model.ConfigurationJson);
         cut.Find("[data-testid='provider-pricing-input-0']").Input("0");
         await Tab(cut, ProviderEditorSection.Runtime);
         cut.Find("[data-testid='providers-config-json']").Input("{}");
-        await cut.InvokeAsync(() => Assert.True(view.Editor.Validate()));
+        await cut.InvokeAsync(async () => Assert.True(await view.Editor.ValidateAsync()));
         await context.DisposeRenderedComponentsAsync();
     }
 
@@ -168,7 +168,7 @@ public sealed class ProviderRendererTests {
             Assert.Equal(12.345m, value());
             cut.Find($"[data-testid='provider-pricing-{field}-0']").Input(string.Empty);
             if (field is "input" or "cached" or "output") {
-                await cut.InvokeAsync(() => Assert.False(view.Editor.Validate()));
+                await cut.InvokeAsync(async () => Assert.False(await view.Editor.ValidateAsync()));
                 Assert.Equal(12.345m, value());
                 cut.Find($"[data-testid='provider-pricing-{field}-0']").Input("0");
             } else {

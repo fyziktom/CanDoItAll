@@ -22,13 +22,16 @@ public sealed class TestLabDraft {
     public string Message { get; set; } = "Ready";
     public bool CanSave => Pending is null && SaveState is not (TestLabSaveState.Unknown or TestLabSaveState.Conflict);
 
-    public TestLabDraft(TestPlanEditorModel model) {
+    public TestLabDraft(TestPlanEditorModel model, bool validateInitialInput = false) {
         Model = model;
         Baseline = TestLabSubmission.Clone(model);
         Context = new(model);
         validation = new(Context);
         Context.OnValidationRequested += (_, _) => Validate();
         Context.OnFieldChanged += (_, _) => Edited();
+        if (validateInitialInput) {
+            Validate();
+        }
     }
 
     public void Edited() => Revision++;
@@ -63,8 +66,9 @@ public sealed class TestLabDraft {
         Context.NotifyFieldChanged(new(Model, nameof(Model.ProjectId)));
     }
 
-    public TestLabSubmission? BeginSave() {
-        if (!CanSave || !Context.Validate()) {
+    public async Task<TestLabSubmission?> BeginSaveAsync() {
+        var revision = Revision;
+        if (!CanSave || !await Context.ValidateAsync() || !CanSave || revision != Revision) {
             return null;
         }
         LastCommitted = null;

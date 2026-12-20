@@ -66,8 +66,10 @@ public sealed class SharedProviderImportDraft {
 
     public SharedProviderImportSubmission Capture() => new(Id, Baseline, Settings, aliasRevision, enabledRevision);
 
-    public bool CanSubmit(SharedProviderImportSubmission submission) =>
-        submission == Capture() && !HasConflict && Context.Validate();
+    public async Task<bool> CanSubmitAsync(SharedProviderImportSubmission submission) {
+        bool IsCurrent() => !HasConflict && submission == Capture();
+        return IsCurrent() && await Context.ValidateAsync() && IsCurrent();
+    }
 
     public void Reconcile(SharedProviderImportBaseline latest) {
         EnsureIdentity(latest);

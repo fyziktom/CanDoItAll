@@ -10,7 +10,7 @@ namespace CanDoItAll.Tests.Unit.TestLab;
 
 public sealed class TestLabSessionTests {
     [Fact]
-    public void Comparison_preserves_unfinished_timestamp_and_accepts_disjoint_current_rows() {
+    public async Task Comparison_preserves_unfinished_timestamp_and_accepts_disjoint_current_rows() {
         var planId = Guid.NewGuid();
         var profileId = Guid.NewGuid();
         var draft = new TestLabDraft(new() {
@@ -37,7 +37,7 @@ public sealed class TestLabSessionTests {
         Assert.Equal("Case added by another editor", Assert.Single(draft.Model.Cases).Name);
         Assert.Same(run, Assert.Single(draft.Model.Runs));
         Assert.Equal("2026-11-", draft.Timestamp(run));
-        Assert.Null(draft.BeginSave());
+        Assert.Null(await draft.BeginSaveAsync());
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public sealed class TestLabSessionTests {
         Assert.Equal(reads, fixture.Owner.Reads);
         Assert.Same(fixture.Owner.Project.Admission, draft.Model.ExpectedProjectAdmission);
         Assert.Equal("unfinished", draft.Timestamp(draft.Model.Runs[0]));
-        Assert.False(draft.Context.Validate());
+        Assert.False(await draft.Context.ValidateAsync());
         Assert.Equal(TestLabSection.Evidence, fixture.Session.State.Section);
         Assert.Equal("filter", fixture.Session.State.Filter.Search);
     }
@@ -292,7 +292,7 @@ public sealed class TestLabSessionTests {
         Assert.NotNull(first.Id);
         Assert.Null(replacement.Id);
         Assert.Equal("invalid raw time", draft.Timestamp(draft.Model.Runs[0]));
-        Assert.False(draft.Context.Validate());
+        Assert.False(await draft.Context.ValidateAsync());
         Assert.Equal(TestLabSection.Runs, fixture.Session.State.Section);
         Assert.Equal("keep filter", fixture.Session.State.Filter.Search);
     }

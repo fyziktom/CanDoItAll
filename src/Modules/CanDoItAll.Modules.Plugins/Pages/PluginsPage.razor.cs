@@ -1,3 +1,4 @@
+using CanDoItAll.Components.BaseLib;
 using CanDoItAll.AppComponents.Navigation;
 using CanDoItAll.Modules.Plugins.Presentation;
 using Microsoft.AspNetCore.Components;
@@ -26,7 +27,7 @@ public partial class PluginsPage : IPluginsWorkspaceRoute {
     protected override void OnInitialized() {
         url = new(Navigation, PluginsUrlCodec.Instance, History, typeof(PluginsPage));
         workspace = Session.CreateWorkspace(new Uri(Navigation.BaseUri),
-            target => JsRuntime.InvokeVoidAsync("open", target, "_blank", "noopener,noreferrer").AsTask(), this);
+            target => BrowserInterop.InvokeVoidAsync(JsRuntime, "open", target, "_blank", "noopener,noreferrer").AsTask(), this);
         workspace.Changed += OnChanged;
     }
 

@@ -466,7 +466,7 @@
 @if (currentReview.Review is { } review) {
     <WorkflowDefinitionReviewDialog Review="review" Previous="currentReview.Previous"
         CanApply="@(IsCurrent && !saveUnknown && ReviewStaleMessage.Length == 0 && currentReview.CanApply(document))"
-        Busy="currentReview.IsReading" StaleMessage="@ReviewStaleMessage" Changed="CurrentReviewChangedAsync"
+        Busy="currentReview.IsReading" StaleMessage="@ReviewStaleMessage" Changed="StateHasChanged"
         Apply="ApplyCurrentReviewAsync" Cancel="CloseCurrentReviewAsync" Refresh="CheckCurrentAsync" />
 }
 

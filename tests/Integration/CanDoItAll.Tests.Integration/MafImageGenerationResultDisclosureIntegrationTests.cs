@@ -99,6 +99,63 @@ public sealed class MafImageGenerationResultDisclosureIntegrationTests {
         Assert.Equal(saved, await fixture.ProposalAsync());
     }
 
+    public enum ImageFault {
+        Timeout,
+        Throttle,
+        Network,
+        MalformedResponse,
+        OutputConflict,
+        ConcurrentWrite
+    }
+
+    [Theory]
+    [InlineData(ImageFault.Timeout, "timed out")]
+    [InlineData(ImageFault.Throttle, "HTTP 429")]
+    [InlineData(ImageFault.Network, "network request failed")]
+    [InlineData(ImageFault.MalformedResponse, "could not be decoded")]
+    [InlineData(ImageFault.OutputConflict, "saving it failed")]
+    [InlineData(ImageFault.ConcurrentWrite, "saving it failed")]
+    public async Task Unconfirmed_image_dispatch_retains_safe_diagnostics_without_replay(ImageFault fault, string expected) {
+        await using var fixture = await Fixture.CreateAsync();
+        const string detail = "private provider data";
+        var outputPath = fixture.WorkspacePaths().ResolveFilePath(fixture.Request.OutputWorkspacePath, allowMissing: true).FullPath;
+        fixture.Generation.OnGenerate = () => {
+            switch (fault) {
+                case ImageFault.Timeout:
+                    throw new TaskCanceledException(detail, new TimeoutException());
+                case ImageFault.Throttle:
+                    throw new HttpRequestException(detail, null, System.Net.HttpStatusCode.TooManyRequests);
+                case ImageFault.Network:
+                    throw new HttpRequestException(detail);
+                case ImageFault.MalformedResponse:
+                    throw new JsonException(detail);
+                case ImageFault.OutputConflict:
+                    Directory.CreateDirectory(outputPath);
+                    return Task.CompletedTask;
+                case ImageFault.ConcurrentWrite:
+                    return File.WriteAllBytesAsync(outputPath, [9, 8, 7]);
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(fault));
+            }
+        };
+        await fixture.ApproveAsync();
+        var client = new ImageClient(fixture.Request);
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => fixture.ExecuteAsync(client));
+        Assert.Contains("tool-admission.reconciliation-required", Codes(failure));
+        Assert.True(AgentProviderFailureDisplayFormatter.TryFormat(fixture.Journal.Provider, failure, out var display));
+        Assert.Contains(expected, display.Message);
+        Assert.Contains(ImageGenerationToolPolicy.ImageGenerationCreate, display.Message);
+        Assert.DoesNotContain(detail, display.Message);
+        Assert.DoesNotContain(detail, failure.ToString());
+        Assert.Equal(AgentToolProposalState.ReconciliationRequired, (await fixture.ProposalAsync()).State);
+        Assert.Equal(0, client.Requests);
+        Assert.Single(fixture.Generation.Requests);
+        Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(outputPath)!, "*.tmp"));
+        if (fault == ImageFault.ConcurrentWrite) {
+            Assert.Equal(new byte[] { 9, 8, 7 }, await File.ReadAllBytesAsync(outputPath));
+        }
+    }
+
     [Fact]
     public async Task Lost_metered_image_acknowledgement_remains_uncertain_after_restart_and_never_dispatches_again() {
         await using var fixture = await Fixture.CreateAsync();
@@ -279,9 +336,12 @@ public sealed class MafImageGenerationResultDisclosureIntegrationTests {
             => Assert.Single((await journal.NewStore().GetExecutionRunAsync(journal.Session.ExecutionRunId))!.ToolAdmission!.Batches
                 .SelectMany(batch => batch.Proposals));
 
+        internal IWorkspacePathResolutionService WorkspacePaths() => new WorkspacePathResolutionService(
+            journal.WorkspaceRoot, Services.GetRequiredService<IPhysicalFileSystemPathPolicyFactory>(), journal.StorageScope);
+
         internal Task<AgentRuntimeResponse> ExecuteAsync(ImageClient client, IWorkspacePathResolutionService? paths = null,
             bool legacyAttachment = false) {
-            paths ??= new WorkspacePathResolutionService(journal.WorkspaceRoot, Services.GetRequiredService<IPhysicalFileSystemPathPolicyFactory>(), journal.StorageScope);
+            paths ??= WorkspacePaths();
             var disclosure = new ImageGenerationResultDisclosureService(Services.GetRequiredService<IAgentToolAdmissionVerifier>(),
                 Services.GetRequiredService<IAgentExecutionAuthorityResolver>(), Services.GetRequiredService<IAgentCatalogReadLeaseStore>(),
                 Services.GetRequiredService<ICanonicalRuntimeDatabase>(), Services.GetRequiredService<IDatabaseRuntimeState>(),

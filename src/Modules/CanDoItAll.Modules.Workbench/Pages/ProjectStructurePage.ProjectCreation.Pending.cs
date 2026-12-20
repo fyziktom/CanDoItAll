@@ -115,7 +115,7 @@ public partial class ProjectStructurePage {
     private async Task SaveProjectCreateAsync(ProjectStructureAuthoringOpening? opening, ProjectEditorDraft target,
         ProjectEditorSubmission submitted, bool openStructure = false) {
         if (opening is null || !showProjectCreateModal || !ReferenceEquals(target, projectCreateDraft) ||
-            !target.CanMutate || !target.Validate() || !ValidateProjectCreateCapture(target) ||
+            !target.CanMutate || !await target.ValidateAsync() || !target.CanMutate || !ValidateProjectCreateCapture(target) ||
             !TryBeginAuthoring(opening, projectCreateOpening)) {
             return;
         }

@@ -39,8 +39,11 @@ public abstract class CrmHrWorkspaceSurface<TView> : ComponentBase, IHandleEvent
 
     // An action outside the form element (a dialog footer button) validates the same form the submit path validates,
     // parsing errors included, before it reaches the host.
-    protected static Task SubmitAsync(EditContext? context, Func<Task> submit)
-        => context is null || context.Validate() ? submit() : Task.CompletedTask;
+    protected static async Task SubmitAsync(EditContext? context, Func<Task> submit) {
+        if (context is null || await context.ValidateAsync()) {
+            await submit();
+        }
+    }
 
     Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem callback, object? arg)
     {

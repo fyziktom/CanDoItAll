@@ -189,6 +189,7 @@ public sealed class BrowserProjectPendingSubmissionStoreTests {
         epoch = operation.Epoch.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), id = operation.Id.ToString("D")
     };
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class Runtime(Func<string, object?[]?, Task<object?>> invoke) : IJSRuntime, IJSObjectReference {
         public int Schema { get; init; } = 1;
         public int ReferenceDisposals { get; private set; }

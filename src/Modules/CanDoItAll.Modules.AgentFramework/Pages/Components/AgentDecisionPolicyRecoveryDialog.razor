@@ -42,7 +42,12 @@
     protected override async Task OnAfterRenderAsync(bool firstRender) {
         if (!initialReadStarted && admitted && RendererInfo.IsInteractive && Opening.IsReady) {
             initialReadStarted = true;
-            await ReadAsync();
+            var read = ReadAsync();
+            StateHasChanged();
+            await read;
+            if (!disposed) {
+                StateHasChanged();
+            }
         }
     }
 
@@ -51,14 +56,9 @@
             return;
         }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(reads.Token, OwnerLifetime);
-        var read = session.ReadAsync(cancellation.Token);
-        StateHasChanged();
-        await read;
+        await session.ReadAsync(cancellation.Token);
         if (!Opening.IsReady && !disposed) {
             await AccessRetired.InvokeAsync();
-        }
-        if (!disposed) {
-            StateHasChanged();
         }
     }
 

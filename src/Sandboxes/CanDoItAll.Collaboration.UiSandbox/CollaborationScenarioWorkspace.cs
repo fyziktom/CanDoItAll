@@ -188,7 +188,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     }
 
     public async Task CreateAsync(CollaborationDraft<CollaborationThreadEditorModel> origin) {
-        if (disposed || !ReferenceEquals(origin, NewThread) || !origin.TryBegin()) {
+        if (disposed || !ReferenceEquals(origin, NewThread) || !await origin.TryBeginAsync()) {
             return;
         }
         var submission = new { origin.Model.Subject, origin.Model.MessageBody, origin.Model.ContextLabel, origin.Model.ContextRoute, origin.Model.ContextKind, origin.Model.ItemKind };
@@ -227,7 +227,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     }
 
     public async Task ReplyAsync(CollaborationTarget target, CollaborationDraft<CollaborationReplyEditorModel> origin) {
-        if (!Current(target) || !ReferenceEquals(origin, Reply) || Workspace?.SelectedThread is null || !origin.TryBegin()) {
+        if (!Current(target) || !ReferenceEquals(origin, Reply) || Workspace?.SelectedThread is null || !await origin.TryBeginAsync()) {
             return;
         }
         var body = origin.Model.MessageBody;

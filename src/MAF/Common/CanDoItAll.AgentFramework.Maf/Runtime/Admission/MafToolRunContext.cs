@@ -19,6 +19,7 @@ internal sealed class MafToolRunContext {
     private readonly MafContextToolRegistration[] contextToolRegistrations;
     private readonly IReadOnlyList<AITool> nativeTools;
     private readonly HashSet<AgentToolBusinessIntentId> completedInCurrentInvocation = [];
+    private readonly Dictionary<AgentToolBusinessIntentId, AgentToolAdmissionException> uncertainDispatches = [];
     private int responseCursor;
     private AgentToolBatchId? dispatchBatch;
     private AgentToolJournalRecord? recoveryState;
@@ -426,8 +427,10 @@ internal sealed class MafToolRunContext {
             }
         }
 
+        var resultReturned = false;
         try {
             var result = await InvokeAuthorizedAsync();
+            resultReturned = true;
             var resolvedReadFailure = invocationEnteredAfterAuthorization &&
                 claim.Proposal.State is AgentToolProposalState.Executing or AgentToolProposalState.ReconciliationRequired &&
                 payload.Effect == AgentToolProposalEffect.Read &&
@@ -455,7 +458,12 @@ internal sealed class MafToolRunContext {
             }
             await PauseForPendingNativeApprovalAsync(cancellationToken);
             return (MafToolResultCheckpointCodec.Restore(checkpoint, effect), effect);
-        } catch {
+        } catch (Exception error) {
+            if (payload.Recovery == AgentToolProposalRecovery.ReconcileBeforeRetry) {
+                // The SDK may catch the tool exception and request another turn. Keep only safe evidence for that intent.
+                uncertainDispatches.TryAdd(claim.Proposal.IntentId,
+                    AgentToolAdmissionException.UnconfirmedDispatch(payload.ToolName, error, resultReturned));
+            }
             try {
                 await journal.PreserveUncertainInvocationAsync(claim, CancellationToken.None);
             } catch {
@@ -505,8 +513,8 @@ internal sealed class MafToolRunContext {
         foreach (var proposal in saved.Batches.SelectMany(batch => batch.Proposals)) {
             if (proposal.State is AgentToolProposalState.Executing or AgentToolProposalState.ReconciliationRequired &&
                 proposal.Payload.Recovery == AgentToolProposalRecovery.ReconcileBeforeRetry) {
-                throw new AgentToolAdmissionException("tool-admission.reconciliation-required",
-                    "A previously dispatched non-idempotent tool is uncertain. Reconcile it before provider replay or any effect.");
+                throw uncertainDispatches.GetValueOrDefault(proposal.IntentId)
+                    ?? AgentToolAdmissionException.UnconfirmedDispatch(proposal.Payload.ToolName);
             }
 
             if (proposal.ProviderCall is not null) {

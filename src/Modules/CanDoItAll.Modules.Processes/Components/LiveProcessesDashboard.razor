@@ -733,7 +733,7 @@
             await JsRuntime.InvokeVoidAsync("localStorage.removeItem", legacyStorageKey);
         } catch (JsonException exception) {
             operatorActionError = $"Stored hidden process card preferences were invalid and were cleared: {exception.Message}";
-            await JsRuntime.InvokeVoidAsync("localStorage.removeItem", readingStorageKey);
+            await BrowserInterop.InvokeVoidAsync(JsRuntime, "localStorage.removeItem", readingStorageKey);
         } catch (Exception exception) when (exception is JSException or InvalidOperationException) {
             operatorActionError = $"Could not load hidden process card preferences: {exception.Message}";
         }

@@ -335,6 +335,7 @@ public sealed class FileToolsHostActionsTests
         public FileToolsBrowseSourceActionAvailability ActionAvailability { get; } = availability;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class RecordingJsRuntime(Func<RecordingJsModule> createModule) : IJSRuntime
     {
         public List<RecordingJsModule> Modules { get; } = [];
@@ -360,6 +361,7 @@ public sealed class FileToolsHostActionsTests
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class RecordingJsModule(
         Func<string, object?[]?, CancellationToken, ValueTask>? invoke = null) : IJSObjectReference
     {

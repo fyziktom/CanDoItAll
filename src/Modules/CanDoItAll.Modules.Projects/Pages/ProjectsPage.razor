@@ -1082,25 +1082,20 @@ tests: component:ProjectsPageTests, e2e:projects-smoke
 
     private Task ReadCurrentDefinitionAsync(ProjectEditorDraft target) => comparisons.ReadAsync(target, readLifetime.Token);
 
-    private void DiscardAndReloadDefinition(ProjectEditorDraft target) => StartCurrentDefinitionDraft(target, preservePrevious: false);
+    private void DiscardAndReloadDefinition(ProjectEditorDraft target) => StartCurrentDefinitionDraft(target);
 
     private Task BeginDefinitionReconciliation(ProjectEditorDraft target) => comparisons.BeginAsync(target, readLifetime.Token);
 
     private Task ApplyDefinitionReconciliationAsync(ProjectEditorDraft target) => comparisons.ApplyAsync(target, readLifetime.Token);
 
-    private void StartCurrentDefinitionDraft(ProjectEditorDraft target, bool preservePrevious) {
+    private void StartCurrentDefinitionDraft(ProjectEditorDraft target) {
         if (!showProjectModal || !ReferenceEquals(draft, target) ||
             !target.HasCurrentDefinition || editorOperations.ContainsKey(target)) {
             return;
         }
-        if (preservePrevious && !target.EditContext.Validate()) {
-            target.Message = "Complete or clear invalid dates before preserving this draft for reconciliation. Discard and reload remains available.";
-            target.IsError = true;
-            return;
-        }
         editorIntent++;
         editorRead?.Cancel();
-        draft = target.StartFromCurrent(preservePrevious);
+        draft = target.StartFromCurrent(false);
         wizardStep = 0;
         modalMode = ProjectsModalMode.Editor;
         PublishModalSection();

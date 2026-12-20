@@ -919,10 +919,6 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         return Task.CompletedTask;
     }
 
-    private Task CurrentReviewChangedAsync() {
-        StateHasChanged();
-        return Task.CompletedTask;
-    }
 
     private async Task ApplyCurrentReviewAsync() {
         if (!IsCurrent || editingAccessRetired || saveUnknown || ReviewStaleMessage.Length > 0 || !currentReview.CanApply(document)) {

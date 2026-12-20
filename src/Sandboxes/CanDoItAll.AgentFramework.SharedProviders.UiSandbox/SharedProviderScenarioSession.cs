@@ -26,11 +26,10 @@ public sealed class SharedProviderScenarioSession : ISharedProviderSharingView, 
     }
     public Task ReviewPendingSourceAsync(Guid attemptId) => sourceRecovery?.AttemptId == attemptId && sourceDraft is { } draft
         ? CompareSourceAsync(draft.Id) : Task.CompletedTask;
-    public Task CompareSourceAsync(Guid draftId) {
+    public async Task CompareSourceAsync(Guid draftId) {
         if (Sources.Editor is { } draft && draft.Id == draftId) {
-            draft.Compare();
+            await draft.CompareAsync();
         }
-        return Task.CompletedTask;
     }
 
     public Task ApplySourceComparisonAsync(Guid draftId) {
@@ -160,7 +159,7 @@ public sealed class SharedProviderScenarioSession : ISharedProviderSharingView, 
     }
 
     public async Task SaveImportedAsync(SharedProviderSharingOrigin origin, SharedProviderImportSubmission submission) {
-        if (!CanWrite(origin) || !ImportDraft.CanSubmit(submission)) {
+        if (!CanWrite(origin) || !await ImportDraft.CanSubmitAsync(submission)) {
             return;
         }
         await WriteSharingAsync(() => {
@@ -250,7 +249,7 @@ public sealed class SharedProviderScenarioSession : ISharedProviderSharingView, 
         }
     }
     public async Task SaveAsync(SharedProviderSourceSubmission submission) {
-        if (Sources.WritesBlocked || sourceDraft is not { } draft || !draft.CanSubmit(submission)) {
+        if (Sources.WritesBlocked || sourceDraft is not { } draft || !await draft.CanSubmitAsync(submission)) {
             return;
         }
         if (MetadataError is not null || !Credentials.Any(item => item.Id == submission.Values.CredentialReference)) {

@@ -178,7 +178,7 @@ public sealed class DataSourcesSession : IDisposable {
     }
 
     public async Task SaveAsync() {
-        if (!CanMutate || !EditContext.Validate()) {
+        if (!CanMutate || !await EditContext.ValidateAsync()) {
             return;
         }
         var draft = Draft;

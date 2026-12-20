@@ -248,7 +248,15 @@
             throw new InvalidOperationException("A different recruitment draft requires a new form lifetime.");
         }
     }
-    public Task SubmitAsync() => disposed || SaveDisabled || pending.Count > 0 || !context.Validate() ? Task.CompletedTask : SaveApplication.InvokeAsync();
+    public async Task SubmitAsync() {
+        if (disposed || SaveDisabled || pending.Count > 0) {
+            return;
+        }
+        var current = context;
+        if (await current.ValidateAsync() && ReferenceEquals(current, context) && !(disposed || SaveDisabled || pending.Count > 0)) {
+            await SaveApplication.InvokeAsync();
+        }
+    }
     private Task TextAsync(RecruitmentApplicationField field) {
         if (disposed) {
             return Task.CompletedTask;

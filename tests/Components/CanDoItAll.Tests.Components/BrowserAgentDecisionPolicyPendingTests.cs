@@ -154,6 +154,7 @@ public sealed class BrowserAgentDecisionPolicyPendingTests {
             => ValueTask.FromResult(TrustedLocal ? new ClaimsPrincipal(new ClaimsIdentity([new(ClaimTypes.NameIdentifier, "local-operator")],
                 LocalOperatorAuthenticationStateProvider.AuthenticationType)) : null);
     }
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class BrowserRuntime : IJSRuntime {
         public BrowserModule Module { get; } = new();
         public int Imports { get; private set; }
@@ -165,6 +166,7 @@ public sealed class BrowserAgentDecisionPolicyPendingTests {
             return ValueTask.FromResult((TValue)(object)Module);
         }
     }
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class BrowserModule : IJSObjectReference {
         public int MaximumRecords { get; set; } = BrowserAgentDecisionPolicyPendingStore.MaximumRecords;
         public int Reads { get; private set; }

@@ -113,7 +113,7 @@ public sealed class ProviderScenarioSession : IProviderProfilesView {
         }
         var editor = Editor;
         var captured = ProviderEditorDraft.Copy(editor.Model);
-        if (intent.Action is ProviderEditorAction.Save or ProviderEditorAction.RetryVerified && !editor.Validate()) {
+        if (intent.Action is ProviderEditorAction.Save or ProviderEditorAction.RetryVerified && !await editor.ValidateAsync()) {
             Outcome = "Fix the retained invalid fields before saving.";
             return;
         }

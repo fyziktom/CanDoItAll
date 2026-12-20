@@ -300,7 +300,7 @@ public sealed class ProviderProfilesSession(IProviderProfilesReads reads, Provid
             return;
         }
         comparisonSubmission = submission;
-        Comparison = new(Original, Draft, current, !Editor.Validate());
+        Comparison = new(Original, Draft, current, !await Editor.ValidateAsync());
     }
 
     public bool ApplyComparison() {

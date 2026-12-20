@@ -96,6 +96,7 @@ public sealed class SchedulerCalendarTests : BunitContext {
         Assert.Equal(1, module.Disposals);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class HeldImport : IJSRuntime {
         public TaskCompletionSource<IJSObjectReference> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
@@ -105,6 +106,7 @@ public sealed class SchedulerCalendarTests : BunitContext {
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class CalendarModule : IJSObjectReference {
         public List<string> Calls { get; } = [];
         public int Disposals { get; private set; }

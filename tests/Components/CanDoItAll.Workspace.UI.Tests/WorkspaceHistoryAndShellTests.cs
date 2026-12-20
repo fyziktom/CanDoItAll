@@ -79,7 +79,7 @@ public sealed class WorkspaceHistoryAndShellTests {
         Assert.Null(local.Preview);
         Assert.False(local.CanApply);
         await local.LoadAsync();
-        local.OpenComparison();
+        await local.OpenComparisonAsync();
         var review = Assert.IsType<WorkspaceHistoryPolicyReview>(local.Comparison);
         Assert.False(local.CanApplyComparison);
         review.Retention.UseLocal();

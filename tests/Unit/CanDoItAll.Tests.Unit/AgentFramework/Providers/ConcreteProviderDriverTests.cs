@@ -111,6 +111,27 @@ public sealed class ConcreteProviderDriverTests
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    public async Task Image_http_errors_preserve_status_without_echoing_the_response(HttpStatusCode status) {
+        var sent = 0;
+        using var client = new HttpClient(new CapturingHandler((_, _) => {
+            sent++;
+            return new HttpResponseMessage(status) { Content = new StringContent("private response") };
+        }));
+        var driver = new OpenAiProviderDriver(client, new FixedCredentialResolver("test-key"));
+        var provider = CreateProvider(ProviderKind.OpenAi, "https://api.openai.test/v1", "gpt-image", purpose: ProviderProfilePurpose.ImageGeneration);
+        var failure = await Assert.ThrowsAsync<HttpRequestException>(() => driver.GenerateImageAsync(
+            new(provider, provider.DefaultModel, "Garden", "1024x1024", "low", ProviderGeneratedImageFormat.Png, [])));
+        Assert.Equal(status, failure.StatusCode);
+        Assert.DoesNotContain("private response", failure.ToString());
+        Assert.Equal(1, sent);
+        var sanitized = ProviderFailureDisclosurePolicy.CreateBoundaryException(provider, ProviderFailureOperation.RuntimeRequest, failure);
+        Assert.Equal((int)status, sanitized.DiagnosticStatusCode);
+    }
+
+    [Theory]
     [InlineData(OpenAiModelIds.GptImage26Sunburst, "xhigh")]
     [InlineData(OpenAiModelIds.GptImage26Flare, "max")]
     [InlineData(OpenAiModelIds.GptImage25Sunburst, "xhigh")]

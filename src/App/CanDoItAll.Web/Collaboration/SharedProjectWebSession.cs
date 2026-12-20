@@ -64,6 +64,7 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
             issuerId is { } manager ? Active(manager, ApiAccessScopeNames.ManageTransfers).AuthenticationRevision : null, recipient.UserName);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0013", Justification = "Reads the current principal per operation. No identity is retained between calls.")]
     internal async Task<ApiSessionIdentity> RequireAccountAsync(CancellationToken cancellationToken) {
         if (http.HttpContext?.Features.Get<SharedWebEndpoints.FileDownloadSession>() is { } file) {
             return (await resolver.ResolveAsync(file.Principal, cancellationToken))?.Account ?? throw new UnauthorizedAccessException();
@@ -78,6 +79,7 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
         return current.Account;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0013", Justification = "Reads the current principal per operation. No identity is retained between calls.")]
     internal async Task<(ApiTokenRecord Credential, ApiSessionIdentity Account)> RequireBrowserSessionAsync(CancellationToken token) {
         var state = await authentication.GetAuthenticationStateAsync();
         return await resolver.ResolveAsync(state.User, token) ?? throw new UnauthorizedAccessException();

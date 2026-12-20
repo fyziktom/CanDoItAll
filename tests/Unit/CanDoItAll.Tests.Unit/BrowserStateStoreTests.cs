@@ -104,6 +104,7 @@ public sealed class BrowserStateStoreTests
         public ResolvedDatabaseProfile ResolveCurrentProfile() => Profile;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class TestJsRuntime : IJSRuntime
     {
         public string? LoadedPayload { get; init; }

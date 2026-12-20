@@ -18,8 +18,14 @@ public interface IAppNavigationHistory {
 }
 
 public sealed class BrowserNavigationHistory(IJSRuntime js) : IAppNavigationHistory {
-    public ValueTask BackAsync(CancellationToken cancellationToken = default)
-        => js.InvokeVoidAsync("history.back", cancellationToken);
+    public async ValueTask BackAsync(CancellationToken cancellationToken = default) {
+        try {
+            await js.InvokeVoidAsync("history.back", cancellationToken);
+        } catch (Exception error) when (error is JSException or JSDisconnectedException or OperationCanceledException) {
+            error.Data[nameof(BrowserNavigationHistory)] = nameof(BackAsync);
+            throw;
+        }
+    }
 
     // Blazor keeps HistoryEntryState as userState in the browser entry. A runtime that cannot answer (prerendering, a
     // disconnected circuit, one without property reads, an unexpected state shape) leaves the state unknown, and the

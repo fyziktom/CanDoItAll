@@ -102,7 +102,7 @@
                                 <Button Text="Use saved capability" Tone="ButtonTone.Default" Click="() => CompleteAsync(owner)" data-testid="capability-use-saved" />
                             }
                             @if (Mode == CapabilityAuthoringMode.Wizard && step < 2) {
-                                <Button Text="Next" Icon="arrow_forward" Disabled="@owner.Busy" Click="() => Next(owner)" data-testid="agents-capability-setup-next" />
+                                <Button Text="Next" Icon="arrow_forward" Disabled="@owner.Busy" Click="() => NextAsync(owner)" data-testid="agents-capability-setup-next" />
                             } else {
                                 <Button Text="@(owner.Draft.Model.Id.HasValue ? "Save capability" : "Create capability")" Icon="check" Type="submit" Disabled="@(owner.Busy || owner.SaveUnknown || owner.HasExternalChanges || owner.Comparison is not null)" IsBusy="@owner.Busy" data-testid="@(Mode == CapabilityAuthoringMode.Wizard ? "agents-capability-setup-create" : "agents-capability-details-save")" />
                             }

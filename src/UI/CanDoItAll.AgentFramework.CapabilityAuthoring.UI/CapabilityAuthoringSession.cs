@@ -85,7 +85,7 @@ public sealed class CapabilityAuthoringSession : IDisposable {
         }
     }
 
-    public bool ValidateStep(bool identityOnly) => Draft.Prepare(operations.EnvironmentNameComparer, identityOnly) is not null;
+    public async Task<bool> ValidateStepAsync(bool identityOnly) => await Draft.PrepareAsync(operations.EnvironmentNameComparer, identityOnly) is not null;
 
     public void ObserveChanges(long sequence) {
         if (sequence <= changeSequence) {
@@ -101,7 +101,7 @@ public sealed class CapabilityAuthoringSession : IDisposable {
         if (!IsCurrent || Busy || SaveUnknown || original?.Id is not { } id) {
             return;
         }
-        var submitted = Draft.Prepare(operations.EnvironmentNameComparer);
+        var submitted = await Draft.PrepareAsync(operations.EnvironmentNameComparer);
         var local = submitted ?? CapabilityAuthoringSubmission.Capture(Draft.Model);
         var revision = Draft.Revision;
         var sequence = changeSequence;
@@ -158,7 +158,7 @@ public sealed class CapabilityAuthoringSession : IDisposable {
         if (!IsCurrent || Busy || IsLoading || LoadFailed || SaveUnknown || HasExternalChanges || Comparison is not null) {
             return false;
         }
-        var submission = Draft.Prepare(operations.EnvironmentNameComparer);
+        var submission = await Draft.PrepareAsync(operations.EnvironmentNameComparer);
         if (submission is null) {
             return false;
         }
@@ -219,7 +219,7 @@ public sealed class CapabilityAuthoringSession : IDisposable {
             Draft.Model.Kind is not (CapabilityKind.Tool or CapabilityKind.McpServer)) {
             return;
         }
-        var submission = Draft.Prepare(operations.EnvironmentNameComparer);
+        var submission = await Draft.PrepareAsync(operations.EnvironmentNameComparer);
         if (submission is null) {
             notifications.Warning("Setup test was not started", "Review the validation messages before testing setup.");
             return;

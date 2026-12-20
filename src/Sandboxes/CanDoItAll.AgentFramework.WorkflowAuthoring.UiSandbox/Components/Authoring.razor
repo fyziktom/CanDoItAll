@@ -26,9 +26,9 @@
                 <StatusBadge Tone="info" Text="@($"Saves {first.SaveCount} · previews {first.RunCount} · bindings {first.BindingCount}")" />
             </Cluster>
         </SurfaceCard>
-        <div data-testid="scenario-first"><ScenarioCanvas Scenario="first" Changed="Refresh" /></div>
+        <div data-testid="scenario-first"><ScenarioCanvas Scenario="first" Changed="StateHasChanged" /></div>
         @if (showSecond) {
-            <div data-testid="scenario-second-editor"><ScenarioCanvas Scenario="second" Changed="Refresh" /></div>
+            <div data-testid="scenario-second-editor"><ScenarioCanvas Scenario="second" Changed="StateHasChanged" /></div>
         }
     </Stack>
     </ChildContent>
@@ -78,9 +78,6 @@
     private void Release() {
         first.Release();
         second.Release();
-    }
-    private void Refresh() {
-        StateHasChanged();
     }
     private void OpenTemplate() {
         templateOpen = true;

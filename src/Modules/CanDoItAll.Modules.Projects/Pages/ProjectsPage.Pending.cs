@@ -194,7 +194,7 @@ public partial class ProjectsPage {
 
     private async Task<Guid?> SaveCoreAsync(ProjectEditorSubmission submitted) {
         var target = draft;
-        if (!showProjectModal || !target.Validate() || !TryAdmitMutation(target, ProjectEditorMutationState.Saving)) {
+        if (!showProjectModal || !await target.ValidateAsync() || !TryAdmitMutation(target, ProjectEditorMutationState.Saving)) {
             return null;
         }
         long intent = ++editorIntent;

@@ -69,6 +69,14 @@ public static class AgentProviderFailureDisplayFormatter
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(exception);
 
+        var current = exception;
+        for (var depth = 0; current is not null && depth < MaxInspectedExceptions; depth++, current = current.InnerException) {
+            if (current is AgentToolAdmissionException { UnconfirmedEffect: true } dispatch) {
+                display = new(AgentProviderFailureCategory.ProviderError, dispatch.Message, dispatch.Code);
+                return true;
+            }
+        }
+
         if (exception is not AgentRuntimeUsageException
             {
                 FailureOrigin: AgentRuntimeFailureOrigin.Provider or AgentRuntimeFailureOrigin.ProviderConfiguration

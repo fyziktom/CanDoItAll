@@ -43,7 +43,7 @@
         if (disposed || opening != generation) {
             return false;
         }
-        if (!validity.IsValid || !context.Validate()) {
+        if (!validity.IsValid || !await context.ValidateAsync()) {
             focusInvalid = true;
             await InvalidSection.InvokeAsync(validity.SectionIndex);
             StateHasChanged();

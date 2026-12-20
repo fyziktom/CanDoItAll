@@ -80,12 +80,12 @@ public sealed class WorkspaceDecisionPolicyTests {
         var submitted = state.Draft.CapturePolicy();
         var form = state.Draft.EditContext;
         var gate = store.HoldNext(WorkspaceOperation.DefaultsSave);
-        var pending = state.SaveAsync();
+        var pending = cut.InvokeAsync(state.SaveAsync);
         try {
             await gate.Entered.WaitAsync(TimeSpan.FromSeconds(10));
             cut.Find("[data-testid=defaults-policy-work]").Input("00:07:00");
             cut.Find("[data-testid=defaults-name]").Input("Later name");
-            await state.SaveAsync();
+            await cut.InvokeAsync(state.SaveAsync);
             gate.Release();
             await pending;
             var receipt = Assert.Single(state.Receipts);

@@ -1,14 +1,15 @@
+using CanDoItAll.Components.BaseLib;
 using Microsoft.JSInterop;
 
 namespace CanDoItAll.Modules.Projects;
 
 internal sealed class ProjectFilesActionInterop(IJSRuntime runtime, Func<CancellationToken, ValueTask> requireOrigin) : IJSRuntime {
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
-        => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+        => BrowserInterop.InvokeAsync<TValue>(this, identifier, CancellationToken.None, args);
 
     public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) {
         await requireOrigin(cancellationToken);
-        var result = await runtime.InvokeAsync<TValue>(identifier, cancellationToken, args);
+        var result = await BrowserInterop.InvokeAsync<TValue>(runtime, identifier, cancellationToken, args);
         return result is IJSObjectReference module
             ? (TValue)(object)new ProjectFilesActionModule(module, requireOrigin)
             : result;
@@ -18,7 +19,7 @@ internal sealed class ProjectFilesActionInterop(IJSRuntime runtime, Func<Cancell
 internal sealed class ProjectFilesActionModule(IJSObjectReference module, Func<CancellationToken, ValueTask> requireOrigin) : IJSObjectReference {
     private Exception? primaryFailure;
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
-        => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+        => BrowserInterop.InvokeAsync<TValue>(this, identifier, CancellationToken.None, args);
 
     public async ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) {
         try {

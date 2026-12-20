@@ -206,7 +206,7 @@ public partial class RemoteTemplateImportDialog : IDisposable {
                     break;
                 }
                 if (!disposed) {
-                    StateHasChanged();
+                    await InvokeAsync(StateHasChanged);
                 }
             }
         } finally {

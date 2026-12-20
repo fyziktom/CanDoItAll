@@ -8,6 +8,7 @@ namespace CanDoItAll.Web.Collaboration;
 internal sealed class SharedInteractivePrincipal(AuthenticationStateProvider authentication, IHttpContextAccessor http) : IInteractiveAccessPrincipalProvider {
     public bool IsAvailable => http.HttpContext?.Request.Path.StartsWithSegments("/api") != true;
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0013", Justification = "Reads the current principal per operation. No identity is retained between calls.")]
     public async ValueTask<ClaimsPrincipal> GetCurrentAsync(CancellationToken cancellationToken) =>
         http.HttpContext is { User.Identity.AuthenticationType: SharedWebAuthentication.Cookie } context ? context.User
             : (await authentication.GetAuthenticationStateAsync().WaitAsync(cancellationToken)).User;

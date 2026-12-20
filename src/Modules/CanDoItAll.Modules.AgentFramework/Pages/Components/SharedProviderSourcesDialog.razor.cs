@@ -239,7 +239,10 @@ public partial class SharedProviderSourcesDialog : ISharedProviderSourcesView, I
     }
 
     public async Task SaveAsync(SharedProviderSourceSubmission submission) {
-        if (disposed || isBusy || isLoading || !sourceDialogOpen || sourceEditor is not { } draft || !draft.CanSubmit(submission)) {
+        if (disposed || isBusy || isLoading || !sourceDialogOpen || sourceEditor is not { } draft) {
+            return;
+        }
+        if (!await draft.CanSubmitAsync(submission) || disposed || isBusy || isLoading || !sourceDialogOpen || sourceEditor != draft) {
             return;
         }
         sourceDialogError = string.Empty;
@@ -302,7 +305,7 @@ public partial class SharedProviderSourcesDialog : ISharedProviderSourcesView, I
         var sequence = sourceChangeSequence;
         await LoadAsync();
         if (!disposed && admitted && !readFailed && sequence == sourceChangeSequence && sourceEditor?.Id == draftId) {
-            sourceEditor.Compare();
+            await sourceEditor.CompareAsync();
         }
     }
 
@@ -357,7 +360,7 @@ public partial class SharedProviderSourcesDialog : ISharedProviderSourcesView, I
         sourceEditor = draft;
         sourceDialogOpen = true;
         draft.Observe(current.ConcurrencyToken, SharedProviderPresentationMapper.SourceValues(current));
-        draft.Compare();
+        await draft.CompareAsync();
     }
 
     public Task ExecuteAsync(SharedProviderSourceIntent intent) {

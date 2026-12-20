@@ -63,7 +63,7 @@ public sealed class ProviderEditorDraft {
     public long Revision(FieldIdentifier field) => revisions.GetValueOrDefault(field);
     public IReadOnlyDictionary<FieldIdentifier, long> CaptureRevisions() => new Dictionary<FieldIdentifier, long>(revisions);
     public void Notify(string property) => Context.NotifyFieldChanged(new(Model, property));
-    public bool Validate() => Context.Validate();
+    public async Task<bool> ValidateAsync() => await Context.ValidateAsync();
 
     public void ChangeKind(ProviderKind kind) {
         if (Model.Kind == kind) {

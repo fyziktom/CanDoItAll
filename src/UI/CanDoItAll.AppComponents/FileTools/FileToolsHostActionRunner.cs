@@ -1,3 +1,4 @@
+using CanDoItAll.Components.BaseLib;
 using CanDoItAll.FileTools.FileInteraction;
 using CanDoItAll.FileTools.Integration;
 using Microsoft.JSInterop;
@@ -77,7 +78,7 @@ public sealed class FileToolsHostActionRunner(IJSRuntime jsRuntime) : IAsyncDisp
         DotNetStreamReference contentReference,
         CancellationToken cancellationToken)
     {
-        IJSObjectReference module = await runtime.InvokeAsync<IJSObjectReference>(
+        IJSObjectReference module = await BrowserInterop.InvokeAsync<IJSObjectReference>(runtime,
             "import",
             cancellationToken,
             ModulePath);
@@ -85,7 +86,7 @@ public sealed class FileToolsHostActionRunner(IJSRuntime jsRuntime) : IAsyncDisp
         {
             cancellationToken.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-            await module.InvokeVoidAsync(
+            await BrowserInterop.InvokeVoidAsync(module,
                 "downloadFileFromStream",
                 cancellationToken,
                 fileName,

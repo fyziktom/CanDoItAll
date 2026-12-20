@@ -98,7 +98,15 @@
             throw new InvalidOperationException("A different conversion draft requires a new form lifetime.");
         }
     }
-    public Task SubmitAsync() => disposed || SaveDisabled || EligibilityError is not null || pending.Count > 0 || !context.Validate() ? Task.CompletedTask : Save.InvokeAsync();
+    public async Task SubmitAsync() {
+        if (disposed || SaveDisabled || EligibilityError is not null || pending.Count > 0) {
+            return;
+        }
+        var current = context;
+        if (await current.ValidateAsync() && ReferenceEquals(current, context) && !(disposed || SaveDisabled || EligibilityError is not null || pending.Count > 0)) {
+            await Save.InvokeAsync();
+        }
+    }
     private Task TextAsync(RecruitmentConversionField field) {
         if (disposed) {
             return Task.CompletedTask;

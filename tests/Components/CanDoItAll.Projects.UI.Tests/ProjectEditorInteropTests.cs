@@ -169,6 +169,7 @@ public sealed class ProjectEditorInteropTests {
         Assert.False(context.Renderer.UnhandledException.IsCompleted);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class ControlledRuntime(IJSRuntime fallback) : IJSRuntime {
         public Queue<Task<IJSObjectReference>> Imports { get; } = new();
         public int ImportCount { get; private set; }
@@ -185,6 +186,7 @@ public sealed class ProjectEditorInteropTests {
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class RecordingModule : IJSObjectReference {
         public int Inspections { get; private set; }
         public int Disposals { get; private set; }

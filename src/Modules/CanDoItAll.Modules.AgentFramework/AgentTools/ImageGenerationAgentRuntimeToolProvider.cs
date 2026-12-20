@@ -160,11 +160,14 @@ public sealed class ImageGenerationAgentRuntimeToolProvider : IAgentRuntimeToolP
                         ? boundaryException.DiagnosticFailureType
                         : null;
                 owner.logger?.LogError(
-                    "Image-generation tool failed for agent {AgentId}. RequestedProviderProfileId={ProviderProfileId} FailureType={FailureType} DiagnosticFailureType={DiagnosticFailureType}",
+                    "Image-generation tool failed for agent {AgentId}. RequestedProviderProfileId={ProviderProfileId} FailureType={FailureType} DiagnosticFailureType={DiagnosticFailureType} StatusCode={StatusCode}",
                     agent.Id,
                     request.ProviderProfileId,
                     exception.GetType().FullName,
-                    diagnosticFailureType ?? "Unavailable");
+                    diagnosticFailureType ?? "Unavailable",
+                    exception is ProviderFailureBoundaryException boundary
+                        ? boundary.DiagnosticStatusCode
+                        : (int?)(exception as HttpRequestException)?.StatusCode);
                 throw;
             }
         }
@@ -199,54 +202,13 @@ public sealed class ImageGenerationAgentRuntimeToolProvider : IAgentRuntimeToolP
             foreach (var source in sourceImages) {
                 ValidateSourceImage(source);
             }
-            // An unexpected provider failure stays opaque: its detail may name private endpoints, so it is neither
-            // mapped nor shown to the model.
-            var generated = await owner.imageGenerationService.GenerateAsync(
-                new AgentImageGenerationRequest(
-                    provider,
-                    model,
-                    request.Prompt.Trim(),
-                    size,
-                    quality,
-                    ParseOutputFormat(outputFormat),
-                    sourceImages),
-                cancellationToken);
-            var generatedImage = generated.Images.FirstOrDefault()
-                ?? throw new ImageGenerationToolException(
-                    "ImageProviderReturnedNoImage",
-                    $"Image provider '{provider.Name}' completed without image data, so no file was written. Retry, or adjust the prompt or options.",
-                    canRetryWithCorrectedInput: true);
+            var generated = await GenerateAndSaveAsync(outputPath, new AgentImageGenerationRequest(
+                provider, model, request.Prompt.Trim(), size, quality, ParseOutputFormat(outputFormat), sourceImages), cancellationToken);
+            var generatedImage = generated.Images[0];
             var imageBytes = generatedImage.Bytes;
             var contentType = string.IsNullOrWhiteSpace(generatedImage.ContentType)
                 ? ResolveOutputContentType(outputFormat)
                 : generatedImage.ContentType.Trim();
-
-            Directory.CreateDirectory(Path.GetDirectoryName(outputPath.FullPath)!);
-            FileStream output;
-            try
-            {
-                output = new FileStream(
-                    outputPath.FullPath,
-                    FileMode.Create,
-                    FileAccess.Write,
-                    FileShare.Read,
-                    bufferSize: 81_920,
-                    useAsync: true);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // Opening the output failed, so the existing file was neither truncated nor replaced.
-                throw new ImageGenerationToolException(
-                    "OutputFileUnavailable",
-                    $"Output file '{outputPath.RelativePath}' could not be opened for writing. It may be open in another application; close it or choose another outputWorkspacePath, then retry.",
-                    canRetryWithCorrectedInput: true,
-                    exception);
-            }
-
-            await using (output)
-            {
-                await output.WriteAsync(imageBytes, cancellationToken);
-            }
 
             // The generated image is durable once its file is written, so the run can account for this mutation.
             AgentToolInvocationEffectScope.RecordCommitted(GeneratedImageEffectSourceKind, outputPath.RelativePath);
@@ -271,6 +233,57 @@ public sealed class ImageGenerationAgentRuntimeToolProvider : IAgentRuntimeToolP
                 SourceSummaries: sourceImages.Select(item => item.Summary).ToList(),
                 ProjectAssetCreateDraft: projectAssetCreateDraft,
                 ProjectAssetStorageInstruction: ResolveProjectAssetStorageInstruction(normalizedAccess, projectAssetCreateDraft));
+        }
+
+        private async Task<AgentImageGenerationResult> GenerateAndSaveAsync(
+            ImageGenerationOutputPath outputPath, AgentImageGenerationRequest request, CancellationToken cancellationToken) {
+            var directory = Path.GetDirectoryName(outputPath.FullPath)!;
+            var temporaryPath = Path.Combine(directory, $".{Guid.NewGuid():N}.tmp");
+            var replace = File.Exists(outputPath.FullPath);
+            FileStream staging;
+            try {
+                Directory.CreateDirectory(directory);
+                if (replace || Directory.Exists(outputPath.FullPath)) {
+                    using var probe = File.Open(outputPath.FullPath, FileMode.Open, FileAccess.Write, FileShare.Read);
+                }
+                staging = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                    bufferSize: 81_920, useAsync: true);
+            } catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                throw new ImageGenerationToolException(
+                    "OutputFileUnavailable",
+                    $"Cannot prepare output '{outputPath.RelativePath}'. Check permissions or choose another outputWorkspacePath.",
+                    canRetryWithCorrectedInput: true, error);
+            }
+
+            AgentImageGenerationResult? generated = null;
+            var published = false;
+            try {
+                await using (staging) {
+                    generated = await owner.imageGenerationService.GenerateAsync(request, cancellationToken);
+                    if (generated.Images.Count == 0) {
+                        throw new ImageGenerationToolException(
+                            "ImageProviderReturnedNoImage",
+                            "The image provider returned no image data. No file was published.",
+                            canRetryWithCorrectedInput: false);
+                    }
+                    await staging.WriteAsync(generated.Images[0].Bytes, cancellationToken);
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporaryPath, outputPath.FullPath, overwrite: replace);
+                published = true;
+                return generated;
+            } catch (Exception error) when (generated is not null && error is IOException or UnauthorizedAccessException) {
+                throw new AgentToolOutputStorageException(error);
+            } finally {
+                if (!published) {
+                    try {
+                        File.Delete(temporaryPath);
+                    } catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) {
+                        owner.logger?.LogWarning("Image staging file cleanup failed. File={FileName} FailureType={FailureType}",
+                            Path.GetFileName(temporaryPath), cleanup.GetType().Name);
+                    }
+                }
+            }
         }
 
         private async Task<ProviderProfile> ResolveImageProviderAsync(

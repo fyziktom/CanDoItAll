@@ -75,6 +75,7 @@ public sealed class ProjectFilesActionInteropTests {
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class DownloadJs : IJSRuntime, IJSObjectReference {
         public FilesFixtureGate Gate { get; } = new();
         public bool FailDeliveryAndCleanup { get; init; }

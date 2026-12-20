@@ -420,7 +420,7 @@ public sealed class EditingUiAccessTests {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(principal));
         public void Set(ClaimsPrincipal value) {
             principal = value;
-            NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
+            NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(value)));
         }
     }
 }

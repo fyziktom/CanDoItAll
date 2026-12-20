@@ -1,3 +1,4 @@
+using CanDoItAll.Components.BaseLib;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -25,8 +26,8 @@ public sealed class BrowserProjectPendingSubmissionStore(
             if (ready) {
                 return;
             }
-            module ??= await jsRuntime.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath);
-            var result = await module.InvokeAsync<WireInitialization>("initialize", cancellationToken, new {
+            module ??= await BrowserInterop.InvokeAsync<IJSObjectReference>(jsRuntime, "import", cancellationToken, ModulePath);
+            var result = await BrowserInterop.InvokeAsync<WireInitialization>(module, "initialize", cancellationToken, new {
                 limits.MaximumRecordCount,
                 limits.MaximumTotalBytes,
                 maximumFrozenRequestBytes = limits.Definition.MaxRawRequestBytes,
@@ -236,7 +237,7 @@ public sealed class BrowserProjectPendingSubmissionStore(
         if (!ready || module is null) {
             throw new InvalidOperationException("Initialize the pending store after interactive browser startup.");
         }
-        var result = await module.InvokeAsync<T>(method, cancellationToken, args);
+        var result = await BrowserInterop.InvokeAsync<T>(module, method, cancellationToken, args);
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(disposed, this);
         return result;

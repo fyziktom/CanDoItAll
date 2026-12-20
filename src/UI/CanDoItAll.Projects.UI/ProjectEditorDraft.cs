@@ -169,13 +169,13 @@ public sealed class ProjectEditorDraft {
         }
     }
 
-    public bool Validate() {
+    public async Task<bool> ValidateAsync() {
         validation.Clear();
         if (string.IsNullOrWhiteSpace(Model.Name)) {
             validation.Add(new FieldIdentifier(Model, nameof(Model.Name)), "Project name is required.");
         }
         EditContext.NotifyValidationStateChanged();
-        return EditContext.Validate();
+        return await EditContext.ValidateAsync();
     }
 
     public ProjectEditorSubmission Capture() => new(

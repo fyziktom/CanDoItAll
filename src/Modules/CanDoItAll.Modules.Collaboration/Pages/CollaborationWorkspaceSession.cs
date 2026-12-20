@@ -245,7 +245,7 @@ public sealed class CollaborationWorkspaceSession(
     }
 
     public async Task CreateAsync(CollaborationDraft<CollaborationThreadEditorModel> origin) {
-        if (disposed || !ReferenceEquals(NewThread, origin) || !origin.TryBegin()) {
+        if (disposed || !ReferenceEquals(NewThread, origin) || !await origin.TryBeginAsync()) {
             return;
         }
 
@@ -296,7 +296,7 @@ public sealed class CollaborationWorkspaceSession(
     }
 
     public async Task ReplyAsync(CollaborationTarget target, CollaborationDraft<CollaborationReplyEditorModel> origin) {
-        if (!IsCurrentTarget(target) || !ReferenceEquals(Reply, origin) || Workspace?.SelectedThread is not { } selected || !origin.TryBegin()) {
+        if (!IsCurrentTarget(target) || !ReferenceEquals(Reply, origin) || Workspace?.SelectedThread is not { } selected || !await origin.TryBeginAsync()) {
             return;
         }
 

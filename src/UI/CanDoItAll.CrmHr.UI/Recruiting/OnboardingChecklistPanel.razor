@@ -207,8 +207,24 @@
             taskPending.Clear();
         }
     }
-    public Task SubmitTaskAsync() => disposed || TaskSaveDisabled || taskPending.Count > 0 || !taskContext.Validate() ? Task.CompletedTask : SaveTask.InvokeAsync();
-    public Task SubmitSupportAsync() => disposed || SupportSaveDisabled || supportPending.Count > 0 || !supportContext.Validate() ? Task.CompletedTask : SaveSupportAssignments.InvokeAsync();
+    public async Task SubmitTaskAsync() {
+        if (disposed || TaskSaveDisabled || taskPending.Count > 0) {
+            return;
+        }
+        var current = taskContext;
+        if (await current.ValidateAsync() && ReferenceEquals(current, taskContext) && !(disposed || TaskSaveDisabled || taskPending.Count > 0)) {
+            await SaveTask.InvokeAsync();
+        }
+    }
+    public async Task SubmitSupportAsync() {
+        if (disposed || SupportSaveDisabled || supportPending.Count > 0) {
+            return;
+        }
+        var current = supportContext;
+        if (await current.ValidateAsync() && ReferenceEquals(current, supportContext) && !(disposed || SupportSaveDisabled || supportPending.Count > 0)) {
+            await SaveSupportAssignments.InvokeAsync();
+        }
+    }
     private Task TaskTextAsync(RecruitmentTaskField field) {
         if (disposed) {
             return Task.CompletedTask;

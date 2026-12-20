@@ -105,8 +105,15 @@
         }
     }
 
-    public Task SubmitAsync() => disposed || pendingFields.Count > 0 || openPickers.Count > 0 || !Context.Validate()
-        ? Task.CompletedTask : Submit.InvokeAsync(Model);
+    public async Task SubmitAsync() {
+        if (disposed || pendingFields.Count > 0 || openPickers.Count > 0) {
+            return;
+        }
+        var current = Context;
+        if (await current.ValidateAsync() && ReferenceEquals(current, Context) && !(disposed || pendingFields.Count > 0 || openPickers.Count > 0)) {
+            await Submit.InvokeAsync(Model);
+        }
+    }
 
     private Task TextAsync(WorkforceProfileField field) {
         if (disposed) {

@@ -6,10 +6,23 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CanDoItAll.Tests.Components.SharedProvidersUi;
 
 public sealed class SourceComparisonTests {
+    [Fact]
+    public async Task Changing_input_during_async_validation_prevents_dispatch_of_a_stale_submission() {
+        var draft = new SharedProviderSourceDraft(Guid.NewGuid(), Guid.NewGuid(), Values());
+        var validation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        draft.Context.OnValidationRequested += (_, args) => args.AddAsyncValidator(_ => validation.Task);
+        var pending = draft.CanSubmitAsync(draft.Capture());
+        Assert.False(pending.IsCompleted);
+        draft.Name = "Updated while validating";
+        validation.SetResult();
+        Assert.False(await pending);
+        Assert.True(await draft.CanSubmitAsync(draft.Capture()));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Comparison_preserves_context_and_unfinished_input_and_adopts_only_the_reviewed_current_original(bool incomplete) {
+    public async Task Comparison_preserves_context_and_unfinished_input_and_adopts_only_the_reviewed_current_original(bool incomplete) {
         var original = Values();
         var draft = new SharedProviderSourceDraft(Guid.NewGuid(), Guid.NewGuid(), original);
         var context = draft.Context;
@@ -20,7 +33,7 @@ public sealed class SourceComparisonTests {
         var peer = original with { BaseUri = "https://peer.example.test/", CredentialReference = Guid.NewGuid(), AllowPrivateNetwork = true };
         var token = Guid.NewGuid();
         draft.Observe(token, peer);
-        draft.Compare();
+        await draft.CompareAsync();
         Assert.False(draft.Comparison!.CanApply);
         if (incomplete) {
             draft.Comparison.KeepIncomplete = true;
@@ -35,16 +48,16 @@ public sealed class SourceComparisonTests {
         Assert.Equal(incomplete ? "https://[unfinished" : peer.BaseUri, draft.BaseUri);
         Assert.Equal(peer, draft.Original!.Values);
         Assert.Equal(token, draft.ExpectedToken);
-        Assert.Equal(!incomplete, draft.Context.Validate());
+        Assert.Equal(!incomplete, await draft.Context.ValidateAsync());
     }
 
     [Fact]
-    public void Connection_credentials_and_network_access_require_a_complete_explicit_side_choice() {
+    public async Task Connection_credentials_and_network_access_require_a_complete_explicit_side_choice() {
         var draft = new SharedProviderSourceDraft(Guid.NewGuid(), Guid.NewGuid(), Values());
         draft.CredentialReference = Guid.NewGuid();
         var peer = Values() with { BaseUri = "https://another.example.test/", IsEnabled = false, AllowPrivateNetwork = true };
         draft.Observe(Guid.NewGuid(), peer);
-        draft.Compare();
+        await draft.CompareAsync();
         Assert.False(draft.Comparison!.Connection!.IsResolved);
         draft.Comparison.Connection.UseCurrent();
         Assert.True(draft.ApplyComparison());
@@ -57,10 +70,10 @@ public sealed class SourceComparisonTests {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_newer_input_or_current_version_invalidates_the_open_review(bool peer) {
+    public async Task A_newer_input_or_current_version_invalidates_the_open_review(bool peer) {
         var draft = new SharedProviderSourceDraft(Guid.NewGuid(), Guid.NewGuid(), Values());
         draft.Observe(Guid.NewGuid(), Values());
-        draft.Compare();
+        await draft.CompareAsync();
         if (peer) {
             draft.Observe(Guid.NewGuid(), Values());
         } else {
@@ -72,18 +85,18 @@ public sealed class SourceComparisonTests {
     }
 
     [Fact]
-    public void An_absent_original_has_explicit_current_review_without_a_fabricated_three_way_base() {
+    public async Task An_absent_original_has_explicit_current_review_without_a_fabricated_three_way_base() {
         var draft = new SharedProviderSourceDraft(Guid.NewGuid(), Guid.Empty, Values());
         draft.BaseUri = "invalid retained URL";
         draft.Observe(Guid.NewGuid(), Values() with { Name = "Saved peer" });
-        draft.Compare();
+        await draft.CompareAsync();
         Assert.Null(draft.Comparison!.Name);
         Assert.False(draft.ApplyComparison());
         draft.Comparison.KeepWholeDraft = true;
         Assert.True(draft.ApplyComparison());
         Assert.Equal("invalid retained URL", draft.BaseUri);
         Assert.Equal("Saved peer", draft.Original!.Values.Name);
-        Assert.False(draft.Context.Validate());
+        Assert.False(await draft.Context.ValidateAsync());
     }
 
     [Fact]

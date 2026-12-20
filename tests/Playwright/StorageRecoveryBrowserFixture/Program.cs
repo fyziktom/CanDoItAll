@@ -80,6 +80,7 @@ internal sealed class RecoveryBrowserApplication(string webRoot) : WebApplicatio
 }
 
 internal sealed class RecoveryCircuitProbe(AuthenticationStateProvider authentication) : CircuitHandler {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0013", Justification = "Reads the current principal per operation. No identity is retained between calls.")]
     public override async Task OnCircuitOpenedAsync(Circuit circuit, CancellationToken cancellationToken) {
         var principal = (await authentication.GetAuthenticationStateAsync()).User;
         Console.WriteLine("RECOVERY-CIRCUIT:" + JsonSerializer.Serialize(new {

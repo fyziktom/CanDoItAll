@@ -308,8 +308,15 @@
             pending.Clear();
         }
     }
-    private Task SubmitAsync() => disposed || WritesDisabled || SaveDisabled || pending.Count > 0 || !context.Validate()
-        ? Task.CompletedTask : SaveCapacityBlock.InvokeAsync();
+    private async Task SubmitAsync() {
+        if (disposed || WritesDisabled || SaveDisabled || pending.Count > 0) {
+            return;
+        }
+        var current = context;
+        if (await current.ValidateAsync() && ReferenceEquals(current, context) && !(disposed || WritesDisabled || SaveDisabled || pending.Count > 0)) {
+            await SaveCapacityBlock.InvokeAsync();
+        }
+    }
     private Task NotesAsync() {
         if (disposed) {
             return Task.CompletedTask;

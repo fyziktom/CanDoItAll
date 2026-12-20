@@ -1144,7 +1144,6 @@
 
     private void ProfileReviewChanged() {
         workforceInputRevision++;
-        StateHasChanged();
     }
 
     private Task<bool> RequestWorkforceLeaveAsync() => !HasWorkforceChanges() && !WorkforceWriteInFlight && !AnyWorkforceOutcomeUnknown

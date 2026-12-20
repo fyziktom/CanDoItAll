@@ -267,7 +267,7 @@
 
     private async Task SelectFromMenuAsync(string tabId) {
         if (module is not null) {
-            await module.InvokeVoidAsync("closeMenus", stripElement);
+            await BrowserInterop.InvokeVoidAsync(module, "closeMenus", stripElement);
         }
         await Activate.InvokeAsync(tabId);
     }
@@ -276,7 +276,7 @@
         if (module is null || !Items.Any(tab => string.Equals(tab.TabId, tabId, StringComparison.Ordinal))) {
             return;
         }
-        var position = await module.InvokeAsync<double[]?>("getMenuPosition", stripElement, tabId);
+        var position = await BrowserInterop.InvokeAsync<double[]?>(module, "getMenuPosition", stripElement, tabId);
         if (!Items.Any(tab => string.Equals(tab.TabId, tabId, StringComparison.Ordinal))) {
             return;
         }

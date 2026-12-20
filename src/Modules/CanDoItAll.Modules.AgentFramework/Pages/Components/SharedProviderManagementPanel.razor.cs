@@ -250,15 +250,16 @@ public partial class SharedProviderManagementPanel : ISharedProviderSharingView,
             action == SharedProviderPublicationAction.Publish ? SharedProviderTargetMutationKind.Publish : SharedProviderTargetMutationKind.Unpublish);
     }
 
-    public Task SaveImportedAsync(SharedProviderSharingOrigin origin, SharedProviderImportSubmission submission) {
-        if (!CanWrite(origin) || profileState?.Import is not { } import || importDraft is null || !importDraft.CanSubmit(submission) ||
+    public async Task SaveImportedAsync(SharedProviderSharingOrigin origin, SharedProviderImportSubmission submission) {
+        if (!CanWrite(origin) || profileState?.Import is not { } import || importDraft is null || !await importDraft.CanSubmitAsync(submission) ||
+            !CanWrite(origin) || profileState?.Import != import ||
             submission.Baseline.ImportId != import.ImportId || submission.Baseline.ProviderId != import.ProviderProfileId) {
-            return Task.CompletedTask;
+            return;
         }
         var request = new SharedProviderImportedProfileUpdateRequest(import.ImportId, import.ProviderProfileId,
             submission.Settings.LocalAlias, submission.Settings.IsEnabled,
             submission.Baseline.ImportToken, submission.Baseline.ProviderToken);
-        return RunMutationAsync(token => ManagementService.UpdateImportedProfileAsync(request, token),
+        await RunMutationAsync(token => ManagementService.UpdateImportedProfileAsync(request, token),
             "Imported provider updated", SharedProviderTargetMutationKind.ImportedSettings, request, submission);
     }
 

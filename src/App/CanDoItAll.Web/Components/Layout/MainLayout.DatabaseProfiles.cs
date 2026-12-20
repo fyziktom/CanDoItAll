@@ -1,3 +1,4 @@
+using CanDoItAll.Components.BaseLib;
 using System.Text.Json;
 using CanDoItAll.Application.UI.Profiles;
 using CanDoItAll.Application.UI.Shell;
@@ -40,7 +41,7 @@ public partial class MainLayout
         }
 
         if (ShouldPromptForStartupDatabaseConfirmation(databaseSelection) &&
-            !await JS.InvokeAsync<bool>("CanDoItAll.browserState.isDatabaseStartupPromptDismissed", layoutLifetime.Token))
+            !await BrowserInterop.InvokeAsync<bool>(JS, "CanDoItAll.browserState.isDatabaseStartupPromptDismissed", layoutLifetime.Token))
         {
             EnsureLayoutCurrent();
             if (generation != databaseProfileReadGeneration || openingId != databaseDialogOpeningId) {
@@ -192,7 +193,7 @@ public partial class MainLayout
             return;
         }
 
-        await JS.InvokeVoidAsync("CanDoItAll.browserState.dismissDatabaseStartupPrompt", layoutLifetime.Token);
+        await BrowserInterop.InvokeVoidAsync(JS, "CanDoItAll.browserState.dismissDatabaseStartupPrompt", layoutLifetime.Token);
     }
 
     [JSInvokable]
@@ -395,18 +396,18 @@ public partial class MainLayout
         var payload = JsonSerializer.Serialize(browserMessage);
         if (publishToBrowser)
         {
-            await JS.InvokeVoidAsync("CanDoItAll.browserState.publishDatabaseSwitch", layoutLifetime.Token, payload);
+            await BrowserInterop.InvokeVoidAsync(JS, "CanDoItAll.browserState.publishDatabaseSwitch", layoutLifetime.Token, payload);
             EnsureLayoutCurrent();
         }
 
-        await JS.InvokeVoidAsync("CanDoItAll.browserState.rememberDatabaseSwitchAlert", layoutLifetime.Token, payload);
+        await BrowserInterop.InvokeVoidAsync(JS, "CanDoItAll.browserState.rememberDatabaseSwitchAlert", layoutLifetime.Token, payload);
         EnsureLayoutCurrent();
         Navigation.NavigateTo(ResolveDatabaseSwitchRecoveryRoute(), forceLoad: true);
     }
 
     private async Task RestoreDatabaseSwitchAlertAsync()
     {
-        var payload = await JS.InvokeAsync<string?>("CanDoItAll.browserState.consumeDatabaseSwitchAlert", layoutLifetime.Token);
+        var payload = await BrowserInterop.InvokeAsync<string?>(JS, "CanDoItAll.browserState.consumeDatabaseSwitchAlert", layoutLifetime.Token);
         EnsureLayoutCurrent();
         var browserMessage = DeserializeDatabaseSwitchMessage(payload);
         if (browserMessage is null)

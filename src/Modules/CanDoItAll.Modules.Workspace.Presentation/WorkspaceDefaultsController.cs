@@ -97,9 +97,12 @@ public sealed class WorkspaceDefaultsController(IWorkspaceDefaultsOwner owner) :
         ReplaceWorkspaceSettingsCommand? command = null;
         ReplaceWorkspaceSettingsV2Command? policyCommand = null;
         try {
-            if (!target.EditContext.Validate()) {
+            if (!await target.EditContext.ValidateAsync()) {
                 defaultsError = "Correct the invalid fields before saving. Your original draft is retained.";
                 Notify();
+                return;
+            }
+            if (!CanSave || !ReferenceEquals(target, Draft)) {
                 return;
             }
             if (target.PolicyEditing) {

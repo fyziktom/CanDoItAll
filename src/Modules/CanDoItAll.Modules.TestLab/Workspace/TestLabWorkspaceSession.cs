@@ -154,7 +154,7 @@ public sealed class TestLabWorkspaceSession(
     }
 
     public async Task SaveAsync(TestLabDraft origin, long? targetVersion = null) {
-        if (!AcceptIntent(origin, targetVersion) || origin.BeginSave() is not { } submission) {
+        if (!AcceptIntent(origin, targetVersion) || await origin.BeginSaveAsync() is not { } submission) {
             return;
         }
         planReads.Retire();

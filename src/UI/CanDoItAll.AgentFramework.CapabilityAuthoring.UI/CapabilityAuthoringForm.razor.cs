@@ -108,8 +108,8 @@ public partial class CapabilityAuthoringForm : IDisposable {
         }
     }
 
-    private void Next(CapabilityAuthoringSession owner) {
-        if (IsCurrent(owner) && owner.ValidateStep(identityOnly: step == 0)) {
+    private async Task NextAsync(CapabilityAuthoringSession owner) {
+        if (IsCurrent(owner) && await owner.ValidateStepAsync(identityOnly: step == 0)) {
             step = Math.Min(2, step + 1);
         }
     }
@@ -119,7 +119,7 @@ public partial class CapabilityAuthoringForm : IDisposable {
             return;
         }
         if (Mode == CapabilityAuthoringMode.Wizard && step < 2) {
-            Next(owner);
+            await NextAsync(owner);
             return;
         }
         if (await owner.SaveAsync() && IsCurrent(owner)) {

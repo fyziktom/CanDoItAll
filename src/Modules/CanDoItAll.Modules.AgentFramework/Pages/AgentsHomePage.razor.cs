@@ -423,7 +423,6 @@ public partial class AgentsHomePage : IDisposable {
         } else {
             await url.CloseOverlayAsync(route with { Dialog = null });
         }
-        StateHasChanged();
     }
 
     private async Task HandleHistoryLocationChangedAsync(ProviderHistoryLocationChange change) {
@@ -439,7 +438,6 @@ public partial class AgentsHomePage : IDisposable {
                 url.Navigate(next, UrlHistoryMode.Push);
                 break;
         }
-        StateHasChanged();
     }
 
     private void Go(AgentsUrlState next, UrlHistoryMode mode) {
@@ -533,7 +531,6 @@ public partial class AgentsHomePage : IDisposable {
             } else {
                 url.Navigate(next, UrlHistoryMode.Push);
             }
-            StateHasChanged();
             return;
         }
         Go(next, current.ConversationId is null || state.ConversationId is null ? UrlHistoryMode.Replace : UrlHistoryMode.Push);

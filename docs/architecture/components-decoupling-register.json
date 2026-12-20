@@ -7236,7 +7236,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.DatabaseProfiles.cs",
       "path": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.DatabaseProfiles.cs",
-      "sha256_lf": "c71fdf179e092a6efa42ad025634b218e0abfe632323311c395718d32f990ed5",
+      "sha256_lf": "ef19a00fda9a8d12ac465a87f95f6e8b264af3aebbc725f5565783eb0f5b0c22",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Layout.MainLayout, CanDoItAll.Web.Components.Layout.BrowserDatabaseSwitchMessage",
@@ -7276,7 +7276,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.Lifetime.cs",
       "path": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.Lifetime.cs",
-      "sha256_lf": "e84232328deee792f62738d2a929df7b41ec71c52daebe5508ec93cbfdb8545a",
+      "sha256_lf": "71646bf028f87650a6ae44ec9f3559c43ee315ffb431b72dc9f25156c1db7a3c",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Layout.MainLayout, CanDoItAll.Web.Components.Layout.NavigationRead",
@@ -11247,7 +11247,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/AgentsHomePage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/AgentsHomePage.razor.cs",
-      "sha256_lf": "783a949a1b91af199214f62a8839d3a69189ee028f1a2190cc8c9c13bca84cdd",
+      "sha256_lf": "381a6fee3481fa41bd8308b1c8f0102469e5dd606cd735181d997ce92b6be1e3",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.AgentsHomePage",
@@ -11536,7 +11536,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDecisionPolicyRecoveryDialog.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDecisionPolicyRecoveryDialog.razor",
-      "sha256_lf": "6c2f878b572d69d6c9c8547552e92b60ecc4bac6c3e09305edffdd938007d3f3",
+      "sha256_lf": "126db445ece68d58b471d93631a35986ea3a4f9b8f631f25df187fe7f093b7b3",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentDecisionPolicyRecoveryDialog",
@@ -11676,7 +11676,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
-      "sha256_lf": "443f60b36940da8fbeffb10a170953b8fdd4d789865cd8ed0dc42f67fcc11681",
+      "sha256_lf": "4c3452e9cde4fd311e6cc95bbb40d2e5d2ab0ba0d5c431f000c6dcc4d9a6872a",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentDetailsDialogResult, CanDoItAll.Modules.AgentFramework.Pages.Components.AgentDetailsDialog, CanDoItAll.Modules.AgentFramework.Pages.Components.AgentWorkspaceRiskRequest",
@@ -11984,7 +11984,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentVoiceSettingsPanel.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentVoiceSettingsPanel.razor",
-      "sha256_lf": "239000c73a96a53cfc421b7dfbeb34ea8493ab409efe516c297e6a37066ba7d9",
+      "sha256_lf": "b119e9bd7160cfd9b798f5bf5c6ca28cd0829ebc66113b696f41e085f36584f3",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentVoiceSettingsPanel",
@@ -12523,7 +12523,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/RemoteTemplateImportDialog.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/RemoteTemplateImportDialog.razor.cs",
-      "sha256_lf": "02535ba0e45a983a8f81fa4fb1bbd6c0adc7de6f74c03866c166c89748ebdbe1",
+      "sha256_lf": "49d0fa339c6efb69d39d955263076cee2dcb599c2c9137c4206d86c603fac3bc",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.RemoteTemplateImportDialog",
@@ -12654,7 +12654,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/SharedProviderManagementPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/SharedProviderManagementPanel.razor.cs",
-      "sha256_lf": "b27feea1144566d331a0f4b72bf3b06db4c56d0dbd2fce4ad2b0ae7f32687a3a",
+      "sha256_lf": "3da060b2bdc882b00c4c6c88696c1dd5c24e3d9d77d5d8924204a7b3c8c55cce",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.SharedProviderManagementPanel",
@@ -12720,7 +12720,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/SharedProviderSourcesDialog.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/SharedProviderSourcesDialog.razor.cs",
-      "sha256_lf": "fd37c8a92702c2242775cfd4989f740cf0b00e5d76f425ac2b0d66ff0c18e0cd",
+      "sha256_lf": "54760c05d6b0fe93cd55d5973885035baad9d754254fb1cbcad5630114c7c716",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.SharedProviderSourcesDialog",
@@ -13782,7 +13782,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.CrmHr/Pages/CrmHrCrmPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.CrmHr/Pages/CrmHrCrmPage.razor",
-      "sha256_lf": "8de9b570a34ec1a32f065d75789b42c773fe8bfa043c17bd688ad1f6357b9606",
+      "sha256_lf": "6ec47b429481dadfad22b97690e2fd9ec4411e176a926fa0de5c6a38cfa98c07",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.CrmHr.Pages.CrmHrCrmPage",
@@ -13997,7 +13997,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.CrmHr/Pages/CrmHrWorkforcePage.razor",
       "path": "src/Modules/CanDoItAll.Modules.CrmHr/Pages/CrmHrWorkforcePage.razor",
-      "sha256_lf": "5bffe9c8669cfa782db8f2f2b4daaec6f1a4c9816107cba0ad973dfa4d6a342b",
+      "sha256_lf": "b43b8b0684da1453dfce7e08423f459001dcf111eef5b703e5fb0478662029fe",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.CrmHr.Pages.CrmHrWorkforcePage",
@@ -14242,7 +14242,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Plugins/Pages/PluginsPage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.Plugins/Pages/PluginsPage.razor.cs",
-      "sha256_lf": "6be377b08b07773b3d59b7ee87df032226048c4bce12a113e194f4ee43bcec53",
+      "sha256_lf": "9de207d6848e6144c3a85453304d87e36adc54b27c95d54817d0365d2a3a4086",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Plugins.Pages.PluginsPage",
@@ -14282,7 +14282,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Processes/Components/LiveProcessesDashboard.razor",
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/LiveProcessesDashboard.razor",
-      "sha256_lf": "b3312e5708a7d57d6f3824e9f2d4e5707e0619edfa16611d4c263a32f659868c",
+      "sha256_lf": "b9f6c2319313ac0d2af0e0fd7f95c7bb7d96c6f14f7ee910f6d10734980c8351",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Processes.LiveProcessesDashboard",
@@ -14702,7 +14702,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Projects/Pages/ProjectsPage.Pending.cs",
       "path": "src/Modules/CanDoItAll.Modules.Projects/Pages/ProjectsPage.Pending.cs",
-      "sha256_lf": "ee99459b711f61d4d0b38aa4b3b61db33d80d65d4f69b4d7aae541f17fb7e713",
+      "sha256_lf": "e550e857d270998aa2c30b3be905251f5805557fbd6abf48341feb8d44dffe6b",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Projects.Pages.ProjectsPage",
@@ -14747,7 +14747,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Projects/Pages/ProjectsPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Projects/Pages/ProjectsPage.razor",
-      "sha256_lf": "f910441799cccaf15394b0a04d3abba98a32f005d3bd8e9232df44377c7a4598",
+      "sha256_lf": "6bdb02f56a9ca9992a835571790d89ea56b27ed4caa925cca61583ad84c28b68",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Projects.Pages.ProjectsPage",
@@ -15416,7 +15416,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Components/ProjectStructureCanvas.razor",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Components/ProjectStructureCanvas.razor",
-      "sha256_lf": "0620bbc6eaa323fa9323c27868844eaea35d08d5c7c6428b32956039e168a3ce",
+      "sha256_lf": "cc91e9251e3774ae1d5196c7f8c1639a28209e1e29dea5efd3e3dba4c3a41b26",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Components.ProjectStructureCanvas",
@@ -16315,7 +16315,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ProcessPreparations.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ProcessPreparations.cs",
-      "sha256_lf": "8a5cee401bade746d3b1670686de1916d26ee279c7173e2a269bda600cd7b52b",
+      "sha256_lf": "5db9cfaa01f1e5cec675eb7e2a58eeb92472a136b80e843c109ad5b636039be3",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage, CanDoItAll.Modules.Workbench.Pages.ProcessStartRestoreOutcome",
@@ -16355,7 +16355,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ProjectCreation.Pending.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.ProjectCreation.Pending.cs",
-      "sha256_lf": "118e9552bff94c89b9316212347f8a64ec6eca241dcb6fd6dbbc41d7a645151d",
+      "sha256_lf": "50dcbedcdf574a55ac5cbdca76aff633c59e8de21e9e6ac377a26ab9ff29c95a",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -19441,7 +19441,7 @@
     {
       "identity": "src/Sandboxes/CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox/Components/Authoring.razor",
       "path": "src/Sandboxes/CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox/Components/Authoring.razor",
-      "sha256_lf": "cd80d435adcb3272c7641563866336cbd49e53677220c305bb2ab89305a3bd99",
+      "sha256_lf": "e9a7d4ca73870c5d0f3b0c8f7c5f54493dc64d9499484153e6ec477392dcd4cd",
       "kind": "RAZOR",
       "role": "SCENARIO",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UiSandbox.Components.Authoring",
@@ -21902,7 +21902,7 @@
     {
       "identity": "src/Sandboxes/CanDoItAll.Projects.UiSandbox/Components/Projects.razor",
       "path": "src/Sandboxes/CanDoItAll.Projects.UiSandbox/Components/Projects.razor",
-      "sha256_lf": "40d284d37799b741c00f7ee5bf130a6d68474d5af3eee7d2bc6c5484ca97baa1",
+      "sha256_lf": "461d0f0b7d699d267f010ad9881a7b1db271d7d9bc2e355962f3eb94c7adb202",
       "kind": "RAZOR",
       "role": "SCENARIO",
       "type": "CanDoItAll.Projects.UiSandbox.Components.Projects",
@@ -24946,7 +24946,7 @@
     {
       "identity": "src/Sandboxes/CanDoItAll.Workbench.Structure.UiSandbox/Components/StructureSpecimen.razor",
       "path": "src/Sandboxes/CanDoItAll.Workbench.Structure.UiSandbox/Components/StructureSpecimen.razor",
-      "sha256_lf": "4a4e7771a86b5f8777e83a8fead53bad302001e3cf446db89514d8047c155df6",
+      "sha256_lf": "9011bac0902058dea5fb972dd9e022403da75a5bdb230eec12bfb2f7166e02db",
       "kind": "RAZOR",
       "role": "SCENARIO",
       "type": "CanDoItAll.Workbench.Structure.UiSandbox.Components.StructureSpecimen",
@@ -26490,7 +26490,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.CapabilityAuthoring.UI/CapabilityAuthoringForm.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.CapabilityAuthoring.UI/CapabilityAuthoringForm.razor",
-      "sha256_lf": "5632f6a86bd97964f557335e2bbe97411fbd99559a8abbc33ce464b83721af49",
+      "sha256_lf": "6b32b1546af4057a44240aea6246c6c0765ef6285b4346a37173b7a12ea16536",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.CapabilityAuthoring.UI.CapabilityAuthoringForm",
@@ -26516,7 +26516,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.CapabilityAuthoring.UI/CapabilityAuthoringForm.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.CapabilityAuthoring.UI/CapabilityAuthoringForm.razor.cs",
-      "sha256_lf": "c2af1d60e9431c19b20e46f9fbb4b0b97c6380ffd2a887a1baa2c40b605ee612",
+      "sha256_lf": "d5f692bc097c94735b106c1099fefefc276c438aa031e43bb994e87b14c4704e",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.CapabilityAuthoring.UI.CapabilityAuthoringForm",
@@ -27477,7 +27477,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.SharedProviders.UI/SharedProviderImportedProfileContent.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.SharedProviders.UI/SharedProviderImportedProfileContent.razor",
-      "sha256_lf": "17f976f0b77f1a817c059d699f9750b14f8ef47b7b3b8df3fcec9082dbea453d",
+      "sha256_lf": "afef1a959d9fd7eb8e1c9e9c06613a75e420c56a460a08c39b4aaea6e48bfe64",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.SharedProviders.UI.SharedProviderImportedProfileContent",
@@ -28609,7 +28609,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/History/ProviderHistoryWorkspace.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/History/ProviderHistoryWorkspace.razor.cs",
-      "sha256_lf": "d5fb03ebfd3e712fbb55b18da858df9235f2f2a87778e6efd31d41ff21e5cce2",
+      "sha256_lf": "520946e5941b5a13f57b49cbcb0b22f1e6a784a9d7cb45cd51cd42b04aca7c06",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.History.ProviderHistoryWorkspace, CanDoItAll.AgentFramework.UI.History.DetailSelection",
@@ -29223,7 +29223,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
-      "sha256_lf": "d1817ecdf75c56db5367b767617c38786fcb6ede08bd373ca528a8d1b5cd52d6",
+      "sha256_lf": "d72d702abf56faef3344edf6c8ea91ffa1471d53394ae41529ec8ebc0c3ce6b3",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface",
@@ -29252,7 +29252,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
-      "sha256_lf": "98dde42c6bcc86cfe12ddf37ab7d78a65b2d55fe6b7929c9abca64453713706d",
+      "sha256_lf": "b4f5f6a551063cd4319565f6d01dffe93360ae224a2b663189154c05de6bb01e",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.RemovalBridge, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.DecisionBranchSpec, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.PromptBindingExecutionPair",
@@ -30159,7 +30159,7 @@
     {
       "identity": "src/UI/CanDoItAll.AppComponents/AppToolbarState.cs",
       "path": "src/UI/CanDoItAll.AppComponents/AppToolbarState.cs",
-      "sha256_lf": "64c6848881a8acbd39a5ce389019e21408a89c9886485a5673e1fe036b54a12b",
+      "sha256_lf": "e541f488e8faa56c55cb4128b799612b91c930a4e3d3b76ffd090c5181e2027d",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AppComponents.AppToolbarState",
@@ -30228,7 +30228,7 @@
     {
       "identity": "src/UI/CanDoItAll.AppComponents/Components/AppTabStrip.razor",
       "path": "src/UI/CanDoItAll.AppComponents/Components/AppTabStrip.razor",
-      "sha256_lf": "d731aab6d7e2cd9bd1da6055e389ecad17c90e26ad0b6d998101126d25e7b37c",
+      "sha256_lf": "e4a8a53fc8d44d4075b7a387cab6ee010aa8b7b0e870c4a2a314f02e7410ee65",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AppComponents.AppTabStrip",
@@ -32176,7 +32176,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Assignments/ProjectAllocationEditor.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Assignments/ProjectAllocationEditor.razor",
-      "sha256_lf": "8d4ea99a8410d110392bba6a78f5acbc03552f2d943d92701e307a6778c25c38",
+      "sha256_lf": "a8f2a00f76201fc3aad017a7b9c094bd92c437f8197eddbd857f41d5ffee594c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Assignments.ProjectAllocationEditor",
@@ -32269,7 +32269,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Assignments/ProjectPartyAssignmentPanel.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Assignments/ProjectPartyAssignmentPanel.razor",
-      "sha256_lf": "0242ae853a9f44542c46aba101e252d66777468690d364f12aae2e95b9a6829b",
+      "sha256_lf": "279337ec6d9153210b423bee3d964fc98c7cf201d651bc1ce9c9d28d79cd0e6e",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Assignments.ProjectPartyAssignmentPanel",
@@ -32296,7 +32296,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Assignments/StaffingRequestEditor.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Assignments/StaffingRequestEditor.razor",
-      "sha256_lf": "26320ca10342ba9e9fa6811c9f9da492dc76360ce61a9ebc3fcac2a9568a778b",
+      "sha256_lf": "b5e8088f5d5ea6303a4b764269365a3ea8c75761c80ed598748bae68391cf84a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Assignments.StaffingRequestEditor",
@@ -32707,7 +32707,7 @@
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
       "evidence": "CanDoItAll.CrmHr.UI",
-      "sha256_lf": "6d3961a47669f162acac02995e706b6f80f3647279f60c77480e3d4c66922c5b",
+      "sha256_lf": "ee3560f02336a63b58326424b376b48d8ce975c918294fa2e880239e2ca420bf",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "rationale": "Owns one EditContext per opening and native browser validation/focus. All wizard sections remain mounted. Submission and validation callbacks are fenced after asynchronous browser work; the host retains canonical draft and save authority. See docs/architecture/concurrent-editing-prompt-pilot.md."
@@ -32747,7 +32747,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/CrmHrWorkspaceSurface.cs",
       "path": "src/UI/CanDoItAll.CrmHr.UI/CrmHrWorkspaceSurface.cs",
-      "sha256_lf": "4a9c8330f57a00182f3e0efb95a0b1b527e21cc8e26f4c39f062ae323120fd7a",
+      "sha256_lf": "d642a70111b64d67ebee83c1da895eb6496a7e6b0edfa870112d62f83d850e0b",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.ICrmHrWorkspaceView, CanDoItAll.CrmHr.UI.CrmHrWorkspaceSurface",
@@ -32843,7 +32843,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Parties/CrmHrDirectoryWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Parties/CrmHrDirectoryWorkspaceSurface.razor",
-      "sha256_lf": "d265140f4da9d5ddacf6d2e9a8094c7e26346dd02249939ff53a711a460e2266",
+      "sha256_lf": "909a997a7bbd51bf3a24dc716f735e03efa884677696029e5d8bb331eaf415b6",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Parties.CrmHrDirectoryWorkspaceSurface",
@@ -33397,7 +33397,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Recruiting/CandidatePipeline.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Recruiting/CandidatePipeline.razor",
-      "sha256_lf": "987525e0c8716ab400a1405b4c36856dfad29044315afa867c2fc3a20d9df053",
+      "sha256_lf": "1326808afde7d47b38e0328079fdaec6caf069fa0313e40a29f0b534f5589de8",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Recruiting.CandidatePipeline",
@@ -33446,7 +33446,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Recruiting/InterviewSchedulePanel.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Recruiting/InterviewSchedulePanel.razor",
-      "sha256_lf": "6f63fd66bcb9bb45e551d0c7728ae77df3e7b83f6708bba955d6185c62073996",
+      "sha256_lf": "43ca87b51166b03e1d91a199922fdb8149d3ccd374701e1137829885f9e28a42",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Recruiting.InterviewSchedulePanel",
@@ -33469,7 +33469,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Recruiting/OnboardingChecklistPanel.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Recruiting/OnboardingChecklistPanel.razor",
-      "sha256_lf": "e3186bfc200ab0430d815ca41fe950eceddeb32aff801689e5f8919eac818874",
+      "sha256_lf": "a7a42435b12d0e34403ad08f7618fe70b39c3ad75c036410cbc6a3a1a5d0193d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Recruiting.OnboardingChecklistPanel",
@@ -33547,7 +33547,7 @@
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
       "evidence": "CanDoItAll.CrmHr.UI",
-      "sha256_lf": "9c6079159a66c07a4eacefca18d1ef0082975464fd4a059e09a5f75ad9c5b7db",
+      "sha256_lf": "587c3ec1248a2d17e575ba2776655150375c2aa4c60bb45f30889a66dc4fed72",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "descendants": [
@@ -33671,7 +33671,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Workforce/CapacityTimelinePanel.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Workforce/CapacityTimelinePanel.razor",
-      "sha256_lf": "0b4ec280a779e21b1be591f1f0ff749f36ef962e74c6cc362c846065de4f2808",
+      "sha256_lf": "550a4e8f095ce0968ecbf7278c3e208a65ed03ba1f1311b9ba2c3294fec8a427",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Workforce.CapacityTimelinePanel",
@@ -33720,7 +33720,7 @@
     {
       "identity": "src/UI/CanDoItAll.CrmHr.UI/Workforce/SkillMatrixPanel.razor",
       "path": "src/UI/CanDoItAll.CrmHr.UI/Workforce/SkillMatrixPanel.razor",
-      "sha256_lf": "34d63b261b8bd9f38d357ca6b75360454dee91f5c979fa1d4eb3df0224d3d754",
+      "sha256_lf": "4c11274be506c4d62efc8e89a79ff1c5015ca00c3b8b660a2b628b8e030bf550",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.CrmHr.UI.Workforce.SkillMatrixPanel",
@@ -33789,7 +33789,7 @@
       "assets": "CanDoItAll.CrmHr.UI",
       "scenario": "CanDoItAll.CrmHr.UI",
       "evidence": "CanDoItAll.CrmHr.UI",
-      "sha256_lf": "ce318d10930c9cae60b211b7512ed2f8c096edd2c4841557762d916e8575bab0",
+      "sha256_lf": "13381edcbacac9809b62d18dfd51e9f8101c40b8218e3c093fb8e07e4ea106fa",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "rationale": "The existing shared NativeValueInput now supports strings and multiline text with Blazor value-update metadata. Replacing InputText plus manual oninput setters fixes proven rapid-keystroke loss while preserving owner-specific draft, guard and comparison behavior. The CRM regression selection covers existing host interactions; real Chromium/Firefox Directory peer saves and custom comparison prove exact rapid text and DOM retention. Shared controls have viewed three-viewport proof."
@@ -33978,7 +33978,7 @@
     {
       "identity": "src/UI/CanDoItAll.Editing.UI/DraftNavigationGuard.razor",
       "path": "src/UI/CanDoItAll.Editing.UI/DraftNavigationGuard.razor",
-      "sha256_lf": "4177299d5b9dffd235645e2c6cd0dff6dc0458c2397c5dd49ad12f0beafa8b70",
+      "sha256_lf": "85b98e9034c863d131dd43fa47858982d152d270c743935a537e972e3058644b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Editing.UI.DraftNavigationGuard",
@@ -34532,7 +34532,7 @@
     {
       "identity": "src/UI/CanDoItAll.Memory.UI/Components/MemoryProviderProfileEditor.razor",
       "path": "src/UI/CanDoItAll.Memory.UI/Components/MemoryProviderProfileEditor.razor",
-      "sha256_lf": "c5e85af54398b003cbc803abf3f64217d7c3e4a55da6b80a6816ce522c7f56f0",
+      "sha256_lf": "9f5ec74371177e56076361f8e4f14f958134fd4a02439a70ac16a1698f811c45",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Memory.Components.MemoryProviderProfileEditor",
@@ -35950,7 +35950,7 @@
     {
       "identity": "src/UI/CanDoItAll.Projects.UI/ProjectModalHost.razor",
       "path": "src/UI/CanDoItAll.Projects.UI/ProjectModalHost.razor",
-      "sha256_lf": "20e4f9ad3507e85397fc914e0ea375dfebc3d6c35c3c1230d06f6bb87e9e240b",
+      "sha256_lf": "b38001e11de0dc0a65ac2b735eceb5be03fbdc1c3df063dad8534447b29de570",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Projects.Pages.Components.ProjectModalHost",
@@ -36318,7 +36318,7 @@
     {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Editor/PromptGalleryItemEditorSurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Editor/PromptGalleryItemEditorSurface.razor",
-      "sha256_lf": "12b9642c9f2eac5679bd6ebf8ebdc1d217074474de22ea782949c053ae9d51dc",
+      "sha256_lf": "aed764ff59a292ae93d2b13ff6720040d7cf92ea358f4ea6459a2262272ee646",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.Editor.PromptGalleryItemEditorSurface",
@@ -38436,7 +38436,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Planning.UI/TaskEditors/PlanningGanttTaskEditor.razor",
       "path": "src/UI/CanDoItAll.Workbench.Planning.UI/TaskEditors/PlanningGanttTaskEditor.razor",
-      "sha256_lf": "c5124751da7dba2d584e1bf7416934a11c4a49acde0934429758bad921ce5ffd",
+      "sha256_lf": "92ed3eeda541f0cc860271ac0470a038cd73533b8e10b2edb8abfeed75b1c9f4",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Planning.UI.PlanningGanttTaskEditor",
@@ -38494,7 +38494,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workbench.Planning.UI/TaskEditors/PlanningStructureTaskEditor.razor",
       "path": "src/UI/CanDoItAll.Workbench.Planning.UI/TaskEditors/PlanningStructureTaskEditor.razor",
-      "sha256_lf": "cf18b51f91874bc49a08c912112991976fb828cd8480b2ca8082df781818e58b",
+      "sha256_lf": "77db6fd950b54fea7ed71e9492cf03cb9232716ae94fc8bf9e8f67e06810d9f2",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workbench.Planning.UI.PlanningStructureTaskEditor",
@@ -39865,7 +39865,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workspace.UI/WorkspaceHistorySurface.razor",
       "path": "src/UI/CanDoItAll.Workspace.UI/WorkspaceHistorySurface.razor",
-      "sha256_lf": "bd9566e5254ac05a5d69f536415c0be2d7ad2918090956f385dc025baf541535",
+      "sha256_lf": "f8721bdfb0011196b40c54d5b64392a68910da5112438a17826b5aaa393a9b75",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workspace.UI.WorkspaceHistorySurface",

@@ -1,3 +1,4 @@
+using CanDoItAll.Components.BaseLib;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -33,8 +34,8 @@ internal sealed class BrowserAgentDecisionPolicyPendingStore(IJSRuntime js, IInt
             if (ready) {
                 return;
             }
-            module ??= await js.InvokeAsync<IJSObjectReference>("import", cancellationToken, ModulePath);
-            var result = await module.InvokeAsync<Initialization>("initialize", cancellationToken);
+            module ??= await BrowserInterop.InvokeAsync<IJSObjectReference>(js, "import", cancellationToken, ModulePath);
+            var result = await BrowserInterop.InvokeAsync<Initialization>(module, "initialize", cancellationToken);
             if (result.Schema != 1 || result.MaximumRecords != MaximumRecords || result.MaximumRequestBytes != MaximumRequestBytes ||
                 result.MaximumOutcomeBytes != MaximumOutcomeBytes) {
                 throw new InvalidOperationException("The retained policy browser protocol is unsupported.");
@@ -123,7 +124,7 @@ internal sealed class BrowserAgentDecisionPolicyPendingStore(IJSRuntime js, IInt
     private async ValueTask<T> InvokeAsync<T>(string method, CancellationToken cancellationToken, params object?[] arguments) {
         ObjectDisposedException.ThrowIf(disposed, this);
         await RequireCallerAsync(cancellationToken);
-        var result = await module!.InvokeAsync<T>(method, cancellationToken, arguments);
+        var result = await BrowserInterop.InvokeAsync<T>(module!, method, cancellationToken, arguments);
         await RequireCallerAsync(cancellationToken);
         ObjectDisposedException.ThrowIf(disposed, this);
         return result;

@@ -12,12 +12,12 @@ namespace CanDoItAll.AgentFramework.CapabilityAuthoring.UI.Tests;
 
 public sealed class CapabilityAuthoringStateTests {
     [Fact]
-    public void Extension_property_names_preserve_their_JSON_case() {
+    public async Task Extension_property_names_preserve_their_JSON_case() {
         using var draft = new CapabilityAuthoringDraft(new() {
             Kind = CapabilityKind.McpServer, Key = "fixture", Name = "Fixture",
             ConfigurationJson = """{"transport":"logical","future":1,"Future":2}"""
         }, false);
-        var submission = Assert.IsType<CapabilityAuthoringSubmission>(draft.Prepare(StringComparer.Ordinal));
+        var submission = Assert.IsType<CapabilityAuthoringSubmission>(await draft.PrepareAsync(StringComparer.Ordinal));
         using var json = JsonDocument.Parse(submission.ConfigurationJson);
         Assert.Equal(1, json.RootElement.GetProperty("future").GetInt32());
         Assert.Equal(2, json.RootElement.GetProperty("Future").GetInt32());
@@ -27,11 +27,11 @@ public sealed class CapabilityAuthoringStateTests {
     [InlineData(CapabilityKind.McpServer)]
     [InlineData(CapabilityKind.Skill)]
     [InlineData(CapabilityKind.Tool)]
-    public void Malformed_configuration_retains_raw_until_explicit_repair(CapabilityKind kind) {
+    public async Task Malformed_configuration_retains_raw_until_explicit_repair(CapabilityKind kind) {
         using var draft = new CapabilityAuthoringDraft(new() { Kind = kind, Key = "fixture", Name = "Fixture", ConfigurationJson = "{bad" }, false);
         Assert.NotNull(draft.ConfigurationError);
         Assert.False(draft.RawLocked);
-        Assert.Null(draft.Prepare(StringComparer.Ordinal));
+        Assert.Null(await draft.PrepareAsync(StringComparer.Ordinal));
         Assert.Equal("{bad", draft.RawConfigurationJson);
         draft.RawConfigurationJson = "{}";
         Assert.NotNull(draft.ConfigurationError);
@@ -40,7 +40,7 @@ public sealed class CapabilityAuthoringStateTests {
     }
 
     [Fact]
-    public void Skill_round_trip_preserves_extensions_resources_and_exact_authority_paths() {
+    public async Task Skill_round_trip_preserves_extensions_resources_and_exact_authority_paths() {
         var model = new CapabilityEditorModel {
             Kind = CapabilityKind.Skill, Key = "fixture", Name = "Fixture", ConfigurationJson = """
             {"skillSource":"inline","allowedExternalRoots":[" /allowed/root ","/A","/a"],"extension":{"v":9},
@@ -50,7 +50,7 @@ public sealed class CapabilityAuthoringStateTests {
         };
         using var draft = new CapabilityAuthoringDraft(model, false);
         draft.Skill.InlineInstructions = "Edited";
-        var submitted = Assert.IsType<CapabilityAuthoringSubmission>(draft.Prepare(StringComparer.Ordinal));
+        var submitted = Assert.IsType<CapabilityAuthoringSubmission>(await draft.PrepareAsync(StringComparer.Ordinal));
         using var document = JsonDocument.Parse(submitted.ConfigurationJson);
         var root = document.RootElement;
         Assert.Equal(9, root.GetProperty("extension").GetProperty("v").GetInt32());
@@ -64,27 +64,27 @@ public sealed class CapabilityAuthoringStateTests {
     }
 
     [Fact]
-    public void Tool_validation_does_not_clamp_limits_or_mutate_the_draft() {
+    public async Task Tool_validation_does_not_clamp_limits_or_mutate_the_draft() {
         using var draft = new CapabilityAuthoringDraft(ToolModel(), false);
         draft.Tool.HttpTimeoutSecondsText = "0";
         draft.Tool.MaxResponseBytesText = "2";
-        Assert.Null(draft.Prepare(StringComparer.Ordinal));
+        Assert.Null(await draft.PrepareAsync(StringComparer.Ordinal));
         Assert.Equal("0", draft.Tool.HttpTimeoutSecondsText);
         Assert.Equal("2", draft.Tool.MaxResponseBytesText);
         draft.Tool.HttpTimeoutSecondsText = "6";
         draft.Tool.MaxResponseBytesText = "128";
-        var submitted = Assert.IsType<CapabilityAuthoringSubmission>(draft.Prepare(StringComparer.Ordinal));
+        var submitted = Assert.IsType<CapabilityAuthoringSubmission>(await draft.PrepareAsync(StringComparer.Ordinal));
         using var json = JsonDocument.Parse(submitted.ConfigurationJson);
         Assert.Equal(99, json.RootElement.GetProperty("externalHttp").GetProperty("future").GetInt32());
         Assert.Equal(7, json.RootElement.GetProperty("sideEffects").GetProperty("future").GetInt32());
     }
 
     [Fact]
-    public void Forbidden_plaintext_headers_are_not_retained_as_extension_data() {
+    public async Task Forbidden_plaintext_headers_are_not_retained_as_extension_data() {
         var model = ToolModel();
         model.ConfigurationJson = model.ConfigurationJson.Replace("\"future\":99", "\"future\":99,\"headers\":{\"X-Fixture\":\"forbidden-plaintext\"}", StringComparison.Ordinal);
         using var draft = new CapabilityAuthoringDraft(model, false);
-        var submitted = Assert.IsType<CapabilityAuthoringSubmission>(draft.Prepare(StringComparer.Ordinal));
+        var submitted = Assert.IsType<CapabilityAuthoringSubmission>(await draft.PrepareAsync(StringComparer.Ordinal));
         Assert.DoesNotContain("forbidden-plaintext", submitted.ConfigurationJson, StringComparison.Ordinal);
     }
 

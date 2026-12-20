@@ -592,7 +592,7 @@
     }
 
     private async Task SaveAllocationAsync() {
-        if (isAllocationSaving || SaveDisabled || pending.Count > 0 || !context.Validate()) {
+        if (isAllocationSaving || SaveDisabled || pending.Count > 0 || !await context.ValidateAsync()) {
             return;
         }
 

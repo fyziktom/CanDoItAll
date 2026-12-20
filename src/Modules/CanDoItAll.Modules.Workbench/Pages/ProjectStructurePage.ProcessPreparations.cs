@@ -1,3 +1,4 @@
+using CanDoItAll.Components.BaseLib;
 using System.Collections.Frozen;
 using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Runtime;
@@ -25,7 +26,7 @@ public partial class ProjectStructurePage {
         if (IsCurrentProcessStart(dialog)) {
             processStartDialog = dialog with { IntentStorageKey = storageKey };
         }
-        var stored = await JSRuntime.InvokeAsync<string?>("sessionStorage.getItem", storageKey);
+        var stored = await BrowserInterop.InvokeAsync<string?>(JSRuntime, "sessionStorage.getItem", storageKey);
         if (string.IsNullOrEmpty(stored)) {
             return ProcessStartRestoreOutcome.NotRestored;
         }
@@ -79,7 +80,7 @@ public partial class ProjectStructurePage {
            saved.State is not (ProcessLaunchContinuationState.Accepted or ProcessLaunchContinuationState.Continuing);
 
     private async Task<string> RetireSpentProcessStartIntentAsync(ProcessPreparedLaunchSnapshot saved, string storageKey) {
-        await JSRuntime.InvokeVoidAsync("sessionStorage.removeItem", storageKey);
+        await BrowserInterop.InvokeVoidAsync(JSRuntime, "sessionStorage.removeItem", storageKey);
         var runId = saved.Preparation.InitialCommit.Mutation.State.RunId;
         if (saved.LinkDeliveryState == ProcessLaunchLinkDeliveryState.Pending) {
             try {
@@ -96,7 +97,7 @@ public partial class ProjectStructurePage {
         if (processStartDialog is not { IsBusy: false, IntentStorageKey: { } storageKey } dialog || !IsCurrentProcessStart(dialog)) {
             return;
         }
-        await JSRuntime.InvokeVoidAsync("sessionStorage.removeItem", storageKey);
+        await BrowserInterop.InvokeVoidAsync(JSRuntime, "sessionStorage.removeItem", storageKey);
         if (!IsCurrentProcessStart(dialog)) {
             return;
         }

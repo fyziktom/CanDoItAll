@@ -116,9 +116,9 @@ public sealed class ProjectEditorSurfaceTests {
         await cut.InvokeAsync(() => cut.Render(p => p.Add(x => x.IsEditorMode, false)));
         await cut.InvokeAsync(() => cut.Render(p => p.Add(x => x.IsEditorMode, true)));
         Assert.Same(date.Instance, cut.FindComponents<NativeValueInput<DateTime?>>().First().Instance);
-        Assert.False(await cut.InvokeAsync(draft.Validate));
+        Assert.False(await cut.InvokeAsync(draft.ValidateAsync));
         await cut.InvokeAsync(() => cut.Find("[data-testid='project-target-date']").ChangeAsync(new() { Value = "2026-12-07" }));
-        Assert.True(await cut.InvokeAsync(draft.Validate));
+        Assert.True(await cut.InvokeAsync(draft.ValidateAsync));
     }
 
     [Theory]

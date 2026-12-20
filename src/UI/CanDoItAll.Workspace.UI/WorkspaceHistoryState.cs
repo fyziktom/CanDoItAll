@@ -25,7 +25,7 @@ public interface IWorkspaceHistoryState {
     Task PreviewAsync();
     Task ConfirmShorterAsync();
     void ClosePreview();
-    void OpenComparison();
+    Task OpenComparisonAsync();
     void CloseComparison();
     void ApplyComparison();
     void DraftChanged();

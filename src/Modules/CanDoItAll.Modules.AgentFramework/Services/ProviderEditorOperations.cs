@@ -27,7 +27,7 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
         if (WritesBlocked || !session.CanEdit || session.IsSourceManaged) {
             return null;
         }
-        if (!session.Editor.Validate()) {
+        if (!await session.Editor.ValidateAsync()) {
             return new(ProviderFeedbackKind.Error, "Provider save rejected", "Correct the invalid provider fields before saving.");
         }
         var submission = Unresolved is { RetryAllowed: true, Submission: { } retry }

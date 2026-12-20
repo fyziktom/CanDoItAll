@@ -486,27 +486,32 @@ else if (form is not null && editContext is not null)
         => SubmitAsync(submission => new PromptGalleryEditorIntent.CreateVersion(Presentation.Generation, submission));
 
     // Both mutation entry points pass through the same edit context, so parsing errors block finalization as well.
-    private Task SubmitAsync(Func<PromptGalleryEditorSubmission, PromptGalleryEditorIntent> createIntent)
+    private async Task SubmitAsync(Func<PromptGalleryEditorSubmission, PromptGalleryEditorIntent> createIntent)
     {
         if (form is null || editContext is null || !Presentation.CanWrite || IsReviewing || tagEditor?.IsInputFocused == true)
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        if (!editContext.Validate())
+        var current = editContext;
+        var valid = await current.ValidateAsync();
+        if (!ReferenceEquals(current, editContext) || !Presentation.CanWrite || IsReviewing || tagEditor?.IsInputFocused == true) {
+            return;
+        }
+        if (!valid)
         {
             ShowValidationMessages();
-            return Task.CompletedTask;
+            return;
         }
 
         if (!form.HasRequiredValues)
         {
             validationMessage = RequiredValuesMessage;
-            return Task.CompletedTask;
+            return;
         }
 
         validationMessage = null;
-        return Intent.InvokeAsync(createIntent(form.ToSubmission()));
+        await Intent.InvokeAsync(createIntent(form.ToSubmission()));
     }
 
     private void ShowValidationMessages()

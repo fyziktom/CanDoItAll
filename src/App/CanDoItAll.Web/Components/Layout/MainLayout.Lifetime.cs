@@ -1,3 +1,4 @@
+using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.SharedKernel;
 using Microsoft.AspNetCore.Components;
@@ -73,7 +74,7 @@ public partial class MainLayout {
         databaseSwitchListenerReference?.Dispose();
         databaseSwitchListenerReference = DotNetObjectReference.Create(this);
         listenerRegistrationStarted = true;
-        listenerRegistration = JS.InvokeVoidAsync("CanDoItAll.browserState.registerDatabaseSwitchListener",
+        listenerRegistration = BrowserInterop.InvokeVoidAsync(JS, "CanDoItAll.browserState.registerDatabaseSwitchListener",
             databaseSwitchListenerId, databaseSwitchListenerReference).AsTask();
         await listenerRegistration;
         EnsureLayoutCurrent();

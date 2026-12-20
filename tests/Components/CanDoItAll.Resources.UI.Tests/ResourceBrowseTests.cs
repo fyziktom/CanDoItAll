@@ -381,6 +381,7 @@ public sealed class ResourceBrowseTests {
     }
     internal static Task InvokeAsync(ResourceBrowseController controller, ResourceScenarioStore store, int source) =>
         controller.ActivateAsync(new(store.Selection(store.Sources[source].Key).Item, FileBrowserInvocationKind.Keyboard), true);
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class RecordingJsModule : IJSObjectReference {
         public int Calls { get; private set; }
         public int Disposals { get; private set; }
@@ -394,6 +395,7 @@ public sealed class ResourceBrowseTests {
             return ValueTask.CompletedTask;
         }
     }
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "In-memory JS test double. Calls simulate browser completion and must propagate failures to the test.")]
     private sealed class HeldJsRuntime : IJSRuntime {
         public TaskCompletionSource<IJSObjectReference> Module { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Calls { get; private set; }

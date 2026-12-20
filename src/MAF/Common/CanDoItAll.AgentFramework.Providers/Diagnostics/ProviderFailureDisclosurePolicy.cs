@@ -90,7 +90,7 @@ public static class ProviderFailureDisclosurePolicy
             diagnosticFailureType,
             diagnosticException is ProviderFailureBoundaryException nestedBoundary
                 ? nestedBoundary.DiagnosticStatusCode
-                : diagnosticStatusCode,
+                : diagnosticStatusCode ?? (int?)(diagnosticException as HttpRequestException)?.StatusCode,
             HasTimeoutCause(diagnosticException));
     }
 

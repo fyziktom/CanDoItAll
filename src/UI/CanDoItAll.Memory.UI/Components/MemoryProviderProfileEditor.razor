@@ -93,7 +93,7 @@
     }
 
     <MemoryProviderCapabilityEditor Editor="@Editor"
-                                    Changed="RefreshCapabilityDependencies" />
+                                    Changed="StateHasChanged" />
 
     <Button Text="Save provider"
             Icon="save"
@@ -128,8 +128,4 @@
         Editor.SelectionTags = tags.ToList();
     }
 
-    private void RefreshCapabilityDependencies()
-    {
-        StateHasChanged();
-    }
 }

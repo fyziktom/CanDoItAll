@@ -93,7 +93,7 @@ public partial class ProviderHistoryWorkspace : IDisposable {
     }
 
     private async Task SearchAsync(HistoryViewOrigin origin, EditContext context) {
-        if (!state.IsCurrent(origin) || !ReferenceEquals(editContext, context) || !context.Validate()) {
+        if (!state.IsCurrent(origin) || !ReferenceEquals(editContext, context) || !await context.ValidateAsync()) {
             return;
         }
         var filter = ProviderHistoryAppliedFilter.Capture(draft, Clock.GetUtcNow());

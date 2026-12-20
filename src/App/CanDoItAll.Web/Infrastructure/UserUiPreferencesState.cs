@@ -142,7 +142,7 @@ public sealed class UserUiPreferencesState(
         }
     }
 
-    private ValueTask ApplyThemeAsync(UserUiPreferences preferences) => js.InvokeVoidAsync(
+    private ValueTask ApplyThemeAsync(UserUiPreferences preferences) => BrowserInterop.InvokeVoidAsync(js,
         ApplyTheme, lifetime.Token, preferences.Theme == UiThemeMode.Dark ? CadThemes.Dark : CadThemes.Light);
 
     private bool IsCurrent(long operation) => !disposed && operation == generation;
