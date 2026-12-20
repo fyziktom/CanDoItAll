@@ -10,7 +10,9 @@ internal sealed class ManagerApplication : Application {
         var page = new ContentPage { Title = "CanDoItAll Instance Manager" };
         StartupViewProbe.Starting();
         try {
-            var runtime = CoreWebView2Environment.GetAvailableBrowserVersionString();
+            var runtime = StartupViewProbe.CheckMissingRuntime
+                ? CoreWebView2Environment.GetAvailableBrowserVersionString(Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N")))
+                : CoreWebView2Environment.GetAvailableBrowserVersionString();
             if (string.IsNullOrWhiteSpace(runtime)) {
                 throw new FileNotFoundException("The WebView2 runtime is missing.");
             }
@@ -32,7 +34,7 @@ internal sealed class ManagerApplication : Application {
             var text = Color.FromArgb("#F7F8FF");
             var heading = new Label { Text = "WebView2 Runtime required", TextColor = text, FontSize = 28 };
             var recovery = new Label { Text = WindowsInstallerClient.RecoveryExecutable, TextColor = Color.FromArgb("#4BD5EE") };
-            StartupViewProbe.ObserveNative(page, heading, recovery);
+            StartupViewProbe.ObserveNative(page, heading, recovery, ex);
             page.Content = new VerticalStackLayout {
                 Padding = 32,
                 Spacing = 12,

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-20T08:47:49.162843+00:00",
+  "generated_utc": "2026-12-20T21:06:04.557770+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16403,
+  "allowance_count": 16404,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -16247,6 +16247,12 @@
       "path": "src/Installer/CanDoItAll.Installer.Desktop/ManagerApplication.cs",
       "category": "environment",
       "source_fingerprint": "3504996a31289f8c2ed0aff57f2ed6f0141d6486acf0c843455bb654e39bcda0",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Desktop/ManagerApplication.cs",
+      "category": "path-api",
+      "source_fingerprint": "b450daccea2f87c429102671cbc5c5b1ecedf6b92e2419bc86f5588e7ef48252",
       "count": 1
     },
     {

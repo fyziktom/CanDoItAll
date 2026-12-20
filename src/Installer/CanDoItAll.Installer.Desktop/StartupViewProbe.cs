@@ -10,6 +10,7 @@ internal static class StartupViewProbe {
     private enum Phase { Starting, WaitingForWebView, WebViewInitialized, WebRendered, DomTimeout, WebProbeFailed, WaitingForNativeView, NativeRendered, NativeTimeout, NativeProbeFailed }
 
     private const string Switch = "--verify-startup-view";
+    private const string MissingRuntimeSwitch = "--verify-missing-runtime-view";
     private const string WebTitle = "CanDoItAll Instance Manager";
     private const string NativeHeading = "WebView2 Runtime required";
     private const string Query = """
@@ -30,8 +31,10 @@ internal static class StartupViewProbe {
         }))()
         """;
 
-    private static bool Enabled { get; } = Console.IsOutputRedirected &&
-        Environment.GetCommandLineArgs().Skip(1).SequenceEqual(new[] { Switch }, StringComparer.Ordinal);
+    private static string? Mode { get; } = Console.IsOutputRedirected && Environment.GetCommandLineArgs() is [_, var mode]
+        ? mode : null;
+    private static bool Enabled => Mode is Switch or MissingRuntimeSwitch;
+    internal static bool CheckMissingRuntime => Mode is MissingRuntimeSwitch;
     private static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web);
 
     internal static void Starting() {
@@ -75,11 +78,11 @@ internal static class StartupViewProbe {
         };
     }
 
-    internal static void ObserveNative(ContentPage page, Label heading, Label recovery) {
+    internal static void ObserveNative(ContentPage page, Label heading, Label recovery, Exception error) {
         if (!Enabled) {
             return;
         }
-        Write(Phase.WaitingForNativeView);
+        Write(Phase.WaitingForNativeView, error: error);
         page.Loaded += async (_, _) => {
             try {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(75));

@@ -52,6 +52,7 @@ jobs:
       components-commit: ${{ steps.components.outputs.commit }}
       platform-scope: ${{ steps.scope.outputs.scope }}
       release-version: ${{ steps.release.outputs.version }}
+      installer-changed: ${{ steps.installer.outputs.changed }}
     steps:
       - name: Check out the tagged release and main history
         if: github.ref_type == 'tag'
@@ -120,6 +121,24 @@ jobs:
           }
           Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "commit=$commit"
           Write-Host "Components commit: $commit"
+
+      - name: Check for installer changes on development
+        id: installer
+        if: github.event_name == 'push' && github.ref == 'refs/heads/development'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          # A new branch or a capped file list requires the complete installer checks.
+          changed=true
+          if [[ "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            changed=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq '
+              (.files | length) >= 300 or any(.files[] | (.filename, (.previous_filename // empty));
+                test("^(src/Installer/|tools/installer/|tools/install/|global[.]json$|[.]github/workflows/ci[.]yml$)"))')
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Resolve platform test scope
         id: scope
@@ -717,9 +736,11 @@ jobs:
   installer-windows:
     name: installer-windows-x64
     needs: dependencies
-    if: needs.dependencies.outputs.release-version != ''
+    if: >-
+      needs.dependencies.outputs.release-version != '' || needs.dependencies.outputs.installer-changed == 'true' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
     env:
-      RELEASE_VERSION: ${{ needs.dependencies.outputs.release-version }}
+      RELEASE_VERSION: ${{ needs.dependencies.outputs.release-version || format('0.0.1-ci.{0}', github.run_number) }}
     runs-on: windows-latest
     timeout-minutes: 120
     defaults:

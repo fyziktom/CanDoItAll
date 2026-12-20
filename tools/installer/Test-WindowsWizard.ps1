@@ -67,7 +67,7 @@ function Assert-NativeAutomation([long] $Handle) {
     Write-Host 'Windows UI Automation confirmed the native prerequisite notice and recovery path.'
 }
 
-function Assert-WindowContent([string] $Expected, [string] $Profile, [string] $RuntimeFolder) {
+function Assert-WindowContent([ValidateSet('WebRendered','NativeRendered')] [string] $Expected, [string] $Profile) {
     $start = [Diagnostics.ProcessStartInfo]::new($desktop)
     $start.WorkingDirectory = [IO.Path]::GetDirectoryName($desktop)
     $start.UseShellExecute = $false
@@ -75,11 +75,9 @@ function Assert-WindowContent([string] $Expected, [string] $Profile, [string] $R
     $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    $start.ArgumentList.Add('--verify-startup-view')
+    $probe = if ($Expected -eq 'NativeRendered') { '--verify-missing-runtime-view' } else { '--verify-startup-view' }
+    $start.ArgumentList.Add($probe)
     $start.Environment['WEBVIEW2_USER_DATA_FOLDER'] = $Profile
-    if ($RuntimeFolder) {
-        $start.Environment['WEBVIEW2_BROWSER_EXECUTABLE_FOLDER'] = $RuntimeFolder
-    }
     $process = [Diagnostics.Process]::Start($start)
     $browser = $null
     $handle = 0L
@@ -125,7 +123,7 @@ function Assert-WindowContent([string] $Expected, [string] $Profile, [string] $R
                 continue
             }
             if ($phase -ne $Expected -or $report.hwnd -eq 0 -or $report.title -cne 'CanDoItAll Instance Manager') {
-                throw 'The published manager did not render the expected view in its native window.'
+                throw "Expected $Expected, received $phase with HWND=$($report.hwnd) and title=$($report.title)."
             }
             $handle = [long]$report.hwnd
             Write-Host "Verified Windows desktop: $([CanDoItAll.Installer.Proof.WindowOwner]::Desktop($handle, $process.Id))"
@@ -192,10 +190,8 @@ function Remove-OwnedProfile([string] $Directory, [string] $ExpectedName) {
 }
 
 try {
-    Assert-WindowContent 'WebRendered' (Join-Path $owned 'browser') ''
-    $emptyRuntime = Join-Path $owned 'empty-runtime'
-    [IO.Directory]::CreateDirectory($emptyRuntime) | Out-Null
-    Assert-WindowContent 'NativeRendered' (Join-Path $owned 'missing-browser') $emptyRuntime
+    Assert-WindowContent 'WebRendered' (Join-Path $owned 'browser')
+    Assert-WindowContent 'NativeRendered' (Join-Path $owned 'missing-browser')
     $instance = Join-Path $owned 'unconfigured'
     $status = & $recovery status $instance | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $status.phase -ne 'Absent' -or (Test-Path -LiteralPath $instance)) {

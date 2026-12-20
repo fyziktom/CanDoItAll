@@ -8,6 +8,8 @@ The full Windows CI exports a synthetic retained workspace on the packaging runn
 
 ## Build a candidate
 
+On branch builds the installer checks use a CI version. The wizard test launches the actual desktop executable twice with a redirected diagnostic pipe. The first launch uses the normal WebView2 lookup. The second uses `--verify-missing-runtime-view` to query WebView2 for a missing fixed runtime under a unique path. This tests the native recovery screen even on hosts that ignore the browser folder environment override. The probe cannot select an arbitrary external executable. Normal launches keep the default WebView2 lookup.
+
 Use a Windows x64 development machine with the repository SDK, Windows MAUI workload and the Components, FileTools and IPFS revisions pinned by CI. These are build dependencies. The customer receives self-contained binaries. Desktop rendering needs Microsoft's WebView2 Evergreen runtime. The per-user setup checks this prerequisite.
 
 ```powershell
