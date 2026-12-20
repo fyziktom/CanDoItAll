@@ -229,7 +229,7 @@ internal static class LlmChatDefinitionEndpoints
     /// nothing was created. Choose a profile from the provider options.
     /// </response>
     internal static async Task<IResult> CreateDefinitionAsync(
-        HttpRequest httpRequest,
+        [OpenApiBodyName<LlmChatDefinitionMutationApiRequest>] HttpRequest httpRequest,
         HttpResponse response,
         ILlmChatDefinitionApplicationService service,
         CancellationToken cancellationToken)
@@ -408,7 +408,7 @@ internal static class LlmChatDefinitionEndpoints
     /// </response>
     internal static async Task<IResult> UpdateDefinitionAsync(
         Guid definitionId,
-        HttpRequest httpRequest,
+        [OpenApiBodyName<LlmChatDefinitionMutationApiRequest>] HttpRequest httpRequest,
         [Description(IfMatchDescription)]
         [FromHeader(Name = "If-Match")] string? ifMatch,
         HttpResponse response,
@@ -501,7 +501,7 @@ internal static class LlmChatDefinitionEndpoints
     /// </response>
     internal static Task<IResult> ActivateDefinitionAsync(
         Guid definitionId,
-        HttpRequest request,
+        [OpenApiBodyName<LlmChatExpectedConcurrencyApiRequest>] HttpRequest request,
         [Description(IfMatchDescription)]
         [FromHeader(Name = "If-Match")] string? ifMatch,
         HttpResponse response,
@@ -568,7 +568,7 @@ internal static class LlmChatDefinitionEndpoints
     /// </response>
     internal static Task<IResult> SuspendDefinitionAsync(
         Guid definitionId,
-        HttpRequest request,
+        [OpenApiBodyName<LlmChatExpectedConcurrencyApiRequest>] HttpRequest request,
         [Description(IfMatchDescription)]
         [FromHeader(Name = "If-Match")] string? ifMatch,
         HttpResponse response,
@@ -629,7 +629,7 @@ internal static class LlmChatDefinitionEndpoints
     /// </response>
     internal static Task<IResult> ArchiveDefinitionAsync(
         Guid definitionId,
-        HttpRequest request,
+        [OpenApiBodyName<LlmChatExpectedConcurrencyApiRequest>] HttpRequest request,
         [Description(IfMatchDescription)]
         [FromHeader(Name = "If-Match")] string? ifMatch,
         HttpResponse response,

@@ -65,13 +65,39 @@ public sealed class ApiDocumentationPipelineTests(ApiDocumentationDocumentFixtur
         var update = fixture.Operation("/api/llm-chats/{definitionId}", "put");
         var parameters = update["parameters"]!.AsArray().OfType<JsonObject>().ToDictionary(parameter => Text(parameter["name"]));
         Assert.StartsWith("Strong ETag of the definition version you read", Text(parameters["If-Match"]["description"]), StringComparison.Ordinal);
-        Assert.StartsWith("The complete new configuration", Text(update["requestBody"]!["description"]), StringComparison.Ordinal);
 
         var upload = fixture.Operation("/api/plugins/packages/upload", "post");
         var form = upload["requestBody"]!["content"]!["multipart/form-data"]!["schema"]!;
         Assert.StartsWith("The plugin package file (`.zip`), sent as the form field `file`.", Text(upload["requestBody"]!["description"]), StringComparison.Ordinal);
         Assert.Equal("The plugin package file (`.zip`). It must not be empty.", Text(form["properties"]!["file"]!["description"]));
         Assert.Equal("#/components/schemas/IFormFile", Text(form["properties"]!["file"]!["$ref"]));
+    }
+
+    [Theory]
+    [InlineData("/api/llm-chats", "post", "The definition to create")]
+    [InlineData("/api/llm-chats/{definitionId}", "put", "The complete new configuration")]
+    [InlineData("/api/llm-chats/{definitionId}/activate", "post", "JSON object with the expected concurrency token")]
+    [InlineData("/api/llm-chats/{definitionId}/suspend", "post", "JSON object with the expected concurrency token")]
+    [InlineData("/api/llm-chats/{definitionId}/archive", "post", "JSON object with the expected concurrency token")]
+    [InlineData("/api/llm-chats/{definitionId}/conversations", "post", "The conversation to create")]
+    [InlineData("/api/llm-conversations/{conversationId}/title", "patch", "The new title with the preconditions")]
+    [InlineData("/api/llm-conversations/{conversationId}/archive", "post", "JSON object with the expected concurrency token")]
+    [InlineData("/api/llm-conversations/{conversationId}/turns", "post", "The turn as a JSON object")]
+    public void Manually_read_chat_bodies_keep_their_handler_documentation(string path, string method, string start) {
+        var operation = fixture.Operation(path, method);
+        Assert.StartsWith(start, Text(operation["requestBody"]!["description"]), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/api/shared-providers/openai/v1/responses")]
+    [InlineData("/api/shared-providers/openai/v1/chat/completions")]
+    public void Streaming_provider_routes_describe_both_response_formats(string path) {
+        var operation = fixture.Operation(path, "post");
+        var content = operation["responses"]!["200"]!["content"]!;
+        Assert.Equal("string", Text(content["text/event-stream"]!["schema"]!["type"]));
+        var json = content["application/json"]!["schema"]!;
+        Assert.Equal("object", Text(json["type"]));
+        Assert.Contains("stream: true", Text(json["description"]), StringComparison.Ordinal);
     }
 
     [Fact]

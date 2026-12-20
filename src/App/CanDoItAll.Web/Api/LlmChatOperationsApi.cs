@@ -151,7 +151,7 @@ internal static class LlmChatOperationsApi
     /// </response>
     internal static async Task<IResult> SendTurnAsync(
         Guid conversationId,
-        HttpRequest httpRequest,
+        [OpenApiBodyName<SendLlmChatTurnApiRequest>] HttpRequest httpRequest,
         HttpResponse response,
         ILlmChatOperationApplicationService service,
         RemoteTemplatePublicationStore publications,

@@ -120,12 +120,10 @@ internal sealed class SharedProviderInferenceOpenApiContract
                     pattern: "^[0-9]{1,5}$");
             }
 
-            // A streaming operation declares its JSON and its event-stream success separately for the same status, and
-            // the generator keeps only the last one; restore the JSON reply of a request without stream: true.
+            // Streaming endpoints also return a JSON object when the caller omits streaming.
             if (responseEntry.Key == StatusCodes.Status200OK.ToString() &&
                 response.Content is { } content &&
-                content.ContainsKey("text/event-stream") &&
-                !content.ContainsKey(MediaTypeNames.Application.Json))
+                content.ContainsKey("text/event-stream"))
             {
                 content[MediaTypeNames.Application.Json] = new OpenApiMediaType
                 {

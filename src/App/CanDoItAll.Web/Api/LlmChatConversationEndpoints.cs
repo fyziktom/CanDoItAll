@@ -204,7 +204,7 @@ internal static class LlmChatConversationEndpoints
     /// </response>
     internal static async Task<IResult> CreateConversationAsync(
         Guid definitionId,
-        HttpRequest httpRequest,
+        [OpenApiBodyName<CreateLlmChatConversationApiRequest>] HttpRequest httpRequest,
         HttpResponse response,
         ILlmChatConversationApplicationService service,
         CancellationToken cancellationToken)
@@ -362,7 +362,7 @@ internal static class LlmChatConversationEndpoints
     /// </response>
     internal static async Task<IResult> RenameConversationAsync(
         Guid conversationId,
-        HttpRequest httpRequest,
+        [OpenApiBodyName<RenameLlmChatConversationApiRequest>] HttpRequest httpRequest,
         [Description(IfMatchDescription)]
         [FromHeader(Name = "If-Match")] string? ifMatch,
         HttpResponse response,
@@ -447,7 +447,7 @@ internal static class LlmChatConversationEndpoints
     /// </response>
     internal static async Task<IResult> ArchiveConversationAsync(
         Guid conversationId,
-        HttpRequest httpRequest,
+        [OpenApiBodyName<LlmChatExpectedConcurrencyApiRequest>] HttpRequest httpRequest,
         [Description(IfMatchDescription)]
         [FromHeader(Name = "If-Match")] string? ifMatch,
         HttpResponse response,
