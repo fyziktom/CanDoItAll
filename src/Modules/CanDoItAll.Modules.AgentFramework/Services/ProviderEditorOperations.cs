@@ -104,6 +104,40 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
         }
     }
 
+    public async Task<ProviderEditorFeedback?> ProbeDecisionAsync(DecisionTarget? target, Func<CancellationToken, ValueTask> revalidate) {
+        if (WritesBlocked || !session.CanEdit || session.IsSourceManaged || target is null ||
+            session.SelectedProvider is not { } profile || DecisionModelPolicy.Resolve(profile, target) is not { } binding) {
+            return null;
+        }
+        var config = session.Draft.ConfigurationJson;
+        var operation = Begin();
+        try {
+            var bindings = DecisionModelPolicy.Read(config);
+            if (!bindings.Contains(binding) || session.Draft.BaseUrl?.Trim().TrimEnd('/') != binding.Endpoint) {
+                return new(ProviderFeedbackKind.Warning, "Review changes", "Save the current target before running a probe.");
+            }
+            var feedback = await commands.ProbeDecisionAsync(target, binding, revalidate, operation.Token);
+            if (!IsCurrent(operation)) {
+                return null;
+            }
+            if (feedback.Kind == ProviderFeedbackKind.Success) {
+                if (config != session.Draft.ConfigurationJson) {
+                    return new(ProviderFeedbackKind.Warning, "Probe passed", "The draft changed while testing. No verification time was applied.");
+                }
+                var verified = binding with { VerifiedAtUtc = DateTimeOffset.UtcNow };
+                session.Draft.ConfigurationJson = DecisionModelPolicy.Write(config, bindings.Select(item => item == binding ? verified : item).ToArray());
+                session.Editor.Notify(nameof(session.Draft.ConfigurationJson));
+            }
+            return feedback;
+        } catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) {
+            return null;
+        } catch (Exception failure) when (failure is not UnauthorizedAccessException) {
+            return new(ProviderFeedbackKind.Warning, "Probe unavailable", "Check provider history before retrying.");
+        } finally {
+            End(operation);
+        }
+    }
+
     public async Task<ProviderEditorFeedback?> CheckHealthAsync() {
         if (WritesBlocked || !session.CanEdit || session.State.ProviderId is not { } providerId) {
             return null;
@@ -133,6 +167,9 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
             }
             if (!IsCurrent(operation)) {
                 return null;
+            }
+            if (!sourceManaged && result.Health is { Success: true } hint) {
+                session.Editor.DetectedDecisionModels = hint.DecisionModels;
             }
             return result.Health is { } health
                 ? new(health.Success ? ProviderFeedbackKind.Success : ProviderFeedbackKind.Warning,

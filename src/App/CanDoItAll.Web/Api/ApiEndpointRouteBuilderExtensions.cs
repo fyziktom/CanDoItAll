@@ -77,6 +77,7 @@ public static class ApiEndpointRouteBuilderExtensions
         if (options.Authorization.Enabled) {
             prompts.MapPromptTestSuites();
             prompts.MapPromptHistory();
+            group.MapPromptProtection();
             endpoints.MapRemoteAgentTemplates();
             endpoints.MapRemoteSimpleChats();
             endpoints.MapRemoteWorkflows();

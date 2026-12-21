@@ -13,6 +13,35 @@ public sealed class ProviderEditorOperationsTests {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Neutral_probe_marks_only_the_reviewed_draft_and_never_saves_automatically(bool changeDraft) {
+        const string endpoint = "https://example.invalid";
+        var json = DecisionModelPolicy.Write("{}", [new("model", DecisionProtocol.OpenAI, endpoint)]);
+        var reads = new Reads { Endpoint = endpoint, Settings = json };
+        using var session = await NewSession(reads);
+        await session.SelectAsync(reads.Id);
+        var commands = new Commands(reads.Id);
+        var operations = new ProviderEditorOperations(session, commands);
+        var checks = 0;
+        var result = await operations.ProbeDecisionAsync(new(reads.Id, "model", DecisionProtocol.OpenAI), _ => {
+            checks++;
+            if (changeDraft) {
+                session.Draft.ConfigurationJson = "{}";
+            }
+            return ValueTask.CompletedTask;
+        });
+        Assert.Equal(1, checks);
+        Assert.Equal(0, commands.Writes);
+        Assert.Equal(changeDraft ? ProviderFeedbackKind.Warning : ProviderFeedbackKind.Success, result!.Kind);
+        if (changeDraft) {
+            Assert.Equal("{}", session.Draft.ConfigurationJson);
+        } else {
+            Assert.NotNull(Assert.Single(DecisionModelPolicy.Read(session.Draft.ConfigurationJson)).VerifiedAtUtc);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Missing_acceptance_requires_explicit_current_review_and_never_replays_the_previous_submission(bool unconfirmed) {
         var reads = new Reads();
         using var session = await NewSession(reads);
@@ -736,6 +765,8 @@ public sealed class ProviderEditorOperationsTests {
     }
 
     private sealed class Reads : IProviderProfilesReads {
+        public string Endpoint { get; init; } = string.Empty;
+        public string Settings { get; init; } = "{}";
         public Guid Id { get; set; } = Guid.NewGuid();
         public Guid Token { get; set; } = Guid.NewGuid();
         public string Name { get; set; } = "Canonical";
@@ -743,14 +774,20 @@ public sealed class ProviderEditorOperationsTests {
         public Task<EditorModel>? PendingEditor { get; set; }
         public Task<ProviderProfilesCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(new ProviderProfilesCatalog([new RuntimeProfile(Id, "Canonical", RuntimeKind.OpenAi,
-                string.Empty, string.Empty, "model", ProviderTransportKind.Responses, true, true, true, false, true,
-                "{}", string.Empty, string.Empty, null, ["model"])], new([])));
+                Endpoint, string.Empty, "model", ProviderTransportKind.Responses, true, true, true, false, true,
+                Settings, string.Empty, string.Empty, null, ["model"])], new([])));
         public Task<EditorModel> LoadEditorAsync(Guid providerId, CancellationToken cancellationToken = default)
             => FailEditor ? Task.FromException<EditorModel>(new IOException("Read failed"))
-                : PendingEditor ?? Task.FromResult(new EditorModel { Id = Id, Name = Name, DefaultModel = "model", ExpectedConcurrencyToken = Token });
+                : PendingEditor ?? Task.FromResult(new EditorModel { Id = Id, Name = Name, DefaultModel = "model", ExpectedConcurrencyToken = Token,
+                    BaseUrl = Endpoint, ConfigurationJson = Settings });
     }
 
     private sealed class Commands(Guid providerId) : IProviderEditorCommands {
+        public async Task<ProviderEditorFeedback> ProbeDecisionAsync(DecisionTarget target, DecisionModelBinding binding,
+            Func<CancellationToken, ValueTask> revalidate, CancellationToken cancellationToken) {
+            await revalidate(cancellationToken);
+            return new(ProviderFeedbackKind.Success, "Passed", "Verified");
+        }
         public Func<ProviderMutationAttempt, CancellationToken, Task<ProviderMutationVerification>>? Verify { get; set; }
         public int Writes { get; private set; }
         public int Deletes { get; private set; }

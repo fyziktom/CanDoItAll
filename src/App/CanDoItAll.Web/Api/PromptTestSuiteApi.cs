@@ -11,9 +11,11 @@ internal static class PromptTestSuiteApi {
     private const string Forbidden = "prompt-test-suites.forbidden";
     private const string ReadAccess = "Requires authenticated Prompt Gallery read access (" + ApiAccessScopeNames.ReadPrompts + ").";
     private const string WriteAccess = "Requires authenticated Prompt Gallery read and write access (" + ApiAccessScopeNames.ReadPrompts + ", " + ApiAccessScopeNames.WritePrompts + ").";
+    private const string ExecutionAccess = WriteAccess + " Provider execution also requires " + ApiAccessScopeNames.ExecuteLlmChats + ".";
 
     internal static void MapPromptTestSuites(this RouteGroupBuilder prompts) {
         var suites = prompts.MapGroup("/test-suites").AddEndpointFilter(HandleAsync);
+        MapExperiments(suites.MapGroup("/experiments"));
         suites.MapGet(string.Empty, ListAsync)
             .WithName("ListPromptTestSuites")
             .Produces<PromptTestSuitePage>().ProducesApiErrors(400, 401, 403)
@@ -51,6 +53,60 @@ internal static class PromptTestSuiteApi {
                 "Ordered case results, submission and scoring counts, forbidden matches and the unweighted mean.",
                 "Responses keyed by case ID. Omitted cases remain missing. Empty strings count as submitted.");
     }
+
+    private static void MapExperiments(RouteGroupBuilder runs) {
+        runs.MapGet("/targets", (IPromptExperiments service, CancellationToken token) => service.TargetsAsync(token))
+            .WithName("ListPromptExperimentTargets").WithApiPermission(ApiAccessScopeNames.ReadPrompts)
+            .Produces<IReadOnlyList<PromptExperimentTarget>>().ProducesApiErrors(400, 401, 403)
+            .DescribeApi("List targets for a private prompt experiment", ExecutionAccess + " Lists built-in detectors and configured profiles without running a model.",
+                "Available detector and model routes with a fingerprint to pin in the plan.");
+        runs.MapGet(string.Empty, ListExperimentsAsync)
+            .WithName("ListPromptExperiments").WithApiPermission(ApiAccessScopeNames.ReadPrompts)
+            .Produces<IReadOnlyList<PromptExperimentSummary>>().ProducesApiErrors(401, 403)
+            .DescribeApi("List recent private experiments", ReadAccess + " Lists up to 25 runs for one publication.",
+                "Newest runs first without answers or private keys.");
+        runs.MapGet("/{runId:guid}", ReadExperimentAsync)
+            .WithName("GetPromptExperiment").WithApiPermission(ApiAccessScopeNames.ReadPrompts)
+            .Produces<PromptExperimentReport>().ProducesApiErrors(400, 401, 403, 404)
+            .DescribeApi("Read or rescore a private prompt experiment", ReadAccess + " A preview threshold changes only this view and never invokes a model.",
+                "Stored responses with effective grades and paired score differences.");
+        runs.MapPost(string.Empty, (PromptExperimentPlan plan, IPromptExperiments service, CancellationToken token) =>
+                service.PlanAsync(plan, token))
+            .WithName("PlanPromptExperiment").WithApiPermission(ApiAccessScopeNames.WritePrompts)
+            .Produces<PromptExperimentReport>().ProducesApiErrors(400, 401, 403, 404, 409, 413, 415)
+            .DescribeApi("Prepare a durable private experiment", ExecutionAccess + " Saves all position IDs without sending any prompts.",
+                "Immutable plan with queued positions.", "Publication, selected case IDs, target configurations, repetitions and concurrency.");
+        runs.MapPost("/advance", (AdvancePromptExperiment request, IPromptExperiments service, CancellationToken token) =>
+                service.AdvanceAsync(request, token))
+            .WithName("AdvancePromptExperiment").WithApiPermission(ApiAccessScopeNames.WritePrompts)
+            .Produces<PromptExperimentReport>().ProducesApiErrors(400, 401, 403, 404, 409, 413, 415)
+            .DescribeApi("Dispatch a bounded batch of pending cases", ExecutionAccess + " Sends selected inputs and attachments to providers. Charges may apply. After interruption read the report before advancing again.",
+                "Updated report. Uncertain attempts are never replayed.", "Run ID, explicit consent and upper bound on new calls.");
+        runs.MapPost("/review", (ReviewPromptExperiment request, IPromptExperiments service, CancellationToken token) =>
+                service.ReviewAsync(request, token))
+            .WithName("ReviewPromptExperiment").WithApiPermission(ApiAccessScopeNames.WritePrompts)
+            .Produces<PromptExperimentReport>().ProducesApiErrors(400, 401, 403, 404, 409, 413, 415)
+            .DescribeApi("Review a completed response", WriteAccess + " Changes the private grade without overwriting the response. Forbidden matches retain priority.",
+                "Updated report with the revised grade.", "Run ID, position operation ID, revision and review grade.");
+        runs.MapPost("/{runId:guid}/cancel", CancelExperimentAsync)
+            .WithName("CancelPromptExperiment").WithApiPermission(ApiAccessScopeNames.WritePrompts)
+            .Produces<PromptExperimentReport>().ProducesApiErrors(401, 403, 404, 409)
+            .DescribeApi("Cancel pending experiment positions", WriteAccess + " Previously dispatched calls may still complete or be billed.",
+                "Updated report with previously queued positions marked cancelled.");
+    }
+
+    private static Task<IReadOnlyList<PromptExperimentSummary>> ListExperimentsAsync(
+        [Description("Owned suite ID.")] Guid suiteId, [Description("Published version number.")] int version,
+        IPromptExperiments service, CancellationToken token) => service.ListAsync(suiteId, version, token);
+
+    private static Task<PromptExperimentReport> ReadExperimentAsync(
+        [Description("Run identifier returned by planning.")] Guid runId,
+        [Description("Optional probability threshold from zero through one for an unsaved preview.")] double? threshold,
+        IPromptExperiments service, CancellationToken token) => service.GetAsync(runId, threshold, token);
+
+    private static Task<PromptExperimentReport> CancelExperimentAsync(
+        [Description("Run identifier returned by planning.")] Guid runId,
+        IPromptExperiments service, CancellationToken token) => service.CancelAsync(runId, token);
 
     internal static Task<PromptTestSuitePage> ListAsync(
         [Description("Zero-based offset into the caller's suites. Defaults to zero.")] int? offset,

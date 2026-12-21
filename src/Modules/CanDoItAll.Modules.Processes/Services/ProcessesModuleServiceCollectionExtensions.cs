@@ -246,6 +246,8 @@ public static class ProcessesModuleServiceCollectionExtensions
             .GetRequiredService<ProcessCompletionGateFactory>()
             .CreateCompletionGateEvaluator());
         services.TryAddScoped<ProcessExecutionResultConverter>();
+        services.TryAddScoped<ProcessModelDecisionExecutor>();
+        services.TryAddScoped<IProcessDecisionTargetCatalog, ProcessDecisionTargetCatalog>();
         services.TryAddScoped<IParentSubprocessArtifactBridge, ParentSubprocessArtifactBridge>();
         services.TryAddScoped<ProcessCompletionIssueResultFactory>();
         services.TryAddScoped<ProcessManagedArtifactService>();

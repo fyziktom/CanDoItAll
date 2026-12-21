@@ -218,12 +218,12 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
 
     private static bool IsAcceptedPrompt(WorkflowNode node, WorkflowPromptBindingOwner? bindings) =>
         node.Kind == WorkflowNodeKind.LlmCall && node.Settings is { ComponentId: { } id, AgentId: null, SubworkflowId: null,
-            ExternalRequestKind: null, ExecutorId: null, ExecutorSettingsJson.Length: 0, ExecutionPolicy: null } &&
+            ExternalRequestKind: null, ExecutorId: null, ExecutorSettingsJson.Length: 0, ExecutionPolicy: null, Decision: null } &&
         bindings?.Accepted.Any(component => component.Id == id && component.ProviderProfileId == node.Settings.ProviderProfileId &&
             component.Model == node.Settings.Model && component.Instructions == node.Settings.Instructions) == true;
 
     private static bool HasBinding(WorkflowNode node) => node.Settings is not { AgentId: null, ComponentId: null, ProviderProfileId: null,
-        SubworkflowId: null, ExecutorId: null, ExternalRequestKind: null } || node.Settings.ExecutorSettingsJson.Length != 0 ||
+        SubworkflowId: null, ExecutorId: null, ExternalRequestKind: null, Decision: null } || node.Settings.ExecutorSettingsJson.Length != 0 ||
         node.Kind is WorkflowNodeKind.Executor or WorkflowNodeKind.Subworkflow or WorkflowNodeKind.AgentStep or WorkflowNodeKind.Artifact;
 
     internal async Task<string?> ResolveProcessKeyAsync(Guid id, CancellationToken token, Guid? projectId = null) {
@@ -313,6 +313,9 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
     }
 
     internal async Task<ProcessDefinitionCanvasCommandReceipt> SaveProcessAsync(string openedKey, ProcessDefinitionCanvasCommand command, CancellationToken token) {
+        if (command.ModelDecision is not null) {
+            throw new UnauthorizedAccessException("Shared process editing does not grant access to local decision targets.");
+        }
         var client = await ProcessWriterAsync(openedKey, command.DefinitionKey, command.Scope, command.OperationId, token);
         var result = await client.ExecuteDefinitionCanvasCommandAsync(command, token);
         return result.Receipt;
@@ -332,6 +335,9 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
     }
 
     internal async Task<ProcessDefinitionStepCommandReceipt> SaveStepAsync(string openedKey, ProcessDefinitionStepEditorCommand command, CancellationToken token) {
+        if (command.Draft.ModelDecision is not null) {
+            throw new UnauthorizedAccessException("Shared process editing does not grant access to local decision targets.");
+        }
         var client = await ProcessWriterAsync(openedKey, command.DefinitionKey, command.Scope, command.OperationId, token);
         var child = command.Draft.SubprocessMapping.ProcessKey;
         if (!string.IsNullOrWhiteSpace(child)) {

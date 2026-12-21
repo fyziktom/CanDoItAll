@@ -300,6 +300,13 @@
                                     </Grid>
                                 </FormSection>
 
+                                @if (!View.SourceManaged && providerModel.Purpose == ProviderProfilePurpose.Chat &&
+                                    providerModel.Kind is ProviderKind.Ollama or ProviderKind.OpenAi) {
+                                    <ProviderDecisionSettings @key="editor" Draft="editor"
+                                        Saved="SelectedProvider" Busy="@(isBusy || View.WritesBlocked)"
+                                        Probe="@((DecisionTarget choice) => View.ExecuteAsync(new(target, ProviderEditorAction.ProbeDecision) { Decision = choice }))"
+                                        Changed="@(value => SetField(target, editor, nameof(providerModel.ConfigurationJson), value, accepted => providerModel.ConfigurationJson = accepted))" />
+                                }
                                 <FormSection Title="Configuration and notes" Description="Advanced provider metadata. Keep JSON valid and explicit.">
                                     <Grid Gap="LayoutGap.Large" ColumnsMd="2">
                                         <FormField Text="Configuration JSON">

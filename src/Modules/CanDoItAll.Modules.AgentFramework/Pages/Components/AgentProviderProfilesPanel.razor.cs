@@ -232,10 +232,13 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
         }
         ProviderEditorFeedback? feedback;
         try {
-            feedback = await opening.WriteAsync(() => intent.Action switch {
+            var approvedOpening = opening;
+            feedback = await approvedOpening.WriteAsync(() => intent.Action switch {
                 ProviderEditorAction.Save => operations.SaveAsync(),
                 ProviderEditorAction.Delete => operations.DeleteAsync(),
                 ProviderEditorAction.Health => operations.CheckHealthAsync(),
+                ProviderEditorAction.ProbeDecision => operations.ProbeDecisionAsync(intent.Decision,
+                    token => new ValueTask(InvokeAsync(() => approvedOpening.RevalidateWriteAsync(token).AsTask()))),
                 ProviderEditorAction.DiscoverModels => operations.DiscoverModelsAsync(),
                 ProviderEditorAction.Reconcile => operations.RetryReconciliationAsync(),
                 ProviderEditorAction.Verify => operations.VerifyUnconfirmedAsync(),

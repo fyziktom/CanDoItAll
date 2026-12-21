@@ -20,7 +20,7 @@ public sealed class SharedProviderRelayApplicationService(
     SharedProviderInvocationAuditService invocationAuditService,
     ISharedProviderRelayDispatcher dispatcher,
     IClock clock,
-    ILogger<SharedProviderRelayApplicationService> logger) :
+    ILogger<SharedProviderRelayApplicationService> logger, IPromptFirewall? firewall = null) :
     ISharedProviderRelayApplicationService
 {
     private static readonly SharedProviderRelaySupportDescriptor RoutingLookupSupport = new(
@@ -39,6 +39,32 @@ public sealed class SharedProviderRelayApplicationService(
         SharedProviderRelaySupportDescriptor.MaximumAllowedRequestBytes,
         SharedProviderRelaySupportDescriptor.MaximumAllowedOutputTokens,
         SharedProviderRelaySupportDescriptor.MaximumAllowedImageCount);
+
+    private static PromptInput RelayPrompt(ReadOnlyMemory<byte> payload) {
+        using var document = System.Text.Json.JsonDocument.Parse(payload);
+        var text = new System.Text.StringBuilder();
+        var media = false;
+        void Visit(System.Text.Json.JsonElement item) {
+            switch (item.ValueKind) {
+                case System.Text.Json.JsonValueKind.Object:
+                    foreach (var property in item.EnumerateObject()) {
+                        media |= property.Name is "image_url" or "file_data" or "input_audio" or "file_id";
+                        Visit(property.Value);
+                    }
+                    break;
+                case System.Text.Json.JsonValueKind.Array:
+                    foreach (var child in item.EnumerateArray()) {
+                        Visit(child);
+                    }
+                    break;
+                case System.Text.Json.JsonValueKind.String:
+                    text.AppendLine(item.GetString());
+                    break;
+            }
+        }
+        Visit(document.RootElement);
+        return new(PromptChannel.ProviderRelay, text.ToString(), HasAttachments: media);
+    }
 
     public async ValueTask<SharedProviderRelayDispatchResult> InvokeAsync(
         SharedProviderRelayApplicationRequest request,
@@ -90,6 +116,16 @@ public sealed class SharedProviderRelayApplicationService(
                 !persisted.Model.Capabilities.Contains(capability)))
         {
             return Failed(SharedProviderRelayFailures.CapabilityNotSupported);
+        }
+
+        if (firewall is not null && await firewall.AppliesAsync(PromptChannel.ProviderRelay, cancellationToken)) {
+            var input = RelayPrompt(normalizedRequest.CanonicalPayloadUtf8);
+            var inspection = await firewall.InspectAsync(input, cancellationToken);
+            if (!inspection.Allowed) {
+                return Failed(new SharedProviderFailure(
+                    inspection.StatusCode == 422 ? SharedProviderFailureCategory.Validation : SharedProviderFailureCategory.Unavailable,
+                    new SharedProviderFailureCode("shared_provider_prompt_rejected"), inspection.Message));
+            }
         }
 
         var targetResult = await CreateTargetAsync(

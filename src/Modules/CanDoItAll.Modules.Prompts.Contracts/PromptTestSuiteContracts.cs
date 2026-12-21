@@ -5,7 +5,9 @@ namespace CanDoItAll.Modules.Prompts;
 
 public static class PromptTestSuiteLimits {
     public const int MaximumTitleLength = 200;
-    public const int MaximumCases = 200;
+    public const int MaximumCases = 1000;
+    public const int MaximumFileBytes = 1024 * 1024;
+    public const int MaximumSuiteBytes = 3 * MaximumFileBytes;
     public const int MaximumInputLength = 32768;
     public const int MaximumContentLength = 1_048_576;
     public const int MaximumPageSize = 100;
@@ -17,12 +19,30 @@ public sealed record PromptTestCase(
     [property: JsonRequired, Description("Complete text input of up to 32768 characters, preserving whitespace.")] string Input,
     [property: JsonRequired, Description("Up to 64 distinct alternatives. The key is separate from the input.")] IReadOnlyList<PromptExpectedAnswer> Answers,
     [property: Description("Answer comparison policy. Defaults to exact ordinal comparison.")] PromptAnswerMatch Match = PromptAnswerMatch.Exact,
-    [property: Description("Optional immutable FullPrompt version whose content exactly matches the input.")] Guid? PromptVersionId = null);
+    [property: Description("Optional immutable FullPrompt version whose content exactly matches the input.")] Guid? PromptVersionId = null,
+    [property: Description("Optional family identifier grouping translations or variants within one partition.")] string? Family = null,
+    [property: Description("Optional language tag, for example cs or en.")] string? Language = null,
+    [property: Description("Partition used for training, calibration or testing. Defaults to independent test.")] PromptCasePartition Partition = PromptCasePartition.Test,
+    [property: Description("Positive relative weight in experiment scores, up to 1000.")] decimal Weight = 1,
+    [property: Description("Optional immutable file included in this case.")] PromptCaseAttachment? Attachment = null);
 
 [Description("Complete ordered test suite content, limited to 1048576 characters of title, inputs and answer text combined.")]
 public sealed record PromptTestSuiteContent(
     [property: JsonRequired, Description("Nonblank suite title of up to 200 characters.")] string Title,
-    [property: JsonRequired, Description("One to 200 cases in evaluation order.")] IReadOnlyList<PromptTestCase> Cases);
+    [property: JsonRequired, Description("One to 1000 cases in evaluation order.")] IReadOnlyList<PromptTestCase> Cases,
+    [property: Description("Unverified provenance supplied by the author, excluded from model calls.")] string? Source = null,
+    [property: Description("Author-declared terms of use.")] string? License = null);
+
+[Description("Dataset partition. 0 Test, 1 Calibration, 2 Training.")]
+public enum PromptCasePartition {
+    Test, Calibration, Training
+}
+
+[Description("File content frozen with this publication. Only the content reaches inference. Up to 1 MiB per case and 3 MiB per suite.")]
+public sealed record PromptCaseAttachment(
+    [property: JsonRequired, Description("Media type. Accepts image/png, image/jpeg or text/plain in UTF-8.")] string MediaType,
+    [property: JsonRequired, Description("Complete binary file encoded as Base64.")] byte[] Data,
+    [property: Description("Lowercase SHA-256 content ID. Calculated on save when omitted.")] string? Sha256 = null);
 
 [Description("The current state of one private suite, excluding its prompts and answer keys.")]
 public sealed record PromptTestSuiteSummary(

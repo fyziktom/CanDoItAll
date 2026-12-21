@@ -191,6 +191,9 @@ public sealed class WorkflowDefinitionValidator : IWorkflowDefinitionValidator
         }
 
         AddNodeKindIssues(definition, issues);
+        foreach (var node in graph.Nodes.Where(node => node.Settings.Decision is not null)) {
+            AddDecisionIssues(node, graph, issues);
+        }
         AddRoutingIssues(graph, issues);
         var componentIds = components.Select(component => component.Id).ToHashSet();
         var componentsById = components.ToDictionary(component => component.Id);
@@ -344,6 +347,42 @@ public sealed class WorkflowDefinitionValidator : IWorkflowDefinitionValidator
             {
                 AddExecutorSettingsSchemaIssues(node, descriptor, settingsDocument.RootElement, issues);
             }
+        }
+    }
+
+    private static void AddDecisionIssues(WorkflowNode node, WorkflowGraph graph, List<WorkflowValidationIssue> issues) {
+        var settings = node.Settings;
+        if (node.Kind != WorkflowNodeKind.LlmCall || settings.ExecutorId is not null ||
+            settings.AgentId is not null || settings.SubworkflowId is not null || settings.ExternalRequestKind is not null ||
+            settings.ProviderProfileId is not { } id || id == Guid.Empty || string.IsNullOrWhiteSpace(settings.Model) ||
+            settings.Instructions is not { Length: > 0 and <= DecisionQuestionPolicy.MaximumText } ||
+            settings.Decision is not { IsValid: true }) {
+            issues.Add(new(WorkflowValidationIssueCode.InvalidProviderModel,
+                $"Decision node '{node.Id}' must pin a prepared call, question, input, thresholds and provider target.", node.Id));
+        }
+
+        HashSet<string> required = [WorkflowDecisionBinding.Yes, WorkflowDecisionBinding.No, WorkflowDecisionBinding.Uncertain];
+        foreach (var edge in graph.Edges.Where(edge => edge.SourceNodeId == node.Id)) {
+            var route = edge.Routing;
+            if (edge.Kind == WorkflowEdgeKind.Conditional && route is { Kind: WorkflowRouteKind.SwitchCase,
+                    JsonPath: WorkflowDecisionBinding.OutcomePath, ExpectedValueKind: WorkflowRouteValueKind.String } &&
+                TryReadOutcome(route.ExpectedValueJson) is { } outcome && required.Remove(outcome)) {
+                continue;
+            }
+            issues.Add(new(WorkflowValidationIssueCode.InvalidRouteDefinition,
+                "Decision branches require unique switch cases for yes, no and uncertain at $.outcome.", node.Id, edge.Id));
+        }
+        if (required.Count != 0) {
+            issues.Add(new(WorkflowValidationIssueCode.InvalidRouteDefinition,
+                $"Decision node '{node.Id}' is missing branches for {string.Join(", ", required)}.", node.Id));
+        }
+    }
+
+    private static string? TryReadOutcome(string? json) {
+        try {
+            return string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<string>(json);
+        } catch (JsonException) {
+            return null;
         }
     }
 
@@ -712,7 +751,7 @@ public sealed class WorkflowDefinitionValidator : IWorkflowDefinitionValidator
             node.Settings.ComponentId is { } componentId &&
             componentsById.TryGetValue(componentId, out var component))
         {
-            return component.InputShape;
+            return node.Settings.Decision is null ? component.InputShape : null;
         }
 
         return node.Settings.InputShape;
@@ -726,7 +765,7 @@ public sealed class WorkflowDefinitionValidator : IWorkflowDefinitionValidator
             node.Settings.ComponentId is { } componentId &&
             componentsById.TryGetValue(componentId, out var component))
         {
-            return component.ResultShape;
+            return node.Settings.Decision is null ? component.ResultShape : WorkflowDecisionBinding.Output;
         }
 
         return node.Settings.ResultShape;

@@ -413,6 +413,9 @@ public sealed record WorkflowProviderOption(
     /// </summary>
     public IReadOnlyList<ProviderModelDisplayMetadata> ModelCatalog { get; init; } = [];
 
+    [Description("Exact decision targets enabled on this provider.")]
+    public IReadOnlyList<DecisionTarget> DecisionTargets { get; init; } = [];
+
     /// <summary>
     /// True when the provider profile is imported from and managed by a shared provider source. Model selection
     /// uses that source's published routing identifiers; custom model overrides are unavailable.

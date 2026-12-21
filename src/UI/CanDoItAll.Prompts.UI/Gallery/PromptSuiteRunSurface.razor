@@ -96,7 +96,7 @@
                         </Grid>
                     }
                     <TextBlock TextStyle="TextStyle.Caption"
-                               Value="Rows can overlap. Up to three common short correct answers are shown. Repeated inputs use exact text." />
+                               Value="Rows can overlap. Up to three common short correct answers are shown. Repeated inputs match both prompt text and attachment." />
                     @if (Run.SplitDuplicates > 0) {
                         <Alert AlertStyle="AlertStyle.Warning" role="status" data-testid="prompt-run-overlap">
                             <TextBlock Value="@($"Identical inputs on both sides of the selection: {Run.SplitDuplicates}. Keep copies together for independent comparisons.")" />
@@ -159,12 +159,16 @@
         </Grid>
     }
     <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
-        <TextBlock Value="No model calls. Responses and results are cleared when you exit this test." TextStyle="TextStyle.Caption" />
+        <TextBlock Value="Pasted responses stay in this wizard until exit. Model experiments are saved separately and require confirmation before sending." TextStyle="TextStyle.Caption" />
         <Cluster Gap="LayoutGap.Small">
             @if (!selecting) {
                 <Button Text="Back" Tone="ButtonTone.Default" Click="Run.Back" data-testid="prompt-run-back" />
             }
             @if (selecting) {
+                @if (Experiment.HasDelegate) {
+                    <Button Text="Model experiments" Icon="compare_arrows" Tone="ButtonTone.Default"
+                            Click="@(() => Experiment.InvokeAsync())" data-testid="prompt-run-models" />
+                }
                 <Button Text="Enter responses" Disabled="@(Run.Count == 0)" Click="Run.BeginResponses" data-testid="prompt-run-next" />
             } else if (Run.Step == PromptSuiteRun.Stage.Responses) {
                 <Button Text="@($"Score {Run.Count} cases")" Click="Run.Grade" data-testid="prompt-run-grade" />
@@ -179,6 +183,7 @@
 
     [Parameter, EditorRequired] public PromptSuiteRun Run { get; set; } = default!;
     [Parameter] public EventCallback Exit { get; set; }
+    [Parameter] public EventCallback Experiment { get; set; }
 
     private static string FormatAnswers(PromptTestCase item) =>
         string.Join(Environment.NewLine, item.Answers.Select(answer => $"{answer.Grade} · {answer.Text}"));

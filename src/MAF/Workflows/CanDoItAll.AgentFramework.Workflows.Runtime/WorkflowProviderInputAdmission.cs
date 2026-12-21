@@ -11,13 +11,21 @@ public sealed class WorkflowProviderInputAdmission(
     private readonly IReadOnlyDictionary<WorkflowDisclosureOwnerId, IWorkflowProviderDisclosurePolicy> owners =
         policies.ToDictionary(policy => policy.Owner);
 
-    public async ValueTask RequireAsync(WorkflowDefinition definition, WorkflowNode node, WorkflowNodeInput input,
-        CancellationToken cancellationToken = default) {
+    public ValueTask RequireAsync(WorkflowDefinition definition, WorkflowNode node, WorkflowNodeInput input,
+        CancellationToken cancellationToken = default)
+        => RequireNodeInputAsync(definition, node, input, WorkflowNodeKind.LlmCall, cancellationToken);
+
+    public ValueTask RequireExecutorInspectionAsync(WorkflowDefinition definition, WorkflowNode node, WorkflowNodeInput input,
+        CancellationToken cancellationToken = default)
+        => RequireNodeInputAsync(definition, node, input, WorkflowNodeKind.Executor, cancellationToken);
+
+    private async ValueTask RequireNodeInputAsync(WorkflowDefinition definition, WorkflowNode node, WorkflowNodeInput input,
+        WorkflowNodeKind expectedKind, CancellationToken cancellationToken) {
         var actual = WorkflowExecutorExecutionAuditScope.CurrentInvocation
             ?? throw Denied("Provider input has no actual Workflow invocation binding.");
         var runId = WorkflowExecutorExecutionAuditScope.CurrentRunId
             ?? throw Denied("Provider input has no admitted Workflow run.");
-        if (node.Kind != WorkflowNodeKind.LlmCall || actual.WorkflowId != definition.Id || actual.VersionId != definition.VersionId || actual.NodeId != node.Id ||
+        if (node.Kind != expectedKind || actual.WorkflowId != definition.Id || actual.VersionId != definition.VersionId || actual.NodeId != node.Id ||
                 actual.Occurrence != input.ExecutionOccurrence?.Advance(definition.VersionId, node.Id) ||
                 actual.DefinitionHash != WorkflowProviderDisclosureContent.Definition(definition) ||
                 actual.SettingsHash != WorkflowProviderDisclosureContent.Settings(node) ||

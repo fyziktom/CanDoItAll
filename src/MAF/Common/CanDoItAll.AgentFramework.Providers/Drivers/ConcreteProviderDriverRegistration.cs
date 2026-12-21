@@ -7,7 +7,8 @@ public static class ConcreteProviderDriverRegistration
         HttpClient httpClient,
         IProviderDriverCredentialResolver credentialResolver,
         IProviderHttpClientSelector? httpClientSelector = null,
-        IProviderInferenceRelayTransport? inferenceRelayTransport = null)
+        IProviderInferenceRelayTransport? inferenceRelayTransport = null,
+        HttpClient? decisionClient = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
@@ -15,7 +16,8 @@ public static class ConcreteProviderDriverRegistration
             httpClient,
             credentialResolver,
             httpClientSelector,
-            inferenceRelayTransport));
+            inferenceRelayTransport,
+            decisionClient));
     }
 
     public static AgentProviderDriverRegistryBuilder AddAzureOpenAiProviderDriver(
@@ -31,13 +33,17 @@ public static class ConcreteProviderDriverRegistration
     public static AgentProviderDriverRegistryBuilder AddOllamaProviderDriver(
         this AgentProviderDriverRegistryBuilder builder,
         HttpClient httpClient,
-        IProviderInferenceRelayTransport? inferenceRelayTransport = null)
+        IProviderInferenceRelayTransport? inferenceRelayTransport = null,
+        HttpClient? decisionClient = null,
+        HttpClient? localDecisionClient = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
         return builder.AddDriver(new OllamaProviderDriver(
             httpClient,
-            inferenceRelayTransport));
+            inferenceRelayTransport,
+            decisionClient,
+            localDecisionClient));
     }
 
     public static AgentProviderDriverRegistryBuilder AddComfyUiProviderDriver(

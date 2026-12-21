@@ -1,0 +1,113 @@
+@implements IDisposable
+@using Microsoft.Extensions.Logging
+@inject IPromptPolicyAdministration Admin
+@inject PromptTrainingService Training
+@inject IPromptExperiments Experiments
+@inject ILogger<PromptPolicyHost> Log
+
+<Dialog IsOpen="true" Eyebrow="Administration" Title="Prompt firewall" TestId="prompt-policy-dialog"
+        Subtitle="Only published rules affect live requests." Size="ModalSize.Full" DenseChrome="true"
+        CloseOnBackdrop="false" OnClose="@(() => Closed.InvokeAsync())">
+    <ChildContent>
+        @if (error is not null) {
+            <Alert AlertStyle="AlertStyle.Warning" role="alert"><TextBlock Value="@error" /></Alert>
+        }
+        @if (busy) {
+            <TextBlock Value="Working…" role="status" />
+        }
+        @if (editor is { } draft) {
+            <PromptPolicySurface Editor="@draft" Busy="@busy" Add="@(() => RunAsync(AddAsync))"
+                                 Targets="@(() => RunAsync(TargetsAsync))" Simulate="@(() => RunAsync(SimulateAsync))"
+                                 Publish="@(() => RunAsync(PublishAsync))" Refresh="@(() => RunAsync(RefreshAsync))"
+                                 Train="@(() => RunAsync(TrainAsync))" />
+        }
+    </ChildContent>
+    <Footer>
+        <Button Text="Discard edits and reload" Icon="refresh" Tone="ButtonTone.Default" Disabled="@busy"
+                Click="@(() => RunAsync(LoadAsync))" data-testid="policy-reload" />
+        <Button Text="Close" Disabled="@busy" Click="@(() => Closed.InvokeAsync())" data-testid="policy-close" />
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public EventCallback Closed { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private PromptPolicyEditor? editor;
+    private bool busy;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => RunAsync(LoadAsync);
+
+    private async Task LoadAsync(CancellationToken token) {
+        editor = new(await Admin.CurrentAsync(token));
+        await RefreshAsync(token);
+    }
+
+    private async Task RefreshAsync(CancellationToken token) {
+        editor!.History = await Admin.HistoryAsync(0, token);
+        editor.Recent = await Admin.RecentAsync(0, token);
+        editor.Reports = await Training.RecentAsync(token);
+    }
+
+    private Task AddAsync(CancellationToken token) {
+        var draft = editor!;
+        draft.Add(rules => PromptFirewall.Validate(new(draft.Active.Revision, true, "Validation", rules)));
+        return Task.CompletedTask;
+    }
+
+    private async Task TargetsAsync(CancellationToken token) {
+        var targets = await Experiments.TargetsAsync(token);
+        editor!.Target = -1;
+        editor.Targets = targets.Where(target => target.Method == PromptExperimentMethod.Ollama).ToArray();
+        if (editor.Targets.Count == 0) {
+            error = "No native Ollama decision model is configured. Check provider settings.";
+        }
+    }
+
+    private async Task SimulateAsync(CancellationToken token) {
+        var draft = editor!;
+        draft.Preview = null;
+        draft.Preview = await Admin.SimulateAsync(draft.Draft() with { Enabled = true, Reason = "Simulation" }, draft.Input(), token);
+    }
+
+    private async Task PublishAsync(CancellationToken token) {
+        if (editor?.Confirm != true) {
+            return;
+        }
+        editor = new(await Admin.PublishAsync(editor.Draft(), token));
+        await RefreshAsync(token);
+    }
+
+    private async Task TrainAsync(CancellationToken token) {
+        await Training.TrainAsync(PromptSafetyCorpus.Samples().ToArray(), token);
+        editor!.Reports = await Training.RecentAsync(token);
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task> operation) {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        error = null;
+        try {
+            await operation(lifetime.Token);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (UnauthorizedAccessException) {
+            editor = null;
+            error = "An active administrator session is required.";
+        } catch (Exception failure) when (failure is PromptPolicyInvalid or PromptPolicyConflict) {
+            error = failure.Message;
+        } catch (Exception failure) {
+            Log.LogError("Firewall administration failed at revision {Revision}, error {ErrorType}.",
+                editor?.Active.Revision, failure.GetType().Name);
+            error = "The operation could not be confirmed. Reload and check the active revision before retrying.";
+        } finally {
+            busy = false;
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

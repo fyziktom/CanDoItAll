@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-21T14:36:40.295667+00:00",
+  "generated_utc": "2026-12-21T17:00:53.864902+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16425,
+  "allowance_count": 16443,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -14561,6 +14561,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221142039_AddPromptChangeHistory.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "7e1064ebccf4ac521ce690c9b370fb28785800363fd829d5a8bb5d23992c43ba",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221150042_AddPromptPoliciesAndExperiments.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "07a1a2373193c575334254444b10cfe9e45904f8173c8e0c605fbb10add0545f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221150042_AddPromptPoliciesAndExperiments.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "20c591d06451bb3120f6be2ad10cf65344fe0b14b487d17682e8ab689fd7ca1e",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221150042_AddPromptPoliciesAndExperiments.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "55ac9a8fc9abdb17b18268babb686e0e25b472ef317e587b8a4ee99d2c99fc65",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221150042_AddPromptPoliciesAndExperiments.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "da78cc0242961fd9f9fb7994a07ef3f665790b051bcd6e930600f213b5c086ea",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221150042_AddPromptPoliciesAndExperiments.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "b016ff427129b82931ed75d3c128d026716368fb33c097383b01fd2cea09725d",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221150042_AddPromptPoliciesAndExperiments.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "c994ee0855e1cf18f2d2a28de3760830f3e9ebd180c480f33acbe92534b7f532",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221150042_AddPromptPoliciesAndExperiments.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "da0513dd743d8a0886a0f825b80da6202f3af23558535ad59c1b04fc2d221e55",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221150042_AddPromptPoliciesAndExperiments.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "e304b0f76273ba49e8111f27bc5491ed135a88d8f36e1370a012126d6f3874b8",
       "count": 1
     },
     {
@@ -36038,6 +36086,30 @@
       "count": 1
     },
     {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/DecisionModelPolicy.cs",
+      "category": "case-policy",
+      "source_fingerprint": "02c13bbc431d0f957662ef39847dc6e4b915f9a45ead450501ac1e114b576c56",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/DecisionModelPolicy.cs",
+      "category": "case-policy",
+      "source_fingerprint": "6cf3f6e9b3eff19df5ee6dd633d14a76e95927ea315c33b320a78b59916f14a7",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/DecisionModelPolicy.cs",
+      "category": "case-policy",
+      "source_fingerprint": "7386435ab76bea9e9f4f92e04e2f65f809959b1996cb784ee9578c790158366c",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/DecisionModelPolicy.cs",
+      "category": "windows-path",
+      "source_fingerprint": "9c20a1554e1b20f6ef8d038ec48cda82d6fb130031149e28c73775edb816cb97",
+      "count": 1
+    },
+    {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/OpenAiModelCatalog.cs",
       "category": "case-policy",
       "source_fingerprint": "30030f84fb81dbe4de9bc52c8a99706b64e2f20e5636afdaa402303c43b6b286",
@@ -55928,6 +56000,12 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Services/RuntimeIntegration/ProcessDecisionTargetCatalog.cs",
+      "category": "case-policy",
+      "source_fingerprint": "fb66b83f0216050597cbb734755835e315e739546e6eaaf2b396e7017d96ab58",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.Processes/Services/RuntimeIntegration/ProcessExecutionMetadataBuilder.cs",
       "category": "case-policy",
       "source_fingerprint": "0078446b77f27cef408b4594315920bc1a035d70f8ea1b521aec16eb83f74c3e",
@@ -56339,6 +56417,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Processes/Services/RuntimeIntegration/ProcessManagedArtifactService.cs",
       "category": "case-policy",
       "source_fingerprint": "f171d3100728c38876d2c78bb0c5aae42adeb9e558a4368943a6fae733c5e5b6",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Processes/Services/RuntimeIntegration/ProcessModelDecisionExecutor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "3123e902caa0cc9a182eb9cadcb953176990bc32793207026a0113c85e6fd876",
       "count": 1
     },
     {
@@ -59717,6 +59801,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Prompts/PromptGallerySeedLoader.cs",
       "category": "case-policy",
       "source_fingerprint": "f56f6c8a30c7f82e61e47dd339ea598120f36bf6e0dbcb9708e5652b79d4c59e",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Prompts/PromptTestSuiteService.cs",
+      "category": "case-policy",
+      "source_fingerprint": "11b205dc14c88194c1179ecea553413e37c64e9248c100d0972f4de469b9950c",
       "count": 1
     },
     {
@@ -72184,6 +72274,12 @@
     {
       "path": "src/Processes/CanDoItAll.Processes.Application/ProcessLaunchApplicationService.cs",
       "category": "case-policy",
+      "source_fingerprint": "6d72398b4f29f0ce54b8a71d2bf3a7f06840e1953a73d501e97b5ff39fefe2b6",
+      "count": 1
+    },
+    {
+      "path": "src/Processes/CanDoItAll.Processes.Application/ProcessLaunchApplicationService.cs",
+      "category": "case-policy",
       "source_fingerprint": "6e93f28469cba8d5e240ae572697d2ca72fa900baa534578f2b08939bb4eaf9c",
       "count": 1
     },
@@ -73692,6 +73788,12 @@
       "category": "mcp",
       "source_fingerprint": "e8e923c560d042787cda1c043322326ce3a1fc403ab3abe53d2908878649dc76",
       "count": 2
+    },
+    {
+      "path": "src/Processes/CanDoItAll.Processes.Contracts/ProcessModelDecision.cs",
+      "category": "case-policy",
+      "source_fingerprint": "26bddef60694750e7623d57ef3257664cb23e0062fc127d3a99250770a108666",
+      "count": 1
     },
     {
       "path": "src/Processes/CanDoItAll.Processes.Contracts/ProcessPublicReceiptTextPolicy.cs",
@@ -81407,6 +81509,12 @@
       "path": "src/UI/CanDoItAll.Prompts.UI/Editor/PromptMergeReview.cs",
       "category": "case-policy",
       "source_fingerprint": "f56ab1a589b3f0a54fa600354561b096224d15709e7218b8a8c04259ee7bd027",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentEditor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "c4fd90a32911d13dceaf05106279ba1e44de724d3d9ccda99c739975ae7b15d1",
       "count": 1
     },
     {

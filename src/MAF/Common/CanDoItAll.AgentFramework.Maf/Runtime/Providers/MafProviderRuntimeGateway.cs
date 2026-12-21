@@ -81,9 +81,10 @@ public static class MafProviderRuntimeServiceCollectionExtensions
                 httpClients.OpenAi,
                 credentialResolver,
                 httpClientSelector,
-                inferenceRelayTransport)
+                inferenceRelayTransport,
+                httpClients.Decisions)
             .AddAzureOpenAiProviderDriver(httpClients.AzureOpenAi, credentialResolver)
-            .AddOllamaProviderDriver(httpClients.Ollama, inferenceRelayTransport)
+            .AddOllamaProviderDriver(httpClients.Ollama, inferenceRelayTransport, httpClients.Decisions, httpClients.LocalDecisions)
             .AddComfyUiProviderDriver(httpClients.ComfyUi)
             .Build();
     }
@@ -319,6 +320,8 @@ internal sealed class MafProviderDriverHttpClientPool : IDisposable
     public HttpClient AzureOpenAi { get; } = CreateClient();
 
     public HttpClient Ollama { get; } = CreateClient();
+    public HttpClient Decisions { get; } = CreateDecisionClient(true);
+    public HttpClient LocalDecisions { get; } = CreateDecisionClient(false);
 
     public HttpClient ComfyUi { get; } = CreateClient();
 
@@ -327,8 +330,15 @@ internal sealed class MafProviderDriverHttpClientPool : IDisposable
         OpenAi.Dispose();
         AzureOpenAi.Dispose();
         Ollama.Dispose();
+        Decisions.Dispose();
+        LocalDecisions.Dispose();
         ComfyUi.Dispose();
     }
+
+    private static HttpClient CreateDecisionClient(bool useProxy) =>
+        new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = useProxy, UseCookies = false }) {
+            Timeout = TimeSpan.FromMinutes(10)
+        };
 
     private static HttpClient CreateClient()
     {

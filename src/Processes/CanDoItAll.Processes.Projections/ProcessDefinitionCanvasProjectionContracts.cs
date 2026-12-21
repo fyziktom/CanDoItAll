@@ -328,6 +328,10 @@ public sealed record ProcessDefinitionCanvasCommand(
     ProcessDefinitionCanvasEdgeKey? SelectedEdgeKey,
     ProcessDefinitionCanvasRecompositionMode RecompositionMode,
     IReadOnlyList<ProcessDefinitionCanvasNodePosition>? NodePositions = null) {
+    [Description("Optional pure model decision for an explicit decision-step insertion.")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Contracts.ProcessModelDecision? ModelDecision { get; init; }
+
     public Guid OperationId { get; init; } = Guid.NewGuid();
 }
 

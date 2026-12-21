@@ -14,13 +14,14 @@
                 </Alert>
             }
             @if (Version is not null) {
-                <TextBlock Value="Inputs include the suite name, case IDs and full prompt text. Links to Gallery versions are removed." />
+                <TextBlock Value="Inputs include the suite name, source, license, case IDs, metadata, prompt text and attached files. Local Gallery links are removed." />
                 <Alert AlertStyle="AlertStyle.Warning">
                     <TextBlock Value="Files contain private data in plain text. Include answer keys only for trusted recipients. Keep them out of model inputs." />
                 </Alert>
             } else if (Review is { } document) {
                 <TextBlock Value="@document.Content.Title" TextStyle="TextStyle.Subtitle2" data-testid="prompt-suite-import-review" />
                 <TextBlock Value="@($"Published v{document.SourceVersion} · {document.Content.Cases.Count} cases · {document.Content.Cases.Count(item => item.Answers.Count > 0)} with answers")" />
+                <TextBlock Value="@($"Attached files: {document.Content.Cases.Count(item => item.Attachment is not null)} · Declared source: {document.Content.Source ?? "unspecified"} · License: {document.Content.License ?? "unspecified"}")" />
                 <TextBlock Value="No source links or access grants will be imported. Review the cases in the editor before saving." />
                 @if (document.Mode == PromptSuiteExport.WithAnswerKeys) {
                     <Alert AlertStyle="AlertStyle.Warning">
@@ -45,6 +46,8 @@
         <Cluster Wrap="FlexWrap.Wrap" Gap="LayoutGap.Small">
             <Button Text="Cancel" Tone="ButtonTone.Default" Disabled="@Busy" Click="@(() => Close.InvokeAsync())" />
             @if (Version is not null) {
+                <Button Text="Training only with keys" Tone="ButtonTone.Default" Disabled="@(Busy || Disabled)"
+                        Click="@(() => Download.InvokeAsync(PromptSuiteExport.TrainingWithKeys))" data-testid="prompt-suite-export-training" />
                 <Button Text="Include answer keys" Tone="ButtonTone.Default" Disabled="@(Busy || Disabled)"
                         Click="@(() => Download.InvokeAsync(PromptSuiteExport.WithAnswerKeys))" data-testid="prompt-suite-export-keys" />
                 <Button Text="Inputs only" Disabled="@(Busy || Disabled)"

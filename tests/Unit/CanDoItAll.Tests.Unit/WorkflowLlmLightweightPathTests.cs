@@ -97,8 +97,16 @@ public sealed class WorkflowLlmLightweightPathTests
         // Reflection member order is unspecified for records that mix explicit (validated) and
         // compiler-synthesized positional properties, so this compares the property set, not its order.
         Assert.Equal(
-            new[] { "Provider", "Model", "Messages", "Attachments", "ResponseFormat", "Settings", "Timeout", "CorrelationId", "History" }.OrderBy(name => name, StringComparer.Ordinal),
+            new[] {
+                "Provider", "Model", "Messages", "Attachments", "ResponseFormat", "Settings", "Timeout", "CorrelationId", "History",
+                "MetadataOnly", "SingleAttempt", "RequireCompleteResponse", "RevalidateAsync"
+            }.OrderBy(name => name, StringComparer.Ordinal),
             propertyNames.OrderBy(name => name, StringComparer.Ordinal));
+        foreach (var name in new[] { "MetadataOnly", "SingleAttempt", "RequireCompleteResponse", "RevalidateAsync" }) {
+            var property = typeof(LlmInvocationRequest).GetProperty(name)!;
+            Assert.Equal(name == "RevalidateAsync" ? typeof(Func<CancellationToken, ValueTask>) : typeof(bool), property.PropertyType);
+            Assert.NotNull(property.GetCustomAttribute<System.Text.Json.Serialization.JsonIgnoreAttribute>());
+        }
         Assert.DoesNotContain(propertyNames, name =>
             name.Contains("Scope", StringComparison.OrdinalIgnoreCase) ||
             name.Contains("Workspace", StringComparison.OrdinalIgnoreCase) ||
@@ -387,6 +395,66 @@ public sealed class WorkflowLlmLightweightPathTests
         }
 
         throw new InvalidOperationException("Unable to locate repository root.");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Decision_sends_only_authorized_field_and_never_invokes_chat(bool blocked) {
+        var profile = CreateProviderProfile();
+        var provider = profile with {
+            ConfigurationJson = DecisionModelPolicy.Write("{}", [new(profile.DefaultModel, DecisionProtocol.OpenAI, profile.BaseUrl)])
+        };
+        var chat = new RecordingLlmInvocationPort((_, _) => throw new InvalidOperationException("Unexpected chat call."));
+        var decisions = new DecisionRecorder();
+        var inspector = new Inspector(blocked);
+        var invoker = new WorkflowLlmComponentInvoker(chat, new SingleProviderSource(provider), new ProviderProfileService(),
+            new AcceptingWorkflowProviderInputAdmission(), decisions: decisions, firewall: inspector);
+        var component = CreateComponent();
+        var original = CreateNode(component.Id);
+        var node = original with {
+            Settings = original.Settings with {
+                Decision = new(DecisionProtocol.OpenAI, "$.query"), Instructions = "Is this a support request?",
+                ProviderProfileId = provider.Id, Model = provider.DefaultModel
+            }
+        };
+        var definition = CreateDefinition(node);
+        var input = new WorkflowNodeInput("""{"query":"help","private":"must stay local"}""");
+        if (blocked) {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => invoker.ExecuteAsync(definition, node, component, input).AsTask());
+            Assert.Null(decisions.Request);
+        } else {
+            var result = await invoker.ExecuteAsync(definition, node, component, input);
+            Assert.Equal("help", decisions.Request!.Input);
+            Assert.Equal(node.Settings.Instructions, Assert.Single(decisions.Request.Questions).Text);
+            Assert.Equal(HistoryWorkload.Workflow, decisions.Request.Workload);
+            Assert.NotNull(decisions.Request.RevalidateAsync);
+            Assert.Equal("""{"outcome":"uncertain","probability":0.5}""", result.PayloadJson);
+            Assert.Single(result.UsageObservations);
+        }
+        Assert.Equal("help", inspector.Input!.Text);
+        Assert.Equal(definition.Id.Value, inspector.Input.WorkflowId);
+        Assert.Null(chat.LastRequest);
+    }
+
+    private sealed class Inspector(bool block) : SharedKernel.IPromptFirewall {
+        public SharedKernel.PromptInput? Input { get; private set; }
+
+        public ValueTask<SharedKernel.PromptInspection> InspectAsync(SharedKernel.PromptInput input, CancellationToken cancellationToken = default) {
+            Input = input;
+            return ValueTask.FromResult(new SharedKernel.PromptInspection(!block, block ? SharedKernel.PromptVerdict.Risk : SharedKernel.PromptVerdict.Clear));
+        }
+    }
+
+    private sealed class DecisionRecorder : IDecisionInvocationPort {
+        public DecisionRequest? Request { get; private set; }
+
+        public async Task<DecisionResult> InvokeAsync(DecisionRequest request, CancellationToken cancellationToken = default) {
+            Request = request;
+            await request.RevalidateAsync!(cancellationToken);
+            return new(request.OperationId, request.Target, [new(request.Questions.Single().Id, DecisionQuestionKind.Predicate, 0.5)],
+                new LlmUsage(7, 1), TimeSpan.Zero);
+        }
     }
 
     private static ProviderProfile CreateProviderProfile()

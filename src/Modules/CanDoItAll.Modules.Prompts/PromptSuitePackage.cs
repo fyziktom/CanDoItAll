@@ -7,8 +7,8 @@ namespace CanDoItAll.Modules.Prompts;
 public static class PromptSuitePackage {
     public const int MaximumBytes = 8 * 1024 * 1024;
     private const string Format = "candoitall.prompt-suite";
-    private const int SchemaVersion = 1;
-    private const int MaximumTokens = 100_000;
+    private const int SchemaVersion = 2;
+    private const int MaximumTokens = 500_000;
 
     private static readonly JsonSerializerOptions Json = new() {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -20,8 +20,13 @@ public static class PromptSuitePackage {
     };
 
     private sealed record Envelope(Payload Payload, string Sha256);
-    private sealed record Payload(string Format, int SchemaVersion, int Publication, string Title, Input[] Cases, Key[]? AnswerKeys);
-    private sealed record Input(Guid CaseId, string Text);
+    private sealed record Payload(string Format, int SchemaVersion, int Publication, string Title, Input[] Cases, Key[]? AnswerKeys,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? License = null);
+    private sealed record Input(Guid CaseId, string Text,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Details? Details = null);
+    private sealed record Details(string? Family, string? Language, PromptCasePartition Partition, decimal Weight,
+        PromptCaseAttachment? Attachment);
     private sealed record Key(Guid CaseId, PromptAnswerMatch Match, IReadOnlyList<PromptExpectedAnswer> Answers);
 
     public static byte[] Export(PromptTestSuiteSnapshot snapshot, PromptSuiteExport mode) {
@@ -29,10 +34,18 @@ public static class PromptSuitePackage {
             throw Invalid("Choose a published suite and a supported export mode.");
         }
         var content = PromptTestSuiteService.PrepareContent(snapshot.Content);
+        if (mode == PromptSuiteExport.TrainingWithKeys) {
+            var training = content.Cases.Where(item => item.Partition == PromptCasePartition.Training).ToArray();
+            if (training.Length == 0) {
+                throw Invalid("There are no training cases in this version.");
+            }
+            content = content with { Cases = training };
+        }
         var payload = new Payload(Format, SchemaVersion, snapshot.Version.Value, content.Title,
-            content.Cases.Select(item => new Input(item.CaseId, item.Input)).ToArray(),
+            content.Cases.Select(item => new Input(item.CaseId, item.Input,
+                new(item.Family, item.Language, item.Partition, item.Weight, item.Attachment))).ToArray(),
             mode == PromptSuiteExport.Inputs ? null :
-                content.Cases.Select(item => new Key(item.CaseId, item.Match, item.Answers)).ToArray());
+                content.Cases.Select(item => new Key(item.CaseId, item.Match, item.Answers)).ToArray(), content.Source, content.License);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new Envelope(payload, Fingerprint(payload)), Json);
         return bytes.Length <= MaximumBytes ? bytes : throw Invalid("The JSON package exceeds 8 MiB.");
     }
@@ -56,7 +69,8 @@ public static class PromptSuitePackage {
         }
 
         var payload = document.Payload;
-        if (payload.Format != Format || payload.SchemaVersion != SchemaVersion || payload.Publication <= 0) {
+        if (payload.Format != Format || payload.SchemaVersion is not (1 or SchemaVersion) || payload.Publication <= 0 ||
+            payload.SchemaVersion == 1 && (payload.Source is not null || payload.License is not null)) {
             throw Invalid("Unsupported test suite format or publication number.");
         }
         if (payload.Cases.Length is < 1 or > PromptTestSuiteLimits.MaximumCases ||
@@ -66,17 +80,19 @@ public static class PromptSuitePackage {
         var cases = new PromptTestCase[payload.Cases.Length];
         for (var i = 0; i < cases.Length; i++) {
             var input = payload.Cases[i] ?? throw Invalid("Missing test case.");
-            if (payload.AnswerKeys is null) {
-                cases[i] = new(input.CaseId, input.Text, []);
-                continue;
-            }
-            var key = payload.AnswerKeys[i];
-            if (key is null || key.CaseId != input.CaseId) {
+            var key = payload.AnswerKeys?[i];
+            if (payload.AnswerKeys is not null && key?.CaseId != input.CaseId) {
                 throw Invalid("Answer keys must match the case IDs in publication order.");
             }
-            cases[i] = new(input.CaseId, input.Text, key.Answers, key.Match);
+            var detail = input.Details;
+            if ((detail is null) != (payload.SchemaVersion == 1)) {
+                throw Invalid("Invalid case metadata for this package version.");
+            }
+            cases[i] = new(input.CaseId, input.Text, key?.Answers ?? [], key?.Match ?? PromptAnswerMatch.Exact,
+                Family: detail?.Family, Language: detail?.Language, Partition: detail?.Partition ?? PromptCasePartition.Test,
+                Weight: detail?.Weight ?? 1, Attachment: detail?.Attachment);
         }
-        var content = PromptTestSuiteService.PrepareContent(new(payload.Title, cases));
+        var content = PromptTestSuiteService.PrepareContent(new(payload.Title, cases, payload.Source, payload.License));
         if (!string.Equals(document.Sha256, Fingerprint(payload), StringComparison.Ordinal)) {
             throw Invalid("The package checksum does not match its contents.");
         }

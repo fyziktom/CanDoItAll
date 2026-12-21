@@ -88,7 +88,7 @@ public sealed class ProviderBackedLlmInvocationAdapter(
                         aggregateUsage);
                 }
 
-                if (attempt >= MaximumEmptyResponseAttempts)
+                if (request.SingleAttempt || attempt >= MaximumEmptyResponseAttempts)
                 {
                     throw new LlmInvocationException(
                         LlmInvocationFailureKind.EmptyResponse,
@@ -131,6 +131,9 @@ public sealed class ProviderBackedLlmInvocationAdapter(
             {
                 EnsureProviderKindMatches(context.Descriptor, context.Query.Provider);
                 var driver = handle.ProviderFactory.Resolve<IProviderChatCompletionDriver>(context.Query.Provider.Kind);
+                if (request.RevalidateAsync is not null) {
+                    await request.RevalidateAsync(token).ConfigureAwait(false);
+                }
                 return await driver.CompleteChatAsync(context.Payload, token).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
@@ -149,7 +152,11 @@ public sealed class ProviderBackedLlmInvocationAdapter(
             BuildAttachments(request.Attachments),
             ResolveModelParameterConfiguration(request.Settings),
             request.Settings?.Temperature,
-            BuildResponseFormat(request.ResponseFormat)) { History = request.History };
+            BuildResponseFormat(request.ResponseFormat)) {
+                History = request.MetadataOnly ? request.History with { CurrentTurn = null } : request.History,
+                MetadataOnly = request.MetadataOnly,
+                RequireCompleteResponse = request.RequireCompleteResponse
+            };
 
     private async ValueTask<IProviderRuntimeHandle> GetRuntimeHandleAsync(
         ProviderProfile provider,

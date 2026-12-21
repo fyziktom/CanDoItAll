@@ -14,12 +14,50 @@ Provider behavior is configuration, runtime policy, and cost-estimation input. D
 
 | Driver | Main use |
 | --- | --- |
-| OpenAI | Responses, Chat Completions, image, and supported OpenAI operations. |
+| OpenAI | Responses, Chat Completions, Decisions, image, and supported OpenAI operations. |
 | Azure OpenAI | Azure-hosted OpenAI chat operations. |
-| Ollama | Local or remote Ollama chat and model maintenance. |
+| Ollama | Local or remote Ollama chat, native decisions and model maintenance. |
 | ComfyUI | Workflow-backed image generation. |
 
 Driver registration does not prove endpoint availability, credential validity, model installation, or health. Use the Agents API provider health/test operations before assigning a profile to production work.
+
+## Decision models
+
+In **Provider profiles → Runtime → Decision models**, select a suggested model or the default model.
+Choose native decisions or schema-constrained chat and enable the capability. Save the profile.
+Each operation needs its own approval. Old profiles start with no approvals. Detection during an Ollama
+health check is a hint. It never enables the model. Health checks on ordinary chat models can still run a chat probe.
+
+* For a native model that cannot chat, choose **Use for decisions only**. This removes it from simple chat selection
+  and rejects chat dispatch through the provider runtime. Choose **Allow ordinary chat** before adding a structured chat binding.
+* Enable image input separately after verifying the selected model accepts the intended format.
+* Run **Test saved model with a neutral question** for an explicit, potentially billable, text-only check.
+  Save the profile again to record the successful check time. The timestamp is operator-editable metadata.
+  It does not certify the model or authorize access.
+* Only approve local-only use on an operator-controlled loopback Ollama server that cannot forward requests.
+  The local path bypasses HTTP proxies and redirects. It checks the selected model with `/api/show` immediately before
+  submitting input and rejects remote model metadata. A loopback URL alone cannot prove the server's behavior.
+  Imported shared profiles and unnegotiated relay targets cannot provide decisions.
+
+The `decisionModels` array in provider configuration binds each exact model and protocol to the saved endpoint.
+Changing the endpoint deactivates old bindings. Removing a binding prevents future dispatch, including after
+a queue wait. A change to the model name or an unsupported operation requires a new selection.
+The authenticated `POST /api/decisions` route requires LLM execution scope. It only permits external
+processing after explicit caller consent. Each request may incur a charge.
+
+[Ollama decisions](https://docs.ollama.com/capabilities/decision) and
+[OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions) accept multiple questions
+about one input. Predicate results are probabilities. Choices use exact option identifiers. Scores correspond
+to zero-based levels. The schema-constrained chat operation has no native probability distribution.
+Malformed or incomplete answers fail the invocation. No provider switch or automatic retry occurs.
+Provider history stores metadata and token usage without the question, input or output text.
+An unknown price is represented by a missing amount.
+
+Each process admits at most 64 simultaneous decision requests, including up to 16 per endpoint.
+Loopback and Ollama endpoints run a single request at a time. Other endpoints admit four concurrent calls,
+of which at most two can be offline jobs. The five-minute deadline includes queue time.
+Different inputs remain separate provider calls. These limits do not imply a provider batch discount,
+an asynchronous batch submission or a reservation of GPU memory.
 
 ## Feature Matrix
 

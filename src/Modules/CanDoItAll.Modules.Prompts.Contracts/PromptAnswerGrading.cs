@@ -48,14 +48,18 @@ public static class PromptAnswerGrading {
         }
 
         var grade = key.GetValueOrDefault(Normalize(response, match), PromptAnswerGrade.Incorrect);
-        return new(grade, grade switch {
+        return Score(grade);
+    }
+
+    public static PromptAnswerEvaluation Score(PromptAnswerGrade grade) =>
+        new(grade, grade switch {
             PromptAnswerGrade.Correct => 1m,
             PromptAnswerGrade.Acceptable => 0.8m,
             PromptAnswerGrade.Partial => 0.5m,
             PromptAnswerGrade.Incorrect or PromptAnswerGrade.Forbidden => 0m,
-            _ => throw new InvalidOperationException("The answer key contains an invalid grade.")
+            PromptAnswerGrade.Unassessed => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(grade))
         });
-    }
 
     private static string? BuildKey(IReadOnlyList<PromptExpectedAnswer> answers, PromptAnswerMatch match,
         out Dictionary<string, PromptAnswerGrade> key) {

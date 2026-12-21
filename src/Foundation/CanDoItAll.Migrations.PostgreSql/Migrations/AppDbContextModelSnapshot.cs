@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261221142039_AddPromptChangeHistory";
+        public override string LastMigrationId => "20261221150042_AddPromptPoliciesAndExperiments";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -6854,6 +6854,38 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.ToTable("Prompts_Changes");
                 });
 
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptClassifierRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Publisher")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Report")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SourceDigest")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc");
+
+                    b.ToTable("Prompts_Classifiers");
+                });
+
             modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptCollection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6894,6 +6926,124 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.HasKey("PromptArtifactId", "Consumer", "IssueCode");
 
                     b.ToTable("Prompts_PromptCompatibilityWarningPreferences", (string)null);
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptExperimentRecord", b =>
+                {
+                    b.Property<string>("OwnerKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PlanJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SuiteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("OwnerKey", "RunId");
+
+                    b.HasIndex("OwnerKey", "SuiteId", "Version", "CreatedAtUtc");
+
+                    b.ToTable("Prompts_Experiments");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptExperimentSlotRecord", b =>
+                {
+                    b.Property<string>("OwnerKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Candidate")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Repeat")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("DurationMilliseconds")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ResponseJson")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("Review")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.HasKey("OwnerKey", "RunId", "CaseId", "Candidate", "Repeat");
+
+                    b.HasIndex("OperationId")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerKey", "RunId", "State");
+
+                    b.ToTable("Prompts_ExperimentSlots");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptInspectionRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Observation")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AtUtc", "Id");
+
+                    b.HasIndex("Revision", "AtUtc");
+
+                    b.ToTable("Prompts_Inspections");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptPolicyRecord", b =>
+                {
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Definition")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Revision");
+
+                    b.ToTable("Prompts_PolicyRevisions");
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptSupportedConsumer", b =>
@@ -11546,6 +11696,24 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.HasOne("CanDoItAll.Modules.Prompts.PromptArtifact", null)
                         .WithMany()
                         .HasForeignKey("PromptArtifactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptExperimentRecord", b =>
+                {
+                    b.HasOne("CanDoItAll.Modules.Prompts.PromptTestSuiteVersionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerKey", "SuiteId", "Version")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptExperimentSlotRecord", b =>
+                {
+                    b.HasOne("CanDoItAll.Modules.Prompts.PromptExperimentRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerKey", "RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

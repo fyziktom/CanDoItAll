@@ -34,7 +34,8 @@ public sealed partial class ProcessLaunchApplicationService(
     ProcessExecutableDefinitionResolver? executableDefinitions = null,
     ProcessDecisionLaunchAdmissionCoordinator? decisionAdmissions = null,
     ProcessTeamHistory? teamHistory = null,
-    ProcessLaunchStaffingReview? staffingReview = null)
+    ProcessLaunchStaffingReview? staffingReview = null,
+    IPromptFirewall? firewall = null)
 {
     private const string ProcessRunNodePrefix = "process-run:";
     private const string ProcessRunIdVariableName = "ProcessRunId";
@@ -243,6 +244,17 @@ public sealed partial class ProcessLaunchApplicationService(
         CancellationToken cancellationToken = default)
         => (await retainedLaunches.ReadAsync(projectId, state, plan, cancellationToken))?.Origin;
 
+    private async ValueTask InspectLaunchAsync(ProcessLaunchRequest request, ProcessDefinitionId definitionId, CancellationToken token) {
+        if (firewall is null || request.Variables.Count == 0 || !await firewall.AppliesAsync(PromptChannel.Process, token)) {
+            return;
+        }
+        var inspection = await firewall.InspectAsync(new(PromptChannel.Process, JsonSerializer.Serialize(request.Variables),
+            ProjectId: request.ProjectId, ProcessId: definitionId.Value), token);
+        if (!inspection.Allowed) {
+            throw new InvalidOperationException($"{inspection.Code}: {inspection.Message}");
+        }
+    }
+
     private async Task<ProcessLaunchPreparation> PrepareLaunchAsync(
         ProcessLaunchRequest request,
         DateTimeOffset nowUtc,
@@ -255,6 +267,12 @@ public sealed partial class ProcessLaunchApplicationService(
             RequestedBy = ProcessActorIdentityPolicy.Normalize(request.RequestedBy, "process-launch")
         };
         var selected = selection ?? await ResolveExecutableSelectionAsync(request, cancellationToken).ConfigureAwait(false);
+        if (selection is null) {
+            await InspectLaunchAsync(request, ProcessTemplateKernelBuilder.CreateDefinitionId(selected.Definition.Key), cancellationToken);
+        }
+        foreach (var step in selected.Definition.Steps) {
+            step.RequireCompatibleModelDecision();
+        }
         var driverCatalog = await driverCatalogProvider.LoadAsync(cancellationToken).ConfigureAwait(false);
         var kernelBuild = ProcessTemplateKernelBuilder.Build(
             selected.Definition,
@@ -562,6 +580,18 @@ public sealed partial class ProcessLaunchApplicationService(
             roleByKey.TryGetValue(roleKey, out var role);
             var resolution = resolvedVariablesByStep[templateStep.Key];
             var stepLaunchVariables = resolution.Variables;
+            var assignmentVariables = stepLaunchVariables;
+            if (templateStep.ModelDecision is { } decision) {
+                if (binding?.WorkflowBinding is not null || !string.Equals(binding?.ExecutorKind, ProcessLaunchExecutorKinds.Agent, StringComparison.OrdinalIgnoreCase) ||
+                    !request.Variables.TryGetValue(ProcessModelDecision.InputVariable, out var input) || string.IsNullOrWhiteSpace(input) ||
+                    !stepLaunchVariables.TryGetValue(ProcessModelDecision.InputVariable, out var resolved) || resolved != input) {
+                    findings.Add(new(ProcessLaunchReadinessSeverity.Error, "process.launch.model_decision_unavailable",
+                        "A model decision needs an agent role and an explicit, unchanged DecisionInput launch variable.", planStep.StepKey, roleKey));
+                }
+                assignmentVariables = new Dictionary<string, string>(stepLaunchVariables, StringComparer.Ordinal) {
+                    [ProcessRuntimeLaunchVariables.ProcessStepModelDecisionJson] = JsonSerializer.Serialize(decision)
+                };
+            }
             findings.AddRange(CreateLaunchVariableReadinessFindings(planStep.StepKey, roleKey, resolution.Diagnostics));
             var branchGateResolution = ProcessRuntimeBranchGateResolver.Resolve(templateStep);
             if (!branchGateResolution.IsSupported)
@@ -602,7 +632,7 @@ public sealed partial class ProcessLaunchApplicationService(
                 requiredSlots,
                 NormalizeAllowedOperations(templateStep.AllowedOperations),
                 NormalizeOperationTargetScope(templateStep.OperationTargetScope),
-                stepLaunchVariables,
+                assignmentVariables,
                 branchGateResolution.BranchGate,
                 nowUtc)
             {
@@ -1295,6 +1325,7 @@ public sealed partial class ProcessLaunchApplicationService(
             ProcessRuntimeLaunchVariables.ProcessStepDeterministicToolPlanDescriptorJson);
         RemoveCanonicalLaunchVariable(enriched, ProcessRuntimeLaunchVariables.ProcessStepScriptHelperDescriptorJson);
         RemoveCanonicalLaunchVariable(enriched, ProcessRuntimeLaunchVariables.ProcessStepRuntimeOwnedExecutorKey);
+        RemoveCanonicalLaunchVariable(enriched, ProcessRuntimeLaunchVariables.ProcessStepModelDecisionJson);
         RemoveCanonicalLaunchVariable(enriched, ProcessRuntimeLaunchVariables.ProcessStepCompletionDispositionJson);
         RemoveCanonicalLaunchVariable(enriched, ProcessRuntimeLaunchVariables.ProcessStepSubprocessDefinitionKey);
         RemoveCanonicalLaunchVariable(enriched, ProcessRuntimeLaunchVariables.ExecutorPreferredSpecializationTags);

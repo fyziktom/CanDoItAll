@@ -19,6 +19,8 @@ public sealed class PromptTestSuiteEditor {
         SuiteId = Summary?.SuiteId ?? Guid.NewGuid();
         Version = snapshot?.Version;
         Title = snapshot?.Content.Title ?? string.Empty;
+        Source = snapshot?.Content.Source;
+        License = snapshot?.Content.License;
         Cases = snapshot is null ? [new()] : snapshot.Content.Cases.Select(item => new Case(item)).ToList();
         Context = new(this);
     }
@@ -28,6 +30,9 @@ public sealed class PromptTestSuiteEditor {
     public int? Version { get; }
     public int SelectedVersion => Version ?? 0;
     public string Title { get; set; }
+    public string? Source { get; set; }
+    public string? License { get; set; }
+    public bool ShowDetails { get; set; }
     public List<Case> Cases { get; }
     public int Position { get; private set; }
     public Case Current => Cases[Position];
@@ -70,10 +75,10 @@ public sealed class PromptTestSuiteEditor {
     public void Select(int position) => Position = Math.Clamp(position, 0, Cases.Count - 1);
 
     public SavePromptTestSuite Capture() =>
-        new(SuiteId, Summary?.Revision ?? 0, new(Title, Cases.Select(item => item.Capture()).ToArray()));
+        new(SuiteId, Summary?.Revision ?? 0, new(Title, Cases.Select(item => item.Capture()).ToArray(), Source, License));
 
     public static PromptTestSuiteEditor FromTemplate(PromptTestSuiteContent template) {
-        var copy = new PromptTestSuiteEditor { Title = template.Title };
+        var copy = new PromptTestSuiteEditor { Title = template.Title, Source = template.Source, License = template.License };
         copy.Cases.Clear();
         copy.Cases.AddRange(template.Cases.Select(item => new Case(item)));
         copy.MarkChanged();
@@ -85,6 +90,11 @@ public sealed class PromptTestSuiteEditor {
         public string Input { get; set; } = item?.Input ?? string.Empty;
         public Guid? PromptVersionId { get; set; } = item?.PromptVersionId;
         public PromptAnswerMatch Match { get; set; } = item?.Match ?? PromptAnswerMatch.Exact;
+        public PromptCasePartition Partition { get; set; } = item?.Partition ?? PromptCasePartition.Test;
+        public PromptCaseAttachment? Attachment { get; set; } = item?.Attachment;
+        public string? Family { get; set; } = item?.Family;
+        public string? Language { get; set; } = item?.Language;
+        public decimal Weight { get; set; } = item?.Weight ?? 1;
         public List<Answer> Answers { get; } = item?.Answers.Select(answer => new Answer(answer)).ToList() ?? [];
         public string Sample { get; set; } = string.Empty;
         public PromptAnswerEvaluation? Evaluation { get; private set; }
@@ -92,7 +102,7 @@ public sealed class PromptTestSuiteEditor {
 
         public PromptTestCase Capture() =>
             new(CaseId, Input, Answers.Select(answer => new PromptExpectedAnswer(answer.Text, answer.Grade)).ToArray(),
-                Match, PromptVersionId);
+                Match, PromptVersionId, Family, Language, Partition, Weight, Attachment);
 
         public void ClearGrade() {
             Evaluation = null;

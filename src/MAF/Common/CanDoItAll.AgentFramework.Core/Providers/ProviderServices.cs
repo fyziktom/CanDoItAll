@@ -46,9 +46,12 @@ public sealed class ProviderProfileService : IProviderProfileService
             NormalizeEditorConfigurationJson(model.ConfigurationJson);
         try {
             ProviderModelThinkingConfiguration.ValidateForProvider(normalizedConfigurationJson, model.Kind, model.Transport, model.Purpose);
+            DecisionModelPolicy.Read(normalizedConfigurationJson);
             if (current is not null && current.Kind != model.Kind && ProviderModelThinkingConfiguration.Read(normalizedConfigurationJson).Count > 0) {
                 throw new InvalidOperationException("Clear model thinking overrides before changing provider kind.");
             }
+        } catch (JsonException) {
+            throw new ProviderProfileValidationException("Invalid provider configuration or decision model bindings.");
         } catch (InvalidOperationException exception) {
             throw new ProviderProfileValidationException(exception.Message);
         }

@@ -7,7 +7,7 @@ namespace CanDoItAll.Tests.Unit;
 
 internal sealed class ProviderHistoryTestDriver : IProviderChatCompletionDriver, IProviderStreamingChatCompletionDriver,
     IProviderImageGenerationDriver, IProviderSpeechToTextDriver, IProviderTextToSpeechDriver,
-    IProviderHealthDriver, IProviderModelCatalogDriver, IProviderModelMaintenanceDriver {
+    IProviderHealthDriver, IProviderModelCatalogDriver, IProviderModelMaintenanceDriver, IProviderDecisionDriver {
     public ProviderKind ProviderKind => ProviderKind.OpenAi;
     public IReadOnlySet<AgentProviderCapabilityKind> Capabilities { get; } = Enum.GetValues<AgentProviderCapabilityKind>().ToHashSet();
     public int Calls { get; private set; }
@@ -19,6 +19,11 @@ internal sealed class ProviderHistoryTestDriver : IProviderChatCompletionDriver,
     public TaskCompletionSource? ContinueStream { get; init; }
     public ProviderDispatchLimits GetDispatchLimits(ProviderDispatchQuery query) => ProviderDispatchLimits.Unbatched(TimeSpan.FromSeconds(5));
     public ProviderChatStreamingMode ResolveStreamingMode(ProviderChatCompletionRequest request) => ProviderChatStreamingMode.Incremental;
+
+    public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) {
+        Invoke();
+        return Task.FromResult(new ProviderDecisionResult([new(request.Questions[0].Id, DecisionQuestionKind.Predicate, 0.5)], 20, 2, 5, 0));
+    }
 
     public Task<ProviderChatCompletionResult> CompleteChatAsync(ProviderChatCompletionRequest request, CancellationToken cancellationToken = default) {
         Invoke();

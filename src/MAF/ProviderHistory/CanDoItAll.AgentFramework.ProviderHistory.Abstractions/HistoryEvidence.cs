@@ -17,7 +17,7 @@ public enum HistoryPriceState { Unpriced, ProviderReported, CalculatedAtExecutio
 /// credential), 4 AuthenticationDisabled (API authorization was disabled for the request).
 /// </summary>
 public enum HistoryAuthenticationKind { Unknown, TrustedLocalOperator, ManagedCredential, LegacyAuthenticated, AuthenticationDisabled }
-public enum HistoryOperation { CompleteChat, AnalyzeImage, GenerateImage, EditImage, TranscribeSpeech, SynthesizeSpeech, ListModels, TestHealth, CreateOrUpdateModel }
+public enum HistoryOperation { CompleteChat, AnalyzeImage, GenerateImage, EditImage, TranscribeSpeech, SynthesizeSpeech, ListModels, TestHealth, CreateOrUpdateModel, Decide }
 public enum HistoryWorkload { Direct, Agent, SimpleChat, Workflow, Process, Batch, SharedRelay, Diagnostic }
 public enum HistoryCaptureMode { Light, Detailed }
 public enum HistoryDetailState { NotCaptured, PendingCanonical, Canonical, Captured, UnsupportedDetailShape, QuotaExceeded, Expired, Unavailable, Deleted, ProtectionUnavailable }

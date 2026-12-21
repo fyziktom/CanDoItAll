@@ -358,6 +358,10 @@ internal static class AgentEventsApi
         {
             return validation;
         }
+        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentChatApi, request.Prompt, agentId,
+            HasAttachments: request.AttachmentPaths is { Count: > 0 })) is { } denied) {
+            return denied;
+        }
 
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
         return await StreamCommandAsync(
@@ -497,6 +501,10 @@ internal static class AgentEventsApi
         if (validation is not null)
         {
             return validation;
+        }
+        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentRunApi, request.Prompt, request.AgentId,
+            HasAttachments: request.InputAttachmentPaths is { Count: > 0 })) is { } denied) {
+            return denied;
         }
 
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
@@ -645,6 +653,10 @@ internal static class AgentEventsApi
         if (validation is not null)
         {
             return validation;
+        }
+        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentRunApi, request.Prompt, agentId,
+            HasAttachments: request.InputAttachmentPaths is { Count: > 0 })) is { } denied) {
+            return denied;
         }
 
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();

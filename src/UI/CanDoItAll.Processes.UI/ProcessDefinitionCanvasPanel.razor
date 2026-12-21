@@ -9,6 +9,7 @@
         <HeaderActions>
             <Cluster Gap="LayoutGap.XSmall"
                      Class="flex-wrap">
+                <Button Text="Add with wizard" Icon="add" Click="OpenStepWizard" Disabled="Disabled" data-testid="process-open-step-wizard" />
                 <StatusBadge Tone="neutral" Text="@(Canvas.Nodes.Count == 1 ? "1 node" : $"{Canvas.Nodes.Count} nodes")" />
                 <StatusBadge Tone="neutral" Text="@(Canvas.Edges.Count == 1 ? "1 connection" : $"{Canvas.Edges.Count} connections")" />
             </Cluster>
@@ -191,7 +192,30 @@
     </div>
 </div>
 
+@if (wizard is { } owner && !Disabled) {
+    <ProcessDecisionWizard @key="owner" Actions="Canvas.ToolboxActions" Catalog="DecisionTargets" Closed="@(() => wizard = null)"
+                           Apply="@(draft => ApplyStepWizardAsync(owner, draft))" />
+}
+
 @code {
+    private sealed record StepWizard(ProcessDefinitionCanvasNodeKey? Parent, ProcessDefinitionCanvasEdgeKey? Edge);
+    [CascadingParameter] public IProcessDecisionTargetCatalog? DecisionTargets { get; set; }
+    private StepWizard? wizard;
+
+    private void OpenStepWizard() => wizard = new(selectedNodeKey, selectedEdgeKey);
+
+    private async Task ApplyStepWizardAsync(StepWizard owner, ProcessDecisionWizard.Submission draft) {
+        if (!ReferenceEquals(wizard, owner) || Disabled || draft.Action is not { IsEnabled: true } action) {
+            return;
+        }
+        wizard = null;
+        if (owner.Parent != selectedNodeKey || owner.Edge != selectedEdgeKey || !Canvas.ToolboxActions.Contains(action)) {
+            commandNotice = "Selection or available steps changed. Reopen the wizard.";
+            return;
+        }
+        await ExecuteCanvasCommandAsync(ProcessDefinitionCanvasCommandKind.AddStep, action.ActionKey, decision: draft.Decision);
+    }
+
     private readonly string surfaceId = $"processes-canvas-{Guid.NewGuid():N}";
     private string CanvasToolboxWindowId => $"{surfaceId}-toolbox";
     private string CanvasSelectionWindowId => $"{surfaceId}-selection";
@@ -299,6 +323,7 @@
         if (!scopeChanged && !definitionChanged && !versionChanged && !receiptChanged) {
             return;
         }
+        wizard = null;
 
         var acceptedRecomposition = receiptChanged && Canvas.LastCommandReceipt is {
             CommandKind: ProcessDefinitionCanvasCommandKind.Recompose,
@@ -785,7 +810,8 @@
     private async Task ExecuteCanvasCommandAsync(
         ProcessDefinitionCanvasCommandKind commandKind,
         ProcessDefinitionCanvasToolboxActionKey? toolboxActionKey,
-        IReadOnlyList<ProcessDefinitionCanvasNodePosition>? nodePositions = null) {
+        IReadOnlyList<ProcessDefinitionCanvasNodePosition>? nodePositions = null,
+        Contracts.ProcessModelDecision? decision = null) {
         var command = new ProcessDefinitionCanvasCommand(
             Scope,
             Canvas.DefinitionKey,
@@ -795,7 +821,7 @@
             selectedNodeKey,
             selectedEdgeKey,
             ProcessDefinitionCanvasRecompositionMode.BalancedFlow,
-            nodePositions);
+            nodePositions) { ModelDecision = decision };
         await ExecuteCommand.InvokeAsync(command);
     }
 

@@ -536,6 +536,42 @@ public sealed class WorkflowCanvasAcceptanceTests {
         Assert.Equal("Replacement", cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
     }
 
+    [Fact]
+    public async Task Decision_wizard_keeps_the_draft_private_until_review_and_adds_three_routes() {
+        await using var context = CreateContext();
+        var profile = Guid.NewGuid();
+        var component = new LlmCallComponent(WorkflowComponentId.New(), "Review", profile, "ordinary", WorkflowModality.Text,
+            new WorkflowModelSettings(null, 100, false, string.Empty), "Is this actionable?", WorkflowValueShape.Text, WorkflowValueShape.Text,
+            AgentPermissionsPolicy.Default, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+        var provider = new WorkflowProviderOption(profile, "Local", ProviderKind.OpenAi, ProviderTransportKind.ChatCompletions,
+            ProviderProfilePurpose.Chat, "ordinary", ["ordinary", "judge"], true, false, false, true, false, false) {
+            DecisionTargets = [new(profile, "judge", DecisionProtocol.StructuredChat)]
+        };
+        WorkflowDefinition? validated = null;
+        var cut = context.Render<WorkflowCanvasSurface>(p => p
+            .Add(x => x.DocumentOperations, new WorkflowDocumentOperations((_, _) => throw new InvalidOperationException(), (definition, token) => {
+                validated = definition;
+                return Valid(definition, token);
+            }))
+            .Add(x => x.Components, [component])
+            .Add(x => x.ProviderOptions, [provider])
+            .Add(x => x.BindPrompt, (_, _) => throw new InvalidOperationException()));
+        await cut.Find("[data-testid=workflow-call-wizard-open]").ClickAsync();
+        await cut.Find("[data-testid=workflow-wizard-decision]").ClickAsync();
+        await cut.Find("[data-testid=workflow-wizard-component]").ChangeAsync(new() { Value = "0" });
+        await cut.Find("[data-testid=workflow-wizard-target]").ChangeAsync(new() { Value = "0" });
+        await cut.Find("[data-testid=workflow-wizard-next]").ClickAsync();
+        await cut.Find("[data-testid=workflow-wizard-next]").ClickAsync();
+        Assert.Null(validated);
+        await cut.Find("[data-testid=workflow-wizard-apply]").ClickAsync();
+        await cut.Find("[data-testid=workflow-canvas-validate]").ClickAsync();
+        var node = Assert.Single(validated!.Graph.Nodes, node => node.Settings.Decision is not null);
+        Assert.Equal("judge", node.Settings.Model);
+        Assert.Equal(component.Instructions, node.Settings.Instructions);
+        var cases = validated.Graph.Edges.Where(edge => edge.SourceNodeId == node.Id).Select(edge => edge.Routing!.ExpectedValueJson).Order().ToArray();
+        Assert.Equal(["\"no\"", "\"uncertain\"", "\"yes\""], cases);
+    }
+
     internal static BunitContext CreateContext() {
         var context = new BunitContext();
         context.Services.AddLogging();

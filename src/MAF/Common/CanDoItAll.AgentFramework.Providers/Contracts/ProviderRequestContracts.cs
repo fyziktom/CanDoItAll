@@ -19,6 +19,7 @@ public sealed record ProviderModelDescriptor(
     ProviderDispatchLimits DispatchLimits)
 {
     public ProviderModelThinkingEffortCapability? ThinkingEffortCapability { get; init; }
+    public bool SupportsDecision { get; init; }
 }
 
 public sealed record ProviderChatAttachment(
@@ -44,6 +45,8 @@ public sealed record ProviderChatCompletionRequest(
     ProviderChatResponseFormat? ResponseFormat = null) {
     [JsonIgnore]
     public HistoryInvocationContext History { get; init; } = HistoryInvocationContext.Create(currentTurn: new(Prompt, 0));
+    [JsonIgnore] public bool MetadataOnly { get; init; }
+    [JsonIgnore] public bool RequireCompleteResponse { get; init; }
 }
 
 public sealed record ProviderChatCompletionResult(

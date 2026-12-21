@@ -26,19 +26,22 @@ public sealed class PromptSuiteRun {
             throw new ArgumentException("Choose a published version.", nameof(snapshot));
         }
         suite = snapshot;
-        var repeatedInputs = snapshot.Content.Cases.GroupBy(item => item.Input)
+        var repeatedInputs = snapshot.Content.Cases.GroupBy(Identity)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key).ToHashSet();
-        Entries = snapshot.Content.Cases.Select((item, index) => new Entry(index + 1, item, repeatedInputs.Contains(item.Input))).ToArray();
-        selected = Entries.Select(item => item.Number).ToHashSet();
+        Entries = snapshot.Content.Cases.Select((item, index) => new Entry(index + 1, item, repeatedInputs.Contains(Identity(item)))).ToArray();
+        selected = Entries.Where(item => item.Case.Partition == PromptCasePartition.Test).Select(item => item.Number).ToHashSet();
         categories = CreateCategories();
         RefreshDistribution();
     }
+
+    private static (string, string?) Identity(PromptTestCase item) => (item.Input, item.Attachment?.Sha256);
 
     public Stage Step { get; private set; }
     public string Title => $"{suite.Content.Title} · v{suite.Version}";
     public IReadOnlyList<Entry> Entries { get; }
     public int Count => selected.Count;
+    public IReadOnlyList<PromptTestCase> SelectedCases => Entries.Where(Contains).Select(entry => entry.Case).ToArray();
     public int SplitDuplicates { get; private set; }
     public IReadOnlyList<Distribution> Mix { get; private set; } = [];
     public int Offset { get; private set; }
@@ -180,8 +183,8 @@ public sealed class PromptSuiteRun {
             var matches = Entries.Where(category.Matches).ToArray();
             return new Distribution(category.Label, matches.Length, matches.Count(Contains));
         }).ToArray();
-        var selectedRepeats = Entries.Where(item => item.Repeated && Contains(item)).Select(item => item.Case.Input);
-        var excludedRepeats = Entries.Where(item => item.Repeated && !Contains(item)).Select(item => item.Case.Input);
+        var selectedRepeats = Entries.Where(item => item.Repeated && Contains(item)).Select(item => Identity(item.Case));
+        var excludedRepeats = Entries.Where(item => item.Repeated && !Contains(item)).Select(item => Identity(item.Case));
         SplitDuplicates = selectedRepeats.Intersect(excludedRepeats).Count();
     }
 
@@ -193,6 +196,16 @@ public sealed class PromptSuiteRun {
             ("Repeated input", item => item.Repeated),
             ("Has forbidden answer", item => item.Case.Answers.Any(answer => answer.Grade == PromptAnswerGrade.Forbidden))
         };
+        if (Entries.Any(item => item.Case.Attachment is not null)) {
+            groups.Add(("With file", item => item.Case.Attachment is not null));
+        }
+        foreach (var partition in Entries.Select(item => item.Case.Partition).Distinct().Order()) {
+            groups.Add((partition.ToString(), item => item.Case.Partition == partition));
+        }
+        foreach (var language in Entries.Select(item => item.Case.Language).Where(language => !string.IsNullOrWhiteSpace(language))
+            .GroupBy(language => language).OrderByDescending(group => group.Count()).Take(4).Select(group => group.Key)) {
+            groups.Add(($"Language · {language}", item => item.Case.Language == language));
+        }
         var frequent = Entries.SelectMany(item => item.Case.Answers)
             .Where(answer => answer.Grade == PromptAnswerGrade.Correct && answer.Text.Length <= 22 && !answer.Text.Any(char.IsControl))
             .GroupBy(answer => answer.Text)

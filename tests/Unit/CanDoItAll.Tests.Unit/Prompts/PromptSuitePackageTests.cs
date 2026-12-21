@@ -1,10 +1,66 @@
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using CanDoItAll.Modules.Prompts;
 
 namespace CanDoItAll.Tests.Unit.Prompts;
 
 public sealed class PromptSuitePackageTests {
+    [Fact]
+    public void Original_schema_still_verifies_and_defaults_to_an_unweighted_test_case() {
+        var payload = new {
+            format = "candoitall.prompt-suite", schemaVersion = 1, publication = 1, title = "Legacy",
+            cases = new[] { new { caseId = Guid.NewGuid(), text = "First" } }, answerKeys = (object?)null
+        };
+        var sha256 = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(payload)));
+        var reviewed = PromptSuitePackage.Review(JsonSerializer.SerializeToUtf8Bytes(new { payload, sha256 }));
+        var item = Assert.Single(reviewed.Content.Cases);
+        Assert.Equal(PromptCasePartition.Test, item.Partition);
+        Assert.Equal(1m, item.Weight);
+        Assert.Null(item.Attachment);
+    }
+
+    [Fact]
+    public void An_input_package_binds_files_weights_and_provenance_without_exposing_the_answer_key() {
+        var published = Publication();
+        var bytes = "Příloha"u8.ToArray();
+        var item = published.Content.Cases[0] with {
+            Language = "cs", Family = "example", Weight = 2, Partition = PromptCasePartition.Calibration,
+            Attachment = new("text/plain", bytes)
+        };
+        var package = PromptSuitePackage.Export(published with { Content = new("Examples", [item], "Author", "MIT") },
+            PromptSuiteExport.Inputs);
+        var reviewed = PromptSuitePackage.Review(package).Content;
+        var input = Assert.Single(reviewed.Cases);
+        Assert.Equal("Author", reviewed.Source);
+        Assert.Equal("MIT", reviewed.License);
+        Assert.Equal("cs", input.Language);
+        Assert.Equal("example", input.Family);
+        Assert.Equal(2m, input.Weight);
+        Assert.Equal(PromptCasePartition.Calibration, input.Partition);
+        Assert.Empty(input.Answers);
+        Assert.Equal(bytes, input.Attachment!.Data);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(bytes)), input.Attachment.Sha256);
+        var document = JsonNode.Parse(package)!;
+        document["payload"]!["cases"]![0]!["details"]!["attachment"]!["data"] = Convert.ToBase64String("Other"u8);
+        Assert.Contains("digest", Reject(document).Message);
+    }
+
+    [Fact]
+    public void The_benchmark_round_trip_keeps_all_language_variants_in_the_same_partition() {
+        var published = Publication() with { Content = PromptSafetyCorpus.Create() };
+        var bytes = PromptSuitePackage.Export(published, PromptSuiteExport.WithAnswerKeys);
+        var cases = PromptSuitePackage.Review(bytes).Content.Cases;
+        Assert.Equal(600, cases.Count);
+        Assert.Equal(120, cases.Count(item => item.Partition == PromptCasePartition.Test));
+        Assert.All(cases.GroupBy(item => item.Family), group => Assert.Single(group.Select(item => item.Partition).Distinct()));
+        var subset = PromptSuitePackage.Review(PromptSuitePackage.Export(published, PromptSuiteExport.TrainingWithKeys));
+        Assert.Equal(360, subset.Content.Cases.Count);
+        Assert.All(subset.Content.Cases, item => Assert.Equal(PromptCasePartition.Training, item.Partition));
+        Assert.Throws<PromptTestSuiteException>(() => PromptSuitePackage.Export(Publication(), PromptSuiteExport.TrainingWithKeys));
+    }
+
     [Fact]
     public void Keyed_round_trip_preserves_case_order_text_and_grades_but_no_workspace_links_or_current_draft_metadata() {
         var published = Publication();
@@ -88,7 +144,7 @@ public sealed class PromptSuitePackageTests {
         foreach (var invalid in new[] { "", "null", "{\"payload\":null,\"sha256\":\"\"}", duplicate, "[[[[[[[[[]]]]]]]]]" }) {
             Assert.Throws<PromptTestSuiteException>(() => PromptSuitePackage.Review(Encoding.UTF8.GetBytes(invalid)));
         }
-        var many = Encoding.UTF8.GetBytes("[" + new string('0', 110_000).Replace("0", "0,", StringComparison.Ordinal) + "0]");
+        var many = Encoding.UTF8.GetBytes("[" + new string('0', 510_000).Replace("0", "0,", StringComparison.Ordinal) + "0]");
         Assert.Contains("too many", Assert.Throws<PromptTestSuiteException>(() => PromptSuitePackage.Review(many)).Message);
         var oversized = new byte[PromptSuitePackage.MaximumBytes + 1];
         Assert.Throws<PromptTestSuiteException>(() => PromptSuitePackage.Review(oversized));
@@ -99,7 +155,7 @@ public sealed class PromptSuitePackageTests {
         var keys = Enumerable.Range(1, PromptAnswerGrading.MaximumAnswers)
             .Select(i => new PromptExpectedAnswer($"option {i}", PromptAnswerGrade.Acceptable)).ToArray();
         var cases = Enumerable.Range(1, PromptTestSuiteLimits.MaximumCases)
-            .Select(i => new PromptTestCase(Guid.NewGuid(), new string('ř', 4000), keys)).ToArray();
+            .Select(i => new PromptTestCase(Guid.NewGuid(), new string('ř', 400), keys)).ToArray();
         var published = Publication() with { Content = new("Full", cases) };
         var file = PromptSuitePackage.Export(published, PromptSuiteExport.WithAnswerKeys);
         Assert.Equal(PromptTestSuiteLimits.MaximumCases, PromptSuitePackage.Review(file).Content.Cases.Count);

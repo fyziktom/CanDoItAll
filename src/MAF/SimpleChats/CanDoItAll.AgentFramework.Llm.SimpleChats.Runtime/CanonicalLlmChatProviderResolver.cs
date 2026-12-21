@@ -207,6 +207,7 @@ public sealed class CanonicalLlmChatProviderResolver(
             .Where(model => !string.IsNullOrWhiteSpace(model))
             .Select(model => model.Trim())
             .Distinct(StringComparer.Ordinal)
+            .Where(model => DecisionModelPolicy.SupportsChat(provider, model))
             .ToArray();
 
     private static Result<LlmChatProviderExecutionResolution> Failure(string code, string message)

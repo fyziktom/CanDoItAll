@@ -103,6 +103,9 @@ public sealed partial class ProcessLaunchApplicationService {
                 : null;
         if (saved is not null) {
             RequireMatchingRequest(saved, request, fingerprint);
+            if (saved.AcceptedAtUtc is null) {
+                await InspectLaunchAsync(saved.Preparation.Request, saved.Preparation.Review.DefinitionId, cancellationToken);
+            }
             if (request.StaffingMode == ProcessStaffingMode.HrReviewed) {
                 await RequireStaffingAuthority().RequireCurrentAsync(request.Authority!, cancellationToken);
             }

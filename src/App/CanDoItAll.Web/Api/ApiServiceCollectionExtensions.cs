@@ -59,6 +59,9 @@ public static class ApiServiceCollectionExtensions
         services.TryAddScoped<WebCurrentPrincipalResolver>();
         services.Replace(ServiceDescriptor.Scoped<CanDoItAll.Modules.Prompts.IPromptTestSuiteAccess, WebPromptTestSuiteAccess>());
         services.TryAddScoped<CanDoItAll.Modules.Prompts.IPromptAuditIdentity, WebPromptAuditIdentity>();
+        services.TryAddScoped<CanDoItAll.Modules.Prompts.IPromptExperimentInvoker, WebPromptExperimentInvoker>();
+        services.Replace(ServiceDescriptor.Scoped<CanDoItAll.Modules.Prompts.IPromptPolicyAccess, WebPromptPolicyAccess>());
+        services.TryAddScoped<CanDoItAll.Modules.Prompts.IPromptDecisionProbe, WebPromptDecisionProbe>();
         services.AddScoped<IAgentChatOwnerProvider, WebAgentChatOwnerProvider>();
         services.TryAddScoped<ProjectDefinitionHttpAccess>();
         services.TryAddScoped<ProcessPlanningReviewHttpAccess>();

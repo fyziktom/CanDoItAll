@@ -32,7 +32,16 @@ public sealed class ProcessStepAuthoringAdapter(ProcessAuthoringWorkspace worksp
         var step = content.Definition.Steps.Single(step => step.Key == key);
         var previousChild = step.SubprocessProcessKey;
         var previousMappings = ChildMappings(step);
+        if (step.ModelDecision is not null && command.Draft.ModelDecision is null) {
+            return await ResultAsync(command, baseline, ProcessAuthoringOutcome.Conflict, key,
+                "This step owns a model decision. Reopen it with an editor that preserves its settings.", cancellationToken);
+        }
         ProcessAuthoringStepPatch.Apply(step, normalized.Projection.SelectedStep!);
+        try {
+            step.RequireCompatibleModelDecision();
+        } catch (InvalidOperationException ex) {
+            return await ResultAsync(command, baseline, ProcessAuthoringOutcome.Conflict, key, ex.Message, cancellationToken);
+        }
         if (command.CommandKind == ProcessDefinitionStepCommandKind.MapSubprocess || previousChild != step.SubprocessProcessKey ||
                 !previousMappings.SequenceEqual(ChildMappings(step))) {
             try {

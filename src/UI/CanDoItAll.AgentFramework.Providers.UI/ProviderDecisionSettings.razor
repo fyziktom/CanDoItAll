@@ -1,0 +1,109 @@
+@using System.Text.Json
+
+<FormSection Title="Decision models" Description="Enable a model and protocol for explicit use in decisions. Save this provider to apply changes.">
+    @if (bindings is null) {
+        <Alert AlertStyle="AlertStyle.Warning">Correct the JSON configuration or decision model entries to continue.</Alert>
+    } else if (models.Count == 0) {
+        <Alert AlertStyle="AlertStyle.Info">Choose a default model or load suggested models first.</Alert>
+    } else {
+        <Grid Gap="LayoutGap.Large" ColumnsMd="2">
+            <FormField Text="Model">
+                <SelectInput TValue="string" @bind-Value="selectedModel" data-testid="providers-decision-model">
+                    @foreach (var model in models) {
+                        <option value="@model">@ModelLabel(model)</option>
+                    }
+                </SelectInput>
+            </FormField>
+            <FormField Text="Operation">
+                <SelectInput TValue="DecisionProtocol" @bind-Value="protocol" data-testid="providers-decision-protocol">
+                    <option value="@Native">@Native native decisions</option>
+                    <option value="@DecisionProtocol.StructuredChat">Schema-constrained chat</option>
+                </SelectInput>
+            </FormField>
+        </Grid>
+        @if (Draft.Model.Kind == ProviderKind.Ollama) {
+            <Alert AlertStyle="AlertStyle.Info">Health checks mark models that report native decisions. Local-only use requires an isolated loopback Ollama endpoint and a locally installed model. Verify that your server does not proxy requests.</Alert>
+        }
+        @if (Binding is { } current) {
+            @if (current.Endpoint != Endpoint || !Available) {
+                <Alert AlertStyle="AlertStyle.Warning">This selection is inactive after a model or endpoint change. Remove it and review the new target.</Alert>
+            } else {
+                <Alert AlertStyle="AlertStyle.Info">
+                    Manually enabled · @(current.VerifiedAtUtc is { } verified ? $"Neutral text probe passed {verified:u}" : "No saved text probe")
+                </Alert>
+                <Cluster>
+                    @if (protocol != DecisionProtocol.StructuredChat) {
+                        <Button Text="@(current.DecisionOnly ? "Allow ordinary chat" : "Use for decisions only")" Tone="ButtonTone.Default"
+                                Disabled="@bindings.Any(item => item.Model == selectedModel && item.Protocol == DecisionProtocol.StructuredChat)"
+                                Click="@(() => ChangeAsync(current with { DecisionOnly = !current.DecisionOnly }))" data-testid="providers-decision-only" />
+                    }
+                    <Button Text="@(current.SupportsImages ? "Disable image input" : "Allow image input")" Tone="ButtonTone.Default"
+                            Click="@(() => ChangeAsync(current with { SupportsImages = !current.SupportsImages }))" data-testid="providers-decision-images" />
+                    @if (protocol == DecisionProtocol.Ollama && DecisionModelPolicy.CanBeLocal(Endpoint, selectedModel)) {
+                        <Button Text="@(current.LocalOnly ? "Remove local-only approval" : "Approve for local-only checks")" Tone="ButtonTone.Default"
+                                Click="@(() => ChangeAsync(current with { LocalOnly = !current.LocalOnly }))" data-testid="providers-decision-local" />
+                    }
+                </Cluster>
+                @if (Saved is { } saved && DecisionModelPolicy.Resolve(saved, new(saved.Id, selectedModel, protocol)) == current) {
+                    <Button Text="Test saved model with a neutral question (may incur a charge)" Disabled="@Busy"
+                            Click="@(() => Probe.InvokeAsync(new(saved.Id, selectedModel, protocol)))" data-testid="providers-decision-probe" />
+                }
+            }
+            <Button Text="Remove decision capability" Tone="ButtonTone.Default" Click="@(() => ChangeAsync(null))" data-testid="providers-decision-remove" />
+        } else {
+            <Button Text="Enable decision capability" Disabled="@(!Available || !ValidEndpoint || bindings.Count >= 512 ||
+                        bindings.Any(item => item.Model == selectedModel && item.DecisionOnly))"
+                    Click="@(() => ChangeAsync(new(selectedModel, protocol, Endpoint)))" data-testid="providers-decision-enable" />
+        }
+    }
+</FormSection>
+
+@code {
+    [Parameter, EditorRequired] public ProviderEditorDraft Draft { get; set; } = default!;
+    [Parameter, EditorRequired] public EventCallback<string> Changed { get; set; }
+    [Parameter] public ProviderProfile? Saved { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<DecisionTarget> Probe { get; set; }
+
+    private string selectedModel = string.Empty;
+    private DecisionProtocol protocol;
+    private IReadOnlyList<DecisionModelBinding>? bindings;
+    private IReadOnlyList<string> models = [];
+    private DecisionProtocol Native => Draft.Model.Kind == ProviderKind.Ollama ? DecisionProtocol.Ollama : DecisionProtocol.OpenAI;
+    private string Endpoint => Draft.Model.BaseUrl?.Trim().TrimEnd('/') ?? string.Empty;
+    private bool ValidEndpoint => Uri.TryCreate(Endpoint, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&
+        uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
+    private bool Available => selectedModel == Draft.Model.DefaultModel || Draft.Model.SuggestedModels.Contains(selectedModel);
+    private DecisionModelBinding? Binding => bindings?.FirstOrDefault(item => item.Model == selectedModel && item.Protocol == protocol);
+
+    protected override void OnParametersSet() {
+        if (protocol != DecisionProtocol.StructuredChat) {
+            protocol = Native;
+        }
+        try {
+            bindings = DecisionModelPolicy.Read(Draft.Model.ConfigurationJson);
+        } catch (JsonException) {
+            bindings = null;
+            return;
+        }
+        models = Draft.Model.SuggestedModels.Prepend(Draft.Model.DefaultModel).Concat(bindings.Select(item => item.Model))
+            .Where(DecisionModelPolicy.ValidModel).Distinct(StringComparer.Ordinal).ToArray();
+        if (!models.Contains(selectedModel)) {
+            selectedModel = models.FirstOrDefault() ?? string.Empty;
+        }
+    }
+
+    private string ModelLabel(string model) {
+        var enabled = bindings!.Where(item => item.Model == model).Select(item => item.Protocol.ToString()).ToArray();
+        var hint = Draft.DetectedDecisionModels.Contains(model) ? " (detected)" : string.Empty;
+        return enabled.Length == 0 ? model + hint : $"{model}{hint} · {string.Join(", ", enabled)}";
+    }
+
+    private Task ChangeAsync(DecisionModelBinding? value) {
+        var updated = bindings!.Where(item => item.Model != selectedModel || item.Protocol != protocol).ToList();
+        if (value is not null) {
+            updated.Add(value with { VerifiedAtUtc = null });
+        }
+        return Changed.InvokeAsync(DecisionModelPolicy.Write(Draft.Model.ConfigurationJson, updated));
+    }
+}

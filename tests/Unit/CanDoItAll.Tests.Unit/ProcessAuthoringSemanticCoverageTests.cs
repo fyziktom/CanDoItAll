@@ -10,6 +10,29 @@ namespace CanDoItAll.Tests.Unit.Processes;
 
 public sealed class ProcessAuthoringSemanticCoverageTests {
     [Fact]
+    public void Model_decision_is_retained_by_the_authoring_and_execution_codecs() {
+        var model = new ProcessModelDecision(Guid.NewGuid(), "explicit-model", ProcessDecisionProtocol.StructuredChat, "Is it ready?");
+        ProcessTemplateDefinitionStepDocument step = new() {
+            Key = "route", StepKind = "Decision", ModelDecision = model,
+            BranchOutcomes = [new() { Key = "yes" }, new() { Key = "no" }, new() { Key = "uncertain" }]
+        };
+        var templates = new ProcessTemplatePackLoader();
+        var definition = templates.LoadDefinition("software-delivery");
+        definition.Steps.Add(step);
+        var source = new ProcessAuthoringContent(ProcessAuthoringContent.CurrentSchemaVersion, definition,
+            definition.Steps.ToDictionary(item => item.Key, item => item.ResolvedExecutionGuidance),
+            templates.LoadRoleResources(definition.Key), new("test", "1", ProcessAuthoringCodec.Hash(definition.Key)), [], []);
+        var json = ProcessAuthoringCodec.Write(source);
+        var profile = Guid.NewGuid();
+        var closure = new ProcessExecutableDefinitionClosure(profile, Guid.Empty, Guid.Empty, definition.Key,
+            new Dictionary<string, ProcessExecutableDefinitionSource> { [definition.Key] = new(profile, Guid.Empty, Guid.Empty,
+                definition.Key, 0, null, null, ProcessAuthoringCodec.Hash(json), json) });
+        var restored = ProcessExecutableDefinitionResolver.Decode(closure, definition.Key).Definition.Steps.Single(item => item.Key == step.Key);
+        Assert.Equal(model, restored.ModelDecision);
+        restored.RequireCompatibleModelDecision();
+    }
+
+    [Fact]
     public void Generated_subprocess_handoff_is_a_required_evidence_artifact() {
         ProcessTemplateDefinitionDocument child = new() { Key = "child", Steps = [new() { Key = "complete",
             ArtifactExpectations = [new() { Key = "result", Title = "Result", IsRequired = true }] }] };
@@ -103,7 +126,7 @@ public sealed class ProcessAuthoringSemanticCoverageTests {
     public void Native_model_expansion_requires_an_explicit_preservation_review() {
         RequireReviewedFields<ProcessTemplateDefinitionDocument>("AutonomyLevel|ChangeSummary|ConstitutionRuleSummary|Criticality|CustomerName|DisplayName|GovernanceNotes|GovernancePolicySummary|InterfaceContractSummary|Key|LaunchDriverActivations|ManagerOverrideSummary|OperatingMode|OperatingModeSummary|OwnerName|RoleUsages|SimulationReadinessSummary|Steps|Summary|ValueStatement");
         RequireReviewedFields<ProcessTemplateDefinitionRoleUsageDocument>("AllowsFallback|CanvasX|CanvasY|DefaultAllocationPercent|DisplayName|IsRequired|Key|Notes|PreferredExecutorKind|PreferredProjectAssignmentRole|Purpose|RequiresExplicitApproval|RoleResourceKey|RoleTemplateSnapshotName|RoleTemplateSourceKey|SnapshotSummary|StaffingIntent|WorkflowBinding");
-        RequireReviewedFields<ProcessTemplateDefinitionStepDocument>("AllowedOperations|AllowsCompletedOutcomeWithOpenIssues|AllowsManualSkip|AllowsSafeRefusal|ArtifactExpectations|ArtifactInputs|BranchCanvasX|BranchCanvasY|BranchOutcomes|CanvasX|CanvasY|CapabilityScope|CompletionPolicy|DecisionRightsSummary|DecisionRoleKey|Dependencies|DependsOnBranchOutcomeKey|DependsOnStepKey|EvidenceContractSummary|ExceptionPolicySummary|ExecutionClass|ExecutionContract|ExecutionGuidanceRefs|ExecutorPreferredSpecializationTags|InputContractSummary|Key|Notes|OperationTargetScope|Order|OutputContractSummary|RequiresApproval|RequiresDecisionRecord|ResolvedExecutionGuidance|RoleAssignments|StepKind|SubprocessContract|SubprocessDefinitionSnapshotName|SubprocessProcessKey|Subtitle|TargetLeadHours|Title");
+        RequireReviewedFields<ProcessTemplateDefinitionStepDocument>("AllowedOperations|AllowsCompletedOutcomeWithOpenIssues|AllowsManualSkip|AllowsSafeRefusal|ArtifactExpectations|ArtifactInputs|BranchCanvasX|BranchCanvasY|BranchOutcomes|CanvasX|CanvasY|CapabilityScope|CompletionPolicy|DecisionRightsSummary|DecisionRoleKey|Dependencies|DependsOnBranchOutcomeKey|DependsOnStepKey|EvidenceContractSummary|ExceptionPolicySummary|ExecutionClass|ExecutionContract|ExecutionGuidanceRefs|ExecutorPreferredSpecializationTags|InputContractSummary|Key|ModelDecision|Notes|OperationTargetScope|Order|OutputContractSummary|RequiresApproval|RequiresDecisionRecord|ResolvedExecutionGuidance|RoleAssignments|StepKind|SubprocessContract|SubprocessDefinitionSnapshotName|SubprocessProcessKey|Subtitle|TargetLeadHours|Title");
         RequireReviewedFields<ProcessTemplateDefinitionArtifactExpectationDocument>("AllowedFutureUsageSummary|ArtifactKind|IsRequired|Key|PayloadSchema|RetentionDays|SensitivityLevel|SubprocessChildArtifactExpectationId|SubprocessChildArtifactTitle|SubprocessChildStepKey|TemplateKey|Title|TrustRequirement|ValidationRequirementSummary|WorkflowOutputId|WorkflowOutputKind|WorkflowOutputName");
         RequireReviewedFields<ProcessTemplateDefinitionArtifactInputDocument>("ArtifactExpectationKey|SourceStepKey");
         RequireReviewedFields<ProcessTemplateDefinitionStepDependencyDocument>("DependsOnBranchOutcomeKey|DependsOnStepKey");

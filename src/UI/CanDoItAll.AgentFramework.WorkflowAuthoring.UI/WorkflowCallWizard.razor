@@ -1,0 +1,149 @@
+@namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI
+<Dialog IsOpen="true" Title="@(Editing is null ? "Add inference" : "Edit decision")" Eyebrow="Workflow"
+        OnClose="Closed" Size="ModalSize.Wide" TestId="workflow-call-wizard">
+    <ChildContent>
+        <Steps Value="step" CanSelect="false">
+            <StepsItem Text="Work" Icon="category">
+                <Grid ColumnsLg="3" Gap="LayoutGap.Small">
+                    <Button Text="Standard model" Icon="chat" Style="min-height:7rem"
+                            Click="@(() => Pick(CallKind.Standard))" data-testid="workflow-wizard-standard" />
+                    <Button Text="Decision model" Icon="alt_route" Style="min-height:7rem"
+                            Click="@(() => Pick(CallKind.Decision))" data-testid="workflow-wizard-decision" />
+                    <Button Text="Generate image" Icon="image" Style="min-height:7rem" Disabled="@(!HasImage)"
+                            Click="@(() => Pick(CallKind.Image))" data-testid="workflow-wizard-image" />
+                </Grid>
+                <TextBlock Value="For rules without a model, use the value branches in the toolbox. The image executor opens its own settings." />
+            </StepsItem>
+            <StepsItem Text="Model" Icon="hub">
+                <FormField Text="Prepared call">
+                    <SelectInput TValue="int" @bind-Value="callIndex" @bind-Value:after="SetQuestion" data-testid="workflow-wizard-component">
+                        <option value="-1">Choose a prepared call</option>
+                        @for (var i = 0; i < calls.Length; i++) {
+                            <option value="@i">@calls[i].Name · @calls[i].Model</option>
+                        }
+                    </SelectInput>
+                </FormField>
+                @if (calls.Length == 0) {
+                    <TextBlock Value="Prepare a text call in the prompt gallery before creating this node." />
+                }
+                @if (kind == CallKind.Decision) {
+                    <FormField Text="Override prepared provider and model">
+                        <SelectInput TValue="int" @bind-Value="targetIndex" data-testid="workflow-wizard-target">
+                            <option value="-1">Choose a decision target</option>
+                            @for (var i = 0; i < targets.Length; i++) {
+                                <option value="@i">@targets[i].Label</option>
+                            }
+                        </SelectInput>
+                    </FormField>
+                    @if (targets.Length == 0) {
+                        <TextBlock Value="Enable a model for decision inference in a provider profile first." />
+                    }
+                }
+            </StepsItem>
+            <StepsItem Text="Input" Icon="input">
+                @if (kind == CallKind.Decision) {
+                    <FormField Text="Yes or no question · saved with this node">
+                        <TextAreaInput @bind-Value="question" Rows="4" data-testid="workflow-wizard-question" />
+                    </FormField>
+                    <FormField Text="String to send · $ for text or $.field for a named value">
+                        <TextInput @bind-Value="path" data-testid="workflow-wizard-path" />
+                    </FormField>
+                    <Grid ColumnsLg="2" Gap="LayoutGap.Small">
+                        <FormField Text="No through (%)"><NumberInput TValue="double" @bind-Value="no" min="0" max="100" /></FormField>
+                        <FormField Text="Yes from (%)"><NumberInput TValue="double" @bind-Value="yes" min="0" max="100" /></FormField>
+                    </Grid>
+                    <TextBlock Value="Values between thresholds go to Uncertain. Errors stop execution." />
+                    @if (!ValidQuestion) {
+                        <TextBlock Value="Enter a question of up to 4096 characters, a valid path and increasing thresholds in 0–100." />
+                    }
+                } else {
+                    <TextBlock Value="@question" />
+                }
+            </StepsItem>
+            <StepsItem Text="Review" Icon="fact_check">
+                @if (kind == CallKind.Image) {
+                    <TextBlock Value="Add an image generation executor and open its provider and prompt settings." />
+                } else if (Call is { } call) {
+                    <TextBlock Value="@call.Name" TextStyle="TextStyle.Eyebrow" />
+                    <TextBlock Value="@question" />
+                    @if (kind == CallKind.Decision && Target is { } target) {
+                        <TextBlock Value="@target.Label" />
+                        <TextBlock Value="@($"Only {path} and the question are sent. No ≤ {no}% · Uncertain · Yes ≥ {yes}%.")" />
+                        <TextBlock Value="@(Editing is null ? "Three branches will be added. Connect each to its intended action." : "The existing routes will be preserved.")" />
+                    } else {
+                        <TextBlock Value="@($"Use {call.Model} with the prepared input and output settings.")" />
+                    }
+                }
+            </StepsItem>
+        </Steps>
+    </ChildContent>
+    <Footer>
+        <Button Text="Cancel" Click="Closed" />
+        @if (step > (Editing is null ? 0 : 1)) {
+            <Button Text="Back" Click="@(() => step = kind == CallKind.Image ? 0 : step - 1)" />
+        }
+        @if (step is 1 or 2) {
+            <Button Text="Next" Disabled="@(!ValidTarget || step == 2 && !ValidQuestion)" Click="@(() => step++)" data-testid="workflow-wizard-next" />
+        } else if (step == 3) {
+            <Button Text="@(Editing is null ? "Add node" : "Apply changes")" Click="SubmitAsync" data-testid="workflow-wizard-apply" />
+        }
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<LlmCallComponent> Components { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<WorkflowProviderOption> Providers { get; set; } = [];
+    [Parameter] public bool HasImage { get; set; }
+    [Parameter] public WorkflowCanvasNodeDraft? Editing { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+    [Parameter] public EventCallback<Submission> Apply { get; set; }
+
+    public enum CallKind { Standard, Decision, Image }
+    public sealed record Submission(CallKind Kind, LlmCallComponent? Component, DecisionTarget? Target, string Instructions, WorkflowDecisionBinding? Binding);
+    private sealed record Option(string Label, DecisionTarget Target);
+
+    private int step;
+    private CallKind kind;
+    private LlmCallComponent[] calls = [];
+    private Option[] targets = [];
+    private int callIndex = -1;
+    private int targetIndex = -1;
+    private string path = "$";
+    private string question = string.Empty;
+    private double no = 25;
+    private double yes = 75;
+    private Option? Target => kind == CallKind.Decision ? targets.ElementAtOrDefault(targetIndex) : null;
+    private LlmCallComponent? Call => calls.ElementAtOrDefault(callIndex);
+    private WorkflowDecisionBinding? Binding => Target is { } option ? new(option.Target.Protocol, path.Trim(), no / 100d, yes / 100d) : null;
+    private bool ValidTarget => Call is not null && (kind != CallKind.Decision || Target is not null);
+    private bool ValidQuestion => !string.IsNullOrWhiteSpace(question) &&
+        (kind != CallKind.Decision || question.Length <= DecisionQuestionPolicy.MaximumText && Binding is { IsValid: true });
+
+    protected override void OnInitialized() {
+        calls = Components.Where(c => c.Modality == WorkflowModality.Text).ToArray();
+        targets = Providers.Where(p => p.IsEnabled).SelectMany(p => p.DecisionTargets.Select(t =>
+            new Option($"{p.Name} · {t.Model} · {t.Protocol}", t))).ToArray();
+        if (Editing is { Decision: { } binding } node) {
+            Pick(CallKind.Decision);
+            callIndex = Array.FindIndex(calls, c => c.Id == node.ComponentId);
+            targetIndex = Array.FindIndex(targets, o => o.Target.ProviderProfileId == node.ProviderProfileId &&
+                o.Target.Model == node.Model && o.Target.Protocol == binding.Protocol);
+            question = node.Instructions;
+            path = binding.InputPath;
+            no = binding.NoThrough * 100;
+            yes = binding.YesFrom * 100;
+        }
+    }
+
+    private void Pick(CallKind selected) {
+        kind = selected;
+        step = selected == CallKind.Image ? 3 : 1;
+        SetQuestion();
+    }
+
+    private void SetQuestion() => question = Call?.Instructions ?? string.Empty;
+
+    private Task SubmitAsync() => step == 3 && (kind == CallKind.Image ? HasImage : ValidTarget && ValidQuestion)
+        ? Apply.InvokeAsync(new Submission(kind, Call, Target?.Target, question, Binding))
+        : Task.CompletedTask;
+}

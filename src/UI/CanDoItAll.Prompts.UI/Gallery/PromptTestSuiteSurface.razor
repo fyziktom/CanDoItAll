@@ -5,7 +5,7 @@
 }
 
 @if (editor.Run is { } run) {
-    <PromptSuiteRunSurface @key="run" Run="@run" Exit="@(() => ToggleRun(false))" />
+    <PromptSuiteRunSurface @key="run" Run="@run" Exit="@(() => ToggleRun(false))" Experiment="@Experiment" />
     return;
 }
 
@@ -50,7 +50,7 @@
                         data-testid="prompt-suite-next" />
             </Cluster>
             @if (editor.Version.HasValue) {
-                <Button Text="Test supplied responses" Icon="fact_check" Disabled="@Busy"
+                <Button Text="Test models or responses" Icon="fact_check" Disabled="@Busy"
                         Click="@(() => ToggleRun(true))" data-testid="prompt-suite-run-open" />
             } else if (!readOnly) {
                 <Cluster Gap="LayoutGap.Small">
@@ -73,6 +73,41 @@
         }
         <Grid @key="current" Columns="1" ColumnsMd="2" Gap="LayoutGap.Large">
             <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                    <Button Text="Case and source" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@Busy"
+                            Click="@(() => editor.ShowDetails = !editor.ShowDetails)" aria-expanded="@(editor.ShowDetails ? "true" : "false")"
+                            data-testid="prompt-suite-details" />
+                    <TextBlock Value="@($"{current.Partition} · weight {current.Weight} · {current.Language}")" TextStyle="TextStyle.Caption" />
+                </Cluster>
+                @if (editor.ShowDetails) {
+                    <Grid Columns="2" Gap="LayoutGap.Small">
+                        <FormField Text="Dataset partition">
+                            <SelectInput @bind-Value="current.Partition" @bind-Value:after="Touch" disabled="@(readOnly || Busy)"
+                                         data-testid="prompt-suite-partition">
+                                @foreach (var partition in Enum.GetValues<PromptCasePartition>()) {
+                                    <option value="@partition">@partition</option>
+                                }
+                            </SelectInput>
+                        </FormField>
+                        <FormField Text="Weight">
+                            <NumberInput @bind-Value="current.Weight" @bind-Value:after="Touch" min="0.001" max="1000"
+                                         disabled="@(readOnly || Busy)" data-testid="prompt-suite-weight" />
+                        </FormField>
+                        <FormField Text="Family">
+                            <TextInput @bind-Value="current.Family" @bind-Value:after="Touch" maxlength="128" disabled="@(readOnly || Busy)"
+                                       data-testid="prompt-suite-family" />
+                        </FormField>
+                        <FormField Text="Language">
+                            <TextInput @bind-Value="current.Language" @bind-Value:after="Touch" maxlength="32" disabled="@(readOnly || Busy)" />
+                        </FormField>
+                        <FormField Text="Suite source">
+                            <TextInput @bind-Value="editor.Source" @bind-Value:after="Touch" maxlength="512" disabled="@(readOnly || Busy)" />
+                        </FormField>
+                        <FormField Text="Suite license">
+                            <TextInput @bind-Value="editor.License" @bind-Value:after="Touch" maxlength="200" disabled="@(readOnly || Busy)" />
+                        </FormField>
+                    </Grid>
+                }
                 <FormField Text="Prompt">
                     <TextAreaInput @bind-Value="current.Input" @bind-Value:after="Touch" Immediate="true" Size="TextAreaSize.Extended"
                                    ReadOnly="@(readOnly || current.PromptVersionId.HasValue)" Disabled="@Busy"
@@ -89,6 +124,24 @@
                 } else if (!readOnly && string.IsNullOrEmpty(current.Input)) {
                     <Button Text="Choose a published prompt" Icon="library_books" Tone="ButtonTone.Default" Disabled="@Busy"
                             Click="@(() => PickRequested.InvokeAsync(current))" data-testid="prompt-suite-pick" />
+                }
+                @if (current.Attachment is { } file) {
+                    <TextBlock Value="@($"{file.MediaType} · {file.Data.Length:N0} bytes · {file.Sha256}")" Class="break-all"
+                               TextStyle="TextStyle.Caption" data-testid="prompt-suite-file-info" />
+                    @if (file.MediaType == "text/plain") {
+                        <TextAreaInput ReadOnly="true" Rows="3" Value="@System.Text.Encoding.UTF8.GetString(file.Data)" />
+                    } else if (file.MediaType is "image/png" or "image/jpeg") {
+                        <img src="@($"data:{file.MediaType};base64,{Convert.ToBase64String(file.Data)}")"
+                             alt="Case input" class="max-h-48 max-w-full object-contain" />
+                    }
+                    @if (!readOnly) {
+                        <Button Text="Remove file" Disabled="@Busy" Tone="ButtonTone.Default"
+                                Click="@(() => Change(() => current.Attachment = null))" data-testid="prompt-suite-remove-file" />
+                    }
+                } else if (!readOnly && FileSelected.HasDelegate) {
+                    <FileUpload Compact="true" PrimaryText="Attach a case input" SecondaryText="PNG, JPEG or UTF-8 text, up to 1 MiB"
+                                InputTestHookId="prompt-suite-file" Change="@FileSelected" Disabled="@Busy"
+                                Accept="image/png,image/jpeg,text/plain" />
                 }
                 <FormField Text="Sample response">
                     <TextAreaInput @bind-Value="current.Sample" @bind-Value:after="current.ClearGrade" Immediate="true"
@@ -155,6 +208,8 @@
     [Parameter] public EventCallback Changed { get; set; }
     [Parameter] public EventCallback<int> VersionSelected { get; set; }
     [Parameter] public EventCallback<PromptTestSuiteEditor.Case> PickRequested { get; set; }
+    [Parameter] public EventCallback<InputFileChangeEventArgs> FileSelected { get; set; }
+    [Parameter] public EventCallback Experiment { get; set; }
 
     private Task ToggleRun(bool open) {
         if (open) {

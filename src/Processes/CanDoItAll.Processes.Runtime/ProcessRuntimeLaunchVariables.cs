@@ -42,6 +42,7 @@ public static class ProcessRuntimeLaunchVariables
     public const string ProcessStepDeterministicToolPlanDescriptorJson = "ProcessStepDeterministicToolPlanDescriptorJson";
     public const string ProcessStepScriptHelperDescriptorJson = "ProcessStepScriptHelperDescriptorJson";
     public const string ProcessStepRuntimeOwnedExecutorKey = "ProcessStepRuntimeOwnedExecutorKey";
+    public const string ProcessStepModelDecisionJson = "ProcessStepModelDecisionJson";
     public const string ProcessStepCompletionDispositionJson = "ProcessStepCompletionDispositionJson";
     public const string ProcessStepSubprocessDefinitionKey = "ProcessStepSubprocessDefinitionKey";
     public const string ProjectId = "ProjectId";

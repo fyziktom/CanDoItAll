@@ -2,7 +2,8 @@ namespace CanDoItAll.Modules.Prompts;
 
 public enum PromptSuiteExport {
     Inputs,
-    WithAnswerKeys
+    WithAnswerKeys,
+    TrainingWithKeys
 }
 
 public sealed record PromptSuiteReview(

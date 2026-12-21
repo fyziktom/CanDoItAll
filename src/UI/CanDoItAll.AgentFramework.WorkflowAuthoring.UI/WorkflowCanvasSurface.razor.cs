@@ -390,6 +390,68 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         SyncEdgeDefaults();
     }
 
+    private sealed record CallWizardOwner(WorkflowCanvasDocument Document, WorkflowCanvasNodeDraft? Node);
+    private CallWizardOwner? callWizard;
+    private WorkflowExecutorDescriptor? ImageExecutor => executorDescriptors.FirstOrDefault(x => x.Id == WorkflowExecutorIds.ImageGeneration && x.CanExecute);
+
+    private void OpenCallWizard(WorkflowCanvasNodeDraft? node = null) {
+        if (IsCurrent && !editingAccessRetired && !isBusy && (node is null || OwnsNode(node))) {
+            callWizard = new(document, node);
+        }
+    }
+
+    private async Task ApplyCallAsync(CallWizardOwner owner, WorkflowCallWizard.Submission draft) {
+        if (!IsCurrent || isBusy || editingAccessRetired || !ReferenceEquals(owner, callWizard) || !ReferenceEquals(owner.Document, document) ||
+            owner.Node is { } current && (!OwnsNode(current) || current.Decision is null)) {
+            return;
+        }
+        callWizard = null;
+        if (draft.Kind == WorkflowCallWizard.CallKind.Image) {
+            if (ImageExecutor is { } image) {
+                await AddExecutorNodeAsync(image);
+            }
+            return;
+        }
+        if (draft.Component is not { } component || !componentOptions.Contains(component) ||
+            draft.Kind == WorkflowCallWizard.CallKind.Decision && (draft.Binding is not { IsValid: true } || draft.Target is not { } target ||
+            !ProviderOptions.Any(p => p.IsEnabled && p.DecisionTargets.Contains(target)))) {
+            errorMessage = "The prepared call or decision profile changed. Reopen the wizard to review current settings.";
+            return;
+        }
+        var position = ResolveCreatePosition(null);
+        var node = owner.Node ?? WorkflowCanvasDefinitionMapper.CreateNode(
+            WorkflowNodeKind.LlmCall, document.Nodes, componentOptions, position.X, position.Y);
+        WorkflowCanvasDefinitionMapper.ApplyComponent(node, component);
+        node.Instructions = draft.Instructions;
+        node.Decision = draft.Binding;
+        if (draft.Target is { } selected) {
+            node.Model = selected.Model;
+            node.ProviderProfileId = selected.ProviderProfileId;
+            node.InputShapeKind = draft.Binding!.InputPath == "$" ? WorkflowValueShapeKind.Text : WorkflowValueShapeKind.Json;
+            node.ResultShape = WorkflowDecisionBinding.Output;
+            if (owner.Node is null && document.DefinitionId is null && document.Nodes.Count == 2 &&
+                document.Nodes.FirstOrDefault(item => item.Kind == WorkflowNodeKind.Start) is { ResultShapeKind: WorkflowValueShapeKind.Text } start &&
+                document.Nodes.FirstOrDefault(item => item.Kind == WorkflowNodeKind.End) is { InputShapeKind: WorkflowValueShapeKind.Text } end) {
+                start.ResultShapeKind = node.InputShapeKind;
+                end.InputShapeKind = WorkflowValueShapeKind.Json;
+            }
+        }
+        if (owner.Node is null) {
+            node.Name = component.Name;
+            document.Nodes.Add(node);
+            InsertNodeBeforeEnd(node);
+            if (draft.Binding is not null) {
+                var outcomes = new[] { WorkflowDecisionBinding.Yes, WorkflowDecisionBinding.Uncertain, WorkflowDecisionBinding.No };
+                AddDecisionBranches(node, outcomes.Select(outcome => new DecisionBranchSpec(
+                    outcome, $"{node.Name} · {outcome}", $"Route the {outcome} decision.",
+                    WorkflowEdgeRouting.SwitchCase(WorkflowDecisionBinding.OutcomePath, JsonSerializer.Serialize(outcome),
+                        WorkflowRouteValueKind.String, outcome))).ToArray());
+            }
+        }
+        await SelectNodeAsync(node.Id.Value);
+        SyncEdgeDefaults();
+    }
+
     private async Task AddExecutorNodeAsync(
         WorkflowExecutorDescriptor? descriptor,
         CanvasWorkbenchCreateActionRequest? request = null)
@@ -1561,6 +1623,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         node.ExecutorSettingsJson = string.Empty;
         node.ExecutionPolicy = null;
         node.ComponentId = null;
+        node.Decision = null;
         node.ProviderProfileId = null;
         node.Model = string.Empty;
         node.AgentId = null;
@@ -2179,22 +2242,17 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
         document.Nodes.Add(node);
         InsertNodeBeforeEnd(node);
-        AddDefaultDecisionBranches(node, decisionKind, request);
+        AddDecisionBranches(node, BuildDecisionBranchSpecs(decisionKind, request));
         await SelectNodeAsync(node.Id.Value);
         SyncEdgeDefaults();
     }
 
-    private void AddDefaultDecisionBranches(
-        WorkflowCanvasNodeDraft decisionNode,
-        WorkflowDecisionBlockKind decisionKind,
-        CanvasWorkbenchCreateActionRequest request)
-    {
+    private void AddDecisionBranches(WorkflowCanvasNodeDraft decisionNode, IReadOnlyList<DecisionBranchSpec> branchSpecs) {
         var end = document.Nodes.FirstOrDefault(node => node.Kind == WorkflowNodeKind.End);
         foreach (var edge in document.Edges.Where(edge => edge.SourceNodeId == decisionNode.Id && edge.TargetNodeId == end?.Id).ToArray()) {
             document.Edges.Remove(edge);
         }
 
-        var branchSpecs = BuildDecisionBranchSpecs(decisionKind, request);
         for (var index = 0; index < branchSpecs.Count; index++)
         {
             var spec = branchSpecs[index];

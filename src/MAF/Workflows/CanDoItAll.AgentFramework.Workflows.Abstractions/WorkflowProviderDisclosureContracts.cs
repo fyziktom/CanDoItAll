@@ -9,6 +9,10 @@ public interface IWorkflowAccountExecutionPolicy {
 public interface IWorkflowProviderInputAdmission {
     ValueTask RequireAsync(WorkflowDefinition definition, WorkflowNode node, WorkflowNodeInput input,
         CancellationToken cancellationToken = default);
+
+    ValueTask RequireExecutorInspectionAsync(WorkflowDefinition definition, WorkflowNode node, WorkflowNodeInput input,
+        CancellationToken cancellationToken = default)
+        => throw new InvalidOperationException("This host cannot authorize executor input inspection.");
 }
 
 public interface IWorkflowProviderDisclosurePolicy {

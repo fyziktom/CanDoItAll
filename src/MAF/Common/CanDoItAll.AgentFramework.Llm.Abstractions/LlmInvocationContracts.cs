@@ -215,6 +215,10 @@ public sealed record LlmInvocationRequest
         CanDoItAll.AgentFramework.ProviderHistory.HistoryInvocationContext.Create();
 
     public ProviderProfile Provider { get; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool SingleAttempt { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool MetadataOnly { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool RequireCompleteResponse { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
 
     public string Model { get; }
 
@@ -250,10 +254,13 @@ public sealed record LlmUsage
         this.CachedInputTokens = CachedInputTokens;
     }
 
+    [System.ComponentModel.Description("Input tokens reported by the provider.")]
     public int InputTokens { get; }
 
+    [System.ComponentModel.Description("Output tokens reported by the provider.")]
     public int OutputTokens { get; }
 
+    [System.ComponentModel.Description("Input tokens served from the provider cache.")]
     public int CachedInputTokens { get; }
 
     public LlmUsage Add(LlmUsage other)

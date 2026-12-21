@@ -23,6 +23,8 @@
                         Disabled="@isBusy"
                         data-testid="workflow-canvas-new-draft" />
                 }
+                <Button Text="Add with wizard" Icon="add" Click="@(() => OpenCallWizard())"
+                        Disabled="@(isBusy || editingAccessRetired)" data-testid="workflow-call-wizard-open" />
                 <Button Text="Validate"
                         Tone="ButtonTone.Default"
                         Click="ValidateAsync"
@@ -262,6 +264,11 @@
             </CanvasWorkbench>
         </Canvas>
 </WorkflowCanvasFrame>
+@if (callWizard is { } wizard && ReferenceEquals(wizard.Document, document) && !editingAccessRetired) {
+    <WorkflowCallWizard @key="wizard" Components="componentOptions" Providers="ProviderOptions"
+                        HasImage="@(ImageExecutor is not null)" Editing="wizard.Node"
+                        Closed="@(() => callWizard = null)" Apply="@(draft => ApplyCallAsync(wizard, draft))" />
+}
 
 @code {
     private RenderFragment InspectorContent => @<Tabs SelectedIndex="@workflowInspectorTabIndex"
@@ -508,7 +515,12 @@
                         </select>
                     </label>
 
-                    @if (selected.Kind == WorkflowNodeKind.LlmCall)
+                    @if (selected.Decision is { } binding) {
+                        <TextBlock TextStyle="TextStyle.Eyebrow" Value="Decision model" />
+                        <TextBlock Value="@($"{selected.Model} · {binding.Protocol} · {binding.InputPath}")" />
+                        <TextBlock Value="@($"No ≤ {binding.NoThrough:P} · Uncertain · Yes ≥ {binding.YesFrom:P}")" />
+                        <Button Text="Edit decision" Icon="edit" Click="@(() => OpenCallWizard(selected))" />
+                    } else if (selected.Kind == WorkflowNodeKind.LlmCall)
                     {
                         var selectedComponent = ResolveSelectedComponent(selected);
                         var selectedProvider = ResolveSelectedNodeProvider(selected);
@@ -697,7 +709,7 @@
                 </Stack>
             </TabsItem>
             <TabsItem Text="Payload" Icon="data_object" data-testid="workflow-node-tab-payload">
-                @if (selected.Kind == WorkflowNodeKind.LlmCall && ResolveSelectedComponent(selected) is { } bound) {
+                @if (selected.Kind == WorkflowNodeKind.LlmCall && selected.Decision is null && ResolveSelectedComponent(selected) is { } bound) {
                     <Stack GapScale="LayoutGap.Small">
                         <TextBlock TextStyle="TextStyle.Note" Value="@($"Payload shapes from {bound.Name}")" />
                         <TextBlock Value="@($"Input shape · {bound.InputShape.Kind}")" />

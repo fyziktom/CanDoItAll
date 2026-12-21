@@ -407,7 +407,7 @@ public sealed class ProcessDefinitionStepEditorProjectionService
                     .Where(artifact => !string.IsNullOrWhiteSpace(artifact.SubprocessChildStepKey) ||
                                        !string.IsNullOrWhiteSpace(artifact.SubprocessChildArtifactTitle) ||
                                        artifact.SubprocessChildArtifactExpectationId.HasValue)
-                    .ToArray()));
+                    .ToArray())) { ModelDecision = step.ModelDecision };
     }
 
     private static ProcessDefinitionBranchOutcomeProjection CreateBranchOutcome(

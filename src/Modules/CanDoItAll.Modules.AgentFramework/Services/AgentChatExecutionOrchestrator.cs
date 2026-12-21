@@ -1,6 +1,7 @@
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.Infrastructure.ControlPlane;
 
 namespace CanDoItAll.Modules.AgentFramework;
@@ -18,13 +19,14 @@ public sealed class AgentChatExecutionOrchestrator(
     IDatabaseRuntimeState? historicalRuntimeState = null,
     AgentChatBackgroundExecution? background = null,
     IAgentChatOwnerProvider? ownerProvider = null,
-    IAgentChatContextRegistry? contextRegistry = null)
+    IAgentChatContextRegistry? contextRegistry = null,
+    IPromptFirewall? firewall = null)
     : IAgentChatExecutionOrchestrator {
     private const string SendAcceptedMessage = "Agent request accepted.";
     private const string ApprovalAcceptedMessage = "Approval response accepted.";
     private const string RecoveryAcceptedMessage = "Original run recovery accepted.";
     private readonly IAgentChatOperationExecutor inlineExecutor = new AgentChatOperationExecutor(
-        workspaceExecutionService, turnContextCaptureService, notificationHub, conversationContextService);
+        workspaceExecutionService, turnContextCaptureService, notificationHub, conversationContextService, firewall);
 
     public (AgentExecutionActivityStreamId StreamId, Task<ExecutionRunDetail> Completion) StartPlanningAction(
         Guid agentId, AgentPlanningActionRequest request, CancellationToken cancellationToken = default,

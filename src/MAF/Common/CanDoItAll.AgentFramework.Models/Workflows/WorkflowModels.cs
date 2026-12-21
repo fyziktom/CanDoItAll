@@ -744,6 +744,10 @@ public sealed record WorkflowNodeSettings(
     /// Timeout and retry policy of the executor for this node; null uses the executor's default policy.
     /// </summary>
     public WorkflowExecutorExecutionPolicy? ExecutionPolicy { get; init; }
+
+    [Description("Optional predicate mode for a prepared LLM call. Requires an explicit provider, model, question and three switch cases.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WorkflowDecisionBinding? Decision { get; init; }
 }
 
 /// <summary>

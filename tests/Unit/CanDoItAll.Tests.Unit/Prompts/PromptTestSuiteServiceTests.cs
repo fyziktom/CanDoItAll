@@ -4,6 +4,33 @@ using CanDoItAll.Tests.Support;
 namespace CanDoItAll.Tests.Unit.Prompts;
 
 public sealed class PromptTestSuiteServiceTests {
+    [Fact]
+    public async Task Rejects_stale_digests_unsafe_file_types_and_cross_partition_duplicates_before_writing() {
+        var draft = Create();
+        var item = draft.Content.Cases.Single() with { Family = "Family" };
+        var second = item with { CaseId = Guid.NewGuid(), Partition = PromptCasePartition.Training };
+        PromptTestCase[] invalid = [
+            second with { Family = null },
+            second with { Input = "Variant", Family = " family " },
+            second with { Family = null, Input = "B", Weight = 0 },
+            second with { Family = null, Input = "B", Attachment = new("image/png", "text"u8.ToArray()) },
+            second with { Family = null, Input = "B", Attachment = new("image/jpeg", [0xff, 0xd8, 0xff, 0xd9]) },
+            second with { Family = null, Input = "B", Attachment = new("text/plain", [0xff]) },
+            second with { Family = null, Input = "B", Attachment = new("text/plain", "file"u8.ToArray(), "stale") },
+            second with { Family = null, Input = "B", Attachment = new("application/octet-stream", [1]) }
+        ];
+        foreach (var bad in invalid) {
+            await Assert.ThrowsAsync<PromptTestSuiteException>(() => Service().SaveAsync(draft with { Content = new("Suite", [item, bad]) }));
+        }
+        Assert.Empty((await Service().ListAsync(0, 1)).Items);
+        var bytes = "context"u8.ToArray();
+        var file = second with { Family = null, Attachment = new("text/plain", bytes) };
+        var saved = await Service().SaveAsync(draft with { Content = new("Suite", [item, file]) });
+        bytes[0] = 0;
+        var publication = await Service().PublishAsync(new(draft.SuiteId, saved.Summary.Revision));
+        Assert.Equal("context"u8.ToArray(), publication.Content.Cases.Last().Attachment!.Data);
+    }
+
     private static SavePromptTestSuite Create() => new(Guid.NewGuid(), 0,
         new("Private", [new(Guid.NewGuid(), "  Input  ", [new("One", PromptAnswerGrade.Correct)])]));
 

@@ -359,7 +359,11 @@ public sealed record ProcessDefinitionStepDraftProjection(
     [property: Description("Artifacts this step is expected to provide and their trust/mapping requirements.")]
     IReadOnlyList<ProcessDefinitionArtifactExpectationProjection> ArtifactExpectations,
     [property: Description("Child definition and artifact mappings used when this step invokes a subprocess.")]
-    ProcessDefinitionSubprocessMappingProjection SubprocessMapping);
+    ProcessDefinitionSubprocessMappingProjection SubprocessMapping) {
+    [Description("Pinned inference settings for a pure model decision, when configured.")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Contracts.ProcessModelDecision? ModelDecision { get; init; }
+}
 
 [Description("One step validation finding with a stable reason code and suggested correction.")]
 public sealed record ProcessDefinitionStepLintIssueProjection(

@@ -128,9 +128,16 @@ internal static class SharedWebEndpoints {
                 offset is < 0 ? Results.BadRequest() : Results.Ok(await portfolio.ReadAutomationsAsync(id, lifetime, offset ?? 0, token)))
                 .RequireAuthorization(ApiAccessScopeNames.ReadProjects);
             projects.MapPost("/{id:guid}/{lifetime:guid}/assistants/{agent:guid}", async Task<IResult> (Guid id, Guid lifetime, Guid agent,
-                SharedAssistantQuestion request, SharedProjectAssistant assistant, CancellationToken token) =>
-                string.IsNullOrWhiteSpace(request.Question) || request.Question.Length > 4000
-                    ? Results.BadRequest() : Results.Ok(new SharedAssistantAnswer(await assistant.AskAsync(agent, id, lifetime, request.Question, token))))
+                SharedAssistantQuestion request, SharedProjectAssistant assistant, CancellationToken token) => {
+                if (string.IsNullOrWhiteSpace(request.Question) || request.Question.Length > 4000) {
+                    return Results.BadRequest();
+                }
+                try {
+                    return Results.Ok(new SharedAssistantAnswer(await assistant.AskAsync(agent, id, lifetime, request.Question, token)));
+                } catch (SharedProjectAssistant.PromptRejectedException) {
+                    return Results.UnprocessableEntity();
+                }
+            })
                 .RequireAuthorization(ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.ExecuteAgents);
             projects.MapPut("/{id:guid}/{lifetime:guid}/definition", (Guid id, Guid lifetime, SharedProjectEdit edit,
                 SharedProjectPortfolio portfolio, CancellationToken token) => id != edit.Expected.Project.ProjectId ||

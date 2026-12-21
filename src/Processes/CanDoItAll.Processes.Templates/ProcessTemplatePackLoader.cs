@@ -1065,7 +1065,10 @@ public sealed record ProcessTemplateDefinitionStepAuthoringSummary(
     ProcessSubprocessContract? SubprocessContract,
     IReadOnlyList<ProcessTemplateDefinitionStepBranchOutcomeSummary> BranchOutcomes,
     IReadOnlyList<ProcessTemplateDefinitionStepRoleBindingSummary> RoleBindings,
-    IReadOnlyList<ProcessTemplateDefinitionStepArtifactExpectationSummary> ArtifactExpectations);
+    IReadOnlyList<ProcessTemplateDefinitionStepArtifactExpectationSummary> ArtifactExpectations) {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessModelDecision? ModelDecision { get; init; }
+}
 
 public sealed record ProcessTemplateDefinitionStepBranchOutcomeSummary(
     string Key,
@@ -1255,6 +1258,23 @@ public sealed class ProcessTemplateDefinitionRoleUsageDocument
 
 public sealed class ProcessTemplateDefinitionStepDocument
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessModelDecision? ModelDecision { get; set; }
+
+    public void RequireCompatibleModelDecision() {
+        if (ModelDecision is not { } decision) {
+            return;
+        }
+        decision.RequireValid();
+        if (StepKind != "Decision" || RequiresApproval || RequiresDecisionRecord || ArtifactExpectations.Count != 0 ||
+            ArtifactInputs.Count != 0 || !string.IsNullOrWhiteSpace(SubprocessProcessKey) || SubprocessContract is not null ||
+            ExecutionContract is not null || CompletionPolicy is not null || AllowedOperations.Count != 0 ||
+            BranchOutcomes.Count != 3 || !new HashSet<string>([decision.Yes, decision.No, decision.Uncertain], StringComparer.Ordinal)
+                .SetEquals(BranchOutcomes.Select(branch => branch.Key))) {
+            throw new InvalidOperationException($"Step '{Key}' requires a pure model decision with three matching routes and no approval, tool, artifact, subprocess or other execution contract.");
+        }
+    }
+
     public int Order { get; set; }
 
     public string Key { get; set; } = string.Empty;

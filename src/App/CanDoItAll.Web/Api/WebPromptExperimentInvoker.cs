@@ -1,0 +1,165 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using CanDoItAll.AgentFramework.Core;
+using CanDoItAll.AgentFramework.Llm.Abstractions;
+using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
+using CanDoItAll.Modules.Prompts;
+using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.SharedKernel;
+
+namespace CanDoItAll.Web.Api;
+
+internal sealed class WebPromptExperimentInvoker(WebCurrentPrincipalResolver principals, IPromptTestSuiteAccess owners,
+    IProviderProfileRegistry providers, IProviderProfileService features, IPromptFirewall firewall,
+    ILlmInvocationPort chat, IDecisionInvocationPort decisions) : IPromptExperimentInvoker {
+
+    public async Task<IReadOnlyList<PromptExperimentTarget>> TargetsAsync(CancellationToken token) {
+        var identity = await RequireAsync(token);
+        var profiles = await providers.ListProvidersAsync(token);
+        var targets = PromptExperimentDetectors.Targets.Concat(profiles.SelectMany(Targets)).ToArray();
+        if ((await RequireAsync(token)).Stamp != identity.Stamp) {
+            throw new UnauthorizedAccessException();
+        }
+        return targets;
+    }
+
+    public async Task<PromptExperimentResponse> InvokeAsync(PromptExperimentInput input, CancellationToken token) {
+        var principal = await RequireAsync(token);
+        var route = input.Candidate.Target;
+        async ValueTask RevalidateAsync(CancellationToken ct) {
+            if (await owners.RequireAsync(true, ct) != input.Owner || (await RequireAsync(ct)).Stamp != principal.Stamp) {
+                throw new UnauthorizedAccessException();
+            }
+            if (!route.Method.IsDetector()) {
+                await ProfileAsync(route, ct);
+            }
+        }
+        if (await owners.RequireAsync(true, token) != input.Owner) {
+            throw new UnauthorizedAccessException();
+        }
+        if (route.Method.IsDetector() && !PromptExperimentDetectors.Targets.Contains(route)) {
+            throw new PromptExperimentBlockedException();
+        }
+        var text = input.Input;
+        List<LlmAttachment> images = [];
+        if (input.Attachment is { } file) {
+            if (file.MediaType == "text/plain") {
+                text += "\n\n" + new UTF8Encoding(false, true).GetString(file.Data);
+            } else if (route.Images && file.MediaType is "image/png" or "image/jpeg") {
+                images.Add(new(file.MediaType == "image/png" ? "case.png" : "case.jpg", file.MediaType, file.Data));
+            } else {
+                throw new PromptExperimentBlockedException();
+            }
+        }
+        var instruction = input.Candidate.Instruction;
+        if (text.Length > route.MaximumTextLength) {
+            throw new PromptExperimentBlockedException();
+        }
+        var inspection = await firewall.InspectAsync(new(PromptChannel.Experiment,
+            string.IsNullOrWhiteSpace(instruction) ? text : instruction + "\n\n" + text,
+            HasAttachments: input.Attachment is not null), token);
+        if (!inspection.Allowed) {
+            throw new PromptExperimentBlockedException();
+        }
+        if (route.Method.IsDetector()) {
+            await RevalidateAsync(token);
+            return await Task.Run(() => PromptExperimentDetectors.Evaluate(input.Candidate, text), token);
+        }
+        var profile = await ProfileAsync(route, token);
+        var caller = new HistoryCaller(principal.IsLocalOperator ? HistoryAuthenticationKind.TrustedLocalOperator
+            : principal.Credential is null ? HistoryAuthenticationKind.LegacyAuthenticated : HistoryAuthenticationKind.ManagedCredential,
+            principal.Credential is null ? null : new ManagedCredentialId(principal.Credential.Id), principal.Issuer, principal.Subject,
+            principal.IsLocalOperator ? "Local operator" : principal.Credential?.DisplayName);
+        if (route.Method == PromptExperimentMethod.Chat) {
+            List<LlmMessage> messages = [];
+            if (!string.IsNullOrWhiteSpace(instruction)) {
+                messages.Add(new(LlmMessageRole.System, instruction));
+            }
+            messages.Add(new(LlmMessageRole.User, text));
+            var correlation = input.OperationId.ToString("N");
+            var result = await chat.InvokeAsync(new(profile, route.Model, messages, images,
+                timeout: TimeSpan.FromMinutes(5), correlationId: correlation) {
+                SingleAttempt = true,
+                RequireCompleteResponse = true,
+                MetadataOnly = true,
+                RevalidateAsync = RevalidateAsync,
+                History = HistoryInvocationContext.Create(HistoryWorkload.Batch, caller, correlationId: correlation)
+            }, token);
+            var usage = result.Usage;
+            var tariff = ProviderExecutionPricing.Freeze(profile.Id, route.Model, profile.ModelPrices,
+                profile.PricingSourceRevision ?? "unversioned-runtime-profile");
+            var price = ProviderExecutionPricing.Evaluate(tariff,
+                usage == LlmUsage.Zero ? null : usage.InputTokens, usage.CachedInputTokens, null,
+                usage == LlmUsage.Zero ? null : usage.OutputTokens, true);
+            return Response(result.ResponseText, null, usage, price.Currency == "USD" ? price.Amount : null);
+        }
+        var protocol = route.Method switch {
+            PromptExperimentMethod.Ollama => DecisionProtocol.Ollama,
+            PromptExperimentMethod.OpenAI => DecisionProtocol.OpenAI,
+            PromptExperimentMethod.StructuredChat => DecisionProtocol.StructuredChat,
+            _ => throw new PromptExperimentBlockedException()
+        };
+        var target = new DecisionTarget(profile.Id, route.Model, protocol);
+        var decision = await decisions.InvokeAsync(new(input.OperationId, target,
+            text, [new("predicate", instruction!)], Attachments: images) {
+            Caller = caller, Workload = HistoryWorkload.Batch, RevalidateAsync = RevalidateAsync
+        }, token);
+        if (decision.OperationId != input.OperationId || decision.Target != target ||
+            decision.Answers is not [{ Id: "predicate", Kind: DecisionQuestionKind.Predicate, Probability: { } probability }]) {
+            throw new InvalidDataException("Unmatched decision result.");
+        }
+        return Response(probability >= input.Candidate.Threshold ? "yes" : "no", probability, decision.Usage,
+            decision.Currency == "USD" ? decision.Cost : null);
+    }
+
+    private static PromptExperimentResponse Response(string text, double? probability, LlmUsage usage, decimal? cost) =>
+        new(text, probability, usage == LlmUsage.Zero ? null : usage.InputTokens,
+            usage == LlmUsage.Zero ? null : usage.OutputTokens, cost);
+
+    private async Task<WebCurrentPrincipal> RequireAsync(CancellationToken token) {
+        try {
+            var principal = await principals.ResolveAsync(token);
+            if (!principal.IsLocalOperator) {
+                await principals.RequireScopeAsync(principal, ApiAuthorizationPolicies.ExecuteLlmChats, ApiAccessScopeNames.ExecuteLlmChats, token);
+            }
+            return principal;
+        } catch (WebCurrentPrincipalDeniedException) {
+            throw new UnauthorizedAccessException("Provider execution permission required.");
+        }
+    }
+
+    private async Task<ProviderProfile> ProfileAsync(PromptExperimentTarget route, CancellationToken token) {
+        var profile = await providers.GetProviderAsync(route.ProviderId, token);
+        return profile is not null && Targets(profile).Contains(route) ? profile : throw new PromptExperimentBlockedException();
+    }
+
+    private IEnumerable<PromptExperimentTarget> Targets(ProviderProfile profile) {
+        if (!profile.IsEnabled || profile.Purpose != ProviderProfilePurpose.Chat || profile.IsSourceManaged) {
+            yield break;
+        }
+        var fingerprint = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
+            profile.Id, profile.Kind, profile.BaseUrl, profile.Transport, profile.ConfigurationJson,
+            profile.ConnectorPluginKey, profile.PricingSourceRevision, profile.ModelPrices
+        })));
+        var bindings = DecisionModelPolicy.Targets(profile);
+        foreach (var model in profile.SuggestedModels.Prepend(profile.DefaultModel).Distinct(StringComparer.Ordinal)) {
+            if (DecisionModelPolicy.ValidModel(model) && profile.ModelSelectionConstraint?.Allows(model) != false &&
+                DecisionModelPolicy.SupportsChat(profile, model)) {
+                yield return new(profile.Id, profile.Name, model, PromptExperimentMethod.Chat, fingerprint,
+                    features.ResolveFeatureMatrixForModel(profile, model).SupportsVision, LlmMessage.MaximumTextLength);
+            }
+        }
+        foreach (var target in bindings) {
+            var method = target.Protocol switch {
+                DecisionProtocol.Ollama => PromptExperimentMethod.Ollama,
+                DecisionProtocol.OpenAI => PromptExperimentMethod.OpenAI,
+                DecisionProtocol.StructuredChat => PromptExperimentMethod.StructuredChat,
+                _ => throw new InvalidOperationException("Unsupported decision route.")
+            };
+            yield return new(profile.Id, profile.Name, target.Model, method, fingerprint,
+                DecisionModelPolicy.Resolve(profile, target)?.SupportsImages == true);
+        }
+    }
+}

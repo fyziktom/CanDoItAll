@@ -1,0 +1,168 @@
+@implements IAsyncDisposable
+@using Microsoft.Extensions.Logging
+@inject IPromptExperiments Experiments
+@inject PromptGalleryChanges Changes
+@inject IPromptGalleryUiAccess Access
+@inject ILogger<PromptGalleryObservation> Log
+
+<Dialog IsOpen="true" Eyebrow="Private test suites" Title="Model experiments" Subtitle="@Run.Title"
+        TestId="prompt-experiment-dialog" Size="ModalSize.Wide" DenseChrome="true" CloseOnBackdrop="false" OnClose="CloseAsync">
+    <ChildContent>
+        @if (error is not null) {
+            <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="experiment-error">
+                <TextBlock Value="@error" />
+            </Alert>
+        }
+        @if (!retired && editor is not null) {
+            <PromptExperimentSurface Editor="@editor" AllowEdit="@AllowEdit" Busy="@busy"
+                Refresh="ListAsync" Configure="ConfigureAsync" Plan="PlanAsync" Open="OpenAsync"
+                Advance="AdvanceAsync" Cancel="CancelAsync" Preview="PreviewAsync" Review="ReviewAsync" />
+        }
+    </ChildContent>
+    <Footer>
+        @if (dispatch is not null) {
+            <Button Text="Stop dispatch" Tone="ButtonTone.Danger" Click="@(() => dispatch?.Cancel())" data-testid="experiment-stop" />
+        }
+        <Button Text="Close" Tone="ButtonTone.Default" Click="CloseAsync" Disabled="@busy" data-testid="experiment-close" />
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public Guid SuiteId { get; set; }
+    [Parameter, EditorRequired] public int Version { get; set; }
+    [Parameter, EditorRequired] public PromptSuiteRun Run { get; set; } = default!;
+    [Parameter] public bool AllowEdit { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private PromptGalleryObservation observation = default!;
+    private PromptExperimentEditor editor = default!;
+    private CancellationTokenSource? dispatch;
+    private bool busy;
+    private bool retired;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() {
+        observation = new(Changes, Access, Log);
+        editor = new(SuiteId, Version, Run);
+        try {
+            await observation.StartAsync(null, _ => Task.CompletedTask, () => InvokeAsync(Retire));
+            await ListAsync();
+        } catch (Exception ex) {
+            Log.LogWarning("Private run access failed with {FailureType}.", ex.GetType().Name);
+            Retire();
+        }
+    }
+
+    private Task CloseAsync() => busy ? Task.CompletedTask : Closed.InvokeAsync();
+
+    private void Retire() {
+        retired = true;
+        error = "Access changed. Reopen the Gallery.";
+        dispatch?.Cancel();
+        if (!lifetime.IsCancellationRequested) {
+            StateHasChanged();
+        }
+    }
+
+    private Task ListAsync() => ExecuteAsync(false, async token => {
+        var rows = await Experiments.ListAsync(SuiteId, Version, token);
+        editor.History = rows;
+        editor.Show(null);
+        editor.Targets = null;
+    });
+
+    private Task ConfigureAsync() => ExecuteAsync(true, async token => {
+        editor.Targets = await Experiments.TargetsAsync(token);
+        editor.Candidates.Clear();
+        editor.Candidates.Add(new());
+    });
+
+    private Task PlanAsync() => ExecuteAsync(true, async token => {
+        if (editor.Ready && editor.Report is null) {
+            editor.Show(await Experiments.PlanAsync(editor.CreatePlan(), token));
+        }
+    });
+
+    private Task OpenAsync(Guid id) => ExecuteAsync(false, async token => {
+        var run = await Experiments.GetAsync(id, null, token);
+        if (run.Plan.SuiteId == SuiteId && run.Plan.Version == Version) {
+            editor.Show(run);
+        }
+    });
+
+    private Task PreviewAsync(double? threshold) => ExecuteAsync(false, async token => {
+        if (editor.Report is { } report) {
+            editor.Show(await Experiments.GetAsync(report.Plan.RunId, threshold, token));
+        }
+    });
+
+    private Task ReviewAsync(ReviewPromptExperiment review) => ExecuteAsync(true, async token => {
+        if (review.RunId == editor.Report?.Plan.RunId && review.OperationId == editor.Current?.OperationId) {
+            editor.Show(await Experiments.ReviewAsync(review, token));
+        }
+    });
+
+    private Task CancelAsync() => ExecuteAsync(true, async token => {
+        if (editor.Report is { } report) {
+            editor.Show(await Experiments.CancelAsync(report.Plan.RunId, token));
+        }
+    });
+
+    private Task AdvanceAsync(bool all) => ExecuteAsync(true, async token => {
+        if (editor.Report is not { } report || !editor.Consent || editor.Pending == 0) {
+            return;
+        }
+        using var release = CancellationTokenSource.CreateLinkedTokenSource(token);
+        dispatch = release;
+        StateHasChanged();
+        try {
+            int before;
+            do {
+                before = editor.Pending;
+                editor.Show(await Experiments.AdvanceAsync(new(report.Plan.RunId, true, Math.Min(16, before)), release.Token));
+                StateHasChanged();
+            } while (all && editor.Pending is > 0 && editor.Pending < before && !release.IsCancellationRequested);
+        } catch (OperationCanceledException) when (release.IsCancellationRequested && !token.IsCancellationRequested) {
+            editor.Show(await Experiments.GetAsync(report.Plan.RunId, null, token));
+            error = "Dispatch stopped. Previously sent requests may have been billed. Check their states before continuing.";
+        } finally {
+            dispatch = null;
+        }
+    });
+
+    private async Task ExecuteAsync(bool write, Func<CancellationToken, Task> execute) {
+        if (busy || retired || lifetime.IsCancellationRequested || write && !AllowEdit) {
+            return;
+        }
+        busy = true;
+        error = null;
+        try {
+            var token = lifetime.Token;
+            await observation.AuthorizeAsync(write, token);
+            await execute(token);
+            await observation.AuthorizeAsync(write, token);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (UnauthorizedAccessException) {
+            error = "Check your Gallery and model execution permissions.";
+            editor.Show(null);
+            editor.History = [];
+            editor.Targets = null;
+        } catch (PromptTestSuiteException ex) {
+            error = ex.Message;
+        } catch (Exception failure) {
+            Log.LogWarning("Experiment operation for suite {SuiteId} failed with {FailureType}.", SuiteId, failure.GetType().Name);
+            error = "Could not confirm the operation. Reload saved runs before continuing.";
+            editor.Show(null);
+            editor.Targets = null;
+        } finally {
+            busy = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync() {
+        lifetime.Cancel();
+        await observation.DisposeAsync();
+        lifetime.Dispose();
+    }
+}

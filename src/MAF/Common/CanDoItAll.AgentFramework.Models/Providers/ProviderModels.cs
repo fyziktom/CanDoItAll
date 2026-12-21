@@ -472,4 +472,6 @@ public sealed record ProviderHealthResult(
     /// does not discover them.
     /// </summary>
     public IReadOnlyList<ProviderModelThinkingEffortCapability>? ModelThinkingEffortCapabilities { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> DecisionModels { get; init; } = [];
 }

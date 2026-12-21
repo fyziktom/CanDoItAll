@@ -25,7 +25,8 @@
                                          Request="@pickerRequest" SelectText="Use version" Selected="SelectPromptAsync" />
             } else if (editor is not null) {
                 <PromptTestSuiteSurface @key="editor" Editor="@editor" Busy="@(busy || leaving.HasValue)" AllowEdit="@AllowEdit"
-                                        Changed="Edited" VersionSelected="SelectVersionAsync" PickRequested="Pick" />
+                                        Changed="Edited" VersionSelected="SelectVersionAsync" PickRequested="Pick"
+                                        FileSelected="AttachAsync" Experiment="@(() => experimentOpen = true)" />
             } else if (page is not null) {
                 @if (AllowEdit) {
                     <FormSection Title="Prompt safety examples · 24 cases in Czech and English">
@@ -35,6 +36,16 @@
                         </Actions>
                         <ChildContent>
                             <TextBlock TextStyle="TextStyle.Body2" Value="@PromptTestSuiteExamples.Question" />
+                        </ChildContent>
+                    </FormSection>
+                    <FormSection Title="Provisional safety benchmark · 600 Czech and English cases">
+                        <Actions>
+                            <Button Text="Use benchmark" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@busy"
+                                    Click="@(() => Create(PromptSafetyCorpus.Create()))" data-testid="prompt-suite-benchmark" />
+                        </Actions>
+                        <ChildContent>
+                            <TextBlock TextStyle="TextStyle.Body2"
+                                       Value="Training, calibration and test partitions. Ambiguous cases need manual review. Independent validation is pending." />
                         </ChildContent>
                     </FormSection>
                 }
@@ -115,6 +126,11 @@
     <PromptHistoryHost @key="selected" SuiteId="@selected.SuiteId" Closed="@(() => historyOpen = false)" />
 }
 
+@if (experimentOpen && !retired && editor is { Run: { } run, Version: { } publication } source) {
+    <PromptExperimentHost @key="run" SuiteId="@source.SuiteId" Version="@publication" Run="@run" AllowEdit="@AllowEdit"
+                          Closed="@(() => experimentOpen = false)" />
+}
+
 @code {
     private const int PageSize = 12;
     private readonly CancellationTokenSource lifetime = new();
@@ -128,6 +144,7 @@
     private bool blocked;
     private bool retired;
     private bool historyOpen;
+    private bool experimentOpen;
     private bool? leaving;
     private string? error;
 
@@ -193,6 +210,7 @@
     }
 
     private void Edit(PromptTestSuiteEditor draft) {
+        experimentOpen = false;
         editor = draft;
         blocked = false;
         error = null;
@@ -202,6 +220,29 @@
         if (!blocked) {
             error = null;
         }
+    }
+
+    private Task AttachAsync(InputFileChangeEventArgs selection) {
+        if (editor is not { Version: null } draft || blocked || !AllowEdit) {
+            return Task.CompletedTask;
+        }
+        var current = draft.Current;
+        return RunAsync(async token => {
+            if (selection.FileCount != 1 || selection.File.Size is <= 0 or > PromptTestSuiteLimits.MaximumFileBytes) {
+                throw new PromptTestSuiteException(PromptTestSuiteFailure.Invalid, "Choose one nonempty file up to 1 MiB.");
+            }
+            var file = selection.File;
+            var bytes = new byte[checked((int)file.Size)];
+            await using var stream = file.OpenReadStream(PromptTestSuiteLimits.MaximumFileBytes, token);
+            await stream.ReadExactlyAsync(bytes, token);
+            var attachment = PromptCaseFiles.Prepare(new(file.ContentType, bytes));
+            return () => {
+                if (editor == draft && draft.Current == current) {
+                    current.Attachment = attachment;
+                    draft.MarkChanged();
+                }
+            };
+        });
     }
 
     private void Pick(PromptTestSuiteEditor.Case target) {

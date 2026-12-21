@@ -3,10 +3,53 @@ using CanDoItAll.SharedKernel;
 using CanDoItAll.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CanDoItAll.Tests.Integration;
 
 public sealed class PromptTestSuitePersistenceTests {
+    [Fact]
+    public async Task Concurrency_tokens_protect_a_persisted_experiment_against_duplicate_execution_and_late_review() {
+        await using var app = await TestApplication.CreateAsync();
+        await using var scope = app.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var factory = services.GetRequiredService<IDbContextFactory<PromptsDbContext>>();
+        var access = new TestAccess();
+        var clock = new SystemClock();
+        var suites = new PromptTestSuiteService(factory, access, services.GetRequiredService<PromptGalleryChanges>(), clock);
+        var invoker = new PaidCall();
+        PromptExperiments Runs() => new(factory, access, suites, clock, NullLogger<PromptExperiments>.Instance, invoker);
+        var saved = await suites.SaveAsync(new(Guid.NewGuid(), 0, PromptTestSuiteExamples.Create()));
+        var publication = await suites.PublishAsync(new(saved.Summary.SuiteId, saved.Summary.Revision));
+        var runId = Guid.NewGuid();
+        var plan = new PromptExperimentPlan(runId, saved.Summary.SuiteId, 1, [publication.Content.Cases[0].CaseId], [new(invoker.Target)]);
+        await Runs().PlanAsync(plan, default);
+        var duplicate = await Assert.ThrowsAsync<PromptTestSuiteException>(() => Runs().PlanAsync(plan, default));
+        Assert.Equal(PromptTestSuiteFailure.Conflict, duplicate.Failure);
+        await Task.WhenAll(Runs().AdvanceAsync(new(runId, true), default), Runs().AdvanceAsync(new(runId, true), default));
+        Assert.Equal(1, invoker.Count);
+        var slot = Assert.Single((await Runs().GetAsync(runId, null, default)).Positions);
+        Assert.Equal(PromptAttemptState.Completed, slot.State);
+        Assert.Equal("yes", slot.Response!.Text);
+        var review = new ReviewPromptExperiment(runId, slot.OperationId, slot.Revision, PromptAnswerGrade.Acceptable, "Manual review");
+        await Runs().ReviewAsync(review, default);
+        var stale = await Assert.ThrowsAsync<PromptTestSuiteException>(() => Runs().ReviewAsync(review, default));
+        Assert.Equal(PromptTestSuiteFailure.Conflict, stale.Failure);
+    }
+
+    private sealed class PaidCall : IPromptExperimentInvoker {
+        private int count;
+        public int Count => Volatile.Read(ref count);
+        public PromptExperimentTarget Target { get; } = new(Guid.NewGuid(), "Provider", "Test", PromptExperimentMethod.Chat, "fixed", false);
+        public Task<IReadOnlyList<PromptExperimentTarget>> TargetsAsync(CancellationToken token)
+            => Task.FromResult<IReadOnlyList<PromptExperimentTarget>>([Target]);
+
+        public Task<PromptExperimentResponse> InvokeAsync(PromptExperimentInput input, CancellationToken token) {
+            Interlocked.Increment(ref count);
+            return Task.FromResult(new PromptExperimentResponse("yes"));
+        }
+    }
+
     [Fact]
     public async Task Two_publishers_of_one_revision_leave_exactly_one_complete_release() {
         await using var app = await TestApplication.CreateAsync();

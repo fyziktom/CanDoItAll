@@ -6,6 +6,7 @@ namespace CanDoItAll.Tests.Unit;
 internal sealed class RecordingProviderHistory : IProviderHistoryRecorder {
     private readonly HistoryPartition partition = new(Guid.NewGuid(), Guid.NewGuid(), "test");
     public ConcurrentQueue<HistoryAttemptStart> Starts { get; } = new();
+    public ConcurrentQueue<HistoryCurrentTurn?> Inputs { get; } = new();
     public ConcurrentQueue<(HistoryAttemptStart Start, HistoryAttemptCompletion Completion, string? Response)> Completions { get; } = new();
     public bool FailBegin { get; init; }
     public bool FailCompletion { get; init; }
@@ -17,6 +18,7 @@ internal sealed class RecordingProviderHistory : IProviderHistoryRecorder {
             throw new ProviderHistoryException(HistoryFailure.Unavailable, "Fixture start failure.");
         }
         var context = invocation.Context;
+        Inputs.Enqueue(context.CurrentTurn);
         var owner = context.Owner is { } source
             ? new CanonicalEvidenceReference(partition, source.Kind, source.OwnerId, source.EvidenceId) : null;
         var start = new HistoryAttemptStart(HistoryEntryId.New(), partition, new(0, 0), context.RequestId,

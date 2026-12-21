@@ -1,12 +1,14 @@
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using Microsoft.Extensions.Logging;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.AgentFramework.Core;
 
 public sealed class WorkflowExternalResponseService : IWorkflowExternalResponseService
 {
     private readonly IWorkflowRunStore runStore;
+    private readonly IPromptFirewall? firewall;
     private readonly IWorkflowExternalRequestBoundaryStore boundaryStore;
     private readonly IWorkflowExternalResponseOperationStore operationStore;
     private readonly IWorkflowExternalResponseContinuation continuation;
@@ -26,7 +28,8 @@ public sealed class WorkflowExternalResponseService : IWorkflowExternalResponseS
         IWorkflowExternalRequestAuthorizer authorizer,
         IWorkflowExternalResponseValidator validator,
         TimeProvider timeProvider,
-        ILogger<WorkflowExternalResponseService> logger)
+        ILogger<WorkflowExternalResponseService> logger,
+        IPromptFirewall? firewall = null)
     {
         this.runStore = runStore ?? throw new ArgumentNullException(nameof(runStore));
         this.boundaryStore = boundaryStore ?? throw new ArgumentNullException(nameof(boundaryStore));
@@ -36,6 +39,7 @@ public sealed class WorkflowExternalResponseService : IWorkflowExternalResponseS
         this.validator = validator ?? throw new ArgumentNullException(nameof(validator));
         this.timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        this.firewall = firewall;
     }
 
     public async Task<WorkflowExternalResponseServiceResult> SubmitAsync(
@@ -112,6 +116,16 @@ public sealed class WorkflowExternalResponseService : IWorkflowExternalResponseS
         }
 
         var canonicalPayload = validation.CanonicalPayload.Value;
+        if (firewall is not null) {
+            var origin = context.Run.Origin;
+            var inspection = await firewall.InspectAsync(new(PromptChannel.WorkflowExternalResponse, canonicalPayload.Json,
+                ProjectId: (origin as WorkflowLaunchOrigin.ProjectStructureNode)?.ProjectId, WorkflowId: context.Run.WorkflowId.Value,
+                ProcessId: origin?.AccountAuthority?.ProcessDefinitionId), cancellationToken);
+            if (!inspection.Allowed) {
+                return resultMapper.Failure(WorkflowExternalResponseServiceOutcome.InvalidResponse,
+                    $"{inspection.Code}: {inspection.Message}", context.Run, context.Request);
+            }
+        }
         var authorizedAction = validation.Action.Value;
         var authorizedActor = authorization.Authorization;
         WorkflowExternalResponseFingerprint fingerprint;

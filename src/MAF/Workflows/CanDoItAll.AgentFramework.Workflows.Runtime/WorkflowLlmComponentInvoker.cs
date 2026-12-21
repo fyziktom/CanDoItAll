@@ -4,6 +4,8 @@ using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
+using CanDoItAll.AgentFramework.ProviderHistory;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.AgentFramework.Workflows.Runtime;
 
@@ -18,7 +20,9 @@ public sealed class WorkflowLlmComponentInvoker(
     IProviderRuntimeProfileSource providerSource,
     IProviderProfileService providerProfileService,
     IWorkflowProviderInputAdmission inputAdmission,
-    TimeProvider? timeProvider = null) : IWorkflowLlmComponentInvoker
+    TimeProvider? timeProvider = null,
+    IDecisionInvocationPort? decisions = null,
+    IPromptFirewall? firewall = null) : IWorkflowLlmComponentInvoker
 {
     public async ValueTask<WorkflowNodeExecutionResult> ExecuteAsync(
         WorkflowDefinition definition,
@@ -32,9 +36,18 @@ public sealed class WorkflowLlmComponentInvoker(
         ArgumentNullException.ThrowIfNull(component);
         ArgumentNullException.ThrowIfNull(input);
 
+        var decision = node.Settings.Decision;
+        if (decision is not null && (decisions is null || !decision.IsValid ||
+            node.Settings.ProviderProfileId is not { } pinned || pinned == Guid.Empty || string.IsNullOrWhiteSpace(node.Settings.Model))) {
+            throw new InvalidOperationException("An executable decision requires an approved provider, model, input and valid thresholds.");
+        }
+
         var effectiveComponent = ApplyNodeExecutionOverrides(node, component);
         var provider = await ResolveProviderAsync(effectiveComponent, cancellationToken);
         var model = ResolveEffectiveModel(effectiveComponent, provider);
+        if (decision is null && !DecisionModelPolicy.SupportsChat(provider, model)) {
+            throw new InvalidOperationException("The selected model is restricted to decision calls.");
+        }
         var clock = timeProvider ?? TimeProvider.System;
         var now = clock.GetUtcNow();
         var invocationId = Guid.NewGuid();
@@ -46,39 +59,70 @@ public sealed class WorkflowLlmComponentInvoker(
                 "Its instructions are blank or contain the legacy template placeholder and must be backfilled from the component before execution.");
         }
 
-        var requiresJson = RequiresJsonOutput(effectiveComponent);
-        var messages = new[]
-        {
-            new LlmMessage(LlmMessageRole.System, node.Settings.Instructions.Trim()),
-            new LlmMessage(LlmMessageRole.User, BuildPrompt(definition, node, effectiveComponent, input))
-        };
-        var modelParameters = effectiveComponent.ModelSettings.MaxOutputTokens is { } maximum
-            ? JsonSerializer.Serialize(new Dictionary<string, int> {
-                [AgentProviderModelParameterPolicy.MaxOutputTokensConfigurationPropertyName] = maximum
-            })
-            : string.Empty;
-        var request = new LlmInvocationRequest(
-            provider,
-            model,
-            messages,
-            responseFormat: requiresJson
-                ? new LlmResponseFormat(
-                    true,
-                    ResolveResponseFormatJsonSchema(effectiveComponent),
-                    "workflow_llm_component_result",
-                    $"Workflow LLM component '{effectiveComponent.Name}' JSON result.")
-                : null,
-            settings: new LlmModelSettings(effectiveComponent.ModelSettings.Temperature, modelParameters),
-            correlationId: $"workflow:{definition.Id:N}:{node.Id}") {
-                History = WorkflowHistoryInvocation.Create(invocationId)
-            };
-
+        var requiresJson = decision is null && RequiresJsonOutput(effectiveComponent);
+        var history = WorkflowHistoryInvocation.Create(invocationId);
         await inputAdmission.RequireAsync(definition, node, input, cancellationToken);
+        var selected = decision?.SelectInput(input.PayloadJson) ?? input.PayloadJson;
+        if (firewall is not null) {
+            var origin = WorkflowExecutorExecutionAuditScope.CurrentOrigin;
+            var check = await firewall.InspectAsync(new(PromptChannel.WorkflowNode, selected,
+                ProjectId: (origin as WorkflowLaunchOrigin.ProjectStructureNode)?.ProjectId, WorkflowId: definition.Id.Value,
+                ProcessId: origin?.AccountAuthority?.ProcessDefinitionId), cancellationToken);
+            if (!check.Allowed) {
+                throw new InvalidOperationException($"{check.Code}: {check.Message}");
+            }
+            if (check.Verdict != PromptVerdict.Bypassed) {
+                await inputAdmission.RequireAsync(definition, node, input, cancellationToken);
+            }
+        }
 
         LlmInvocationResult response;
         try
         {
-            response = await llmInvocationPort.InvokeAsync(request, cancellationToken);
+            if (decision is not null) {
+                var target = new DecisionTarget(provider.Id, model, decision.Protocol);
+                if (!DecisionModelPolicy.Supports(provider, target)) {
+                    throw new InvalidOperationException("The selected provider model no longer supports this decision.");
+                }
+                var question = new DecisionQuestion(WorkflowDecisionBinding.QuestionId, node.Settings.Instructions.Trim());
+                var request = new DecisionRequest(invocationId, target, selected, [question]) {
+                    History = history,
+                    Caller = history.Caller,
+                    Workload = HistoryWorkload.Workflow,
+                    RevalidateAsync = token => inputAdmission.RequireAsync(definition, node, input, token)
+                };
+                var result = await decisions!.InvokeAsync(request, cancellationToken);
+                if (result.OperationId != invocationId || result.Target != target ||
+                    result.Answers is not [{ Id: WorkflowDecisionBinding.QuestionId, Kind: DecisionQuestionKind.Predicate, Probability: { } probability }]) {
+                    throw new InvalidOperationException("Decision result does not match the pinned workflow question.");
+                }
+                var output = JsonSerializer.Serialize(new { outcome = decision.Classify(probability), probability });
+                response = new(model, output, result.Usage);
+            } else {
+                var messages = new[] {
+                    new LlmMessage(LlmMessageRole.System, node.Settings.Instructions.Trim()),
+                    new LlmMessage(LlmMessageRole.User, BuildPrompt(definition, node, effectiveComponent, input))
+                };
+                var modelParameters = effectiveComponent.ModelSettings.MaxOutputTokens is { } maximum
+                    ? JsonSerializer.Serialize(new Dictionary<string, int> {
+                        [AgentProviderModelParameterPolicy.MaxOutputTokensConfigurationPropertyName] = maximum
+                    })
+                    : string.Empty;
+                var request = new LlmInvocationRequest(
+                    provider,
+                    model,
+                    messages,
+                    responseFormat: requiresJson
+                        ? new LlmResponseFormat(true, ResolveResponseFormatJsonSchema(effectiveComponent),
+                            "workflow_llm_component_result", $"Workflow LLM component '{effectiveComponent.Name}' JSON result.")
+                        : null,
+                    settings: new LlmModelSettings(effectiveComponent.ModelSettings.Temperature, modelParameters),
+                    correlationId: $"workflow:{definition.Id:N}:{node.Id}") {
+                    History = history,
+                    RevalidateAsync = token => inputAdmission.RequireAsync(definition, node, input, token)
+                };
+                response = await llmInvocationPort.InvokeAsync(request, cancellationToken);
+            }
         }
         catch (Exception exception)
         {
@@ -97,7 +141,7 @@ public sealed class WorkflowLlmComponentInvoker(
                     : checked(failureUsage.InputTokens + failureUsage.OutputTokens),
                 toolCallCount: 0,
                 failureCompletedAtUtc);
-            unavailable = WorkflowHistoryInvocation.Attach(unavailable, request.History);
+            unavailable = WorkflowHistoryInvocation.Attach(unavailable, history);
             if (exception is OperationCanceledException cancelled) {
                 throw new WorkflowUsageCancellationException(cancelled, [unavailable]);
             }
@@ -127,7 +171,7 @@ public sealed class WorkflowLlmComponentInvoker(
                 completedAtUtc)
         };
 
-        usageObservations[0] = WorkflowHistoryInvocation.Attach(usageObservations[0], request.History);
+        usageObservations[0] = WorkflowHistoryInvocation.Attach(usageObservations[0], history);
         var payload = response.ResponseText.Trim();
         try
         {
@@ -147,7 +191,7 @@ public sealed class WorkflowLlmComponentInvoker(
         return new WorkflowNodeExecutionResult(
             node.Id,
             payload,
-            component.ResultShape)
+            decision is null ? component.ResultShape : WorkflowDecisionBinding.Output)
         {
             Usage = WorkflowUsageCompatibilityProjection.Project(usageObservations, provider.Name, model),
             UsageObservations = usageObservations
@@ -190,7 +234,7 @@ public sealed class WorkflowLlmComponentInvoker(
         var matchingProvider = providers
             .Select(providerProfileService.NormalizeImportedProfile)
             .Where(provider => provider.IsEnabled && provider.Purpose == ProviderProfilePurpose.Chat)
-            .FirstOrDefault(provider => ModelMatches(provider, component.Model));
+            .FirstOrDefault(provider => ModelMatches(provider, component.Model) && DecisionModelPolicy.SupportsChat(provider, component.Model));
         if (matchingProvider is not null)
         {
             return matchingProvider;

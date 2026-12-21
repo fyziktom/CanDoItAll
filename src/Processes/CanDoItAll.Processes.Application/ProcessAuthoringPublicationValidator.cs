@@ -14,6 +14,7 @@ internal static class ProcessAuthoringPublicationValidator {
                 throw new InvalidOperationException("A published definition requires at least one executable step.");
             }
             foreach (var step in definition.Steps) {
+                step.RequireCompatibleModelDecision();
                 if (!string.IsNullOrEmpty(step.DecisionRoleKey) && !roles.Contains(step.DecisionRoleKey) ||
                         step.RoleAssignments.Any(binding => !roles.Contains(binding.RoleKey))) {
                     throw new InvalidOperationException($"Step '{step.Key}' references a role outside the definition.");

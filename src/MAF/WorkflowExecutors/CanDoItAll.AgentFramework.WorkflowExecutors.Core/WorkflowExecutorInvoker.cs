@@ -1,5 +1,6 @@
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.AgentFramework.Core;
 
@@ -8,7 +9,9 @@ public sealed class WorkflowExecutorInvoker(
     IEnumerable<IWorkflowExecutor> executors,
     IWorkflowExecutorExecutionObserver? executionObserver = null,
     IWorkflowExecutorApprovalGate? approvalGate = null,
-    TimeProvider? timeProvider = null) : IWorkflowExecutorInvoker
+    TimeProvider? timeProvider = null,
+    IPromptFirewall? firewall = null,
+    IWorkflowProviderInputAdmission? inputAdmission = null) : IWorkflowExecutorInvoker
 {
     private readonly IReadOnlyDictionary<WorkflowExecutorId, IWorkflowExecutor> executorsById = BuildExecutorsById(executors);
     private readonly IWorkflowExecutorExecutionObserver executionObserver = executionObserver ?? new NullWorkflowExecutorExecutionObserver();
@@ -96,6 +99,21 @@ public sealed class WorkflowExecutorInvoker(
         using var invocationScope = WorkflowExecutorExecutionAuditScope.PushInvocation(definition, node, input,
             invocationContext.ExecutionOccurrence, invocationContext.CompilerContractVersion ??
                 WorkflowExecutorExecutionAuditScope.CurrentInvocation?.CompilerVersion ?? WorkflowProviderDisclosureProtocol.Current);
+
+        if (firewall is not null && await firewall.AppliesAsync(PromptChannel.WorkflowNode, cancellationToken)) {
+            var admission = inputAdmission ?? throw new InvalidOperationException("Executor inspection requires Workflow input admission.");
+            await admission.RequireExecutorInspectionAsync(definition, node, input, cancellationToken);
+            var origin = WorkflowExecutorExecutionAuditScope.CurrentOrigin;
+            var inspection = await firewall.InspectAsync(new(PromptChannel.WorkflowNode, input.PayloadJson,
+                ProjectId: (origin as WorkflowLaunchOrigin.ProjectStructureNode)?.ProjectId, WorkflowId: definition.Id.Value,
+                ProcessId: origin?.AccountAuthority?.ProcessDefinitionId), cancellationToken);
+            if (!inspection.Allowed) {
+                throw new InvalidOperationException($"{inspection.Code}: {inspection.Message}");
+            }
+            if (inspection.Verdict != PromptVerdict.Bypassed) {
+                await admission.RequireExecutorInspectionAsync(definition, node, input, cancellationToken);
+            }
+        }
 
         Exception? lastException = null;
         var maxAttemptIndex = policy.MaxRetryAttempts;

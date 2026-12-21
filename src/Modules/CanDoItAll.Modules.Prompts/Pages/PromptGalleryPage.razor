@@ -33,6 +33,9 @@
                             Disabled="@(!RendererInfo.IsInteractive)"
                             Click="@(() => suitesOpen = true)" />
     @if (CanEdit) {
+    <PageHeaderActionButton Icon="shield" Label="Prompt firewall" TestId="prompt-gallery-firewall"
+                            TooltipText="Administrator controls, simulation and inspection history."
+                            Disabled="@(!RendererInfo.IsInteractive)" Click="@(() => policyOpen = true)" />
     <PageHeaderActionButton Icon="history" Label="Change history" TestId="prompt-gallery-history-open"
                             Disabled="@(!RendererInfo.IsInteractive)" Click="@(() => historyOpen = true)" />
     <PageHeaderActionButton Icon="add"
@@ -69,6 +72,10 @@
 @if (overviewOpen) {
     <PromptGalleryOverviewHost AllowEdit="@CanEdit" Closed="@(() => overviewOpen = false)"
                                Browse="BrowseOverview" OpenItem="OpenOverviewItemAsync" />
+}
+
+@if (policyOpen && CanEdit) {
+    <PromptPolicyHost Closed="@(() => policyOpen = false)" />
 }
 
 @if (suitesOpen) {
@@ -113,6 +120,7 @@
     private UrlStateBinding<PromptGalleryUrlState> url = default!;
     private PromptGallerySearchHost? searchHost;
     private bool overviewOpen;
+    private bool policyOpen;
     private bool suitesOpen;
     private bool historyOpen;
     private Guid? selectedItemId;

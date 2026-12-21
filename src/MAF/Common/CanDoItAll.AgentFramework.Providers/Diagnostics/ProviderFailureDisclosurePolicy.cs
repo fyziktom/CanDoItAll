@@ -46,6 +46,7 @@ public static class ProviderFailureDisclosurePolicy
                 ? SanitizedHealthSuccessMessage
                 : SanitizedHealthFailureMessage,
             SuggestedModels = provider.SuggestedModels.ToArray(),
+            DecisionModels = [],
             ModelThinkingEffortCapabilities =
                 provider.ModelThinkingEffortCapabilities.ToArray()
         };

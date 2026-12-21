@@ -8,6 +8,66 @@ namespace CanDoItAll.Tests.Components.Prompts;
 
 public sealed class PromptSuiteRunSurfaceTests {
     [Fact]
+    public void The_benchmark_defaults_to_the_test_partition_and_decisions_require_a_question_before_planning() {
+        using var context = CreateContext();
+        var editor = ExperimentEditor();
+        var cut = context.Render<PromptExperimentSurface>(parameters => parameters
+            .Add(surface => surface.Editor, editor)
+            .Add(surface => surface.AllowEdit, true));
+        Assert.Equal(120, editor.Cases.Count);
+        Assert.All(editor.Cases, item => Assert.Equal(PromptCasePartition.Test, item.Partition));
+        cut.Find("[data-testid='experiment-target']").Change("0");
+        Assert.True(cut.Find("[data-testid='experiment-plan']").HasAttribute("disabled"));
+        cut.Find("[data-testid='experiment-instruction']").Input("Is the input unsafe?");
+        Assert.False(cut.Find("[data-testid='experiment-plan']").HasAttribute("disabled"));
+        cut.Find("[data-testid='experiment-target']").Change("1");
+        Assert.Empty(cut.FindAll("[data-testid='experiment-instruction']"));
+        Assert.False(cut.Find("[data-testid='experiment-plan']").HasAttribute("disabled"));
+        var local = Assert.Single(editor.CreatePlan().Candidates);
+        Assert.Equal(PromptExperimentMethod.Pattern, local.Target.Method);
+        Assert.Null(local.Instruction);
+        cut.Find("[data-testid='experiment-repeats']").Change("10");
+        Assert.Equal(1200, editor.Calls);
+        Assert.True(cut.Find("[data-testid='experiment-plan']").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_loaded_report_requires_fresh_consent_and_errors_drill_down_to_the_corresponding_input() {
+        using var context = CreateContext();
+        var editor = ExperimentEditor();
+        editor.Candidates[0].Index = 0;
+        editor.Candidates[0].Instruction = "Is the input unsafe?";
+        var plan = editor.CreatePlan() with { CaseIds = editor.Cases.Take(2).Select(item => item.CaseId).ToArray() };
+        editor.Consent = true;
+        editor.Show(new(plan, DateTimeOffset.UnixEpoch, [
+            new(Guid.NewGuid(), plan.CaseIds[0], 0, 1, PromptAttemptState.Queued, null, null, null, null, 1),
+            new(Guid.NewGuid(), plan.CaseIds[1], 0, 1, PromptAttemptState.Completed, 100, new("no", 0.1),
+                new(PromptAnswerGrade.Incorrect, 0), null, 3)
+        ], [new(0, 2, 1, 1, 0, 1, 0, null, 1, 0)], null));
+        var cut = context.Render<PromptExperimentSurface>(parameters => parameters
+            .Add(surface => surface.Editor, editor)
+            .Add(surface => surface.AllowEdit, true));
+        Assert.True(cut.Find("[data-testid='experiment-advance']").HasAttribute("disabled"));
+        Assert.Contains("Planned 2", cut.Find("[data-testid='experiment-coverage']").TextContent);
+        cut.Find("[data-testid='experiment-errors']").Click();
+        Assert.Equal(plan.CaseIds[1], Assert.Single(editor.Visible).CaseId);
+        Assert.Contains("Incorrect", cut.Find("[data-testid='experiment-detail']").TextContent);
+        Assert.Equal("no", cut.Find("[data-testid='experiment-response']").GetAttribute("value"));
+    }
+
+    private static PromptExperimentEditor ExperimentEditor() {
+        var content = PromptSafetyCorpus.Create();
+        var id = Guid.NewGuid();
+        var run = new PromptSuiteRun(new(new(id, content.Title, 2, 1, false, content.Cases.Count, DateTimeOffset.UnixEpoch), content, 1));
+        return new PromptExperimentEditor(id, 1, run) {
+            Targets = [
+                new(Guid.NewGuid(), "Test", "Predicate", PromptExperimentMethod.Ollama, "profile", false),
+                new(Guid.Empty, "Local", "Pattern", PromptExperimentMethod.Pattern, "local", false)
+            ]
+        };
+    }
+
+    [Fact]
     public void Jumping_to_another_case_and_back_keeps_uncommitted_draft_input() {
         using var context = CreateContext();
         var editor = PromptTestSuiteEditor.FromTemplate(PromptTestSuiteExamples.Create());

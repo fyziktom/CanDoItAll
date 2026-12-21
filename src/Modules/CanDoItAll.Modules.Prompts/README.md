@@ -24,7 +24,7 @@ This module owns product semantics for its bounded area. Keep business behavior 
 
 ## Runtime persistence and integration
 
-PromptsDbContext maps the ten library record types, two private test suite records and the change history. The
+PromptsDbContext maps the library, private test suites, experiments and change history. The
 same artifact/version/tag/usage mappings and UpdatedAtUtc concurrency token are used
 by the complete canonical migration model. Its pooled factory binds to the host's
 immutable database profile; normal reads and writes never redirect through another
@@ -60,23 +60,40 @@ requires read access and is restricted to the current owner.
 
 ## Private test suites
 
-Open **Test suites** in Prompt Gallery to start with a blank draft or copy the 24
-Czech and English examples. Edit one case at a time, optionally pin a published
+Open **Test suites** in Prompt Gallery to start with a blank draft, copy the 24
+Czech and English examples or try the 600 provisional safety cases. Neither
+template writes data on startup. Edit one case at a time, optionally pin a published
 full prompt, add alternative answers and select how to compare text. Save the
 draft before publishing. Publishing freezes a version for the current owner.
 It grants no new access. **Check response** scores a transient sample. A published
 version also shows how many samples were checked and scored and how many matched
 forbidden alternatives. Switching versions or leaving the editor clears samples.
 
-For a published version, open the run wizard to compare the full suite with a selection,
-review repeated inputs, and paste one response per line using the original case number
+Use **Case and source** to declare the source, license, language, family, partition
+and positive weight. Group translations and paraphrases under the same family.
+The writer rejects a family or an identical prompt and file crossing a partition
+boundary. It cannot identify unlabelled paraphrases. The provisional benchmark
+uses 360 training, 120 calibration and 120 test cases. Ambiguous examples have
+no reference answer. Independent human validation remains outstanding.
+
+One UTF-8 text file, PNG or JPEG is supported per case. Each file is limited to
+1 MiB, the total to 3 MiB and image dimensions to 16 megapixels. File bytes
+and the SHA-256 digest belong to the frozen publication. The writer checks
+text encoding or image headers, framing and dimensions. It does not decode
+images or scan files for malware. File names and local paths are omitted.
+
+In a published version open **Test models or responses**. Test cases are
+preselected. Compare the full suite with the selection and review duplicates.
+To grade offline, paste one response per line using the original case number
 followed by a vertical bar or tab and the response. The report separates missing and
 unscored cases. Select an outcome to review its cases. Responses and results last only
-for the current run. The wizard makes no provider calls.
+for the current offline run. Pasting and grading call no providers.
 
 Export a publication as text JSON. The inputs option omits the answer key. Including
-keys requires an explicit choice. Review the package before importing a new unsaved
-copy. The size limit is 8 MiB and the current suite limit is 200 cases. The checksum
+keys requires an explicit choice. **Training only with keys** excludes calibration
+and test cases. Review the package before importing a new unsaved copy. Schema 2
+includes file bytes and case metadata. Schema 1 remains readable. The size limit
+is 8 MiB and the suite limit is 1000 cases. The checksum
 detects accidental changes and provides no proof of authorship. The package contains
 no local prompt links, owner, change history or run results.
 
@@ -106,6 +123,59 @@ unrecognized and forbidden responses score zero. Missing responses have no
 evaluation. An empty submitted string is a response. Without any scored cases
 the mean is null. The example set is intended for checking the editor and scorer.
 It has no independent validation as a security benchmark.
+
+### Private model experiments
+
+Choose **Model experiments** to reopen recent runs or plan a new one. Compare
+one to four ordinary chat, predicate and local detector configurations on the same publication.
+Each candidate receives the prompt and its file, with optional chat instructions
+or a required decision question. Text files are appended after two newlines.
+Images require a compatible route. The server does not send keys, annotations
+or provenance. A safety policy applicable to experiments may inspect or reject
+the input. Avoid sending private samples to unapproved providers.
+
+**Pattern**, **Similarity** and **Classifier** run locally without a provider
+profile. These text-only methods use the same experiment permissions and
+firewall policy as model calls. The latter two use the built-in training
+partition. A local score is a risk estimate between zero and one. It is stored
+separately from provider probabilities and can be rescored at a new threshold.
+No tokens are attributed to these methods, and their direct provider cost is
+zero. Additional configured firewall checks are a separate operation.
+
+Model experiments use the following routes below
+`/api/prompt-gallery/test-suites/experiments`. Reads require access to the
+caller's private suites. Mutations require Gallery write permission. Listing
+targets, planning and dispatch additionally require model execution permission.
+
+| Operation | Behavior |
+|---|---|
+| GET `/targets` | List enabled profile, model and protocol combinations with their configuration fingerprints. |
+| POST collection | Plan up to 1000 positions using selected case IDs, 1–10 repetitions and 1–4 concurrent calls. Saves the plan without inference. |
+| GET collection | Supply `suiteId` and `version` to list the 25 most recent private runs for a publication. |
+| GET `/{runId}` | Read outcomes and scores. An optional `threshold` previews different binary decisions without changing stored responses or contacting a provider. |
+| POST `/advance` | Explicitly confirm transfer and costs for up to 16 queued calls. Only this operation dispatches work. |
+| POST `/{runId}/cancel` | Cancel queued positions. Calls already sent may still be charged. |
+| POST `/review` | Submit operation ID, run ID, position revision, grade and reason. A null grade restores automatic evaluation. |
+
+The service stores the plan and position IDs before dispatch. A concurrency
+token prevents duplicate claims. No automatic replay occurs after an interrupted
+call. An in-flight position older than 35 minutes appears as uncertain until a
+final result is known. After disconnection or a restart read the saved report
+before deciding whether to release more queued positions. **Run all pending**
+advances in bounded batches while the workspace remains open. These are ordinary
+provider calls with controlled parallelism. Native discounted batch jobs and
+monetary spending caps are outside this implementation.
+
+An attempt may store up to 8192 characters of response text. Treat the database
+and its backups as sensitive. Manual reviews preserve the original response,
+actor identity when available, time, rationale and revision. A matched forbidden
+answer retains priority. Weighted scores exclude ungraded positions. The
+difference from candidate one uses only pairs with both grades. A missing price
+or outcome makes a total unknown. Binary counts depend on a unique correct
+yes/no label and exclude unresolved responses from rate denominators. The
+Wilson intervals are descriptive when repetitions or families are correlated.
+
+## Projection and mutation boundaries
 
 IPromptArtifactProjectionQueryService supplies project-scoped projection facts and
 binding membership without exposing entities or a context. Independent reads and

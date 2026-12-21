@@ -75,7 +75,12 @@
             return;
         }
         var bytes = PromptSuitePackage.Export(published, mode);
-        var name = mode == PromptSuiteExport.Inputs ? "inputs" : "with-keys";
+        var name = mode switch {
+            PromptSuiteExport.Inputs => "inputs",
+            PromptSuiteExport.WithAnswerKeys => "with-keys",
+            PromptSuiteExport.TrainingWithKeys => "training-with-keys",
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        };
         using var data = new DotNetStreamReference(new MemoryStream(bytes, writable: false));
         await BrowserInterop.InvokeVoidAsync(module, "downloadFileFromStream", token, $"prompt-suite-v{version}-{name}.json", data);
         open = false;

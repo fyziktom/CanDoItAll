@@ -105,7 +105,7 @@ public sealed class PromptTestSuiteService(
         if (row.Revision != request.ExpectedRevision || !row.HasUnpublishedChanges) {
             throw Conflict();
         }
-        var content = ReadContent(row.DraftJson);
+        var content = PrepareContent(ReadContent(row.DraftJson));
         await RequireSourcesAsync(db, content, cancellationToken);
         row.LatestVersion++;
         row.HasUnpublishedChanges = false;
@@ -150,7 +150,7 @@ public sealed class PromptTestSuiteService(
         }
     }
 
-    private static async Task RequireSourcesAsync(PromptsDbContext db, PromptTestSuiteContent content,
+    internal static async Task RequireSourcesAsync(PromptsDbContext db, PromptTestSuiteContent content,
         CancellationToken cancellationToken) {
         var pinned = content.Cases.Where(item => item.PromptVersionId.HasValue).ToArray();
         if (pinned.Length == 0) {
@@ -175,8 +175,14 @@ public sealed class PromptTestSuiteService(
         if (content.Cases is null || content.Cases.Count is < 1 or > MaximumCases) {
             throw Invalid($"Supply between 1 and {MaximumCases} test cases.");
         }
+        if (content.Source is { Length: > 512 } || content.License is { Length: > 200 }) {
+            throw Invalid("Use at most 512 characters for the source and 200 for the license.");
+        }
         var cases = new PromptTestCase[content.Cases.Count];
         var ids = new HashSet<Guid>();
+        var families = new Dictionary<string, PromptCasePartition>(StringComparer.OrdinalIgnoreCase);
+        var inputs = new Dictionary<(string, string?), PromptCasePartition>();
+        var fileBytes = 0;
         var size = content.Title.Length;
         for (var i = 0; i < cases.Length; i++) {
             var item = content.Cases[i];
@@ -193,9 +199,26 @@ public sealed class PromptTestSuiteService(
             if (size > MaximumContentLength) {
                 throw Invalid($"Combined suite text exceeds {MaximumContentLength} characters.");
             }
-            cases[i] = item with { Answers = item.Answers.ToArray() };
+            if (!Enum.IsDefined(item.Partition) || item.Weight is <= 0 or > 1000 ||
+                item.Family is { Length: > 128 } || item.Language is { Length: > 32 }) {
+                throw Invalid($"Check partition, family, language and positive weight in case {i + 1}.");
+            }
+            var family = item.Family?.Trim();
+            if (!string.IsNullOrEmpty(family) && !families.TryAdd(family, item.Partition) && families[family] != item.Partition) {
+                throw Invalid($"Case {i + 1} belongs to a family used in a different partition.");
+            }
+            var attachment = item.Attachment is null ? null : PromptCaseFiles.Prepare(item.Attachment);
+            fileBytes += attachment?.Data.Length ?? 0;
+            if (fileBytes > MaximumSuiteBytes) {
+                throw Invalid("Combined attachments exceed 3 MiB.");
+            }
+            var identity = (item.Input, attachment?.Sha256);
+            if (!inputs.TryAdd(identity, item.Partition) && inputs[identity] != item.Partition) {
+                throw Invalid($"Case {i + 1} repeats an input in a different partition.");
+            }
+            cases[i] = item with { Answers = item.Answers.ToArray(), Attachment = attachment, Family = family };
         }
-        return new(content.Title.Trim(), cases);
+        return content with { Title = content.Title.Trim(), Cases = cases };
     }
 
     private static PromptTestSuiteContent ReadContent(string json)

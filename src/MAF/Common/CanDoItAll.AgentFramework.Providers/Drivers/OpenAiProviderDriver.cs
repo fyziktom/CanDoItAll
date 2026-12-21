@@ -13,7 +13,9 @@ public sealed class OpenAiProviderDriver(
     HttpClient httpClient,
     IProviderDriverCredentialResolver credentialResolver,
     IProviderHttpClientSelector? httpClientSelector = null,
-    IProviderInferenceRelayTransport? inferenceRelayTransport = null) :
+    IProviderInferenceRelayTransport? inferenceRelayTransport = null,
+    HttpClient? decisionClient = null) :
+    IProviderDecisionDriver,
     IProviderHealthDriver,
     IProviderModelCatalogDriver,
     IProviderChatCompletionDriver,
@@ -27,6 +29,7 @@ public sealed class OpenAiProviderDriver(
     private static readonly IReadOnlySet<AgentProviderCapabilityKind> SupportedCapabilities = new HashSet<AgentProviderCapabilityKind>
     {
         AgentProviderCapabilityKind.Health,
+        AgentProviderCapabilityKind.Decision,
         AgentProviderCapabilityKind.ModelCatalog,
         AgentProviderCapabilityKind.ChatCompletion,
         AgentProviderCapabilityKind.ImageGeneration,
@@ -35,6 +38,10 @@ public sealed class OpenAiProviderDriver(
     };
 
     public ProviderKind ProviderKind => ProviderKind.OpenAi;
+
+    public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) =>
+        DecisionTransport.SendAsync(decisionClient ?? ResolveHttpClient(request.Provider), request, DecisionProtocol.OpenAI,
+            BuildEndpoint(request.Provider, "decisions"), cancellationToken, () => ResolveCredential(request.Provider));
 
     public IReadOnlySet<AgentProviderCapabilityKind> Capabilities => SupportedCapabilities;
 
@@ -82,6 +89,10 @@ public sealed class OpenAiProviderDriver(
                 cancellationToken).ConfigureAwait(false);
             var suggestedModels = models.Select(model => model.Model).ToList();
             var model = ResolveHealthModel(provider, suggestedModels, ManagedSeedProviderFallbacks.OpenAiDefaultModel);
+            if (!DecisionModelPolicy.SupportsChat(provider, model)) {
+                return new ProviderHealthResult(suggestedModels.Contains(model, StringComparer.Ordinal),
+                    "Only the OpenAI catalog was checked. Use the dedicated probe for this decision-only model.", suggestedModels);
+            }
             var result = await CompleteChatAsync(
                 CreateHealthChatRequest(provider, model),
                 cancellationToken).ConfigureAwait(false);
@@ -219,6 +230,9 @@ public sealed class OpenAiProviderDriver(
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (request.RequireCompleteResponse) {
+            DecisionTransport.EnsureComplete(document.RootElement, false);
+        }
         var choice = document.RootElement.GetProperty("choices")[0].GetProperty("message");
         var usage = document.RootElement.TryGetProperty("usage", out var usageElement)
             ? usageElement
@@ -423,6 +437,9 @@ public sealed class OpenAiProviderDriver(
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (request.RequireCompleteResponse) {
+            DecisionTransport.EnsureComplete(document.RootElement, true);
+        }
         return ProviderDriverProtocol.ReadOpenAiResponsesResult(request.Model, document.RootElement) with {
             RemoteRequest = ProviderResponseCorrelation.Read(request.Provider, response)
         };

@@ -10,7 +10,7 @@ public sealed record PromptCaseResponse(
 
 [Description("Responses for one published version. Omit cases without a response.")]
 public sealed record GradePromptTestSuite(
-    [property: JsonRequired, Description("Up to 200 responses with at most 1048576 characters in total.")] IReadOnlyList<PromptCaseResponse> Responses);
+    [property: JsonRequired, Description("Up to 1000 responses with at most 1048576 characters in total.")] IReadOnlyList<PromptCaseResponse> Responses);
 
 [Description("Result for a single case. The original input, response and answer key are excluded.")]
 public sealed record PromptCaseResult(

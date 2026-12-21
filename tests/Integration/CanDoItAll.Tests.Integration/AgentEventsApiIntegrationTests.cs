@@ -13,6 +13,7 @@ using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.AgentFramework.Hosting;
 using IProviderRuntimeAdministrationService = CanDoItAll.Modules.AgentFramework.ProviderManagement.IProviderRuntimeAdministrationService;
 using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.SharedKernel.Streaming;
 using CanDoItAll.Web.Api;
 using CanDoItAll.Web.Api.Streaming;
@@ -200,6 +201,7 @@ public sealed class AgentEventsApiIntegrationTests
         using var providerAdministrationProxy =
             (ProviderAdministrationProxy)(object)providerAdministration;
         using var requestServices = new ServiceCollection()
+            .AddSingleton<IPromptFirewall, AllowProviderInspection>()
             .AddSingleton(Options.Create(new ApiAccessOptions { Authorization = new() { Enabled = false } }))
             .BuildServiceProvider();
         var context = new DefaultHttpContext { RequestServices = requestServices };
@@ -222,6 +224,14 @@ public sealed class AgentEventsApiIntegrationTests
 
         await providerAdministrationProxy.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(1));
         Assert.True(providerAdministrationProxy.Completion.Task.IsCanceled);
+    }
+
+    private sealed class AllowProviderInspection : IPromptFirewall {
+        public ValueTask<PromptInspection> InspectAsync(PromptInput input, CancellationToken cancellationToken = default) {
+            Assert.Equal(PromptChannel.ProviderTest, input.Channel);
+            Assert.Contains("Test cancellation ownership.", input.Text, StringComparison.Ordinal);
+            return ValueTask.FromResult(PromptInspection.Bypassed);
+        }
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.RemoteInstances;
 using System.ComponentModel;
 using CanDoItAll.AgentFramework.Core;
@@ -1370,6 +1371,10 @@ internal static class AgentsApi
         IProviderRuntimeAdministrationService providerAdministration,
         CancellationToken cancellationToken)
     {
+        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.ProviderTest,
+            PromptProtectionApi.ProviderInput(request.SystemPrompt, request.Messages, request.Prompt))) is { } denied) {
+            return denied;
+        }
         try
         {
             return Results.Ok(await providerAdministration.RunProviderTestChatAsync(
@@ -1976,6 +1981,10 @@ internal static class AgentsApi
         if (validation is not null)
         {
             return validation;
+        }
+        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentChatApi, request.Prompt, agentId,
+            HasAttachments: request.AttachmentPaths is { Count: > 0 })) is { } denied) {
+            return denied;
         }
 
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
@@ -3000,6 +3009,10 @@ internal static class AgentsApi
         if (validation is not null)
         {
             return validation;
+        }
+        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentRunApi, request.Prompt, request.AgentId,
+            HasAttachments: request.InputAttachmentPaths is { Count: > 0 })) is { } denied) {
+            return denied;
         }
 
         AgentActivityApiResults.SetOperationIdHeader(

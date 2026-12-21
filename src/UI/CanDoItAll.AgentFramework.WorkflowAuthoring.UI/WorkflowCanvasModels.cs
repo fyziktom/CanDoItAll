@@ -103,6 +103,8 @@ public sealed class WorkflowCanvasNodeDraft(WorkflowNodeId id, WorkflowNodeKind 
 
     public string Model { get; set => Changes.Set(WorkflowDraftField.Model, ref field, value); } = string.Empty;
 
+    public WorkflowDecisionBinding? Decision { get; set => Changes.Set(WorkflowDraftField.Decision, ref field, value); }
+
     public Guid? AgentId { get; set => Changes.Set(WorkflowDraftField.AgentId, ref field, value); }
 
     public WorkflowId? SubworkflowId { get; set => Changes.Set(WorkflowDraftField.SubworkflowId, ref field, value); }
@@ -307,6 +309,7 @@ public static class WorkflowCanvasDefinitionMapper
                 ComponentId = node.Settings.ComponentId,
                 ProviderProfileId = node.Settings.ProviderProfileId,
                 Model = node.Settings.Model,
+                Decision = node.Settings.Decision,
                 AgentId = node.Settings.AgentId,
                 SubworkflowId = node.Settings.SubworkflowId,
                 ExternalRequestKind = node.Settings.ExternalRequestKind,
@@ -358,6 +361,7 @@ public static class WorkflowCanvasDefinitionMapper
                     InputShape = node.InputShape,
                     ResultShape = node.ResultShape,
                     ProviderProfileId = node.ProviderProfileId,
+                    Decision = node.Decision,
                     Model = node.Model,
                     ExecutorId = node.ExecutorId,
                     ExecutorSettingsJson = node.ExecutorSettingsJson,

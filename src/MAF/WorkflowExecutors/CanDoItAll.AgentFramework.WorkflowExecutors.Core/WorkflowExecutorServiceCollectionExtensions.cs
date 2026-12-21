@@ -1,3 +1,5 @@
+using CanDoItAll.AgentFramework.Workflows.Abstractions;
+using CanDoItAll.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -22,7 +24,9 @@ public static class WorkflowExecutorServiceCollectionExtensions
                     serviceProvider.GetServices<IWorkflowExecutor>()),
                 serviceProvider.GetService<IWorkflowExecutorExecutionObserver>(),
                 serviceProvider.GetService<IWorkflowExecutorApprovalGate>(),
-                serviceProvider.GetService<TimeProvider>()));
+                serviceProvider.GetService<TimeProvider>(),
+                serviceProvider.GetService<IPromptFirewall>(),
+                serviceProvider.GetService<IWorkflowProviderInputAdmission>()));
         services.TryAddScoped<IWorkflowExecutorInvoker>(serviceProvider =>
             serviceProvider.GetRequiredService<WorkflowExecutorInvoker>());
 
