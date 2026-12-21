@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-21T00:52:41.523986+00:00",
+  "generated_utc": "2026-12-21T13:15:30.212804+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16407,
+  "allowance_count": 16416,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -14465,6 +14465,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261218175205_TransferredProjectCharges.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "ffe5bd9e28c89218ac7c306e2da776040d8ca95d28f4d144a9bbeec080d9ced5",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221124741_AddPrivatePromptTestSuites.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "4f13644b221a436d5f1cc40e1175307c4971e895d12f33846fbcfb4b02b7889a",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221124741_AddPrivatePromptTestSuites.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "59529f513848f3483c7bc50d9116f79e77dd7c43193bf6d3d868929542b75f98",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221124741_AddPrivatePromptTestSuites.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "5d8e02550d72b2fab04e0b36dae1a847eb958162a2eda5b15dac4a0fa46c9f0f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221124741_AddPrivatePromptTestSuites.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "8baaad839d37d1b1ba618a0dd8b6188899a2b6da7a4a97ba2304793400b81dbb",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221124741_AddPrivatePromptTestSuites.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "199f257e11347bb86c9d37f59c60276422e3023891c749fe87f8d6387e54a9b1",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221124741_AddPrivatePromptTestSuites.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "702bd4ff0b53d942438d474d4c286d6f118f894e96f2c9d30e071a784527b0aa",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221124741_AddPrivatePromptTestSuites.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "a7390b1c33263ddd2d14d301351a93fce7d5f7c06bbe6c305d770bf694c2b4c8",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221124741_AddPrivatePromptTestSuites.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "a963bf1b3799389a40292d02b7d7ce4dcbb2ce671e0e62b4f2d4509ccdad512c",
       "count": 1
     },
     {
@@ -59525,6 +59573,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Projects/_Imports.razor",
       "category": "external-tool",
       "source_fingerprint": "eacf8314ac4be0de30c589313c41df2adae3daa2d186e00788d3726cf808b2c0",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Prompts.Contracts/PromptAnswerGrading.cs",
+      "category": "case-policy",
+      "source_fingerprint": "4e54c6605ef6b1807c22e55249e6af4d162cfd7eee9b379b9351a87d173c3b7c",
       "count": 1
     },
     {

@@ -14,6 +14,8 @@ public sealed class PromptsDbContext(DbContextOptions<PromptsDbContext> options)
         modelBuilder.ApplyConfiguration(new PromptTemplateTokenConfiguration());
         modelBuilder.ApplyConfiguration(new PromptCompatibilityWarningPreferenceConfiguration());
         modelBuilder.ApplyConfiguration(new PromptUsageRecordConfiguration());
+        modelBuilder.ApplyConfiguration(new PromptTestSuiteConfiguration());
+        modelBuilder.ApplyConfiguration(new PromptTestSuiteVersionConfiguration());
         base.OnModelCreating(modelBuilder);
     }
 }

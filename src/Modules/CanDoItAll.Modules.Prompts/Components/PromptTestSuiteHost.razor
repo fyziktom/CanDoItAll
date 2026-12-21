@@ -1,0 +1,319 @@
+@implements IAsyncDisposable
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.Extensions.Logging
+@inject IPromptTestSuiteService Suites
+@inject IPromptGalleryService Gallery
+@inject PromptGalleryChanges Changes
+@inject IPromptGalleryUiAccess Access
+@inject ILogger<PromptGalleryObservation> ObserverLog
+@inject ILogger<PromptTestSuiteHost> Log
+
+<NavigationLock OnBeforeInternalNavigation="CheckNavigation" ConfirmExternalNavigation="@HasPendingWork" />
+<Dialog IsOpen="true" Eyebrow="Prompt gallery" Title="Test suites" Subtitle="@Subtitle" Size="ModalSize.Wide"
+        DenseChrome="true" CloseOnBackdrop="false" TestId="prompt-test-suites-dialog" OnClose="@(() => LeaveAsync(true))">
+    <ChildContent>
+        <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+            @if (error is not null) {
+                <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="prompt-suite-error">
+                    <TextBlock Value="@error" />
+                </Alert>
+            }
+            @if (retired) {
+                <TextBlock Value="Gallery access changed. Reopen with current access to continue." />
+            } else if (picking is not null) {
+                <PromptGallerySearchHost Compact="true" PageSize="8" AllowEdit="false" AllowFavorites="false"
+                                         Request="@pickerRequest" SelectText="Use version" Selected="SelectPromptAsync" />
+            } else if (editor is not null) {
+                <PromptTestSuiteSurface @key="editor" Editor="@editor" Busy="@(busy || leaving.HasValue)" AllowEdit="@AllowEdit"
+                                        Changed="Edited" VersionSelected="SelectVersionAsync" PickRequested="Pick" />
+            } else if (page is not null) {
+                @if (AllowEdit) {
+                    <FormSection Title="Prompt safety examples · 24 cases in Czech and English">
+                        <Actions>
+                            <Button Text="Use examples" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@busy"
+                                    Click="@(() => Create(PromptTestSuiteExamples.Create()))" data-testid="prompt-suite-examples" />
+                        </Actions>
+                        <ChildContent>
+                            <TextBlock TextStyle="TextStyle.Body2" Value="@PromptTestSuiteExamples.Question" />
+                        </ChildContent>
+                    </FormSection>
+                }
+                @if (page.TotalCount == 0) {
+                    <EmptyState Title="No test suites yet" Description="Group prompts and alternative answers to test how responses will be graded." />
+                } else {
+                    @foreach (var item in page.Items) {
+                        <Cluster @key="item.SuiteId" Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+                            <Button Text="@item.Title" Variant="Variant.Text" Disabled="@busy" data-testid="prompt-suite-open"
+                                    Click="@(() => OpenAsync(item.SuiteId, null))" />
+                            <TextBlock TextStyle="TextStyle.Caption" Value="@Describe(item)" />
+                        </Cluster>
+                    }
+                    @if (page.TotalCount > PageSize || offset > 0) {
+                        <Cluster Gap="LayoutGap.Small">
+                            <Button Text="Previous" Disabled="@(busy || offset == 0)" Tone="ButtonTone.Default"
+                                    Click="@(() => ListAsync(offset - PageSize))" />
+                            <TextBlock Value="@($"{offset + 1}–{offset + page.Items.Count} of {page.TotalCount}")" />
+                            <Button Text="Next" Disabled="@(busy || offset + PageSize >= page.TotalCount)" Tone="ButtonTone.Default"
+                                    Click="@(() => ListAsync(offset + PageSize))" />
+                        </Cluster>
+                    }
+                }
+            } else if (!busy) {
+                <Button Text="Retry" Click="@(() => ListAsync(0))" />
+            }
+            @if (busy) {
+                <TextBlock Value="Working…" role="status" />
+            }
+        </Stack>
+    </ChildContent>
+    <Footer>
+        <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+            @if (leaving is { } close) {
+                <TextBlock Value="Discard unsaved changes?" />
+                <Cluster Gap="LayoutGap.Small">
+                    <Button Text="Keep editing" Click="@(() => leaving = null)" data-testid="prompt-suite-keep" />
+                    <Button Text="Discard" Tone="ButtonTone.Danger" Click="@(() => LeaveAsync(close, true))" data-testid="prompt-suite-discard" />
+                </Cluster>
+            } else if (picking is not null) {
+                <Button Text="Return to case" Disabled="@busy" Click="CancelPicker" />
+            } else if (editor is { } current) {
+                <Button Text="All suites" Icon="arrow_back" Tone="ButtonTone.Default" Disabled="@busy"
+                        Click="@(() => LeaveAsync(false))" data-testid="prompt-suite-back" />
+                @if (AllowEdit) {
+                    <Cluster Gap="LayoutGap.Small">
+                        @if (current.Summary is not null || blocked) {
+                            <Button Text="Make a copy" Icon="content_copy" Disabled="@busy" Tone="ButtonTone.Default"
+                                    Click="@(() => Create(current.Capture().Content))" data-testid="prompt-suite-copy" />
+                        }
+                        @if (!current.Version.HasValue) {
+                            <Button Text="Save draft" Disabled="@(busy || blocked || !current.IsDirty)" Click="@(() => SaveAsync(current))"
+                                    data-testid="prompt-suite-save" />
+                            <Button Text="Publish" Disabled="@(busy || blocked || current.IsDirty || current.Summary?.HasUnpublishedChanges != true)"
+                                    Click="@(() => PublishAsync(current))" data-testid="prompt-suite-publish" />
+                        }
+                    </Cluster>
+                }
+            } else {
+                <Button Text="Close" Tone="ButtonTone.Default" Click="@(() => LeaveAsync(true))" />
+                @if (!retired && AllowEdit && page is not null) {
+                    <Button Text="New suite" Icon="add" Disabled="@busy" Click="@(() => Create())" data-testid="prompt-suite-new" />
+                }
+            }
+        </Cluster>
+    </Footer>
+</Dialog>
+
+@code {
+    private const int PageSize = 12;
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly PromptGallerySearchRequest pickerRequest = new(new() { Kind = PromptGalleryItemKind.FullPrompt }, 0);
+    private PromptGalleryObservation observation = default!;
+    private PromptTestSuiteEditor? editor;
+    private PromptTestSuiteEditor.Case? picking;
+    private PromptTestSuitePage? page;
+    private int offset;
+    private bool busy;
+    private bool blocked;
+    private bool retired;
+    private bool? leaving;
+    private string? error;
+
+    [Parameter] public bool AllowEdit { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+
+    private bool HasPendingWork => busy || editor?.IsDirty == true;
+    private string Subtitle => picking is not null ? "Choose a full prompt with a published version."
+        : editor?.Version is { } version ? $"Published v{version} · read only"
+        : editor is null ? "Private to your account in this workspace."
+        : editor.IsDirty ? "Unsaved changes · save the draft before publishing."
+        : editor.Summary is null ? "New private draft" : Describe(editor.Summary);
+
+    private static string Describe(PromptTestSuiteSummary item) =>
+        $"{item.CaseCount} {(item.CaseCount == 1 ? "case" : "cases")} · " +
+        (item.LatestVersion == 0 ? "Draft" : $"Published v{item.LatestVersion}" + (item.HasUnpublishedChanges ? " · newer draft" : ""));
+
+    protected override async Task OnInitializedAsync() {
+        observation = new(Changes, Access, ObserverLog);
+        try {
+            await observation.StartAsync(null, _ => Task.CompletedTask, () => InvokeAsync(Retire));
+            await ListAsync(0);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception ex) {
+            Log.LogWarning("Suite access failed with {FailureType}.", ex.GetType().Name);
+            Retire();
+        }
+    }
+
+    private void Retire() {
+        retired = true;
+        editor = null;
+        page = null;
+        error = null;
+        picking = null;
+        leaving = null;
+        if (!lifetime.IsCancellationRequested) {
+            StateHasChanged();
+        }
+    }
+
+    private Task ListAsync(int start) => RunAsync(async token => {
+        var result = await Suites.ListAsync(start, PageSize, token);
+        return () => {
+            offset = start;
+            page = result;
+        };
+    });
+
+    private Task OpenAsync(Guid id, int? version) => RunAsync(async token => {
+        var result = await Suites.GetAsync(id, version, token);
+        return () => Edit(new(result));
+    });
+
+    private Task SelectVersionAsync(int version) => editor is { IsDirty: false } current
+        ? OpenAsync(current.SuiteId, version == 0 ? null : version)
+        : Task.CompletedTask;
+
+    private void Create(PromptTestSuiteContent? template = null) {
+        if (!busy && !retired && AllowEdit && observation.IsActive) {
+            Edit(template is null ? new() : PromptTestSuiteEditor.FromTemplate(template));
+        }
+    }
+
+    private void Edit(PromptTestSuiteEditor draft) {
+        editor = draft;
+        blocked = false;
+        error = null;
+    }
+
+    private void Edited() {
+        if (!blocked) {
+            error = null;
+        }
+    }
+
+    private void Pick(PromptTestSuiteEditor.Case target) {
+        if (!busy && AllowEdit && target == editor?.Current && string.IsNullOrEmpty(target.Input)) {
+            picking = target;
+            Edited();
+        }
+    }
+
+    private void CancelPicker() {
+        picking = null;
+        Edited();
+    }
+
+    private Task SelectPromptAsync(PromptGallerySearchItem item) {
+        if (picking is not { } target || target != editor?.Current || !AllowEdit) {
+            return Task.CompletedTask;
+        }
+        if (item.IsArchived || item.Kind != PromptGalleryItemKind.FullPrompt || item.CurrentVersionNumber == 0) {
+            error = "Choose an active full prompt with a published version.";
+            return Task.CompletedTask;
+        }
+        return RunAsync(async token => {
+            var result = await Gallery.GetVersionSnapshotAsync(item.Id, item.CurrentVersionNumber, token);
+            return () => {
+                if (!result.IsSuccess || result.Value is not { Kind: PromptGalleryItemKind.FullPrompt } version ||
+                    version.Content.Length > PromptTestSuiteLimits.MaximumInputLength) {
+                    error = "This full prompt version is unavailable or exceeds the case size limit.";
+                    return;
+                }
+                target.Input = version.Content;
+                target.PromptVersionId = version.PromptVersionId;
+                editor!.MarkChanged();
+                CancelPicker();
+            };
+        });
+    }
+
+    private Task SaveAsync(PromptTestSuiteEditor origin) {
+        if (origin != editor || !origin.IsDirty || origin.Version.HasValue) {
+            return Task.CompletedTask;
+        }
+        var submission = origin.Capture();
+        return RunAsync(async token => {
+            var saved = await Suites.SaveAsync(submission, token);
+            return () => {
+                Edit(new(saved));
+                editor!.Select(origin.Position);
+            };
+        }, write: true);
+    }
+
+    private Task PublishAsync(PromptTestSuiteEditor origin) {
+        if (origin != editor || origin.IsDirty || origin.Version.HasValue || origin.Summary is not { HasUnpublishedChanges: true } summary) {
+            return Task.CompletedTask;
+        }
+        return RunAsync(async token => {
+            var published = await Suites.PublishAsync(new(origin.SuiteId, summary.Revision), token);
+            return () => Edit(new(published));
+        }, write: true);
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task<Action>> operation, bool write = false) {
+        if (busy || retired || lifetime.IsCancellationRequested || write && (!AllowEdit || blocked)) {
+            return;
+        }
+        busy = true;
+        error = null;
+        try {
+            var token = lifetime.Token;
+            await observation.AuthorizeAsync(write, token);
+            using var admission = Changes.EnterUiWrite(ct => observation.AuthorizeAsync(true, ct));
+            var apply = await operation(token);
+            if (!retired && !token.IsCancellationRequested && observation.IsActive) {
+                apply();
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (UnauthorizedAccessException) {
+            Retire();
+        } catch (PromptTestSuiteException ex) {
+            blocked |= ex.Failure == PromptTestSuiteFailure.Conflict;
+            error = blocked ? "The saved suite changed. Make a copy to keep your work, or reopen the current draft." : ex.Message;
+        } catch (Exception ex) {
+            Log.LogWarning("Suite operation failed with {FailureType}. Write requested {IsWrite}.", ex.GetType().Name, write);
+            blocked |= write;
+            error = write ? "The result is unknown. Check the saved suite before making further changes."
+                : "Could not load the requested data. Try again.";
+        } finally {
+            busy = false;
+        }
+    }
+
+    private void CheckNavigation(LocationChangingContext context) {
+        if (HasPendingWork) {
+            context.PreventNavigation();
+            error = "Finish editing or discard the draft before leaving.";
+        }
+    }
+
+    private async Task LeaveAsync(bool close, bool discard = false) {
+        if (busy) {
+            return;
+        }
+        if (picking is not null) {
+            CancelPicker();
+            return;
+        }
+        if (!discard && editor?.IsDirty == true) {
+            leaving = close;
+            return;
+        }
+        leaving = null;
+        if (close) {
+            await Closed.InvokeAsync();
+            return;
+        }
+        editor = null;
+        page = null;
+        blocked = false;
+        await ListAsync(0);
+    }
+
+    public async ValueTask DisposeAsync() {
+        lifetime.Cancel();
+        await observation.DisposeAsync();
+        lifetime.Dispose();
+    }
+}

@@ -15,6 +15,8 @@ public static class PromptsModuleServiceCollectionExtensions
         services.TryAddSingleton<EditingChangeFeed>();
         services.TryAddScoped<EditingOperationContext>();
         services.TryAddScoped<IPromptGalleryUiAccess, UnavailablePromptGalleryUiAccess>();
+        services.TryAddScoped<IPromptTestSuiteAccess, UnavailablePromptTestSuiteAccess>();
+        services.TryAddScoped<IPromptTestSuiteService, PromptTestSuiteService>();
         services.TryAddScoped(provider => {
             var database = provider.GetRequiredService<ICanonicalRuntimeDatabase>();
             var feed = provider.GetRequiredService<EditingChangeFeed>();

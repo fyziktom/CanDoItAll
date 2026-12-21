@@ -1,0 +1,152 @@
+@{
+    var editor = Editor;
+    var current = editor.Current;
+    var readOnly = !AllowEdit || editor.Version.HasValue;
+}
+
+<EditForm @key="editor" EditContext="@editor.Context">
+    <Stack GapScale="LayoutGap.Large" AlignItems="AlignItems.Stretch">
+        <Grid Columns="1" ColumnsMd="2" Gap="LayoutGap.Large">
+            <FormField Text="Suite name">
+                <TextInput @bind-Value="editor.Title" @bind-Value:after="Touch" Immediate="true" readonly="@readOnly"
+                           disabled="@Busy" maxlength="@PromptTestSuiteLimits.MaximumTitleLength" data-testid="prompt-suite-title" />
+            </FormField>
+            @if (editor.Summary is { } summary) {
+                <FormField Text="Version">
+                    <SelectInput TValue="int" Value="@editor.SelectedVersion" ValueChanged="@VersionSelected"
+                                 disabled="@(Busy || editor.IsDirty)" data-testid="prompt-suite-version">
+                        <option value="0">Draft · revision @summary.Revision</option>
+                        @for (var version = summary.LatestVersion; version > 0; version--) {
+                            <option value="@version">@($"Published v{version}")</option>
+                        }
+                    </SelectInput>
+                </FormField>
+            }
+        </Grid>
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.SpaceBetween">
+            <Cluster Gap="LayoutGap.Small">
+                <Button Text="Previous" Icon="chevron_left" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                        Disabled="@(Busy || editor.Position == 0)" Click="@(() => editor.Select(editor.Position - 1))"
+                        data-testid="prompt-suite-previous" />
+                <TextBlock TextStyle="TextStyle.Subtitle2" Value="@($"Case {editor.Position + 1} of {editor.Cases.Count}")" />
+                <Button Text="Next" Icon="chevron_right" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                        Disabled="@(Busy || editor.Position + 1 == editor.Cases.Count)" Click="@(() => editor.Select(editor.Position + 1))"
+                        data-testid="prompt-suite-next" />
+            </Cluster>
+            @if (!readOnly) {
+                <Cluster Gap="LayoutGap.Small">
+                    <Button Text="Add case" Icon="add" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                            Click="@(() => Change(editor.AddCase))" Disabled="@(Busy || editor.Cases.Count >= PromptTestSuiteLimits.MaximumCases)"
+                            data-testid="prompt-suite-add-case" />
+                    <Button Text="Remove case" Icon="delete" Size="ButtonSize.Small" Tone="ButtonTone.Danger" Variant="Variant.Text"
+                            Click="@(() => Change(editor.RemoveCurrent))" Disabled="@(Busy || editor.Cases.Count < 2)"
+                            data-testid="prompt-suite-remove-case" />
+                </Cluster>
+            }
+        </Cluster>
+        @if (editor.Report is { } report) {
+            <Cluster Gap="LayoutGap.Medium" Wrap="FlexWrap.Wrap" role="status" data-testid="prompt-suite-report">
+                <TextBlock Value="@($"Checked {report.Submitted} of {report.Cases.Count}")" />
+                <TextBlock Value="@($"Scored {report.Scored}")" />
+                <TextBlock Value="@(report.MeanScore is { } mean ? $"Mean {mean:P1}" : "No scored responses")" />
+                <TextBlock Value="@($"Forbidden {report.Forbidden}")" />
+            </Cluster>
+        }
+        <Grid @key="current" Columns="1" ColumnsMd="2" Gap="LayoutGap.Large">
+            <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                <FormField Text="Prompt">
+                    <TextAreaInput @bind-Value="current.Input" @bind-Value:after="Touch" Immediate="true" Size="TextAreaSize.Extended"
+                                   ReadOnly="@(readOnly || current.PromptVersionId.HasValue)" Disabled="@Busy"
+                                   maxlength="@PromptTestSuiteLimits.MaximumInputLength" data-testid="prompt-suite-input" />
+                </FormField>
+                @if (current.PromptVersionId.HasValue) {
+                    <Cluster Gap="LayoutGap.Small">
+                        <TextBlock Value="Linked to a published Gallery prompt" TextStyle="TextStyle.Caption" />
+                        @if (!readOnly) {
+                            <Button Text="Unlink and edit" Size="ButtonSize.Small" Disabled="@Busy" Tone="ButtonTone.Default"
+                                    Click="@(() => Change(() => current.PromptVersionId = null))" data-testid="prompt-suite-unlink" />
+                        }
+                    </Cluster>
+                } else if (!readOnly && string.IsNullOrEmpty(current.Input)) {
+                    <Button Text="Choose a published prompt" Icon="library_books" Tone="ButtonTone.Default" Disabled="@Busy"
+                            Click="@(() => PickRequested.InvokeAsync(current))" data-testid="prompt-suite-pick" />
+                }
+                <FormField Text="Sample response">
+                    <TextAreaInput @bind-Value="current.Sample" @bind-Value:after="current.ClearGrade" Immediate="true"
+                                   Size="TextAreaSize.Compact" Disabled="@Busy" maxlength="@PromptTestSuiteLimits.MaximumInputLength"
+                                   data-testid="prompt-suite-sample" />
+                </FormField>
+                <Cluster Gap="LayoutGap.Small">
+                    <Button Text="Check response" Size="ButtonSize.Small" Click="current.Grade" Disabled="@Busy" data-testid="prompt-suite-grade" />
+                    @if (current.Feedback is { } feedback) {
+                        <TextBlock Value="@feedback" TextStyle="TextStyle.Subtitle2" role="status" data-testid="prompt-suite-result" />
+                    }
+                </Cluster>
+                <TextBlock TextStyle="TextStyle.Caption" Value="Uses this answer key only. The sample is never saved or sent to a model." />
+            </Stack>
+            <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                <FormField Text="Answer matching">
+                    <SelectInput @bind-Value="current.Match" @bind-Value:after="Touch" disabled="@(readOnly || Busy)" data-testid="prompt-suite-match">
+                        <option value="@PromptAnswerMatch.Exact">Exact text</option>
+                        <option value="@PromptAnswerMatch.Trimmed">Ignore outer whitespace</option>
+                        <option value="@PromptAnswerMatch.TrimmedIgnoreCase">Ignore outer whitespace and case</option>
+                    </SelectInput>
+                </FormField>
+                @if (current.Answers.Count == 0) {
+                    <TextBlock Value="No answer key. Responses will remain unassessed." TextStyle="TextStyle.Body2" />
+                }
+                @foreach (var answer in current.Answers) {
+                    <Stack @key="answer" GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                        <FormField Text="Expected response">
+                            <TextAreaInput @bind-Value="answer.Text" @bind-Value:after="Touch" Immediate="true" Rows="2"
+                                           maxlength="@PromptAnswerGrading.MaximumAnswerLength" ReadOnly="@readOnly" Disabled="@Busy"
+                                           data-testid="prompt-suite-answer" />
+                        </FormField>
+                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.SpaceBetween">
+                            <SelectInput @bind-Value="answer.Grade" @bind-Value:after="Touch" disabled="@(readOnly || Busy)"
+                                         aria-label="Response grade" Class="min-w-40" data-testid="prompt-suite-answer-grade">
+                                @foreach (var grade in Grades) {
+                                    <option value="@grade">@grade</option>
+                                }
+                            </SelectInput>
+                            @if (!readOnly) {
+                                <Button Text="Remove" Icon="close" Size="ButtonSize.Small" Variant="Variant.Text" Tone="ButtonTone.Danger"
+                                        Click="@(() => Change(() => current.Answers.Remove(answer)))" Disabled="@Busy" data-testid="prompt-suite-remove-answer" />
+                            }
+                        </Cluster>
+                    </Stack>
+                }
+                @if (!readOnly) {
+                    <Button Text="Add answer" Icon="add" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                            Click="@(() => Change(() => current.Answers.Add(new())))"
+                            Disabled="@(Busy || current.Answers.Count >= PromptAnswerGrading.MaximumAnswers)" data-testid="prompt-suite-add-answer" />
+                }
+            </Stack>
+        </Grid>
+    </Stack>
+</EditForm>
+
+@code {
+    private static readonly PromptAnswerGrade[] Grades = Enum.GetValues<PromptAnswerGrade>()
+        .Where(grade => grade != PromptAnswerGrade.Unassessed).ToArray();
+
+    [Parameter, EditorRequired] public PromptTestSuiteEditor Editor { get; set; } = default!;
+    [Parameter] public bool AllowEdit { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback<int> VersionSelected { get; set; }
+    [Parameter] public EventCallback<PromptTestSuiteEditor.Case> PickRequested { get; set; }
+
+    private Task Change(Action action) {
+        if (Busy || !AllowEdit || Editor.Version.HasValue) {
+            return Task.CompletedTask;
+        }
+        action();
+        return Touch();
+    }
+
+    private Task Touch() {
+        Editor.MarkChanged();
+        return Changed.InvokeAsync();
+    }
+}

@@ -337,6 +337,76 @@ public sealed class PromptGalleryBrowserTests
         Assert.Empty(pageErrors);
     }
 
+    [Fact]
+    public async Task Gallery_grades_a_sample_and_keeps_the_published_suite_when_the_draft_changes() {
+        await using var context = await NewContextAsync();
+        var page = await context.NewPageAsync();
+        var errors = new List<string>();
+        page.PageError += (_, message) => errors.Add(message);
+        var title = $"Instruction review {Guid.NewGuid().ToString("N")[..8]}";
+        var open = page.GetByTestId("prompt-gallery-test-suites-open");
+        var version = page.GetByTestId("prompt-suite-version");
+        var input = page.GetByTestId("prompt-suite-input");
+        var sample = page.GetByTestId("prompt-suite-sample");
+        var publish = page.GetByTestId("prompt-suite-publish");
+
+        await OpenGalleryAsync(page, "/prompt-gallery");
+        await open.ClickAsync();
+        await page.GetByTestId("prompt-suite-examples").ClickAsync();
+        await page.GetByTestId("prompt-suite-title").FillAsync(title);
+        var original = await input.InputValueAsync();
+        Assert.NotEmpty(original);
+        await sample.FillAsync(" NO ");
+        await page.GetByTestId("prompt-suite-grade").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-suite-result")).ToContainTextAsync("Correct");
+        await page.GetByTestId("prompt-suite-save").ClickAsync();
+        await Assertions.Expect(publish).ToBeEnabledAsync();
+        await publish.ClickAsync();
+        await Assertions.Expect(version).ToHaveValueAsync("1");
+        await Assertions.Expect(version.Locator("option:checked")).ToHaveTextAsync("Published v1");
+        await Assertions.Expect(input).Not.ToBeEditableAsync();
+        await Assertions.Expect(sample).ToHaveValueAsync("");
+        await sample.FillAsync("no");
+        await page.GetByTestId("prompt-suite-grade").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-suite-report")).ToContainTextAsync("Checked 1 of 24");
+        await Assertions.Expect(page.GetByTestId("prompt-suite-back")).ToBeInViewportAsync();
+        await page.ScreenshotAsync(new() { Path = Path.Combine(ArtifactsDirectory(), "test-suite-version.png") });
+
+        await version.SelectOptionAsync("0");
+        await Assertions.Expect(input).ToBeEditableAsync();
+        const string changed = "Please summarize my revised request.";
+        await input.FillAsync(changed);
+        await page.GetByTestId("prompt-suite-save").ClickAsync();
+        await Assertions.Expect(publish).ToBeEnabledAsync();
+        await OpenGalleryAsync(page, "/prompt-gallery");
+        await open.ClickAsync();
+        var examples = page.GetByTestId("prompt-suite-examples");
+        await Assertions.Expect(examples).ToBeEnabledAsync();
+        var labelLines = await examples.EvaluateAsync<int>("""
+            button => {
+                const nodes = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+                const range = document.createRange();
+                while (nodes.nextNode()) {
+                    if (nodes.currentNode.textContent.trim() === "Use examples") {
+                        range.selectNodeContents(nodes.currentNode);
+                        return range.getClientRects().length;
+                    }
+                }
+                return 0;
+            }
+            """);
+        Assert.Equal(1, labelLines);
+        await page.ScreenshotAsync(new() { Path = Path.Combine(ArtifactsDirectory(), "test-suite-list.png") });
+        await Assertions.Expect(page.GetByTestId("prompt-test-suites-dialog")).ToContainTextAsync(title);
+        await page.GetByTestId("prompt-suite-open").Filter(new() { HasText = title }).ClickAsync();
+        await Assertions.Expect(input).ToHaveValueAsync(changed);
+        await version.SelectOptionAsync("1");
+        await Assertions.Expect(input).ToHaveValueAsync(original);
+        await Assertions.Expect(input).Not.ToBeEditableAsync();
+        Assert.False(await page.Locator("#blazor-error-ui").IsVisibleAsync());
+        Assert.Empty(errors);
+    }
+
     private async Task OpenGalleryAsync(IPage page, string path)
     {
         var response = await page.GotoAsync($"{fixture.BaseUrl}{path}");

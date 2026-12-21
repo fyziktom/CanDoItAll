@@ -1,6 +1,8 @@
 # Rozhodovací modely a firewall promptů
 
-**Návrh k implementaci.** Výchozí stav je `development` na `1feb2d20dd899fabaa41c331ef711a6fbfc3d98f`. Společná pracovní větev pro plán a následnou práci je **codex/decision-models-prompt-firewall**. Tento návrh nemění aplikaci, data, konfiguraci ani databázi.
+**Probíhá implementace.** Výchozí stav je `development` na `1feb2d20dd899fabaa41c331ef711a6fbfc3d98f`. Společná pracovní větev pro plán a následnou práci je **codex/decision-models-prompt-firewall**.
+
+První část P1 zavádí [soukromé textové sady v Galerii](../../../src/Modules/CanDoItAll.Modules.Prompts/README.md#private-test-suites). Uživatel může připnout vydaný prompt, upravit klíč, uložit koncept, vydat verzi a hodnotit dodané odpovědi. Součástí je 24 ukázkových případů CZ/EN a aditivní migrace. Ukázky slouží k ověření postupu. Samy nestačí k určení kvality firewallu. Zbývá dokončit měření P0, definice otázek a původ kopií v P1, balíčky a přílohy, běhy modelů i ochranu vstupů podle [plánu dodávky](06-delivery.md).
 
 **První milník je měřitelné porovnání modelů v Prompt Gallery.** Uživatel vybere vydané prompty nebo vlastní sadu s přílohami, spustí stejná zadání na více kandidátech a uvidí, kde se výsledek zlepšil či zhoršil a za jakou cenu. Teprve na tomto základě lze doporučit metodu pro ochranu provozu. Samostatnou rozhodovací inferenci bude možné používat i s vypnutým firewallem.
 
@@ -14,6 +16,7 @@
 | [4. Firewall a hranice ochrany](04-firewall.md) | Pravidla, překryvy, oprávnění, konkrétní místa v kódu, reakce na nejistotu a výpadek, audit a provoz. |
 | [5. UX a obrazovky](05-ux.md) | Cesty uživatele, náčrty Galerie a výsledků, průvodce pro obě plátna, profily modelů a správa ochrany. |
 | [6. Implementace, testování a nasazení](06-delivery.md) | Etapy P0–P10, jejich závislosti, ověření T0–T10, migrace, metriky přijetí a návrat verze. |
+| [7. Ověření první části Galerie](07-gallery-validation.md) | Dodané funkce, testovací filtry, výsledky a hranice ověření. |
 
 ## Co ovlivnilo návrh
 

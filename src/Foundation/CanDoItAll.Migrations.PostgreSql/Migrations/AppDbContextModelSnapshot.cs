@@ -13,11 +13,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
+        public override string LastMigrationId => "20261221124741_AddPrivatePromptTestSuites";
+
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "11.0.1")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -6936,6 +6938,72 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.ToTable("Prompts_PromptTemplateTokens", (string)null);
                 });
 
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptTestSuiteRecord", b =>
+                {
+                    b.Property<string>("OwnerKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("SuiteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CaseCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DraftJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("HasUnpublishedChanges")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("LatestVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("OwnerKey", "SuiteId");
+
+                    b.HasIndex("OwnerKey", "UpdatedAtUtc", "SuiteId")
+                        .IsDescending(false, true, false);
+
+                    b.ToTable("Prompts_TestSuites");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptTestSuiteVersionRecord", b =>
+                {
+                    b.Property<string>("OwnerKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("SuiteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("OwnerKey", "SuiteId", "Version");
+
+                    b.ToTable("Prompts_TestSuiteVersions");
+                });
+
             modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptUsageRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -11453,6 +11521,15 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         .WithMany()
                         .HasForeignKey("PromptArtifactId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptTestSuiteVersionRecord", b =>
+                {
+                    b.HasOne("CanDoItAll.Modules.Prompts.PromptTestSuiteRecord", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerKey", "SuiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

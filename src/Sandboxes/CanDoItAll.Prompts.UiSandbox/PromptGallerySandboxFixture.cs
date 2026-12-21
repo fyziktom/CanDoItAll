@@ -26,7 +26,8 @@ public enum PromptGallerySandboxScenario
     EditorReviewPreferred,
     Picker,
     Compatibility,
-    CompatibilityBlocked
+    CompatibilityBlocked,
+    TestSuite
 }
 
 public enum PromptGallerySandboxLayout
@@ -91,6 +92,7 @@ public sealed class PromptGallerySandboxFixture
 
     public PromptGalleryEditorPresentation? Editor { get; private set; }
     public PromptMergeReview? Review { get; private set; }
+    public PromptTestSuiteEditor? Suite { get; private set; }
 
     public bool PickerOpen { get; private set; }
 
@@ -108,6 +110,7 @@ public sealed class PromptGallerySandboxFixture
         IntentLog = "No intent yet.";
         Editor = null;
         Review = null;
+        Suite = null;
         PickerOpen = false;
         CompatibilityOpen = false;
         Compatibility = null;
@@ -121,6 +124,14 @@ public sealed class PromptGallerySandboxFixture
         picker.Reset(items);
         switch (scenario)
         {
+            case PromptGallerySandboxScenario.TestSuite:
+                Suite = PromptTestSuiteEditor.FromTemplate(new("Language examples", [
+                    new(FirstItemId, "Which language is spoken in Prague?", [
+                        new("Czech", PromptAnswerGrade.Correct),
+                        new("čeština", PromptAnswerGrade.Correct)
+                    ], PromptAnswerMatch.TrimmedIgnoreCase)
+                ]));
+                break;
             case PromptGallerySandboxScenario.Loading:
                 gallery.IsLoading = true;
                 break;

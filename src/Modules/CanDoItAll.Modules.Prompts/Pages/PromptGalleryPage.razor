@@ -20,6 +20,12 @@
                                  TestId="prompt-gallery-prompts-curator-open"
                                  TooltipTestId="prompt-gallery-prompts-curator-tooltip" />
     }
+    <PageHeaderActionButton Icon="fact_check"
+                            Label="Test suites"
+                            TooltipText="Build private test cases and check sample responses against versioned answer keys."
+                            TestId="prompt-gallery-test-suites-open"
+                            Disabled="@(!RendererInfo.IsInteractive)"
+                            Click="@(() => suitesOpen = true)" />
     @if (CanEdit) {
     <PageHeaderActionButton Icon="add"
                             Label="New item"
@@ -52,6 +58,10 @@
     </ChildContent>
 </PageScaffold>
 
+@if (suitesOpen) {
+    <PromptTestSuiteHost AllowEdit="@CanEdit" Closed="@(() => suitesOpen = false)" />
+}
+
 <Dialog IsOpen="@editorOpen"
         Eyebrow="Prompt gallery"
         Title="@EditorTitle"
@@ -79,6 +89,7 @@
     private readonly CancellationTokenSource lifetime = new();
     private UrlStateBinding<PromptGalleryUrlState> url = default!;
     private PromptGallerySearchHost? searchHost;
+    private bool suitesOpen;
     private Guid? selectedItemId;
     private bool catalogInvalidated;
     private PromptGalleryItemEditorHost? editorHost;

@@ -519,7 +519,7 @@ public sealed class ProjectTransferOwnerInspectionTests {
             [typeof(SearchDbContext)] = 1, [typeof(StorageDbContext)] = 3,
             [typeof(WorkflowDbContext)] = CurrentDatabaseModelAssertions.WorkflowEntityCount, [typeof(AgentProjectAccessDbContext)] = 1, [typeof(AgentHistoryDbContext)] = 3,
             [typeof(CollaborationDbContext)] = 4, [typeof(CrmHrDbContext)] = CurrentDatabaseModelAssertions.CrmHrEntityCount, [typeof(ProcessPersistenceDbContext)] = 38,
-            [typeof(ProjectsDbContext)] = CurrentDatabaseModelAssertions.ProjectsEntityCount, [typeof(PromptsDbContext)] = 10, [typeof(ResourcesDbContext)] = 1,
+            [typeof(ProjectsDbContext)] = CurrentDatabaseModelAssertions.ProjectsEntityCount, [typeof(PromptsDbContext)] = CurrentDatabaseModelAssertions.PromptsEntityCount, [typeof(ResourcesDbContext)] = 1,
             [typeof(SchedulerPlannerDbContext)] = 3, [typeof(TestLabDbContext)] = 4, [typeof(WorkbenchDbContext)] = CurrentDatabaseModelAssertions.WorkbenchEntityCount,
             [typeof(WorkspaceConnectorCommandDbContext)] = 2
         };

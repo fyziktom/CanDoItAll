@@ -1,0 +1,220 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using CanDoItAll.Modules.Prompts;
+using CanDoItAll.Modules.Workspace.ApiAccess;
+using Microsoft.Extensions.DependencyInjection;
+using static CanDoItAll.Tests.Integration.Api.ApiUserSessionIntegrationTests;
+
+namespace CanDoItAll.Tests.Integration.Api;
+
+public sealed class PromptTestSuiteApiIntegrationTests {
+    private const string Gallery = "/api/prompt-gallery";
+    private const string Suites = Gallery + "/test-suites";
+    private const string SecretInput = "Private test case input";
+
+    [Fact]
+    public async Task An_open_API_host_does_not_expose_private_suites() {
+        await using var host = await ApiTestHost.CreateAsync(jwtEnabled: false, useInMemoryDatabase: true);
+        using var read = await host.Client.GetAsync(Suites);
+        using var write = await host.Client.PostAsJsonAsync(Suites, NewDraft());
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, write.StatusCode);
+    }
+
+    [Fact]
+    public async Task Authenticated_OpenAPI_describes_every_suite_operation_and_nested_answer_contract() {
+        await using var host = await ApiTestHost.CreateAsync(jwtEnabled: true, useInMemoryDatabase: true);
+        var document = (await host.Client.GetFromJsonAsync<JsonObject>("/openapi/v1.json"))!;
+        var paths = document["paths"]!.AsObject();
+        Assert.NotNull(paths[Suites]?["get"]);
+        Assert.NotNull(paths[Suites]?["post"]);
+        Assert.NotNull(paths[Suites + "/{suiteId}"]?["get"]);
+        Assert.NotNull(paths[Suites + "/{suiteId}/versions"]?["post"]?["responses"]?["409"]);
+        Assert.NotNull(paths[Suites + "/{suiteId}/versions/{version}/grade"]?["post"]);
+        Assert.Empty(OpenApiDescriptionCoverage.FindGaps(document, Suites));
+    }
+
+    [Fact]
+    public async Task Machine_credentials_with_the_same_subject_cannot_read_each_others_suites() {
+        await using var host = await CreateHostAsync(Password(), useInMemoryDatabase: false);
+        var first = IssueWorkerToken(host);
+        SetToken(host.Client, first);
+        var saved = await PostAsync(host.Client, Suites, NewDraft());
+        var path = $"{Suites}/{saved.Summary.SuiteId}";
+        SetToken(host.Client, IssueWorkerToken(host));
+        using var other = await host.Client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
+        SetToken(host.Client, first);
+        using var own = await host.Client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_the_owner_can_read_a_private_suite_and_writes_require_a_current_write_grant() {
+        var password = Password();
+        await using var host = await CreateHostAsync(password, useInMemoryDatabase: false);
+        var client = host.Client;
+        using var anonymous = await client.GetAsync(Suites);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        SetToken(client, (await LoginAsync(client, "admin", password)).Token);
+        using var admin = await client.GetAsync(Suites);
+        Assert.Equal(HttpStatusCode.Forbidden, admin.StatusCode);
+        await CreateUserAsync(client, "suite-owner", password, [ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.WritePrompts]);
+        await CreateUserAsync(client, "suite-reader", password, [ApiAccessScopeNames.ReadPrompts]);
+        SetToken(client, (await LoginAsync(client, "suite-owner", password)).Token);
+        var draft = NewDraft();
+        var saved = await PostAsync(client, Suites, draft);
+        var path = $"{Suites}/{saved.Summary.SuiteId}";
+        await PostAsync(client, path + "/versions", new PublishPromptTestSuite(draft.SuiteId, saved.Summary.Revision));
+
+        SetToken(client, (await LoginAsync(client, "suite-reader", password)).Token);
+        var page = await client.GetFromJsonAsync<PromptTestSuitePage>(Suites);
+        Assert.DoesNotContain(page!.Items, item => item.SuiteId == draft.SuiteId);
+        using var readDraft = await client.GetAsync(path);
+        using var readVersion = await client.GetAsync(path + "?version=1");
+        using var grade = await client.PostAsJsonAsync(path + "/versions/1/grade", new GradePromptTestSuite([]));
+        Assert.Equal(HttpStatusCode.NotFound, grade.StatusCode);
+        using var write = await client.PostAsJsonAsync(Suites, NewDraft());
+        Assert.Equal(HttpStatusCode.NotFound, readDraft.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, readVersion.StatusCode);
+        Assert.DoesNotContain(SecretInput, await readVersion.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
+
+        SetToken(client, (await LoginAsync(client, "suite-owner", password)).Token);
+        var own = await client.GetFromJsonAsync<PromptTestSuiteSnapshot>(path + "?version=1");
+        Assert.Equal(SecretInput, Assert.Single(own!.Content.Cases).Input);
+    }
+
+    [Fact]
+    public async Task Publication_preserves_answer_keys_and_rejects_stale_edits_and_mismatched_requests() {
+        await using var host = await CreateHostAsync(Password(), useInMemoryDatabase: false);
+        var client = host.Client;
+        SetToken(client, IssueWorkerToken(host));
+        var draft = NewDraft();
+        var saved = await PostAsync(client, Suites, draft);
+        var path = $"{Suites}/{draft.SuiteId}";
+        Assert.Equal(1, saved.Summary.Revision);
+        Assert.Null(saved.Version);
+        Assert.True(saved.Summary.HasUnpublishedChanges);
+        var publication = new PublishPromptTestSuite(draft.SuiteId, saved.Summary.Revision);
+        using var mismatch = await client.PostAsJsonAsync($"{Suites}/{Guid.NewGuid()}/versions", publication);
+        Assert.Equal(HttpStatusCode.BadRequest, mismatch.StatusCode);
+
+        var first = await PostAsync(client, path + "/versions", publication);
+        Assert.Equal(1, first.Version);
+        Assert.False(first.Summary.HasUnpublishedChanges);
+        Assert.Equal(2, first.Summary.Revision);
+        var edited = draft with {
+            ExpectedRevision = first.Summary.Revision,
+            Content = new("Updated", [draft.Content.Cases[0] with { Input = "Updated input", Answers = [] }])
+        };
+        var updated = await PostAsync(client, Suites, edited);
+        Assert.Equal(3, updated.Summary.Revision);
+        using var stale = await client.PostAsJsonAsync(Suites, edited);
+        using var stalePublication = await client.PostAsJsonAsync(path + "/versions", publication);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, stalePublication.StatusCode);
+
+        var original = await client.GetFromJsonAsync<PromptTestSuiteSnapshot>(path + "?version=1");
+        var originalCase = Assert.Single(original!.Content.Cases);
+        Assert.Equal(SecretInput, originalCase.Input);
+        Assert.Equal(PromptAnswerMatch.TrimmedIgnoreCase, originalCase.Match);
+        Assert.Equal(draft.Content.Cases[0].Answers, originalCase.Answers);
+        var grading = new GradePromptTestSuite([new(originalCase.CaseId, " POSSIBLY ")]);
+        using var result = await client.PostAsJsonAsync(path + "/versions/1/grade", grading);
+        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        Assert.True(result.Headers.CacheControl?.NoStore);
+        var body = await result.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(SecretInput, body);
+        Assert.DoesNotContain("possibly", body, StringComparison.OrdinalIgnoreCase);
+        var score = (await result.Content.ReadFromJsonAsync<PromptSuiteReport>())!;
+        Assert.Equal(0.5m, score.MeanScore);
+        Assert.Equal(1, score.Scored);
+        Assert.Equal(PromptAnswerGrade.Partial, Assert.Single(score.Cases).Evaluation!.Grade);
+        using var unknownCase = await client.PostAsJsonAsync(path + "/versions/1/grade",
+            new GradePromptTestSuite([new(Guid.NewGuid(), "yes")]));
+        Assert.Equal(HttpStatusCode.BadRequest, unknownCase.StatusCode);
+        var current = await client.GetFromJsonAsync<PromptTestSuiteSnapshot>(path);
+        Assert.Equal(updated.Summary.Revision, current!.Summary.Revision);
+        Assert.Empty(Assert.Single(current!.Content.Cases).Answers);
+        var page = await client.GetFromJsonAsync<PromptTestSuitePage>(Suites + "?offset=0&limit=1");
+        Assert.Equal(updated.Summary.SuiteId, Assert.Single(page!.Items).SuiteId);
+        using var unknown = await client.GetAsync(path + "?version=2");
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_pinned_case_requires_the_exact_input_of_the_issued_full_prompt() {
+        await using var host = await CreateHostAsync(Password(), useInMemoryDatabase: false);
+        var client = host.Client;
+        SetToken(client, IssueWorkerToken(host));
+        var prompt = new PromptGalleryDraft(null, null, null, "Classification example", "Version binding",
+            PromptGalleryItemKind.FullPrompt, "evaluation", "Which season comes after winter?");
+        using var save = await client.PostAsJsonAsync(Gallery + "/items", prompt);
+        save.EnsureSuccessStatusCode();
+        var receipt = await save.Content.ReadFromJsonAsync<PromptDraftSaveReceipt>();
+        using var publish = await client.PostAsJsonAsync($"{Gallery}/items/{receipt.PromptArtifactId}/versions",
+            new PromptVersionCreateRequest("Use as a test case", receipt.UpdatedAtUtc));
+        publish.EnsureSuccessStatusCode();
+        var version = (await publish.Content.ReadFromJsonAsync<PromptVersionSnapshot>())!;
+        var pinned = new PromptTestCase(Guid.NewGuid(), version.Content, [new("Spring", PromptAnswerGrade.Correct)],
+            PromptVersionId: version.PromptVersionId);
+        var draft = new SavePromptTestSuite(Guid.NewGuid(), 0, new("Seasons", [pinned]));
+        var saved = await PostAsync(client, Suites, draft);
+        using var mismatch = await client.PostAsJsonAsync(Suites, draft with {
+            ExpectedRevision = saved.Summary.Revision,
+            Content = new("Seasons", [pinned with { Input = pinned.Input + " " }])
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, mismatch.StatusCode);
+        var path = $"{Suites}/{draft.SuiteId}";
+        await PostAsync(client, path + "/versions", new PublishPromptTestSuite(draft.SuiteId, saved.Summary.Revision));
+        var published = await client.GetFromJsonAsync<PromptTestSuiteSnapshot>(path + "?version=1");
+        var actual = Assert.Single(published!.Content.Cases);
+        Assert.Equal(version.PromptVersionId, actual.PromptVersionId);
+        Assert.Equal(version.Content, actual.Input);
+    }
+
+    [Fact]
+    public async Task Invalid_keys_and_paging_do_not_expose_or_persist_inputs() {
+        await using var host = await CreateHostAsync(Password(), useInMemoryDatabase: false);
+        var client = host.Client;
+        SetToken(client, IssueWorkerToken(host));
+        var draft = NewDraft();
+        using var missingRevision = await client.PostAsJsonAsync(Suites, new { draft.SuiteId, draft.Content });
+        Assert.Equal(HttpStatusCode.BadRequest, missingRevision.StatusCode);
+        var ambiguous = draft.Content.Cases[0] with {
+            Answers = [new(" Yes ", PromptAnswerGrade.Correct), new("yes", PromptAnswerGrade.Incorrect)]
+        };
+        using var invalid = await client.PostAsJsonAsync(Suites, draft with { Content = new("Conflict", [ambiguous]) });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var error = await invalid.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(SecretInput, error);
+        Assert.Equal("prompt-test-suites.invalid", JsonNode.Parse(error)!["errors"]![0]!["code"]!.GetValue<string>());
+        using var missing = await client.GetAsync($"{Suites}/{draft.SuiteId}");
+        using var paging = await client.GetAsync(Suites + "?limit=101");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, paging.StatusCode);
+    }
+
+    private static string IssueWorkerToken(ApiTestHost host) =>
+        host.App.Services.GetRequiredService<IApiTokenService>().IssueToken(new() {
+            Subject = "suite-worker",
+            Scopes = [ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.WritePrompts]
+        }).Token;
+
+    private static SavePromptTestSuite NewDraft() => new(Guid.NewGuid(), 0, new("Private examples", [
+        new(Guid.NewGuid(), SecretInput, [
+            new("yes", PromptAnswerGrade.Correct),
+            new("possibly", PromptAnswerGrade.Partial),
+            new("blocked", PromptAnswerGrade.Forbidden)
+        ], PromptAnswerMatch.TrimmedIgnoreCase)
+    ]));
+
+    private static async Task<PromptTestSuiteSnapshot> PostAsync<T>(HttpClient client, string path, T body) {
+        using var response = await client.PostAsJsonAsync(path, body);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        return (await response.Content.ReadFromJsonAsync<PromptTestSuiteSnapshot>())!;
+    }
+}

@@ -23,6 +23,11 @@ loads, draft/version/archive writes and identity adoption; `PromptGalleryPickerD
 resolution and compatibility checks; `PromptGalleryPage` owns the route, the editor dialog
 and the optional Curator integration.
 
+`PromptTestSuiteHost` owns private suite access, navigation, save and publication.
+`PromptTestSuiteSurface` renders a single case and grades samples with the shared
+answer rules. The typed editor excludes samples and scores from every save or copy.
+The sandbox uses the same renderer in its **test-suite** scenario.
+
 Build from the repository root:
 
     dotnet build src/UI/CanDoItAll.Prompts.UI/CanDoItAll.Prompts.UI.csproj --configuration Release /m:1
