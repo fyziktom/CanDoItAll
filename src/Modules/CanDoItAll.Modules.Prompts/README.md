@@ -175,6 +175,23 @@ or outcome makes a total unknown. Binary counts depend on a unique correct
 yes/no label and exclude unresolved responses from rate denominators. The
 Wilson intervals are descriptive when repetitions or families are correlated.
 
+## Prompt firewall
+
+The application supplies the trusted input channel and verified scope IDs. An initial
+profile has no active rules. Publishing a complete replacement requires a live
+administrator identity, the current revision and an audit reason. The administrator
+can simulate the draft, compare recent checks and copy an earlier revision before
+publication. Model rules select an explicit local decision binding and optionally
+pin a published full-prompt version. Editing that prompt leaves the pinned version
+unchanged.
+
+The HTTP surface includes `/api/prompt-firewall`, its `/history`, `/observations` and
+`/classifiers` subresources, and a separate inference operation at `/api/decisions`.
+The standalone inference route requires model execution permission. Its default
+is local execution. See the [validation record](../../../docs/architecture/decision-models-prompt-firewall/10-decisions-validation.md)
+for channel coverage, the cold-start budget, evidence retention boundaries and
+the limitations of the starter corpus.
+
 ## Projection and mutation boundaries
 
 IPromptArtifactProjectionQueryService supplies project-scoped projection facts and

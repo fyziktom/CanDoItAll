@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-21T17:00:53.864902+00:00",
+  "generated_utc": "2026-12-21T17:13:27.433931+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16443,
+  "allowance_count": 16445,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -84695,6 +84695,18 @@
       "path": "tools/Diagnostics/CanDoItAll.OpenAiContextProbe/README.md",
       "category": "windows-executable",
       "source_fingerprint": "975135a21bf7500d293d89c71ae5e906d1d8809c01e0eac9c6d05875b1d5159b",
+      "count": 1
+    },
+    {
+      "path": "tools/Diagnostics/CanDoItAll.PromptSemanticProbe/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "ce8dcc961f222e1007b6ba837e6bd98b51e08400337e78400fa3f502f02b1d41",
+      "count": 1
+    },
+    {
+      "path": "tools/Diagnostics/CanDoItAll.PromptSemanticProbe/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "fc290e73802c4b4629ff39dadc3e5b3a11509e641d6dfed6aedf2b98145f9ca9",
       "count": 1
     },
     {

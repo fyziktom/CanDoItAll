@@ -14947,7 +14947,8 @@
       "classification": "NATIVE_HOST",
       "caller": [
         "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowCanvasEditor.razor",
-        "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptGalleryChatComposerButton.razor"
+        "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptGalleryChatComposerButton.razor",
+        "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor"
       ],
       "native_owner": "DialogService DialogService; NotificationService Notifications",
       "visual_owner": "No reusable rendering body",
@@ -15030,7 +15031,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
-      "sha256_lf": "ce857fb4db51a3121264197971714e3270e2871dab09771ffa18f1b7d0414b08",
+      "sha256_lf": "14922bbe3399aa17dfef24716fb36f092921619d8728be9af6fe4c5ca70ab9a9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptPolicyHost",
@@ -15040,9 +15041,10 @@
         "src/Modules/CanDoItAll.Modules.Prompts/Pages/PromptGalleryPage.razor"
       ],
       "native_owner": "IPromptPolicyAdministration, PromptTrainingService and IPromptExperiments",
-      "visual_owner": "Dialog, PromptPolicySurface",
+      "visual_owner": "Dialog, PromptGalleryPickerButton, PromptPolicySurface",
       "descendants": [
         "Dialog",
+        "PromptGalleryPickerButton",
         "PromptPolicySurface"
       ],
       "assets": "CanDoItAll.Modules.Prompts",
@@ -36627,7 +36629,7 @@
     {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentSurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentSurface.razor",
-      "sha256_lf": "f897c88fece003b0596aa74f186c8843c99c462ce5b5b3a383b2aac5f459428d",
+      "sha256_lf": "603c498519a63481da1b448f5d3a1724680547dd51d4b96d3498ad6a95fea714",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.Gallery.PromptExperimentSurface",
@@ -36729,7 +36731,7 @@
     {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptPolicySurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptPolicySurface.razor",
-      "sha256_lf": "a19c218135522aa1b33d71c2e367adacf5333a330048052458ed070c9346d79f",
+      "sha256_lf": "87f274e4a6a87045705715f433ebc610743cd5a9c405747c893e561c9c8ec1c7",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.Gallery.PromptPolicySurface",

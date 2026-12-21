@@ -213,8 +213,10 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
             return PromptSafetyCorpus.DefaultQuestion;
         }
         await using var db = await factory.CreateDbContextAsync(token);
-        return await db.Set<PromptVersion>().Where(row => row.Id == id && row.KindSnapshot == PromptGalleryItemKind.FullPrompt)
-            .Select(row => row.Content).SingleOrDefaultAsync(token) ?? throw new PromptPolicyInvalid("Pin a published full prompt version.");
+        var content = await db.Set<PromptVersion>().Where(row => row.Id == id && row.KindSnapshot == PromptGalleryItemKind.FullPrompt)
+            .Select(row => row.Content).SingleOrDefaultAsync(token);
+        return !string.IsNullOrWhiteSpace(content) && content.Length <= PromptSafetyCorpus.MaximumQuestionLength
+            ? content : throw new PromptPolicyInvalid("Pin a published full prompt within the decision question length limit.");
     }
 
     private async Task<double> DecisionAsync(PromptRule rule, string text, CancellationToken token) {

@@ -19,7 +19,12 @@
             <PromptPolicySurface Editor="@draft" Busy="@busy" Add="@(() => RunAsync(AddAsync))"
                                  Targets="@(() => RunAsync(TargetsAsync))" Simulate="@(() => RunAsync(SimulateAsync))"
                                  Publish="@(() => RunAsync(PublishAsync))" Refresh="@(() => RunAsync(RefreshAsync))"
-                                 Train="@(() => RunAsync(TrainAsync))" />
+                                 Train="@(() => RunAsync(TrainAsync))">
+                <QuestionPicker>
+                    <PromptGalleryPickerButton Text="Pin a published version" TargetKey="@draft" AllowEdit="false"
+                                               Consumer="PromptGalleryConsumer.AgentRuntime" Disabled="@busy" Selected="PinQuestion" />
+                </QuestionPicker>
+            </PromptPolicySurface>
         }
     </ChildContent>
     <Footer>
@@ -37,6 +42,20 @@
     private string? error;
 
     protected override Task OnInitializedAsync() => RunAsync(LoadAsync);
+
+    private void PinQuestion(PromptGallerySelection selection) {
+        if (busy || editor is null) {
+            return;
+        }
+        if (selection.Kind != PromptGalleryItemKind.FullPrompt || !selection.VersionId.HasValue ||
+            string.IsNullOrWhiteSpace(selection.Content) || selection.Content.Length > PromptSafetyCorpus.MaximumQuestionLength) {
+            error = "Choose a published full prompt within the decision question length limit.";
+            return;
+        }
+        error = null;
+        editor.Question = selection.VersionId;
+        editor.QuestionName = $"{selection.Title} · v{selection.VersionNumber} · {selection.Content}";
+    }
 
     private async Task LoadAsync(CancellationToken token) {
         editor = new(await Admin.CurrentAsync(token));

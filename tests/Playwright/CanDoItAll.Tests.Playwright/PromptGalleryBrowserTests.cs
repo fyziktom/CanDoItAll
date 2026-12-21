@@ -606,6 +606,10 @@ public sealed class PromptGalleryBrowserTests
         await page.GetByTestId("prompt-gallery-firewall").ClickAsync();
         var status = page.GetByTestId("policy-status");
         await Assertions.Expect(status).ToContainTextAsync("Live · Off");
+        await page.GetByTestId("policy-detector").SelectOptionAsync(nameof(PromptDetector.Decision));
+        await Assertions.Expect(page.GetByTestId("policy-model-timeout")).ToContainTextAsync("30000");
+        await Assertions.Expect(page.GetByTestId("policy-question")).ToContainTextAsync(PromptSafetyCorpus.DefaultQuestion);
+        await page.GetByTestId("policy-detector").SelectOptionAsync(nameof(PromptDetector.Pattern));
         await page.GetByTestId("policy-name").FillAsync($"Provider tests {Guid.NewGuid():N}");
         await page.GetByTestId("policy-channel").SelectOptionAsync(nameof(PromptChannel.ProviderTest));
         await page.GetByTestId("policy-mode").SelectOptionAsync(nameof(PromptProtection.Enforce));

@@ -204,8 +204,15 @@
                                 <NumberInput @bind-Value="candidate.Threshold" min="0" max="1" step="0.01" disabled="@Busy" />
                             </FormField>
                             @if (decision) {
-                                <Button Text="Use safety question" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@Busy"
-                                        Click="@(() => candidate.Instruction = PromptSafetyCorpus.DefaultQuestion)" />
+                                <FormField Text="Start from a safety question">
+                                    <SelectInput TValue="string" Value="@(candidate.Instruction ?? string.Empty)" disabled="@Busy"
+                                                 ValueChanged="@((string? question) => candidate.Instruction = question)" data-testid="experiment-question-template">
+                                        <option value="">Custom question</option>
+                                        @foreach (var question in PromptSafetyCorpus.PredicateQuestions) {
+                                            <option value="@question">@question</option>
+                                        }
+                                    </SelectInput>
+                                </FormField>
                             }
                         }
                         @if (edit.Candidates.Count > 1) {

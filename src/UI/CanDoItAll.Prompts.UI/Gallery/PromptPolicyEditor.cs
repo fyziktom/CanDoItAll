@@ -17,12 +17,17 @@ public sealed class PromptPolicyEditor(PromptPolicy current) {
     public PromptProtection Mode { get; set; }
     public double Low { get; set; } = 0.3;
     public double High { get; set; } = 0.7;
-    public int Timeout { get; set; } = 5000;
+    private int? timeout;
+    public int Timeout {
+        get => timeout ?? (RequiresModel ? 30000 : 5000);
+        set => timeout = value;
+    }
     public string? Agent { get; set; }
     public string? Project { get; set; }
     public string? Workflow { get; set; }
     public string? Process { get; set; }
-    public string? Question { get; set; }
+    public Guid? Question { get; set; }
+    public string? QuestionName { get; set; }
     public Guid? Classifier { get; set; }
     public int Target { get; set; } = -1;
     public bool RequiresModel => Detector is PromptDetector.Decision or PromptDetector.Cascade;
@@ -46,7 +51,7 @@ public sealed class PromptPolicyEditor(PromptPolicy current) {
         var target = RequiresModel ? Targets.ElementAtOrDefault(Target) ??
             throw new PromptPolicyInvalid("Choose a configured local decision model.") : null;
         var rule = new PromptRule(Name.Trim(), [Channel], Mode, Detector, Low, High,
-            Id(Agent), Id(Project), Id(Workflow), Id(Process), QuestionVersionId: RequiresModel ? Id(Question) : null,
+            Id(Agent), Id(Project), Id(Workflow), Id(Process), QuestionVersionId: RequiresModel ? Question : null,
             ProviderId: target?.ProviderId, Model: target?.Model, TimeoutMs: Timeout,
             ClassifierId: Detector is PromptDetector.Cascade or PromptDetector.Classifier ? Classifier : null);
         validate([.. Rules, rule]);
