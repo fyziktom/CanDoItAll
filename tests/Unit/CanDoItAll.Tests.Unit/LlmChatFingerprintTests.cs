@@ -58,6 +58,19 @@ public sealed class LlmChatFingerprintTests
     }
 
     [Fact]
+    public void Decision_threshold_and_protocol_are_part_of_the_frozen_settings_identity() {
+        var providerId = Guid.NewGuid();
+        var standard = LlmChatFingerprints.CreateSettings(providerId, ProviderKind.OpenAi, "sample");
+        var native = LlmChatFingerprints.CreateSettings(providerId, ProviderKind.OpenAi, "sample",
+            decision: new(DecisionProtocol.OpenAI, 0.5));
+        Assert.NotEqual(standard, native);
+        Assert.NotEqual(native, LlmChatFingerprints.CreateSettings(providerId, ProviderKind.OpenAi, "sample",
+            decision: new(DecisionProtocol.OpenAI, 0.6)));
+        Assert.NotEqual(native, LlmChatFingerprints.CreateSettings(providerId, ProviderKind.OpenAi, "sample",
+            decision: new(DecisionProtocol.StructuredChat, 0.5)));
+    }
+
+    [Fact]
     public void Settings_fingerprint_is_stable_for_semantically_equivalent_parameter_json()
     {
         var providerId = Guid.NewGuid();

@@ -5,10 +5,8 @@
 @inject IPromptGalleryUiAccess Access
 @inject ILogger<PromptGalleryObservation> Log
 
-<Dialog IsOpen="true" Size="ModalSize.Wide" DenseChrome="true" Eyebrow="Prompt gallery" Title="Library overview"
-        Subtitle="Active prompts and parts across the whole library. Opening a list replaces your Gallery filters."
-        OnClose="@(() => Closed.InvokeAsync())" TestId="prompt-gallery-overview-dialog">
-    <ChildContent>
+<Stack GapScale="LayoutGap.Medium" data-testid="prompt-gallery-groups">
+    <TextBlock TextStyle="TextStyle.Caption" Value="Active prompts and parts across the whole library. Opening a group list replaces your Gallery filters." />
         @if (retired) {
             <Alert AlertStyle="AlertStyle.Warning" role="alert">Gallery access changed. Reopen the overview to continue.</Alert>
         } else if (failed) {
@@ -24,12 +22,10 @@
         @if (busy) {
             <TextBlock Value="Loading overview…" role="status" />
         }
-    </ChildContent>
-</Dialog>
+</Stack>
 
 @code {
     [Parameter] public bool AllowEdit { get; set; }
-    [Parameter] public EventCallback Closed { get; set; }
     [Parameter] public EventCallback<PromptGalleryFilterValues> Browse { get; set; }
     [Parameter] public EventCallback<Guid> OpenItem { get; set; }
 

@@ -193,12 +193,13 @@
 </div>
 
 @if (wizard is { } owner && !Disabled) {
-    <ProcessDecisionWizard @key="owner" Actions="Canvas.ToolboxActions" Catalog="DecisionTargets" Closed="@(() => wizard = null)"
+    <ProcessDecisionWizard @key="owner" Actions="Canvas.ToolboxActions" Catalog="DecisionTargets" InitialAction="owner.InitialAction" Closed="@(() => wizard = null)"
                            Apply="@(draft => ApplyStepWizardAsync(owner, draft))" />
 }
 
 @code {
-    private sealed record StepWizard(ProcessDefinitionCanvasNodeKey? Parent, ProcessDefinitionCanvasEdgeKey? Edge);
+    private sealed record StepWizard(ProcessDefinitionCanvasNodeKey? Parent, ProcessDefinitionCanvasEdgeKey? Edge,
+        ProcessDefinitionCanvasToolboxActionProjection? InitialAction = null);
     [CascadingParameter] public IProcessDecisionTargetCatalog? DecisionTargets { get; set; }
     private StepWizard? wizard;
 
@@ -211,6 +212,12 @@
         wizard = null;
         if (owner.Parent != selectedNodeKey || owner.Edge != selectedEdgeKey || !Canvas.ToolboxActions.Contains(action)) {
             commandNotice = "Selection or available steps changed. Reopen the wizard.";
+            return;
+        }
+        if (draft.AttachRouter) {
+            if (action.Kind == ProcessDefinitionCanvasToolboxActionKind.BranchRouter && draft.Decision is null) {
+                await ExecuteCanvasCommandAsync(ProcessDefinitionCanvasCommandKind.AddBranchRouter, action.ActionKey);
+            }
             return;
         }
         await ExecuteCanvasCommandAsync(ProcessDefinitionCanvasCommandKind.AddStep, action.ActionKey, decision: draft.Decision);
@@ -775,8 +782,13 @@
         selection = ProcessDefinitionCanvasSelectionProjection.None;
     }
 
-    private Task ExecuteToolboxActionAsync(ProcessDefinitionCanvasToolboxActionProjection action)
-        => ExecuteCanvasCommandAsync(ResolveCommandKind(action.Kind), action.ActionKey);
+    private Task ExecuteToolboxActionAsync(ProcessDefinitionCanvasToolboxActionProjection action) {
+        if (action.ActionKey.Value == Contracts.ProcessModelDecision.ToolboxAction) {
+            wizard = new(selectedNodeKey, selectedEdgeKey, action);
+            return Task.CompletedTask;
+        }
+        return ExecuteCanvasCommandAsync(ResolveCommandKind(action.Kind), action.ActionKey);
+    }
 
     private async Task HighlightArtifactReferencesAsync(ProcessDefinitionCanvasNodeKey nodeKey) {
         var node = Canvas.Nodes.FirstOrDefault(item => item.NodeKey == nodeKey);

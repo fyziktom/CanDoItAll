@@ -15,6 +15,8 @@ namespace CanDoItAll.AgentFramework.Editor.UiSandbox;
 public sealed class AgentEditorScenarioSession(object receiver, AgentEditorScenario scenario, string name) : IDisposable {
     public static readonly ConversationPresentationKey LocalKey = new("scenario-local");
     public static readonly ConversationPresentationKey SharedKey = new("scenario-shared");
+    private static readonly Guid LocalDecision = Guid.NewGuid();
+    private static readonly Guid ExternalDecision = Guid.NewGuid();
     private const string DefaultChoice = "provider-default";
     private static readonly ConversationProviderOption Local = new(LocalKey, "Fixture reasoning provider", true,
         "reasoning-model", ["reasoning-model", "custom-deployment"]);
@@ -81,6 +83,10 @@ public sealed class AgentEditorScenarioSession(object receiver, AgentEditorScena
         ThinkingEffort = EffortPresentation(),
         HasIncompatibleThinkingEffort = scenario == AgentEditorScenario.UnknownEffort && Draft.ThinkingEffortOverride is not null,
         RuntimeParameterPolicy = "Presented fixture metadata. Production compatibility policy remains with the original owner.",
+        DecisionTargets = [
+            new(new(LocalDecision, "decision-model", DecisionProtocol.Ollama), "Local fixture", "http://localhost:11434", true),
+            new(new(ExternalDecision, "decision-model", DecisionProtocol.OpenAI), "External fixture", "https://example.invalid", false)
+        ],
         ImageProviders = [Local], ImageProviderKey = imageKey, ImageProvider = imageKey is null ? null : Local,
         ImageProviderPolicy = "A missing selection asks the production owner to choose its recommended image provider on save.",
         Changed = EventCallback.Factory.Create<AgentEditorCoreIntent>(receiver, Change),
@@ -163,6 +169,9 @@ public sealed class AgentEditorScenarioSession(object receiver, AgentEditorScena
                         ConfirmApproval(accepted);
                     }
                 }
+                break;
+            case AgentEditorCoreIntent.DecisionTool value:
+                Draft.DecisionToolAccess = value.Access;
                 break;
             case AgentEditorCoreIntent.ImageGeneration value:
                 Draft.ImageGenerationAccess.CanGenerateImages = value.Value;

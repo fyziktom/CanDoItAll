@@ -47,6 +47,11 @@ internal sealed partial class AgentFrameworkWorkspaceCatalogService
         var selectedProvider = model.ProviderProfileId is { } providerProfileId
             ? await providerRegistry.GetProviderAsync(providerProfileId, cancellationToken)
             : null;
+        ProviderProfile? decisionProvider = null;
+        if (model.DecisionToolAccess.Target is { } target && selectedProvider?.Id != target.ProviderProfileId) {
+            decisionProvider = await providerRegistry.GetProviderAsync(target.ProviderProfileId, cancellationToken)
+                ?? throw new AgentEditorValidationException("The decision provider is unavailable. Review the Decisions tab.");
+        }
         return await UpdateCatalogAsync(catalog =>
         {
             var existingAgent = catalog.Agents.FirstOrDefault(item => item.Id == id);
@@ -72,7 +77,8 @@ internal sealed partial class AgentFrameworkWorkspaceCatalogService
                     existingAgent,
                     now,
                     providerProfileService,
-                    "Agent save");
+                    "Agent save",
+                    decisionProvider);
             } catch (InvalidOperationException exception) {
                 throw new AgentEditorValidationException(exception.Message, exception);
             }

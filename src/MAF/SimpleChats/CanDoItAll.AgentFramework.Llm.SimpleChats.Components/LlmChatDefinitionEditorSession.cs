@@ -449,7 +449,10 @@ public sealed class LlmChatDefinitionEditorSession(ILlmChatDefinitionUiGateway d
                 LlmChatThinkingEffortSupport.Supported => DefinitionEditorEffortSupport.Supported,
                 LlmChatThinkingEffortSupport.Unsupported => DefinitionEditorEffortSupport.Unsupported,
                 _ => DefinitionEditorEffortSupport.Unknown
-            }, model.ThinkingEffort.AllowedEfforts.Select(effort => LlmChatDefinitionEditorForm.ToPresentation(effort)!.Value).ToImmutableArray())).ToImmutableArray());
+            }, model.ThinkingEffort.AllowedEfforts.Select(effort => LlmChatDefinitionEditorForm.ToPresentation(effort)!.Value).ToImmutableArray())).ToImmutableArray()) {
+            Decisions = provider.Decisions.Select(target => new DefinitionDecisionRoute(target.Model,
+                LlmChatDefinitionEditorForm.ToPresentation(target.Protocol))).ToImmutableArray()
+        };
 
     private static DefinitionEditorFailure Classify(IReadOnlyList<LlmChatUiFailure> failures) {
         if (failures.Any(failure => failure.Code == LlmChatUiFailureCodes.Forbidden)) {

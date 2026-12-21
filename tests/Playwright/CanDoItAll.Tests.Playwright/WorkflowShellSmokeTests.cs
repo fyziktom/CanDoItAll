@@ -156,6 +156,54 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         }
     }
 
+    [Fact]
+    public async Task Workflow_toolbox_authors_saves_and_runs_a_standard_call_from_a_blank_canvas() {
+        const string expectedSystem = "Summarize each order in one sentence.";
+        const string expectedUser = "Order title";
+        await using var upstream = await WorkflowResponseFixture.StartAsync("Order shipped.", verifyRequest: body => {
+            var json = body.ToString();
+            Assert.Contains(expectedSystem, json, StringComparison.Ordinal);
+            Assert.Contains(expectedUser, json, StringComparison.Ordinal);
+            Assert.Contains("Shipped yesterday", json, StringComparison.Ordinal);
+            Assert.DoesNotContain("keep local", json, StringComparison.Ordinal);
+        });
+        await SeedPreviewProviderAsync(upstream.BaseUrl);
+        await using var context = await fixture.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1480, Height = 950 } });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync($"{fixture.BaseUrl}/agents/workflows");
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        await page.GetByTestId("workflows-new").ClickAsync();
+        await page.GetByTestId("workflow-canvas-toggle-toolbox").ClickAsync();
+        await page.GetByTestId("workflow-toolbox-group-workflow-nodes").ClickAsync();
+        await page.GetByTestId("workflow-toolbox-node-LlmCall").ClickAsync();
+        await page.GetByTestId("workflow-wizard-decision").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflow-wizard-target")).ToBeVisibleAsync();
+        await page.GetByTestId("workflow-wizard-back").ClickAsync();
+        await page.GetByTestId("workflow-wizard-standard").ClickAsync();
+        await page.GetByTestId("workflow-wizard-provider").SelectOptionAsync("0");
+        await page.GetByTestId("workflow-wizard-name").FillAsync("Summarize order");
+        await page.GetByTestId("workflow-wizard-next").ClickAsync();
+        await page.GetByTestId("workflow-wizard-system").FillAsync(expectedSystem);
+        await page.GetByTestId("workflow-wizard-user").FillAsync(expectedUser);
+        await page.GetByTestId("workflow-wizard-path").FillAsync("$.order.title");
+        await page.GetByTestId("workflow-wizard-tokens").FillAsync("150");
+        await page.GetByTestId("workflow-wizard-tokens").PressAsync("Tab");
+        await page.GetByTestId("workflow-wizard-next").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflow-call-wizard")).ToContainTextAsync("$.order.title");
+        await page.GetByTestId("workflow-wizard-apply").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("workflow-call-wizard")).ToHaveCountAsync(0);
+        await page.GetByTestId("workflow-canvas-save").ClickAsync();
+        await page.GetByText("Workflow saved", new() { Exact = true }).WaitForAsync();
+        await page.GetByTestId("workflows-tab-history").ClickAsync();
+        await page.GetByTestId("workflows-test-input").FillAsync("""{"order":{"title":"Shipped yesterday","private":"keep local"}}""");
+        await page.GetByTestId("workflows-test-input").PressAsync("Tab");
+        await page.GetByTestId("workflows-run-test").ClickAsync();
+        await upstream.ResponseWritten.WaitAsync(TimeSpan.FromSeconds(30));
+        await Assertions.Expect(page.GetByTestId("workflows-test-result")).ToContainTextAsync("Succeeded", new() { Timeout = 30_000 });
+        Assert.Equal(1, upstream.Requests);
+        Assert.False(await page.Locator("#blazor-error-ui").IsVisibleAsync());
+    }
+
     private async Task<Guid> SeedPreviewProviderAsync(string baseUrl) {
         await using var services = await TestApplicationBootstrap.BuildServiceProviderAsync(fixture.OwnedDatabaseProfile,
             "Workflow.Smoke.Seed", TestSchemaBootstrapModules.Full);

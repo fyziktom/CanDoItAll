@@ -44,7 +44,7 @@ public sealed class ProductToolPolicyTests {
         using var second = new ServiceCollection().AddProductToolPolicies().BuildServiceProvider();
         var firstPolicies = first.GetRequiredService<AgentToolPolicyCatalog>();
         var secondPolicies = second.GetRequiredService<AgentToolPolicyCatalog>();
-        Assert.Equal(143, first.GetServices<ToolCapabilityMetadata>().Count());
+        Assert.Equal(144, first.GetServices<ToolCapabilityMetadata>().Count());
         Assert.Equal(firstPolicies.Capabilities.OrderBy(policy => policy.Name).Select(Describe),
             secondPolicies.Capabilities.OrderBy(policy => policy.Name).Select(Describe));
     }
@@ -70,6 +70,7 @@ public sealed class ProductToolPolicyTests {
             .. WorkflowCuratorToolPolicy.Capabilities,
             .. CapabilityCuratorToolPolicy.Capabilities,
             .. ImageGenerationToolPolicy.Capabilities,
+            .. DecisionToolPolicy.Capabilities,
             .. CrmPlanningToolPolicy.Capabilities,
             .. ProjectStructureToolPolicy.Capabilities,
             .. SchedulerToolPolicy.Capabilities
@@ -80,7 +81,8 @@ public sealed class ProductToolPolicyTests {
         Assert.All(registered, policy => Assert.True(catalog.TryResolve(policy.Name, out _)));
         var planningNames = CrmPlanningToolPolicy.Capabilities.Select(policy => policy.Name).ToHashSet(StringComparer.Ordinal);
         Assert.All(registered.Where(policy => policy.ProtectRuntimeStateOnExport && !planningNames.Contains(policy.Name)), policy =>
-            Assert.Equal("hr-approval-redacted-v1", policy.BusinessArgumentRetentionScheme));
+            Assert.Equal(policy.Name == DecisionToolPolicy.Evaluate ? "decision-approval-redacted-v1" : "hr-approval-redacted-v1",
+                policy.BusinessArgumentRetentionScheme));
         Assert.All(registered.Where(policy => planningNames.Contains(policy.Name)), policy => {
             Assert.True(policy.ProtectRuntimeStateOnExport);
             Assert.False(policy.IsStateChanging);

@@ -10,14 +10,15 @@ public static class AgentProviderPresentationMapper
     {
         ArgumentNullException.ThrowIfNull(provider);
 
+        var mainOnly = ManagedSeedProviderFallbacks.UseMainModelSuggestions(provider);
         return new ConversationProviderOption(
             ToPresentationKey(provider.Id),
             provider.Name,
             provider.IsEnabled,
             provider.DefaultModel,
-            !provider.IsSourceManaged && provider.Kind == ProviderKind.OpenAi && provider.Purpose == ProviderProfilePurpose.Chat
-                ? provider.SuggestedModels.Where(OpenAiModelSuggestions.IsMainModel).ToArray()
-                : provider.SuggestedModels) {
+            provider.SuggestedModels
+                .Where(model => (!mainOnly || OpenAiModelSuggestions.IsMainModel(model)) && DecisionModelPolicy.SupportsChat(provider, model))
+                .ToArray()) {
             ModelDisplayNames = provider.SuggestedModels.ToImmutableDictionary(model => model, model => model)
                 .SetItems(provider.ModelCatalog.Select(model => KeyValuePair.Create(model.Id, model.DisplayName))),
             AllowsModelOverride = !provider.IsSourceManaged

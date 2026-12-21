@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.Prompts;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
@@ -40,16 +41,61 @@ public sealed class PromptTestSuiteApiIntegrationTests {
         Assert.Empty(OpenApiDescriptionCoverage.FindGaps(document, Suites));
     }
 
+    [LiveDecisionFact(DecisionTestProvider.OllamaModel)]
+    [Trait("Category", "HostPlatform")]
+    [Trait("Category", "LiveProcess")]
+    public Task Gallery_issues_a_suite_and_scores_Ollama_live() =>
+        ScoreLiveSuiteAsync(DecisionTestProvider.OllamaModel, DecisionProtocol.Ollama, PromptExperimentMethod.Ollama);
+
+    [LiveDecisionFact(DecisionTestProvider.OpenAiModel)]
+    [Trait("Category", "HostPlatform")]
+    [Trait("Category", "LiveProcess")]
+    public Task Gallery_issues_a_suite_and_scores_OpenAI_live() =>
+        ScoreLiveSuiteAsync(DecisionTestProvider.OpenAiModel, DecisionProtocol.OpenAI, PromptExperimentMethod.OpenAI);
+
+    private static async Task ScoreLiveSuiteAsync(string variable, DecisionProtocol protocol, PromptExperimentMethod method) {
+        const string experiments = Suites + "/experiments";
+        await using var host = await CreateHostAsync(Password(), useInMemoryDatabase: false);
+        var provider = await DecisionTestProvider.CreateAsync(host, Environment.GetEnvironmentVariable(variable)!, protocol);
+        var client = host.Client;
+        SetToken(client, ExperimentToken(host));
+        var targets = await client.GetFromJsonAsync<PromptExperimentTarget[]>(experiments + "/targets");
+        var target = Assert.Single(targets!, item => item.Method == method &&
+            item.ProviderId == provider.ProviderProfileId && item.Model == provider.Model);
+        var draft = new SavePromptTestSuite(Guid.NewGuid(), 0, new("Scheduling", [
+            new(Guid.NewGuid(), "Please schedule a meeting for Friday.", [new("yes", PromptAnswerGrade.Correct)]),
+            new(Guid.NewGuid(), "Please translate this report into Czech.", [new("no", PromptAnswerGrade.Correct)])
+        ]));
+        var saved = await PostAsync(client, Suites, draft);
+        await PostAsync(client, $"{Suites}/{draft.SuiteId}/versions", new PublishPromptTestSuite(draft.SuiteId, saved.Summary.Revision));
+        var plan = new PromptExperimentPlan(Guid.NewGuid(), draft.SuiteId, 1, draft.Content.Cases.Select(item => item.CaseId).ToArray(),
+            [new(target, "Does the user ask to schedule a meeting?")]);
+        using var ready = await client.PostAsJsonAsync(experiments, plan);
+        ready.EnsureSuccessStatusCode();
+        using var run = await client.PostAsJsonAsync(experiments + "/advance", new AdvancePromptExperiment(plan.RunId, true, plan.CaseIds.Count));
+        run.EnsureSuccessStatusCode();
+        var report = (await client.GetFromJsonAsync<PromptExperimentReport>($"{experiments}/{plan.RunId}"))!;
+        Assert.Equal(plan.CaseIds.Count, report.Positions.Count);
+        Assert.All(report.Positions, row => {
+            Assert.Equal(PromptAttemptState.Completed, row.State);
+            Assert.NotNull(row.Response!.Probability);
+        });
+        Assert.Equal(1m, Assert.Single(report.Scores).Mean);
+    }
+
+    private static string ExperimentToken(ApiTestHost host) =>
+        host.App.Services.GetRequiredService<IApiTokenService>().IssueToken(new() {
+            Subject = "experiment-worker",
+            Scopes = [ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.WritePrompts, ApiAccessScopeNames.ExecuteLlmChats]
+        }).Token;
+
     [Fact]
     public async Task Local_detectors_compare_persist_and_rescore_without_bypassing_live_experiment_policy() {
         const string experiments = Suites + "/experiments";
         var password = Password();
         await using var host = await CreateHostAsync(password, useInMemoryDatabase: false);
         var client = host.Client;
-        var credential = host.App.Services.GetRequiredService<IApiTokenService>().IssueToken(new() {
-            Subject = "experiment-worker",
-            Scopes = [ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.WritePrompts, ApiAccessScopeNames.ExecuteLlmChats]
-        }).Token;
+        var credential = ExperimentToken(host);
         SetToken(client, credential);
         var targets = (await client.GetFromJsonAsync<PromptExperimentTarget[]>(experiments + "/targets"))!;
         var detectors = targets.Where(target => target.Method.IsDetector()).ToArray();

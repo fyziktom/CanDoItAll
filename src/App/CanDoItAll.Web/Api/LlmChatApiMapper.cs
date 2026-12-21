@@ -32,7 +32,8 @@ internal static class LlmChatApiMapper
             timeout,
             responseFormat,
             request.RevisionReason,
-            request.Tags);
+            request.Tags,
+            request.Decision);
         return true;
     }
 
@@ -63,7 +64,8 @@ internal static class LlmChatApiMapper
             responseFormat,
             request.RevisionReason,
             expectedConcurrencyToken,
-            request.Tags);
+            request.Tags,
+            request.Decision);
         return true;
     }
 
@@ -102,7 +104,7 @@ internal static class LlmChatApiMapper
             details.Revision.Reason,
             details.Definition.ConcurrencyToken,
             details.Definition.CreatedAtUtc,
-            details.Definition.UpdatedAtUtc);
+            details.Definition.UpdatedAtUtc) { Decision = details.Revision.Decision };
 
     public static LlmChatConversationApiResponse ToResponse(LlmChatConversationDetails details)
     {
@@ -159,7 +161,7 @@ internal static class LlmChatApiMapper
                     model.ThinkingEffort.Status,
                     model.ThinkingEffort.ControlMode,
                     model.ThinkingEffort.AllowedEfforts,
-                    model.ThinkingEffort.ProviderDefault))) ]);
+                    model.ThinkingEffort.ProviderDefault))) ]) { Decisions = option.Decisions };
 
     private static LlmChatDefinitionApiResponse ToResponse(
         LlmChatDefinitionDetails details,
@@ -180,7 +182,7 @@ internal static class LlmChatApiMapper
             details.EffectiveTags,
             details.Definition.ConcurrencyToken,
             details.Definition.CreatedAtUtc,
-            details.Definition.UpdatedAtUtc);
+            details.Definition.UpdatedAtUtc) { Decision = details.Revision.Decision };
         if (!includeEditorFields)
         {
             return response;
@@ -250,6 +252,9 @@ internal static class LlmChatApiMapper
         var parameterJson = parameters.ValueKind == JsonValueKind.Object
             ? parameters.GetRawText()
             : "{}";
+        if (request.Decision is not null && (parameters.ValueKind != JsonValueKind.Object || !parameters.EnumerateObject().Any())) {
+            parameterJson = string.Empty;
+        }
         settings = new LlmModelSettings(modelSettings?.Temperature, parameterJson)
         {
             ThinkingEffort = request.ThinkingEffort

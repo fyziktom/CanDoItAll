@@ -8,8 +8,8 @@
         <Steps Value="step" CanSelect="false">
             <StepsItem Text="Work" Icon="category">
                 <Grid ColumnsLg="3" Gap="LayoutGap.Small">
-                    @foreach (var item in Actions.Where(item => item.Kind == ProcessDefinitionCanvasToolboxActionKind.Step)) {
-                        <Button Text="@item.Label" Icon="@item.Icon" Style="min-height:6rem" Disabled="@(!item.IsEnabled)"
+                    @foreach (var item in Actions.Where(item => item.Kind == ProcessDefinitionCanvasToolboxActionKind.Step || item.ActionKey.Value == ProcessModelDecision.ToolboxAction)) {
+                        <Button Text="@(item.ActionKey.Value == ProcessModelDecision.ToolboxAction ? "Decision step" : item.Label)" Icon="@item.Icon" Style="min-height:6rem" Disabled="@(!item.IsEnabled)"
                                 Click="@(() => Pick(item))" data-testid="@($"process-wizard-{item.ActionKey.Value}")" />
                     }
                 </Grid>
@@ -17,11 +17,16 @@
             <StepsItem Text="Execution" Icon="hub">
                 @if (Editing is null) {
                     <Grid ColumnsLg="2" Gap="LayoutGap.Small">
-                        <Button Text="Existing role and record" Icon="assignment" Click="UseTemplate" />
-                        <Button Text="Decision model" Icon="alt_route" Disabled="@(Catalog is null)" Click="SelectTargetAsync" data-testid="process-wizard-model" />
+                        <Button Text="New step with role and record" Icon="assignment" Click="UseTemplate" />
+                        <Button Text="Decision model" Icon="alt_route" Disabled="@(Catalog is null || loading)" Click="SelectTargetAsync" data-testid="process-wizard-model" />
+                        @if (action?.Kind == ProcessDefinitionCanvasToolboxActionKind.BranchRouter) {
+                            <Button Text="Attach router to current step" Icon="account_tree" Click="AttachRouterAsync" data-testid="process-wizard-attach-router" />
+                        }
                     </Grid>
                 }
-                @if (choosingTarget) {
+                @if (Catalog is null) {
+                    <TextBlock Value="Decision targets are unavailable in this editor." />
+                } else if (choosingTarget) {
                     <TextBlock Value="Pure decision only. Put approvals, tools, artifacts and subprocesses in separate steps." />
                     <FormField Text="Provider, model and operation">
                         <SelectInput TValue="int" @bind-Value="index" data-testid="process-wizard-target">
@@ -34,13 +39,17 @@
                     </FormField>
                     @if (message.Length > 0) {
                         <TextBlock Value="@message" />
+                        @if (!loading) {
+                            <Button Text="Reload models" Icon="refresh" Click="SelectTargetAsync" data-testid="process-wizard-reload" />
+                        }
                     }
                 }
             </StepsItem>
             <StepsItem Text="Question" Icon="input">
-                <TextBlock Value="Only the explicit DecisionInput launch variable and this question are sent to the model. Assign an agent role before launch." />
+                <TextBlock Value="The model receives this question and the text from the DecisionInput launch variable. Assign an agent role before launch." />
+                <TextBlock Value="For example, ask “Is this a refund request?” and supply the customer message as DecisionInput. The provider calculates the probability of yes." />
                 <FormField Text="Yes or no question · saved with this revision">
-                    <TextAreaInput @bind-Value="question" Rows="4" data-testid="process-wizard-question" />
+                    <TextAreaInput @bind-Value="question" Rows="4" Immediate="true" maxlength="4096" data-testid="process-wizard-question" />
                 </FormField>
                 <Grid ColumnsLg="2" Gap="LayoutGap.Small">
                     <FormField Text="No through (%)"><NumberInput TValue="double" @bind-Value="no" min="0" max="100" /></FormField>
@@ -81,15 +90,17 @@
     [Parameter] public IProcessDecisionTargetCatalog? Catalog { get; set; }
     [Parameter] public IReadOnlyList<ProcessDefinitionCanvasToolboxActionProjection> Actions { get; set; } = [];
     [Parameter] public ProcessModelDecision? Editing { get; set; }
+    [Parameter] public ProcessDefinitionCanvasToolboxActionProjection? InitialAction { get; set; }
     [Parameter] public EventCallback Closed { get; set; }
     [Parameter] public EventCallback<Submission> Apply { get; set; }
 
-    public sealed record Submission(ProcessDefinitionCanvasToolboxActionProjection? Action, ProcessModelDecision? Decision);
+    public sealed record Submission(ProcessDefinitionCanvasToolboxActionProjection? Action, ProcessModelDecision? Decision, bool AttachRouter = false);
 
     private readonly CancellationTokenSource lifetime = new();
     private ProcessDefinitionCanvasToolboxActionProjection? action;
     private IReadOnlyList<ProcessDecisionTarget> targets = [];
     private bool choosingTarget;
+    private bool loading;
     private int index = -1;
     private int step;
     private double no = 25;
@@ -106,7 +117,8 @@
             no = model.NoThrough * 100;
             yes = model.YesFrom * 100;
             await SelectTargetAsync();
-            index = targets.ToList().FindIndex(item => item.ProfileId == model.ProviderProfileId && item.Model == model.Model && item.Protocol == model.Protocol);
+        } else if (InitialAction is { IsEnabled: true } initial) {
+            Pick(initial);
         }
     }
 
@@ -116,6 +128,8 @@
         step = item.ActionKey.Value == ProcessModelDecision.ToolboxAction ? 1 : 3;
     }
 
+    private Task AttachRouterAsync() => Apply.InvokeAsync(new Submission(action, null, AttachRouter: true));
+
     private void UseTemplate() {
         choosingTarget = false;
         step = 3;
@@ -124,20 +138,26 @@
     private void Back() => step = step == 3 && !choosingTarget ? action?.ActionKey.Value == ProcessModelDecision.ToolboxAction ? 1 : 0 : step - 1;
 
     private async Task SelectTargetAsync() {
-        if (choosingTarget || Catalog is null) {
+        if (loading || Catalog is null) {
             return;
         }
         choosingTarget = true;
-        if (targets.Count > 0) {
-            return;
-        }
+        loading = true;
+        index = -1;
+        targets = [];
         message = "Loading available models…";
         try {
             targets = await Catalog.ListAsync(lifetime.Token);
-            message = targets.Count == 0 ? "Enable a decision model in a provider profile first." : string.Empty;
+            if (Editing is { } model) {
+                index = targets.ToList().FindIndex(item => item.ProfileId == model.ProviderProfileId && item.Model == model.Model && item.Protocol == model.Protocol);
+            }
+            message = targets.Count == 0 ? "Enable a decision model in a provider profile first." :
+                Editing is not null && index < 0 ? "The saved model is unavailable. Choose a new target or reload the list." : string.Empty;
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (InvalidOperationException) {
-            message = "Unable to load decision profiles. Check provider settings and reopen the wizard.";
+            message = "Unable to load decision profiles. Check provider settings and reload the list.";
+        } finally {
+            loading = false;
         }
     }
 

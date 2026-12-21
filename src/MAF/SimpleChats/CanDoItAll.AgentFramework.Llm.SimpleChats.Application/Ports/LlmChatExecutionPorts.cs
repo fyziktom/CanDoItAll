@@ -95,6 +95,10 @@ public interface ILlmChatConversationEngine
         LlmConversationTurnAdmission admission,
         CancellationToken cancellationToken = default);
 
+    IAsyncEnumerable<LlmStreamingUpdate> StreamDecisionTurnAsync(LlmConversationTurnAdmission admission,
+        LlmChatDefinitionRevision revision, CancellationToken cancellationToken = default)
+        => throw new LlmChatConversationEngineException(LlmChatErrorCodes.ModelNotSupported, "Decision execution is unavailable.");
+
     Task<LlmChatConversationEngineTurnResult> CompleteTurnAsync(
         LlmConversationTurnAdmission admission,
         LlmInvocationResult invocationResult,

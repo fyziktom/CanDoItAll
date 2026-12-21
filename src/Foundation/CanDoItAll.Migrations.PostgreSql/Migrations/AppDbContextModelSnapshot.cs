@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261221181002_AddPromptExperimentBatchAccounting";
+        public override string LastMigrationId => "20261221200421_AddSimpleChatDecisionSettings";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -131,6 +131,12 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("DecisionProtocol")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("DecisionThreshold")
+                        .HasColumnType("double precision");
 
                     b.Property<bool>("HasResponseFormat")
                         .HasColumnType("boolean");

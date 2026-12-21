@@ -106,7 +106,7 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
     private static DecisionRequest Snapshot(DecisionRequest request) {
         if (request is null || request.OperationId == Guid.Empty || request.Target is not { } target ||
             target.ProviderProfileId == Guid.Empty || !Enum.IsDefined(target.Protocol) || !DecisionModelPolicy.ValidModel(target.Model) ||
-            string.IsNullOrWhiteSpace(request.Input) || request.Input.Length > 262144 ||
+            string.IsNullOrWhiteSpace(request.Input) || request.Input.Length > DecisionQuestionPolicy.MaximumInputLength ||
             request.Instructions?.Length > DecisionQuestionPolicy.MaximumText || request.Attachments?.Count > 4 ||
             request.Attachments?.Any(image => !ValidImage(image)) == true ||
             request.Attachments?.Sum(image => image.Bytes.Length) > 8 * 1024 * 1024) {

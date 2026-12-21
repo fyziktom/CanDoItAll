@@ -5,6 +5,10 @@ using Microsoft.AspNetCore.Components;
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.UI;
 
 public enum DefinitionEditorSection { Identity, Runtime, Output, Sharing }
+public enum DefinitionEditorMode { Chat, Decision }
+public enum DefinitionDecisionProtocol { Ollama, OpenAI, StructuredChat }
+public sealed record DefinitionDecisionRoute(string Model, DefinitionDecisionProtocol Protocol);
+
 public enum DefinitionEditorFormat { Text, Json, JsonSchema }
 public enum DefinitionEditorEffort { None, Minimal, Low, Medium, High, ExtraHigh, Max }
 public enum DefinitionEditorEffortSupport { Supported, Unsupported, Unknown }
@@ -17,6 +21,9 @@ public sealed record DefinitionEditorValues {
     public string Summary { get; init; } = "";
     public string AvatarImageUrl { get; init; } = "";
     public string SystemPrompt { get; init; } = "";
+    public DefinitionEditorMode Mode { get; init; }
+    public DefinitionDecisionProtocol? Protocol { get; init; }
+    public string Threshold { get; init; } = "0.5";
     public Guid? ProviderProfileId { get; init; }
     public string Model { get; init; } = "";
     public double? Temperature { get; init; }
@@ -38,7 +45,9 @@ public sealed record DefinitionEditorValues {
 
 public sealed record DefinitionEditorModel(string Model, DefinitionEditorEffortSupport Support,
     ImmutableArray<DefinitionEditorEffort> AllowedEfforts);
-public sealed record DefinitionEditorProvider(ConversationProviderOption Option, ImmutableArray<DefinitionEditorModel> Models);
+public sealed record DefinitionEditorProvider(ConversationProviderOption Option, ImmutableArray<DefinitionEditorModel> Models) {
+    public ImmutableArray<DefinitionDecisionRoute> Decisions { get; init; } = [];
+}
 public sealed record DefinitionEditorIntent(long Generation, DefinitionEditorAction Action,
     DefinitionEditorValues? Submission = null, LlmChatDefinitionStatusFilter? Status = null, bool AcknowledgeUnconfirmed = false,
     bool ContinueToSharing = false);

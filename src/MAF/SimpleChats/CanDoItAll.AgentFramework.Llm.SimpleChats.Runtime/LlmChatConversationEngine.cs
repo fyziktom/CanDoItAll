@@ -15,7 +15,8 @@ public sealed class LlmChatConversationEngine(
     CanonicalLlmChatProviderResolver providerResolver,
     ILlmChatRuntimeLeaseFactory runtimeLeaseFactory,
     ILlmChatOperationScopeAccessor operationScope,
-    ILlmStreamingInvocationPort? streamingInvocationPort = null) : ILlmChatConversationEngine
+    ILlmStreamingInvocationPort? streamingInvocationPort = null,
+    Func<LlmConversationTurnAdmission, LlmChatDefinitionRevision, ILlmStreamingInvocationPort>? decisionPort = null) : ILlmChatConversationEngine
 {
     private readonly ILlmChatProviderExecutionResolver executionResolver = providerResolver;
 
@@ -134,13 +135,21 @@ public sealed class LlmChatConversationEngine(
             cancellationToken);
     }
 
-    public async IAsyncEnumerable<LlmStreamingUpdate> StreamTurnAsync(
-        LlmConversationTurnAdmission admission,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
+    public IAsyncEnumerable<LlmStreamingUpdate> StreamTurnAsync(LlmConversationTurnAdmission admission,
+        CancellationToken cancellationToken = default) =>
+        StreamCoreAsync(admission, streamingInvocationPort ??
+            throw new InvalidOperationException("An LLM Chat streaming invocation port is required."), cancellationToken);
+
+    public IAsyncEnumerable<LlmStreamingUpdate> StreamDecisionTurnAsync(LlmConversationTurnAdmission admission,
+        LlmChatDefinitionRevision revision, CancellationToken cancellationToken = default) =>
+        StreamCoreAsync(admission, decisionPort?.Invoke(admission, revision) ??
+            throw new LlmChatConversationEngineException(LlmChatErrorCodes.ModelNotSupported,
+                "Decision execution is unavailable."), cancellationToken);
+
+    private async IAsyncEnumerable<LlmStreamingUpdate> StreamCoreAsync(
+        LlmConversationTurnAdmission admission, ILlmStreamingInvocationPort streamingPort,
+        [EnumeratorCancellation] CancellationToken cancellationToken) {
         ArgumentNullException.ThrowIfNull(admission);
-        var streamingPort = streamingInvocationPort
-            ?? throw new InvalidOperationException("An LLM Chat streaming invocation port is required.");
         if (operationScope.Current is not null)
         {
             await foreach (var update in streamingPort
@@ -291,6 +300,7 @@ public sealed class LlmChatConversationEngine(
             revision.ProviderKind,
             revision.Model,
             revision.Settings.ThinkingEffort,
+            revision.Decision?.Protocol,
             cancellationToken).ConfigureAwait(false);
         if (resolution.IsSuccess)
         {

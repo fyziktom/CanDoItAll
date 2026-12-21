@@ -83,7 +83,7 @@ public static class DecisionModelPolicy {
     public static bool ValidModel(string model) => !string.IsNullOrWhiteSpace(model) && model.Length <= 256 &&
         model == model.Trim() && !model.Any(char.IsControl);
 
-    private static IEnumerable<DecisionModelBinding> Effective(ProviderProfile profile) {
+    public static IEnumerable<DecisionModelBinding> Effective(ProviderProfile profile) {
         if (profile.Id == Guid.Empty || !profile.IsEnabled || profile.Purpose != ProviderProfilePurpose.Chat ||
             profile.IsSourceManaged || profile.FeatureConstraints is not null || profile.ModelSelectionConstraint is not null ||
             profile.CredentialBinding is not null || profile.NetworkAccessPolicy != ProviderNetworkAccessPolicy.Default ||

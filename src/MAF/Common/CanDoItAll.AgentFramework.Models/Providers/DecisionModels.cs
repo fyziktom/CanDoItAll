@@ -38,6 +38,7 @@ public sealed record DecisionAnswer(
     [property: Description("Optional probabilities in the order of the supplied options or levels.")] IReadOnlyList<double>? Distribution = null);
 
 public static class DecisionQuestionPolicy {
+    public const int MaximumInputLength = 262144;
     public const int MaximumQuestions = 64;
     public const int MaximumText = 4096;
     public const int MaximumDefinition = 65536;

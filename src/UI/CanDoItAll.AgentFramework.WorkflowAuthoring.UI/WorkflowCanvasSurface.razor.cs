@@ -81,6 +81,8 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     [Parameter]
     public EventCallback<WorkflowCanvasNodeSelection?> SelectedNodeChanged { get; set; }
 
+    [Parameter] public bool CanCreatePrompt { get; set; } = true;
+    [Parameter] public bool CanAuthorDecisions { get; set; } = true;
     private bool disposed;
     private bool editingAccessRetired;
     private readonly WorkflowCurrentReviewState currentReview = new();
@@ -390,54 +392,101 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         SyncEdgeDefaults();
     }
 
-    private sealed record CallWizardOwner(WorkflowCanvasDocument Document, WorkflowCanvasNodeDraft? Node);
+    private sealed record CallWizardOwner(WorkflowCanvasDocument Document, WorkflowCanvasNodeDraft? Node,
+        long? NodeRevision, LlmCallComponent? Component, CanvasWorkbenchCreateActionRequest? Request);
     private CallWizardOwner? callWizard;
+    private string? wizardError;
     private WorkflowExecutorDescriptor? ImageExecutor => executorDescriptors.FirstOrDefault(x => x.Id == WorkflowExecutorIds.ImageGeneration && x.CanExecute);
 
-    private void OpenCallWizard(WorkflowCanvasNodeDraft? node = null) {
+    private void OpenCallWizard(WorkflowCanvasNodeDraft? node = null, LlmCallComponent? component = null,
+        CanvasWorkbenchCreateActionRequest? request = null) {
         if (IsCurrent && !editingAccessRetired && !isBusy && (node is null || OwnsNode(node))) {
-            callWizard = new(document, node);
+            wizardError = null;
+            callWizard = new(document, node, node?.Changes.Revision, component, request);
         }
     }
 
+    private void CloseCallWizard(CallWizardOwner owner) {
+        if (ReferenceEquals(owner, callWizard) && !isBusy) {
+            callWizard = null;
+        }
+    }
+
+    private bool OwnsWizard(CallWizardOwner owner) =>
+        IsCurrent && !isBusy && !editingAccessRetired && ReferenceEquals(owner, callWizard) && ReferenceEquals(owner.Document, document) &&
+        (owner.Node is not { } current || OwnsNode(current) && current.Kind == WorkflowNodeKind.LlmCall && owner.NodeRevision == current.Changes.Revision);
+
     private async Task ApplyCallAsync(CallWizardOwner owner, WorkflowCallWizard.Submission draft) {
-        if (!IsCurrent || isBusy || editingAccessRetired || !ReferenceEquals(owner, callWizard) || !ReferenceEquals(owner.Document, document) ||
-            owner.Node is { } current && (!OwnsNode(current) || current.Decision is null)) {
+        if (!OwnsWizard(owner)) {
+            if (ReferenceEquals(owner, callWizard) && !isBusy) {
+                wizardError = "The node changed. Close this dialog and reopen the node to review its current settings.";
+            }
+            return;
+        }
+        wizardError = null;
+        if (draft.Kind == WorkflowCallWizard.CallKind.Image) {
+            if (owner.Node is null && ImageExecutor is { } image) {
+                callWizard = null;
+                await AddExecutorNodeAsync(image, owner.Request is null ? null :
+                    owner.Request with { Title = image.Name, Notes = image.Description });
+            }
+            return;
+        }
+        var decision = draft.Kind == WorkflowCallWizard.CallKind.Decision;
+        if (draft.Provider is not { IsEnabled: true } selected ||
+            ProviderOptions.FirstOrDefault(p => p.IsEnabled && p.ProviderProfileId == selected.ProviderProfileId) is not { } provider ||
+            draft.Component is { } prepared && !componentOptions.Contains(prepared) ||
+            owner.Node is { } edited && (edited.Decision is not null) != decision ||
+            (decision ? !CanAuthorDecisions || draft.Binding is not { IsValid: true } binding ||
+                !provider.DecisionTargets.Contains(new(provider.ProviderProfileId, draft.Model, binding.Protocol))
+                : draft.Binding is not null || !provider.ModelOptions.Contains(draft.Model, StringComparer.Ordinal))) {
+            wizardError = "The call or provider changed. Refresh the library and review this selection.";
+            return;
+        }
+        var component = draft.Component;
+        if (draft.Create is { } create) {
+            if (!CanCreatePrompt || BindPrompt is null || bindingUnknown || !LibraryReady) {
+                wizardError = "Creating a component requires current library and prompt write access.";
+                return;
+            }
+            component = await CommitCallAsync(new(null, provider, draft.Model, null) { Create = create }, owner.Node);
+            if (!OwnsWizard(owner)) {
+                if (ReferenceEquals(owner, callWizard)) {
+                    wizardError = string.IsNullOrWhiteSpace(errorMessage)
+                        ? "The node changed during the save. Check the library before creating another call." : errorMessage;
+                }
+                return;
+            }
+            if (component is null) {
+                wizardError = errorMessage;
+                return;
+            }
+        }
+        if (component is null) {
+            wizardError = "Choose a prepared call or enter a new prompt.";
             return;
         }
         callWizard = null;
-        if (draft.Kind == WorkflowCallWizard.CallKind.Image) {
-            if (ImageExecutor is { } image) {
-                await AddExecutorNodeAsync(image);
-            }
-            return;
-        }
-        if (draft.Component is not { } component || !componentOptions.Contains(component) ||
-            draft.Kind == WorkflowCallWizard.CallKind.Decision && (draft.Binding is not { IsValid: true } || draft.Target is not { } target ||
-            !ProviderOptions.Any(p => p.IsEnabled && p.DecisionTargets.Contains(target)))) {
-            errorMessage = "The prepared call or decision profile changed. Reopen the wizard to review current settings.";
-            return;
-        }
-        var position = ResolveCreatePosition(null);
+        var position = ResolveCreatePosition(owner.Request);
         var node = owner.Node ?? WorkflowCanvasDefinitionMapper.CreateNode(
             WorkflowNodeKind.LlmCall, document.Nodes, componentOptions, position.X, position.Y);
         WorkflowCanvasDefinitionMapper.ApplyComponent(node, component);
+        node.Name = draft.Name;
         node.Instructions = draft.Instructions;
         node.Decision = draft.Binding;
-        if (draft.Target is { } selected) {
-            node.Model = selected.Model;
-            node.ProviderProfileId = selected.ProviderProfileId;
-            node.InputShapeKind = draft.Binding!.InputPath == "$" ? WorkflowValueShapeKind.Text : WorkflowValueShapeKind.Json;
+        node.Model = draft.Model;
+        node.ProviderProfileId = provider.ProviderProfileId;
+        if (draft.Binding is { } predicate) {
+            node.InputShapeKind = predicate.InputPath == "$" ? WorkflowValueShapeKind.Text : WorkflowValueShapeKind.Json;
             node.ResultShape = WorkflowDecisionBinding.Output;
-            if (owner.Node is null && document.DefinitionId is null && document.Nodes.Count == 2 &&
-                document.Nodes.FirstOrDefault(item => item.Kind == WorkflowNodeKind.Start) is { ResultShapeKind: WorkflowValueShapeKind.Text } start &&
-                document.Nodes.FirstOrDefault(item => item.Kind == WorkflowNodeKind.End) is { InputShapeKind: WorkflowValueShapeKind.Text } end) {
-                start.ResultShapeKind = node.InputShapeKind;
-                end.InputShapeKind = WorkflowValueShapeKind.Json;
-            }
         }
         if (owner.Node is null) {
-            node.Name = component.Name;
+            if (document.DefinitionId is null && document.Nodes.Count == 2 &&
+                document.Nodes.FirstOrDefault(item => item.Kind == WorkflowNodeKind.Start) is { ResultShapeKind: WorkflowValueShapeKind.Text } start &&
+                document.Nodes.FirstOrDefault(item => item.Kind == WorkflowNodeKind.End) is { InputShapeKind: WorkflowValueShapeKind.Text } end) {
+                start.ResultShape = node.InputShape;
+                end.InputShape = node.ResultShape;
+            }
             document.Nodes.Add(node);
             InsertNodeBeforeEnd(node);
             if (draft.Binding is not null) {
@@ -450,6 +499,9 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         }
         await SelectNodeAsync(node.Id.Value);
         SyncEdgeDefaults();
+        if (draft.Create is not null) {
+            await NotifyComponentLibraryChangedAsync();
+        }
     }
 
     private async Task AddExecutorNodeAsync(
@@ -523,7 +575,6 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         if (!IsCurrent || editingAccessRetired || isBusy || bindingUnknown || node is not null && (!document.Nodes.Contains(node) || !OwnsNode(node))) {
             return null;
         }
-        var occurrence = document;
         if (BindPrompt is null) { return null; }
         var pair = ResolvePromptBindingExecutionPair(selection, node);
         if (pair is null) {
@@ -531,6 +582,14 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             return null;
         }
         var current = node is null ? null : ResolveSelectedComponent(node);
+        return await CommitCallAsync(new(selection, pair.Provider, pair.Model, current), node);
+    }
+
+    private async Task<LlmCallComponent?> CommitCallAsync(WorkflowPromptBindingRequest request, WorkflowCanvasNodeDraft? node) {
+        var occurrence = document;
+        if (BindPrompt is null) {
+            return null;
+        }
         var originalWindow = node is null ? null : nodeWindows.Find(node);
         var targetSignature = node is null ? null : JsonSerializer.Serialize(node);
         var targetRevision = node?.Changes.Revision;
@@ -538,7 +597,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         isBusy = true;
         errorMessage = string.Empty;
         try {
-            var outcome = await BindPrompt(new(selection, pair.Provider, pair.Model, current), OwnerToken);
+            var outcome = await BindPrompt(request, OwnerToken);
             isBinding = false;
             if (outcome is WorkflowPromptBindingOutcome.Accepted accepted) {
                 acceptedBindings.Add(accepted.Component);
@@ -1349,7 +1408,11 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
             if (WorkflowCanvasDefinitionMapper.TryParseCreateActionId(request.ActionId, out var kind))
             {
-                await AddNodeAsync(kind, request, ResolveRequestedComponent(request));
+                if (kind == WorkflowNodeKind.LlmCall) {
+                    OpenCallWizard(component: ResolveRequestedComponent(request), request: request);
+                    return;
+                }
+                await AddNodeAsync(kind, request);
                 return;
             }
 
@@ -1829,6 +1892,11 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             return;
         }
 
+        if (WorkflowCanvasDefinitionMapper.TryParseCreateActionId(actionId, out var kind) && kind == WorkflowNodeKind.LlmCall) {
+            var call = Guid.TryParse(objectSubtype, out var id) ? componentOptions.FirstOrDefault(item => item.Id.Value == id) : null;
+            OpenCallWizard(component: call);
+            return;
+        }
         if (workbenchRef is null)
         {
             errorMessage = "Workflow canvas is not ready for modal creation yet.";
@@ -2751,7 +2819,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private WorkflowProviderOption? ResolveDefaultProviderOption()
     {
-        return ProviderOptions.FirstOrDefault(option => option.IsEnabled);
+        return ProviderOptions.FirstOrDefault(option => option.IsEnabled && option.ModelOptions.Count > 0);
     }
 
     private WorkflowProviderOption? ResolveSelectedNewComponentProvider()
@@ -2873,7 +2941,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private string BuildProviderOptionsSummary()
     {
-        var enabledCount = ProviderOptions.Count(option => option.IsEnabled);
+        var enabledCount = ProviderOptions.Count(option => option.IsEnabled && option.ModelOptions.Count > 0);
         return enabledCount switch {
             0 => "An enabled chat provider is required to bind a gallery prompt.",
             1 => "1 enabled chat provider is available.",

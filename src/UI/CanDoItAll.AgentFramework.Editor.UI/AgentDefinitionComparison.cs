@@ -45,6 +45,7 @@ public sealed class AgentDefinitionComparison {
         Processes = Sensitive(original.ProcessAccess, local.ProcessAccess, current.ProcessAccess);
         Workspace = Sensitive(original.WorkspaceToolAccess, local.WorkspaceToolAccess, current.WorkspaceToolAccess);
         Images = Sensitive(original.ImageGenerationAccess, local.ImageGenerationAccess, current.ImageGenerationAccess);
+        Decisions = Sensitive(original.DecisionToolAccess, local.DecisionToolAccess, current.DecisionToolAccess);
         Voice = Sensitive(original.VoiceAccess, local.VoiceAccess, current.VoiceAccess);
         Memory = Sensitive(original.MemoryAccess, local.MemoryAccess, current.MemoryAccess);
         Capabilities = Sensitive<IReadOnlyList<Guid>>(original.SelectedCapabilityIds, local.SelectedCapabilityIds, current.SelectedCapabilityIds);
@@ -78,6 +79,7 @@ public sealed class AgentDefinitionComparison {
     public MergeField<AgentProcessAccessSettings> Processes { get; }
     public MergeField<AgentWorkspaceToolAccessSettings> Workspace { get; }
     public MergeField<AgentImageGenerationAccessSettings> Images { get; }
+    public MergeField<AgentDecisionToolAccess> Decisions { get; }
     public MergeField<AgentVoiceAccessSettings> Voice { get; }
     public MergeField<AgentMemoryAccessSettings> Memory { get; }
     public MergeField<IReadOnlyList<Guid>> Capabilities { get; }
@@ -86,7 +88,7 @@ public sealed class AgentDefinitionComparison {
     public bool IsResolved => Text.All(item => item.Value.IsResolved) && Toggles.All(item => item.Value.IsResolved) &&
         Instructions.Field.IsResolved && Status.Value.IsResolved && Workload.Value.IsResolved && History.Value.IsResolved &&
         Temperature.Value.IsResolved && Runtime.IsResolved && Permissions.IsResolved && Secrets.IsResolved && Projects.IsResolved &&
-        Processes.IsResolved && Workspace.IsResolved && Images.IsResolved && Voice.IsResolved && Memory.IsResolved &&
+        Processes.IsResolved && Workspace.IsResolved && Images.IsResolved && Decisions.IsResolved && Voice.IsResolved && Memory.IsResolved &&
         Capabilities.IsResolved && PreservedConfiguration.IsResolved;
 
     public AgentEditorModel Result() {
@@ -115,6 +117,7 @@ public sealed class AgentDefinitionComparison {
         result.ProcessAccess = Processes.Result;
         result.WorkspaceToolAccess = Workspace.Result;
         result.ImageGenerationAccess = Images.Result;
+        result.DecisionToolAccess = Decisions.Result;
         result.VoiceAccess = Voice.Result;
         result.MemoryAccess = Memory.Result;
         result.SelectedCapabilityIds = Capabilities.Result.ToList();

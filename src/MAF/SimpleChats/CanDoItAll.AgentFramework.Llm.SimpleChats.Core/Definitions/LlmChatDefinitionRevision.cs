@@ -1,8 +1,28 @@
+using System.ComponentModel;
+using System.Text.Json.Serialization;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
+
+[Description("Independent predicate per turn. The definition systemPrompt contains the question.")]
+public sealed record LlmChatDecisionPreset(
+    [property: JsonRequired, Description("Protocol of the approved model and provider binding.")] DecisionProtocol Protocol,
+    [property: JsonRequired, Description("A probability at or above this value from zero to one means yes.")] double Threshold) {
+    public const string QuestionId = "predicate";
+
+    public void Validate(string question, LlmModelSettings settings, LlmResponseFormat? format) {
+        if (!Enum.IsDefined(Protocol) || !double.IsFinite(Threshold) || Threshold is < 0 or > 1) {
+            throw new ArgumentException("Choose a decision protocol and a threshold between zero and one.");
+        }
+        if (format is not null || settings.Temperature.HasValue || settings.ThinkingEffort.HasValue ||
+            settings.MaxOutputTokens.HasValue || !string.IsNullOrWhiteSpace(settings.ModelParameterConfigurationJson)) {
+            throw new ArgumentException("Decision presets cannot use generation parameters or output schemas.");
+        }
+        DecisionQuestionPolicy.Validate([new(QuestionId, question)]);
+    }
+}
 
 public sealed record LlmChatDefinitionRevision
 {
@@ -21,7 +41,8 @@ public sealed record LlmChatDefinitionRevision
         TimeSpan? timeout,
         LlmResponseFormat? responseFormat,
         DateTimeOffset createdAtUtc,
-        string reason)
+        string reason,
+        LlmChatDecisionPreset? decision = null)
     {
         if (definitionId.Value == Guid.Empty)
         {
@@ -48,6 +69,8 @@ public sealed record LlmChatDefinitionRevision
                 nameof(systemPrompt));
         }
 
+        decision?.Validate(systemPrompt, settings, responseFormat);
+        Decision = decision;
         DefinitionId = definitionId;
         Revision = revision;
         Name = LlmChatDefinitionValidation.NormalizeRequired(
@@ -84,7 +107,8 @@ public sealed record LlmChatDefinitionRevision
             Model,
             settings,
             timeout,
-            responseFormat);
+            responseFormat,
+            decision);
     }
 
     public LlmChatDefinitionId DefinitionId { get; }
@@ -106,6 +130,8 @@ public sealed record LlmChatDefinitionRevision
     public string ProviderName { get; }
 
     public string Model { get; }
+
+    public LlmChatDecisionPreset? Decision { get; }
 
     public LlmModelSettings Settings { get; }
 

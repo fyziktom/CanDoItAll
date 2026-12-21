@@ -11,7 +11,8 @@ public enum AgentEditorSection {
     ProcessAccess,
     Capabilities,
     Voice,
-    Sharing
+    Sharing,
+    Decisions
 }
 
 public enum AgentEditorLoadState { Loading, Ready, Failed }

@@ -6,6 +6,17 @@
     } else if (models.Count == 0) {
         <Alert AlertStyle="AlertStyle.Info">Choose a default model or load suggested models first.</Alert>
     } else {
+        @if (Native == DecisionProtocol.OpenAI) {
+            <TextBlock Value="@($"For native OpenAI Decisions, choose {OpenAiModelIds.Gpt6Luna}. Schema-constrained chat is a separate option for compatible chat models.")" />
+        }
+        @if (models.Any(model => Draft.IsNativeDecisionCandidate(model) && Draft.Model.SuggestedModels.Contains(model))) {
+            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                @foreach (var suggestion in models.Where(model => Draft.IsNativeDecisionCandidate(model) && Draft.Model.SuggestedModels.Contains(model))) {
+                    <Button Text="@($"Select {suggestion}")" Tone="ButtonTone.Default"
+                            Click="@(() => SelectNative(suggestion))" data-testid="providers-decision-suggestion" />
+                }
+            </Cluster>
+        }
         <Grid Gap="LayoutGap.Large" ColumnsMd="2">
             <FormField Text="Model">
                 <SelectInput TValue="string" @bind-Value="selectedModel" data-testid="providers-decision-model">
@@ -22,7 +33,7 @@
             </FormField>
         </Grid>
         @if (Draft.Model.Kind == ProviderKind.Ollama) {
-            <Alert AlertStyle="AlertStyle.Info">Health checks mark models that report native decisions. Local-only use requires an isolated loopback Ollama endpoint and a locally installed model. Verify that your server does not proxy requests.</Alert>
+            <Alert AlertStyle="AlertStyle.Info">Loading the catalog highlights models that report native decisions. Local-only use requires an isolated loopback Ollama endpoint and a locally installed model. Verify that your server does not proxy requests.</Alert>
         }
         @if (Binding is { } current) {
             @if (current.Endpoint != Endpoint || !Available) {
@@ -93,9 +104,16 @@
         }
     }
 
+    private void SelectNative(string model) {
+        selectedModel = model;
+        protocol = Native;
+    }
+
     private string ModelLabel(string model) {
         var enabled = bindings!.Where(item => item.Model == model).Select(item => item.Protocol.ToString()).ToArray();
-        var hint = Draft.DetectedDecisionModels.Contains(model) ? " (detected)" : string.Empty;
+        var hint = Draft.IsNativeDecisionCandidate(model)
+            ? Native == DecisionProtocol.Ollama ? " (detected)" : " (native decisions)"
+            : string.Empty;
         return enabled.Length == 0 ? model + hint : $"{model}{hint} · {string.Join(", ", enabled)}";
     }
 

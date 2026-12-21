@@ -48,6 +48,10 @@ internal sealed class WorkflowProviderCompatibilityService(
         foreach (var component in ResolveEffectiveNodeComponents(definition, components))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (component.ModelSettings.DecisionOnly.HasValue) {
+                issues.Add(new(WorkflowValidationIssueCode.InvalidProviderModel, $"Component '{component.Id}' requires a decision node."));
+                continue;
+            }
             issues.AddRange(await ValidateComponentAsync(component, cancellationToken));
         }
 
@@ -97,6 +101,10 @@ internal sealed class WorkflowProviderCompatibilityService(
             ];
         }
 
+        if (component.ModelSettings.DecisionOnly is { } operation) {
+            return DecisionModelPolicy.Supports(provider, new(provider.Id, component.Model, operation))
+                ? [] : [new(WorkflowValidationIssueCode.InvalidProviderModel, "The decision model or operation is unavailable.")];
+        }
         if (!DecisionModelPolicy.SupportsChat(provider, component.Model)) {
             return [new(WorkflowValidationIssueCode.InvalidProviderModel,
                 $"LLM Call Component '{component.Id}' selected a model restricted to decision calls.")];
@@ -151,39 +159,8 @@ internal sealed class WorkflowProviderCompatibilityService(
         return providerProfileService?.ResolveFeatureMatrix(provider);
     }
 
-    private WorkflowProviderOption CreateProviderOption(ProviderProfile provider)
-    {
-        var featureMatrix = ResolveProviderFeatureMatrix(provider);
-        return new WorkflowProviderOption(
-            provider.Id,
-            provider.Name,
-            provider.Kind,
-            provider.Transport,
-            provider.Purpose,
-            provider.DefaultModel,
-            BuildModelOptions(provider),
-            provider.IsEnabled,
-            provider.SupportsStreaming,
-            provider.SupportsTools,
-            featureMatrix?.SupportsStructuredOutput ?? true,
-            featureMatrix?.SupportsVision ?? true,
-            provider.SupportsBackgroundResponses) {
-            DecisionTargets = provider.IsEnabled ? DecisionModelPolicy.Targets(provider) : [],
-            ModelCatalog = provider.ModelCatalog,
-            IsSourceManaged = provider.IsSourceManaged
-        };
-    }
-
-    private static IReadOnlyList<string> BuildModelOptions(ProviderProfile provider)
-    {
-        return provider.SuggestedModels
-            .Prepend(provider.DefaultModel)
-            .Where(model => !string.IsNullOrWhiteSpace(model))
-            .Select(model => model.Trim())
-            .Where(model => DecisionModelPolicy.SupportsChat(provider, model))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
+    private WorkflowProviderOption CreateProviderOption(ProviderProfile provider) =>
+        WorkflowProviderOption.FromProfile(provider, ResolveProviderFeatureMatrix(provider));
 
     private static IReadOnlyList<LlmCallComponent> ResolveEffectiveNodeComponents(
         WorkflowDefinition definition,

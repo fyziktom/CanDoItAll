@@ -15,14 +15,15 @@ public static class LlmChatFingerprints
         string model,
         LlmModelSettings? settings = null,
         TimeSpan? timeout = null,
-        LlmResponseFormat? responseFormat = null)
+        LlmResponseFormat? responseFormat = null,
+        LlmChatDecisionPreset? decision = null)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(providerProfileId, Guid.Empty);
         if (!Enum.IsDefined(providerKind)) {
             throw new ArgumentOutOfRangeException(nameof(providerKind), providerKind, "Unknown provider kind.");
         }
 
-        return CreateSettingsCore(providerProfileId, providerKind, model, settings, timeout, responseFormat);
+        return CreateSettingsCore(providerProfileId, providerKind, model, settings, timeout, responseFormat, decision);
     }
 
     public static LlmChatSettingsFingerprint CreateRequestedSettings(
@@ -30,8 +31,9 @@ public static class LlmChatFingerprints
         string model,
         LlmModelSettings settings,
         TimeSpan? timeout,
-        LlmResponseFormat? responseFormat)
-        => CreateSettingsCore(providerProfileId, null, model, settings, timeout, responseFormat);
+        LlmResponseFormat? responseFormat,
+        LlmChatDecisionPreset? decision = null)
+        => CreateSettingsCore(providerProfileId, null, model, settings, timeout, responseFormat, decision);
 
     private static LlmChatSettingsFingerprint CreateSettingsCore(
         Guid providerProfileId,
@@ -39,7 +41,8 @@ public static class LlmChatFingerprints
         string model,
         LlmModelSettings? settings,
         TimeSpan? timeout,
-        LlmResponseFormat? responseFormat) {
+        LlmResponseFormat? responseFormat,
+        LlmChatDecisionPreset? decision) {
         ArgumentOutOfRangeException.ThrowIfEqual(providerProfileId, Guid.Empty);
         var normalizedModel = LlmChatDefinitionValidation.NormalizeRequired(
             model,
@@ -97,6 +100,10 @@ public static class LlmChatFingerprints
 
                 writer.WritePropertyName("responseFormat");
                 WriteResponseFormat(writer, responseFormat);
+                if (decision is not null) {
+                    writer.WriteNumber("decisionProtocol", (int)decision.Protocol);
+                    writer.WriteNumber("decisionThreshold", decision.Threshold);
+                }
                 writer.WriteEndObject();
             }
 

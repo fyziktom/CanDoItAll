@@ -296,6 +296,7 @@ public sealed class LlmChatConversationShellContributorTests
         {
             Status = LlmChatDefinitionStatus.Active,
             ConcurrencyToken = 2,
+            Decision = new LlmChatDecisionPreset(DecisionProtocol.Ollama, 0.5),
             UpdatedAtUtc = DateTimeOffset.Parse("2026-08-18T10:01:00Z")
         };
         var refreshed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -311,6 +312,7 @@ public sealed class LlmChatConversationShellContributorTests
         await contributor.Snapshot().Refresh!(CancellationToken.None);
         var available = Assert.Single(contributor.Snapshot().Available);
         Assert.Equal(definition.Name, available.Presentation.Participant.DisplayName);
+        Assert.Contains(available.Presentation.Participant.Badges, badge => badge.Text == "Decision");
         Assert.Equal(2, definitions.ListCalls);
         Assert.Equal(2, conversations.ListCalls);
         Assert.False(contributor.Snapshot().UpdatesAvailable);

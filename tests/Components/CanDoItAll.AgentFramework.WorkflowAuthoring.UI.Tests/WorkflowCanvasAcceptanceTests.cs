@@ -536,6 +536,87 @@ public sealed class WorkflowCanvasAcceptanceTests {
         Assert.Equal("Replacement", cut.Find("[data-testid='workflow-canvas-name']").GetAttribute("value"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Toolbox_call_creates_a_new_prompt_only_after_review_and_reopens_with_its_mapping(bool decision) {
+        await using var context = CreateContext();
+        var profile = Guid.NewGuid();
+        var provider = new WorkflowProviderOption(profile, "Local", ProviderKind.Ollama, ProviderTransportKind.ChatCompletions,
+            ProviderProfilePurpose.Chat, "ordinary", ["ordinary"], true, false, false, true, false, false) {
+            DecisionTargets = [new(profile, "judge", DecisionProtocol.Ollama)]
+        };
+        WorkflowDefinition? validated = null;
+        var requests = new List<WorkflowPromptBindingRequest>();
+        var cut = context.Render<WorkflowCanvasSurface>(p => p
+            .Add(x => x.DocumentOperations, new WorkflowDocumentOperations((_, _) => throw new InvalidOperationException(), (definition, token) => {
+                validated = definition;
+                return Valid(definition, token);
+            }))
+            .Add(x => x.Components, [])
+            .Add(x => x.ProviderOptions, [provider])
+            .Add(x => x.BindPrompt, (request, _) => {
+                requests.Add(request);
+                var create = request.Create!;
+                var component = new LlmCallComponent(WorkflowComponentId.New(), create.Name, profile, request.Model,
+                    WorkflowModality.Text, create.Settings, create.Instructions, create.Input, create.Result,
+                    AgentPermissionsPolicy.Default, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+                return Task.FromResult<WorkflowPromptBindingOutcome>(new WorkflowPromptBindingOutcome.Accepted(component));
+            }));
+
+        await cut.Find("[data-testid=workflow-canvas-toggle-toolbox]").ClickAsync();
+        await cut.Find("[data-testid=workflow-toolbox-group-workflow-nodes]").ClickAsync();
+        await cut.Find("[data-testid=workflow-toolbox-node-LlmCall]").ClickAsync();
+        await cut.Find(decision ? "[data-testid=workflow-wizard-decision]" : "[data-testid=workflow-wizard-standard]").ClickAsync();
+        await cut.Find("[data-testid=workflow-wizard-name]").InputAsync(new() { Value = "Review" });
+        await cut.Find(decision ? "[data-testid=workflow-wizard-target]" : "[data-testid=workflow-wizard-provider]").ChangeAsync(new() { Value = "0" });
+        await cut.Find("[data-testid=workflow-wizard-next]").ClickAsync();
+        var prompt = decision ? "Does the customer request a refund?" : "Summarize this request.";
+        var promptId = decision ? "[data-testid=workflow-wizard-question]" : "[data-testid=workflow-wizard-system]";
+        await cut.Find(promptId).InputAsync(new() { Value = prompt });
+        await cut.Find("[data-testid=workflow-wizard-path]").InputAsync(new() { Value = "$.missing..text" });
+        Assert.True(cut.Find("[data-testid=workflow-wizard-next]").HasAttribute("disabled"));
+        await cut.Find("[data-testid=workflow-wizard-path]").InputAsync(new() { Value = "$.request.text" });
+        if (decision) {
+            await cut.Find("[data-testid=workflow-wizard-no]").ChangeAsync(new() { Value = "80" });
+            Assert.True(cut.Find("[data-testid=workflow-wizard-next]").HasAttribute("disabled"));
+            await cut.Find("[data-testid=workflow-wizard-no]").ChangeAsync(new() { Value = "20" });
+        } else {
+            await cut.Find("[data-testid=workflow-wizard-user]").InputAsync(new() { Value = "One sentence" });
+            await cut.Find("[data-testid=workflow-wizard-tokens]").ChangeAsync(new() { Value = "120" });
+        }
+        await cut.Find("[data-testid=workflow-wizard-next]").ClickAsync();
+        Assert.Empty(requests);
+        await cut.Find("[data-testid=workflow-wizard-apply]").ClickAsync();
+        var saved = Assert.Single(requests);
+        Assert.Equal(profile, saved.Provider.ProviderProfileId);
+        Assert.Equal(decision ? "judge" : "ordinary", saved.Model);
+        Assert.Equal(prompt, saved.Create!.Instructions);
+        Assert.Equal(WorkflowValueShapeKind.Json, saved.Create.Input.Kind);
+        await cut.Find("[data-testid=workflow-canvas-validate]").ClickAsync();
+        var node = Assert.Single(validated!.Graph.Nodes, item => item.Kind == WorkflowNodeKind.LlmCall);
+        Assert.Equal("Review", node.Name);
+        Assert.Equal(prompt, node.Settings.Instructions);
+        Assert.Equal(saved.Model, node.Settings.Model);
+        if (decision) {
+            Assert.Equal(DecisionProtocol.Ollama, saved.Create.Settings.DecisionOnly);
+            Assert.Equal(new WorkflowDecisionBinding(DecisionProtocol.Ollama, "$.request.text", 0.2), node.Settings.Decision);
+            Assert.Equal(3, validated.Graph.Edges.Count(edge => edge.SourceNodeId == node.Id));
+        } else {
+            Assert.Null(node.Settings.Decision);
+            Assert.Equal("One sentence", saved.Create.Settings.UserPrompt);
+            Assert.Equal("$.request.text", saved.Create.Settings.InputPath);
+            Assert.Equal(120, saved.Create.Settings.MaxOutputTokens);
+        }
+        await cut.InvokeAsync(() => cut.FindComponent<CanvasWorkbench>().Instance.NodeOpened.InvokeAsync(node.Id.Value));
+        await cut.Find("[data-testid=workflow-edit-call]").ClickAsync();
+        await cut.Find("[data-testid=workflow-wizard-next]").ClickAsync();
+        Assert.Equal("$.request.text", cut.Find("[data-testid=workflow-wizard-path]").GetAttribute("value"));
+        await cut.Find("[data-testid=workflow-wizard-next]").ClickAsync();
+        await cut.Find("[data-testid=workflow-wizard-apply]").ClickAsync();
+        Assert.Single(requests);
+    }
+
     [Fact]
     public async Task Decision_wizard_keeps_the_draft_private_until_review_and_adds_three_routes() {
         await using var context = CreateContext();

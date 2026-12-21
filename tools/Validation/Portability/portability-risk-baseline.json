@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-21T18:21:24.071683+00:00",
+  "generated_utc": "2026-12-21T20:13:57.335494+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16453,
+  "allowance_count": 16470,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -14657,6 +14657,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221181002_AddPromptExperimentBatchAccounting.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "a8326305e095d9b63e56c9dee50d4828c98627f6a5e64cb3f3d89d83603325df",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221200421_AddSimpleChatDecisionSettings.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "0403c0213a858efd8e3a06be6fbcafb42bc9d31e88ee3758a31bea78c0469e71",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221200421_AddSimpleChatDecisionSettings.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "26c9a9e74943c9f564d4b8baaed5d49af886d755c8d6c6ad453bd4cee6982f9a",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221200421_AddSimpleChatDecisionSettings.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "45322f06a9a8a0a968667b8820db924233bf2dcd91815ea8bbdd4aa1e55fb744",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221200421_AddSimpleChatDecisionSettings.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "6763a9bc8899852869621f3fb1f502a2967cb2a7e0e6e8a9c2890b70a05847f6",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221200421_AddSimpleChatDecisionSettings.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "09ff601f1d9efef0ae523e9951fd3a0426ed9e81b3db6de3aa4e764a4104da9a",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221200421_AddSimpleChatDecisionSettings.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "53bffdb58ddb4192c51da51edf90095ac7f8bc778a18758e9cb5706f28cc6b10",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221200421_AddSimpleChatDecisionSettings.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "760368570cde13dc9e3d48d9d429e052832de25c8fdcd5d0211432adac63f13b",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221200421_AddSimpleChatDecisionSettings.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "80680c25ed0e0bed858db17fb7ae98f0db79a3587cd907fd5e3e00a76ffaddb2",
       "count": 1
     },
     {
@@ -36513,6 +36561,18 @@
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Workflows/WorkflowCatalogModels.cs",
+      "category": "case-policy",
+      "source_fingerprint": "5bc6ac2832b80bacf37c0afc48280e11bdfc36bb790cf8fd116526a8e6f5d995",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Workflows/WorkflowCatalogModels.cs",
+      "category": "case-policy",
+      "source_fingerprint": "dce646f001c8cb32a65cc694e53bc146fcab9a243caa57adaa995c9ec457b172",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Workflows/WorkflowCatalogModels.cs",
       "category": "mcp",
       "source_fingerprint": "b147a5d04271fe8e8ef1ea6ade415aeed26a88b25c97fe47fa2c1fa85d0b2fc2",
       "count": 1
@@ -44758,12 +44818,6 @@
     {
       "path": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.Core/WorkflowProviderCompatibilityService.cs",
       "category": "case-policy",
-      "source_fingerprint": "50c015d997a6fccbac76293b0f0ee0a61ca63a6ddb10ba6163464666447ceb9b",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.Core/WorkflowProviderCompatibilityService.cs",
-      "category": "case-policy",
       "source_fingerprint": "bff291647c80b3c96c9751cd6a5b1a2aac09579ee7fe4719ee22d92081214202",
       "count": 1
     },
@@ -46402,6 +46456,12 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderAdministrationConnectors.cs",
       "category": "case-policy",
+      "source_fingerprint": "2ef7787c48d11737b8de3f83b7e9b895c04a84f1057f82c3a19fd7a004728c09",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderAdministrationConnectors.cs",
+      "category": "case-policy",
       "source_fingerprint": "40bf91a2721bd4172222c905b2dc242cc4f80260217e57cda78f413d87fb76e5",
       "count": 1
     },
@@ -46409,6 +46469,12 @@
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderAdministrationConnectors.cs",
       "category": "case-policy",
       "source_fingerprint": "50effbcc0011ba206ab485735c8f2a330f18730463ccc5c1cec465881502a84b",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderAdministrationConnectors.cs",
+      "category": "case-policy",
+      "source_fingerprint": "5a785897efcaf656ab1c10a7fbc618853c0f0d9847f1a0c06c314e545f161173",
       "count": 1
     },
     {
@@ -46426,7 +46492,13 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderAdministrationConnectors.cs",
       "category": "case-policy",
-      "source_fingerprint": "8242a2a19b47527e8093dba2b2b2cba374535269ca8fe63facee3f322e06afdb",
+      "source_fingerprint": "d48e7c9780decc430a38d9bb6480147965c590296653a37b66e3c9a2efb4cc5f",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderAdministrationConnectors.cs",
+      "category": "case-policy",
+      "source_fingerprint": "e283e83351a00de127430dc5ae1bf0ef3cd62a35ccc0fd5e3723f31a2301a7cb",
       "count": 1
     },
     {
@@ -47417,6 +47489,12 @@
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/AgentTools/CapabilityCurator/CapabilityCuratorToolPolicy.cs",
       "category": "mcp",
       "source_fingerprint": "9c676f386165f2241d51c2c5b9c627b60eca2e79e7b631edc66dd44e900c8a12",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/AgentTools/DecisionAgentRuntimeToolProvider.cs",
+      "category": "case-policy",
+      "source_fingerprint": "5780f12b66e0561e886009dea5db0f8fe5e6ba2aa81dc438139d8f9bccde876e",
       "count": 1
     },
     {
@@ -48790,6 +48868,12 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
       "category": "case-policy",
+      "source_fingerprint": "10bd968f40d831c56e78c66df6beb1e0b083699851a2d713cfa86c74f6b11415",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
+      "category": "case-policy",
       "source_fingerprint": "d66efbc0dc77d52d653e20509cfc1c859d9a624442b7793c75854d13754efcf2",
       "count": 1
     },
@@ -49151,12 +49235,6 @@
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Persistence/PersistentWorkflowStores.cs",
       "category": "case-policy",
       "source_fingerprint": "903969876a31d3fb4677267eae13d1ea76abba66fd1d00e4bcdd47f500569aa5",
-      "count": 1
-    },
-    {
-      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Persistence/PersistentWorkflowStores.cs",
-      "category": "case-policy",
-      "source_fingerprint": "9395a0a949820d68926b7b43bdeebba73915a049c0cb5c60ec9e0bc7939930b3",
       "count": 1
     },
     {
@@ -50266,7 +50344,31 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ProviderEditorOperations.cs",
       "category": "case-policy",
+      "source_fingerprint": "56788af07391bd8c399f07d641c22b2364c542fed2407ef1b237fc633a574563",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ProviderEditorOperations.cs",
+      "category": "case-policy",
+      "source_fingerprint": "935115745e05acaadd8a2c40e69b34895c736e49f63e788711f671897e92899b",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ProviderEditorOperations.cs",
+      "category": "case-policy",
+      "source_fingerprint": "a7af14330eb78393f3f6ec734cc95233797136d39de29f988cdf79872d8c5c16",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ProviderEditorOperations.cs",
+      "category": "case-policy",
       "source_fingerprint": "ac0b6e18c55ba3230e90e8dabae3cebcf248932a18cb24e97e53f3d0e2f92f17",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ProviderEditorOperations.cs",
+      "category": "case-policy",
+      "source_fingerprint": "d451af2b2f8a6a158ebad876e6b6ffd263f561ec3954f4d96f4ff9a4cc281ae9",
       "count": 1
     },
     {

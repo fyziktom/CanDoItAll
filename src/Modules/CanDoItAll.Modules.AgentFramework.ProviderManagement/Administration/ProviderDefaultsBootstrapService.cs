@@ -109,16 +109,14 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
             };
             dbContext.Set<ProviderProfile>().Add(openAiProvider);
             changed = true;
-        } else {
+        } else if (!ProviderMetadata.HasUserModelCatalog(openAiProvider.ExtraSettingsJson)) {
             changed |= UpdateRuntimeBootstrapOpenAiProvider(openAiProvider);
+            if (openAiSecretId.HasValue && openAiProvider.ApiKeySecretId != openAiSecretId.Value) {
+                openAiProvider.ApiKeySecretId = openAiSecretId.Value;
+                changed = true;
+            }
+            changed |= UpdateRuntimeBootstrapOpenAiProviderConfigurationJson(openAiProvider);
         }
-
-        if (openAiSecretId.HasValue && openAiProvider.ApiKeySecretId != openAiSecretId.Value) {
-            openAiProvider.ApiKeySecretId = openAiSecretId.Value;
-            changed = true;
-        }
-
-        changed |= UpdateRuntimeBootstrapOpenAiProviderConfigurationJson(openAiProvider);
 
         var openAiChatCompletionsProvider = await dbContext.Set<ProviderProfile>()
             .SingleOrDefaultAsync(item => item.Id == RuntimeBootstrapOpenAiChatCompletionsProviderId, cancellationToken)
@@ -148,16 +146,14 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
             };
             dbContext.Set<ProviderProfile>().Add(openAiChatCompletionsProvider);
             changed = true;
-        } else {
+        } else if (!ProviderMetadata.HasUserModelCatalog(openAiChatCompletionsProvider.ExtraSettingsJson)) {
             changed |= UpdateRuntimeBootstrapOpenAiChatCompletionsProvider(openAiChatCompletionsProvider);
+            if (openAiSecretId.HasValue && openAiChatCompletionsProvider.ApiKeySecretId != openAiSecretId.Value) {
+                openAiChatCompletionsProvider.ApiKeySecretId = openAiSecretId.Value;
+                changed = true;
+            }
+            changed |= UpdateRuntimeBootstrapOpenAiChatCompletionsProviderConfigurationJson(openAiChatCompletionsProvider);
         }
-
-        if (openAiSecretId.HasValue && openAiChatCompletionsProvider.ApiKeySecretId != openAiSecretId.Value) {
-            openAiChatCompletionsProvider.ApiKeySecretId = openAiSecretId.Value;
-            changed = true;
-        }
-
-        changed |= UpdateRuntimeBootstrapOpenAiChatCompletionsProviderConfigurationJson(openAiChatCompletionsProvider);
         changed |= await EnsureManagedCatalogProviderSeedsAsync(
             dbContext,
             openAiSecretId,
@@ -205,6 +201,7 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
                 changed |= UpgradeManagedOpenAiImageProviderModel(byId);
                 changed |= UpgradeManagedLocalOllamaCapabilities(byId);
                 if (MatchesManagedCatalogProviderSeed(byId, seed) &&
+                    !ProviderMetadata.HasUserModelCatalog(byId.ExtraSettingsJson) &&
                     !string.Equals(
                         byId.ExtraSettingsJson,
                         seed.ExtraSettingsJson,

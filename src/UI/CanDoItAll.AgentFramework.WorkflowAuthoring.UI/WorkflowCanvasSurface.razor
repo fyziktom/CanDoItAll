@@ -186,6 +186,8 @@
                                     The component library changed. Refresh it to see current prepared calls; your workflow draft is retained.
                                 </Alert>
                             }
+                            <Button Text="Add model call" Icon="add" Size="ButtonSize.Small" Disabled="@(isBusy || editingAccessRetired)"
+                                    Click="@(() => OpenCallWizard())" data-testid="workflow-component-call-open" />
                             <Button Text="Refresh library" Icon="refresh" Size="ButtonSize.Small"
                                     Disabled="@(isBusy || editingAccessRetired)" Click="LibraryRefreshRequested"
                                     data-testid="workflow-canvas-refresh-components" />
@@ -227,7 +229,7 @@
                             @if (componentOptions.Count == 0)
                             {
                                 <EmptyState Eyebrow="No components"
-                                            Title="Select a Gallery prompt"
+                                            Title="Create a model call or select a Gallery prompt"
                                             Description="The Gallery provides canonical prompt content; prepared calls retain provider, model, execution settings, and an immutable prompt snapshot." />
                             }
                             else
@@ -266,8 +268,10 @@
 </WorkflowCanvasFrame>
 @if (callWizard is { } wizard && ReferenceEquals(wizard.Document, document) && !editingAccessRetired) {
     <WorkflowCallWizard @key="wizard" Components="componentOptions" Providers="ProviderOptions"
-                        HasImage="@(ImageExecutor is not null)" Editing="wizard.Node"
-                        Closed="@(() => callWizard = null)" Apply="@(draft => ApplyCallAsync(wizard, draft))" />
+                        HasImage="@(ImageExecutor is not null)" Editing="wizard.Node" InitialComponent="wizard.Component"
+                        InitialName="@wizard.Request?.Title" Busy="@isBusy" Error="@wizardError" CanAuthorDecisions="@CanAuthorDecisions"
+                        CanCreate="@(CanCreatePrompt && BindPrompt is not null && LibraryReady && !bindingUnknown)"
+                        Closed="@(() => CloseCallWizard(wizard))" Apply="@(draft => ApplyCallAsync(wizard, draft))" />
 }
 
 @code {
@@ -519,14 +523,21 @@
                         <TextBlock TextStyle="TextStyle.Eyebrow" Value="Decision model" />
                         <TextBlock Value="@($"{selected.Model} · {binding.Protocol} · {binding.InputPath}")" />
                         <TextBlock Value="@($"No ≤ {binding.NoThrough:P} · Uncertain · Yes ≥ {binding.YesFrom:P}")" />
-                        <Button Text="Edit decision" Icon="edit" Click="@(() => OpenCallWizard(selected))" />
+                        <Button Text="Edit decision" Icon="edit" Disabled="@(!CanAuthorDecisions)" Click="@(() => OpenCallWizard(selected))" data-testid="workflow-edit-call" />
                     } else if (selected.Kind == WorkflowNodeKind.LlmCall)
                     {
                         var selectedComponent = ResolveSelectedComponent(selected);
                         var selectedProvider = ResolveSelectedNodeProvider(selected);
                         var providerUsageBadge = BuildLlmProviderUsageBadge(selected);
+                        <Button Text="Edit call and prompts" Icon="edit" Click="@(() => OpenCallWizard(selected))" data-testid="workflow-edit-call" />
                         <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-node-prompt-identity">
                             <div class="workflow-canvas-executor-summary__details">
+                                @if (selectedComponent?.ModelSettings.InputPath is { } selectedPath) {
+                                    <TextBlock Value="@($"Input string · {selectedPath}")" />
+                                }
+                                @if (selectedComponent?.ModelSettings.UserPrompt is { } selectedUser) {
+                                    <TextBlock Value="@($"User message · {selectedUser}")" />
+                                }
                                 <strong>Gallery prompt</strong>
                                 <span>@BuildPromptIdentity(selectedComponent)</span>
                             </div>
@@ -712,6 +723,9 @@
                 @if (selected.Kind == WorkflowNodeKind.LlmCall && selected.Decision is null && ResolveSelectedComponent(selected) is { } bound) {
                     <Stack GapScale="LayoutGap.Small">
                         <TextBlock TextStyle="TextStyle.Note" Value="@($"Payload shapes from {bound.Name}")" />
+                        <TextBlock Value="@($"Input selection · {bound.ModelSettings.InputPath ?? "entire payload"}")" />
+                        <TextBlock Value="@($"User message · {bound.ModelSettings.UserPrompt ?? "standard transformation request"}")" />
+                        <TextBlock Value="@($"Temperature · {bound.ModelSettings.Temperature?.ToString() ?? "default"} · output tokens · {bound.ModelSettings.MaxOutputTokens?.ToString() ?? "default"}")" />
                         <TextBlock Value="@($"Input shape · {bound.InputShape.Kind}")" />
                         <TextBlock Value="@($"Result shape · {bound.ResultShape.Kind}")" />
                     </Stack>

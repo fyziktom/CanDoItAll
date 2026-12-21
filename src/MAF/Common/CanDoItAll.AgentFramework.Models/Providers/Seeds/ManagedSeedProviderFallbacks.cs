@@ -241,6 +241,14 @@ public static class ManagedSeedProviderFallbacks
                string.Equals(provider.BaseUrl, FallbackBaseUrl, StringComparison.OrdinalIgnoreCase);
     }
 
+    public static bool UseMainModelSuggestions(ProviderProfile provider) =>
+        !provider.IsSourceManaged && provider.Kind == ProviderKind.OpenAi && provider.Purpose == ProviderProfilePurpose.Chat &&
+        !HasUserModelCatalog(ParseConfigurationObject(provider.ConfigurationJson));
+
+    public static bool HasUserModelCatalog(JsonObject configuration) =>
+        configuration[ProviderProfileMetadataPropertyNames.PreserveModelCatalog]?.GetValue<bool>() == true ||
+        configuration[DecisionModelPolicy.PropertyName] is JsonArray { Count: > 0 };
+
     public static bool IsManagedSeedOpenAiProvider(ProviderProfile provider) =>
         provider.Kind is ProviderKind.OpenAi or ProviderKind.AzureOpenAi && IsManagedOpenAiChatCatalog(provider.Name, provider.BaseUrl);
 

@@ -182,7 +182,12 @@ internal sealed class SharedAutomationReader(SharedResourceAuthorization authori
             }
         }
         await Authorize(true, cancellationToken);
-        WorkflowPromptBindingOwner? bindings = allowPrompts ? new(gallery, components, logger, changes, AuthorizePrompt) : null;
+        async ValueTask AuthorizeNewPrompt(CancellationToken token) {
+            if (!(await session.RequireAccountAsync(token)).Scopes.Contains(ApiAccessScopeNames.WritePrompts)) {
+                throw new UnauthorizedAccessException();
+            }
+        }
+        WorkflowPromptBindingOwner? bindings = allowPrompts ? new(gallery, components, logger, changes, AuthorizePrompt, AuthorizeNewPrompt) : null;
         var owner = document.Operations;
         var operations = new WorkflowDocumentOperations(async (request, token) => {
             if (request.Id != opened.Id || request.ExpectedVersionId is not { } version) {

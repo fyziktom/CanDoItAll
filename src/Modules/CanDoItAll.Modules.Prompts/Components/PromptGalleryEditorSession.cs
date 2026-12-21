@@ -32,7 +32,8 @@ public sealed class PromptGalleryEditorSession : IAsyncDisposable
     private long generation;
     private Guid? target;
     private PromptGalleryEditorPhase phase = PromptGalleryEditorPhase.New;
-    private PromptGalleryEditorSource? source = PromptGalleryEditorSource.CreateEmpty();
+    private readonly PromptGalleryItemKind initialKind;
+    private PromptGalleryEditorSource? source;
     private Guid? projectId;
     private Guid? collectionId;
     // The accepted persisted baseline: the token and normalized content of the revision this draft continues.
@@ -181,8 +182,11 @@ public sealed class PromptGalleryEditorSession : IAsyncDisposable
 
     private ValueTask DemandAsync(bool write) => Authorize?.Invoke(write, lifetime.Token) ?? ValueTask.CompletedTask;
 
-    public PromptGalleryEditorSession(IPromptGalleryService gallery)
-    {
+    private PromptGalleryEditorSource NewDraft() => PromptGalleryEditorSource.CreateEmpty() with { Kind = initialKind };
+
+    public PromptGalleryEditorSession(IPromptGalleryService gallery, PromptGalleryItemKind initialKind = PromptGalleryItemKind.FullPrompt) {
+        this.initialKind = initialKind;
+        source = NewDraft();
         this.gallery = gallery ?? throw new ArgumentNullException(nameof(gallery));
         Presentation = BuildPresentation();
     }
@@ -229,7 +233,7 @@ public sealed class PromptGalleryEditorSession : IAsyncDisposable
         {
             target = null;
             phase = PromptGalleryEditorPhase.New;
-            source = PromptGalleryEditorSource.CreateEmpty();
+            source = NewDraft();
             ResetMetadata();
             return PublishSafelyAsync(current);
         }

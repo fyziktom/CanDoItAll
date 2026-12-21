@@ -18,28 +18,13 @@ public sealed record WorkflowDecisionBinding(
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsValid => Enum.IsDefined(Protocol) && NoThrough >= 0 && NoThrough < YesFrom && YesFrom <= 1 &&
-        (InputPath == "$" || InputPath is { Length: <= 256 } && InputPath.StartsWith("$.", StringComparison.Ordinal) &&
-            InputPath[2..].Split('.') is { Length: <= 12 } parts && parts.All(part =>
-                part.Length > 0 && part.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')));
+        WorkflowInputPath.IsValid(InputPath);
 
     public string SelectInput(string json) {
         if (!IsValid) {
             throw new InvalidOperationException("Invalid decision protocol, input path or probability thresholds.");
         }
-        using var document = JsonDocument.Parse(json);
-        var value = document.RootElement;
-        if (InputPath != "$") {
-            foreach (var part in InputPath[2..].Split('.')) {
-                if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(part, out var next) ||
-                    value.EnumerateObject().Count(field => field.NameEquals(part)) != 1) {
-                    throw new InvalidOperationException("Decision input must identify exactly one property.");
-                }
-                value = next;
-            }
-        }
-        return value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
-            ? value.GetString()!
-            : throw new InvalidOperationException("Select a nonempty string as the decision input.");
+        return WorkflowInputPath.SelectString(json, InputPath);
     }
 
     public string Classify(double probability) {
@@ -47,5 +32,32 @@ public sealed record WorkflowDecisionBinding(
             throw new InvalidOperationException("The decision did not yield a valid probability.");
         }
         return probability >= YesFrom ? Yes : probability <= NoThrough ? No : Uncertain;
+    }
+}
+
+public static class WorkflowInputPath {
+    public static bool IsValid(string path) =>
+        (path == "$" || path is { Length: <= 256 } && path.StartsWith("$.", StringComparison.Ordinal) &&
+            path[2..].Split('.') is { Length: <= 12 } parts && parts.All(part =>
+                part.Length > 0 && part.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-')));
+
+    public static string SelectString(string json, string path) {
+        if (!IsValid(path)) {
+            throw new InvalidOperationException("Invalid workflow input path.");
+        }
+        using var document = JsonDocument.Parse(json);
+        var value = document.RootElement;
+        if (path != "$") {
+            foreach (var part in path[2..].Split('.')) {
+                if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(part, out var next) ||
+                    value.EnumerateObject().Count(field => field.NameEquals(part)) != 1) {
+                    throw new InvalidOperationException("The input path must identify exactly one property.");
+                }
+                value = next;
+            }
+        }
+        return value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())
+            ? value.GetString()!
+            : throw new InvalidOperationException("Select a nonempty string as the model input.");
     }
 }

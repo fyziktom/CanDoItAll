@@ -66,6 +66,7 @@ public sealed record ProviderModelPricingRefreshResult(
     int ModelNameOnlyCount,
     string Message) {
     public IReadOnlyList<string> Models { get; init; } = [];
+    public IReadOnlyList<string> DecisionModels { get; init; } = [];
 }
 
 internal sealed class ProviderAdministrationService(
@@ -465,7 +466,8 @@ internal sealed class ProviderAdministrationService(
             mergeResult.ExplicitPriceCount,
             mergeResult.ModelNameOnlyCount,
             BuildProviderPricingRefreshMessage(providerManifest.DisplayName, discoveryResult.Value.Message, mergeResult)) {
-            Models = models
+            Models = models,
+            DecisionModels = discoveryResult.Value.DecisionModels
         };
 
         return Result<ProviderModelPricingRefreshResult>.Success(refreshResult);

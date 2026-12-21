@@ -19,6 +19,30 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
     private static readonly Guid ManagedOpenAiImageProviderId = Guid.Parse("8958FA61-4BD6-1451-8123-4E4E4FEA2E26");
 
     [Fact]
+    public void Managed_seed_normalization_preserves_the_users_model_catalog() {
+        var seed = SandboxWorkspaceSeedFactory.Create();
+        var cloud = Assert.Single(seed.Providers, provider => provider.Name == ManagedSeedProviderFallbacks.OpenAiDefaultProviderName);
+        var local = Assert.Single(seed.Providers, provider => provider.Kind == ProviderKind.Ollama && provider.Name == "Local Ollama");
+        var catalog = seed.ToCatalog() with {
+            Providers = seed.Providers.Select(provider => provider.Id == cloud.Id || provider.Id == local.Id
+                ? provider with {
+                    DefaultModel = "manual",
+                    SuggestedModels = ["manual", "judge"],
+                    ConfigurationJson = provider.Id == cloud.Id
+                        ? CanDoItAll.Modules.AgentFramework.ProviderManagement.ProviderMetadata.PreserveModelCatalog(provider.ConfigurationJson)
+                        : DecisionModelPolicy.Write(provider.ConfigurationJson, [new("judge", DecisionProtocol.Ollama, provider.BaseUrl)])
+                }
+                : provider).ToArray()
+        };
+        var normalized = SandboxWorkspaceSeedFactory.NormalizeCatalog(SandboxWorkspaceSeedFactory.NormalizeCatalog(catalog));
+        foreach (var id in new[] { cloud.Id, local.Id }) {
+            var preserved = Assert.Single(normalized.Providers, provider => provider.Id == id);
+            Assert.Equal("manual", preserved.DefaultModel);
+            Assert.Equal(["manual", "judge"], preserved.SuggestedModels);
+        }
+    }
+
+    [Fact]
     public void Seed_catalog_loads_generic_reconciliation_skill_and_retires_stale_built_in_skills()
     {
         var seed = SandboxWorkspaceSeedFactory.Create();

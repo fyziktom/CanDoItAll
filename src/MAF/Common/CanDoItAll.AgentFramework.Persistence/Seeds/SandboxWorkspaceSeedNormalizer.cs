@@ -132,11 +132,14 @@ internal static class SandboxWorkspaceSeedNormalizer
             }
 
             idMap[seededProvider.Id] = match.Id;
+            var preserveModels = !string.IsNullOrWhiteSpace(match.ConfigurationJson) &&
+                JsonNode.Parse(match.ConfigurationJson) is JsonObject configuration &&
+                ManagedSeedProviderFallbacks.HasUserModelCatalog(configuration);
             var isManagedSeedOpenAiProvider = IsManagedSeedOpenAiProvider(match, seededProvider);
             var mergedProvider = match with
             {
                 ApiKeyEnvironmentVariable = string.IsNullOrWhiteSpace(match.ApiKeyEnvironmentVariable) ? seededProvider.ApiKeyEnvironmentVariable : match.ApiKeyEnvironmentVariable,
-                DefaultModel = ShouldUseSeedProviderDefaultModel(match, seededProvider)
+                DefaultModel = !preserveModels && ShouldUseSeedProviderDefaultModel(match, seededProvider)
                     ? seededProvider.DefaultModel
                     : match.DefaultModel,
                 SupportsStreaming = match.SupportsStreaming || seededProvider.SupportsStreaming,
@@ -146,11 +149,11 @@ internal static class SandboxWorkspaceSeedNormalizer
                 Purpose = ShouldUseSeedProviderPurpose(match, seededProvider) ? seededProvider.Purpose : match.Purpose,
                 ConfigurationJson = string.IsNullOrWhiteSpace(match.ConfigurationJson) ? seededProvider.ConfigurationJson : match.ConfigurationJson,
                 Notes = string.IsNullOrWhiteSpace(match.Notes) ? seededProvider.Notes : match.Notes,
-                SuggestedModels = ResolveMergedProviderSuggestedModels(
+                SuggestedModels = preserveModels ? match.SuggestedModels : ResolveMergedProviderSuggestedModels(
                     match,
                     seededProvider,
                     isManagedSeedOpenAiProvider),
-                ModelPrices = isManagedSeedOpenAiProvider
+                ModelPrices = preserveModels ? match.ModelPrices : isManagedSeedOpenAiProvider
                     ? ProviderPricingDefaults.MergeAuthoritativeKnownDefaultPrices(
                         match.Kind,
                         seededProvider.DefaultModel,

@@ -23,12 +23,12 @@ public static class ProductToolPolicyTestRegistration {
     ]);
 
     public static AgentToolPolicyCatalog ProductToolPolicies { get; } = new(
-        MovedProductPolicies.Concat(PromptGalleryToolPolicy.Capabilities).Concat(StorageToolPolicy.Capabilities).Concat(ProcessCompatibilityToolPolicy.Capabilities));
+        MovedProductPolicies.Concat(DecisionToolPolicy.Capabilities).Concat(PromptGalleryToolPolicy.Capabilities).Concat(StorageToolPolicy.Capabilities).Concat(ProcessCompatibilityToolPolicy.Capabilities));
 
     public static IServiceCollection AddProductToolPolicies(this IServiceCollection services) {
         services.TryAddSingleton<AgentToolPolicyCatalog>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IAgentRuntimeCapabilityPolicyContributor, ProcessRuntimeCapabilityPolicyContributor>());
-        foreach (var policy in MovedProductPolicies.Concat(PromptGalleryToolPolicy.Capabilities).Concat(StorageToolPolicy.Capabilities).Concat(ProcessCompatibilityToolPolicy.Capabilities)) {
+        foreach (var policy in MovedProductPolicies.Concat(DecisionToolPolicy.Capabilities).Concat(PromptGalleryToolPolicy.Capabilities).Concat(StorageToolPolicy.Capabilities).Concat(ProcessCompatibilityToolPolicy.Capabilities)) {
             if (!services.Any(descriptor => ReferenceEquals(descriptor.ImplementationInstance, policy))) {
                 services.AddSingleton(policy);
             }

@@ -6,8 +6,8 @@
     <MergeFieldView Label="Name" Field="Comparison.Name" Format="Text" Changed="Changed" ShowUnchanged="false" TestId="llm-chat-definition-review-name" />
     <MergeFieldView Label="Summary" Field="Comparison.Summary" Format="Text" Changed="Changed" ShowUnchanged="false" TestId="llm-chat-definition-review-summary" />
     <MergeFieldView Label="Avatar" Field="Comparison.Avatar" Format="Avatar" Changed="Changed" ShowUnchanged="false" />
-    <MergeFieldView Label="System prompt" Field="Comparison.Prompt" Format="Text" Changed="Changed" ShowUnchanged="false" />
-    <MergeFieldView Label="Provider, model, effort and parameters" Field="Comparison.Runtime" Format="Runtime" Changed="Changed" ShowUnchanged="false" />
+    <MergeFieldView Label="System prompt or decision question" Field="Comparison.Prompt" Format="Text" Changed="Changed" ShowUnchanged="false" />
+    <MergeFieldView Label="Mode, provider, model and parameters" Field="Comparison.Runtime" Format="Runtime" Changed="Changed" ShowUnchanged="false" />
     <MergeFieldView Label="Temperature" Field="Comparison.Temperature" Format="Text" Changed="Changed" ShowUnchanged="false" TestId="llm-chat-definition-review-temperature" />
     <MergeFieldView Label="Timeout (seconds)" Field="Comparison.Timeout" Format="Text" Changed="Changed" ShowUnchanged="false" />
     <MergeFieldView Label="Output contract" Field="Comparison.Output" Format="Output" Changed="Changed" ShowUnchanged="false" />
@@ -40,6 +40,9 @@
     private static string Avatar(string value) => string.IsNullOrEmpty(value) ? "Default avatar" : value.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? "Custom avatar" : value;
     private string Runtime(DefinitionRuntimeChoice value) {
         var provider = Providers.FirstOrDefault(item => item.Option.Key.Value == value.ProviderId?.ToString("D"))?.Option;
+        if (value.Mode == DefinitionEditorMode.Decision) {
+            return $"Decision · {provider?.Name ?? "Unavailable provider"} · {value.Model} ({value.Protocol})\nThreshold {value.Threshold}";
+        }
         return $"Provider: {provider?.Name ?? "Unavailable provider"}\nModel: {provider?.GetModelDisplayName(value.Model) ?? value.Model}\nEffort: {value.Effort}\nParameters: {value.Parameters}";
     }
     private static string Output(DefinitionOutputChoice value) => $"Format: {value.Format}\nSchema name: {value.Name}\nDescription: {value.Description}\nSchema: {value.Schema}";

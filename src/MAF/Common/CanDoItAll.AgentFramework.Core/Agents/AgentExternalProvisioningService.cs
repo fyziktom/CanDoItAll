@@ -351,6 +351,7 @@ internal sealed class AgentExternalProvisioningService(
             ProcessAccess = source.ProcessAccess ?? new(),
             WorkspaceToolAccess = source.WorkspaceToolAccess ?? new(),
             ImageGenerationAccess = source.ImageGenerationAccess ?? new(),
+            DecisionToolAccess = source.DecisionToolAccess ?? new(),
             VoiceAccess = source.VoiceAccess ?? new(),
             MemoryAccess = source.MemoryAccess ?? new(),
             SelectedCapabilityIds = source.SelectedCapabilityIds

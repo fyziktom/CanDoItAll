@@ -18,7 +18,8 @@ public sealed class LlmChatConversationEngineFactory(
     ILlmConversationContextWindowPolicy contextWindowPolicy,
     ILlmChatConversationReadStore readStore,
     CanonicalLlmChatProviderResolver providerResolver,
-    ILlmChatRuntimeLeaseFactory runtimeLeaseFactory)
+    ILlmChatRuntimeLeaseFactory runtimeLeaseFactory,
+    IDecisionInvocationPort? decisions = null)
 {
     public ILlmChatConversationEngine Create()
     {
@@ -30,14 +31,9 @@ public sealed class LlmChatConversationEngineFactory(
             timeProvider);
         invocationPort = persistenceBoundary.Fence(invocationPort);
 
-        ILlmStreamingInvocationPort streamingInvocationPort = new AuditedLlmChatStreamingInvocationPort(
-            providerStreamingInvocationPort,
-            persistenceBoundary.StreamingEvidenceSink,
-            capabilityResolver,
-            operationScope,
-            timeProvider,
-            streamingConsumerState);
-        streamingInvocationPort = persistenceBoundary.Fence(streamingInvocationPort);
+        ILlmStreamingInvocationPort Audit(ILlmStreamingInvocationPort source) =>
+            persistenceBoundary.Fence(new AuditedLlmChatStreamingInvocationPort(source,
+                persistenceBoundary.StreamingEvidenceSink, capabilityResolver, operationScope, timeProvider, streamingConsumerState));
 
         var conversationService = new LlmConversationService(
             invocationPort,
@@ -51,6 +47,8 @@ public sealed class LlmChatConversationEngineFactory(
             providerResolver,
             runtimeLeaseFactory,
             operationScope,
-            streamingInvocationPort);
+            Audit(providerStreamingInvocationPort),
+            decisions is null ? null : (admission, revision) =>
+                Audit(new LlmChatDecisionStream(decisions, admission, revision, timeProvider)));
     }
 }

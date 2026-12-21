@@ -1,91 +1,180 @@
 @namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI
-<Dialog IsOpen="true" Title="@(Editing is null ? "Add inference" : "Edit decision")" Eyebrow="Workflow"
-        OnClose="Closed" Size="ModalSize.Wide" TestId="workflow-call-wizard">
+
+<Dialog IsOpen="true" Title="@(Editing is null ? "Add inference" : "Edit inference")" Eyebrow="Workflow"
+        OnClose="CloseAsync" Size="ModalSize.Wide" TestId="workflow-call-wizard">
     <ChildContent>
         <Steps Value="step" CanSelect="false">
             <StepsItem Text="Work" Icon="category">
                 <Grid ColumnsLg="3" Gap="LayoutGap.Small">
                     <Button Text="Standard model" Icon="chat" Style="min-height:7rem"
                             Click="@(() => Pick(CallKind.Standard))" data-testid="workflow-wizard-standard" />
-                    <Button Text="Decision model" Icon="alt_route" Style="min-height:7rem"
+                    <Button Text="Decision model" Icon="alt_route" Style="min-height:7rem" Disabled="@(!CanAuthorDecisions)"
                             Click="@(() => Pick(CallKind.Decision))" data-testid="workflow-wizard-decision" />
                     <Button Text="Generate image" Icon="image" Style="min-height:7rem" Disabled="@(!HasImage)"
                             Click="@(() => Pick(CallKind.Image))" data-testid="workflow-wizard-image" />
                 </Grid>
-                <TextBlock Value="For rules without a model, use the value branches in the toolbox. The image executor opens its own settings." />
+                <TextBlock Value="Use a standard model for a text or JSON response. A decision sends a question and one string, then branches by probability. Image generation has its own settings." />
+                @if (!CanAuthorDecisions) {
+                    <TextBlock Value="Decision bindings require the native workflow editor." />
+                }
             </StepsItem>
             <StepsItem Text="Model" Icon="hub">
-                <FormField Text="Prepared call">
-                    <SelectInput TValue="int" @bind-Value="callIndex" @bind-Value:after="SetQuestion" data-testid="workflow-wizard-component">
-                        <option value="-1">Choose a prepared call</option>
-                        @for (var i = 0; i < calls.Length; i++) {
-                            <option value="@i">@calls[i].Name · @calls[i].Model</option>
-                        }
-                    </SelectInput>
-                </FormField>
-                @if (calls.Length == 0) {
-                    <TextBlock Value="Prepare a text call in the prompt gallery before creating this node." />
-                }
-                @if (kind == CallKind.Decision) {
-                    <FormField Text="Override prepared provider and model">
-                        <SelectInput TValue="int" @bind-Value="targetIndex" data-testid="workflow-wizard-target">
-                            <option value="-1">Choose a decision target</option>
-                            @for (var i = 0; i < targets.Length; i++) {
-                                <option value="@i">@targets[i].Label</option>
+                <Stack GapScale="LayoutGap.Small">
+                    <TextBlock Value="@(IsDecision ? "Decision model" : "Standard model")" TextStyle="TextStyle.Subtitle2" />
+                    <FormField Text="Starting point">
+                        <SelectInput TValue="int" @bind-Value="callIndex" @bind-Value:after="LoadSource" data-testid="workflow-wizard-component">
+                            <option value="-1">@(CanCreate ? "New call · write a prompt" : "Choose a prepared call")</option>
+                            @for (var i = 0; i < calls.Length; i++) {
+                                <option value="@i">@calls[i].Name · @calls[i].Model</option>
                             }
                         </SelectInput>
                     </FormField>
-                    @if (targets.Length == 0) {
-                        <TextBlock Value="Enable a model for decision inference in a provider profile first." />
+                    <FormField Text="Node name">
+                        <TextInput @bind-Value="name" Immediate="true" maxlength="160" data-testid="workflow-wizard-name" />
+                    </FormField>
+                    @if (IsDecision) {
+                        <FormField Text="Provider · model · operation">
+                            <SelectInput TValue="int" @bind-Value="targetIndex" data-testid="workflow-wizard-target">
+                                <option value="-1">Choose a decision target</option>
+                                @for (var i = 0; i < targets.Length; i++) {
+                                    <option value="@i">@targets[i].Label</option>
+                                }
+                            </SelectInput>
+                        </FormField>
+                        @if (targets.Length == 0) {
+                            <TextBlock Value="Enable a decision model on an active provider profile, then refresh the workflow library." />
+                        }
+                    } else {
+                        <Grid ColumnsLg="2" Gap="LayoutGap.Small">
+                            <FormField Text="Provider">
+                                <SelectInput TValue="int" @bind-Value="providerIndex" @bind-Value:after="SetModel" data-testid="workflow-wizard-provider">
+                                    <option value="-1">Choose a provider</option>
+                                    @for (var i = 0; i < providers.Length; i++) {
+                                        <option value="@i">@providers[i].Name · @providers[i].Kind</option>
+                                    }
+                                </SelectInput>
+                            </FormField>
+                            <FormField Text="Model">
+                                <SelectInput TValue="string" @bind-Value="model" data-testid="workflow-wizard-model">
+                                    <option value="">Choose a model</option>
+                                    @foreach (var option in Provider?.ModelOptions ?? []) {
+                                        <option value="@option">@(Provider?.ModelCatalog.FirstOrDefault(item => item.Id == option)?.DisplayName ?? option)</option>
+                                    }
+                                </SelectInput>
+                            </FormField>
+                        </Grid>
+                        @if (providers.Length == 0) {
+                            <TextBlock Value="Add a chat model to an enabled provider profile, then refresh the workflow library." />
+                        }
                     }
-                }
+                    @if (Editing is not null && Call is null || !CanCreate && calls.Length == 0) {
+                        <Alert AlertStyle="AlertStyle.Warning">The saved call is unavailable. Select an available component or create a replacement if authorized.</Alert>
+                    }
+                </Stack>
             </StepsItem>
-            <StepsItem Text="Input" Icon="input">
-                @if (kind == CallKind.Decision) {
-                    <FormField Text="Yes or no question · saved with this node">
-                        <TextAreaInput @bind-Value="question" Rows="4" data-testid="workflow-wizard-question" />
-                    </FormField>
-                    <FormField Text="String to send · $ for text or $.field for a named value">
-                        <TextInput @bind-Value="path" data-testid="workflow-wizard-path" />
-                    </FormField>
-                    <Grid ColumnsLg="2" Gap="LayoutGap.Small">
-                        <FormField Text="No through (%)"><NumberInput TValue="double" @bind-Value="no" min="0" max="100" /></FormField>
-                        <FormField Text="Yes from (%)"><NumberInput TValue="double" @bind-Value="yes" min="0" max="100" /></FormField>
-                    </Grid>
-                    <TextBlock Value="Values between thresholds go to Uncertain. Errors stop execution." />
-                    @if (!ValidQuestion) {
-                        <TextBlock Value="Enter a question of up to 4096 characters, a valid path and increasing thresholds in 0–100." />
+            <StepsItem Text="Prompt &amp; data" Icon="input">
+                <Stack GapScale="LayoutGap.Small">
+                    @if (IsDecision) {
+                        <FormField Text="Yes or no question">
+                            <TextAreaInput @bind-Value="instructions" Rows="4" Immediate="true" maxlength="4096"
+                                           ReadOnly="@(!CanCreate)" data-testid="workflow-wizard-question" />
+                        </FormField>
+                        <TextBlock Value="The question is the instruction for the decision operation. It receives no chat system or user message." />
+                    } else {
+                        <FormField Text="System prompt">
+                            <TextAreaInput @bind-Value="instructions" Rows="4" Immediate="true" ReadOnly="@(!CanCreate)"
+                                           data-testid="workflow-wizard-system" />
+                        </FormField>
+                        <FormField Text="User message · optional, followed by the selected input">
+                            <TextAreaInput @bind-Value="userPrompt" Rows="2" Immediate="true" maxlength="16384"
+                                           ReadOnly="@(!CanCreate)" data-testid="workflow-wizard-user" />
+                        </FormField>
+                        <TextBlock Value="Leave the user message empty to use the standard workflow transformation request." />
                     }
-                } else {
-                    <TextBlock Value="@question" />
-                }
+                    <FormField Text="@(IsDecision ? "Input string · $ for text, $.field for a JSON property" : "Input path · blank for the entire payload, $ or $.field for a string")">
+                        <TextInput @bind-Value="path" Immediate="true" maxlength="256" ReadOnly="@(!CanCreate && !IsDecision)" data-testid="workflow-wizard-path" />
+                    </FormField>
+                    @if (HasPath && WorkflowInputPath.IsValid(path.Trim())) {
+                        <TextBlock Value="@($"Example input · {InputExample()}")" />
+                    }
+                    @if (IsDecision) {
+                        <Grid ColumnsLg="2" Gap="LayoutGap.Small">
+                            <FormField Text="No through (%)"><NumberInput TValue="double" @bind-Value="no" min="0" max="100" data-testid="workflow-wizard-no" /></FormField>
+                            <FormField Text="Yes from (%)"><NumberInput TValue="double" @bind-Value="yes" min="0" max="100" data-testid="workflow-wizard-yes" /></FormField>
+                        </Grid>
+                        <TextBlock Value="Values between the thresholds go to Uncertain. A missing input or a failed call stops the node." />
+                    } else {
+                        <Grid ColumnsLg="2" Gap="LayoutGap.Small">
+                            <FormField Text="Incoming payload">
+                                <SelectInput TValue="WorkflowValueShapeKind" Value="@InputShape.Kind" ValueChanged="@(value => input = value)" Disabled="@(!CanCreate || HasPath)" data-testid="workflow-wizard-input">
+                                    @foreach (var shape in InputShapes) {
+                                        <option value="@shape">@shape</option>
+                                    }
+                                </SelectInput>
+                            </FormField>
+                            <FormField Text="Output">
+                                <SelectInput TValue="WorkflowValueShapeKind" @bind-Value="output" Disabled="@(!CanCreate)" data-testid="workflow-wizard-output">
+                                    <option value="@WorkflowValueShapeKind.Text">Text</option>
+                                    <option value="@WorkflowValueShapeKind.Json">JSON</option>
+                                </SelectInput>
+                            </FormField>
+                            <FormField Text="Temperature · 0–2 or blank">
+                                <NumberInput TValue="double?" @bind-Value="temperature" min="0" max="2" step="0.1" Disabled="@(!CanCreate)" data-testid="workflow-wizard-temperature" />
+                            </FormField>
+                            <FormField Text="Maximum output tokens · blank for provider default">
+                                <NumberInput TValue="int?" @bind-Value="tokens" min="1" Disabled="@(!CanCreate)" data-testid="workflow-wizard-tokens" />
+                            </FormField>
+                        </Grid>
+                        @if (output == WorkflowValueShapeKind.Json) {
+                            <FormField Text="Response JSON Schema · optional">
+                                <TextAreaInput @bind-Value="schema" Rows="3" Immediate="true" ReadOnly="@(!CanCreate)" data-testid="workflow-wizard-schema" />
+                            </FormField>
+                        }
+                    }
+                    @if (Problem is { } problem) {
+                        <Alert AlertStyle="AlertStyle.Warning" data-testid="workflow-wizard-error">@problem</Alert>
+                    }
+                </Stack>
             </StepsItem>
             <StepsItem Text="Review" Icon="fact_check">
                 @if (kind == CallKind.Image) {
-                    <TextBlock Value="Add an image generation executor and open its provider and prompt settings." />
-                } else if (Call is { } call) {
-                    <TextBlock Value="@call.Name" TextStyle="TextStyle.Eyebrow" />
-                    <TextBlock Value="@question" />
-                    @if (kind == CallKind.Decision && Target is { } target) {
-                        <TextBlock Value="@target.Label" />
-                        <TextBlock Value="@($"Only {path} and the question are sent. No ≤ {no}% · Uncertain · Yes ≥ {yes}%.")" />
-                        <TextBlock Value="@(Editing is null ? "Three branches will be added. Connect each to its intended action." : "The existing routes will be preserved.")" />
-                    } else {
-                        <TextBlock Value="@($"Use {call.Model} with the prepared input and output settings.")" />
-                    }
+                    <TextBlock Value="Open the image executor to configure its provider and prompt." />
+                } else {
+                    <Stack GapScale="LayoutGap.Small">
+                        <TextBlock Value="@name" TextStyle="TextStyle.Subtitle2" />
+                        <TextBlock Value="@(Target?.Label ?? $"{Provider?.Name} · {model}")" />
+                        <FormField Text="@(IsDecision ? "Question" : "System prompt")">
+                            <TextAreaInput Value="@instructions" ReadOnly="true" Rows="4" />
+                        </FormField>
+                        @if (IsDecision) {
+                            <TextBlock Value="@($"Only {path} and the question are sent. No ≤ {no}% · Uncertain · Yes ≥ {yes}%.")" />
+                            <TextBlock Value="@(Editing is null ? "Three branches will receive the outcome and probability as JSON." : "Existing decision routes will be preserved.")" />
+                        } else {
+                            @if (!string.IsNullOrWhiteSpace(userPrompt)) {
+                                <TextBlock Value="@userPrompt" />
+                            }
+                            <TextBlock Value="@($"{InputShape.Kind} · {(HasPath ? path : "entire input")} → {output} · temperature {temperature?.ToString() ?? "default"} · tokens {tokens?.ToString() ?? "default"}")" />
+                        }
+                        <Alert AlertStyle="AlertStyle.Info">
+                            @(NeedsSave ? "This action saves a separate reusable call and its prompt in the Gallery now. Save the workflow separately to keep this node." : "This node reuses a prepared call. Save the workflow to keep the changes.")
+                        </Alert>
+                    </Stack>
                 }
             </StepsItem>
         </Steps>
+        @if (!string.IsNullOrEmpty(Error)) {
+            <Alert AlertStyle="AlertStyle.Warning">@Error</Alert>
+        }
     </ChildContent>
     <Footer>
-        <Button Text="Cancel" Click="Closed" />
+        <Button Text="Cancel" Click="CloseAsync" Disabled="@Busy" data-testid="workflow-wizard-cancel" />
         @if (step > (Editing is null ? 0 : 1)) {
-            <Button Text="Back" Click="@(() => step = kind == CallKind.Image ? 0 : step - 1)" />
+            <Button Text="Back" Click="@(() => step = kind == CallKind.Image ? 0 : step - 1)" Disabled="@Busy" data-testid="workflow-wizard-back" />
         }
         @if (step is 1 or 2) {
-            <Button Text="Next" Disabled="@(!ValidTarget || step == 2 && !ValidQuestion)" Click="@(() => step++)" data-testid="workflow-wizard-next" />
+            <Button Text="Next" Disabled="@(Busy || !ValidTarget || step == 2 && Problem is not null)" Click="@(() => step++)" data-testid="workflow-wizard-next" />
         } else if (step == 3) {
-            <Button Text="@(Editing is null ? "Add node" : "Apply changes")" Click="SubmitAsync" data-testid="workflow-wizard-apply" />
+            <Button Text="@(Editing is null ? "Add node" : "Apply changes")" Disabled="@(Busy || kind != CallKind.Image && Problem is not null)" Click="SubmitAsync" data-testid="workflow-wizard-apply" />
         }
     </Footer>
 </Dialog>
@@ -94,56 +183,181 @@
     [Parameter, EditorRequired] public IReadOnlyList<LlmCallComponent> Components { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<WorkflowProviderOption> Providers { get; set; } = [];
     [Parameter] public bool HasImage { get; set; }
+    [Parameter] public bool CanCreate { get; set; }
+    [Parameter] public bool CanAuthorDecisions { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? Error { get; set; }
     [Parameter] public WorkflowCanvasNodeDraft? Editing { get; set; }
+    [Parameter] public LlmCallComponent? InitialComponent { get; set; }
+    [Parameter] public string? InitialName { get; set; }
     [Parameter] public EventCallback Closed { get; set; }
     [Parameter] public EventCallback<Submission> Apply { get; set; }
 
     public enum CallKind { Standard, Decision, Image }
-    public sealed record Submission(CallKind Kind, LlmCallComponent? Component, DecisionTarget? Target, string Instructions, WorkflowDecisionBinding? Binding);
-    private sealed record Option(string Label, DecisionTarget Target);
+    public sealed record Submission(CallKind Kind, LlmCallComponent? Component, WorkflowProviderOption? Provider,
+        string Model, string Name, string Instructions, WorkflowDecisionBinding? Binding, WorkflowNewCall? Create);
+    private sealed record Option(WorkflowProviderOption Provider, DecisionTarget Target) {
+        public string Label => $"{Provider.Name} · {Target.Model} · {Target.Protocol}";
+    }
 
     private int step;
     private CallKind kind;
     private LlmCallComponent[] calls = [];
+    private WorkflowProviderOption[] providers = [];
     private Option[] targets = [];
     private int callIndex = -1;
     private int targetIndex = -1;
-    private string path = "$";
-    private string question = string.Empty;
+    private int providerIndex = -1;
+    private string model = string.Empty;
+    private string path = string.Empty;
+    private string instructions = string.Empty;
+    private string name = string.Empty;
+    private string userPrompt = string.Empty;
+    private string schema = string.Empty;
     private double no = 25;
     private double yes = 75;
-    private Option? Target => kind == CallKind.Decision ? targets.ElementAtOrDefault(targetIndex) : null;
+    private double? temperature;
+    private int? tokens;
+    private WorkflowValueShapeKind input;
+    private WorkflowValueShapeKind output;
+    private bool IsDecision => kind == CallKind.Decision;
+    private bool HasPath => !string.IsNullOrWhiteSpace(path);
+    private Option? Target => IsDecision ? targets.ElementAtOrDefault(targetIndex) : null;
+    private WorkflowProviderOption? Provider => IsDecision ? Target?.Provider : providers.ElementAtOrDefault(providerIndex);
     private LlmCallComponent? Call => calls.ElementAtOrDefault(callIndex);
+    private string Model => Target?.Target.Model ?? model;
     private WorkflowDecisionBinding? Binding => Target is { } option ? new(option.Target.Protocol, path.Trim(), no / 100d, yes / 100d) : null;
-    private bool ValidTarget => Call is not null && (kind != CallKind.Decision || Target is not null);
-    private bool ValidQuestion => !string.IsNullOrWhiteSpace(question) &&
-        (kind != CallKind.Decision || question.Length <= DecisionQuestionPolicy.MaximumText && Binding is { IsValid: true });
+    private bool ValidTarget => !string.IsNullOrWhiteSpace(name) && (CanCreate || Call is not null) && Provider is { IsEnabled: true } provider &&
+        (IsDecision ? CanAuthorDecisions && Target is not null : provider.ModelOptions.Contains(model, StringComparer.Ordinal));
+    private static WorkflowValueShapeKind[] InputShapes { get; } = [WorkflowValueShapeKind.Text, WorkflowValueShapeKind.Json, WorkflowValueShapeKind.Object];
+
+    private WorkflowValueShape InputShape => Shape(HasPath ? path.Trim() == "$" ? WorkflowValueShapeKind.Text : WorkflowValueShapeKind.Json : input, Call?.InputShape);
+    private WorkflowValueShape OutputShape => IsDecision ? WorkflowDecisionBinding.Output : Shape(output, Call?.ResultShape);
+    private WorkflowModelSettings Settings => IsDecision
+        ? new(null, null, false, string.Empty) { DecisionOnly = Binding?.Protocol }
+        : new(temperature, tokens, output == WorkflowValueShapeKind.Json, output == WorkflowValueShapeKind.Json ? schema.Trim() : string.Empty) {
+            UserPrompt = string.IsNullOrWhiteSpace(userPrompt) ? null : userPrompt.Trim(),
+            InputPath = HasPath ? path.Trim() : null
+        };
+
+    private bool NeedsSave => Call is not { } source || !string.Equals(instructions.Trim(), source.Instructions.Trim(), StringComparison.Ordinal) ||
+        source.PromptArtifactId.HasValue && (source.ProviderProfileId != Provider?.ProviderProfileId || source.Model != Model) ||
+        source.ModelSettings.DecisionOnly is { } operation && operation != Binding?.Protocol ||
+        !IsDecision && (source.ModelSettings != Settings || source.InputShape != InputShape || source.ResultShape != OutputShape);
+
+    private string? Problem {
+        get {
+            if (!ValidTarget) {
+                return "Choose an available provider and model, and give the node a name.";
+            }
+            if (string.IsNullOrWhiteSpace(instructions) || instructions.Contains('\0') || userPrompt.Contains('\0')) {
+                return IsDecision ? "Enter a yes or no question." : "Enter a system prompt.";
+            }
+            if (NeedsSave && !CanCreate) {
+                return "Choose an unchanged prepared call. This editor cannot save a new prompt.";
+            }
+            if (IsDecision) {
+                return instructions.Length <= DecisionQuestionPolicy.MaximumText && Binding is { IsValid: true } ? null :
+                    "Use up to 4096 characters, a valid string path and increasing thresholds in 0–100.";
+            }
+            if (HasPath && !WorkflowInputPath.IsValid(path.Trim())) {
+                return "Use $ or a property path such as $.request.text. Arrays and wildcard paths are unavailable.";
+            }
+            if (temperature is < 0 or > 2 || tokens is <= 0) {
+                return "Use a temperature in 0–2 and a positive output token limit or leave these fields blank.";
+            }
+            if (output == WorkflowValueShapeKind.Json) {
+                if (Provider?.SupportsStructuredOutput != true) {
+                    return "This provider does not support structured output. Choose Text or another provider.";
+                }
+                if (!string.IsNullOrWhiteSpace(schema)) {
+                    try {
+                        using var document = System.Text.Json.JsonDocument.Parse(schema);
+                        if (document.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) {
+                            return "A JSON Schema must be an object.";
+                        }
+                    } catch (System.Text.Json.JsonException) {
+                        return "Enter valid JSON for the response schema.";
+                    }
+                }
+            }
+            return null;
+        }
+    }
 
     protected override void OnInitialized() {
-        calls = Components.Where(c => c.Modality == WorkflowModality.Text).ToArray();
-        targets = Providers.Where(p => p.IsEnabled).SelectMany(p => p.DecisionTargets.Select(t =>
-            new Option($"{p.Name} · {t.Model} · {t.Protocol}", t))).ToArray();
-        if (Editing is { Decision: { } binding } node) {
-            Pick(CallKind.Decision);
-            callIndex = Array.FindIndex(calls, c => c.Id == node.ComponentId);
-            targetIndex = Array.FindIndex(targets, o => o.Target.ProviderProfileId == node.ProviderProfileId &&
-                o.Target.Model == node.Model && o.Target.Protocol == binding.Protocol);
-            question = node.Instructions;
-            path = binding.InputPath;
-            no = binding.NoThrough * 100;
-            yes = binding.YesFrom * 100;
+        providers = Providers.Where(p => p.IsEnabled && p.ModelOptions.Count > 0).ToArray();
+        targets = Providers.Where(p => p.IsEnabled).SelectMany(p => p.DecisionTargets.Select(t => new Option(p, t))).ToArray();
+        if (Editing is not null || InitialComponent is not null) {
+            Pick(Editing?.Decision is not null || InitialComponent?.ModelSettings.DecisionOnly is not null ? CallKind.Decision : CallKind.Standard);
         }
     }
 
     private void Pick(CallKind selected) {
+        if (Busy || selected == CallKind.Decision && !CanAuthorDecisions) {
+            return;
+        }
         kind = selected;
         step = selected == CallKind.Image ? 3 : 1;
-        SetQuestion();
+        calls = Components.Where(c => c.Modality == WorkflowModality.Text && (IsDecision || c.ModelSettings.DecisionOnly is null)).ToArray();
+        callIndex = Array.FindIndex(calls, c => c.Id == (Editing?.ComponentId ?? InitialComponent?.Id));
+        LoadSource();
+        if (Editing is { } node) {
+            name = node.Name;
+            instructions = node.Instructions;
+            if (node.Decision is { } binding) {
+                targetIndex = FindTarget(node.ProviderProfileId, node.Model, binding.Protocol);
+                path = binding.InputPath;
+                no = binding.NoThrough * 100;
+                yes = binding.YesFrom * 100;
+            } else {
+                providerIndex = Array.FindIndex(providers, p => p.ProviderProfileId == node.ProviderProfileId);
+                model = node.Model;
+            }
+        }
     }
 
-    private void SetQuestion() => question = Call?.Instructions ?? string.Empty;
+    private void LoadSource() {
+        var source = Call;
+        var settings = source?.ModelSettings;
+        name = Editing?.Name ?? source?.Name ?? (string.IsNullOrWhiteSpace(InitialName) ? IsDecision ? "Decision" : "LLM call" : InitialName);
+        instructions = source?.Instructions ?? string.Empty;
+        userPrompt = settings?.UserPrompt ?? string.Empty;
+        schema = settings?.ResponseFormatJsonSchema ?? string.Empty;
+        path = IsDecision ? "$.prompt" : settings?.InputPath ?? string.Empty;
+        input = source?.InputShape.Kind ?? WorkflowValueShapeKind.Text;
+        output = source?.ResultShape.Kind ?? WorkflowValueShapeKind.Text;
+        temperature = settings?.Temperature;
+        tokens = settings?.MaxOutputTokens;
+        providerIndex = Array.FindIndex(providers, p => p.ProviderProfileId == source?.ProviderProfileId);
+        model = source?.Model ?? string.Empty;
+        targetIndex = settings?.DecisionOnly is { } protocol ? FindTarget(source!.ProviderProfileId, source.Model, protocol) : -1;
+    }
 
-    private Task SubmitAsync() => step == 3 && (kind == CallKind.Image ? HasImage : ValidTarget && ValidQuestion)
-        ? Apply.InvokeAsync(new Submission(kind, Call, Target?.Target, question, Binding))
-        : Task.CompletedTask;
+    private int FindTarget(Guid? provider, string selected, DecisionProtocol protocol) =>
+        Array.FindIndex(targets, o => o.Target.ProviderProfileId == provider && o.Target.Model == selected && o.Target.Protocol == protocol);
+
+    private static WorkflowValueShape Shape(WorkflowValueShapeKind kind, WorkflowValueShape? previous) =>
+        previous?.Kind == kind ? previous : kind == WorkflowValueShapeKind.Text ? WorkflowValueShape.Text : new(kind, string.Empty, kind.ToString());
+
+    private string InputExample() {
+        var example = "\"Example text\"";
+        foreach (var part in path.Trim().Split('.').Skip(1).Reverse()) {
+            example = $"{{\"{part}\":{example}}}";
+        }
+        return example;
+    }
+
+    private void SetModel() => model = Provider?.DefaultModel ?? string.Empty;
+    private Task CloseAsync() => Busy ? Task.CompletedTask : Closed.InvokeAsync();
+
+    private Task SubmitAsync() {
+        if (Busy || step != 3 || (kind == CallKind.Image ? !HasImage : Problem is not null)) {
+            return Task.CompletedTask;
+        }
+        var create = kind != CallKind.Image && NeedsSave
+            ? new WorkflowNewCall(name.Trim(), instructions.Trim(), Settings, InputShape, OutputShape)
+            : null;
+        return Apply.InvokeAsync(new Submission(kind, Call, Provider, Model, name.Trim(), instructions.Trim(), Binding, create));
+    }
 }

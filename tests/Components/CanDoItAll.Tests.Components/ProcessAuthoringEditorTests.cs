@@ -255,21 +255,27 @@ public sealed class ProcessAuthoringEditorTests {
         return new(root);
     }
 
-    [Fact]
-    public async Task Pure_decision_wizard_submits_one_explicit_binding_after_review() {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Pure_decision_wizard_submits_one_explicit_binding_after_review(bool fromToolbox) {
         await using var context = Context();
         var target = new ProcessDecisionTarget(Guid.NewGuid(), "Local", "judge", CanDoItAll.Processes.Contracts.ProcessDecisionProtocol.Ollama);
         var catalog = new Targets(target);
         var decision = new ProcessDefinitionCanvasToolboxActionProjection(new(CanDoItAll.Processes.Contracts.ProcessModelDecision.ToolboxAction),
-            ProcessDefinitionCanvasToolboxActionKind.Step, "Decision", "Route based on a decision.", "route", true, null, ProcessDefinitionStepKind.Decision);
+            ProcessDefinitionCanvasToolboxActionKind.BranchRouter, "Decision", "Route based on a decision.", "route", true, null, ProcessDefinitionStepKind.Decision);
         var applied = new List<ProcessDecisionWizard.Submission>();
         var cut = context.Render<ProcessDecisionWizard>(p => p.Add(x => x.Actions, [decision]).Add(x => x.Catalog, catalog)
+            .Add(x => x.InitialAction, fromToolbox ? decision : null)
             .Add(x => x.Apply, submission => applied.Add(submission)));
-        await cut.Find("[data-testid='process-wizard-process-step.decision']").ClickAsync(new());
+        if (!fromToolbox) {
+            await cut.Find("[data-testid='process-wizard-process-step.decision']").ClickAsync(new());
+        }
+        Assert.Single(cut.FindAll("[data-testid=process-wizard-attach-router]"));
         await cut.Find("[data-testid=process-wizard-model]").ClickAsync(new());
         await cut.Find("[data-testid=process-wizard-target]").ChangeAsync(new() { Value = "0" });
         await cut.Find("[data-testid=process-wizard-next]").ClickAsync(new());
-        await cut.Find("[data-testid=process-wizard-question]").ChangeAsync(new() { Value = "Is the request complete?" });
+        await cut.Find("[data-testid=process-wizard-question]").InputAsync(new() { Value = "Is the request complete?" });
         Assert.Empty(applied);
         await cut.Find("[data-testid=process-wizard-next]").ClickAsync(new());
         await cut.Find("[data-testid=process-wizard-apply]").ClickAsync(new());

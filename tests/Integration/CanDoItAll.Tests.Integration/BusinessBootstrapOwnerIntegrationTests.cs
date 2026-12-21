@@ -67,6 +67,27 @@ public sealed class BusinessBootstrapOwnerIntegrationTests {
         Assert.Empty(await canonicalFactoryContext.Set<ProviderProfile>().ToListAsync());
     }
 
+    [Fact]
+    public async Task Startup_preserves_discovered_catalogs_and_explicit_decision_routes() {
+        await using var application = await EmptyApplicationAsync();
+        var profile = application.Services.GetRequiredService<ICanonicalRuntimeDatabase>().Profile;
+        await SeedOwnersAsync(application.Services, profile, null);
+        await using (var providers = Providers(profile)) {
+            foreach (var id in new[] { OpenAiId, ChatCompletionsId, OllamaId }) {
+                var provider = await providers.Set<ProviderProfile>().SingleAsync(item => item.Id == id);
+                provider.ExtraSettingsJson = id == OpenAiId
+                    ? ProviderMetadata.PreserveModelCatalog(provider.ExtraSettingsJson)
+                    : DecisionModelPolicy.Write(provider.ExtraSettingsJson, [
+                        new(provider.DefaultModel, id == OllamaId ? DecisionProtocol.Ollama : DecisionProtocol.OpenAI, provider.BaseUrl)
+                    ]);
+            }
+            await providers.SaveChangesAsync();
+        }
+        var expected = await SnapshotAsync(profile);
+        await SeedOwnersAsync(application.Services, profile, null);
+        Assert.Equal(expected, await SnapshotAsync(profile));
+    }
+
     [Theory]
     [InlineData(OpenAiModelIds.GptImage1Mini, OpenAiModelIds.DefaultImageModel)]
     [InlineData(OpenAiModelIds.GptImage2, OpenAiModelIds.DefaultImageModel)]

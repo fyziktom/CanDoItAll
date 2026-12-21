@@ -16,19 +16,23 @@ public sealed record DefinitionCatalogFilters(string Search, ImmutableArray<stri
 
 public sealed record DefinitionCatalogCard(Guid DefinitionId, string Name, string Summary, string AvatarImageUrl,
     LlmChatDefinitionStatusFilter Status, int Revision, DateTimeOffset UpdatedAtUtc, ImmutableArray<string> Tags) {
+    public bool IsDecision { get; init; }
+
     public ConversationParticipantPresentation ToParticipant(Guid? selectedDefinitionId = null) => new(
         DefinitionCatalogMapping.ToKey(DefinitionId), Name, subtitle: $"Revision {Revision}", summary: Summary,
         avatarImageUrl: AvatarImageUrl, avatarSeed: DefinitionId.ToString("D"),
         avatarFallbackText: string.Concat(Name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Take(2).Select(word => char.ToUpperInvariant(word[0]))),
-        searchText: string.Join(' ', Name, Summary, string.Join(' ', Tags)),
+        searchText: string.Join(' ', Name, Summary, string.Join(' ', Tags), IsDecision ? "Decision" : string.Empty),
         badges: [new(Status.ToString(), Status switch {
             LlmChatDefinitionStatusFilter.Draft => PresentationTone.Default,
             LlmChatDefinitionStatusFilter.Active => PresentationTone.Success,
             LlmChatDefinitionStatusFilter.Suspended => PresentationTone.Warning,
             LlmChatDefinitionStatusFilter.Archived => PresentationTone.Danger,
             _ => throw new ArgumentOutOfRangeException(nameof(Status), Status, "Unknown definition status.")
-        }, testId: $"llm-chat-definition-status-{DefinitionId:D}")],
+        }, testId: $"llm-chat-definition-status-{DefinitionId:D}"),
+            .. IsDecision ? new[] { new PresentationBadge("Decision", PresentationTone.Info,
+                testId: $"llm-chat-definition-decision-{DefinitionId:D}") } : Array.Empty<PresentationBadge>()],
         tags: Tags, metadata: [new(UpdatedAtUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "Updated")],
         isSelected: DefinitionId == selectedDefinitionId);
 }

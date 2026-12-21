@@ -25,7 +25,7 @@
                             TooltipText="Explore active prompts by phase, tag and source."
                             TestId="prompt-gallery-overview-open"
                             Disabled="@(!RendererInfo.IsInteractive)"
-                            Click="@(() => overviewOpen = true)" />
+                            Click="@(() => SelectSection(PromptLibrarySection.Groups))" />
     <PageHeaderActionButton Icon="fact_check"
                             Label="Test suites"
                             TooltipText="Build private test cases and check sample responses against versioned answer keys."
@@ -39,7 +39,7 @@
     <PageHeaderActionButton Icon="history" Label="Change history" TestId="prompt-gallery-history-open"
                             Disabled="@(!RendererInfo.IsInteractive)" Click="@(() => historyOpen = true)" />
     <PageHeaderActionButton Icon="add"
-                            Label="New item"
+                            Label="@(url.State.Kind == PromptGalleryItemKind.Part ? "New part" : "New item")"
                             TooltipText="Create a reusable prompt or prompt part."
                             Tone="ButtonTone.Primary"
                             Click="CreateNewAsync" />
@@ -57,22 +57,26 @@
 </AppToolbarStats>
 
 <PageScaffold MaxWidthClass="max-w-full">
+    <Lead>
+        <Stack GapScale="LayoutGap.Small" data-testid="prompt-gallery-tabs">
+            <SecondaryTabs Items="@Sections" SelectedKey="@url.State.Section.ToString()" SelectedKeyChanged="SelectSectionByKey" />
+        </Stack>
+    </Lead>
     <ChildContent>
-        <PromptGallerySearchHost @ref="searchHost"
-                                 PageSize="25"
-                                 Compact="false"
-                                 AllowEdit="@CanEdit" AllowFavorites="@CanEdit"
-                                 ShowSelectAction="false"
-                                 Request="@url.State.ToSearchRequest()"
-                                 Committed="HandleSearchCommitted"
-                                 EditRequested="OpenEditorAsync" />
+        @if (url.State.ShowGroups) {
+            <PromptGalleryOverviewHost AllowEdit="@CanEdit" Browse="BrowseOverview" OpenItem="OpenOverviewItemAsync" />
+        } else {
+            <PromptGallerySearchHost @ref="searchHost"
+                                     PageSize="25"
+                                     Compact="false"
+                                     AllowEdit="@CanEdit" AllowFavorites="@CanEdit"
+                                     ShowSelectAction="false"
+                                     Request="@url.State.ToSearchRequest()"
+                                     Committed="HandleSearchCommitted"
+                                     EditRequested="OpenEditorAsync" />
+        }
     </ChildContent>
 </PageScaffold>
-
-@if (overviewOpen) {
-    <PromptGalleryOverviewHost AllowEdit="@CanEdit" Closed="@(() => overviewOpen = false)"
-                               Browse="BrowseOverview" OpenItem="OpenOverviewItemAsync" />
-}
 
 @if (policyOpen && CanEdit) {
     <PromptPolicyHost Closed="@(() => policyOpen = false)" />
@@ -95,6 +99,7 @@
         @if (editorOpen)
         {
             <PromptGalleryItemEditorHost @ref="editorHost" ItemId="@selectedItemId"
+                                         InitialKind="@(url.State.Kind ?? PromptGalleryItemKind.FullPrompt)"
                                          Committed="HandleCommittedAsync"
                                          Cancelled="CloseEditorAsync" />
         }
@@ -119,7 +124,27 @@
     private readonly CancellationTokenSource lifetime = new();
     private UrlStateBinding<PromptGalleryUrlState> url = default!;
     private PromptGallerySearchHost? searchHost;
-    private bool overviewOpen;
+    private static readonly IReadOnlyList<SecondaryTabItem> Sections = [
+        new(nameof(PromptLibrarySection.All), "All items"),
+        new(nameof(PromptLibrarySection.Prompts), "Prompts"),
+        new(nameof(PromptLibrarySection.Parts), "Prompt parts"),
+        new(nameof(PromptLibrarySection.Groups), "Groups"),
+        new(nameof(PromptLibrarySection.Favorites), "Favorites"),
+        new(nameof(PromptLibrarySection.Drafts), "Drafts")
+    ];
+
+    [SupplyParameterFromQuery(Name = PromptGalleryUrlCodec.GroupsKey)]
+    public string? GroupsQuery { get; set; }
+
+    private void SelectSectionByKey(string key) => SelectSection(Enum.Parse<PromptLibrarySection>(key));
+
+    private void SelectSection(PromptLibrarySection section) {
+        if (url.State.Section == section && section != PromptLibrarySection.All) {
+            return;
+        }
+        url.Navigate(url.State.Select(section), UrlHistoryMode.Push);
+    }
+
     private bool policyOpen;
     private bool suitesOpen;
     private bool historyOpen;
@@ -223,12 +248,10 @@
             commit.Kind == PromptGallerySearchCommitKind.Explicit ? UrlHistoryMode.Push : UrlHistoryMode.Replace);
 
     private void BrowseOverview(PromptGalleryFilterValues filters) {
-        overviewOpen = false;
         url.Navigate(new PromptGalleryUrlState().WithSearch(filters, 0), UrlHistoryMode.Push);
     }
 
     private Task OpenOverviewItemAsync(Guid id) {
-        overviewOpen = false;
         return OpenEditorAsync(id);
     }
 
@@ -430,7 +453,7 @@
 
         // Persisted changes invalidate the catalog data in place; filters and paging are preserved.
         catalogInvalidated = false;
-        if (searchHost is not null)
+        if (!url.State.ShowGroups && searchHost is not null)
         {
             await searchHost.RefreshAsync();
         }

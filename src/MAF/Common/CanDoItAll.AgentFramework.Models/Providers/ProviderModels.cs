@@ -6,6 +6,7 @@ public static class ProviderProfileMetadataPropertyNames
     public const string ProviderTransport = "providerTransport";
     public const string ProviderPurpose = "providerPurpose";
     public const string SuggestedModels = "suggestedModels";
+    public const string PreserveModelCatalog = "preserveModelCatalog";
     public const string ModelThinkingEffortCapabilities = "modelThinkingEffortCapabilities";
     public const string SecretRecordId = "secretRecordId";
 }

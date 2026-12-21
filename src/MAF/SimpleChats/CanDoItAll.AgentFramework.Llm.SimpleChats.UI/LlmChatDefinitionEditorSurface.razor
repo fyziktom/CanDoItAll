@@ -133,9 +133,16 @@
                             </TabsItem>
 
                             <TabsItem Text="Runtime" data-testid="llm-chat-definition-tab-runtime">
-                                <FormSection Title="Runtime" Description="Bind the provider, model, prompt, and execution parameters used for every conversation.">
-                                    <Stack GapScale="LayoutGap.Large">
+                                <FormSection Title="Runtime" Description="Choose a conversation model or evaluate each message independently with a decision model.">
+                                    <Stack GapScale="LayoutGap.Medium">
                                         <Grid ColumnsMd="2" Gap="LayoutGap.Large">
+                                            <FormField Text="Mode">
+                                                <SelectInput TValue="DefinitionEditorMode" Value="@form.Mode" ValueChanged="ChangeModeAsync"
+                                                             Disabled="@fieldsBlocked" data-testid="llm-chat-definition-mode">
+                                                    <option value="@DefinitionEditorMode.Chat">Standard chat</option>
+                                                    <option value="@DefinitionEditorMode.Decision">Decision</option>
+                                                </SelectInput>
+                                            </FormField>
                                             <ConversationProviderSelector Options="@providerOptions"
                                                                           Value="@SelectedProviderKey"
                                                                           ValueChanged="HandleProviderChangedAsync"
@@ -144,6 +151,55 @@
                                                                           ErrorMessage="@providerErrorMessage"
                                                                           EmptyMessage="No configured providers are available."
                                                                           InputTestId="llm-chat-definition-provider" />
+                                        </Grid>
+                                        @if (IsDecision) {
+                                            <Grid ColumnsMd="2" Gap="LayoutGap.Large">
+                                                <FormField Text="Decision model">
+                                                    <SelectInput TValue="string" Value="@form.Model" ValueChanged="HandleModelChangedAsync"
+                                                                 Disabled="@(fieldsBlocked || DecisionRoutes.Count == 0)"
+                                                                 data-testid="llm-chat-definition-decision-model">
+                                                        <option value="">Select a model</option>
+                                                        @foreach (var model in DecisionRoutes.Select(route => route.Model).Distinct(StringComparer.Ordinal)) {
+                                                            <option value="@model">@model</option>
+                                                        }
+                                                    </SelectInput>
+                                                </FormField>
+                                                <FormField Text="Protocol">
+                                                    <SelectInput TValue="DefinitionDecisionProtocol?" Value="@form.Protocol" ValueChanged="ChangeProtocolAsync"
+                                                                 Disabled="@(fieldsBlocked || Protocols.Length < 2)" data-testid="llm-chat-definition-decision-protocol">
+                                                        @if (form.Protocol is null || !Protocols.Contains(form.Protocol.Value)) {
+                                                            <option value="">Select a protocol</option>
+                                                        }
+                                                        @foreach (var protocol in Protocols) {
+                                                            <option value="@protocol">@ProtocolLabel(protocol)</option>
+                                                        }
+                                                    </SelectInput>
+                                                </FormField>
+                                            </Grid>
+                                            @if (!isLoadingProviders && providerOptions.Count == 0) {
+                                                <Alert AlertStyle="AlertStyle.Warning">Enable a decision model in Providers, then reopen this editor.</Alert>
+                                            } else if (!isLoadingProviders && form.ProviderProfileId.HasValue && !string.IsNullOrEmpty(form.Model)
+                                                && form.Protocol is { } saved && !Protocols.Contains(saved)) {
+                                                <Alert AlertStyle="AlertStyle.Warning">The saved decision route for @form.Model is unavailable. Choose an enabled model before saving.</Alert>
+                                            }
+                                            <FormField Text="Yes/no question">
+                                                <ConversationPromptTextArea Value="@form.SystemPrompt" ValueChanged="HandleSystemPromptChanged"
+                                                                            Rows="6" ReadOnly="@fieldsBlocked" data-testid="llm-chat-definition-question" />
+                                            </FormField>
+                                            <Grid ColumnsMd="2" Gap="LayoutGap.Large">
+                                                <FormField Text="Yes threshold (0 to 1)">
+                                                    <TextInput Value="@form.Threshold" ValueChanged="ChangeThresholdAsync" Immediate="true"
+                                                               Disabled="@fieldsBlocked" inputmode="decimal" data-testid="llm-chat-definition-threshold" />
+                                                </FormField>
+                                                <FormField Text="Timeout (seconds)">
+                                                    <TextInput Value="@form.TimeoutText" ValueChanged="HandleTimeoutChanged" Immediate="true" Disabled="@fieldsBlocked" inputmode="decimal" data-testid="llm-chat-definition-timeout" />
+                                                </FormField>
+                                            </Grid>
+                                            <Alert AlertStyle="AlertStyle.Info">
+                                                Ask a question such as “Does the message request a refund?” Only the new message and this question are sent.
+                                                Results show Yes when the probability reaches the threshold, otherwise No.
+                                            </Alert>
+                                        } else {
                                             <ConversationProviderModelSelector Provider="@SelectedProviderOption"
                                                                                Value="@form.Model"
                                                                                ValueChanged="HandleModelChangedAsync"
@@ -152,43 +208,43 @@
                                                                                ChoiceTestId="llm-chat-definition-model"
                                                                                OverrideTestId="llm-chat-definition-model-override"
                                                                                CustomModelTestId="llm-chat-definition-custom-model" />
-                                        </Grid>
-                                        <FormField Text="System prompt">
-                                            <p class="mb-2 text-sm leading-6 text-chrome-600">Applied to every conversation created from this definition.</p>
-                                            <ConversationPromptTextArea Value="@form.SystemPrompt"
-                                                                        ValueChanged="HandleSystemPromptChanged"
-                                                                        Rows="12"
-                                                                        ReadOnly="@fieldsBlocked"
-                                                                        data-testid="llm-chat-definition-system-prompt" />
-                                        </FormField>
-                                        <Grid ColumnsMd="3" Gap="LayoutGap.Large">
-                                            <FormField Text="Temperature (optional, 0 to 2)">
-                                                <TextInput Value="@form.TemperatureText" ValueChanged="HandleTemperatureChanged" Immediate="true" Disabled="@fieldsBlocked" inputmode="decimal" data-testid="llm-chat-definition-temperature" />
+                                            <FormField Text="System prompt">
+                                                <p class="mb-2 text-sm leading-6 text-chrome-600">Applied to every conversation created from this definition.</p>
+                                                <ConversationPromptTextArea Value="@form.SystemPrompt"
+                                                                            ValueChanged="HandleSystemPromptChanged"
+                                                                            Rows="12"
+                                                                            ReadOnly="@fieldsBlocked"
+                                                                            data-testid="llm-chat-definition-system-prompt" />
                                             </FormField>
-                                            <FormField Text="Thinking effort">
-                                                <SelectInput TValue="DefinitionEditorEffort?"
-                                                          Value="@form.ThinkingEffort"
-                                                          ValueChanged="HandleThinkingEffortChanged"
-                                                          Disabled="@(fieldsBlocked || ThinkingEffortChoices.Count == 0)"
-                                                          data-testid="llm-chat-definition-thinking-effort">
-    <option value="">Provider default</option>
-    @foreach (var option in ThinkingEffortChoices) {
-        <option value="@option">@option</option>
-    }
-</SelectInput>
-                                                <p class="mt-2 text-sm leading-6 text-chrome-600">@ThinkingEffortDescription</p>
+                                            <Grid ColumnsMd="3" Gap="LayoutGap.Large">
+                                                <FormField Text="Temperature (optional, 0 to 2)">
+                                                    <TextInput Value="@form.TemperatureText" ValueChanged="HandleTemperatureChanged" Immediate="true" Disabled="@fieldsBlocked" inputmode="decimal" data-testid="llm-chat-definition-temperature" />
+                                                </FormField>
+                                                <FormField Text="Thinking effort">
+                                                    <SelectInput TValue="DefinitionEditorEffort?"
+                                                              Value="@form.ThinkingEffort"
+                                                              ValueChanged="HandleThinkingEffortChanged"
+                                                              Disabled="@(fieldsBlocked || ThinkingEffortChoices.Count == 0)"
+                                                              data-testid="llm-chat-definition-thinking-effort">
+        <option value="">Provider default</option>
+        @foreach (var option in ThinkingEffortChoices) {
+            <option value="@option">@option</option>
+        }
+    </SelectInput>
+                                                    <p class="mt-2 text-sm leading-6 text-chrome-600">@ThinkingEffortDescription</p>
+                                                </FormField>
+                                                <FormField Text="Timeout (seconds)">
+                                                    <TextInput Value="@form.TimeoutText" ValueChanged="HandleTimeoutChanged" Immediate="true" Disabled="@fieldsBlocked" inputmode="decimal" data-testid="llm-chat-definition-timeout" />
+                                                </FormField>
+                                            </Grid>
+                                            <FormField Text="Model parameter configuration (JSON)">
+                                                <ConversationPromptTextArea Value="@form.ModelParameterConfigurationJson"
+                                                                            ValueChanged="HandleModelParametersChanged"
+                                                                            Rows="8"
+                                                                            ReadOnly="@fieldsBlocked"
+                                                                            data-testid="llm-chat-definition-model-parameters" />
                                             </FormField>
-                                            <FormField Text="Timeout (seconds)">
-                                                <TextInput Value="@form.TimeoutText" ValueChanged="HandleTimeoutChanged" Immediate="true" Disabled="@fieldsBlocked" inputmode="decimal" data-testid="llm-chat-definition-timeout" />
-                                            </FormField>
-                                        </Grid>
-                                        <FormField Text="Model parameter configuration (JSON)">
-                                            <ConversationPromptTextArea Value="@form.ModelParameterConfigurationJson"
-                                                                        ValueChanged="HandleModelParametersChanged"
-                                                                        Rows="8"
-                                                                        ReadOnly="@fieldsBlocked"
-                                                                        data-testid="llm-chat-definition-model-parameters" />
-                                        </FormField>
+                                        }
                                     </Stack>
                                 </FormSection>
                             </TabsItem>
@@ -196,40 +252,44 @@
                             <TabsItem Text="Output and revision" data-testid="llm-chat-definition-tab-output">
                                 <FormSection Title="Output and revision" Description="Control structured output and record why the new immutable revision is being saved.">
                                     <Stack GapScale="LayoutGap.Large">
-                                        <FormField Text="Response format">
-                                            <SelectInput TValue="DefinitionEditorFormat"
-                                                      Value="@form.ResponseFormat"
-                                                      ValueChanged="HandleResponseFormatChanged"
-                                                      Disabled="@fieldsBlocked"
-                                                      data-testid="llm-chat-definition-response-format">
-    @foreach (var option in ResponseFormatOptions) {
-        <option value="@option.Value">@option.Label</option>
-    }
-</SelectInput>
-                                        </FormField>
-
-                                        @if (form.ResponseFormat == DefinitionEditorFormat.JsonSchema) {
-                                            <Grid ColumnsMd="2" Gap="LayoutGap.Large">
-                                                <FormField Text="Schema name">
-                                                    <TextInput Value="@form.SchemaName"
-                                                             ValueChanged="HandleSchemaNameChanged"
-                                                             Disabled="@fieldsBlocked"
-                                                             data-testid="llm-chat-definition-schema-name" />
-                                                </FormField>
-                                                <FormField Text="Schema description">
-                                                    <TextInput Value="@form.SchemaDescription"
-                                                             ValueChanged="HandleSchemaDescriptionChanged"
-                                                             Disabled="@fieldsBlocked"
-                                                             data-testid="llm-chat-definition-schema-description" />
-                                                </FormField>
-                                            </Grid>
-                                            <FormField Text="JSON schema">
-                                                <ConversationPromptTextArea Value="@form.SchemaJson"
-                                                                            ValueChanged="HandleSchemaJsonChanged"
-                                                                            Rows="14"
-                                                                            ReadOnly="@fieldsBlocked"
-                                                                            data-testid="llm-chat-definition-schema-json" />
+                                        @if (IsDecision) {
+                                            <Alert AlertStyle="AlertStyle.Info">Each result contains a yes/no answer, the probability of yes and the configured threshold. Generation settings and output schemas are omitted.</Alert>
+                                        } else {
+                                            <FormField Text="Response format">
+                                                <SelectInput TValue="DefinitionEditorFormat"
+                                                          Value="@form.ResponseFormat"
+                                                          ValueChanged="HandleResponseFormatChanged"
+                                                          Disabled="@fieldsBlocked"
+                                                          data-testid="llm-chat-definition-response-format">
+        @foreach (var option in ResponseFormatOptions) {
+            <option value="@option.Value">@option.Label</option>
+        }
+    </SelectInput>
                                             </FormField>
+
+                                            @if (form.ResponseFormat == DefinitionEditorFormat.JsonSchema) {
+                                                <Grid ColumnsMd="2" Gap="LayoutGap.Large">
+                                                    <FormField Text="Schema name">
+                                                        <TextInput Value="@form.SchemaName"
+                                                                 ValueChanged="HandleSchemaNameChanged"
+                                                                 Disabled="@fieldsBlocked"
+                                                                 data-testid="llm-chat-definition-schema-name" />
+                                                    </FormField>
+                                                    <FormField Text="Schema description">
+                                                        <TextInput Value="@form.SchemaDescription"
+                                                                 ValueChanged="HandleSchemaDescriptionChanged"
+                                                                 Disabled="@fieldsBlocked"
+                                                                 data-testid="llm-chat-definition-schema-description" />
+                                                    </FormField>
+                                                </Grid>
+                                                <FormField Text="JSON schema">
+                                                    <ConversationPromptTextArea Value="@form.SchemaJson"
+                                                                                ValueChanged="HandleSchemaJsonChanged"
+                                                                                Rows="14"
+                                                                                ReadOnly="@fieldsBlocked"
+                                                                                data-testid="llm-chat-definition-schema-json" />
+                                                </FormField>
+                                            }
                                         }
 
                                         <FormField Text="Revision reason">
@@ -317,8 +377,20 @@
     private string providerErrorMessage => Presentation.ProviderError;
     private string DialogTitle => Presentation.Title;
     private int selectedTabIndex => (int)section;
+    private bool IsDecision => form?.Mode == DefinitionEditorMode.Decision;
     private IReadOnlyList<ConversationProviderOption> providerOptions => Presentation.Providers.IsDefault
-        ? [] : Presentation.Providers.Select(provider => provider.Option).ToArray();
+        ? [] : Presentation.Providers.Where(provider => !IsDecision || !provider.Decisions.IsEmpty)
+            .Select(provider => provider.Option).ToArray();
+    private IReadOnlyList<DefinitionDecisionRoute> DecisionRoutes => Presentation.Providers.IsDefault ? []
+        : Presentation.Providers.FirstOrDefault(provider => provider.Option.Key == SelectedProviderKey)?.Decisions ?? [];
+    private DefinitionDecisionProtocol[] Protocols => DecisionRoutes.Where(route => route.Model == form?.Model)
+        .Select(route => route.Protocol).ToArray();
+    private static string ProtocolLabel(DefinitionDecisionProtocol protocol) => protocol switch {
+        DefinitionDecisionProtocol.Ollama => "Ollama decision",
+        DefinitionDecisionProtocol.OpenAI => "OpenAI decision",
+        DefinitionDecisionProtocol.StructuredChat => "Structured chat",
+        _ => throw new ArgumentOutOfRangeException(nameof(protocol))
+    };
     private ConversationPresentationKey? SelectedProviderKey => form?.ProviderProfileId is { } id ? new(id.ToString("D")) : null;
     private ConversationProviderOption? SelectedProviderOption => providerOptions.FirstOrDefault(option => option.Key == SelectedProviderKey);
     private DefinitionEditorModel? SelectedModelCapability => Presentation.Providers.IsDefault ? null
@@ -368,19 +440,32 @@
     private Task ChangeStatusAsync(LlmChatDefinitionStatusFilter status)
         => EditingSharing ? Task.CompletedTask : Intent.InvokeAsync(new(Presentation.Generation, DefinitionEditorAction.ChangeStatus, Status: status));
 
+    private Task ChangeModeAsync(DefinitionEditorMode mode) {
+        if (form is null || form.Mode == mode) {
+            return Task.CompletedTask;
+        }
+        form = form with { Mode = mode, Protocol = null };
+        return HandleProviderChangedAsync(SelectedProviderOption?.Key);
+    }
+
+    private Task ChangeThresholdAsync(string? value) => ChangeDraftAsync(form! with { Threshold = value ?? "" });
+    private Task ChangeProtocolAsync(DefinitionDecisionProtocol? value) => ChangeDraftAsync(form! with { Protocol = value });
+
     private Task HandleProviderChangedAsync(ConversationPresentationKey? key) {
         if (form is null) {
             return Task.CompletedTask;
         }
         form = form with { ProviderProfileId = Guid.TryParse(key?.Value, out var id) && id != Guid.Empty ? id : null };
-        form = form with { Model = SelectedProviderOption?.DefaultModel ?? "" };
-        ApplyThinkingEffortCapability();
-        return NotifyDraftAsync();
+        return HandleModelChangedAsync(IsDecision ? DecisionRoutes.FirstOrDefault()?.Model : SelectedProviderOption?.DefaultModel);
     }
     private Task HandleModelChangedAsync(string? model) {
         if (form is not null) {
             form = form with { Model = model ?? "" };
-            ApplyThinkingEffortCapability();
+            if (IsDecision) {
+                form = form with { Protocol = Protocols is [var only] ? only : null };
+            } else {
+                ApplyThinkingEffortCapability();
+            }
         }
         return NotifyDraftAsync();
     }

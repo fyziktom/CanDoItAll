@@ -49,6 +49,8 @@ internal static class LlmChatPersistenceMapper
             ProviderKind = revision.ProviderKind,
             ProviderName = revision.ProviderName,
             Model = revision.Model,
+            DecisionProtocol = revision.Decision?.Protocol,
+            DecisionThreshold = revision.Decision?.Threshold,
             Temperature = revision.Settings.Temperature,
             ThinkingEffort = revision.Settings.ThinkingEffort,
             ModelParameterConfigurationJson = revision.Settings.ModelParameterConfigurationJson,
@@ -89,7 +91,12 @@ internal static class LlmChatPersistenceMapper
                     row.ResponseSchemaDescription)
                 : null,
             row.CreatedAtUtc,
-            row.Reason);
+            row.Reason,
+            (row.DecisionProtocol, row.DecisionThreshold) switch {
+                (null, null) => null,
+                ({ } protocol, { } threshold) => new LlmChatDecisionPreset(protocol, threshold),
+                _ => throw new InvalidDataException("Stored decision preset is incomplete.")
+            });
         if (!string.Equals(revision.SettingsFingerprint.Value, row.SettingsFingerprint, StringComparison.Ordinal))
         {
             throw new InvalidDataException("Stored LLM Chat revision settings do not match their fingerprint.");

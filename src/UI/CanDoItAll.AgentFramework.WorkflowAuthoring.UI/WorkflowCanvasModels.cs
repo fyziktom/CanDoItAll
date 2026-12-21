@@ -768,14 +768,14 @@ public static class WorkflowCanvasDefinitionMapper
                         Description = ResolveDefaultInstructions(kind),
                         Icon = ResolveIcon(kind),
                         Tone = ResolveTone(kind),
-                        SetupRendererKey = $"workflow-node-{kind.ToString().ToLowerInvariant()}",
-                        RequiresInput = true,
-                        CreateMode = "dialog",
+                        SetupRendererKey = kind == WorkflowNodeKind.LlmCall ? string.Empty : $"workflow-node-{kind.ToString().ToLowerInvariant()}",
+                        RequiresInput = kind != WorkflowNodeKind.LlmCall,
+                        CreateMode = kind == WorkflowNodeKind.LlmCall ? "command" : "dialog",
                         TitlePlaceholder = ResolveDefaultNodeName(kind),
                         NotesPlaceholder = ResolveDefaultInstructions(kind),
                         SubmitLabel = "Add node",
-                        InputFields = BuildNodeSetupFields(kind),
-                        DefaultInputValues = BuildNodeDefaultInputValues(kind)
+                        InputFields = kind == WorkflowNodeKind.LlmCall ? [] : BuildNodeSetupFields(kind),
+                        DefaultInputValues = kind == WorkflowNodeKind.LlmCall ? [] : BuildNodeDefaultInputValues(kind)
                     }))
                 .Concat(WorkflowExecutorCanvasCatalog.BuildQuickCreateActions(executors, secrets))
                 .ToList()

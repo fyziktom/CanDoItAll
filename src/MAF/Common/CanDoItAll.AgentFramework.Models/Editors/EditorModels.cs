@@ -157,6 +157,9 @@ public sealed class AgentEditorModel
     /// </summary>
     public AgentImageGenerationAccessSettings ImageGenerationAccess { get; set; } = new();
 
+    [Description("Decision tool access. Omit the target to disable it. Non-local decisions require explicit external consent.")]
+    public AgentDecisionToolAccess DecisionToolAccess { get; set; } = new();
+
     /// <summary>Voice settings; replace the stored section, and an omitted object removes them.</summary>
     public AgentVoiceAccessSettings VoiceAccess { get; set; } = new();
 
@@ -212,6 +215,7 @@ public sealed class AgentEditorModel
             ProcessAccess = AgentProcessAccessMetadata.Read(definition.ConfigurationJson),
             WorkspaceToolAccess = AgentWorkspaceToolAccessMetadata.Read(definition.ConfigurationJson),
             ImageGenerationAccess = AgentImageGenerationAccessMetadata.Read(definition.ConfigurationJson),
+            DecisionToolAccess = AgentDecisionToolMetadata.Read(definition.ConfigurationJson),
             VoiceAccess = AgentVoiceAccessMetadata.Read(definition.ConfigurationJson),
             MemoryAccess = AgentMemoryAccessMetadata.Read(definition.ConfigurationJson),
             SelectedCapabilityIds = definition.Capabilities.Select(item => item.CapabilityId).ToList(),

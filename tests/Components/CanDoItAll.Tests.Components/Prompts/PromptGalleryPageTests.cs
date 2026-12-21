@@ -269,13 +269,14 @@ public sealed class PromptGalleryPageTests
         cut.Find("[data-testid='prompt-gallery-kind-filter']").Change("Part");
         cut.WaitForAssertion(() => Assert.Equal(2, gallery.Queries.Count));
 
-        cut.Find("button[aria-label='New item']").Click();
+        cut.Find("button[aria-label='New part']").Click();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='prompt-gallery-editor-title']")));
         cut.Find("[data-testid='prompt-gallery-editor-title']").Change("Created from page");
         cut.Find("[data-testid='prompt-gallery-editor-content']").Change("Body");
         await cut.Find("form").SubmitAsync();
         cut.WaitForAssertion(() => Assert.Equal(savedId, cut.FindComponent<PromptGalleryItemEditorHost>().Instance.CurrentTarget));
         Assert.Contains("Edit Gallery item", cut.Markup, StringComparison.Ordinal);
+        Assert.Equal(PromptGalleryItemKind.Part, Assert.Single(gallery.SavedDrafts).Kind);
         Assert.Equal(3, gallery.Queries.Count);
 
         cut.Find("[data-testid='prompt-gallery-editor-cancel']").Click();

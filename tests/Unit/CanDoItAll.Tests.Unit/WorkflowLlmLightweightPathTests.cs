@@ -426,6 +426,7 @@ public sealed class WorkflowLlmLightweightPathTests
         } else {
             var result = await invoker.ExecuteAsync(definition, node, component, input);
             Assert.Equal("help", decisions.Request!.Input);
+            Assert.Equal(DecisionModelPolicy.Resolve(provider, decisions.Request.Target), decisions.Request.ExpectedBinding);
             Assert.Equal(node.Settings.Instructions, Assert.Single(decisions.Request.Questions).Text);
             Assert.Equal(HistoryWorkload.Workflow, decisions.Request.Workload);
             Assert.NotNull(decisions.Request.RevalidateAsync);
@@ -435,6 +436,36 @@ public sealed class WorkflowLlmLightweightPathTests
         Assert.Equal("help", inspector.Input!.Text);
         Assert.Equal(definition.Id.Value, inspector.Input.WorkflowId);
         Assert.Null(chat.LastRequest);
+    }
+
+    [Fact]
+    public async Task Standard_call_filters_input_before_the_firewall_and_preserves_both_message_roles() {
+        var port = new RecordingLlmInvocationPort((request, _) =>
+            Task.FromResult(new LlmInvocationResult(request.Model, "{}", new LlmUsage(8, 1))));
+        var inspector = new Inspector(false);
+        var invoker = new WorkflowLlmComponentInvoker(port, new SingleProviderSource(CreateProviderProfile()),
+            new ProviderProfileService(), new AcceptingWorkflowProviderInputAdmission(), firewall: inspector);
+        var original = CreateComponent();
+        var component = original with {
+            ModelSettings = original.ModelSettings with { UserPrompt = "Summarize", InputPath = "$.request.title" }
+        };
+        var node = CreateNode(component.Id);
+        var definition = CreateDefinition(node);
+        var invalid = new WorkflowNodeInput("""{"request":{"title":"one","title":"two"}}""");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invoker.ExecuteAsync(definition, node, component, invalid).AsTask());
+        Assert.Null(inspector.Input);
+        Assert.Null(port.LastRequest);
+
+        var input = new WorkflowNodeInput("""{"request":{"title":"Shipping","private":"Never include"}}""");
+        await invoker.ExecuteAsync(definition, node, component, input);
+        Assert.Equal("Summarize\n\nShipping", inspector.Input!.Text);
+        Assert.Collection(port.LastRequest!.Messages, system => {
+            Assert.Equal(LlmMessageRole.System, system.Role);
+            Assert.Equal(node.Settings.Instructions, system.Text);
+        }, user => {
+            Assert.Equal(LlmMessageRole.User, user.Role);
+            Assert.Equal(inspector.Input.Text, user.Text);
+        });
     }
 
     private sealed class Inspector(bool block) : SharedKernel.IPromptFirewall {

@@ -30,7 +30,10 @@ public sealed class EfLlmChatDefinitionReadStore(SimpleChatsDbContext dbContext)
             .Select(row => new LlmChatTemplateAvatar(row.AvatarImageUrl, row.CurrentRevision)).SingleOrDefaultAsync(token);
 
     private IQueryable<LlmChatDefinitionRow> ShareableDefinitions => dbContext.Set<LlmChatDefinitionRow>().AsNoTracking()
-        .Where(row => row.Status == LlmChatDefinitionStatus.Active || row.Status == LlmChatDefinitionStatus.Draft);
+        .Where(row => row.Status == LlmChatDefinitionStatus.Active || row.Status == LlmChatDefinitionStatus.Draft)
+        .Where(row => dbContext.Set<LlmChatDefinitionRevisionRow>().Any(revision =>
+            revision.DefinitionId == row.Id && revision.Revision == row.CurrentRevision &&
+            revision.DecisionProtocol == null && revision.DecisionThreshold == null));
 
     public async Task<LlmChatDefinitionReadModel?> TryGetAsync(
         LlmChatDefinitionId id,

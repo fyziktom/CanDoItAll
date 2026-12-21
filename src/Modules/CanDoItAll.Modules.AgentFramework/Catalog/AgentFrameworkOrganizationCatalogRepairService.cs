@@ -1,6 +1,7 @@
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Persistence;
+using ProviderMetadata = CanDoItAll.Modules.AgentFramework.ProviderManagement.ProviderMetadata;
 using ProviderProfileConcurrencyException = CanDoItAll.Modules.AgentFramework.ProviderManagement.ProviderProfileConcurrencyException;
 using CanDoItAll.Modules.CrmHr;
 using CanDoItAll.SharedKernel;
@@ -150,12 +151,13 @@ internal sealed class AgentFrameworkOrganizationCatalogRepairService(
         var repairedOpenAiProviderConfigurationJson = ManagedSeedProviderFallbacks.EnsureDefaultReasoningConfigurationJson(
             openAiProvider.ConfigurationJson,
             "service-managed");
-        if (RequiresManagedOpenAiProviderRepair(openAiProvider) ||
+        if (!ProviderMetadata.HasUserModelCatalog(openAiProvider.ConfigurationJson) &&
+            (RequiresManagedOpenAiProviderRepair(openAiProvider) ||
             !string.Equals(openAiProvider.Name, ManagedSeedProviderFallbacks.OpenAiDefaultProviderName, StringComparison.Ordinal) ||
             openAiProvider.Transport != ProviderTransportKind.Responses ||
             openAiProvider.PreferFrameworkManagedChatHistory ||
             !openAiProvider.SupportsBackgroundResponses ||
-            !string.Equals(openAiProvider.ConfigurationJson, repairedOpenAiProviderConfigurationJson, StringComparison.Ordinal))
+            !string.Equals(openAiProvider.ConfigurationJson, repairedOpenAiProviderConfigurationJson, StringComparison.Ordinal)))
         {
             openAiProvider = await RepairManagedSeedOpenAiProviderDefaultAsync(
                 store,
@@ -195,6 +197,9 @@ internal sealed class AgentFrameworkOrganizationCatalogRepairService(
             var current = catalog.Providers.SingleOrDefault(provider => provider.Id == openAiProvider.Id);
             if (current is null || !IsManagedSeedOpenAiProvider(current)) {
                 throw new ProviderProfileConcurrencyException(openAiProvider.Id);
+            }
+            if (ProviderMetadata.HasUserModelCatalog(current.ConfigurationJson)) {
+                return catalog;
             }
             var updatedProvider = current with {
                 Name = ManagedSeedProviderFallbacks.OpenAiDefaultProviderName,

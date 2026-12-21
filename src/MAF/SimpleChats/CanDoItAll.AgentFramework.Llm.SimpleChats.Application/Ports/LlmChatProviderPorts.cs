@@ -21,6 +21,7 @@ public sealed record LlmChatProviderOption(
     string ProviderName,
     ProviderKind ProviderKind,
     IReadOnlyList<LlmChatModelOption> Models) {
+    public IReadOnlyList<DecisionTarget> Decisions { get; init; } = [];
     public bool IsSourceManaged { get; init; }
 }
 
@@ -39,6 +40,10 @@ public interface ILlmChatProviderResolver
         string model,
         AgentReasoningEffortLevel? thinkingEffort,
         CancellationToken cancellationToken = default);
+
+    Task<Result<LlmChatResolvedProvider>> ResolveDecisionAsync(DecisionTarget target, CancellationToken cancellationToken = default)
+        => Task.FromResult(Result<LlmChatResolvedProvider>.Failure(Error.Validation(
+            "Decision models are unavailable on this host.", Common.LlmChatErrorCodes.ModelNotSupported)));
 
     Task<Result<IReadOnlyList<LlmChatProviderOption>>> ListOptionsAsync(
         CancellationToken cancellationToken = default);

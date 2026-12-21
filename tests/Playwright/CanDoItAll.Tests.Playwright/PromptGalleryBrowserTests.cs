@@ -415,6 +415,30 @@ public sealed class PromptGalleryBrowserTests
     }
 
     [Fact]
+    public async Task Library_tabs_restore_kind_filters_and_create_the_selected_kind() {
+        await using var context = await NewContextAsync();
+        var page = await context.NewPageAsync();
+        await OpenGalleryAsync(page, "/prompt-gallery");
+        var tabs = page.GetByTestId("prompt-gallery-tabs");
+        ILocator Tab(string title) => tabs.GetByRole(AriaRole.Button, new() { Name = title, Exact = true });
+        await Tab("Prompt parts").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-kind-filter")).ToHaveValueAsync("Part");
+        await Tab("Prompts").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-kind-filter")).ToHaveValueAsync("FullPrompt");
+        await Tab("Groups").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-groups")).ToBeVisibleAsync();
+        await page.ReloadAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-groups")).ToBeVisibleAsync();
+        await page.GoBackAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-kind-filter")).ToHaveValueAsync("FullPrompt");
+        await Tab("Drafts").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-status-filter")).ToHaveValueAsync("Draft");
+        await Tab("Prompt parts").ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "New part", Exact = true }).ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-editor-kind")).ToHaveValueAsync("Part");
+    }
+
+    [Fact]
     public async Task Gallery_overview_opens_groups_and_history_follows_the_selected_prompt() {
         await using var context = await NewContextAsync();
         var page = await context.NewPageAsync();

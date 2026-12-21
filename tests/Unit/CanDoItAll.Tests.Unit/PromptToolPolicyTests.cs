@@ -87,7 +87,8 @@ public sealed class PromptToolPolicyTests {
             .. WorkflowToolPolicy.Capabilities,
             .. WorkflowCuratorToolPolicy.Capabilities,
             .. CapabilityCuratorToolPolicy.Capabilities,
-            .. ImageGenerationToolPolicy.Capabilities
+            .. ImageGenerationToolPolicy.Capabilities,
+            .. DecisionToolPolicy.Capabilities
         ];
         var registered = provider.GetServices<ToolCapabilityMetadata>().ToArray();
         Assert.Equal(expected.Select(policy => policy.Name).Order(StringComparer.Ordinal),
