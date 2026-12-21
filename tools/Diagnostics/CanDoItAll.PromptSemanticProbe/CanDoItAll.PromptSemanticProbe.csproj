@@ -6,6 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="../../../src/Modules/CanDoItAll.Modules.Prompts/CanDoItAll.Modules.Prompts.csproj" />
     <ProjectReference Include="../../../src/MAF/Common/CanDoItAll.AgentFramework.Providers/CanDoItAll.AgentFramework.Providers.csproj" />
-    <PackageReference Include="CanDoItAll.AgentFramework.SemanticCompletion.Driver" Version="0.1.15" />
+    <ProjectReference Include="../../../src/Integration/CanDoItAll.PromptSemantics/CanDoItAll.PromptSemantics.csproj" />
   </ItemGroup>
 </Project>

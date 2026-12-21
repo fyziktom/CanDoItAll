@@ -389,6 +389,7 @@ public sealed record ProviderProfile(
     /// profiles).
     /// </summary>
     public string ConnectorPluginKey { get; init; } = string.Empty;
+    public const string OpenAiConnectorKey = "provider.openai";
 
     /// <summary>
     /// Credential of an imported profile (its shared provider source's access token); null for local profiles.

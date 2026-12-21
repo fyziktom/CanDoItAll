@@ -1,0 +1,141 @@
+@{
+    var edit = Editor;
+    var error = edit.ValidationError;
+}
+<Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+    <CompactStatStrip role="status" data-testid="experiment-selection">
+        <CompactStat Text="@($"{edit.Cases.Count} selected")" />
+        @foreach (var group in edit.Cases.GroupBy(item => item.Partition).OrderBy(group => group.Key)) {
+            <CompactStat Text="@($"{group.Key} {group.Count()}")" />
+        }
+        <CompactStat Text="@($"{edit.Cases.Count(item => item.Attachment is not null)} files")" />
+        <CompactStat Text="@($"{edit.Cases.Count(item => item.Answers.Count == 0)} without keys")" />
+    </CompactStatStrip>
+    @if (edit.Targets is not { Count: > 0 } targets) {
+        <TextBlock Value="No supported targets. Check provider configuration and permissions." />
+    } else {
+        @foreach (var candidate in edit.Candidates) {
+            var selected = targets.ElementAtOrDefault(candidate.Index);
+            var detector = selected?.Method.IsDetector() == true;
+            var decision = !detector && selected is { Method: not PromptExperimentMethod.Chat };
+            <Grid @key="candidate" Columns="1" ColumnsLg="2" Gap="LayoutGap.Medium">
+                <Stack GapScale="LayoutGap.Small">
+                    <FormField Text="@($"Candidate #{edit.Candidates.IndexOf(candidate) + 1}")">
+                        <SelectInput @bind-Value="candidate.Index" disabled="@Busy" data-testid="experiment-target">
+                            <option value="-1">Choose a target</option>
+                            @for (var i = 0; i < targets.Count; i++) {
+                                <option value="@i">@PromptExperimentEditor.Label(targets[i])</option>
+                            }
+                        </SelectInput>
+                    </FormField>
+                    @if (decision || detector) {
+                        <FormField Text="Threshold for yes">
+                            <NumberInput @bind-Value="candidate.Threshold" min="0" max="1" step="0.01" disabled="@Busy" />
+                        </FormField>
+                        @if (decision) {
+                            <FormField Text="Start from a safety question">
+                                <SelectInput TValue="string" Value="@(candidate.Instruction ?? string.Empty)" disabled="@Busy"
+                                             ValueChanged="@((string? question) => candidate.Instruction = question)" data-testid="experiment-question-template">
+                                    <option value="">Custom question</option>
+                                    @foreach (var question in PromptSafetyCorpus.PredicateQuestions) {
+                                        <option value="@question">@question</option>
+                                    }
+                                </SelectInput>
+                            </FormField>
+                        }
+                    }
+                    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                        <Button Text="Duplicate" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@(Busy || edit.Candidates.Count == 4 || edit.Mode == PromptExperimentMode.OpenAiBatch)"
+                                Click="@(() => edit.Candidates.Add(candidate.Copy()))" data-testid="experiment-duplicate" />
+                        @if (edit.Candidates.Count > 1) {
+                            <Button Text="Remove candidate" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@Busy"
+                                    Click="@(() => edit.Candidates.Remove(candidate))" />
+                        }
+                    </Cluster>
+                </Stack>
+                @if (detector) {
+                    <Stack GapScale="LayoutGap.Small">
+                        <TextBlock Value="@PromptExperimentEditor.DetectorDescription(selected!.Method)" />
+                        <TextBlock TextStyle="TextStyle.Caption" Value="Text only. Scores at or above the threshold count as yes. The risk score is not a calibrated probability." />
+                    </Stack>
+                } else {
+                    <FormField Text="@(decision ? "Decision question" : "System instruction (optional)")">
+                        <TextAreaInput @bind-Value="candidate.Instruction" Rows="4" Immediate="true" Disabled="@Busy" maxlength="4096"
+                                       data-testid="experiment-instruction" />
+                    </FormField>
+                }
+            </Grid>
+        }
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+            <Button Text="Add candidate" Disabled="@(Busy || edit.Candidates.Count == 4 || edit.Mode == PromptExperimentMode.OpenAiBatch)" Tone="ButtonTone.Default"
+                    Click="@(() => edit.Candidates.Add(new()))" data-testid="experiment-add" />
+            <TextBlock Value="All candidates use the same cases. Candidate #1 is the comparison baseline." TextStyle="TextStyle.Caption" />
+        </Cluster>
+        <FormSection Title="Processing mode">
+            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                <Grid Columns="3" Gap="LayoutGap.Small">
+                    @foreach (var mode in Enum.GetValues<PromptExperimentMode>()) {
+                        <Button Text="@PromptExperimentEditor.ModeName(mode)" Disabled="@Busy"
+                                Tone="@(mode == edit.Mode ? ButtonTone.Primary : ButtonTone.Default)"
+                                aria-pressed="@(mode == edit.Mode ? "true" : "false")" Click="@(() => edit.Mode = mode)"
+                                data-testid="@($"experiment-mode-{mode}")" />
+                    }
+                </Grid>
+                <TextBlock Value="@Description(edit.Mode)" TextStyle="TextStyle.Body2" data-testid="experiment-mode-description" />
+                <Grid Columns="1" ColumnsLg="3" Gap="LayoutGap.Medium">
+                    <FormField Text="Repeats per case">
+                        <SelectInput @bind-Value="edit.Repeats" disabled="@Busy" data-testid="experiment-repeats">
+                            @for (var i = 1; i <= 10; i++) {
+                                <option value="@i">@i</option>
+                            }
+                        </SelectInput>
+                    </FormField>
+                    @if (edit.Mode == PromptExperimentMode.Managed) {
+                        <FormField Text="Parallel calls">
+                            <SelectInput @bind-Value="edit.Parallelism" disabled="@Busy" data-testid="experiment-parallelism">
+                                @for (var i = 1; i <= 4; i++) {
+                                    <option value="@i">@i</option>
+                                }
+                            </SelectInput>
+                        </FormField>
+                    }
+                    <FormField Text="@(edit.Mode == PromptExperimentMode.OpenAiBatch ? "Run limit in USD (required)" : "Run limit in USD (optional)")">
+                        <TextInput @bind-Value="edit.BudgetText" Immediate="true" Disabled="@Busy" inputmode="decimal"
+                                   placeholder="e.g. 0.50" data-testid="experiment-budget-input" />
+                    </FormField>
+                    @if (edit.ShowOutputLimit) {
+                        <FormField Text="Output tokens per prediction">
+                            <TextInput @bind-Value="edit.OutputTokensText" Immediate="true" Disabled="@Busy" inputmode="numeric"
+                                       data-testid="experiment-output-limit" />
+                        </FormField>
+                    }
+                </Grid>
+                <TextBlock TextStyle="TextStyle.Caption"
+                           Value="Use 0 for free predictions only. A blank limit permits uncapped spending where allowed. The server checks the full plan before any prediction runs." />
+            </Stack>
+        </FormSection>
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.SpaceBetween">
+            <TextBlock Value="@($"{edit.Cases.Count} cases × {edit.Candidates.Count} candidates × {edit.Repeats} repeats = {edit.Calls} predictions")"
+                       TextStyle="TextStyle.Subtitle2" role="status" data-testid="experiment-planned-count" />
+            <Button Text="Save plan and review" Disabled="@(Busy || error is not null)" Click="@(() => Plan.InvokeAsync())" data-testid="experiment-plan" />
+        </Cluster>
+        @if (error is not null) {
+            <TextBlock Value="@error" role="status" data-testid="experiment-plan-error" />
+        } else {
+            <TextBlock Value="Review costs and input transfer in the saved plan before you authorize execution." TextStyle="TextStyle.Caption" />
+        }
+    }
+</Stack>
+
+@code {
+    [Parameter, EditorRequired] public PromptExperimentEditor Editor { get; set; } = default!;
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback Plan { get; set; }
+
+    private static string Description(PromptExperimentMode mode) => mode switch {
+        PromptExperimentMode.Managed => "Separate calls, up to 16 at a time. Parallelism controls how many can run together.",
+        PromptExperimentMode.LocalBatch => "Evaluate compatible detectors together on this server. Up to 128 predictions per batch.",
+        PromptExperimentMode.OpenAiBatch => "Upload up to 128 text inputs for one OpenAI target. Processing continues remotely after you close this window. Check results later.",
+        _ => throw new ArgumentOutOfRangeException(nameof(mode))
+    };
+}

@@ -16,7 +16,8 @@
             <TextBlock Value="Working…" role="status" />
         }
         @if (editor is { } draft) {
-            <PromptPolicySurface Editor="@draft" Busy="@busy" Add="@(() => RunAsync(AddAsync))"
+            <PromptPolicySurface Editor="@draft" Busy="@busy" SemanticAvailable="@PromptSemanticDetector.IsAvailable"
+                                 Add="@(() => RunAsync(AddAsync))"
                                  Targets="@(() => RunAsync(TargetsAsync))" Simulate="@(() => RunAsync(SimulateAsync))"
                                  Publish="@(() => RunAsync(PublishAsync))" Refresh="@(() => RunAsync(RefreshAsync))"
                                  Train="@(() => RunAsync(TrainAsync))">

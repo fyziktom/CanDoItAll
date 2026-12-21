@@ -4,11 +4,12 @@ namespace CanDoItAll.Modules.Prompts;
 
 internal static class PromptExperimentScoring {
     public static PromptExperimentReport Report(PromptExperimentPlan plan, DateTimeOffset created,
-        PromptTestSuiteContent content, IEnumerable<PromptExperimentSlotRecord> slots, double? preview, DateTimeOffset now) {
+        PromptTestSuiteContent content, IReadOnlyCollection<PromptExperimentSlotRecord> slots, double? preview, DateTimeOffset now,
+        PromptRemoteBatch? remote = null) {
         var cases = content.Cases.ToDictionary(item => item.CaseId);
         var order = plan.CaseIds.Select((id, index) => (id, index)).ToDictionary(pair => pair.id, pair => pair.index);
         var rows = slots.OrderBy(slot => order[slot.CaseId]).ThenBy(slot => slot.Repeat).ThenBy(slot => slot.Candidate)
-            .Select(row => Evaluate(row, cases[row.CaseId], preview, now)).ToArray();
+            .Select(row => Evaluate(row, cases[row.CaseId], preview, now, remote)).ToArray();
         var baseline = rows.Where(row => row.Candidate == 0).ToDictionary(row => (row.CaseId, row.Repeat));
         var scores = rows.GroupBy(row => row.Candidate).OrderBy(group => group.Key)
             .Select(group => {
@@ -40,7 +41,24 @@ internal static class PromptExperimentScoring {
                     weight, weight == 0 ? null : sum / weight, cost, paired, pairedWeight == 0 ? null : delta / pairedWeight,
                     Binary(group, cases, preview));
             }).ToArray();
-        return new(plan, created, rows, scores, preview);
+        var byId = slots.ToDictionary(item => item.OperationId);
+        decimal? maximum = 0;
+        decimal spent = 0;
+        decimal reserved = 0;
+        var unknown = 0;
+        foreach (var row in rows) {
+            var ceiling = byId[row.OperationId].MaximumCostUsd;
+            maximum += ceiling;
+            if (row.Response?.CostUsd is { } amount) {
+                spent += amount;
+            } else if (row.State is not (PromptAttemptState.Cancelled or PromptAttemptState.Blocked)) {
+                reserved += ceiling ?? 0;
+                if (row.State is not (PromptAttemptState.Queued or PromptAttemptState.InFlight)) {
+                    unknown++;
+                }
+            }
+        }
+        return new(plan, created, rows, scores, preview, new(plan.BudgetUsd, maximum, spent, reserved, unknown), remote);
     }
 
     private static PromptBinaryResults? Binary(IEnumerable<PromptExperimentPosition> rows, IReadOnlyDictionary<Guid, PromptTestCase> cases,
@@ -87,12 +105,13 @@ internal static class PromptExperimentScoring {
     };
 
     private static PromptExperimentPosition Evaluate(PromptExperimentSlotRecord slot, PromptTestCase item,
-        double? threshold, DateTimeOffset now) {
-        var state = slot.State == PromptAttemptState.InFlight && now - slot.StartedAtUtc > TimeSpan.FromMinutes(35)
+        double? threshold, DateTimeOffset now, PromptRemoteBatch? remote) {
+        var state = slot.State == PromptAttemptState.InFlight && (remote?.Phase == PromptRemotePhase.Uncertain ||
+            remote is null && now - slot.StartedAtUtc > TimeSpan.FromMinutes(35))
             ? PromptAttemptState.Uncertain : slot.State;
         var response = slot.ResponseJson is null ? null : JsonSerializer.Deserialize<PromptExperimentResponse>(slot.ResponseJson);
         PromptAnswerEvaluation? grade = null;
-        if (response is not null) {
+        if (response is not null && state == PromptAttemptState.Completed) {
             var text = (response.Probability ?? response.RiskScore) is { } probability && threshold.HasValue
                 ? Label(probability, threshold.Value) : response.Text;
             var automatic = PromptAnswerGrading.Evaluate(item.Answers, item.Match, text);

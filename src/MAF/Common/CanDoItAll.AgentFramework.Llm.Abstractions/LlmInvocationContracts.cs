@@ -125,6 +125,7 @@ public sealed record LlmModelSettings(
     string ModelParameterConfigurationJson = "")
 {
     public AgentReasoningEffortLevel? ThinkingEffort { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public int? MaxOutputTokens { get; init; }
 }
 
 /// <summary>

@@ -40,6 +40,7 @@ internal sealed class HistoryProviderDriverFactory(IAgentProviderFactory inner,
                 new HistoryStreamingChatDriver((IProviderStreamingChatCompletionDriver)driver, recorder, clock),
             var type when type == typeof(IProviderHealthDriver) => new HistoryHealthDriver((IProviderHealthDriver)driver, recorder, clock),
             var type when type == typeof(IProviderInferenceRelayDriver) => driver,
+            var type when type == typeof(IProviderRemoteBatchDriver) => driver,
             _ => throw new InvalidOperationException("The provider capability has no history adapter.")
         };
 }

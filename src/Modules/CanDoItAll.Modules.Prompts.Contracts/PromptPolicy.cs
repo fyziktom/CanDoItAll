@@ -7,7 +7,7 @@ namespace CanDoItAll.Modules.Prompts;
 public enum PromptProtection { Observe, Enforce }
 
 [Description("Inspection method. Local methods never issue provider requests.")]
-public enum PromptDetector { Pattern, Similarity, Classifier, Decision, Cascade }
+public enum PromptDetector { Pattern, Similarity, Classifier, Decision, Cascade, Semantic }
 
 [Description("A published rule applies to all selected channels and every specified identity constraint.")]
 public sealed record PromptRule(

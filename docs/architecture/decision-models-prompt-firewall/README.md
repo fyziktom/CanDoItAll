@@ -2,7 +2,7 @@
 
 **Probíhá implementace.** Výchozí stav je `development` na `1feb2d20dd899fabaa41c331ef711a6fbfc3d98f`. Společná pracovní větev pro plán a následnou práci je **codex/decision-models-prompt-firewall**.
 
-V Galerii lze sestavit soukromou testovací sadu, připnout vydaný prompt, přidat přílohy, zkontrolovat rozdělení a porovnat kandidáty. Změny se zapisují do historie. Vedle 24 jednoduchých příkladů obsahuje projekt 600 předběžně označených příkladů CZ/EN. Přesný rozsah, výsledky měření a otevřené části jsou v [záznamu o ověření](10-decisions-validation.md).
+V Galerii lze sestavit soukromou testovací sadu, připnout vydaný prompt, přidat přílohy, zkontrolovat rozdělení a porovnat kandidáty. Změny se zapisují do historie. Vedle 24 jednoduchých příkladů obsahuje projekt 600 předběžně označených příkladů CZ/EN. Přesný rozsah, výsledky měření a otevřené části jsou v [záznamu o ověření](10-decisions-validation.md) a [návodu pro dávky, ceny a Semantic](11-batches-and-limits.md).
 
 **Firewall je ve výchozím stavu vypnutý.** Rozhodovací inference, průvodci workflow a procesů i experimenty v Galerii fungují samostatně. Správce výslovně publikuje každou revizi pravidel včetně vypnutí ochrany.
 
@@ -20,6 +20,7 @@ V Galerii lze sestavit soukromou testovací sadu, připnout vydaný prompt, při
 | [8. Audit a přehledy pro správce](08-audit-and-overviews.md) | Původ změn, rozsah ochrany, práce s velkými skupinami a rozdělením dat v průvodci. |
 | [9. Ověření auditu a průvodce](09-audit-validation.md) | Zápis a čtení historie, rozdělení případů, přenos dat, scénáře prohlížeče a zbývající omezení. |
 | [10. Rozhodování, experimenty a ochrana vstupů](10-decisions-validation.md) | Ovládání, výsledky na CZ/EN, hardware, ověření jednotlivých cest a omezení. |
+| [11. Dávky, ceny a Semantic](11-batches-and-limits.md) | Volba režimu, měření, rozpočet běhu, výpadky a obnova vzdálené úlohy. |
 
 ## Co ovlivnilo návrh
 

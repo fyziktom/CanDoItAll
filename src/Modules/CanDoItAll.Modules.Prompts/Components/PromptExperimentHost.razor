@@ -73,9 +73,7 @@
     });
 
     private Task ConfigureAsync() => ExecuteAsync(true, async token => {
-        editor.Targets = await Experiments.TargetsAsync(token);
-        editor.Candidates.Clear();
-        editor.Candidates.Add(new());
+        editor.Configure(await Experiments.TargetsAsync(token));
     });
 
     private Task PlanAsync() => ExecuteAsync(true, async token => {
@@ -103,14 +101,29 @@
         }
     });
 
-    private Task CancelAsync() => ExecuteAsync(true, async token => {
-        if (editor.Report is { } report) {
-            editor.Show(await Experiments.CancelAsync(report.Plan.RunId, token));
+    private Task CancelAsync(Guid runId) => ExecuteAsync(true, async token => {
+        if (editor.Report?.Plan.RunId == runId && editor.CanCancel) {
+            editor.Consent = false;
+            editor.Show(await Experiments.CancelAsync(runId, token));
         }
     });
 
-    private Task AdvanceAsync(bool all) => ExecuteAsync(true, async token => {
-        if (editor.Report is not { } report || !editor.Consent || editor.Pending == 0) {
+    private Task AdvanceAsync(PromptExperimentEditor.AdvanceRequest request) => ExecuteAsync(true, async token => {
+        if (editor.Report is not { } report || report.Plan.RunId != request.RunId) {
+            return;
+        }
+        if (request.Action == PromptExperimentEditor.AdvanceAction.Reconcile) {
+            if (editor.CanReconcile) {
+                editor.Show(await Experiments.AdvanceAsync(new(request.RunId, false), token));
+            }
+            return;
+        }
+        if (!editor.Consent || !editor.CanRelease || report.PreviewThreshold.HasValue) {
+            return;
+        }
+        editor.Consent = false;
+        if (report.Plan.Mode == PromptExperimentMode.OpenAiBatch) {
+            editor.Show(await Experiments.AdvanceAsync(new(request.RunId, true, editor.NextCount), token));
             return;
         }
         using var release = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -120,9 +133,10 @@
             int before;
             do {
                 before = editor.Pending;
-                editor.Show(await Experiments.AdvanceAsync(new(report.Plan.RunId, true, Math.Min(16, before)), release.Token));
+                editor.Show(await Experiments.AdvanceAsync(new(request.RunId, true, editor.NextCount), release.Token));
                 StateHasChanged();
-            } while (all && editor.Pending is > 0 && editor.Pending < before && !release.IsCancellationRequested);
+            } while (request.Action == PromptExperimentEditor.AdvanceAction.All && editor.CanRelease &&
+                editor.Pending < before && !release.IsCancellationRequested);
         } catch (OperationCanceledException) when (release.IsCancellationRequested && !token.IsCancellationRequested) {
             editor.Show(await Experiments.GetAsync(report.Plan.RunId, null, token));
             error = "Dispatch stopped. Previously sent requests may have been billed. Check their states before continuing.";

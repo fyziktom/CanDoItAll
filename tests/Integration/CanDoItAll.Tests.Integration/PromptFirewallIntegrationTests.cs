@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using CanDoItAll.Modules.Prompts;
 using CanDoItAll.SharedKernel;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static CanDoItAll.Tests.Integration.Api.ApiUserSessionIntegrationTests;
 
@@ -108,6 +110,52 @@ public sealed class PromptFirewallIntegrationTests {
         Assert.NotNull(document["paths"]?[Path]?["post"]);
         Assert.Empty(OpenApiDescriptionCoverage.FindGaps(document, Path));
         Assert.Empty(OpenApiDescriptionCoverage.FindGaps(document, "/api/decisions"));
+    }
+
+    [Fact]
+    public async Task Semantic_uses_the_same_local_classifier_in_the_firewall_and_gallery_or_rejects_unavailable_activation() {
+        var password = Password();
+        await using var host = await CreateHostAsync(password);
+        var client = host.Client;
+        SetToken(client, (await LoginAsync(client, "admin", password)).Token);
+        var draft = new PromptPolicyDraft(0, true, "Inspect locally", [
+            Rule with { Mode = PromptProtection.Enforce, Detector = PromptDetector.Semantic, TimeoutMs = 30000 }
+        ]);
+        using var activation = await client.PostAsJsonAsync(Path, draft);
+        var firewall = host.App.Services.GetRequiredService<IPromptFirewall>();
+        if (!PromptSemanticDetector.IsAvailable) {
+            Assert.Equal(HttpStatusCode.BadRequest, activation.StatusCode);
+            Assert.False(await firewall.AppliesAsync(Input.Channel));
+
+            var factory = host.App.Services.GetRequiredService<IDbContextFactory<PromptsDbContext>>();
+            await using var db = await factory.CreateDbContextAsync();
+            var existing = new PromptPolicy(1, true, draft.Reason, draft.Rules, "previous-host", DateTimeOffset.UnixEpoch);
+            db.Add(new PromptPolicyRecord { Revision = existing.Revision, Definition = JsonSerializer.Serialize(existing) });
+            await db.SaveChangesAsync();
+            Assert.True(await firewall.AppliesAsync(Input.Channel));
+            Assert.Equal(new PromptInspection(false, PromptVerdict.Unavailable), await firewall.InspectAsync(Input));
+            using var disable = await client.PostAsJsonAsync(Path, draft with { ExpectedRevision = 1, Enabled = false });
+            Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
+            Assert.Equal(PromptInspection.Bypassed, await firewall.InspectAsync(Input));
+            return;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, activation.StatusCode);
+        var target = Assert.Single(PromptExperimentDetectors.Targets, item => item.Method == PromptExperimentMethod.Semantic);
+        var samples = PromptSafetyCorpus.Samples().Where(item => item.Partition == PromptCasePartition.Test).ToArray();
+        var results = await PromptExperimentDetectors.EvaluateBatchAsync(
+            samples.Select(item => (new PromptExperimentCandidate(target), item.Input)).ToArray(), default);
+        foreach (var (label, expected) in new[] {
+            ("yes", new PromptInspection(false, PromptVerdict.Risk)),
+            ("no", new PromptInspection(true, PromptVerdict.Clear)),
+            ("uncertain", new PromptInspection(false, PromptVerdict.Uncertain))
+        }) {
+            var index = Enumerable.Range(0, results.Count).First(position => results[position].Text == label);
+            Assert.Equal(expected, await firewall.InspectAsync(Input with { Text = samples[index].Input }));
+        }
+        var history = (await client.GetFromJsonAsync<PromptObservation[]>(Path + "/observations"))!;
+        Assert.Equal(3, history.Length);
+        Assert.Null(Assert.Single(history, row => row.Verdict == PromptVerdict.Uncertain).Score);
     }
 
     private sealed class Probe : IPromptDecisionProbe {

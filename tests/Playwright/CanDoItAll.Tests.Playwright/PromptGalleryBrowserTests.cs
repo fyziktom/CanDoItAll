@@ -448,6 +448,45 @@ public sealed class PromptGalleryBrowserTests
     }
 
     [Fact]
+    public async Task Gallery_evaluates_a_local_batch_with_a_zero_budget() {
+        await using var context = await NewContextAsync();
+        var page = await context.NewPageAsync();
+        await OpenGalleryAsync(page, "/prompt-gallery");
+        await page.GetByTestId("prompt-gallery-test-suites-open").ClickAsync();
+        await page.GetByTestId("prompt-suite-examples").ClickAsync();
+        await page.GetByTestId("prompt-suite-title").FillAsync($"Local comparison {Guid.NewGuid():N}");
+        await page.GetByTestId("prompt-suite-save").ClickAsync();
+        await page.GetByTestId("prompt-suite-publish").ClickAsync();
+        await page.GetByTestId("prompt-suite-run-open").ClickAsync();
+        await page.GetByTestId("prompt-run-models").ClickAsync();
+        await page.GetByTestId("experiment-configure").ClickAsync();
+        var target = page.GetByTestId("experiment-target");
+        await target.SelectOptionAsync(new SelectOptionValue { Label = $"Local · Pattern · {PromptSafetyCorpus.Version}" });
+        await page.GetByTestId("experiment-mode-LocalBatch").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("experiment-parallelism")).ToHaveCountAsync(0);
+        await page.GetByTestId("experiment-duplicate").ClickAsync();
+        await target.Nth(1).SelectOptionAsync(new SelectOptionValue { Label = $"Local · Similarity · {PromptSafetyCorpus.Version}" });
+        await page.GetByTestId("experiment-repeats").SelectOptionAsync("3");
+        await page.GetByTestId("experiment-budget-input").FillAsync("0");
+        await Assertions.Expect(page.GetByTestId("experiment-planned-count")).ToContainTextAsync("144 predictions");
+        await page.GetByTestId("experiment-plan").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("experiment-budget")).ToContainTextAsync("Limit USD 0");
+        await Assertions.Expect(page.GetByTestId("experiment-advance")).ToContainTextAsync("128");
+        await Assertions.Expect(page.GetByTestId("experiment-all")).ToBeDisabledAsync();
+        await page.GetByTestId("experiment-consent").CheckAsync();
+        await page.GetByTestId("experiment-all").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("experiment-coverage")).ToContainTextAsync("Completed 144", new() { Timeout = 30_000 });
+        await Assertions.Expect(page.GetByTestId("experiment-budget")).ToContainTextAsync("Confirmed USD 0");
+        await Assertions.Expect(page.GetByTestId("experiment-candidate-score")).ToHaveCountAsync(2);
+        await Assertions.Expect(page.GetByTestId("experiment-consent")).ToHaveCountAsync(0);
+        await page.GetByTestId("experiment-recent").ClickAsync();
+        await page.GetByTestId("experiment-open").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("experiment-saved-mode")).ToContainTextAsync("Local batch");
+        await Assertions.Expect(page.GetByTestId("experiment-coverage")).ToContainTextAsync("Completed 144");
+        await page.ScreenshotAsync(new() { Path = Path.Combine(ArtifactsDirectory(), "local-batch.png") });
+    }
+
+    [Fact]
     public async Task Gallery_previews_runs_and_rescores_a_decision_against_a_loopback_provider() {
         const string model = "gallery-predicate";
         var name = $"Experiment fixture {Guid.NewGuid():N}";

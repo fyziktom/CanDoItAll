@@ -164,6 +164,7 @@ public sealed class AgentProviderDriverRegistry : IAgentProviderFactory
             AgentProviderCapabilityKind.Health => new HashSet<AgentProviderOperationKind> { AgentProviderOperationKind.TestHealth },
             AgentProviderCapabilityKind.ModelMaintenance => new HashSet<AgentProviderOperationKind> { AgentProviderOperationKind.CreateOrUpdateModel },
             AgentProviderCapabilityKind.Decision => new HashSet<AgentProviderOperationKind> { AgentProviderOperationKind.Decide },
+            AgentProviderCapabilityKind.RemoteBatch => new HashSet<AgentProviderOperationKind> { AgentProviderOperationKind.RemoteBatch },
             _ => []
         };
     }
@@ -172,6 +173,9 @@ public sealed class AgentProviderDriverRegistry : IAgentProviderFactory
         where TDriver : class, IAgentProviderDriver
     {
         var driverType = typeof(TDriver);
+        if (driverType == typeof(IProviderRemoteBatchDriver)) {
+            return AgentProviderCapabilityKind.RemoteBatch;
+        }
         if (driverType == typeof(IProviderDecisionDriver)) {
             return AgentProviderCapabilityKind.Decision;
         }

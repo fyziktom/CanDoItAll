@@ -12,6 +12,8 @@ Standard output contains `case-number|answer` rows suitable for **Test suites â†
 
 ## Local Semantic Driver
 
+The [optional in-process adapter](../../../src/Integration/CanDoItAll.PromptSemantics/README.md) shares the same classifier with this probe. The firewall and Gallery use calibrated mode when that adapter is enabled.
+
 The default probe uses the local hashing embeddings and a two-class catalog from the labelled training partition. A weak or rejected match yields `uncertain`. The optional calibrated variant measures the margin to the best competing class, so two near-identical phrases in the same class do not compete. It chooses the cutoff that resolves the most unambiguous calibration examples without a wrong resolved answer on that partition, with a fixed 0.04 margin. The pilot has only 96 labelled calibration examples. Results are exploratory.
 
 To evaluate a different text-only test set, export **Inputs** from the Gallery, preserve the ordering and pass the package file instead of `--pilot`. The tool verifies the envelope and rejects answer-key exports, overlapping family IDs or exact text and test attachments. Use the same family IDs for related examples. Exact matching cannot establish independence between paraphrases with different IDs.

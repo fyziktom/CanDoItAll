@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261221150042_AddPromptPoliciesAndExperiments";
+        public override string LastMigrationId => "20261221181002_AddPromptExperimentBatchAccounting";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -6944,6 +6944,10 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("RemoteJson")
+                        .IsConcurrencyToken()
+                        .HasColumnType("text");
+
                     b.Property<Guid>("SuiteId")
                         .HasColumnType("uuid");
 
@@ -6977,6 +6981,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
                     b.Property<long?>("DurationMilliseconds")
                         .HasColumnType("bigint");
+
+                    b.Property<decimal?>("MaximumCostUsd")
+                        .HasColumnType("numeric");
 
                     b.Property<Guid>("OperationId")
                         .HasColumnType("uuid");

@@ -11,9 +11,10 @@ using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.Web.Api;
 
-internal sealed class WebPromptExperimentInvoker(WebCurrentPrincipalResolver principals, IPromptTestSuiteAccess owners,
+internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalResolver principals, IPromptTestSuiteAccess owners,
     IProviderProfileRegistry providers, IProviderProfileService features, IPromptFirewall firewall,
-    ILlmInvocationPort chat, IDecisionInvocationPort decisions) : IPromptExperimentInvoker {
+    ILlmInvocationPort chat, IDecisionInvocationPort decisions, IRemoteChatBatchPort? batch = null)
+    : IPromptExperimentInvoker, IPromptBatchInvoker {
 
     public async Task<IReadOnlyList<PromptExperimentTarget>> TargetsAsync(CancellationToken token) {
         var identity = await RequireAsync(token);
@@ -65,9 +66,12 @@ internal sealed class WebPromptExperimentInvoker(WebCurrentPrincipalResolver pri
         }
         if (route.Method.IsDetector()) {
             await RevalidateAsync(token);
-            return await Task.Run(() => PromptExperimentDetectors.Evaluate(input.Candidate, text), token);
+            return await PromptExperimentDetectors.EvaluateAsync(input.Candidate, text, token);
         }
         var profile = await ProfileAsync(route, token);
+        if (input.MaxOutputTokens.HasValue && !route.SupportsBudget) {
+            throw new PromptExperimentBlockedException();
+        }
         var caller = new HistoryCaller(principal.IsLocalOperator ? HistoryAuthenticationKind.TrustedLocalOperator
             : principal.Credential is null ? HistoryAuthenticationKind.LegacyAuthenticated : HistoryAuthenticationKind.ManagedCredential,
             principal.Credential is null ? null : new ManagedCredentialId(principal.Credential.Id), principal.Issuer, principal.Subject,
@@ -80,6 +84,7 @@ internal sealed class WebPromptExperimentInvoker(WebCurrentPrincipalResolver pri
             messages.Add(new(LlmMessageRole.User, text));
             var correlation = input.OperationId.ToString("N");
             var result = await chat.InvokeAsync(new(profile, route.Model, messages, images,
+                settings: input.MaxOutputTokens is { } limit ? new LlmModelSettings { MaxOutputTokens = limit } : null,
                 timeout: TimeSpan.FromMinutes(5), correlationId: correlation) {
                 SingleAttempt = true,
                 RequireCompleteResponse = true,
@@ -88,6 +93,11 @@ internal sealed class WebPromptExperimentInvoker(WebCurrentPrincipalResolver pri
                 History = HistoryInvocationContext.Create(HistoryWorkload.Batch, caller, correlationId: correlation)
             }, token);
             var usage = result.Usage;
+            if (input.MaxOutputTokens.HasValue) {
+                var actual = usage == LlmUsage.Zero ? null : RemoteBatchPolicy.ActualSynchronousCostUsd(profile,
+                    route.Model, usage.InputTokens, usage.CachedInputTokens, usage.OutputTokens);
+                return Response(result.ResponseText, null, usage, actual);
+            }
             var tariff = ProviderExecutionPricing.Freeze(profile.Id, route.Model, profile.ModelPrices,
                 profile.PricingSourceRevision ?? "unversioned-runtime-profile");
             var price = ProviderExecutionPricing.Evaluate(tariff,
@@ -147,8 +157,10 @@ internal sealed class WebPromptExperimentInvoker(WebCurrentPrincipalResolver pri
         foreach (var model in profile.SuggestedModels.Prepend(profile.DefaultModel).Distinct(StringComparer.Ordinal)) {
             if (DecisionModelPolicy.ValidModel(model) && profile.ModelSelectionConstraint?.Allows(model) != false &&
                 DecisionModelPolicy.SupportsChat(profile, model)) {
+                var bounded = RemoteBatchPolicy.Supports(profile, model);
                 yield return new(profile.Id, profile.Name, model, PromptExperimentMethod.Chat, fingerprint,
-                    features.ResolveFeatureMatrixForModel(profile, model).SupportsVision, LlmMessage.MaximumTextLength);
+                    features.ResolveFeatureMatrixForModel(profile, model).SupportsVision, LlmMessage.MaximumTextLength,
+                    SupportsOpenAiBatch: bounded && batch is not null, SupportsBudget: bounded, PriceRevision: bounded ? RemoteBatchPolicy.PriceRevision : null);
             }
         }
         foreach (var target in bindings) {
@@ -159,7 +171,8 @@ internal sealed class WebPromptExperimentInvoker(WebCurrentPrincipalResolver pri
                 _ => throw new InvalidOperationException("Unsupported decision route.")
             };
             yield return new(profile.Id, profile.Name, target.Model, method, fingerprint,
-                DecisionModelPolicy.Resolve(profile, target)?.SupportsImages == true);
+                DecisionModelPolicy.Resolve(profile, target)?.SupportsImages == true,
+                SupportsBudget: IsFreeLocalDecision(profile, target));
         }
     }
 }

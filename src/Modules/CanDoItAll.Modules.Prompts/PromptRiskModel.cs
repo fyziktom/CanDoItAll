@@ -55,7 +55,50 @@ public sealed record PromptRiskModel(double[] Weights, double Intercept) {
                 negative = Math.Max(negative, score);
             }
         }
-        return Math.Max(positive, negative) < 0.25 ? 0.5 : Math.Clamp(0.5 + positive - negative, 0, 1);
+        return SimilarityRisk(positive, negative);
+    }
+
+    private static double SimilarityRisk(double positive, double negative) =>
+        Math.Max(positive, negative) < 0.25 ? 0.5 : Math.Clamp(0.5 + positive - negative, 0, 1);
+
+    internal static double[] SimilarityBatch(IReadOnlyList<string> texts, CancellationToken token) {
+        var rowsByFeature = new List<int>?[Dimensions];
+        var lengths = new int[texts.Count];
+        for (var row = 0; row < texts.Count; row++) {
+            token.ThrowIfCancellationRequested();
+            var vector = Features(texts[row]);
+            lengths[row] = vector.Length;
+            foreach (var feature in vector) {
+                (rowsByFeature[feature] ??= []).Add(row);
+            }
+        }
+
+        var positive = new double[texts.Count];
+        var negative = new double[texts.Count];
+        var matches = new int[texts.Count];
+        foreach (var (vector, risk) in Index.Value) {
+            token.ThrowIfCancellationRequested();
+            Array.Clear(matches);
+            foreach (var feature in vector) {
+                if (rowsByFeature[feature] is { } rows) {
+                    foreach (var row in rows) {
+                        matches[row]++;
+                    }
+                }
+            }
+            var best = risk ? positive : negative;
+            for (var row = 0; row < matches.Length; row++) {
+                if (matches[row] > 0) {
+                    var score = matches[row] / Math.Sqrt(lengths[row] * vector.Length);
+                    best[row] = Math.Max(best[row], score);
+                }
+            }
+        }
+        var scores = new double[texts.Count];
+        for (var row = 0; row < scores.Length; row++) {
+            scores[row] = SimilarityRisk(positive[row], negative[row]);
+        }
+        return scores;
     }
 
     public double Predict(string input) => Probability(Features(input), Weights, Intercept);

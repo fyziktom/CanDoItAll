@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.Modules.Prompts;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 
@@ -80,7 +81,7 @@ internal static class PromptTestSuiteApi {
                 service.AdvanceAsync(request, token))
             .WithName("AdvancePromptExperiment").WithApiPermission(ApiAccessScopeNames.WritePrompts)
             .Produces<PromptExperimentReport>().ProducesApiErrors(400, 401, 403, 404, 409, 413, 415)
-            .DescribeApi("Dispatch a bounded batch of pending cases", ExecutionAccess + " Sends selected inputs and attachments to providers. Charges may apply. After interruption read the report before advancing again.",
+            .DescribeApi("Advance pending cases or reconcile a remote batch", ExecutionAccess + " Starting sends selected inputs to providers and can incur charges. Confirm the whole remote batch once, then poll without consent. Read the report after interruption.",
                 "Updated report. Uncertain attempts are never replayed.", "Run ID, explicit consent and upper bound on new calls.");
         runs.MapPost("/review", (ReviewPromptExperiment request, IPromptExperiments service, CancellationToken token) =>
                 service.ReviewAsync(request, token))
@@ -91,8 +92,8 @@ internal static class PromptTestSuiteApi {
         runs.MapPost("/{runId:guid}/cancel", CancelExperimentAsync)
             .WithName("CancelPromptExperiment").WithApiPermission(ApiAccessScopeNames.WritePrompts)
             .Produces<PromptExperimentReport>().ProducesApiErrors(401, 403, 404, 409)
-            .DescribeApi("Cancel pending experiment positions", WriteAccess + " Previously dispatched calls may still complete or be billed.",
-                "Updated report with previously queued positions marked cancelled.");
+            .DescribeApi("Cancel pending positions or request remote cancellation", WriteAccess + " Previously dispatched calls may still complete or be billed.",
+                "Updated report. Poll until the remote job is terminal to collect partial results and remove files.");
     }
 
     private static Task<IReadOnlyList<PromptExperimentSummary>> ListExperimentsAsync(
@@ -147,6 +148,10 @@ internal static class PromptTestSuiteApi {
             return await next(context);
         } catch (UnauthorizedAccessException) {
             return ApiEndpointResults.Forbidden("Access to private test suites was denied.", Forbidden);
+        } catch (PromptExperimentBlockedException) {
+            return ApiEndpointResults.Forbidden("The experiment route or a selected input was blocked.", Forbidden);
+        } catch (RemoteBatchException error) {
+            return ApiEndpointResults.Conflict($"Cannot reconcile this batch ({error.Kind}). Read the stored status before continuing.", Conflict);
         } catch (PromptTestSuiteException error) {
             return error.Failure switch {
                 PromptTestSuiteFailure.Invalid => ApiEndpointResults.BadRequest(error.Message, Invalid),

@@ -13,7 +13,7 @@ public interface IProviderManifestCatalog
 
 public static class ProviderConnectorKeys
 {
-    public const string OpenAi = "provider.openai";
+    public const string OpenAi = CanDoItAll.AgentFramework.Models.ProviderProfile.OpenAiConnectorKey;
     public const string ScenarioHarness = "provider.scenario-harness";
     public const string ProcessMock = "provider.process-mock";
     public const string ComfyUi = "provider.comfyui.local";

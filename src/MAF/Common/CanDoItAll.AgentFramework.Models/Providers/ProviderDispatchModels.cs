@@ -9,7 +9,8 @@ public enum AgentProviderCapabilityKind
     TextToSpeech,
     Health,
     ModelMaintenance,
-    Decision
+    Decision,
+    RemoteBatch
 }
 
 public enum AgentProviderOperationKind
@@ -23,7 +24,8 @@ public enum AgentProviderOperationKind
     SynthesizeSpeech,
     TestHealth,
     CreateOrUpdateModel,
-    Decide
+    Decide,
+    RemoteBatch
 }
 
 public sealed record ProviderDispatchQuery

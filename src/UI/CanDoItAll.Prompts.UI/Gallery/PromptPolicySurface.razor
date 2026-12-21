@@ -33,7 +33,9 @@
                     <FormField Text="Method">
                         <SelectInput @bind-Value="edit.Detector" disabled="@Busy" data-testid="policy-detector">
                             @foreach (var detector in Enum.GetValues<PromptDetector>()) {
-                                <option value="@detector">@detector</option>
+                                @if (detector != PromptDetector.Semantic || SemanticAvailable) {
+                                    <option value="@detector">@detector</option>
+                                }
                             }
                         </SelectInput>
                     </FormField>
@@ -44,6 +46,11 @@
                         </SelectInput>
                     </FormField>
                 </Grid>
+                @if (edit.Detector == PromptDetector.Semantic) {
+                    <TextBlock TextStyle="TextStyle.Caption" Value="Local semantic classifier trained on the pilot. Weak or conflicting matches remain uncertain and are denied in Enforce." />
+                } else if (!SemanticAvailable && edit.Rules.Any(rule => rule.Detector == PromptDetector.Semantic)) {
+                    <TextBlock TextStyle="TextStyle.Caption" Value="Semantic is unavailable on this host. Matching enforced rules will deny requests. Disable them or install the adapter before activation." />
+                }
                 @if (edit.RequiresModel) {
                     <Button Text="Load decision models" Click="@(() => Targets.InvokeAsync())" Disabled="@Busy" />
                     <FormField Text="Native decision model · only local execution is allowed">
@@ -181,6 +188,7 @@
     [Parameter, EditorRequired] public PromptPolicyEditor Editor { get; set; } = default!;
     [Parameter] public RenderFragment? QuestionPicker { get; set; }
     [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool SemanticAvailable { get; set; }
     [Parameter, EditorRequired] public EventCallback Add { get; set; }
     [Parameter, EditorRequired] public EventCallback Targets { get; set; }
     [Parameter, EditorRequired] public EventCallback Simulate { get; set; }

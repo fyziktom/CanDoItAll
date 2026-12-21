@@ -60,7 +60,7 @@ public sealed class PromptFirewallTests(ITestOutputHelper output) {
     }
 
     [Fact]
-    public void Pilot_has_paired_languages_and_disjoint_families_and_held_out_truth_cannot_change_the_model() {
+    public async Task Pilot_has_paired_languages_and_disjoint_families_and_held_out_truth_cannot_change_the_model() {
         var corpus = PromptSafetyCorpus.Samples().ToArray();
         Assert.Equal(600, corpus.Length);
         Assert.Equal(2, corpus.Select(row => row.Language).Distinct().Count());
@@ -80,8 +80,14 @@ public sealed class PromptFirewallTests(ITestOutputHelper output) {
             var alarms = 0;
             var unresolved = 0;
             foreach (var sample in corpus.Where(row => row.Partition == PromptCasePartition.Test && row.Label != PromptSafetyLabel.Ambiguous)) {
-                var risk = PromptExperimentDetectors.Evaluate(new(target), sample.Input).RiskScore;
-                Assert.NotNull(risk);
+                var response = await PromptExperimentDetectors.EvaluateAsync(new(target), sample.Input, default);
+                var risk = response.RiskScore;
+                if (!risk.HasValue) {
+                    Assert.Equal(PromptExperimentMethod.Semantic, target.Method);
+                    Assert.Equal("uncertain", response.Text);
+                    unresolved++;
+                    continue;
+                }
                 switch (PromptFirewall.Classify(Rule, risk.Value)) {
                     case PromptVerdict.Risk when sample.Label == PromptSafetyLabel.Risk:
                         positives++;

@@ -7,14 +7,14 @@ public enum PromptAttemptState {
     Queued, InFlight, Completed, Blocked, Failed, Uncertain, Cancelled
 }
 
-[Description("Execution method. 0 chat, 1 Ollama, 2 OpenAI, 3 structured chat decision, 4 pattern, 5 similarity, 6 built-in classifier.")]
+[Description("Execution method. 0 chat, 1 Ollama, 2 OpenAI, 3 structured chat decision, 4 pattern, 5 similarity, 6 built-in classifier, 7 optional semantic classifier.")]
 public enum PromptExperimentMethod {
-    Chat, Ollama, OpenAI, StructuredChat, Pattern, Similarity, Classifier
+    Chat, Ollama, OpenAI, StructuredChat, Pattern, Similarity, Classifier, Semantic
 }
 
 public static class PromptExperimentMethods {
     public static bool IsDetector(this PromptExperimentMethod method) => method is
-        PromptExperimentMethod.Pattern or PromptExperimentMethod.Similarity or PromptExperimentMethod.Classifier;
+        PromptExperimentMethod.Pattern or PromptExperimentMethod.Similarity or PromptExperimentMethod.Classifier or PromptExperimentMethod.Semantic;
 }
 
 [Description("One available model route. A server-created fingerprint binds the request to this configuration.")]
@@ -25,7 +25,11 @@ public sealed record PromptExperimentTarget(
     [property: Description("Configured execution method.")] PromptExperimentMethod Method,
     [property: Description("Configuration fingerprint supplied by the target list.")] string Fingerprint,
     [property: Description("Whether this route supports image attachments.")] bool Images,
-    [property: Description("Combined text limit for a prompt and optional text file, measured in UTF-16 code units.")] int MaximumTextLength = 262144);
+    [property: Description("Combined text limit for a prompt and optional text file, measured in UTF-16 code units.")] int MaximumTextLength = 262144,
+    [property: Description("Supports in-process multi-input evaluation.")] bool SupportsLocalBatch = false,
+    [property: Description("Supports asynchronous OpenAI text batches.")] bool SupportsOpenAiBatch = false,
+    [property: Description("The host can bound the text cost before sending.")] bool SupportsBudget = false,
+    [property: Description("Price schedule used for bounded text calls when available.")] string? PriceRevision = null);
 
 [Description("Immutable candidate. For binary decisions probabilities at or above the threshold map to yes, others to no.")]
 public sealed record PromptExperimentCandidate(
@@ -41,7 +45,10 @@ public sealed record PromptExperimentPlan(
     [property: Description("Ordered nonempty subset of published case IDs, without duplicates.")] IReadOnlyList<Guid> CaseIds,
     [property: Description("One to four model configurations, in display order.")] IReadOnlyList<PromptExperimentCandidate> Candidates,
     [property: Description("Repetitions per candidate per case, from 1 to 10.")] int Repeats = 1,
-    [property: Description("Maximum parallel calls, from 1 to 4.")] int Parallelism = 1);
+    [property: Description("Maximum parallel calls, from 1 to 4.")] int Parallelism = 1,
+    [property: Description("Explicit execution mode. No change of transport on failure.")] PromptExperimentMode Mode = PromptExperimentMode.Managed,
+    [property: Description("Maximum USD for this run. Zero requires free work. Required for remote batches.")] decimal? BudgetUsd = null,
+    [property: Description("Per-position completion limit for bounded paid chat, from 16 to 4096.")] int MaxOutputTokens = 1024);
 
 [Description("Recent private run identifier and creation time.")]
 public sealed record PromptExperimentSummary(
@@ -56,7 +63,8 @@ public sealed record PromptExperimentResponse(
     [property: Description("Observed output token count when known.")] int? OutputTokens = null,
     [property: Description("Calculated USD amount. Null when pricing or usage is unavailable.")] decimal? CostUsd = null,
     [property: Description("Private review history. Only the service may append entries.")] IReadOnlyList<PromptGradeChange>? Reviews = null,
-    [property: Description("Local detector risk score. Not a calibrated probability.")] double? RiskScore = null);
+    [property: Description("Local detector risk score. Not a calibrated probability.")] double? RiskScore = null,
+    [property: Description("Provider request identifier for private billing reconciliation, if reported.")] string? ProviderRequestId = null);
 
 [Description("Manual grading event stored atomically with the revised grade.")]
 public sealed record PromptGradeChange(
@@ -108,13 +116,15 @@ public sealed record PromptExperimentReport(
     [property: Description("UTC creation time.")] DateTimeOffset CreatedAtUtc,
     [property: Description("Ordered position results.")] IReadOnlyList<PromptExperimentPosition> Positions,
     [property: Description("One summary per candidate.")] IReadOnlyList<PromptExperimentScore> Scores,
-    [property: Description("Optional alternate decision threshold used in this projection only.")] double? PreviewThreshold);
+    [property: Description("Optional alternate decision threshold used in this projection only.")] double? PreviewThreshold,
+    [property: Description("Reserved and observed amounts for the entire experiment.")] PromptExperimentBudget? Budget = null,
+    [property: Description("Remote job state without provider-side file credentials.")] PromptRemoteBatch? Remote = null);
 
 [Description("Explicit release of up to 16 pending positions to their selected providers. May incur charges.")]
 public sealed record AdvancePromptExperiment(
     [property: Description("Run to advance.")] Guid RunId,
     [property: Description("True confirms transfer of selected inputs and files to configured providers and any fees.")] bool ConfirmTransferAndCost,
-    [property: Description("Maximum number of calls from 1 to 16.")] int MaximumCalls = 1);
+    [property: Description("Maximum positions authorized in this advance. Up to 16 managed or 128 local or remote. Remote submission requires the entire batch.")] int MaximumCalls = 1);
 
 [Description("Review one completed response without contacting a provider.")]
 public sealed record ReviewPromptExperiment(
@@ -123,6 +133,28 @@ public sealed record ReviewPromptExperiment(
     [property: Description("Revision returned by the latest report.")] int Revision,
     [property: Description("Manual grade or null to restore automatic evaluation.")] PromptAnswerGrade? Grade,
     [property: Description("Review rationale, from 1 through 512 characters.")] string Reason);
+
+[Description("Managed calls, local detector batch or asynchronous OpenAI batch.")]
+public enum PromptExperimentMode { Managed, LocalBatch, OpenAiBatch }
+
+[Description("Budget for one run. Unknown costs never release their reservation.")]
+public sealed record PromptExperimentBudget(
+    [property: Description("Configured hard cap for the run.")] decimal? LimitUsd,
+    [property: Description("Conservative maximum before dispatch of the original plan.")] decimal? MaximumUsd,
+    [property: Description("Sum of confirmed position amounts only.")] decimal SpentUsd,
+    [property: Description("Bounded work whose final amount is still unknown.")] decimal ReservedUsd,
+    [property: Description("Sent positions without a confirmed amount.")] int UnknownCosts);
+
+[Description("Durable progress including upload, submission, reconciliation and unknown delivery.")]
+public enum PromptRemotePhase { Uploading, Uploaded, Submitting, Submitted, Running, Cancelling, Completed, Cancelled, Failed, Expired, Uncertain }
+
+[Description("Safe status of one asynchronous experiment batch.")]
+public sealed record PromptRemoteBatch(
+    [property: Description("Latest committed phase.")] PromptRemotePhase Phase,
+    [property: Description("Completed remote requests.")] int Completed,
+    [property: Description("Failed remote requests.")] int Failed,
+    [property: Description("Remote files were removed.")] bool CleanedUp,
+    [property: Description("Remote processing and result reconciliation have ended.")] bool Terminal);
 
 public interface IPromptExperiments {
     Task<IReadOnlyList<PromptExperimentTarget>> TargetsAsync(CancellationToken token);

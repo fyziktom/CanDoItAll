@@ -1,0 +1,133 @@
+@using static CanDoItAll.Prompts.UI.Gallery.PromptExperimentEditor
+
+@{
+    var report = Editor.Report!;
+    var plan = report.Plan;
+    var remote = report.Remote;
+    var localOnly = plan.Candidates.All(item => item.Target.Method.IsDetector());
+    var canSubmit = Editor.CanRelease && !report.PreviewThreshold.HasValue;
+}
+<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+    <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap">
+        <TextBlock TextStyle="TextStyle.Subtitle2" Value="@ModeName(plan.Mode)" data-testid="experiment-saved-mode" />
+        <TextBlock Value="@($"{plan.CaseIds.Count} cases · {plan.Candidates.Count} candidates · {plan.Repeats} repeats")"
+                   TextStyle="TextStyle.Caption" />
+    </Cluster>
+    @if (report.Budget is { } budget) {
+        <CompactStatStrip role="status" data-testid="experiment-budget">
+            <CompactStat Text="@(budget.LimitUsd.HasValue ? $"Limit {Money(budget.LimitUsd)}" : "No spending limit")" />
+            <CompactStat Text="@(budget.MaximumUsd.HasValue ? $"Plan maximum {Money(budget.MaximumUsd)}" : "Maximum unknown")" />
+            <CompactStat Text="@($"Confirmed {Money(budget.SpentUsd)}")" />
+            <CompactStat Text="@($"Reserved {Money(budget.ReservedUsd)}")" />
+            @if (budget.LimitUsd is { } limit) {
+                <CompactStat Text="@($"Available {Money(limit - budget.SpentUsd - budget.ReservedUsd)}")" />
+            }
+        </CompactStatStrip>
+        @if (budget.LimitUsd is > 0) {
+            var used = Math.Clamp(((double)budget.SpentUsd + (double)budget.ReservedUsd) / (double)budget.LimitUsd.Value, 0, 1);
+            <ProgressBar Value="@(used * 100)" Max="100" aria-label="Confirmed and reserved share of budget" />
+        }
+        @if (budget.UnknownCosts > 0) {
+            <Alert AlertStyle="AlertStyle.Warning" role="status" data-testid="experiment-cost-unknown">
+                <TextBlock Value="@($"{budget.UnknownCosts} sent predictions have no confirmed price. The confirmed total excludes them. Any reserved amount remains held.")" />
+            </Alert>
+        } else if (budget.ReservedUsd > 0) {
+            <TextBlock TextStyle="TextStyle.Caption" Value="Reserved funds cover work awaiting a final amount." />
+        }
+    } else {
+        <TextBlock Value="The saved report has no budget figures. Total cost is unknown." data-testid="experiment-no-budget" />
+    }
+    @if (plan.BudgetUsd.HasValue && plan.Candidates.Any(candidate => candidate.Target.Method == PromptExperimentMethod.Chat)) {
+        <TextBlock TextStyle="TextStyle.Caption" Value="@($"Output limit per bounded chat prediction · {plan.MaxOutputTokens} tokens")" />
+    }
+    @if (remote is not null) {
+        <CompactStatStrip data-testid="experiment-remote" role="status">
+            <CompactStat Text="@($"Remote · {remote.Phase}")" />
+            <CompactStat Text="@($"Completed {remote.Completed}")" />
+            <CompactStat Text="@($"Failed {remote.Failed}")" />
+            @if (remote.Terminal) {
+                <CompactStat Text="@(remote.CleanedUp ? "Remote files removed" : "File cleanup pending")" />
+            }
+        </CompactStatStrip>
+        @if (remote.Phase == PromptRemotePhase.Uncertain) {
+            <Alert AlertStyle="AlertStyle.Warning" role="status" data-testid="experiment-uncertain">
+                <TextBlock Value="Delivery could not be confirmed. Check the provider before planning another run. This job cannot be submitted again." />
+            </Alert>
+        } else {
+            <TextBlock TextStyle="TextStyle.Caption" Value="@RemoteStatus(remote)" />
+        }
+        @if (AllowEdit && Editor.CanReconcile) {
+            <Button Text="@(remote.Terminal ? "Remove remote files" : "Check remote batch")" Disabled="@Busy"
+                    Click="@(() => Advance.InvokeAsync(new(plan.RunId, AdvanceAction.Reconcile)))" data-testid="experiment-reconcile" />
+        }
+    }
+    @if (AllowEdit && canSubmit) {
+        <Alert AlertStyle="AlertStyle.Warning">
+            <Stack GapScale="LayoutGap.Small">
+                <TextBlock Value="@Delivery(plan, Editor.Pending, localOnly)" />
+                <TextBlock TextStyle="TextStyle.Caption" Class="break-all"
+                           Value="@(string.Join(" · ", plan.Candidates.Select((candidate, index) => $"#{index + 1} {Label(candidate.Target)}")))" />
+                <TextBlock TextStyle="TextStyle.Caption"
+                           Value="@($"{plan.CaseIds.Count} selected inputs · {plan.CaseIds.Count(id => Editor.Items[id].Case.Attachment is not null)} attached files")" />
+                <TextBlock TextStyle="TextStyle.Caption" Value="Keys and review notes stay private. Firewall checks are separate. Calls with uncertain delivery are never retried automatically." />
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                    <CheckBox TValue="bool" @bind-Value="Editor.Consent" Disabled="@Busy" aria-label="Confirm transfer and cost"
+                              data-testid="experiment-consent" />
+                    <TextBlock Value="@(localOnly ? "Process these inputs locally under the active policy." : "Send the selected inputs and instructions to the listed providers. I accept the applicable charges.")" />
+                </Cluster>
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                    <Button Text="@NextLabel(plan.Mode, Editor.NextCount, remote)" Disabled="@(Busy || !Editor.Consent)"
+                            Click="@(() => Advance.InvokeAsync(new(plan.RunId, AdvanceAction.Next)))" data-testid="experiment-advance" />
+                    @if (plan.Mode != PromptExperimentMode.OpenAiBatch && Editor.Pending > Editor.NextCount) {
+                        <Button Text="@($"Run all {Editor.Pending} pending")" Disabled="@(Busy || !Editor.Consent)" Tone="ButtonTone.Default"
+                                Click="@(() => Advance.InvokeAsync(new(plan.RunId, AdvanceAction.All)))" data-testid="experiment-all" />
+                    }
+                </Cluster>
+            </Stack>
+        </Alert>
+    } else if (AllowEdit && !Editor.CanRelease && remote is null && Editor.Pending > 0) {
+        <Alert AlertStyle="AlertStyle.Warning" role="status">
+            <TextBlock Value="The saved budget does not authorize this work. Reload the report to verify the limit and reservations." />
+        </Alert>
+    }
+    @if (AllowEdit && Editor.CanCancel) {
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+            <Button Text="@(remote is null ? "Cancel pending" : "Request remote cancellation")" Disabled="@Busy" Tone="ButtonTone.Default"
+                    Click="@(() => Cancel.InvokeAsync(plan.RunId))" data-testid="experiment-cancel" />
+            @if (!localOnly && (remote is not null || Editor.Pending < report.Positions.Count)) {
+                <TextBlock TextStyle="TextStyle.Caption" Value="Previously sent predictions may still be billed." />
+            }
+        </Cluster>
+    }
+</Stack>
+
+@code {
+    [Parameter, EditorRequired] public PromptExperimentEditor Editor { get; set; } = default!;
+    [Parameter] public bool AllowEdit { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<AdvanceRequest> Advance { get; set; }
+    [Parameter] public EventCallback<Guid> Cancel { get; set; }
+
+    private static string NextLabel(PromptExperimentMode mode, int count, PromptRemoteBatch? batch) => mode switch {
+        PromptExperimentMode.OpenAiBatch => batch is null ? $"Upload and submit {count}" : $"Submit uploaded batch of {count}",
+        PromptExperimentMode.LocalBatch => $"Run local batch of {count}",
+        _ => $"Run next {count}"
+    };
+
+    private static string Delivery(PromptExperimentPlan plan, int pending, bool local) => plan.Mode switch {
+        PromptExperimentMode.OpenAiBatch => "OpenAI will process the text batch asynchronously. Reopen this run and check the remote job to collect results.",
+        PromptExperimentMode.LocalBatch => $"{pending} local predictions in batches of up to 128. No detector fees.",
+        _ when local => $"{pending} local predictions on this server, up to {plan.Parallelism} concurrent. No detector fees.",
+        _ => $"{pending} predictions, up to {plan.Parallelism} concurrent. Review each destination before sending."
+    };
+
+    private static string RemoteStatus(PromptRemoteBatch batch) => batch.Phase switch {
+        PromptRemotePhase.Uploading => "The upload started. Reload the saved report to check its outcome.",
+        PromptRemotePhase.Uploaded => "The input file was uploaded. Confirm submission to start processing.",
+        PromptRemotePhase.Submitting => "Submission started. Reload the saved report before taking another action.",
+        PromptRemotePhase.Cancelling => "Cancellation requested. Check the remote batch to collect any completed work.",
+        _ when !batch.Terminal => "Closing this window leaves the remote batch active. Check it to collect the latest results.",
+        _ when !batch.CleanedUp => "Processing ended. You can retry removing the remote files without another submission.",
+        _ => "Processing and remote cleanup finished."
+    };
+}

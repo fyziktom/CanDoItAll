@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1397 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1400 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -8516,6 +8516,26 @@
       "rationale": "Evaluated build/import input; no rendering body. Dependency evaluation is recorded separately."
     },
     {
+      "identity": "src/Integration/CanDoItAll.PromptSemantics/CanDoItAll.PromptSemantics.csproj",
+      "path": "src/Integration/CanDoItAll.PromptSemantics/CanDoItAll.PromptSemantics.csproj",
+      "sha256_lf": "016f169d82fd06e198a99f41c26997c50ec7be4c798b13bf15b26787441335dd",
+      "kind": "BUILD",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/Integration/CanDoItAll.PromptSemantics/CanDoItAll.PromptSemantics.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "Partial/compile dependency of CanDoItAll.PromptSemantics"
+      ],
+      "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Modules.Prompts",
+      "scenario": "CanDoItAll.Modules.Prompts",
+      "evidence": "CanDoItAll.Modules.Prompts",
+      "rationale": "Optional semantic inference adapter. The project has no rendering entry point."
+    },
+    {
       "identity": "src/Integration/CanDoItAll.SharedProviders.Abstractions/CanDoItAll.SharedProviders.Abstractions.csproj",
       "path": "src/Integration/CanDoItAll.SharedProviders.Abstractions/CanDoItAll.SharedProviders.Abstractions.csproj",
       "sha256_lf": "6e3d804bc733c9a6afff81f864dbf6cf9f8ccd3b89240e8c5f6e56824fe377ae",
@@ -14827,7 +14847,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/CanDoItAll.Modules.Prompts.csproj",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/CanDoItAll.Modules.Prompts.csproj",
-      "sha256_lf": "a7b3df11791d02184b4ed20b7fbf931bf6df95f3d91dae1449fca3f7f4ccfd47",
+      "sha256_lf": "0b68ef0d4ccf5d2d3e4548a1c866cdbdff0dc2f85bd7a24f655a6368e256169f",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -14847,7 +14867,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptExperimentHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptExperimentHost.razor",
-      "sha256_lf": "e4ba54e8ad66525dea1666663a22bb3055cb59f153bf291f816c5c71a174a4f7",
+      "sha256_lf": "a073c897d83b5d00b11a03e04c11a308b3500ffe4eb6cfc41bec2d4b7b38c81f",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptExperimentHost",
@@ -15031,7 +15051,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
-      "sha256_lf": "14922bbe3399aa17dfef24716fb36f092921619d8728be9af6fe4c5ca70ab9a9",
+      "sha256_lf": "2d533a17250bfd9578480f5df50e5dec4bcafb1b65bbb2f938001ef6b23347cc",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptPolicyHost",
@@ -36627,9 +36647,49 @@
       "rationale": "Concurrent-editing pilot: pure merge or lightweight typed rendering only; no owner injection, reflection property grid or persistence dependency."
     },
     {
+      "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentDispatch.razor",
+      "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentDispatch.razor",
+      "sha256_lf": "c846b138a1d0129b38db66a755bb8bea8fab6896c171483c6949b90b85f0f7ae",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Prompts.UI.Gallery.PromptExperimentDispatch",
+      "project": "src/UI/CanDoItAll.Prompts.UI/CanDoItAll.Prompts.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentSurface.razor"
+      ],
+      "native_owner": "PromptExperimentHost",
+      "visual_owner": "CanDoItAll.Prompts.UI",
+      "descendants": [],
+      "assets": "CanDoItAll.Prompts.UI",
+      "scenario": "CanDoItAll.Prompts.UI",
+      "evidence": "CanDoItAll.Prompts.UI",
+      "rationale": "The dispatch view displays the persisted budget, job progress and available consent, reconciliation and cancellation actions."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentSetup.razor",
+      "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentSetup.razor",
+      "sha256_lf": "22e23243cc2d60bb16a535d69b6cfa013ff1c11fe2d455376049032b243f65de",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Prompts.UI.Gallery.PromptExperimentSetup",
+      "project": "src/UI/CanDoItAll.Prompts.UI/CanDoItAll.Prompts.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentSurface.razor"
+      ],
+      "native_owner": "PromptExperimentHost",
+      "visual_owner": "CanDoItAll.Prompts.UI",
+      "descendants": [],
+      "assets": "CanDoItAll.Prompts.UI",
+      "scenario": "CanDoItAll.Prompts.UI",
+      "evidence": "CanDoItAll.Prompts.UI",
+      "rationale": "The setup renders execution modes, candidate constraints and run cost controls without initiating provider operations."
+    },
+    {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentSurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentSurface.razor",
-      "sha256_lf": "603c498519a63481da1b448f5d3a1724680547dd51d4b96d3498ad6a95fea714",
+      "sha256_lf": "dea8fdc1c8709c6c1703d204549e73e15974936c732226cc145fb3660395668c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.Gallery.PromptExperimentSurface",
@@ -36640,7 +36700,10 @@
       ],
       "native_owner": "PromptExperimentHost",
       "visual_owner": "CanDoItAll.Prompts.UI",
-      "descendants": [],
+      "descendants": [
+        "PromptExperimentDispatch",
+        "PromptExperimentSetup"
+      ],
       "assets": "CanDoItAll.Prompts.UI",
       "scenario": "CanDoItAll.Prompts.UI",
       "evidence": "CanDoItAll.Prompts.UI",
@@ -36731,7 +36794,7 @@
     {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptPolicySurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptPolicySurface.razor",
-      "sha256_lf": "87f274e4a6a87045705715f433ebc610743cd5a9c405747c893e561c9c8ec1c7",
+      "sha256_lf": "7f401bb39d1fe65e25f34252a68f381c60d0eb2efa01b84477efbce2f106d9d8",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.Gallery.PromptPolicySurface",

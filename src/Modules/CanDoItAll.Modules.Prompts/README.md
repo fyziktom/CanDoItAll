@@ -142,6 +142,11 @@ separately from provider probabilities and can be rescored at a new threshold.
 No tokens are attributed to these methods, and their direct provider cost is
 zero. Additional configured firewall checks are a separate operation.
 
+The optional [Semantic adapter](../../Integration/CanDoItAll.PromptSemantics/README.md)
+is also available as a detector in the firewall. The base host has no direct
+driver reference. A lost adapter makes a matching enforced rule deny requests
+until the administrator explicitly changes the policy or restores the adapter.
+
 Model experiments use the following routes below
 `/api/prompt-gallery/test-suites/experiments`. Reads require access to the
 caller's private suites. Mutations require Gallery write permission. Listing
@@ -153,18 +158,32 @@ targets, planning and dispatch additionally require model execution permission.
 | POST collection | Plan up to 1000 positions using selected case IDs, 1–10 repetitions and 1–4 concurrent calls. Saves the plan without inference. |
 | GET collection | Supply `suiteId` and `version` to list the 25 most recent private runs for a publication. |
 | GET `/{runId}` | Read outcomes and scores. An optional `threshold` previews different binary decisions without changing stored responses or contacting a provider. |
-| POST `/advance` | Explicitly confirm transfer and costs for up to 16 queued calls. Only this operation dispatches work. |
-| POST `/{runId}/cancel` | Cancel queued positions. Calls already sent may still be charged. |
+| POST `/advance` | Confirm up to 16 managed calls or 128 local positions. Confirm a remote batch in full. Poll a submitted batch with confirmTransferAndCost false. |
+| POST `/{runId}/cancel` | Cancel queued positions or request remote cancellation. Poll until terminal. Sent calls may still be billed. |
 | POST `/review` | Submit operation ID, run ID, position revision, grade and reason. A null grade restores automatic evaluation. |
 
 The service stores the plan and position IDs before dispatch. A concurrency
 token prevents duplicate claims. No automatic replay occurs after an interrupted
-call. An in-flight position older than 35 minutes appears as uncertain until a
+call. An ordinary in-flight position older than 35 minutes appears as uncertain until a
 final result is known. After disconnection or a restart read the saved report
 before deciding whether to release more queued positions. **Run all pending**
-advances in bounded batches while the workspace remains open. These are ordinary
-provider calls with controlled parallelism. Native discounted batch jobs and
-monetary spending caps are outside this implementation.
+advances in bounded steps while the workspace remains open.
+
+A plan may select Managed (0), LocalBatch (1) or OpenAiBatch (2). Local batches
+share work for identical texts and use the detector-specific implementation.
+[OpenAI Batch](../../MAF/Common/CanDoItAll.AgentFramework.Llm.ProviderRuntime/remote-batches.md)
+requires one eligible direct text chat target, no files, and a USD cap. A batch is
+uploaded before submission. Checkpoints preserve the private provider handles.
+An uncertain submission blocks replay. Terminal results are persisted by operation
+ID before remote file cleanup. Advance again if cleanup is pending.
+
+The optional budgetUsd is a limit for one experiment. Planning reserves each
+eligible call at the frozen maximum. Bounded chat uses the full context window
+as the input ceiling and a maxOutputTokens limit of 16–4096. Unknown prices
+prevent admission under a cap. Missing usage after dispatch keeps the unknown
+amount reserved. The limit excludes independent firewall calls, taxes, currency
+conversion and other runs. It assumes the documented provider schedule. Use
+provider-side spending controls in addition to these limits.
 
 An attempt may store up to 8192 characters of response text. Treat the database
 and its backups as sensitive. Manual reviews preserve the original response,

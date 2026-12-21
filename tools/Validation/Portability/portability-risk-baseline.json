@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-21T17:13:27.433931+00:00",
+  "generated_utc": "2026-12-21T18:21:24.071683+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16445,
+  "allowance_count": 16453,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -14609,6 +14609,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221150042_AddPromptPoliciesAndExperiments.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "e304b0f76273ba49e8111f27bc5491ed135a88d8f36e1370a012126d6f3874b8",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221181002_AddPromptExperimentBatchAccounting.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "04fc9be4d86145c2b205ac507b39c46b5e9e8c7cda2c8d065b51861249642b14",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221181002_AddPromptExperimentBatchAccounting.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "60cc7f15ef97bd83801f3a550a8bba3fa5d82f8ec97733f88706976b55765dd9",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221181002_AddPromptExperimentBatchAccounting.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "c84f2a9f65d17e7954612ebd545f8b9e1c65bf6cf5f68840e2d6899609871234",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221181002_AddPromptExperimentBatchAccounting.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "ef82ad2eb67f93c7a98bccb51522119f61d09d0d1a1a3e953410248bf91dbda7",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221181002_AddPromptExperimentBatchAccounting.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "13c4a8d174f9ab580d5ab6e2b42298a34efbebbc6db9a86fabb6f55c5e7be0a8",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221181002_AddPromptExperimentBatchAccounting.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "2bd285976caabdbb00240cb1afcc4b585e9af311f844b213695a7242c310e697",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221181002_AddPromptExperimentBatchAccounting.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "666e9118c397a974d05bda846426cdc471e09ba4bbd6211c4b5a16fa6a8ae3b4",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221181002_AddPromptExperimentBatchAccounting.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "a8326305e095d9b63e56c9dee50d4828c98627f6a5e64cb3f3d89d83603325df",
       "count": 1
     },
     {

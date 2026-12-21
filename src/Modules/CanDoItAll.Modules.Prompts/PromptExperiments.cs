@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace CanDoItAll.Modules.Prompts;
 
 public sealed record PromptExperimentInput(Guid OperationId, PromptExperimentCandidate Candidate, string Input,
-    PromptCaseAttachment? Attachment, PromptTestSuiteOwner Owner);
+    PromptCaseAttachment? Attachment, PromptTestSuiteOwner Owner, int? MaxOutputTokens = null);
 
 public interface IPromptExperimentInvoker {
     Task<IReadOnlyList<PromptExperimentTarget>> TargetsAsync(CancellationToken token);
@@ -18,7 +18,7 @@ public interface IPromptExperimentInvoker {
 
 public sealed class PromptExperimentBlockedException : Exception;
 
-public sealed class PromptExperiments(IDbContextFactory<PromptsDbContext> factory, IPromptTestSuiteAccess access,
+public sealed partial class PromptExperiments(IDbContextFactory<PromptsDbContext> factory, IPromptTestSuiteAccess access,
     IPromptTestSuiteService suites, IClock clock, ILogger<PromptExperiments> log, IPromptExperimentInvoker? invoker = null)
     : IPromptExperiments {
     private IPromptExperimentInvoker Invoker => invoker ?? throw Invalid("This host does not provide model inference.");
@@ -58,6 +58,7 @@ public sealed class PromptExperiments(IDbContextFactory<PromptsDbContext> factor
             throw Invalid("Choose cases from the specified publication.");
         }
         await ValidateCandidatesAsync(plan.Candidates, selected, token);
+        var ceilings = await CeilingsAsync(plan, owner, selected, token);
         await using var db = await factory.CreateDbContextAsync(token);
         await PromptTestSuiteService.RequireSourcesAsync(db, snapshot.Content with { Cases = selected }, token);
         var run = new PromptExperimentRecord {
@@ -70,7 +71,7 @@ public sealed class PromptExperiments(IDbContextFactory<PromptsDbContext> factor
             for (var repeat = 1; repeat <= plan.Repeats; repeat++) {
                 for (var index = 0; index < plan.Candidates.Count; index++) {
                     slots.Add(new() {
-                        OwnerKey = owner.Key, RunId = plan.RunId, CaseId = id, Candidate = index, Repeat = repeat
+                        OwnerKey = owner.Key, RunId = plan.RunId, CaseId = id, Candidate = index, Repeat = repeat, MaximumCostUsd = ceilings[index]
                     });
                 }
             }
@@ -95,7 +96,7 @@ public sealed class PromptExperiments(IDbContextFactory<PromptsDbContext> factor
         var slots = await Slots(db, owner, runId).AsNoTracking().ToListAsync(token);
         var snapshot = await suites.GetAsync(run.SuiteId, run.Version, token);
         await CheckAsync(owner, false, token);
-        return PromptExperimentScoring.Report(ReadPlan(run), run.CreatedAtUtc, snapshot.Content, slots, threshold, clock.GetUtcNow());
+        return PromptExperimentScoring.Report(ReadPlan(run), run.CreatedAtUtc, snapshot.Content, slots, threshold, clock.GetUtcNow(), RemoteStatus(run));
     }
 
     public async Task<PromptExperimentReport> ReviewAsync(ReviewPromptExperiment request, CancellationToken token) {
@@ -127,7 +128,11 @@ public sealed class PromptExperiments(IDbContextFactory<PromptsDbContext> factor
     public async Task<PromptExperimentReport> CancelAsync(Guid runId, CancellationToken token) {
         var owner = await OwnerAsync(true, token);
         await using var db = await factory.CreateDbContextAsync(token);
-        await ReadAsync(db, owner, runId, token);
+        var run = await ReadAsync(db, owner, runId, token);
+        if (run.RemoteJson is not null) {
+            await ContinueRemoteAsync(db, run, ReadPlan(run), owner, null, token);
+            return await ReportAsync(owner, runId, null, token);
+        }
         var pending = await Slots(db, owner, runId).Where(slot => slot.State == PromptAttemptState.Queued).ToListAsync(token);
         foreach (var slot in pending) {
             slot.State = PromptAttemptState.Cancelled;
@@ -139,12 +144,21 @@ public sealed class PromptExperiments(IDbContextFactory<PromptsDbContext> factor
     }
 
     public async Task<PromptExperimentReport> AdvanceAsync(AdvancePromptExperiment request, CancellationToken token) {
-        if (!request.ConfirmTransferAndCost || request.MaximumCalls is < 1 or > 16) {
-            throw Invalid("Confirm transfer and fees for 1–16 pending calls.");
-        }
         var owner = await OwnerAsync(true, token);
         await using var db = await factory.CreateDbContextAsync(token);
-        var plan = ReadPlan(await ReadAsync(db, owner, request.RunId, token));
+        var run = await ReadAsync(db, owner, request.RunId, token);
+        var plan = ReadPlan(run);
+        var limit = plan.Mode == PromptExperimentMode.Managed ? 16 : 128;
+        if (request.MaximumCalls < 1 || request.MaximumCalls > limit) {
+            throw Invalid($"Confirm between 1 and {limit} positions.");
+        }
+        if (run.RemoteJson is not null) {
+            await ContinueRemoteAsync(db, run, plan, owner, request, token);
+            return await ReportAsync(owner, request.RunId, null, token);
+        }
+        if (!request.ConfirmTransferAndCost) {
+            throw Invalid("Confirm the transfer and fees before starting.");
+        }
         var snapshot = await suites.GetAsync(plan.SuiteId, plan.Version, token);
         var cases = snapshot.Content.Cases.ToDictionary(item => item.CaseId);
         var order = plan.CaseIds.Select((id, index) => (id, index)).ToDictionary(pair => pair.id, pair => pair.index);
@@ -153,26 +167,44 @@ public sealed class PromptExperiments(IDbContextFactory<PromptsDbContext> factor
         var batch = pending.OrderBy(slot => slot.Repeat).ThenBy(slot => order[slot.CaseId]).ThenBy(slot => slot.Candidate)
             .Take(request.MaximumCalls).ToArray();
         if (batch.Length > 0) {
-            var inputs = batch.Select(slot => cases[slot.CaseId]).ToArray();
-            await ValidateCandidatesAsync(plan.Candidates, inputs, token);
+            var inputs = batch.Select(slot => cases[slot.CaseId]).DistinctBy(item => item.CaseId).ToArray();
+            plan = plan with { Candidates = await ValidateCandidatesAsync(plan.Candidates, inputs, token, allowLegacy: true) };
             await PromptTestSuiteService.RequireSourcesAsync(db, snapshot.Content with { Cases = inputs }, token);
             await CheckAsync(owner, true, token);
-            foreach (var group in batch.Chunk(plan.Parallelism)) {
-                token.ThrowIfCancellationRequested();
-                await CheckAsync(owner, true, token);
-                await Task.WhenAll(group.Select(slot => DispatchAsync(owner, slot, plan.Candidates[slot.Candidate], cases[slot.CaseId], token)));
+            var work = batch.Select(slot => Input(slot, plan, cases[slot.CaseId], owner)).ToArray();
+            if (plan.BudgetUsd.HasValue) {
+                var current = await CeilingsAsync(plan, owner, inputs, token);
+                if (batch.Any(slot => slot.MaximumCostUsd != current[slot.Candidate])) {
+                    throw Invalid("Pricing changed. Prepare and confirm a new plan.");
+                }
+            }
+            switch (plan.Mode) {
+                case PromptExperimentMode.OpenAiBatch:
+                    if (work.Length != plan.CaseIds.Count * plan.Repeats) {
+                        throw Invalid("Confirm all positions together before submitting the batch.");
+                    }
+                    await StartRemoteAsync(db, run, plan, owner, batch, work, token);
+                    break;
+                case PromptExperimentMode.LocalBatch:
+                    await LocalAsync(db, plan, owner, batch, work, token);
+                    break;
+                case PromptExperimentMode.Managed:
+                    foreach (var group in batch.Zip(work).Chunk(plan.Parallelism)) {
+                        token.ThrowIfCancellationRequested();
+                        await CheckAsync(owner, true, token);
+                        await Task.WhenAll(group.Select(pair => DispatchAsync(pair.First, pair.Second, token)));
+                    }
+                    break;
+                default:
+                    throw Invalid("Unknown experiment mode.");
             }
         }
         return await ReportAsync(owner, request.RunId, null, token);
     }
 
-    private async Task DispatchAsync(PromptTestSuiteOwner owner, PromptExperimentSlotRecord slot,
-        PromptExperimentCandidate candidate, PromptTestCase item, CancellationToken token) {
+    private async Task DispatchAsync(PromptExperimentSlotRecord slot, PromptExperimentInput input, CancellationToken token) {
         await using var db = await factory.CreateDbContextAsync(token);
-        db.Attach(slot);
-        slot.State = PromptAttemptState.InFlight;
-        slot.StartedAtUtc = clock.GetUtcNow();
-        slot.Revision++;
+        Claim(db, slot, clock.GetUtcNow());
         try {
             await db.SaveChangesAsync(token);
         } catch (DbUpdateConcurrencyException) {
@@ -180,14 +212,7 @@ public sealed class PromptExperiments(IDbContextFactory<PromptsDbContext> factor
         }
         var timer = Stopwatch.StartNew();
         try {
-            var response = await Invoker.InvokeAsync(new(slot.OperationId, candidate, item.Input, item.Attachment, owner), token);
-            if (response.Text is null or { Length: > 8192 } || response.Probability is { } value && !ValidThreshold(value) ||
-                response.RiskScore is { } score && !ValidThreshold(score)) {
-                slot.State = PromptAttemptState.Failed;
-            } else {
-                slot.ResponseJson = JsonSerializer.Serialize(response with { Reviews = null });
-                slot.State = PromptAttemptState.Completed;
-            }
+            Complete(slot, await Invoker.InvokeAsync(input, token));
         } catch (PromptExperimentBlockedException) {
             slot.State = PromptAttemptState.Blocked;
         } catch (UnauthorizedAccessException) {
@@ -204,18 +229,26 @@ public sealed class PromptExperiments(IDbContextFactory<PromptsDbContext> factor
         }
     }
 
-    private async Task ValidateCandidatesAsync(IReadOnlyList<PromptExperimentCandidate> candidates,
-        IReadOnlyList<PromptTestCase> cases, CancellationToken token) {
+    private async Task<IReadOnlyList<PromptExperimentCandidate>> ValidateCandidatesAsync(IReadOnlyList<PromptExperimentCandidate> candidates,
+        IReadOnlyList<PromptTestCase> cases, CancellationToken token, bool allowLegacy = false) {
         var targets = await Invoker.TargetsAsync(token);
+        var current = new List<PromptExperimentCandidate>();
         foreach (var candidate in candidates) {
-            if (candidate?.Target is null || !targets.Contains(candidate.Target) || !ValidThreshold(candidate.Threshold) ||
+            var target = candidate?.Target;
+            var exact = targets.FirstOrDefault(item => item == target || allowLegacy &&
+                target == (item with { SupportsLocalBatch = false, SupportsOpenAiBatch = false, SupportsBudget = false, PriceRevision = null }));
+            if (candidate?.Target is null || exact is null || !ValidThreshold(candidate.Threshold) ||
                 candidate.Instruction is { Length: > 4096 } || candidate.Instruction?.Contains('\0') == true ||
                 candidate.Target.Method.IsDetector() && !string.IsNullOrEmpty(candidate.Instruction) ||
                 !candidate.Target.Method.IsDetector() && candidate.Target.Method != PromptExperimentMethod.Chat &&
                 string.IsNullOrWhiteSpace(candidate.Instruction)) {
                 throw Invalid("Refresh the target list. Decisions need a question and threshold. Instructions are limited to 4096 characters.");
             }
+            current.Add(candidate with { Target = exact });
             foreach (var item in cases) {
+                if (item.Input.Length > candidate.Target.MaximumTextLength) {
+                    throw Invalid($"Case {item.CaseId} exceeds the selected model's input limit.");
+                }
                 if (item.Attachment is not { } file) {
                     continue;
                 }
@@ -228,6 +261,7 @@ public sealed class PromptExperiments(IDbContextFactory<PromptsDbContext> factor
                 }
             }
         }
+        return current;
     }
 
     private async ValueTask<PromptTestSuiteOwner> OwnerAsync(bool write, CancellationToken token) {

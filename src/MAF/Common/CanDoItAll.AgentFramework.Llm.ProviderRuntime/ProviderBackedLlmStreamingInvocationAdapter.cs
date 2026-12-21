@@ -21,6 +21,9 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapter(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.Settings?.MaxOutputTokens is not null) {
+            throw new NotSupportedException("Bounded calls require a single non-streaming dispatch.");
+        }
         var provider = request.Provider;
         var model = ProviderBackedLlmInvocationAdapter.ResolveModel(provider, request.Model);
         var payload = ProviderBackedLlmInvocationAdapter.CreateProviderRequest(request, provider, model);

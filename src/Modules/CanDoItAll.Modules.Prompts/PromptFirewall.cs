@@ -97,11 +97,13 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
         if (policy.Revision != row.Revision) {
             throw new InvalidDataException();
         }
-        Validate(new(policy.Revision - 1, policy.Enabled, policy.Reason, policy.Rules));
+        Validate(new(policy.Revision - 1, policy.Enabled, policy.Reason, policy.Rules), requireAvailable: false);
         return policy;
     }
 
-    public static void Validate(PromptPolicyDraft draft) {
+    public static void Validate(PromptPolicyDraft draft) => Validate(draft, requireAvailable: true);
+
+    private static void Validate(PromptPolicyDraft draft, bool requireAvailable) {
         if (draft.ExpectedRevision is < 0 or int.MaxValue || string.IsNullOrWhiteSpace(draft.Reason) ||
             draft.Reason.Length > 512 || draft.Rules is null or { Count: > 24 } || draft.Enabled && draft.Rules.Count == 0) {
             throw new PromptPolicyInvalid("Specify the current revision, a reason and up to 24 rules. Activation requires at least one rule.");
@@ -115,6 +117,9 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
                 rule.TimeoutMs is < 50 or > 120000 || rule.AgentId == Guid.Empty || rule.ProjectId == Guid.Empty ||
                 rule.WorkflowId == Guid.Empty || rule.ProcessId == Guid.Empty || rule.ClassifierId == Guid.Empty || rule.QuestionVersionId == Guid.Empty) {
                 throw new PromptPolicyInvalid("Check rule names, channels, IDs, threshold ordering and timeout (50–120000 ms).");
+            }
+            if (requireAvailable && draft.Enabled && rule.Detector == PromptDetector.Semantic && !PromptSemanticDetector.IsAvailable) {
+                throw new PromptPolicyInvalid("Semantic is unavailable in this host. Enable the semantic adapter before activating this policy.");
             }
             var decision = rule.Detector is PromptDetector.Decision or PromptDetector.Cascade;
             if (decision && (rule.ProviderId is null || rule.ProviderId == Guid.Empty || string.IsNullOrWhiteSpace(rule.Model) ||
@@ -174,6 +179,11 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
         try {
             using var time = CancellationTokenSource.CreateLinkedTokenSource(token);
             time.CancelAfter(rule.TimeoutMs);
+            if (rule.Detector == PromptDetector.Semantic) {
+                var risk = await PromptSemanticDetector.EvaluateAsync(input.Text, time.Token);
+                time.Token.ThrowIfCancellationRequested();
+                return (risk, risk.HasValue ? Classify(rule, risk.Value) : PromptVerdict.Uncertain);
+            }
             var score = rule.Detector switch {
                 PromptDetector.Pattern => PromptRiskModel.Pattern(input.Text),
                 PromptDetector.Similarity => PromptRiskModel.Similarity(input.Text),
