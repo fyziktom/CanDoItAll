@@ -1,0 +1,192 @@
+@{
+    var selecting = Run.Step == PromptSuiteRun.Stage.Selection;
+}
+<Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch" data-testid="prompt-run">
+    <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+        <TextBlock Value="@Run.Title" TextStyle="TextStyle.Subtitle1" />
+        <Button Text="Exit test" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                Click="@(() => Exit.InvokeAsync())" data-testid="prompt-run-exit" />
+    </Cluster>
+    <Steps Value="@((int)Run.Step)" CanSelect="false">
+        <StepsItem Text="Test cases" />
+        <StepsItem Text="Responses" />
+        <StepsItem Text="Results" />
+    </Steps>
+    @if (Run.Report is { } report) {
+        <CompactStatStrip role="status" data-testid="prompt-run-summary">
+            <CompactStat Text="@($"Checked {report.Submitted} of {Run.Count}")" Tone="info" />
+            <CompactStat Text="@($"Scored {report.Scored}")" />
+            <CompactStat Text="@(report.MeanScore is { } mean ? $"Mean {mean:P1}" : "No score")"
+                         TooltipText="Unweighted mean over responses with a key. Missing responses are excluded." />
+            <CompactStat Text="@($"Missing {Run.Count - report.Submitted}")" />
+            <CompactStat Text="@($"Forbidden {report.Forbidden}")" Tone="@(report.Forbidden > 0 ? "danger" : "neutral")" />
+        </CompactStatStrip>
+        <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Large">
+            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" data-testid="prompt-run-outcomes">
+                <TextBlock TextStyle="TextStyle.Subtitle2" Value="Results by grade" />
+                @foreach (var category in Outcomes) {
+                    var group = Run.Results.Where(row => row.Evaluation?.Grade == category).ToArray();
+                    var label = category?.ToString() ?? "Missing";
+                    <Grid ColumnTemplate="9rem minmax(0,1fr) 6rem" Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                        <Button Size="ButtonSize.Small" Text="@label" Disabled="@(group.Length == 0)"
+                                Tone="@(category == PromptAnswerGrade.Forbidden && group.Length > 0 ? ButtonTone.Danger : ButtonTone.Default)"
+                                Click="@(() => Run.Show(group))" data-testid="@($"prompt-run-{label}")" />
+                        <ProgressBar Value="@group.Length" Max="@Run.Count" aria-hidden="true" />
+                        <TextBlock Value="@Ratio(group.Length, Run.Count)" TextStyle="TextStyle.Body2" />
+                    </Grid>
+                }
+                <TextBlock TextStyle="TextStyle.Caption"
+                           Value="Bars show the share of all selected cases. Only responses with an answer key contribute to the mean." />
+                <Button Text="Show all results" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                        Click="@(() => Run.Show(Run.Results))" data-testid="prompt-run-all-results" />
+            </Stack>
+            @{
+                var item = Run.VisibleResults[Run.Position];
+            }
+            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" data-testid="prompt-run-detail">
+                <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+                    <TextBlock Value="@($"Case {item.Number} · {item.Evaluation?.Grade.ToString() ?? "Missing"}")" TextStyle="TextStyle.Subtitle2" />
+                    <Cluster Gap="LayoutGap.Small">
+                        <Button Text="Previous" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@(Run.Position == 0)"
+                                Click="@(() => Run.Position--)" data-testid="prompt-run-detail-prev" />
+                        <TextBlock Value="@($"{Run.Position + 1} of {Run.VisibleResults.Count}")" />
+                        <Button Text="Next" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@(Run.Position + 1 >= Run.VisibleResults.Count)"
+                                Click="@(() => Run.Position++)" data-testid="prompt-run-detail-next" />
+                    </Cluster>
+                </Cluster>
+                <FormField Text="Prompt">
+                    <TextAreaInput Value="@item.Case.Input" ReadOnly="true" Size="TextAreaSize.Compact" />
+                </FormField>
+                @if (!string.IsNullOrEmpty(item.Response)) {
+                    <FormField Text="Supplied response">
+                        <TextAreaInput Value="@item.Response" ReadOnly="true" Rows="2" data-testid="prompt-run-supplied" />
+                    </FormField>
+                } else {
+                    <TextBlock Value="@(item.Response is null ? "No response supplied." : "An empty response was supplied.")" />
+                }
+                @if (item.Case.Answers.Count > 0) {
+                    <FormField Text="@($"Answer key · {PromptTestSuiteEditor.MatchLabel(item.Case.Match)}")">
+                        <TextAreaInput Value="@FormatAnswers(item.Case)" ReadOnly="true" Size="TextAreaSize.Compact" data-testid="prompt-run-key" />
+                    </FormField>
+                } else {
+                    <TextBlock Value="This case has no answer key." />
+                }
+            </Stack>
+        </Grid>
+    } else {
+        var matches = Run.Matches;
+        <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Large">
+            @if (selecting) {
+                <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" data-testid="prompt-run-distribution">
+                    <Grid ColumnTemplate="@MixTemplate" Gap="LayoutGap.Small">
+                        <TextBlock Value="Filter cases" TextStyle="TextStyle.Subtitle2" />
+                        <TextBlock Value="@($"All {Run.Entries.Count}")" TextStyle="TextStyle.Subtitle2" />
+                        <TextBlock Value="@($"Selected {Run.Count}")" TextStyle="TextStyle.Subtitle2" />
+                    </Grid>
+                    @for (var index = 0; index < Run.Mix.Count; index++) {
+                        var category = index;
+                        var row = Run.Mix[category];
+                        <Grid ColumnTemplate="@MixTemplate" AlignItems="AlignItems.Center" Gap="LayoutGap.Small">
+                            <Button Text="@row.Label" Size="ButtonSize.Small" Click="@(() => Run.SetCategory(category))"
+                                    Tone="@(Run.Category == category ? ButtonTone.Primary : ButtonTone.Default)"
+                                    Disabled="@(row.Total == 0)" aria-pressed="@(Run.Category == category ? "true" : "false")"
+                                    data-testid="@($"prompt-run-filter-{category}")" />
+                            @DistributionBar(row.Total, Run.Entries.Count)
+                            @DistributionBar(row.Selected, Run.Count)
+                        </Grid>
+                    }
+                    <TextBlock TextStyle="TextStyle.Caption"
+                               Value="Rows can overlap. Up to three common short correct answers are shown. Repeated inputs use exact text." />
+                    @if (Run.SplitDuplicates > 0) {
+                        <Alert AlertStyle="AlertStyle.Warning" role="status" data-testid="prompt-run-overlap">
+                            <TextBlock Value="@($"Identical inputs on both sides of the selection: {Run.SplitDuplicates}. Keep copies together for independent comparisons.")" />
+                        </Alert>
+                    }
+                </Stack>
+            } else {
+                <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                    <FormField Text="Paste one response per line">
+                        <TextAreaInput @bind-Value="Run.Responses" Rows="9" maxlength="@PromptSuiteRun.MaximumPasteLength"
+                                       placeholder="1|no&#10;2|yes" data-testid="prompt-run-responses" />
+                    </FormField>
+                    <TextBlock Value="Use the original case number, then | or a tab, then the exact response. For example, 2|yes supplies yes to case 2." />
+                    <TextBlock Value="Omit missing cases. A number followed by a separator alone counts as an empty response."
+                               TextStyle="TextStyle.Caption" />
+                    @if (Run.Error is not null) {
+                        <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="prompt-run-error">
+                            <TextBlock Value="@Run.Error" />
+                        </Alert>
+                    }
+                </Stack>
+            }
+            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                <FormField Text="Find prompt text">
+                    <TextInput @bind-Value="Run.Query" @bind-Value:after="Run.FirstPage" Immediate="true"
+                               maxlength="256" data-testid="prompt-run-search" />
+                </FormField>
+                <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+                    <TextBlock Value="@($"{matches.Count} matches · {Run.Count} selected")" role="status" data-testid="prompt-run-count" />
+                    @if (selecting) {
+                        <Cluster Gap="LayoutGap.Small">
+                            <Button Text="Select matches" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                    Click="@(() => Run.SelectMatches(true))" Disabled="@(matches.Count == 0)" data-testid="prompt-run-select" />
+                            <Button Text="Clear matches" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                    Click="@(() => Run.SelectMatches(false))" Disabled="@(matches.Count == 0)" data-testid="prompt-run-clear" />
+                        </Cluster>
+                    }
+                </Cluster>
+                @foreach (var entry in matches.Skip(Run.Offset).Take(PromptSuiteRun.PageSize)) {
+                    <Grid @key="entry.Number" ColumnTemplate="@(selecting ? "auto minmax(0,1fr)" : "minmax(0,1fr)")"
+                          Gap="LayoutGap.Small" AlignItems="AlignItems.Center" data-testid="prompt-run-case">
+                        @if (selecting) {
+                            <CheckBox TValue="bool" Value="@Run.Contains(entry)" ValueChanged="@((bool include) => Run.Select(entry, include))"
+                                      aria-label="@($"Include case {entry.Number}")" data-testid="@($"prompt-run-include-{entry.Number}")" />
+                        }
+                        <TextBlock Value="@entry.Display" TextStyle="TextStyle.Body2" Class="break-all" />
+                    </Grid>
+                }
+                @if (matches.Count > PromptSuiteRun.PageSize) {
+                    <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+                        <Button Text="Previous" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(Run.Offset == 0)"
+                                Click="@(() => Run.Page(-1))" data-testid="prompt-run-page-prev" />
+                        <TextBlock Value="@($"{Run.Offset + 1}–{Math.Min(Run.Offset + PromptSuiteRun.PageSize, matches.Count)} of {matches.Count}")" />
+                        <Button Text="Next" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                Disabled="@(Run.Offset + PromptSuiteRun.PageSize >= matches.Count)"
+                                Click="@(() => Run.Page(1))" data-testid="prompt-run-page-next" />
+                    </Cluster>
+                }
+            </Stack>
+        </Grid>
+    }
+    <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+        <TextBlock Value="No model calls. Responses and results are cleared when you exit this test." TextStyle="TextStyle.Caption" />
+        <Cluster Gap="LayoutGap.Small">
+            @if (!selecting) {
+                <Button Text="Back" Tone="ButtonTone.Default" Click="Run.Back" data-testid="prompt-run-back" />
+            }
+            @if (selecting) {
+                <Button Text="Enter responses" Disabled="@(Run.Count == 0)" Click="Run.BeginResponses" data-testid="prompt-run-next" />
+            } else if (Run.Step == PromptSuiteRun.Stage.Responses) {
+                <Button Text="@($"Score {Run.Count} cases")" Click="Run.Grade" data-testid="prompt-run-grade" />
+            }
+        </Cluster>
+    </Cluster>
+</Stack>
+
+@code {
+    private const string MixTemplate = "min(12rem, 46%) repeat(2, minmax(0,1fr))";
+    private static readonly PromptAnswerGrade?[] Outcomes = [.. Enum.GetValues<PromptAnswerGrade>().Cast<PromptAnswerGrade?>(), null];
+
+    [Parameter, EditorRequired] public PromptSuiteRun Run { get; set; } = default!;
+    [Parameter] public EventCallback Exit { get; set; }
+
+    private static string FormatAnswers(PromptTestCase item) =>
+        string.Join(Environment.NewLine, item.Answers.Select(answer => $"{answer.Grade} · {answer.Text}"));
+
+    private static string Ratio(int count, int total) => total == 0 ? "—" : $"{count} · {(double)count / total:P0}";
+
+    private RenderFragment DistributionBar(int count, int total) => @<Stack GapScale="LayoutGap.Tiny" AlignItems="AlignItems.Stretch">
+        <TextBlock TextStyle="TextStyle.Caption" Value="@Ratio(count, total)" />
+        <ProgressBar Value="@count" Max="@Math.Max(1, total)" aria-hidden="true" />
+    </Stack>;
+}

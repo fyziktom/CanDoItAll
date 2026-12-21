@@ -24,7 +24,7 @@ This module owns product semantics for its bounded area. Keep business behavior 
 
 ## Runtime persistence and integration
 
-PromptsDbContext maps the ten library record types and two private test suite records. The
+PromptsDbContext maps the ten library record types, two private test suite records and the change history. The
 same artifact/version/tag/usage mappings and UpdatedAtUtc concurrency token are used
 by the complete canonical migration model. Its pooled factory binds to the host's
 immutable database profile; normal reads and writes never redirect through another
@@ -38,6 +38,26 @@ rebuild. A canonical Prompt state check explicitly enlists and locks the source 
 before an incremental index mutation, so a delayed projection cannot replace a
 newer canonical state. Derived index and activity errors remain logged after commit.
 
+## Overview and change history
+
+**Overview** groups the active library by source, tag or phase. The database computes totals
+and returns ten groups or ten members at a time. A prompt may belong to several tags.
+Selecting a status reopens Gallery search. Selecting a group narrows the overview to
+its members. Editors can open a member and inspect **Change history** directly.
+
+The additive migration `20261221142039_AddPromptChangeHistory` creates `Prompts_Changes`.
+Each recorded change commits with its source write. History includes the UTC time,
+target, action, version, actor type and identity when available. The prompt digest covers
+the draft text. The suite digest covers the entire serialized draft, including the key.
+No credential, prompt body or answer text is copied into the audit table. Earlier events
+cannot be attributed retroactively. The history is application-managed and shares the
+database's trust boundary. It does not protect against a database administrator.
+
+Authenticated callers can page results by `offset` in groups of 25. Gallery history at
+`GET /api/prompt-gallery/history` accepts an optional `promptId` and requires Gallery read
+and write access. Suite history at `GET /api/prompt-gallery/test-suites/{suiteId}/history`
+requires read access and is restricted to the current owner.
+
 ## Private test suites
 
 Open **Test suites** in Prompt Gallery to start with a blank draft or copy the 24
@@ -47,6 +67,18 @@ draft before publishing. Publishing freezes a version for the current owner.
 It grants no new access. **Check response** scores a transient sample. A published
 version also shows how many samples were checked and scored and how many matched
 forbidden alternatives. Switching versions or leaving the editor clears samples.
+
+For a published version, open the run wizard to compare the full suite with a selection,
+review repeated inputs, and paste one response per line using the original case number
+followed by a vertical bar or tab and the response. The report separates missing and
+unscored cases. Select an outcome to review its cases. Responses and results last only
+for the current run. The wizard makes no provider calls.
+
+Export a publication as text JSON. The inputs option omits the answer key. Including
+keys requires an explicit choice. Review the package before importing a new unsaved
+copy. The size limit is 8 MiB and the current suite limit is 200 cases. The checksum
+detects accidental changes and provides no proof of authorship. The package contains
+no local prompt links, owner, change history or run results.
 
 `PromptTestSuiteService` owns `Prompts_TestSuites` and `Prompts_TestSuiteVersions`.
 The additive PostgreSQL migration creates both tables without copying library data.

@@ -2,7 +2,7 @@
 
 [Plán](README.md) · [Scénáře](01-stories.md) · [Metriky](02-evaluation.md) · [Architektura](03-architecture.md) · [Firewall](04-firewall.md) · [UX](05-ux.md)
 
-Toto je zadání pro následnou implementaci na větvi **codex/decision-models-prompt-firewall**. Žádná etapa v této kapitole zatím neproběhla. Po každé etapě zaznamenat revizi, skutečné výsledky, neověřené předpoklady a zbývající omezení. Vývojové změny držet na pracovní větvi, integraci do `development` připravit po uzavření celku.
+Vývoj probíhá na větvi **codex/decision-models-prompt-firewall**. Dílčí dodávky popisují [první verze Galerie](07-gallery-validation.md) a [audit, přenos a průvodce](09-audit-validation.md). Po každé etapě zaznamenat revizi, skutečné výsledky, neověřené předpoklady a zbývající omezení. Integraci do `development` připravit po uzavření celku.
 
 ## Pořadí a závislosti
 

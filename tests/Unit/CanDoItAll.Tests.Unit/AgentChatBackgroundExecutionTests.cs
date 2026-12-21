@@ -51,7 +51,7 @@ public sealed class AgentChatBackgroundExecutionTests {
             original.StreamId.DatabaseProfileGeneration));
         var foreign = new Activity(original);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => executions.ApproveAsync(
-            new(OtherOwner), foreign, [], false));
+            new(new AgentChatAdmission(OtherOwner)), foreign, [], false));
         Assert.False(executions.RequestCancellation(OtherOwner, original.StreamId.DatabaseProfileId,
             original.StreamId.DatabaseProfileGeneration, original.AgentId!.Value, original.ChatSessionId!.Value));
         Assert.False(completion.IsCompleted);
@@ -91,7 +91,7 @@ public sealed class AgentChatBackgroundExecutionTests {
         Assert.False(executions.TryDismiss(Owner, original.StreamId.DatabaseProfileId,
             original.StreamId.DatabaseProfileGeneration, original.AgentId!.Value, original.ChatSessionId!.Value));
         await Assert.ThrowsAsync<AgentChatAdmissionConflictException>(() => Send(executions, new Activity(original)));
-        await executions.ApproveAsync(new(Owner), new Activity(original), [], false).WaitAsync(Timeout);
+        await executions.ApproveAsync(new(new AgentChatAdmission(Owner)), new Activity(original), [], false).WaitAsync(Timeout);
 
         Assert.Equal(1, factory.Executor.Approvals);
         Assert.Equal(1, factory.Creations);
@@ -158,7 +158,7 @@ public sealed class AgentChatBackgroundExecutionTests {
             accessMode: AgentChatContextScopeAccessMode.Unrestricted,
             surfacePosition: new AgentChatSurfacePosition("workspace", "agents", "catalog", "/agents")),
             [], 1, DateTimeOffset.UtcNow);
-        await executions.SendAsync(new(Owner), original,
+        await executions.SendAsync(new(new AgentChatAdmission(Owner)), original,
             new(original.AgentId!.Value, original.ChatSessionId, "Use this source."), new(context, null))
             .WaitAsync(Timeout);
         Assert.NotNull(Assert.Single(executions.Snapshot(Owner,
@@ -181,13 +181,13 @@ public sealed class AgentChatBackgroundExecutionTests {
 
         factory.Executor.RejectApproval = true;
         await Assert.ThrowsAsync<InvalidOperationException>(() => executions.ApproveAsync(
-            new(Owner), new Activity(original), [], false));
+            new(new AgentChatAdmission(Owner)), new Activity(original), [], false));
         Assert.Equal(0, factory.Disposals);
         Assert.Equal(ActiveAgentChatRunState.AwaitingApproval, Assert.Single(executions.Snapshot(Owner,
             original.StreamId.DatabaseProfileId, original.StreamId.DatabaseProfileGeneration)).RunState);
 
         factory.Executor.RejectApproval = false;
-        await executions.ApproveAsync(new(Owner), new Activity(original), [], false).WaitAsync(Timeout);
+        await executions.ApproveAsync(new(new AgentChatAdmission(Owner)), new Activity(original), [], false).WaitAsync(Timeout);
         Assert.Equal(1, factory.Creations);
         Assert.Equal(1, factory.Disposals);
     }
@@ -201,16 +201,20 @@ public sealed class AgentChatBackgroundExecutionTests {
         await using var executions = Create(factory);
         var original = new Activity();
         await Send(executions, original).WaitAsync(Timeout);
-        var approval = executions.ApproveAsync(new(Owner), new Activity(original), [], false);
+        Assert.Null(factory.LastAdmission!.Current);
+        var approver = new AgentChatAdmission(Owner);
+        var approval = executions.ApproveAsync(new(approver), new Activity(original), [], false);
         await factory.Executor.ApprovalStarted.Task.WaitAsync(Timeout);
+        Assert.Same(approver, factory.LastAdmission.Current);
 
         Assert.True(executions.RequestCancellation(Owner, original.StreamId.DatabaseProfileId,
             original.StreamId.DatabaseProfileGeneration, original.AgentId!.Value, original.ChatSessionId!.Value));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => approval.WaitAsync(Timeout));
+        Assert.Null(factory.LastAdmission.Current);
         Assert.Equal(0, factory.Disposals);
 
         factory.Executor.HoldApproval = false;
-        await executions.ApproveAsync(new(Owner), new Activity(original), [], false).WaitAsync(Timeout);
+        await executions.ApproveAsync(new(new AgentChatAdmission(Owner)), new Activity(original), [], false).WaitAsync(Timeout);
         Assert.Equal(1, factory.Creations);
         Assert.Equal(1, factory.Disposals);
     }
@@ -346,11 +350,12 @@ public sealed class AgentChatBackgroundExecutionTests {
         => new(factory, TimeProvider.System, NullLogger<AgentChatBackgroundExecution>.Instance);
 
     private static Task<AgentChatRunResult> Send(AgentChatBackgroundExecution executions, Activity operation)
-        => executions.SendAsync(new(Owner), operation,
+        => executions.SendAsync(new(new AgentChatAdmission(Owner)), operation,
             new(operation.AgentId!.Value, operation.ChatSessionId, "Continue the bounded task."), new(null, null));
 
     private sealed class ScopeFactory : IAgentChatExecutionScopeFactory {
         public Executor Executor { get; } = new();
+        public AgentChatAdmissionContext? LastAdmission { get; private set; }
         public int Creations { get; private set; }
         public int Disposals { get; private set; }
         public bool HoldDisposal { get; set; }
@@ -358,18 +363,21 @@ public sealed class AgentChatBackgroundExecutionTests {
         public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ValueTask<IAgentChatExecutionScope> CreateAsync() {
             Creations++;
-            return ValueTask.FromResult<IAgentChatExecutionScope>(new Scope(Executor, async () => {
+            var scope = new Scope(Executor, async () => {
                 Disposals++;
                 Disposed.TrySetResult();
                 if (HoldDisposal) {
                     await ReleaseDisposal.Task;
                 }
-            }));
+            });
+            LastAdmission = scope.Admission;
+            return ValueTask.FromResult<IAgentChatExecutionScope>(scope);
         }
     }
 
     private sealed class Scope(IAgentChatOperationExecutor executor, Func<ValueTask> disposed) : IAgentChatExecutionScope {
         public IAgentChatOperationExecutor Executor { get; } = executor;
+        public AgentChatAdmissionContext Admission { get; } = new();
         public ValueTask DisposeAsync() => disposed();
     }
 

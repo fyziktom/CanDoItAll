@@ -76,6 +76,7 @@ public static class ApiEndpointRouteBuilderExtensions
         endpoints.MapSharedProviderCatalogApi();
         if (options.Authorization.Enabled) {
             prompts.MapPromptTestSuites();
+            prompts.MapPromptHistory();
             endpoints.MapRemoteAgentTemplates();
             endpoints.MapRemoteSimpleChats();
             endpoints.MapRemoteWorkflows();

@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1383 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1390 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -7657,7 +7657,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Program.cs",
       "path": "src/App/CanDoItAll.Web/Program.cs",
-      "sha256_lf": "da87b383fa78c9980846db19b8f7cce09c40b587988398411851d6e003fac4b5",
+      "sha256_lf": "5b204d0b8b5c9834347e5ecf24915303327aabf314f29e055eb768ee9a17c333",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.PostgreSqlDevDatabaseProfileRequest, CanDoItAll.Web.Program",
@@ -13228,7 +13228,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/AgentFrameworkModuleServiceCollectionExtensions.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/AgentFrameworkModuleServiceCollectionExtensions.cs",
-      "sha256_lf": "889e0e3478163fb191fc04a73bfd828994e6e557cde7acec71b3ba795d934097",
+      "sha256_lf": "3471aabbd7db045005c2f8293e8d580c89c477c9f32cbd9ecdae21389297e04d",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.AgentFrameworkModuleServiceCollectionExtensions, CanDoItAll.Modules.AgentFramework.AgentFrameworkModuleAssemblyMarker",
@@ -14891,6 +14891,29 @@
       "rationale": "Reviewed native route, read/write admission, context publication or dialog-result adapter. Composes the listed extracted descendants; no reusable form remains in this host. Concurrent-editing pilot review: retained native host/effect ownership and stable typed draft/render seams; see concurrent-editing-prompt-pilot.md."
     },
     {
+      "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptGalleryOverviewHost.razor",
+      "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptGalleryOverviewHost.razor",
+      "sha256_lf": "6b8317bdecfbd08031d37b80e4444f59fffe00079c0fb53d3d4b93d8da5acae7",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Modules.Prompts.Components.PromptGalleryOverviewHost",
+      "project": "src/Modules/CanDoItAll.Modules.Prompts/CanDoItAll.Modules.Prompts.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Prompts/Pages/PromptGalleryPage.razor"
+      ],
+      "native_owner": "IPromptGalleryOverview, gallery access and navigation",
+      "visual_owner": "Dialog, PromptGalleryOverviewSurface",
+      "descendants": [
+        "Dialog",
+        "PromptGalleryOverviewSurface"
+      ],
+      "assets": "CanDoItAll.Modules.Prompts",
+      "scenario": "CanDoItAll.Modules.Prompts",
+      "evidence": "CanDoItAll.Modules.Prompts",
+      "rationale": "The native host owns paged reads and invalidation. The page retains search and editor navigation."
+    },
+    {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptGalleryPickerButton.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptGalleryPickerButton.razor",
       "sha256_lf": "8552438cc663f60110f6f76732415a048ac7a618318459931f2f56cba047dec2",
@@ -14958,9 +14981,55 @@
       "rationale": "Reviewed native route, read/write admission, context publication or dialog-result adapter. Composes the listed extracted descendants; no reusable form remains in this host. Concurrent-editing pilot review: retained native host/effect ownership and stable typed draft/render seams; see concurrent-editing-prompt-pilot.md."
     },
     {
+      "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptHistoryHost.razor",
+      "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptHistoryHost.razor",
+      "sha256_lf": "2916275400b5aa01e6d56bab414e93de45d5f9c4febde65a899d756c2092dd31",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Modules.Prompts.Components.PromptHistoryHost",
+      "project": "src/Modules/CanDoItAll.Modules.Prompts/CanDoItAll.Modules.Prompts.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Prompts/Pages/PromptGalleryPage.razor",
+        "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptTestSuiteHost.razor"
+      ],
+      "native_owner": "IPromptHistory, current authorization, history paging and dialog lifetime",
+      "visual_owner": "Dialog, PromptHistorySurface",
+      "descendants": [
+        "Dialog",
+        "PromptHistorySurface"
+      ],
+      "assets": "CanDoItAll.Modules.Prompts",
+      "scenario": "CanDoItAll.Modules.Prompts",
+      "evidence": "CanDoItAll.Modules.Prompts",
+      "rationale": "The host selects the authorized scope and cancels obsolete history reads. The renderer sees only sanitized events."
+    },
+    {
+      "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptSuiteTransfer.razor",
+      "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptSuiteTransfer.razor",
+      "sha256_lf": "c242d2d2c35ee775ef65e967c7ed973a2f61fc21b401ffd2af7d7d57ab10badf",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Modules.Prompts.Components.PromptSuiteTransfer",
+      "project": "src/Modules/CanDoItAll.Modules.Prompts/CanDoItAll.Modules.Prompts.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptTestSuiteHost.razor"
+      ],
+      "native_owner": "IPromptTestSuiteService, file transport and review",
+      "visual_owner": "PromptSuiteTransferSurface",
+      "descendants": [
+        "PromptSuiteTransferSurface"
+      ],
+      "assets": "CanDoItAll.Modules.Prompts",
+      "scenario": "CanDoItAll.Modules.Prompts",
+      "evidence": "CanDoItAll.Modules.Prompts",
+      "rationale": "The host reopens the publication, owns browser streams, validates the package and returns an unsaved copy."
+    },
+    {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptTestSuiteHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptTestSuiteHost.razor",
-      "sha256_lf": "4b754f09be46c8c6a63323f4139ed94df301ad204d4ec80161abe32763f0d409",
+      "sha256_lf": "2e0aceff79236e742415b3512550af06cb2549d4f3c8c3ed8e12b36a65a02ace",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptTestSuiteHost",
@@ -14970,10 +15039,12 @@
         "src/Modules/CanDoItAll.Modules.Prompts/Pages/PromptGalleryPage.razor"
       ],
       "native_owner": "IPromptTestSuiteService, gallery access, prompt version selection and dialog lifecycle",
-      "visual_owner": "Dialog, PromptGallerySearchHost, PromptTestSuiteSurface",
+      "visual_owner": "Dialog, PromptGallerySearchHost, PromptHistoryHost, PromptSuiteTransfer, PromptTestSuiteSurface",
       "descendants": [
         "Dialog",
         "PromptGallerySearchHost",
+        "PromptHistoryHost",
+        "PromptSuiteTransfer",
         "PromptTestSuiteSurface"
       ],
       "assets": "CanDoItAll.Modules.Prompts",
@@ -14984,7 +15055,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Pages/PromptGalleryPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Pages/PromptGalleryPage.razor",
-      "sha256_lf": "9e4d56e6c7a2d852b5ee1169a095c13247247a09e349104e82f608c8f7c4886a",
+      "sha256_lf": "0b88af740f56683d55abbc3c649a506190e4f27e6dc1913542692218ea94a144",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Pages.PromptGalleryPage",
@@ -14994,7 +15065,7 @@
         "/prompt-gallery"
       ],
       "native_owner": "IPromptGalleryCuratorLauncher CuratorLauncher; NotificationService Notifications; NavigationManager Navigation; IAppNavigationHistory History",
-      "visual_owner": "AgentAvatarActionButton, AppToolbarActions, AppToolbarHelp, AppToolbarStats, Dialog, PromptGalleryItemEditorHost, PromptGallerySearchHost, PromptTestSuiteHost",
+      "visual_owner": "AgentAvatarActionButton, AppToolbarActions, AppToolbarHelp, AppToolbarStats, Dialog, PromptGalleryItemEditorHost, PromptGalleryOverviewHost, PromptGallerySearchHost, PromptHistoryHost, PromptTestSuiteHost",
       "descendants": [
         "AgentAvatarActionButton",
         "AppToolbarActions",
@@ -15002,7 +15073,9 @@
         "AppToolbarStats",
         "Dialog",
         "PromptGalleryItemEditorHost",
+        "PromptGalleryOverviewHost",
         "PromptGallerySearchHost",
+        "PromptHistoryHost",
         "PromptTestSuiteHost"
       ],
       "assets": "CanDoItAll.Modules.Prompts",
@@ -36408,6 +36481,26 @@
       "rationale": "Concurrent-editing pilot: pure merge or lightweight typed rendering only; no owner injection, reflection property grid or persistence dependency."
     },
     {
+      "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptGalleryOverviewSurface.razor",
+      "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptGalleryOverviewSurface.razor",
+      "sha256_lf": "8b229e35a98d743c815ec3702e11172a9039f6ab6cc4be764e486e54e56419e6",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Prompts.UI.Gallery.PromptGalleryOverviewSurface",
+      "project": "src/UI/CanDoItAll.Prompts.UI/CanDoItAll.Prompts.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptGalleryOverviewHost.razor"
+      ],
+      "native_owner": "The host supplies counts, groups and the current page.",
+      "visual_owner": "CanDoItAll.Prompts.UI",
+      "descendants": [],
+      "assets": "CanDoItAll.Prompts.UI",
+      "scenario": "CanDoItAll.Prompts.UI",
+      "evidence": "CanDoItAll.Prompts.UI",
+      "rationale": "The renderer requests a group, search, page or item by typed callback."
+    },
+    {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptGallerySearchSurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptGallerySearchSurface.razor",
       "sha256_lf": "0fec5973ace3b07af88b33a05206b0abd2d2ab0407b1c429e3abd6f645b6512b",
@@ -36450,9 +36543,69 @@
       "rationale": "CSS/JS asset input; host/static-web-asset and browser proof determine consumption. The feature asset enables the already defined container-query layout. It contains no application state or effects; the real browser rail tests cover desktop and constrained container widths."
     },
     {
+      "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptHistorySurface.razor",
+      "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptHistorySurface.razor",
+      "sha256_lf": "1e10df7af3547488709928254480bd4fd73711ee1cb945307583d8e5317cd2e0",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Prompts.UI.Gallery.PromptHistorySurface",
+      "project": "src/UI/CanDoItAll.Prompts.UI/CanDoItAll.Prompts.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptHistoryHost.razor"
+      ],
+      "native_owner": "The host supplies a scoped page of change metadata.",
+      "visual_owner": "CanDoItAll.Prompts.UI",
+      "descendants": [],
+      "assets": "CanDoItAll.Prompts.UI",
+      "scenario": "CanDoItAll.Prompts.UI",
+      "evidence": "CanDoItAll.Prompts.UI",
+      "rationale": "The renderer presents authors, timestamps and content digests and emits filter and page requests."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptSuiteRunSurface.razor",
+      "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptSuiteRunSurface.razor",
+      "sha256_lf": "7ef0774f0ed472ce0da950ca417f8994018ea0b9837a36489e0e6c39c358fbee",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Prompts.UI.Gallery.PromptSuiteRunSurface",
+      "project": "src/UI/CanDoItAll.Prompts.UI/CanDoItAll.Prompts.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptTestSuiteSurface.razor"
+      ],
+      "native_owner": "The suite editor supplies a transient run on one immutable publication.",
+      "visual_owner": "CanDoItAll.Prompts.UI",
+      "descendants": [],
+      "assets": "CanDoItAll.Prompts.UI",
+      "scenario": "CanDoItAll.Prompts.UI",
+      "evidence": "CanDoItAll.Prompts.UI",
+      "rationale": "The renderer compares selection and publication, accepts supplied responses and displays results with case details."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptSuiteTransferSurface.razor",
+      "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptSuiteTransferSurface.razor",
+      "sha256_lf": "fe2fb3a9793787ec3f1b98d1f68df8103ecadb9adc0de9473be77fde0acc7a9e",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Prompts.UI.Gallery.PromptSuiteTransferSurface",
+      "project": "src/UI/CanDoItAll.Prompts.UI/CanDoItAll.Prompts.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptSuiteTransfer.razor"
+      ],
+      "native_owner": "The caller handles streams, validation and draft creation.",
+      "visual_owner": "CanDoItAll.Prompts.UI",
+      "descendants": [],
+      "assets": "CanDoItAll.Prompts.UI",
+      "scenario": "CanDoItAll.Prompts.UI",
+      "evidence": "CanDoItAll.Prompts.UI",
+      "rationale": "The renderer exposes file selection, answer key disclosure and review before confirmation."
+    },
+    {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptTestSuiteSurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptTestSuiteSurface.razor",
-      "sha256_lf": "4c94f089b75ebdd99de68105c6b2b6eced822cdbae46b1cedab178990e599025",
+      "sha256_lf": "cfa5754666151c21d5e351c5d61123c0ddd9925157dce1513d3c7dc45738bd47",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.Gallery.PromptTestSuiteSurface",
@@ -36464,7 +36617,9 @@
       ],
       "native_owner": "The caller supplies an editor and handles version changes, prompt selection and persistence.",
       "visual_owner": "CanDoItAll.Prompts.UI",
-      "descendants": [],
+      "descendants": [
+        "PromptSuiteRunSurface"
+      ],
       "assets": "CanDoItAll.Prompts.UI",
       "scenario": "CanDoItAll.Prompts.UI",
       "evidence": "CanDoItAll.Prompts.UI",

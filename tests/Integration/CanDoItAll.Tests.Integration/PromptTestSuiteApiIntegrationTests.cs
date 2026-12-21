@@ -20,6 +20,8 @@ public sealed class PromptTestSuiteApiIntegrationTests {
         using var write = await host.Client.PostAsJsonAsync(Suites, NewDraft());
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, write.StatusCode);
+        using var history = await host.Client.GetAsync(Gallery + "/history");
+        Assert.Equal(HttpStatusCode.NotFound, history.StatusCode);
     }
 
     [Fact]
@@ -45,9 +47,14 @@ public sealed class PromptTestSuiteApiIntegrationTests {
         SetToken(host.Client, IssueWorkerToken(host));
         using var other = await host.Client.GetAsync(path);
         Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
+        Assert.Empty((await host.Client.GetFromJsonAsync<PromptChangePage>(path + "/history"))!.Items);
         SetToken(host.Client, first);
         using var own = await host.Client.GetAsync(path);
         Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        var change = Assert.Single((await host.Client.GetFromJsonAsync<PromptChangePage>(path + "/history"))!.Items);
+        Assert.Equal(PromptActorKind.Machine, change.ActorKind);
+        Assert.True(Guid.TryParse(change.ActorId, out _));
+        Assert.Equal(PromptChangeKind.SuiteCreated, change.Kind);
     }
 
     [Fact]
@@ -60,7 +67,7 @@ public sealed class PromptTestSuiteApiIntegrationTests {
         SetToken(client, (await LoginAsync(client, "admin", password)).Token);
         using var admin = await client.GetAsync(Suites);
         Assert.Equal(HttpStatusCode.Forbidden, admin.StatusCode);
-        await CreateUserAsync(client, "suite-owner", password, [ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.WritePrompts]);
+        var owner = await CreateUserAsync(client, "suite-owner", password, [ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.WritePrompts]);
         await CreateUserAsync(client, "suite-reader", password, [ApiAccessScopeNames.ReadPrompts]);
         SetToken(client, (await LoginAsync(client, "suite-owner", password)).Token);
         var draft = NewDraft();
@@ -80,10 +87,74 @@ public sealed class PromptTestSuiteApiIntegrationTests {
         Assert.Equal(HttpStatusCode.NotFound, readVersion.StatusCode);
         Assert.DoesNotContain(SecretInput, await readVersion.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
+        using var denied = await client.GetAsync(Gallery + "/history");
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<PromptChangePage>(path + "/history"))!.Items);
 
         SetToken(client, (await LoginAsync(client, "suite-owner", password)).Token);
         var own = await client.GetFromJsonAsync<PromptTestSuiteSnapshot>(path + "?version=1");
         Assert.Equal(SecretInput, Assert.Single(own!.Content.Cases).Input);
+        var audit = (await client.GetFromJsonAsync<PromptChangePage>(path + "/history"))!;
+        Assert.Equal(2, audit.Items.Count);
+        Assert.All(audit.Items, change => Assert.Equal(owner.Id.ToString("D"), change.ActorId));
+        Assert.Equal(PromptChangeKind.SuitePublished, audit.Items[0].Kind);
+        Assert.Equal(2, audit.Items[0].Revision);
+        Assert.Equal(audit.Items[1].Digest, audit.Items[0].PreviousDigest);
+        Assert.Empty((await client.GetFromJsonAsync<PromptChangePage>(Gallery + "/history?promptId=" + draft.SuiteId))!.Items);
+    }
+
+    [Fact]
+    public async Task Changes_record_each_authenticated_editor_and_the_text_digest_only_after_commit() {
+        var password = Password();
+        await using var host = await CreateHostAsync(password, useInMemoryDatabase: false);
+        var client = host.Client;
+        SetToken(client, (await LoginAsync(client, "admin", password)).Token);
+        string[] grants = [ApiAccessScopeNames.ReadPrompts, ApiAccessScopeNames.WritePrompts];
+        var first = await CreateUserAsync(client, "editor-one", password, grants);
+        var second = await CreateUserAsync(client, "editor-two", password, grants);
+        SetToken(client, (await LoginAsync(client, first.UserName, password)).Token);
+        var draft = new PromptGalleryDraft(null, null, null, "Review rule", "Internal",
+            PromptGalleryItemKind.FullPrompt, "review", SecretInput);
+        using var create = await client.PostAsJsonAsync(Gallery + "/items", draft);
+        create.EnsureSuccessStatusCode();
+        var original = await create.Content.ReadFromJsonAsync<PromptDraftSaveReceipt>();
+        var id = original.PromptArtifactId;
+        var route = $"{Gallery}/items/{id}";
+        SetToken(client, (await LoginAsync(client, second.UserName, password)).Token);
+        var edited = draft with { Id = id, ExpectedUpdatedAtUtc = original.UpdatedAtUtc, Content = "Revised confidential rule" };
+        using var update = await client.PostAsJsonAsync(Gallery + "/items", edited);
+        update.EnsureSuccessStatusCode();
+        var saved = await update.Content.ReadFromJsonAsync<PromptDraftSaveReceipt>();
+        using var stale = await client.PostAsJsonAsync(Gallery + "/items", edited);
+        Assert.False(stale.IsSuccessStatusCode);
+        using var publish = await client.PostAsJsonAsync(route + "/versions", new PromptVersionCreateRequest("Reviewed", saved.UpdatedAtUtc));
+        publish.EnsureSuccessStatusCode();
+        foreach (var state in new[] { true, true, false }) {
+            using var archive = await client.PostAsJsonAsync(route + "/archive", new { Archived = state });
+            archive.EnsureSuccessStatusCode();
+        }
+        using var response = await client.GetAsync($"{Gallery}/history?promptId={id}");
+        response.EnsureSuccessStatusCode();
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var json = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(SecretInput, json);
+        Assert.DoesNotContain(edited.Content, json);
+        var events = (await response.Content.ReadFromJsonAsync<PromptChangePage>())!.Items.Reverse().ToArray();
+        Assert.Equal([PromptChangeKind.Created, PromptChangeKind.DraftSaved, PromptChangeKind.Published,
+            PromptChangeKind.Archived, PromptChangeKind.Restored], events.Select(item => item.Kind));
+        Assert.All(events, item => {
+            Assert.Equal(id, item.TargetId);
+            Assert.Equal(PromptActorKind.User, item.ActorKind);
+        });
+        Assert.Equal(first.Id.ToString("D"), events[0].ActorId);
+        Assert.All(events.Skip(1), item => Assert.Equal(second.Id.ToString("D"), item.ActorId));
+        Assert.Null(events[0].PreviousDigest);
+        Assert.Equal(events[0].Digest, events[1].PreviousDigest);
+        Assert.NotEqual(events[0].Digest, events[1].Digest);
+        Assert.Equal(events[1].Digest, events[2].Digest);
+        Assert.Equal(1, events[2].Version);
+        using var invalid = await client.GetAsync(Gallery + "/history?offset=-1");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
     }
 
     [Fact]

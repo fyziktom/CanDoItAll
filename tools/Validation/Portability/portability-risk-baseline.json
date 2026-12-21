@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-21T13:15:30.212804+00:00",
+  "generated_utc": "2026-12-21T14:36:40.295667+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16416,
+  "allowance_count": 16425,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -14513,6 +14513,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221124741_AddPrivatePromptTestSuites.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "a963bf1b3799389a40292d02b7d7ce4dcbb2ce671e0e62b4f2d4509ccdad512c",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221142039_AddPromptChangeHistory.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "0f7979e74def109725f985d9bf648bf7d3143bc08cbbd0005106f1326b4e711e",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221142039_AddPromptChangeHistory.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "16511da1e4555f60665b4e569fd7dcca06a633caaeb4fc998366216b402104ae",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221142039_AddPromptChangeHistory.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "502c15f44ab410d1989cca143a2ce7a1b8dd13546d55864dcdf448a024edad33",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221142039_AddPromptChangeHistory.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "b97611833d67ec2faea71d8b7525a3fd2ad348a647dbc911f3cdd7a2ace48af1",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221142039_AddPromptChangeHistory.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "036488db18629ee85c15b826afa93f151a15186d8ca89744d22ac593cc4bbc93",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221142039_AddPromptChangeHistory.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "17ca3fa1f3ae86951d67473a9d79c1c486d659ea9bbf11ae04e8799479160463",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221142039_AddPromptChangeHistory.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "65a4c7200ff0da1705777cf2977e00fe3e33c1d2b2d3fb206b7c15d1fd4496ab",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261221142039_AddPromptChangeHistory.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "7e1064ebccf4ac521ce690c9b370fb28785800363fd829d5a8bb5d23992c43ba",
       "count": 1
     },
     {
@@ -81359,6 +81407,12 @@
       "path": "src/UI/CanDoItAll.Prompts.UI/Editor/PromptMergeReview.cs",
       "category": "case-policy",
       "source_fingerprint": "f56ab1a589b3f0a54fa600354561b096224d15709e7218b8a8c04259ee7bd027",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptSuiteRun.cs",
+      "category": "case-policy",
+      "source_fingerprint": "3d04d1b2126e2e3a9432a6e3dbac70bb2fb31b177f1f1942312229e4ac09b446",
       "count": 1
     },
     {

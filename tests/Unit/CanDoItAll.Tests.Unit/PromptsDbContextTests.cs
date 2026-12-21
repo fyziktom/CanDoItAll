@@ -14,7 +14,7 @@ public sealed class PromptsDbContextTests {
             typeof(PromptArtifact), typeof(PromptVersion), typeof(PromptCollection), typeof(PromptTag),
             typeof(PromptArtifactTag), typeof(PromptSupportedProviderModel), typeof(PromptSupportedConsumer),
             typeof(PromptTemplateToken), typeof(PromptCompatibilityWarningPreference), typeof(PromptUsageRecord),
-            typeof(PromptTestSuiteRecord), typeof(PromptTestSuiteVersionRecord)
+            typeof(PromptTestSuiteRecord), typeof(PromptTestSuiteVersionRecord), typeof(PromptChangeRecord)
         }.OrderBy(type => type.Name), context.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name));
         var tokens = context.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties())
             .Where(property => property.IsConcurrencyToken).ToDictionary(property => property.DeclaringType.ClrType);

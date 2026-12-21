@@ -1,0 +1,122 @@
+@implements IAsyncDisposable
+@using Microsoft.Extensions.Logging
+@inject IPromptGalleryOverviewService Overview
+@inject PromptGalleryChanges Changes
+@inject IPromptGalleryUiAccess Access
+@inject ILogger<PromptGalleryObservation> Log
+
+<Dialog IsOpen="true" Size="ModalSize.Wide" DenseChrome="true" Eyebrow="Prompt gallery" Title="Library overview"
+        Subtitle="Active prompts and parts across the whole library. Opening a list replaces your Gallery filters."
+        OnClose="@(() => Closed.InvokeAsync())" TestId="prompt-gallery-overview-dialog">
+    <ChildContent>
+        @if (retired) {
+            <Alert AlertStyle="AlertStyle.Warning" role="alert">Gallery access changed. Reopen the overview to continue.</Alert>
+        } else if (failed) {
+            <Stack GapScale="LayoutGap.Small">
+                <Alert AlertStyle="AlertStyle.Warning" role="alert">Could not load the library overview.</Alert>
+                <Button Text="Retry" Click="@(() => LoadAsync(request))" data-testid="prompt-overview-retry" />
+            </Stack>
+        } else if (view is not null) {
+            <PromptGalleryOverviewSurface @key="view" View="@view" AllowEdit="@AllowEdit" Busy="@busy"
+                                           Stale="@stale" Navigate="LoadAsync" Back="@(() => LoadAsync(groups))"
+                                           Browse="BrowseAsync" OpenItem="OpenItemAsync" />
+        }
+        @if (busy) {
+            <TextBlock Value="Loading overview…" role="status" />
+        }
+    </ChildContent>
+</Dialog>
+
+@code {
+    [Parameter] public bool AllowEdit { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+    [Parameter] public EventCallback<PromptGalleryFilterValues> Browse { get; set; }
+    [Parameter] public EventCallback<Guid> OpenItem { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private PromptGalleryObservation observation = default!;
+    private PromptOverviewRequest request = new();
+    private PromptOverviewRequest groups = new();
+    private PromptGalleryOverview? view;
+    private bool busy;
+    private bool stale;
+    private bool failed;
+    private bool retired;
+
+    protected override async Task OnInitializedAsync() {
+        observation = new(Changes, Access, Log);
+        try {
+            await observation.StartAsync(null, _ => InvokeAsync(Invalidate), () => InvokeAsync(Retire), catalog: true);
+            await LoadAsync(request);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception ex) {
+            Log.LogWarning("Gallery overview admission failed with {FailureType}.", ex.GetType().Name);
+            Retire();
+        }
+    }
+
+    private void Invalidate() {
+        if (!stale && !lifetime.IsCancellationRequested) {
+            stale = true;
+            StateHasChanged();
+        }
+    }
+
+    private void Retire() {
+        retired = true;
+        view = null;
+        if (!lifetime.IsCancellationRequested) {
+            StateHasChanged();
+        }
+    }
+
+    private Task LoadAsync(PromptOverviewRequest next) => RunAsync(async token => {
+        request = next;
+        stale = false;
+        var snapshot = await Overview.ReadAsync(next, token);
+        await observation.AuthorizeAsync(false, token);
+        if (observation.IsActive) {
+            view = snapshot;
+            if (snapshot.Request.Group is null) {
+                groups = snapshot.Request;
+            }
+        }
+    });
+
+    private Task BrowseAsync(PromptGalleryFilterValues filters) =>
+        RunAsync(_ => Browse.InvokeAsync(filters));
+
+    private Task OpenItemAsync(Guid id) =>
+        AllowEdit && view?.Members.Any(item => item.Id == id) == true
+            ? RunAsync(_ => OpenItem.InvokeAsync(id)) : Task.CompletedTask;
+
+    private async Task RunAsync(Func<CancellationToken, Task> action) {
+        if (busy || retired || lifetime.IsCancellationRequested) {
+            return;
+        }
+        busy = true;
+        failed = false;
+        try {
+            var token = lifetime.Token;
+            await observation.AuthorizeAsync(false, token);
+            if (observation.IsActive) {
+                await action(token);
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (UnauthorizedAccessException) {
+            Retire();
+        } catch (Exception ex) {
+            Log.LogWarning("Gallery overview {Axis} page {Page} failed with {FailureType}.", request.Axis, request.PageIndex, ex.GetType().Name);
+            failed = true;
+            view = null;
+        } finally {
+            busy = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync() {
+        lifetime.Cancel();
+        await observation.DisposeAsync();
+        lifetime.Dispose();
+    }
+}

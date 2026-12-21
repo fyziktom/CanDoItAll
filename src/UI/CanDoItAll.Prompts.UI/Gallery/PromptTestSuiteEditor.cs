@@ -4,7 +4,17 @@ using Microsoft.AspNetCore.Components.Forms;
 namespace CanDoItAll.Prompts.UI.Gallery;
 
 public sealed class PromptTestSuiteEditor {
+    internal static string MatchLabel(PromptAnswerMatch match) => match switch {
+        PromptAnswerMatch.Exact => "Exact text",
+        PromptAnswerMatch.Trimmed => "Ignore outer whitespace",
+        PromptAnswerMatch.TrimmedIgnoreCase => "Ignore outer whitespace and case",
+        _ => throw new ArgumentOutOfRangeException(nameof(match))
+    };
+
+    private readonly PromptTestSuiteSnapshot? publication;
+
     public PromptTestSuiteEditor(PromptTestSuiteSnapshot? snapshot = null) {
+        publication = snapshot?.Version is > 0 ? snapshot : null;
         Summary = snapshot?.Summary;
         SuiteId = Summary?.SuiteId ?? Guid.NewGuid();
         Version = snapshot?.Version;
@@ -23,6 +33,16 @@ public sealed class PromptTestSuiteEditor {
     public Case Current => Cases[Position];
     public EditContext Context { get; }
     public bool IsDirty { get; private set; }
+    public PromptSuiteRun? Run { get; private set; }
+    public bool IsRunning => Run is not null;
+
+    public void BeginRun() {
+        if (publication is not null) {
+            Run ??= new(publication);
+        }
+    }
+
+    public void EndRun() => Run = null;
 
     public PromptSuiteReport? Report => Version is { } version && Cases.Any(item => item.Evaluation is not null)
         ? PromptSuiteGrading.Summarize(SuiteId, version, Cases.Select(item => new PromptCaseResult(item.CaseId, item.Evaluation)).ToArray())

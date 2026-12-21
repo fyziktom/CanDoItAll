@@ -1,0 +1,99 @@
+@implements IAsyncDisposable
+@using Microsoft.Extensions.Logging
+@inject IPromptHistory Reader
+@inject PromptGalleryChanges Changes
+@inject IPromptGalleryUiAccess Access
+@inject ILogger<PromptGalleryObservation> Log
+
+<Dialog IsOpen="true" Eyebrow="Prompt gallery" Title="Change history" TestId="prompt-history-dialog"
+        Subtitle="@(SuiteId.HasValue ? "Private suite · Content includes the answer key" : "Gallery · Digests cover the prompt text")"
+        Size="ModalSize.Wide" DenseChrome="true" OnClose="@(() => Closed.InvokeAsync())">
+    <ChildContent>
+        @if (denied) {
+            <Alert AlertStyle="AlertStyle.Warning" role="alert">
+                <TextBlock Value="Change history requires current access. Reopen the Gallery to continue." />
+            </Alert>
+        } else if (failed) {
+            <Button Text="Retry loading change history" Click="@(() => LoadAsync(target, offset))" />
+        } else if (page is not null) {
+            <PromptHistorySurface History="@(page)" Offset="@offset" Filtered="@target.HasValue" IsSuite="@SuiteId.HasValue"
+                                  Busy="@busy" Page="@(skip => LoadAsync(target, skip))" Filter="@(id => LoadAsync(id, 0))" />
+        }
+        @if (busy) {
+            <TextBlock Value="Loading changes…" role="status" />
+        }
+    </ChildContent>
+    <Footer>
+        <Button Text="Close" Tone="ButtonTone.Default" Click="@(() => Closed.InvokeAsync())" data-testid="prompt-history-close" />
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter] public Guid? SuiteId { get; set; }
+    [Parameter] public Guid? PromptId { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private PromptGalleryObservation observation = default!;
+    private PromptChangePage? page;
+    private Guid? target;
+    private int offset;
+    private bool busy;
+    private bool denied;
+    private bool failed;
+
+    protected override async Task OnInitializedAsync() {
+        observation = new(Changes, Access, Log);
+        try {
+            await observation.StartAsync(null, _ => Task.CompletedTask, () => InvokeAsync(Retire));
+            await LoadAsync(PromptId, 0);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception ex) {
+            Log.LogWarning("Prompt history admission failed with {FailureType}.", ex.GetType().Name);
+            Retire();
+        }
+    }
+
+    private void Retire() {
+        page = null;
+        denied = true;
+        if (!lifetime.IsCancellationRequested) {
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadAsync(Guid? id, int skip) {
+        if (busy || denied || lifetime.IsCancellationRequested) {
+            return;
+        }
+        busy = true;
+        failed = false;
+        target = id;
+        offset = skip;
+        try {
+            var token = lifetime.Token;
+            await observation.AuthorizeAsync(!SuiteId.HasValue, token);
+            var result = SuiteId is { } suite
+                ? await Reader.SuiteAsync(suite, skip, token)
+                : await Reader.GalleryAsync(id, skip, token);
+            await observation.AuthorizeAsync(!SuiteId.HasValue, token);
+            if (!denied && observation.IsActive && !token.IsCancellationRequested) {
+                page = result;
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (UnauthorizedAccessException) {
+            Retire();
+        } catch (Exception ex) {
+            failed = true;
+            Log.LogWarning("Prompt history read failed with {FailureType}.", ex.GetType().Name);
+        } finally {
+            busy = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync() {
+        lifetime.Cancel();
+        await observation.DisposeAsync();
+        lifetime.Dispose();
+    }
+}

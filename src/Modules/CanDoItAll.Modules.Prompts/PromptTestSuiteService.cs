@@ -6,7 +6,7 @@ using static CanDoItAll.Modules.Prompts.PromptTestSuiteLimits;
 
 namespace CanDoItAll.Modules.Prompts;
 
-public readonly record struct PromptTestSuiteOwner(string Key);
+public readonly record struct PromptTestSuiteOwner(string Key, PromptAuditActor? Actor = null);
 
 public interface IPromptTestSuiteAccess {
     ValueTask<PromptTestSuiteOwner> RequireAsync(bool write, CancellationToken cancellationToken);
@@ -126,6 +126,7 @@ public sealed class PromptTestSuiteService(
         row.UpdatedAtUtc = clock.GetUtcNow();
         await RevalidateAsync(owner, true, cancellationToken);
         await changes.DemandCommitAsync(cancellationToken);
+        PromptAudit.StageSuite(db, row, owner.Actor ?? PromptAuditActor.Service);
         try {
             await db.SaveChangesAsync(cancellationToken);
         } catch (DbUpdateConcurrencyException) {
@@ -167,7 +168,7 @@ public sealed class PromptTestSuiteService(
         }
     }
 
-    private static PromptTestSuiteContent PrepareContent(PromptTestSuiteContent content) {
+    internal static PromptTestSuiteContent PrepareContent(PromptTestSuiteContent content) {
         if (string.IsNullOrWhiteSpace(content?.Title) || content.Title.Length > MaximumTitleLength || content.Title.Contains('\0')) {
             throw Invalid($"Supply a title of up to {MaximumTitleLength} characters.");
         }

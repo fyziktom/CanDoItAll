@@ -18,6 +18,7 @@ public sealed class PromptsService : IPromptGalleryService, IPromptGalleryImport
     private readonly PromptGalleryCompatibilityEvaluator _compatibilityEvaluator;
     private readonly ILogger<PromptsService> _logger;
     private readonly PromptGalleryChanges _changes;
+    private readonly IPromptAuditIdentity? _auditIdentity;
     internal CanDoItAll.Infrastructure.Editing.EditingOperationIdentity? CurrentOperation => _changes.CurrentOperation;
 
     public PromptsService(
@@ -28,7 +29,8 @@ public sealed class PromptsService : IPromptGalleryService, IPromptGalleryImport
         IPromptGalleryProjectionCoordinator projectionCoordinator,
         PromptGalleryCompatibilityEvaluator compatibilityEvaluator,
         ILogger<PromptsService> logger,
-        PromptGalleryChanges changes)
+        PromptGalleryChanges changes,
+        IPromptAuditIdentity? auditIdentity = null)
     {
         _dbContextFactory = dbContextFactory;
         _clock = clock;
@@ -38,6 +40,15 @@ public sealed class PromptsService : IPromptGalleryService, IPromptGalleryImport
         _compatibilityEvaluator = compatibilityEvaluator;
         _logger = logger;
         _changes = changes;
+        _auditIdentity = auditIdentity;
+    }
+
+    private async Task CommitPromptAsync(PromptsDbContext db, PromptArtifact prompt, PromptChangeKind kind,
+        CancellationToken cancellationToken) {
+        var actor = _auditIdentity is null ? PromptAuditActor.Service : await _auditIdentity.ResolveAsync(cancellationToken);
+        await _changes.DemandCommitAsync(cancellationToken);
+        PromptAudit.Stage(db, prompt, kind, actor);
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     public Task<PromptGalleryPage<PromptGallerySearchItem>> SearchAsync(
@@ -136,8 +147,7 @@ public sealed class PromptsService : IPromptGalleryService, IPromptGalleryImport
             isNew,
             cancellationToken);
         try {
-            await _changes.DemandCommitAsync(cancellationToken);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await CommitPromptAsync(dbContext, entity, isNew ? PromptChangeKind.Created : PromptChangeKind.DraftSaved, cancellationToken);
         } catch (DbUpdateConcurrencyException) {
             return Result<PromptDraftSaveState>.Failure(Error.Failure(
                 "The Prompt Gallery item changed while it was being saved. Reload it before retrying.",
@@ -361,8 +371,7 @@ public sealed class PromptsService : IPromptGalleryService, IPromptGalleryImport
         };
         await dbContext.Set<PromptVersion>().AddAsync(version, cancellationToken);
         try {
-            await _changes.DemandCommitAsync(cancellationToken);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await CommitPromptAsync(dbContext, entity, PromptChangeKind.Published, cancellationToken);
         } catch (DbUpdateConcurrencyException) {
             return Result<PromptVersionMutationState>.Failure(Error.Failure(
                 "The Prompt Gallery item changed while its version was being created. Reload it before retrying.",
@@ -489,8 +498,7 @@ public sealed class PromptsService : IPromptGalleryService, IPromptGalleryImport
         }
 
         try {
-            await _changes.DemandCommitAsync(cancellationToken);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await CommitPromptAsync(dbContext, entity, PromptChangeKind.Imported, cancellationToken);
         } catch (DbUpdateConcurrencyException) {
             return Result<PromptVersionMutationState>.Failure(ConcurrentMutation("import"));
         }
@@ -675,8 +683,7 @@ public sealed class PromptsService : IPromptGalleryService, IPromptGalleryImport
         entity.UpdatedAtUtc = NextUpdatedAt(entity.UpdatedAtUtc);
         try
         {
-            await _changes.DemandCommitAsync(cancellationToken);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await CommitPromptAsync(dbContext, entity, archived ? PromptChangeKind.Archived : PromptChangeKind.Restored, cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -715,8 +722,7 @@ public sealed class PromptsService : IPromptGalleryService, IPromptGalleryImport
         entity.UpdatedAtUtc = NextUpdatedAt(entity.UpdatedAtUtc);
         try
         {
-            await _changes.DemandCommitAsync(cancellationToken);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await CommitPromptAsync(dbContext, entity, favorite ? PromptChangeKind.AddedToFavorites : PromptChangeKind.RemovedFromFavorites, cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {

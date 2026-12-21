@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261221124741_AddPrivatePromptTestSuites";
+        public override string LastMigrationId => "20261221142039_AddPromptChangeHistory";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -6799,6 +6799,59 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.HasIndex("PromptTagId");
 
                     b.ToTable("Prompts_PromptArtifactTags", (string)null);
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptChangeRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActorId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("ActorKind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ActorName")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PreviousDigest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int?>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SuiteOwner")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SuiteOwner", "AtUtc", "Id");
+
+                    b.HasIndex("SuiteOwner", "TargetId", "AtUtc", "Id");
+
+                    b.ToTable("Prompts_Changes");
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptCollection", b =>

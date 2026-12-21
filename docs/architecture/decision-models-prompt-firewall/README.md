@@ -2,7 +2,7 @@
 
 **Probíhá implementace.** Výchozí stav je `development` na `1feb2d20dd899fabaa41c331ef711a6fbfc3d98f`. Společná pracovní větev pro plán a následnou práci je **codex/decision-models-prompt-firewall**.
 
-První část P1 zavádí [soukromé textové sady v Galerii](../../../src/Modules/CanDoItAll.Modules.Prompts/README.md#private-test-suites). Uživatel může připnout vydaný prompt, upravit klíč, uložit koncept, vydat verzi a hodnotit dodané odpovědi. Součástí je 24 ukázkových případů CZ/EN a aditivní migrace. Ukázky slouží k ověření postupu. Samy nestačí k určení kvality firewallu. Zbývá dokončit měření P0, definice otázek a původ kopií v P1, balíčky a přílohy, běhy modelů i ochranu vstupů podle [plánu dodávky](06-delivery.md).
+V Galerii lze spravovat [soukromé textové sady](../../../src/Modules/CanDoItAll.Modules.Prompts/README.md#private-test-suites), připnout vydaný prompt, upravit klíč, vydat verzi a hodnotit dodané odpovědi. Přibyly historie změn, skupinový přehled knihovny, přenos textových sad a průvodce s rozdělením výběru a chyb. Součástí je 24 ukázkových případů CZ/EN. Slouží k ověření postupu a samy nestačí k určení kvality firewallu. Zbývá dokončit měření P0, definice otázek a původ kopií v P1, balíčky s přílohami, běhy modelů i ochranu vstupů podle [plánu dodávky](06-delivery.md).
 
 **První milník je měřitelné porovnání modelů v Prompt Gallery.** Uživatel vybere vydané prompty nebo vlastní sadu s přílohami, spustí stejná zadání na více kandidátech a uvidí, kde se výsledek zlepšil či zhoršil a za jakou cenu. Teprve na tomto základě lze doporučit metodu pro ochranu provozu. Samostatnou rozhodovací inferenci bude možné používat i s vypnutým firewallem.
 
@@ -18,6 +18,7 @@ První část P1 zavádí [soukromé textové sady v Galerii](../../../src/Modul
 | [6. Implementace, testování a nasazení](06-delivery.md) | Etapy P0–P10, jejich závislosti, ověření T0–T10, migrace, metriky přijetí a návrat verze. |
 | [7. Ověření první části Galerie](07-gallery-validation.md) | Dodané funkce, testovací filtry, výsledky a hranice ověření. |
 | [8. Audit a přehledy pro správce](08-audit-and-overviews.md) | Původ změn, rozsah ochrany, práce s velkými skupinami a rozdělením dat v průvodci. |
+| [9. Ověření auditu a průvodce](09-audit-validation.md) | Zápis a čtení historie, rozdělení případů, přenos dat, scénáře prohlížeče a zbývající omezení. |
 
 ## Co ovlivnilo návrh
 

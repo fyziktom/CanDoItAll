@@ -407,6 +407,103 @@ public sealed class PromptGalleryBrowserTests
         Assert.Empty(errors);
     }
 
+    [Fact]
+    public async Task Gallery_overview_opens_groups_and_history_follows_the_selected_prompt() {
+        await using var context = await NewContextAsync();
+        var page = await context.NewPageAsync();
+        await OpenGalleryAsync(page, "/prompt-gallery");
+        var title = $"Review {Guid.NewGuid():N}";
+        const string privateText = "A draft body excluded from history.";
+        await CreateDraftAsync(page, title, privateText);
+        await page.GetByTestId("prompt-gallery-overview-open").ClickAsync();
+        var group = page.GetByTestId("prompt-overview-group").First;
+        await Assertions.Expect(group).ToBeVisibleAsync();
+        await page.ScreenshotAsync(new() { Path = Path.Combine(ArtifactsDirectory(), "overview.png") });
+        await group.ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-overview-member").First).ToBeVisibleAsync();
+        await page.GetByTestId("prompt-overview-back").ClickAsync();
+        await Assertions.Expect(group).ToBeVisibleAsync();
+        await page.GetByTestId("prompt-overview-drafts").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-status-filter")).ToHaveValueAsync("Draft");
+        await page.GetByTestId("prompt-gallery-search").FillAsync(title);
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-edit")).ToHaveCountAsync(1);
+        await page.GetByTestId("prompt-gallery-edit").ClickAsync();
+        await page.GetByTestId("prompt-editor-history").ClickAsync();
+        var history = page.GetByTestId("prompt-history-dialog");
+        await Assertions.Expect(history).ToContainTextAsync(title);
+        await Assertions.Expect(page.GetByTestId("prompt-history-actor").First).ToBeVisibleAsync();
+        await Assertions.Expect(history).Not.ToContainTextAsync(privateText);
+        await page.GetByTestId("prompt-history-all").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-history-filter").First).ToBeVisibleAsync();
+        await page.GetByTestId("prompt-history-close").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-editor-title")).ToHaveValueAsync(title);
+        Assert.False(await page.Locator("#blazor-error-ui").IsVisibleAsync());
+    }
+
+    [Fact]
+    public async Task Gallery_reviews_suite_changes_grades_a_batch_and_imports_an_export_as_a_new_draft() {
+        await using var context = await NewContextAsync();
+        var page = await context.NewPageAsync();
+        var title = $"Batch {Guid.NewGuid():N}";
+        await OpenGalleryAsync(page, "/prompt-gallery");
+        await page.GetByTestId("prompt-gallery-test-suites-open").ClickAsync();
+        await page.GetByTestId("prompt-suite-examples").ClickAsync();
+        await page.GetByTestId("prompt-suite-title").FillAsync(title);
+        await page.GetByTestId("prompt-suite-save").ClickAsync();
+        await page.GetByTestId("prompt-suite-publish").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-suite-version")).ToHaveValueAsync("1");
+        await page.GetByTestId("prompt-suite-history").ClickAsync();
+        var history = page.GetByTestId("prompt-history-dialog");
+        await Assertions.Expect(history).ToContainTextAsync("SuitePublished");
+        await Assertions.Expect(history).ToContainTextAsync("SuiteCreated");
+        await page.GetByTestId("prompt-history-close").ClickAsync();
+        await page.GetByTestId("prompt-suite-run-open").ClickAsync();
+        var distribution = page.GetByTestId("prompt-run-distribution");
+        await Assertions.Expect(distribution).ToBeVisibleAsync();
+        var positive = distribution.GetByRole(AriaRole.Button, new() { Name = "Correct “yes”", Exact = true });
+        await positive.ClickAsync();
+        await page.GetByTestId("prompt-run-clear").ClickAsync();
+        await Assertions.Expect(distribution).ToContainTextAsync("Selected 12");
+        await positive.ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-run-count")).ToContainTextAsync("24 matches · 12 selected");
+        await page.ScreenshotAsync(new() { Path = Path.Combine(ArtifactsDirectory(), "run-selection.png") });
+        await page.SetViewportSizeAsync(780, 900);
+        var selection = page.GetByTestId("prompt-run-search");
+        await Assertions.Expect(selection).ToBeVisibleAsync();
+        var chartBounds = await distribution.BoundingBoxAsync();
+        var searchBounds = await selection.BoundingBoxAsync();
+        Assert.NotNull(chartBounds);
+        Assert.NotNull(searchBounds);
+        Assert.True(chartBounds.Y + chartBounds.Height <= searchBounds.Y);
+        await page.SetViewportSizeAsync(1600, 1000);
+        await page.GetByTestId("prompt-run-select").ClickAsync();
+        await Assertions.Expect(distribution).ToContainTextAsync("Selected 24");
+        await page.GetByTestId("prompt-run-next").ClickAsync();
+        await page.GetByTestId("prompt-run-responses").FillAsync("1|no\n2|no");
+        await page.GetByTestId("prompt-run-grade").ClickAsync();
+        var summary = page.GetByTestId("prompt-run-summary");
+        await Assertions.Expect(summary).ToContainTextAsync("Checked 2 of 24");
+        await Assertions.Expect(summary).ToContainTextAsync("Scored 2");
+        await Assertions.Expect(summary).ToContainTextAsync("Missing 22");
+        await page.GetByTestId("prompt-run-Incorrect").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-run-detail")).ToContainTextAsync("Case 2");
+        await Assertions.Expect(page.GetByTestId("prompt-run-detail-next")).ToBeDisabledAsync();
+        await page.ScreenshotAsync(new() { Path = Path.Combine(ArtifactsDirectory(), "run-results.png") });
+        await page.GetByTestId("prompt-run-exit").ClickAsync();
+        await page.GetByTestId("prompt-suite-export").ClickAsync();
+        var download = await page.RunAndWaitForDownloadAsync(() => page.GetByTestId("prompt-suite-export-keys").ClickAsync());
+        Assert.Equal("prompt-suite-v1-with-keys.json", download.SuggestedFilename);
+        await page.GetByTestId("prompt-suite-back").ClickAsync();
+        await page.GetByTestId("prompt-suite-import").ClickAsync();
+        await page.GetByTestId("prompt-suite-import-file").SetInputFilesAsync((await download.PathAsync())!);
+        await Assertions.Expect(page.GetByTestId("prompt-suite-import-review")).ToContainTextAsync(title);
+        await page.GetByTestId("prompt-suite-import-confirm").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-suite-title")).ToHaveValueAsync(title);
+        await Assertions.Expect(page.GetByTestId("prompt-suite-version")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("prompt-suite-answer")).ToHaveCountAsync(2);
+        Assert.False(await page.Locator("#blazor-error-ui").IsVisibleAsync());
+    }
+
     private async Task OpenGalleryAsync(IPage page, string path)
     {
         var response = await page.GotoAsync($"{fixture.BaseUrl}{path}");

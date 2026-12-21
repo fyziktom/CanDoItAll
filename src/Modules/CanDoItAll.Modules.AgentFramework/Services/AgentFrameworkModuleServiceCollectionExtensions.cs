@@ -361,6 +361,7 @@ public static class AgentFrameworkModuleServiceCollectionExtensions
         services.AddScoped<IAgentConversationContextService, AgentConversationContextService>();
         services.AddScoped<IAgentTurnContextCaptureService, AgentTurnContextCaptureService>();
         services.AddScoped<IAgentChatOperationExecutor, AgentChatOperationExecutor>();
+        services.TryAddScoped<AgentChatAdmissionContext>();
         services.TryAddSingleton<IAgentChatExecutionScopeFactory, AgentChatExecutionScopeFactory>();
         services.TryAddSingleton<AgentChatBackgroundExecution>();
         services.TryAddSingleton<IAgentChatExecutionCatalog>(provider => provider.GetRequiredService<AgentChatBackgroundExecution>());

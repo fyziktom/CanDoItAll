@@ -20,6 +20,12 @@
                                  TestId="prompt-gallery-prompts-curator-open"
                                  TooltipTestId="prompt-gallery-prompts-curator-tooltip" />
     }
+    <PageHeaderActionButton Icon="bar_chart"
+                            Label="Overview"
+                            TooltipText="Explore active prompts by phase, tag and source."
+                            TestId="prompt-gallery-overview-open"
+                            Disabled="@(!RendererInfo.IsInteractive)"
+                            Click="@(() => overviewOpen = true)" />
     <PageHeaderActionButton Icon="fact_check"
                             Label="Test suites"
                             TooltipText="Build private test cases and check sample responses against versioned answer keys."
@@ -27,6 +33,8 @@
                             Disabled="@(!RendererInfo.IsInteractive)"
                             Click="@(() => suitesOpen = true)" />
     @if (CanEdit) {
+    <PageHeaderActionButton Icon="history" Label="Change history" TestId="prompt-gallery-history-open"
+                            Disabled="@(!RendererInfo.IsInteractive)" Click="@(() => historyOpen = true)" />
     <PageHeaderActionButton Icon="add"
                             Label="New item"
                             TooltipText="Create a reusable prompt or prompt part."
@@ -58,6 +66,11 @@
     </ChildContent>
 </PageScaffold>
 
+@if (overviewOpen) {
+    <PromptGalleryOverviewHost AllowEdit="@CanEdit" Closed="@(() => overviewOpen = false)"
+                               Browse="BrowseOverview" OpenItem="OpenOverviewItemAsync" />
+}
+
 @if (suitesOpen) {
     <PromptTestSuiteHost AllowEdit="@CanEdit" Closed="@(() => suitesOpen = false)" />
 }
@@ -79,7 +92,17 @@
                                          Cancelled="CloseEditorAsync" />
         }
     </ChildContent>
+    <Footer>
+        @if (CanEdit && selectedItemId.HasValue) {
+            <Button Text="Change history" Icon="history" Tone="ButtonTone.Default" data-testid="prompt-editor-history"
+                    Click="@(() => historyOpen = true)" />
+        }
+    </Footer>
 </Dialog>
+
+@if (historyOpen && CanEdit) {
+    <PromptHistoryHost PromptId="@(editorOpen ? selectedItemId : null)" Closed="@(() => historyOpen = false)" />
+}
 
 @code {
     public sealed record Access(bool MayEdit);
@@ -89,7 +112,9 @@
     private readonly CancellationTokenSource lifetime = new();
     private UrlStateBinding<PromptGalleryUrlState> url = default!;
     private PromptGallerySearchHost? searchHost;
+    private bool overviewOpen;
     private bool suitesOpen;
+    private bool historyOpen;
     private Guid? selectedItemId;
     private bool catalogInvalidated;
     private PromptGalleryItemEditorHost? editorHost;
@@ -188,6 +213,16 @@
         => url.Navigate(
             url.State.WithSearch(commit.Filters, commit.PageIndex),
             commit.Kind == PromptGallerySearchCommitKind.Explicit ? UrlHistoryMode.Push : UrlHistoryMode.Replace);
+
+    private void BrowseOverview(PromptGalleryFilterValues filters) {
+        overviewOpen = false;
+        url.Navigate(new PromptGalleryUrlState().WithSearch(filters, 0), UrlHistoryMode.Push);
+    }
+
+    private Task OpenOverviewItemAsync(Guid id) {
+        overviewOpen = false;
+        return OpenEditorAsync(id);
+    }
 
     private void SynchronizeCurator()
     {

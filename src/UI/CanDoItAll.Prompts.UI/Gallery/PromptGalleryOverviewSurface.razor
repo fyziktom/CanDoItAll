@@ -1,0 +1,157 @@
+@{
+    var selection = View.Request;
+    var inGroup = selection.Group is not null;
+    var searchLabel = inGroup ? "Search titles in this group" : "Search group names";
+    var offset = selection.PageIndex * PromptOverviewRequest.PageSize;
+}
+
+<Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch" data-testid="prompt-overview" aria-busy="@Busy">
+    <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap">
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+            <Button Text="@($"All active · {View.Active:N0}")" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@Busy"
+                    Click="@(() => Browse.InvokeAsync(PromptGalleryFilterValues.Initial))" data-testid="prompt-overview-active" />
+            <Button Text="@($"Drafts · {View.Drafts:N0}")" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@Busy"
+                    Click="@(() => Browse.InvokeAsync(new() { Status = PromptArtifactStatus.Draft }))" data-testid="prompt-overview-drafts" />
+            <Button Text="@($"Final · {View.Active - View.Drafts:N0}")" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@Busy"
+                    Click="@(() => Browse.InvokeAsync(new() { Status = PromptArtifactStatus.Final }))" data-testid="prompt-overview-finals" />
+            <Button Text="@($"Parts · {View.Parts:N0}")" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@Busy"
+                    Click="@(() => Browse.InvokeAsync(new() { Kind = PromptGalleryItemKind.Part }))" data-testid="prompt-overview-parts" />
+        </Cluster>
+        <Cluster Gap="LayoutGap.Small">
+            @if (Stale) {
+                <TextBlock Value="Library changed" role="status" TextStyle="TextStyle.Caption" />
+            }
+            <Button Text="Refresh" Icon="refresh" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@Busy"
+                    Click="@(() => Navigate.InvokeAsync(selection))" data-testid="prompt-overview-refresh" />
+        </Cluster>
+    </Cluster>
+    <TextBlock TextStyle="TextStyle.Caption" data-testid="prompt-overview-snapshot"
+               Value="@($"Snapshot {View.AsOfUtc.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC · Archived items excluded from groups and totals: {View.Archived:N0}")" />
+    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+        @if (inGroup) {
+            <Button Text="Groups" Icon="arrow_back" Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="@(() => Back.InvokeAsync())"
+                    Disabled="@Busy" data-testid="prompt-overview-back" />
+            <SelectInput TValue="PromptArtifactStatus?" @bind-Value="status" disabled="@Busy" aria-label="Item status"
+                         data-testid="prompt-overview-status">
+                <option value="">All statuses</option>
+                <option value="@PromptArtifactStatus.Draft">Drafts</option>
+                <option value="@PromptArtifactStatus.Final">Final</option>
+            </SelectInput>
+        } else {
+            @foreach (var axis in Axes) {
+                <Button Text="@AxisLabel(axis)" Size="ButtonSize.Small" Disabled="@Busy"
+                        Tone="@(selection.Axis == axis ? ButtonTone.Primary : ButtonTone.Default)"
+                        aria-pressed="@(selection.Axis == axis ? "true" : "false")"
+                        Click="@(() => Navigate.InvokeAsync(new(axis)))" data-testid="prompt-overview-axis" />
+            }
+        }
+        <TextInput @bind-Value="search" Immediate="true" Placeholder="@searchLabel" aria-label="@searchLabel" disabled="@Busy"
+                   maxlength="@PromptOverviewRequest.MaximumSearchLength" Class="min-w-0 flex-1"
+                   @onkeydown="HandleKey" data-testid="prompt-overview-search" />
+        <Button Text="Apply" Icon="search" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@Busy"
+                Click="ApplyAsync" data-testid="prompt-overview-apply" />
+    </Cluster>
+    @if (inGroup) {
+        <TextBlock TextStyle="TextStyle.Subtitle2" Value="@($"{AxisLabel(selection.Axis)} · {GroupLabel(selection.Group!)}")" />
+    } else {
+        <TextBlock TextStyle="TextStyle.Caption" Value="@(selection.Axis == PromptOverviewAxis.Tag
+            ? "Share of all active items. Items can appear under multiple tags. Select a group to explore its members."
+            : "Largest groups first. Bars show the share of all active items. Select a group to explore its members.")" />
+    }
+    @if (View.Matches == 0) {
+        <EmptyState Title="@(View.Active == 0 ? "No active items" : "No matches")"
+                    Description="@(View.Active == 0 ? "Create a prompt or part in the Gallery." : "Clear the search or change the selection.")" />
+    } else if (!inGroup) {
+        <Grid ColumnTemplate="@GroupTracks" Gap="LayoutGap.Small">
+            <TextBlock TextStyle="TextStyle.Caption" Value="Group" />
+            <TextBlock TextStyle="TextStyle.Caption" Value="Library share" />
+            <TextBlock TextStyle="TextStyle.Caption" Value="Items" />
+            <TextBlock TextStyle="TextStyle.Caption" Value="Drafts" />
+            <TextBlock TextStyle="TextStyle.Caption" Value="Final" />
+            <TextBlock TextStyle="TextStyle.Caption" Value="Parts" />
+        </Grid>
+        @foreach (var group in View.Groups) {
+            <Grid @key="group" ColumnTemplate="@GroupTracks" Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                <Button Text="@GroupLabel(group.Name)" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@Busy"
+                        Click="@(() => Navigate.InvokeAsync(new(selection.Axis, group.Name)))" data-testid="prompt-overview-group" />
+                <ProgressBar Value="@group.Count" Max="@View.Active" role="meter" aria-label="@GroupLabel(group.Name)"
+                             aria-valuemin="0" aria-valuemax="@View.Active" aria-valuenow="@group.Count" />
+                <TextBlock Value="@(group.Count.ToString("N0"))" TextStyle="TextStyle.Subtitle2" />
+                <TextBlock Value="@(group.Drafts.ToString("N0"))" />
+                <TextBlock Value="@((group.Count - group.Drafts).ToString("N0"))" />
+                <TextBlock Value="@(group.Parts.ToString("N0"))" />
+            </Grid>
+        }
+    } else {
+        <Grid ColumnTemplate="@MemberTracks" Gap="LayoutGap.Small">
+            <TextBlock TextStyle="TextStyle.Caption" Value="Title" />
+            <TextBlock TextStyle="TextStyle.Caption" Value="Kind" />
+            <TextBlock TextStyle="TextStyle.Caption" Value="Status" />
+            <TextBlock TextStyle="TextStyle.Caption" Value="Last version" />
+            <TextBlock TextStyle="TextStyle.Caption" Value="Updated (UTC)" />
+        </Grid>
+        @foreach (var item in View.Members) {
+            <Grid @key="item.Id" ColumnTemplate="@MemberTracks" Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                @if (AllowEdit) {
+                    <Button Text="@item.Title" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@Busy"
+                            Click="@(() => OpenItem.InvokeAsync(item.Id))" data-testid="prompt-overview-member" />
+                } else {
+                    <TextBlock Value="@item.Title" data-testid="prompt-overview-member" />
+                }
+                <TextBlock Value="@PromptGalleryText.FormatKind(item.Kind)" />
+                <TextBlock Value="@item.Status.ToString()" />
+                <TextBlock Value="@(item.Version == 0 ? "—" : $"v{item.Version}")" />
+                <TextBlock Value="@(item.UpdatedAtUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm"))" />
+            </Grid>
+        }
+    }
+    @if (View.Matches > 0) {
+        <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+            <TextBlock Value="@($"{offset + 1:N0}–{offset + View.Groups.Count + View.Members.Count:N0} of {View.Matches:N0} {(inGroup ? "items" : "groups")}")"
+                       role="status" data-testid="prompt-overview-range" />
+            <Cluster Gap="LayoutGap.Small">
+                <Button Text="Previous" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@(Busy || offset == 0)"
+                        Click="@(() => MoveAsync(-1))" data-testid="prompt-overview-previous" />
+                <Button Text="Next" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@(Busy || View.Matches - offset <= PromptOverviewRequest.PageSize)"
+                        Click="@(() => MoveAsync(1))" data-testid="prompt-overview-next" />
+            </Cluster>
+        </Cluster>
+    }
+</Stack>
+
+@code {
+    private const string GroupTracks = "minmax(0, 2fr) minmax(0, 1.5fr) repeat(4, minmax(4rem, .45fr))";
+    private const string MemberTracks = "minmax(0, 4fr) repeat(3, minmax(6rem, 1fr)) 10rem";
+    private static readonly PromptOverviewAxis[] Axes = Enum.GetValues<PromptOverviewAxis>();
+    private string? search;
+    private PromptArtifactStatus? status;
+
+    [Parameter, EditorRequired] public PromptGalleryOverview View { get; set; } = default!;
+    [Parameter] public bool AllowEdit { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool Stale { get; set; }
+    [Parameter] public EventCallback<PromptOverviewRequest> Navigate { get; set; }
+    [Parameter] public EventCallback Back { get; set; }
+    [Parameter] public EventCallback<PromptGalleryFilterValues> Browse { get; set; }
+    [Parameter] public EventCallback<Guid> OpenItem { get; set; }
+
+    protected override void OnInitialized() {
+        search = View.Request.Search;
+        status = View.Request.Status;
+    }
+
+    private static string AxisLabel(PromptOverviewAxis axis) => axis switch {
+        PromptOverviewAxis.Phase => "Phase",
+        PromptOverviewAxis.Tag => "Tag",
+        PromptOverviewAxis.Source => "Source group",
+        _ => throw new ArgumentOutOfRangeException(nameof(axis))
+    };
+
+    private static string GroupLabel(string name) => name.Length == 0 ? "(Unassigned)" : name;
+
+    private Task ApplyAsync() => Navigate.InvokeAsync(View.Request with { Search = search ?? "", PageIndex = 0, Status = status });
+
+    private Task HandleKey(KeyboardEventArgs e) => e.Key == "Enter" && !Busy ? ApplyAsync() : Task.CompletedTask;
+
+    private Task MoveAsync(int delta) => Navigate.InvokeAsync(View.Request with { PageIndex = View.Request.PageIndex + delta });
+}

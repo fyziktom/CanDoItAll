@@ -46,6 +46,9 @@ public sealed class PromptTestSuitePersistenceTests {
         Assert.False(row.HasUnpublishedChanges);
         Assert.Equal(1, version.Version);
         Assert.Equal(row.DraftJson, version.ContentJson);
+        var audit = await verify.Set<PromptChangeRecord>().Where(item => item.TargetId == request.SuiteId).ToArrayAsync();
+        Assert.Equal(2, audit.Length);
+        Assert.Single(audit, item => item.Kind == PromptChangeKind.SuitePublished);
     }
 
     [Fact]
@@ -67,10 +70,34 @@ public sealed class PromptTestSuitePersistenceTests {
         Assert.Equal(saved.Content.Title, current.Content.Title);
         Assert.Equal(saved.Summary.Revision, current.Summary.Revision);
         Assert.Equal(0, current.Summary.LatestVersion);
+        await using var verify = await services.GetRequiredService<IDbContextFactory<PromptsDbContext>>().CreateDbContextAsync();
+        Assert.Equal(1, await verify.Set<PromptChangeRecord>().CountAsync(item => item.TargetId == initial.SuiteId));
     }
 
-    private sealed class TestAccess : IPromptTestSuiteAccess {
+    [Fact]
+    public async Task A_database_rejection_of_the_audit_entry_rolls_back_publication_and_revision() {
+        await using var app = await TestApplication.CreateAsync();
+        await using var scope = app.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var changes = services.GetRequiredService<PromptGalleryChanges>();
+        var factory = services.GetRequiredService<IDbContextFactory<PromptsDbContext>>();
+        var writer = new PromptTestSuiteService(factory, new TestAccess(), changes, new SystemClock());
+        var saved = await writer.SaveAsync(new(Guid.NewGuid(), 0, PromptTestSuiteExamples.Create()));
+        var id = saved.Summary.SuiteId;
+        var invalidActor = new PromptAuditActor(PromptActorKind.User, new string('x', 65));
+        var publisher = new PromptTestSuiteService(factory, new TestAccess(invalidActor), changes, new SystemClock());
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => publisher.PublishAsync(new(id, saved.Summary.Revision)));
+        Assert.Contains(error.Entries, entry => entry.Entity is PromptChangeRecord);
+        await using var verify = await factory.CreateDbContextAsync();
+        var current = await verify.Set<PromptTestSuiteRecord>().SingleAsync(item => item.SuiteId == id);
+        Assert.Equal(saved.Summary.Revision, current.Revision);
+        Assert.Equal(0, current.LatestVersion);
+        Assert.False(await verify.Set<PromptTestSuiteVersionRecord>().AnyAsync(item => item.SuiteId == id));
+        Assert.Equal(1, await verify.Set<PromptChangeRecord>().CountAsync(item => item.TargetId == id));
+    }
+
+    private sealed class TestAccess(PromptAuditActor? actor = null) : IPromptTestSuiteAccess {
         public ValueTask<PromptTestSuiteOwner> RequireAsync(bool write, CancellationToken cancellationToken)
-            => ValueTask.FromResult(new PromptTestSuiteOwner("test-owner"));
+            => ValueTask.FromResult(new PromptTestSuiteOwner("test-owner", actor));
     }
 }

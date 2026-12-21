@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Claims;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.Infrastructure.ControlPlane;
+using CanDoItAll.Modules.Prompts;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Web;
 using CanDoItAll.Web.Api;
@@ -84,6 +85,20 @@ public sealed class AgentChatOwnerProviderTests {
     public async Task Invalid_authenticated_identity_is_denied(string? subject, string issuer, bool expired) {
         await Assert.ThrowsAsync<WebCurrentPrincipalDeniedException>(async () =>
             await OwnerAsync(Principal(subject, "session", expired, issuer)));
+    }
+
+    [Fact]
+    public async Task Background_admission_keeps_the_authenticated_actor_separate_from_the_conversation_owner() {
+        var id = Guid.NewGuid();
+        var principal = Principal("first", id.ToString("N"));
+        ((ClaimsIdentity)principal.Identity!).AddClaim(new(ApiManagedTokenClaims.Version, ApiManagedTokenClaims.CurrentVersion));
+        var registry = new CredentialRegistry(new(id, "first", "Curator", DateTimeOffset.UtcNow.AddHours(-1),
+            DateTimeOffset.UtcNow.AddHours(1), []));
+        var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = principal } };
+        using var owner = Create(new AnonymousInteractiveAccessPrincipalProvider(), http, OptionsFor(true), registry);
+        var admission = Assert.IsType<WebAgentChatAdmission>(await owner.AdmitAsync(default));
+        Assert.Equal(await owner.GetOwnerAsync(), admission.Owner);
+        Assert.Equal(new PromptAuditActor(PromptActorKind.Machine, id.ToString("D"), "Curator"), admission.Actor);
     }
 
     [Fact]

@@ -4,6 +4,11 @@
     var readOnly = !AllowEdit || editor.Version.HasValue;
 }
 
+@if (editor.Run is { } run) {
+    <PromptSuiteRunSurface @key="run" Run="@run" Exit="@(() => ToggleRun(false))" />
+    return;
+}
+
 <EditForm @key="editor" EditContext="@editor.Context">
     <Stack GapScale="LayoutGap.Large" AlignItems="AlignItems.Stretch">
         <Grid Columns="1" ColumnsMd="2" Gap="LayoutGap.Large">
@@ -28,12 +33,26 @@
                 <Button Text="Previous" Icon="chevron_left" Size="ButtonSize.Small" Tone="ButtonTone.Default"
                         Disabled="@(Busy || editor.Position == 0)" Click="@(() => editor.Select(editor.Position - 1))"
                         data-testid="prompt-suite-previous" />
-                <TextBlock TextStyle="TextStyle.Subtitle2" Value="@($"Case {editor.Position + 1} of {editor.Cases.Count}")" />
+                @if (editor.Cases.Count > 1) {
+                    <SelectInput TValue="int" Value="@editor.Position" ValueChanged="@editor.Select" disabled="@Busy"
+                                 Class="max-w-sm" aria-label="Jump to case" data-testid="prompt-suite-jump">
+                        @for (var i = 0; i < editor.Cases.Count; i++) {
+                            var input = editor.Cases[i].Input;
+                            var preview = input.Length > 38 ? $"{input[..38]}…" : input;
+                            <option value="@i">@($"Case {i + 1} of {editor.Cases.Count} · {preview}")</option>
+                        }
+                    </SelectInput>
+                } else {
+                    <TextBlock TextStyle="TextStyle.Subtitle2" Value="Case 1 of 1" />
+                }
                 <Button Text="Next" Icon="chevron_right" Size="ButtonSize.Small" Tone="ButtonTone.Default"
                         Disabled="@(Busy || editor.Position + 1 == editor.Cases.Count)" Click="@(() => editor.Select(editor.Position + 1))"
                         data-testid="prompt-suite-next" />
             </Cluster>
-            @if (!readOnly) {
+            @if (editor.Version.HasValue) {
+                <Button Text="Test supplied responses" Icon="fact_check" Disabled="@Busy"
+                        Click="@(() => ToggleRun(true))" data-testid="prompt-suite-run-open" />
+            } else if (!readOnly) {
                 <Cluster Gap="LayoutGap.Small">
                     <Button Text="Add case" Icon="add" Size="ButtonSize.Small" Tone="ButtonTone.Default"
                             Click="@(() => Change(editor.AddCase))" Disabled="@(Busy || editor.Cases.Count >= PromptTestSuiteLimits.MaximumCases)"
@@ -87,9 +106,9 @@
             <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
                 <FormField Text="Answer matching">
                     <SelectInput @bind-Value="current.Match" @bind-Value:after="Touch" disabled="@(readOnly || Busy)" data-testid="prompt-suite-match">
-                        <option value="@PromptAnswerMatch.Exact">Exact text</option>
-                        <option value="@PromptAnswerMatch.Trimmed">Ignore outer whitespace</option>
-                        <option value="@PromptAnswerMatch.TrimmedIgnoreCase">Ignore outer whitespace and case</option>
+                        @foreach (var match in Enum.GetValues<PromptAnswerMatch>()) {
+                            <option value="@match">@PromptTestSuiteEditor.MatchLabel(match)</option>
+                        }
                     </SelectInput>
                 </FormField>
                 @if (current.Answers.Count == 0) {
@@ -136,6 +155,15 @@
     [Parameter] public EventCallback Changed { get; set; }
     [Parameter] public EventCallback<int> VersionSelected { get; set; }
     [Parameter] public EventCallback<PromptTestSuiteEditor.Case> PickRequested { get; set; }
+
+    private Task ToggleRun(bool open) {
+        if (open) {
+            Editor.BeginRun();
+        } else {
+            Editor.EndRun();
+        }
+        return Changed.InvokeAsync();
+    }
 
     private Task Change(Action action) {
         if (Busy || !AllowEdit || Editor.Version.HasValue) {

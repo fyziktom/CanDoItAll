@@ -67,7 +67,7 @@
         </Stack>
     </ChildContent>
     <Footer>
-        <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+        <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap">
             @if (leaving is { } close) {
                 <TextBlock Value="Discard unsaved changes?" />
                 <Cluster Gap="LayoutGap.Small">
@@ -79,7 +79,14 @@
             } else if (editor is { } current) {
                 <Button Text="All suites" Icon="arrow_back" Tone="ButtonTone.Default" Disabled="@busy"
                         Click="@(() => LeaveAsync(false))" data-testid="prompt-suite-back" />
-                @if (AllowEdit) {
+                @if (current.Summary is not null && !current.IsRunning) {
+                    <Button Text="Change history" Icon="history" Tone="ButtonTone.Default" Disabled="@busy"
+                            Click="@(() => historyOpen = true)" data-testid="prompt-suite-history" />
+                    @if (current.Version.HasValue) {
+                        <PromptSuiteTransfer @key="current" Disabled="@busy" SuiteId="@current.SuiteId" Version="@current.Version" />
+                    }
+                }
+                @if (AllowEdit && !current.IsRunning) {
                     <Cluster Gap="LayoutGap.Small">
                         @if (current.Summary is not null || blocked) {
                             <Button Text="Make a copy" Icon="content_copy" Disabled="@busy" Tone="ButtonTone.Default"
@@ -96,12 +103,17 @@
             } else {
                 <Button Text="Close" Tone="ButtonTone.Default" Click="@(() => LeaveAsync(true))" />
                 @if (!retired && AllowEdit && page is not null) {
+                    <PromptSuiteTransfer Disabled="@busy" Imported="@((PromptTestSuiteContent content) => Create(content))" />
                     <Button Text="New suite" Icon="add" Disabled="@busy" Click="@(() => Create())" data-testid="prompt-suite-new" />
                 }
             }
         </Cluster>
     </Footer>
 </Dialog>
+
+@if (historyOpen && !retired && editor is { } selected) {
+    <PromptHistoryHost @key="selected" SuiteId="@selected.SuiteId" Closed="@(() => historyOpen = false)" />
+}
 
 @code {
     private const int PageSize = 12;
@@ -115,6 +127,7 @@
     private bool busy;
     private bool blocked;
     private bool retired;
+    private bool historyOpen;
     private bool? leaving;
     private string? error;
 
