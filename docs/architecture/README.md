@@ -3,6 +3,8 @@
 The architecture documentation is intentionally small:
 
 - [Overview](overview.md) defines boundaries and dependency direction.
+- [Decision models and prompt firewall](decision-models-prompt-firewall/README.md) is a
+  proposal in Czech covering evaluation datasets, provider integration, policy, UX and testing.
 - [Current components closure](components-decoupling-closure.md) and its
   [source register](components-decoupling-register.json) map rendering, retained native
   owners, dynamic activation, validation and the next backend refactoring handoff.
