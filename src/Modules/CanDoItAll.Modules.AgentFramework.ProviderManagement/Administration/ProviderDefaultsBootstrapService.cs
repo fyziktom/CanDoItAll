@@ -79,12 +79,8 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
     private async Task<(Guid ProviderId, bool Changed)> PrepareProvidersAsync(
         ProvidersDbContext dbContext, Guid? openAiSecretId, CancellationToken cancellationToken) {
         var changed = false;
-        var openAiProvider = await dbContext.Set<ProviderProfile>()
-            .SingleOrDefaultAsync(item => item.Id == RuntimeBootstrapOpenAiProviderId, cancellationToken)
-            ?? await dbContext.Set<ProviderProfile>()
-                .Where(item => item.Name == RuntimeBootstrapOpenAiProviderName)
-                .OrderBy(item => item.Id)
-                .FirstOrDefaultAsync(cancellationToken);
+        var openAiProvider = await FindOpenAiProfileAsync(dbContext, RuntimeBootstrapOpenAiProviderId,
+            RuntimeBootstrapOpenAiProviderName, cancellationToken);
         if (openAiProvider is null) {
             openAiProvider = new ProviderProfile {
                 Id = RuntimeBootstrapOpenAiProviderId,
@@ -118,12 +114,8 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
             changed |= UpdateRuntimeBootstrapOpenAiProviderConfigurationJson(openAiProvider);
         }
 
-        var openAiChatCompletionsProvider = await dbContext.Set<ProviderProfile>()
-            .SingleOrDefaultAsync(item => item.Id == RuntimeBootstrapOpenAiChatCompletionsProviderId, cancellationToken)
-            ?? await dbContext.Set<ProviderProfile>()
-                .Where(item => item.Name == RuntimeBootstrapOpenAiChatCompletionsProviderName)
-                .OrderBy(item => item.Id)
-                .FirstOrDefaultAsync(cancellationToken);
+        var openAiChatCompletionsProvider = await FindOpenAiProfileAsync(dbContext, RuntimeBootstrapOpenAiChatCompletionsProviderId,
+            RuntimeBootstrapOpenAiChatCompletionsProviderName, cancellationToken);
         if (openAiChatCompletionsProvider is null) {
             openAiChatCompletionsProvider = new ProviderProfile {
                 Id = RuntimeBootstrapOpenAiChatCompletionsProviderId,
@@ -162,6 +154,19 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
         return (openAiProvider.Id, changed);
     }
 
+    private static async Task<ProviderProfile?> FindOpenAiProfileAsync(
+        ProvidersDbContext dbContext, Guid id, string name, CancellationToken cancellationToken) {
+        var matches = await dbContext.Set<ProviderProfile>()
+            .Where(item => item.Id == id || item.Name == name)
+            .OrderBy(item => item.Id)
+            .ToListAsync(cancellationToken);
+        var byId = matches.FirstOrDefault(item => item.Id == id);
+        if (byId is not null && SharedProviderProfileOwnershipPolicy.IsSourceManagedConnector(byId.ConnectorPluginKey)) {
+            throw new InvalidOperationException($"Managed provider Id '{id:D}' belongs to a shared import.");
+        }
+        return byId ?? matches.FirstOrDefault(item => !SharedProviderProfileOwnershipPolicy.IsSourceManagedConnector(item.ConnectorPluginKey));
+    }
+
     private async Task<bool> EnsureManagedCatalogProviderSeedsAsync(
         ProvidersDbContext dbContext,
         Guid? openAiSecretId,
@@ -182,17 +187,20 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
                 .FirstOrDefault(provider => provider.Id == seed.Id);
             var byName = existingProviders
                 .FirstOrDefault(provider =>
+                    provider.Id != seed.Id &&
+                    !SharedProviderProfileOwnershipPolicy.IsSourceManagedConnector(provider.ConnectorPluginKey) &&
                     string.Equals(
                         provider.Name,
                         seed.Name,
                         StringComparison.Ordinal));
             if (byId is not null &&
-                !string.Equals(byId.Name, seed.Name, StringComparison.Ordinal)) {
+                (SharedProviderProfileOwnershipPolicy.IsSourceManagedConnector(byId.ConnectorPluginKey) ||
+                 !string.Equals(byId.Name, seed.Name, StringComparison.Ordinal))) {
                 throw new InvalidOperationException(
                     $"Managed provider seed '{seed.Name}' cannot use Id '{seed.Id:D}' because that Id belongs to '{byId.Name}'.");
             }
 
-            if (byName is not null && byName.Id != seed.Id) {
+            if (byName is not null) {
                 throw new InvalidOperationException(
                     $"Managed provider seed '{seed.Name}' must use Id '{seed.Id:D}', but the canonical provider uses '{byName.Id:D}'.");
             }

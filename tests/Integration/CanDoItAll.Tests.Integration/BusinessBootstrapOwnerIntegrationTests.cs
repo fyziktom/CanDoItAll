@@ -68,6 +68,33 @@ public sealed class BusinessBootstrapOwnerIntegrationTests {
     }
 
     [Fact]
+    public async Task Startup_keeps_shared_imports_distinct_from_local_profiles_with_the_same_display_name() {
+        await using var application = await EmptyApplicationAsync();
+        var profile = application.Services.GetRequiredService<ICanonicalRuntimeDatabase>().Profile;
+        var imported = new[] { "Local Ollama", ManagedSeedProviderFallbacks.OpenAiDefaultProviderName, ManagedSeedProviderFallbacks.OpenAiChatCompletionsProviderName }
+            .Select(name => new ProviderProfile {
+                Id = Guid.NewGuid(), Name = name, ConnectorPluginKey = ProviderConnectorKeys.SharedImport, DefaultModel = "shared-model"
+            }).ToArray();
+        await using (var providers = Providers(profile)) {
+            providers.AddRange(imported);
+            await providers.SaveChangesAsync();
+        }
+        await SeedOwnersAsync(application.Services, profile, null);
+        await SeedOwnersAsync(application.Services, profile, null);
+        await using var read = Providers(profile);
+        var rows = await read.Set<ProviderProfile>().ToListAsync();
+        foreach (var shared in imported) {
+            var saved = Assert.Single(rows, item => item.Id == shared.Id);
+            Assert.Equal("shared-model", saved.DefaultModel);
+            Assert.Equal(ProviderConnectorKeys.SharedImport, saved.ConnectorPluginKey);
+            Assert.Single(rows, item => item.Name == shared.Name && item.Id != shared.Id);
+        }
+        Assert.Contains(rows, item => item.Id == OllamaId && item.ConnectorPluginKey == ProviderConnectorKeys.Ollama);
+        Assert.Contains(rows, item => item.Id == OpenAiId);
+        Assert.Contains(rows, item => item.Id == ChatCompletionsId);
+    }
+
+    [Fact]
     public async Task Startup_preserves_discovered_catalogs_and_explicit_decision_routes() {
         await using var application = await EmptyApplicationAsync();
         var profile = application.Services.GetRequiredService<ICanonicalRuntimeDatabase>().Profile;
