@@ -125,7 +125,8 @@ internal sealed class ApiAccessExceptionFilter(ILogger<ApiAccessExceptionFilter>
         } catch (InvalidOperationException) {
             return ApiAccessEndpoints.Error(400, "The requested access operation is invalid.", "api.access-invalid");
         } catch (Exception exception) when (exception is not OperationCanceledException) {
-            logger.LogError("API access operation failed: {ErrorType}.", exception.GetType().Name);
+            logger.LogError("API access operation failed with {ErrorType} (HRESULT {ErrorCode:X8}).",
+                exception.GetType().Name, exception.HResult);
             return ApiAccessEndpoints.Error(503, "The access store is unavailable.", "api.access-unavailable");
         }
     }

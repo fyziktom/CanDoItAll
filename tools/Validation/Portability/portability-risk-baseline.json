@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-20T21:06:04.557770+00:00",
+  "generated_utc": "2026-12-21T00:52:41.523986+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16404,
+  "allowance_count": 16407,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -9777,6 +9777,18 @@
     },
     {
       "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/ApiAuthorityFileRead.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "8dc47b972b05e4f5928046c46c03f8d7fcbe869118f06e5a54eca1bcb110b678",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/ApiAuthorityFileRead.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "a748356cef1b02faffa6b438dafd9201110ec8ab96ecbab613d30dbb800997d1",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/ApiAuthorityFileRead.cs",
       "category": "link-reparse",
       "source_fingerprint": "97e646a4c7eead4680dd6b523e753da63608d0a4860083704375fae8da23a0a3",
       "count": 1
@@ -9791,6 +9803,12 @@
       "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/ApiAuthorityFileRead.cs",
       "category": "os-branch",
       "source_fingerprint": "44b914ab3c3d9af6c0d4cbc1c3951d7ed6cf40635f7d266efb247ccf8b5db4ed",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Infrastructure/ControlPlane/ApiAuthorityFileRead.cs",
+      "category": "os-branch",
+      "source_fingerprint": "6a8ba5078262a4189c180d5d965d64fcbe1b249b72da94536b4bff654e4ba14e",
       "count": 1
     },
     {

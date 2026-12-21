@@ -12,6 +12,7 @@ using static CanDoItAll.Tests.Integration.Api.ApiUserSessionIntegrationTests;
 
 namespace CanDoItAll.Tests.Integration.Api;
 
+[Trait("Category", "HostPlatform")]
 public sealed class ApiSessionBoundaryTests {
     [Fact]
     public async Task Real_handler_rejects_invalid_crypto_duplicate_claims_and_managed_metadata_drift() {
@@ -142,7 +143,8 @@ public sealed class ApiSessionBoundaryTests {
         var expectedScopes = current.AllowedScopes.Append(ApiAccessScopeNames.Session).Order(StringComparer.Ordinal).ToArray();
         var fresh = await LoginAsync(host.Client, user.UserName, reset.IsSuccessStatusCode ? replacement : password);
         Assert.Equal(expectedScopes, fresh.Scopes.Order(StringComparer.Ordinal));
-        Assert.True(racingLogin.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized);
+        Assert.True(racingLogin.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized,
+            $"Concurrent login returned HTTP {(int)racingLogin.StatusCode}.");
         if (racingLogin.IsSuccessStatusCode) {
             var raced = (await racingLogin.Content.ReadFromJsonAsync<ApiLoginResult>())!;
             SetToken(host.Client, raced.Token);

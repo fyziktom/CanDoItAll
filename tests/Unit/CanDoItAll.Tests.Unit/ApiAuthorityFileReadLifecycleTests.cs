@@ -11,6 +11,34 @@ public sealed class ApiAuthorityFileReadLifecycleTests {
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(10);
 
     [Fact]
+    public async Task A_brief_windows_publication_gap_reads_the_new_bytes_and_respects_cancellation() {
+        if (!OperatingSystem.IsWindows()) {
+            return;
+        }
+        await using var environment = CanDoItAllTestEnvironment.Create("authority-publication-gap");
+        var path = Path.Combine(environment.ControlPlaneRootPath, "published.json");
+        var expected = Encoding.UTF8.GetBytes("{\"generation\":2}");
+        Directory.CreateDirectory(environment.ControlPlaneRootPath);
+        var reading = ApiAuthorityFileRead.ReadFileAsync(path, 256, CancellationToken.None).AsTask();
+        Assert.False(reading.IsCompleted);
+        File.WriteAllBytes(path, expected);
+        Assert.Equal(expected, (await reading.WaitAsync(TestTimeout)).ToArray());
+
+        Task<ReadOnlyMemory<byte>> duringReplacement;
+        await using (var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+            using var cancellation = new CancellationTokenSource();
+            var cancelled = ApiAuthorityFileRead.ReadFileAsync(path, 256, cancellation.Token).AsTask();
+            Assert.False(cancelled.IsCompleted);
+            cancellation.Cancel();
+            var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+            Assert.Equal(cancellation.Token, error.CancellationToken);
+            duringReplacement = ApiAuthorityFileRead.ReadFileAsync(path, 256, CancellationToken.None).AsTask();
+            Assert.False(duringReplacement.IsCompleted);
+        }
+        Assert.Equal(expected, (await duringReplacement.WaitAsync(TestTimeout)).ToArray());
+    }
+
+    [Fact]
     public async Task Pending_read_cancellation_is_awaited_until_the_stream_retires_without_late_success() {
         await using var stream = new PendingReadStream();
         using var cancellation = new CancellationTokenSource();

@@ -7,6 +7,9 @@ internal sealed class ApiAuthorityFileRead(IPhysicalFileSystemPathPolicy policy,
     internal const int MaximumAccountBytes = 64 * 1024 * 1024;
     internal const int MaximumTokenBytes = 64 * 1024;
     internal const int MaximumHeaderBytes = 4 * 1024;
+    private const int WindowsSharingViolation = unchecked((int)0x80070020);
+    private const int MaximumOpenRetries = 10;
+    private static readonly TimeSpan OpenRetryInterval = TimeSpan.FromMilliseconds(10);
     private const UnixFileMode PrivateDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private const UnixFileMode PrivateFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
@@ -30,10 +33,8 @@ internal sealed class ApiAuthorityFileRead(IPhysicalFileSystemPathPolicy policy,
     internal async ValueTask<ReadOnlyMemory<byte>> ReadAsync(string fileName, int maximumBytes,
         CancellationToken cancellationToken, bool prefixOnly = false) {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidateDirectory();
         var path = Path.Combine(DirectoryPath, fileName);
-        ValidatePath(path, isDirectory: false);
-        await using var stream = OpenRead(path);
+        await using var stream = await OpenPublishedAsync(path, cancellationToken, this).ConfigureAwait(false);
         if (!OperatingSystem.IsWindows() && File.GetUnixFileMode(stream.SafeFileHandle) != PrivateFileMode) {
             throw new ApiAuthorityReadException(ApiAuthorityReadFailure.UnsafePath);
         }
@@ -44,8 +45,24 @@ internal sealed class ApiAuthorityFileRead(IPhysicalFileSystemPathPolicy policy,
 
     internal static async ValueTask<ReadOnlyMemory<byte>> ReadFileAsync(string path, int maximumBytes,
         CancellationToken cancellationToken) {
-        await using var stream = OpenRead(path);
+        await using var stream = await OpenPublishedAsync(path, cancellationToken).ConfigureAwait(false);
         return await ReadBoundedAsync(stream, maximumBytes, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<FileStream> OpenPublishedAsync(string path, CancellationToken cancellationToken,
+        ApiAuthorityFileRead? location = null) {
+        // Windows can briefly report a missing or sharing-locked target during File.Replace.
+        for (var attempt = 0; ; attempt++) {
+            cancellationToken.ThrowIfCancellationRequested();
+            location?.ValidateDirectory();
+            try {
+                location?.ValidatePath(path, isDirectory: false);
+                return OpenRead(path);
+            } catch (IOException error) when (OperatingSystem.IsWindows() && attempt < MaximumOpenRetries &&
+                (error is FileNotFoundException || error.HResult == WindowsSharingViolation)) {
+                await Task.Delay(OpenRetryInterval, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     internal static async ValueTask<ReadOnlyMemory<byte>> ReadBoundedAsync(Stream stream, int maximumBytes,
