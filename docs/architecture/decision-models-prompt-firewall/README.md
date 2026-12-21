@@ -17,6 +17,7 @@ První část P1 zavádí [soukromé textové sady v Galerii](../../../src/Modul
 | [5. UX a obrazovky](05-ux.md) | Cesty uživatele, náčrty Galerie a výsledků, průvodce pro obě plátna, profily modelů a správa ochrany. |
 | [6. Implementace, testování a nasazení](06-delivery.md) | Etapy P0–P10, jejich závislosti, ověření T0–T10, migrace, metriky přijetí a návrat verze. |
 | [7. Ověření první části Galerie](07-gallery-validation.md) | Dodané funkce, testovací filtry, výsledky a hranice ověření. |
+| [8. Audit a přehledy pro správce](08-audit-and-overviews.md) | Původ změn, rozsah ochrany, práce s velkými skupinami a rozdělením dat v průvodci. |
 
 ## Co ovlivnilo návrh
 
