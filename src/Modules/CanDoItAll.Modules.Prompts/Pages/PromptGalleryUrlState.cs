@@ -17,8 +17,9 @@ public sealed record PromptGalleryUrlState(
     bool IncludeArchived = false,
     bool ChatModelOnly = true,
     int Page = 1,
-    bool ShowGroups = false) {
-    public PromptLibrarySection Section => this switch {
+    bool ShowGroups = false,
+    PromptLibrarySection? Tab = null) {
+    public PromptLibrarySection Section => Tab ?? this switch {
         { ShowGroups: true } => PromptLibrarySection.Groups,
         { FavoritesOnly: true } => PromptLibrarySection.Favorites,
         { Status: PromptArtifactStatus.Draft } => PromptLibrarySection.Drafts,
@@ -27,18 +28,25 @@ public sealed record PromptGalleryUrlState(
         _ => PromptLibrarySection.All
     };
 
-    public PromptGalleryUrlState Select(PromptLibrarySection section) => this with {
-        Page = 1,
-        Kind = section switch {
-            PromptLibrarySection.Prompts => PromptGalleryItemKind.FullPrompt,
-            PromptLibrarySection.Parts => PromptGalleryItemKind.Part,
-            _ => null
-        },
-        Status = section == PromptLibrarySection.Drafts ? PromptArtifactStatus.Draft : null,
-        FavoritesOnly = section == PromptLibrarySection.Favorites,
-        ShowGroups = section == PromptLibrarySection.Groups,
-        IncludeArchived = false
-    };
+    public PromptGalleryUrlState Select(PromptLibrarySection section) {
+        if (section is PromptLibrarySection.TestCases or PromptLibrarySection.Experiments or PromptLibrarySection.History) {
+            return new(Tab: section);
+        }
+        return this with {
+            Tab = null,
+            PromptId = null,
+            Page = 1,
+            Kind = section switch {
+                PromptLibrarySection.Prompts => PromptGalleryItemKind.FullPrompt,
+                PromptLibrarySection.Parts => PromptGalleryItemKind.Part,
+                _ => null
+            },
+            Status = section == PromptLibrarySection.Drafts ? PromptArtifactStatus.Draft : null,
+            FavoritesOnly = section == PromptLibrarySection.Favorites,
+            ShowGroups = section == PromptLibrarySection.Groups,
+            IncludeArchived = false
+        };
+    }
 
     public PromptGallerySearchRequest ToSearchRequest() => new(new PromptGalleryFilterValues {
         Text = Search ?? string.Empty,
@@ -66,7 +74,7 @@ public sealed record PromptGalleryUrlState(
     };
 }
 
-public enum PromptLibrarySection { All, Prompts, Parts, Groups, Favorites, Drafts }
+public enum PromptLibrarySection { All, Prompts, Parts, Groups, Favorites, Drafts, TestCases, Experiments, History }
 
 public sealed class PromptGalleryUrlCodec : IUrlStateCodec<PromptGalleryUrlState> {
     public const string PromptKey = "promptId";
@@ -79,6 +87,7 @@ public sealed class PromptGalleryUrlCodec : IUrlStateCodec<PromptGalleryUrlState
     public const string FavoritesKey = "favorites";
     public const string ArchivedKey = "archived";
     public const string ChatModelKey = "chatModel";
+    public const string TabKey = "tab";
     public const string GroupsKey = "groups";
     public const string PageKey = "page";
     public const int MaximumSearchLength = 500;
@@ -97,11 +106,16 @@ public sealed class PromptGalleryUrlCodec : IUrlStateCodec<PromptGalleryUrlState
         (PromptArtifactStatus.Draft, "draft"),
         (PromptArtifactStatus.Final, "final"));
 
+    private static readonly UrlTokenMap<PromptLibrarySection> Tabs = new(
+        (PromptLibrarySection.TestCases, "test-cases"),
+        (PromptLibrarySection.Experiments, "experiments"),
+        (PromptLibrarySection.History, "history"));
+
     public IReadOnlyList<string> Keys { get; } = [
-        PromptKey, SearchKey, TagsKey, KindKey, StatusKey, ProviderKey, ModelKey, FavoritesKey, ArchivedKey, ChatModelKey, PageKey, GroupsKey
+        PromptKey, SearchKey, TagsKey, KindKey, StatusKey, ProviderKey, ModelKey, FavoritesKey, ArchivedKey, ChatModelKey, PageKey, GroupsKey, TabKey
     ];
 
-    public PromptGalleryUrlState Read(UrlQuery query) => new(
+    public PromptGalleryUrlState Read(UrlQuery query) => query.GetToken(TabKey, Tabs) is { } tab ? new(Tab: tab) : new(
         query.GetId(PromptKey),
         query.GetText(SearchKey, MaximumSearchLength),
         ReadTags(query),
@@ -116,6 +130,10 @@ public sealed class PromptGalleryUrlCodec : IUrlStateCodec<PromptGalleryUrlState
         query.GetFlag(GroupsKey));
 
     public void Write(PromptGalleryUrlState state, UrlQueryWriter query) {
+        if (state.Tab.HasValue) {
+            query.Token(TabKey, state.Tab, Tabs);
+            return;
+        }
         query.Id(PromptKey, state.PromptId);
         query.Text(SearchKey, state.Search);
         if (state.Tags is { Count: > 0 } tags) {

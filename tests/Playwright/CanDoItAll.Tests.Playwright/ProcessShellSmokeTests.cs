@@ -113,6 +113,18 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         Assert.True(selected.BodyLocked);
         Assert.InRange(selected.RenderCount - maximized.RenderCount, 0, 6);
 
+        await page.Mouse.ClickAsync(point.X, point.Y, new() { Button = MouseButton.Right });
+        await page.Locator("[data-action-id='process-canvas.add-artifact-expectation']").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("process-canvas-add-window")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("process-wizard-parent")).ToHaveValueAsync("step:feature-intake");
+        await page.GetByTestId("process-wizard-cancel").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("process-canvas-add-window")).ToHaveCountAsync(0);
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Open quick create actions", Exact = true }).ClickAsync();
+        await page.Locator("[data-action-id='process-step.decision']").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("process-wizard-attach-router")).ToBeVisibleAsync();
+        await page.GetByTestId("process-wizard-cancel").ClickAsync();
+
         await page.GetByTestId("processes-canvas-recompose").ClickAsync();
         await Assertions.Expect(page.GetByTestId("processes-canvas-command-receipt"))
             .ToContainTextAsync("recomposed", new() { Timeout = 30_000 });
@@ -256,6 +268,8 @@ public sealed class ProcessShellSmokeTests : IAsyncLifetime {
         await ExpectTextContainsAsync(page.GetByTestId("processes-canvas-selection"), "Capture architecture decision demand");
         await page.GetByTestId("processes-canvas-toggle-toolbox").ClickAsync();
         await page.GetByTestId("processes-canvas-toolbox-process-step-implementation").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("process-wizard-parent")).ToHaveValueAsync("step:decision-intake");
+        await page.GetByTestId("process-wizard-apply").ClickAsync();
         await ExpectTextContainsAsync(page.GetByTestId("processes-canvas-command-receipt"), "accepted");
         await page.GetByTestId("processes-canvas-node-step-implementation")
             .WaitForAsync(new() { State = WaitForSelectorState.Attached });

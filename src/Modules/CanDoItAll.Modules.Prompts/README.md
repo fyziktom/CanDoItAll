@@ -38,12 +38,14 @@ rebuild. A canonical Prompt state check explicitly enlists and locks the source 
 before an incremental index mutation, so a delayed projection cannot replace a
 newer canonical state. Derived index and activity errors remain logged after commit.
 
-## Overview and change history
+## Groups and change history
 
-**Overview** groups the active library by source, tag or phase. The database computes totals
+**Groups** organizes the active library by source, tag or phase. The database computes totals
 and returns ten groups or ten members at a time. A prompt may belong to several tags.
 Selecting a status reopens Gallery search. Selecting a group narrows the overview to
-its members. Editors can open a member and inspect **Change history** directly.
+its members. Editors can inspect that item’s history in the editor or use the **Change history**
+tab (`/prompt-gallery?tab=history`) to review changes across prompts. To inspect one private suite,
+open **Change history** in its editor.
 
 The additive migration `20261221142039_AddPromptChangeHistory` creates `Prompts_Changes`.
 Each recorded change commits with its source write. History includes the UTC time,
@@ -60,7 +62,11 @@ requires read access and is restricted to the current owner.
 
 ## Private test suites
 
-Open **Test suites** in Prompt Gallery to start with a blank draft, copy the 24
+**Experiments & results** (`/prompt-gallery?tab=experiments`) lists private suites. Choose a
+published version to inspect its saved results or plan a new run. Opening the list or viewing
+results does not submit requests to a model.
+
+Select **Private test cases** (`/prompt-gallery?tab=test-cases`) to start with a blank draft, copy the 24
 Czech and English examples or try the 600 provisional safety cases. Neither
 template writes data on startup. Edit one case at a time, optionally pin a published
 full prompt, add alternative answers and select how to compare text. Save the
@@ -195,6 +201,9 @@ yes/no label and exclude unresolved responses from rate denominators. The
 Wilson intervals are descriptive when repetitions or families are correlated.
 
 ## Prompt firewall
+
+Manage access rules, simulation, enforcement and policy history in **Settings → Prompt firewall**
+(`/settings?tab=prompt-firewall`). Prompt Gallery remains the source of versioned prompt text.
 
 The application supplies the trusted input channel and verified scope IDs. An initial
 profile has no active rules. Publishing a complete replacement requires a live

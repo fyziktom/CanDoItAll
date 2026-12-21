@@ -9,26 +9,67 @@
 @inject ILogger<PromptTestSuiteHost> Log
 
 <NavigationLock OnBeforeInternalNavigation="CheckNavigation" ConfirmExternalNavigation="@HasPendingWork" />
-<Dialog IsOpen="true" Eyebrow="Prompt gallery" Title="Test suites" Subtitle="@Subtitle" Size="ModalSize.Wide"
-        DenseChrome="true" CloseOnBackdrop="false" TestId="prompt-test-suites-dialog" OnClose="@(() => LeaveAsync(true))">
-    <ChildContent>
-        <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
-            @if (error is not null) {
-                <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="prompt-suite-error">
-                    <TextBlock Value="@error" />
-                </Alert>
-            }
-            @if (retired) {
-                <TextBlock Value="Gallery access changed. Reopen with current access to continue." />
-            } else if (picking is not null) {
-                <PromptGallerySearchHost Compact="true" PageSize="8" AllowEdit="false" AllowFavorites="false"
-                                         Request="@pickerRequest" SelectText="Use version" Selected="SelectPromptAsync" />
-            } else if (editor is not null) {
-                <PromptTestSuiteSurface @key="editor" Editor="@editor" Busy="@(busy || leaving.HasValue)" AllowEdit="@AllowEdit"
-                                        Changed="Edited" VersionSelected="SelectVersionAsync" PickRequested="Pick"
-                                        FileSelected="AttachAsync" Experiment="@(() => experimentOpen = true)" />
-            } else if (page is not null) {
-                @if (AllowEdit) {
+@if (editor is null) {
+    <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch"
+           data-testid="@(Results ? "prompt-experiment-suites" : "prompt-test-suites")">
+        @Feedback
+        @if (retired) {
+            <TextBlock Value="Gallery access changed. Reopen with current access to continue." />
+        } else if (page is not null) {
+            <FormSection Title="@(Results ? "Experiments & results" : "Private test cases")"
+                         Description="@(Results ? "Choose a published version to review saved experiments or start a run. Opening results does not contact a model." : "Organize cases, attachments and answer keys into private, versioned test suites.")">
+                <Actions>
+                    @if (!Results && AllowEdit) {
+                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                            <PromptSuiteTransfer Disabled="@busy" Imported="@((PromptTestSuiteContent content) => Create(content))" />
+                            <Button Text="New suite" Icon="add" Disabled="@busy" Click="@(() => Create())" data-testid="prompt-suite-new" />
+                        </Cluster>
+                    }
+                </Actions>
+                <ChildContent>
+                    @if (page.TotalCount == 0) {
+                        <EmptyState Title="No test suites yet"
+                                    Description="@(Results ? "Create and publish a suite in Private test cases." : "Start with a new suite, import a file or use a set of examples.")" />
+                    }
+                    @foreach (var item in page.Items) {
+                        <Cluster @key="item.SuiteId" Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap"
+                                 data-testid="prompt-suite-row">
+                            @if (Results) {
+                                <TextBlock Value="@item.Title" />
+                                @if (item.LatestVersion > 0) {
+                                    <Cluster Gap="LayoutGap.Small">
+                                        <SelectInput TValue="int" Value="@VersionOf(item)" Disabled="@busy" aria-label="@($"Version of {item.Title}")"
+                                                     ValueChanged="picked => versions[item.SuiteId] = picked" data-testid="prompt-results-version">
+                                            @for (var version = item.LatestVersion; version > 0; version--) {
+                                                <option value="@version">@($"Published v{version}")</option>
+                                            }
+                                        </SelectInput>
+                                        <Button Text="Experiments &amp; results" Disabled="@busy" Icon="analytics" Tone="ButtonTone.Default"
+                                                Click="@(() => ReviewAsync(item))" data-testid="prompt-results-open" />
+                                    </Cluster>
+                                } else {
+                                    <TextBlock TextStyle="TextStyle.Caption" Value="Publish this suite in Private test cases first." />
+                                }
+                            } else {
+                                <Button Text="@item.Title" Variant="Variant.Text" Disabled="@busy" data-testid="prompt-suite-open"
+                                        Click="@(() => OpenAsync(item.SuiteId, null))" />
+                                <TextBlock TextStyle="TextStyle.Caption" Value="@Describe(item)" />
+                            }
+                        </Cluster>
+                    }
+                    @if (page.TotalCount > PageSize || offset > 0) {
+                        <Cluster Gap="LayoutGap.Small">
+                            <Button Text="Previous" Disabled="@(busy || offset == 0)" Tone="ButtonTone.Default"
+                                    Click="@(() => ListAsync(offset - PageSize))" />
+                            <TextBlock Value="@($"{offset + 1}–{offset + page.Items.Count} of {page.TotalCount}")" />
+                            <Button Text="Next" Disabled="@(busy || offset + PageSize >= page.TotalCount)" Tone="ButtonTone.Default"
+                                    Click="@(() => ListAsync(offset + PageSize))" />
+                        </Cluster>
+                    }
+                </ChildContent>
+            </FormSection>
+            @if (AllowEdit && !Results) {
+                <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Medium">
                     <FormSection Title="Prompt safety examples · 24 cases in Czech and English">
                         <Actions>
                             <Button Text="Use examples" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@busy"
@@ -48,90 +89,91 @@
                                        Value="Training, calibration and test partitions. Ambiguous cases need manual review. Independent validation is pending." />
                         </ChildContent>
                     </FormSection>
-                }
-                @if (page.TotalCount == 0) {
-                    <EmptyState Title="No test suites yet" Description="Group prompts and alternative answers to test how responses will be graded." />
+                </Grid>
+            }
+        } else if (!busy) {
+            <Button Text="Retry" Click="@(() => ListAsync(0))" />
+        }
+    </Stack>
+} else if (editor is { } draft) {
+    <Dialog IsOpen="true" Eyebrow="Private test cases" Title="Test suite" Subtitle="@Subtitle" Size="ModalSize.Wide"
+            DenseChrome="true" CloseOnBackdrop="false" TestId="prompt-test-suites-dialog" OnClose="@(() => LeaveAsync())">
+        <ChildContent>
+            <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                @Feedback
+                @if (picking is not null) {
+                    <PromptGallerySearchHost Compact="true" PageSize="8" AllowEdit="false" AllowFavorites="false"
+                                             Request="@pickerRequest" SelectText="Use version" Selected="SelectPromptAsync" />
                 } else {
-                    @foreach (var item in page.Items) {
-                        <Cluster @key="item.SuiteId" Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
-                            <Button Text="@item.Title" Variant="Variant.Text" Disabled="@busy" data-testid="prompt-suite-open"
-                                    Click="@(() => OpenAsync(item.SuiteId, null))" />
-                            <TextBlock TextStyle="TextStyle.Caption" Value="@Describe(item)" />
-                        </Cluster>
-                    }
-                    @if (page.TotalCount > PageSize || offset > 0) {
-                        <Cluster Gap="LayoutGap.Small">
-                            <Button Text="Previous" Disabled="@(busy || offset == 0)" Tone="ButtonTone.Default"
-                                    Click="@(() => ListAsync(offset - PageSize))" />
-                            <TextBlock Value="@($"{offset + 1}–{offset + page.Items.Count} of {page.TotalCount}")" />
-                            <Button Text="Next" Disabled="@(busy || offset + PageSize >= page.TotalCount)" Tone="ButtonTone.Default"
-                                    Click="@(() => ListAsync(offset + PageSize))" />
-                        </Cluster>
-                    }
+                    <PromptTestSuiteSurface @key="draft" Editor="@draft" Busy="@(busy || leaving)" AllowEdit="@AllowEdit"
+                                            Changed="Edited" VersionSelected="SelectVersionAsync" PickRequested="Pick"
+                                            FileSelected="AttachAsync" Experiment="OpenExperiment" />
                 }
-            } else if (!busy) {
-                <Button Text="Retry" Click="@(() => ListAsync(0))" />
-            }
-            @if (busy) {
-                <TextBlock Value="Working…" role="status" />
-            }
-        </Stack>
-    </ChildContent>
-    <Footer>
-        <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap">
-            @if (leaving is { } close) {
-                <TextBlock Value="Discard unsaved changes?" />
-                <Cluster Gap="LayoutGap.Small">
-                    <Button Text="Keep editing" Click="@(() => leaving = null)" data-testid="prompt-suite-keep" />
-                    <Button Text="Discard" Tone="ButtonTone.Danger" Click="@(() => LeaveAsync(close, true))" data-testid="prompt-suite-discard" />
-                </Cluster>
-            } else if (picking is not null) {
-                <Button Text="Return to case" Disabled="@busy" Click="CancelPicker" />
-            } else if (editor is { } current) {
-                <Button Text="All suites" Icon="arrow_back" Tone="ButtonTone.Default" Disabled="@busy"
-                        Click="@(() => LeaveAsync(false))" data-testid="prompt-suite-back" />
-                @if (current.Summary is not null && !current.IsRunning) {
-                    <Button Text="Change history" Icon="history" Tone="ButtonTone.Default" Disabled="@busy"
-                            Click="@(() => historyOpen = true)" data-testid="prompt-suite-history" />
-                    @if (current.Version.HasValue) {
-                        <PromptSuiteTransfer @key="current" Disabled="@busy" SuiteId="@current.SuiteId" Version="@current.Version" />
-                    }
-                }
-                @if (AllowEdit && !current.IsRunning) {
+            </Stack>
+        </ChildContent>
+        <Footer>
+            <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap">
+                @if (leaving) {
+                    <TextBlock Value="Discard unsaved changes?" />
                     <Cluster Gap="LayoutGap.Small">
-                        @if (current.Summary is not null || blocked) {
-                            <Button Text="Make a copy" Icon="content_copy" Disabled="@busy" Tone="ButtonTone.Default"
-                                    Click="@(() => Create(current.Capture().Content))" data-testid="prompt-suite-copy" />
-                        }
-                        @if (!current.Version.HasValue) {
-                            <Button Text="Save draft" Disabled="@(busy || blocked || !current.IsDirty)" Click="@(() => SaveAsync(current))"
-                                    data-testid="prompt-suite-save" />
-                            <Button Text="Publish" Disabled="@(busy || blocked || current.IsDirty || current.Summary?.HasUnpublishedChanges != true)"
-                                    Click="@(() => PublishAsync(current))" data-testid="prompt-suite-publish" />
-                        }
+                        <Button Text="Keep editing" Click="@(() => leaving = false)" data-testid="prompt-suite-keep" />
+                        <Button Text="Discard" Tone="ButtonTone.Danger" Click="@(() => LeaveAsync(true))" data-testid="prompt-suite-discard" />
                     </Cluster>
+                } else if (picking is not null) {
+                    <Button Text="Return to case" Disabled="@busy" Click="CancelPicker" />
+                } else if (editor is { } current) {
+                    <Button Text="All suites" Icon="arrow_back" Tone="ButtonTone.Default" Disabled="@busy"
+                            Click="@(() => LeaveAsync())" data-testid="prompt-suite-back" />
+                    @if (current.Summary is not null && !current.IsRunning) {
+                        <Button Text="Change history" Icon="history" Tone="ButtonTone.Default" Disabled="@busy"
+                                Click="@(() => historyOpen = true)" data-testid="prompt-suite-history" />
+                        @if (current.Version.HasValue) {
+                            <PromptSuiteTransfer @key="current" Disabled="@busy" SuiteId="@current.SuiteId" Version="@current.Version" />
+                        }
+                    }
+                    @if (AllowEdit && !current.IsRunning) {
+                        <Cluster Gap="LayoutGap.Small">
+                            @if (current.Summary is not null || blocked) {
+                                <Button Text="Make a copy" Icon="content_copy" Disabled="@busy" Tone="ButtonTone.Default"
+                                        Click="@(() => Create(current.Capture().Content))" data-testid="prompt-suite-copy" />
+                            }
+                            @if (!current.Version.HasValue) {
+                                <Button Text="Save draft" Disabled="@(busy || blocked || !current.IsDirty)" Click="@(() => SaveAsync(current))"
+                                        data-testid="prompt-suite-save" />
+                                <Button Text="Publish" Disabled="@(busy || blocked || current.IsDirty || current.Summary?.HasUnpublishedChanges != true)"
+                                        Click="@(() => PublishAsync(current))" data-testid="prompt-suite-publish" />
+                            }
+                        </Cluster>
+                    }
                 }
-            } else {
-                <Button Text="Close" Tone="ButtonTone.Default" Click="@(() => LeaveAsync(true))" />
-                @if (!retired && AllowEdit && page is not null) {
-                    <PromptSuiteTransfer Disabled="@busy" Imported="@((PromptTestSuiteContent content) => Create(content))" />
-                    <Button Text="New suite" Icon="add" Disabled="@busy" Click="@(() => Create())" data-testid="prompt-suite-new" />
-                }
-            }
-        </Cluster>
-    </Footer>
-</Dialog>
+            </Cluster>
+        </Footer>
+    </Dialog>
+}
 
 @if (historyOpen && !retired && editor is { } selected) {
     <PromptHistoryHost @key="selected" SuiteId="@selected.SuiteId" Closed="@(() => historyOpen = false)" />
 }
 
-@if (experimentOpen && !retired && editor is { Run: { } run, Version: { } publication } source) {
-    <PromptExperimentHost @key="run" SuiteId="@source.SuiteId" Version="@publication" Run="@run" AllowEdit="@AllowEdit"
-                          Closed="@(() => experimentOpen = false)" />
+@if (!retired && experiment is { } active) {
+    <PromptExperimentHost @key="active" SuiteId="@active.SuiteId" Version="@active.Version" Run="@active.Run" AllowEdit="@AllowEdit"
+                          Closed="@(() => experiment = null)" />
 }
 
 @code {
+    private RenderFragment Feedback => @<text>
+        @if (error is not null) {
+            <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="prompt-suite-error">
+                <TextBlock Value="@error" />
+            </Alert>
+        }
+        @if (busy) {
+            <TextBlock Value="Working…" role="status" />
+        }
+    </text>;
+
+    private sealed record Experiment(Guid SuiteId, int Version, PromptSuiteRun Run);
+    private readonly Dictionary<Guid, int> versions = [];
     private const int PageSize = 12;
     private readonly CancellationTokenSource lifetime = new();
     private readonly PromptGallerySearchRequest pickerRequest = new(new() { Kind = PromptGalleryItemKind.FullPrompt }, 0);
@@ -144,12 +186,12 @@
     private bool blocked;
     private bool retired;
     private bool historyOpen;
-    private bool experimentOpen;
-    private bool? leaving;
+    private Experiment? experiment;
+    private bool leaving;
     private string? error;
 
     [Parameter] public bool AllowEdit { get; set; }
-    [Parameter] public EventCallback Closed { get; set; }
+    [Parameter] public bool Results { get; set; }
 
     private bool HasPendingWork => busy || editor?.IsDirty == true;
     private string Subtitle => picking is not null ? "Choose a full prompt with a published version."
@@ -180,7 +222,8 @@
         page = null;
         error = null;
         picking = null;
-        leaving = null;
+        leaving = false;
+        experiment = null;
         if (!lifetime.IsCancellationRequested) {
             StateHasChanged();
         }
@@ -189,10 +232,25 @@
     private Task ListAsync(int start) => RunAsync(async token => {
         var result = await Suites.ListAsync(start, PageSize, token);
         return () => {
+            versions.Clear();
             offset = start;
             page = result;
         };
     });
+
+    private int VersionOf(PromptTestSuiteSummary item) => versions.GetValueOrDefault(item.SuiteId, item.LatestVersion);
+
+    private Task ReviewAsync(PromptTestSuiteSummary item) => RunAsync(async token => {
+        var version = VersionOf(item);
+        var snapshot = await Suites.GetAsync(item.SuiteId, version, token);
+        return () => experiment = new(item.SuiteId, version, new(snapshot));
+    });
+
+    private void OpenExperiment() {
+        if (editor is { Run: { } run, Version: { } version } active) {
+            experiment = new(active.SuiteId, version, run);
+        }
+    }
 
     private Task OpenAsync(Guid id, int? version) => RunAsync(async token => {
         var result = await Suites.GetAsync(id, version, token);
@@ -210,7 +268,7 @@
     }
 
     private void Edit(PromptTestSuiteEditor draft) {
-        experimentOpen = false;
+        experiment = null;
         editor = draft;
         blocked = false;
         error = null;
@@ -342,7 +400,7 @@
         }
     }
 
-    private async Task LeaveAsync(bool close, bool discard = false) {
+    private async Task LeaveAsync(bool discard = false) {
         if (busy) {
             return;
         }
@@ -351,14 +409,10 @@
             return;
         }
         if (!discard && editor?.IsDirty == true) {
-            leaving = close;
+            leaving = true;
             return;
         }
-        leaving = null;
-        if (close) {
-            await Closed.InvokeAsync();
-            return;
-        }
+        leaving = false;
         editor = null;
         page = null;
         blocked = false;

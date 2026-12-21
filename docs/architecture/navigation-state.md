@@ -243,8 +243,8 @@ Defaults are omitted from every URL.
 | `/projects/{id}/structure` | `ProjectStructureUrlCodec` (Workbench module) | `tab` (`gantt`, `manager-summary`) |
 | `/projects/{id}/calendar` | `ProjectCalendarUrlCodec` (Workbench module) | `view`, `date`, `eventId`; URL over the saved preference over the default |
 | `/resources` | `ResourcesUrlCodec` (Resources module) | `view=browse`, `resourceId`, `projectId` (draft seed), `q`, `project`, `connector`, `validation`, `source` |
-| `/prompt-gallery` | `PromptGalleryUrlCodec` (Prompts module) | `promptId` (editor overlay), `q`, `tags`, `kind`, `status`, `provider`, `model`, `favorites`, `archived`, `chatModel=false`, `page` |
-| `/settings` | `SettingsUrlCodec` (Workspace module) | `tab`; `secretId`, `profileId`, `storageId` on their tabs; `q` + `page` on API access |
+| `/prompt-gallery` | `PromptGalleryUrlCodec` (Prompts module) | `promptId` (editor overlay), `q`, `tags`, `kind`, `status`, `provider`, `model`, `favorites`, `archived`, `chatModel=false`, `page`, `groups`, or a dedicated `tab` (`test-cases`, `experiments`, `history`) |
+| `/settings` | `SettingsUrlCodec` (Workspace module) | `tab` (including `prompt-firewall`); `secretId`, `profileId`, `storageId` on their tabs; `q` + `page` on API access |
 | `/plugins` | `PluginsUrlCodec` (Plugins presentation) | `pluginId`, `section`, `logs=all`, `dialog=packages`; the OAuth return keys are read once and removed |
 | `/memory` | `MemoryUrlCodec` (Memory presentation) | `providerId`, `tab` |
 

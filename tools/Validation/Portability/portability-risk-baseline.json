@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-21T20:13:57.335494+00:00",
+  "generated_utc": "2026-12-21T22:06:41.250909+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16470,
+  "allowance_count": 16472,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -79714,7 +79714,19 @@
     {
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasModels.cs",
       "category": "case-policy",
+      "source_fingerprint": "8b538382c840df2d257b55ed5ec3c7a80c4948718bc93a4cd110c00fb5ab3af7",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasModels.cs",
+      "category": "case-policy",
       "source_fingerprint": "d02ae66ff85220c07db67e3f27931400b3701d52f0df721ff9aedf95cf95cbf5",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasModels.cs",
+      "category": "case-policy",
+      "source_fingerprint": "d72152e819758c27641f60f41811f7878c9ac2c8891a26141b8b0ccf46c8fcc3",
       "count": 1
     },
     {

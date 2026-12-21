@@ -7,6 +7,9 @@ namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 
 public sealed record WorkflowSecretOption(Guid Id, string Name, string Kind);
 
+public sealed record WorkflowNodeBindingOption(Guid Id, string Name);
+public delegate Task<IReadOnlyList<WorkflowNodeBindingOption>> WorkflowNodeBindingLookup(WorkflowNodeKind kind, CancellationToken token);
+
 public sealed record WorkflowCanvasNodeSelection(WorkflowId WorkflowId, WorkflowNodeId NodeId, string Name, WorkflowNodeKind Kind);
 public sealed record WorkflowHeadObservation(WorkflowId Id, WorkflowVersionId? VersionId);
 

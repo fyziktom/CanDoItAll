@@ -20,24 +20,7 @@
                                  TestId="prompt-gallery-prompts-curator-open"
                                  TooltipTestId="prompt-gallery-prompts-curator-tooltip" />
     }
-    <PageHeaderActionButton Icon="bar_chart"
-                            Label="Overview"
-                            TooltipText="Explore active prompts by phase, tag and source."
-                            TestId="prompt-gallery-overview-open"
-                            Disabled="@(!RendererInfo.IsInteractive)"
-                            Click="@(() => SelectSection(PromptLibrarySection.Groups))" />
-    <PageHeaderActionButton Icon="fact_check"
-                            Label="Test suites"
-                            TooltipText="Build private test cases and check sample responses against versioned answer keys."
-                            TestId="prompt-gallery-test-suites-open"
-                            Disabled="@(!RendererInfo.IsInteractive)"
-                            Click="@(() => suitesOpen = true)" />
-    @if (CanEdit) {
-    <PageHeaderActionButton Icon="shield" Label="Prompt firewall" TestId="prompt-gallery-firewall"
-                            TooltipText="Administrator controls, simulation and inspection history."
-                            Disabled="@(!RendererInfo.IsInteractive)" Click="@(() => policyOpen = true)" />
-    <PageHeaderActionButton Icon="history" Label="Change history" TestId="prompt-gallery-history-open"
-                            Disabled="@(!RendererInfo.IsInteractive)" Click="@(() => historyOpen = true)" />
+    @if (CanEdit && url.State.Tab is null) {
     <PageHeaderActionButton Icon="add"
                             Label="@(url.State.Kind == PromptGalleryItemKind.Part ? "New part" : "New item")"
                             TooltipText="Create a reusable prompt or prompt part."
@@ -63,7 +46,17 @@
         </Stack>
     </Lead>
     <ChildContent>
-        @if (url.State.ShowGroups) {
+        @if (url.State.Tab.HasValue && !RendererInfo.IsInteractive) {
+            <TextBlock Value="Loading gallery…" role="status" />
+        } else if (url.State.Tab is PromptLibrarySection.TestCases or PromptLibrarySection.Experiments) {
+            <PromptTestSuiteHost @key="url.State.Tab" AllowEdit="@CanEdit" Results="@(url.State.Tab == PromptLibrarySection.Experiments)" />
+        } else if (url.State.Tab == PromptLibrarySection.History) {
+            @if (CanEdit) {
+                <PromptHistoryHost />
+            } else {
+                <Alert AlertStyle="AlertStyle.Warning">Change history requires Gallery edit access.</Alert>
+            }
+        } else if (url.State.ShowGroups) {
             <PromptGalleryOverviewHost AllowEdit="@CanEdit" Browse="BrowseOverview" OpenItem="OpenOverviewItemAsync" />
         } else {
             <PromptGallerySearchHost @ref="searchHost"
@@ -77,14 +70,6 @@
         }
     </ChildContent>
 </PageScaffold>
-
-@if (policyOpen && CanEdit) {
-    <PromptPolicyHost Closed="@(() => policyOpen = false)" />
-}
-
-@if (suitesOpen) {
-    <PromptTestSuiteHost AllowEdit="@CanEdit" Closed="@(() => suitesOpen = false)" />
-}
 
 <Dialog IsOpen="@editorOpen"
         Eyebrow="Prompt gallery"
@@ -112,8 +97,8 @@
     </Footer>
 </Dialog>
 
-@if (historyOpen && CanEdit) {
-    <PromptHistoryHost PromptId="@(editorOpen ? selectedItemId : null)" Closed="@(() => historyOpen = false)" />
+@if (historyOpen && CanEdit && editorOpen && selectedItemId.HasValue) {
+    <PromptHistoryHost PromptId="@selectedItemId" Closed="@(() => historyOpen = false)" />
 }
 
 @code {
@@ -124,14 +109,24 @@
     private readonly CancellationTokenSource lifetime = new();
     private UrlStateBinding<PromptGalleryUrlState> url = default!;
     private PromptGallerySearchHost? searchHost;
-    private static readonly IReadOnlyList<SecondaryTabItem> Sections = [
+    private static readonly IReadOnlyList<SecondaryTabItem> ReaderSections = [
         new(nameof(PromptLibrarySection.All), "All items"),
         new(nameof(PromptLibrarySection.Prompts), "Prompts"),
         new(nameof(PromptLibrarySection.Parts), "Prompt parts"),
         new(nameof(PromptLibrarySection.Groups), "Groups"),
         new(nameof(PromptLibrarySection.Favorites), "Favorites"),
-        new(nameof(PromptLibrarySection.Drafts), "Drafts")
+        new(nameof(PromptLibrarySection.Drafts), "Drafts"),
+        new(nameof(PromptLibrarySection.TestCases), "Private test cases"),
+        new(nameof(PromptLibrarySection.Experiments), "Experiments & results")
     ];
+    private static readonly IReadOnlyList<SecondaryTabItem> EditorSections = [
+        .. ReaderSections,
+        new(nameof(PromptLibrarySection.History), "Change history")
+    ];
+    private IReadOnlyList<SecondaryTabItem> Sections => CanEdit ? EditorSections : ReaderSections;
+
+    [SupplyParameterFromQuery(Name = PromptGalleryUrlCodec.TabKey)]
+    public string? TabQuery { get; set; }
 
     [SupplyParameterFromQuery(Name = PromptGalleryUrlCodec.GroupsKey)]
     public string? GroupsQuery { get; set; }
@@ -145,8 +140,6 @@
         url.Navigate(url.State.Select(section), UrlHistoryMode.Push);
     }
 
-    private bool policyOpen;
-    private bool suitesOpen;
     private bool historyOpen;
     private Guid? selectedItemId;
     private bool catalogInvalidated;
@@ -208,6 +201,9 @@
 
         // The editor is open exactly while its promptId is in the URL; an echo of the same location changes nothing.
         var change = url.Apply(canonicalize: RendererInfo.IsInteractive);
+        if (change.IsChanged && (change.IsInitial || change.Previous.PromptId != change.Current.PromptId)) {
+            historyOpen = false;
+        }
         if (!CanEdit) {
             editorOpen = false;
             selectedItemId = null;
@@ -453,7 +449,7 @@
 
         // Persisted changes invalidate the catalog data in place; filters and paging are preserved.
         catalogInvalidated = false;
-        if (!url.State.ShowGroups && searchHost is not null)
+        if (url.State.Tab is null && !url.State.ShowGroups && searchHost is not null)
         {
             await searchHost.RefreshAsync();
         }

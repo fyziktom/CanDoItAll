@@ -5,38 +5,36 @@
 @inject IPromptExperiments Experiments
 @inject ILogger<PromptPolicyHost> Log
 
-<Dialog IsOpen="true" Eyebrow="Administration" Title="Prompt firewall" TestId="prompt-policy-dialog"
-        Subtitle="Only published rules affect live requests." Size="ModalSize.Full" DenseChrome="true"
-        CloseOnBackdrop="false" OnClose="@(() => Closed.InvokeAsync())">
-    <ChildContent>
-        @if (error is not null) {
-            <Alert AlertStyle="AlertStyle.Warning" role="alert"><TextBlock Value="@error" /></Alert>
-        }
-        @if (busy) {
-            <TextBlock Value="Working…" role="status" />
-        }
-        @if (editor is { } draft) {
-            <PromptPolicySurface Editor="@draft" Busy="@busy" SemanticAvailable="@PromptSemanticDetector.IsAvailable"
-                                 Add="@(() => RunAsync(AddAsync))"
-                                 Targets="@(() => RunAsync(TargetsAsync))" Simulate="@(() => RunAsync(SimulateAsync))"
-                                 Publish="@(() => RunAsync(PublishAsync))" Refresh="@(() => RunAsync(RefreshAsync))"
-                                 Train="@(() => RunAsync(TrainAsync))">
-                <QuestionPicker>
-                    <PromptGalleryPickerButton Text="Pin a published version" TargetKey="@draft" AllowEdit="false"
-                                               Consumer="PromptGalleryConsumer.AgentRuntime" Disabled="@busy" Selected="PinQuestion" />
-                </QuestionPicker>
-            </PromptPolicySurface>
-        }
-    </ChildContent>
-    <Footer>
-        <Button Text="Discard edits and reload" Icon="refresh" Tone="ButtonTone.Default" Disabled="@busy"
-                Click="@(() => RunAsync(LoadAsync))" data-testid="policy-reload" />
-        <Button Text="Close" Disabled="@busy" Click="@(() => Closed.InvokeAsync())" data-testid="policy-close" />
-    </Footer>
-</Dialog>
+<Stack GapScale="LayoutGap.Medium" data-testid="settings-prompt-firewall">
+    <FormSection Title="Prompt firewall" Description="Only published rules affect live requests.">
+        <Actions>
+            <Button Text="Discard edits and reload" Icon="refresh" Tone="ButtonTone.Default" Disabled="@busy"
+                    Click="@(() => RunAsync(LoadAsync))" data-testid="policy-reload" />
+        </Actions>
+        <ChildContent>
+            @if (error is not null) {
+                <Alert AlertStyle="AlertStyle.Warning" role="alert"><TextBlock Value="@error" /></Alert>
+            }
+            @if (busy) {
+                <TextBlock Value="Working…" role="status" />
+            }
+            @if (editor is { } draft) {
+                <PromptPolicySurface Editor="@draft" Busy="@busy" SemanticAvailable="@PromptSemanticDetector.IsAvailable"
+                                     Add="@(() => RunAsync(AddAsync))"
+                                     Targets="@(() => RunAsync(TargetsAsync))" Simulate="@(() => RunAsync(SimulateAsync))"
+                                     Publish="@(() => RunAsync(PublishAsync))" Refresh="@(() => RunAsync(RefreshAsync))"
+                                     Train="@(() => RunAsync(TrainAsync))">
+                    <QuestionPicker>
+                        <PromptGalleryPickerButton Text="Pin a published version" TargetKey="@draft" AllowEdit="false"
+                                                   Consumer="PromptGalleryConsumer.AgentRuntime" Disabled="@busy" Selected="PinQuestion" />
+                    </QuestionPicker>
+                </PromptPolicySurface>
+            }
+        </ChildContent>
+    </FormSection>
+</Stack>
 
 @code {
-    [Parameter, EditorRequired] public EventCallback Closed { get; set; }
     private readonly CancellationTokenSource lifetime = new();
     private PromptPolicyEditor? editor;
     private bool busy;

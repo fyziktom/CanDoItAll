@@ -74,6 +74,43 @@ public sealed class WorkflowsPageTests
     }
 
     [Fact]
+    public async Task Workflow_node_binding_excludes_self_and_revalidates_agent_access_after_reading_choices() {
+        await using var environment = CanDoItAllTestEnvironment.Create("workflow-binding-access");
+        var access = new RevokingAgentCatalogAccess();
+        await using var harness = await CreateInMemoryWorkflowHarnessAsync(environment, services =>
+            services.AddSingleton<IEditingUiAccess>(access));
+        var catalog = harness.Context.Services.GetRequiredService<IWorkflowCatalogService>();
+        var original = await CreateCanvasLoadDefinitionAsync(catalog);
+        var other = await CreateHistoryDefinitionAsync(catalog);
+        harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/agents/workflows/{original.Id.Value:D}");
+        var cut = harness.Context.Render<WorkflowsPage>();
+        cut.WaitForElement("[data-testid='workflow-canvas-editor']");
+        var lookup = Assert.IsType<WorkflowNodeBindingLookup>(cut.FindComponent<WorkflowCanvasSurface>().Instance.LoadNodeBindings);
+        await cut.InvokeAsync(async () => {
+            var choices = await lookup(WorkflowNodeKind.Subworkflow, CancellationToken.None);
+            Assert.DoesNotContain(choices, item => item.Id == original.Id.Value);
+            Assert.Contains(new WorkflowNodeBindingOption(other.Id.Value, other.Name), choices);
+            Assert.Equal(0, access.AgentReads);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => lookup(WorkflowNodeKind.AgentStep, CancellationToken.None));
+            Assert.Equal(2, access.AgentReads);
+        });
+    }
+
+    private sealed class RevokingAgentCatalogAccess : IEditingUiAccess {
+        private readonly EditingUiTestAccess access = new();
+        public int AgentReads { get; private set; }
+
+        public Task<EditingUiGrant> OpenAsync(EditingTopic topic, CancellationToken token) => access.OpenAsync(topic, token);
+
+        public ValueTask ValidateAsync(EditingUiGrant grant, bool write, CancellationToken token) {
+            if (grant.Topic.Owner == EditingOwner.AgentDefinition && ++AgentReads == 2) {
+                grant.Revoke();
+            }
+            return access.ValidateAsync(grant, write, token);
+        }
+    }
+
+    [Fact]
     public async Task Component_library_rechecks_access_before_accepting_a_late_read_result() {
         await using var environment = CanDoItAllTestEnvironment.Create("workflow-library-access");
         var access = new EditingUiTestAccess();
@@ -2214,7 +2251,15 @@ public sealed class WorkflowsPageTests
             Assert.True(cut.FindComponent<CanvasWorkbench>().Instance.Surface.UiState.IsMaximized);
         });
 
-        await cut.InvokeAsync(() => cut.FindComponent<CanvasWorkbench>().Instance.OnSelectionChanged("end", "[\"end\"]", 1));
+        var workbench = cut.FindComponent<CanvasWorkbench>().Instance;
+        var committed = workbench.Surface.UiState.ToJson();
+        await cut.InvokeAsync(() => workbench.OnSelectionChanged("end", "[\"end\"]", 1));
+
+        // The first callback must not push a partial state back into the open context menu.
+        Assert.Equal(committed, workbench.Surface.UiState.ToJson());
+        var state = CanvasWorkbenchUiState.Parse(committed);
+        state.SelectedNodeIds = ["end"];
+        await cut.InvokeAsync(() => workbench.OnStateChanged(state.ToJson(), 1));
 
         cut.WaitForAssertion(() =>
         {

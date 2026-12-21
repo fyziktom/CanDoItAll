@@ -6,6 +6,7 @@
     <WorkflowCanvasSurface RetainedDraft="@RestoreDraft()" RetainDraft="RetainDraft"
                            Definition="Definition" HeadObservation="HeadObservation" Components="Components" ProviderOptions="@(Access?.Providers ?? ProviderOptions)"
                            CanCreatePrompt="@(Access?.CanEditPrompts ?? true)" CanAuthorDecisions="@(Access is null)"
+                           LoadNodeBindings="@(Access is null ? LoadNodeBindings : null)"
                            LibraryReady="LibraryReady" LibraryRefreshRequired="LibraryRefreshRequired" LibraryRefreshRequested="LibraryRefreshRequested"
                            Executors="@ExecutorCatalog.ListExecutors()" Backends="@RuntimeBackendCatalog.ListBackends()"
                            Secrets="secretOptions" SecretLoadError="@secretLoadError" OwnerToken="lifetime.Token"

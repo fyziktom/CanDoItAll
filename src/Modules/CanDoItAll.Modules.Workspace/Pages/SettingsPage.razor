@@ -19,6 +19,9 @@
             case WorkspaceSection.Storage:
                 <StorageSettingsPanel StorageId="url.State.StorageId" StorageIdChanged="StorageSelectionChanged" />
                 break;
+            case WorkspaceSection.PromptFirewall when !profileRetired:
+                @Firewall.Content
+                break;
             case WorkspaceSection.ApiAccess:
                 <WorkspaceApiAccessHost StatusChanged="ApiStatusChanged" AccountQuery="AccountQuery" AccountQueryChanged="AccountQueryChanged" />
                 break;

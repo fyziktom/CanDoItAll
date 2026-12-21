@@ -22,6 +22,7 @@ using CanDoItAll.Modules.Plugins;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Processes;
 using CanDoItAll.Modules.Prompts;
+using CanDoItAll.Modules.Prompts.Components;
 using CanDoItAll.Modules.Resources;
 using CanDoItAll.Modules.SchedulerPlanner;
 using CanDoItAll.Modules.Security;
@@ -29,6 +30,7 @@ using CanDoItAll.Modules.TestLab;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workspace;
 using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.Modules.Workspace.Pages;
 using CanDoItAll.Processes.Drivers.Abstractions;
 using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Runtime;
@@ -83,6 +85,10 @@ public static class RuntimeHostServiceCollectionExtensions
         services.AddWorkbenchModule(configuration);
         services.AddResourcesModule();
         services.AddPromptsModule();
+        services.AddSingleton(new PromptFirewallPanel(builder => {
+            builder.OpenComponent<PromptPolicyHost>(0);
+            builder.CloseComponent();
+        }));
         services.AddPluginsModule(configuration, contentRootPath);
         services.AddCanDoItAllGmailPlugin();
         services.AddCanDoItAllOffice365Plugin();

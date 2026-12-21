@@ -97,7 +97,7 @@
                         </CanvasFloatingWindow>
                     }
 
-                    @if (selectionWindowState.IsVisible) {
+                    @if (selectionWindowState.IsVisible && wizard?.InitialAction is null) {
                         <CanvasFloatingWindow WindowId="@CanvasSelectionWindowId"
                                               TestId="processes-canvas-selection-window"
                                               AriaLabel="Process canvas selection floating window"
@@ -155,6 +155,12 @@
                         </CanvasFloatingWindow>
                     }
 
+                    @if (wizard is { InitialAction: not null } quick && !Disabled) {
+                        <ProcessDecisionWizard @key="quick" InitialAction="quick.InitialAction" InitialParent="quick.Parent"
+                                               WindowId="@($"{surfaceId}-add")" Canvas="Canvas" Catalog="DecisionTargets"
+                                               Closed="@(() => CloseWizard(quick))" Apply="@(draft => ApplyStepWizardAsync(quick, draft))" />
+                    }
+
                     @if (Session?.CurrentEditor is { } editor) {
                         <ProcessCanvasNodeSettings Editor="editor" Session="Session" />
                     }
@@ -192,8 +198,9 @@
     </div>
 </div>
 
-@if (wizard is { } owner && !Disabled) {
-    <ProcessDecisionWizard @key="owner" Actions="Canvas.ToolboxActions" Catalog="DecisionTargets" InitialAction="owner.InitialAction" Closed="@(() => wizard = null)"
+@if (wizard is { InitialAction: null } owner && !Disabled) {
+    <ProcessDecisionWizard @key="owner" Canvas="Canvas" InitialParent="owner.Parent"
+                           Actions="Canvas.ToolboxActions" Catalog="DecisionTargets" Closed="@(() => CloseWizard(owner))"
                            Apply="@(draft => ApplyStepWizardAsync(owner, draft))" />
 }
 
@@ -205,22 +212,24 @@
 
     private void OpenStepWizard() => wizard = new(selectedNodeKey, selectedEdgeKey);
 
+    private void CloseWizard(StepWizard owner) {
+        if (ReferenceEquals(wizard, owner)) {
+            wizard = null;
+        }
+    }
+
     private async Task ApplyStepWizardAsync(StepWizard owner, ProcessDecisionWizard.Submission draft) {
         if (!ReferenceEquals(wizard, owner) || Disabled || draft.Action is not { IsEnabled: true } action) {
             return;
         }
         wizard = null;
-        if (owner.Parent != selectedNodeKey || owner.Edge != selectedEdgeKey || !Canvas.ToolboxActions.Contains(action)) {
+        if (owner.Parent != selectedNodeKey || owner.Edge != selectedEdgeKey || !Canvas.ToolboxActions.Contains(action) ||
+            owner.InitialAction is not null && owner.InitialAction != action ||
+            draft.Parent is { } parent && !Canvas.Nodes.Any(node => node.NodeKey == parent)) {
             commandNotice = "Selection or available steps changed. Reopen the wizard.";
             return;
         }
-        if (draft.AttachRouter) {
-            if (action.Kind == ProcessDefinitionCanvasToolboxActionKind.BranchRouter && draft.Decision is null) {
-                await ExecuteCanvasCommandAsync(ProcessDefinitionCanvasCommandKind.AddBranchRouter, action.ActionKey);
-            }
-            return;
-        }
-        await ExecuteCanvasCommandAsync(ProcessDefinitionCanvasCommandKind.AddStep, action.ActionKey, decision: draft.Decision);
+        await ExecuteCanvasCommandAsync(draft.Kind, action.ActionKey, creation: draft);
     }
 
     private readonly string surfaceId = $"processes-canvas-{Guid.NewGuid():N}";
@@ -319,6 +328,9 @@
         ProcessNodeSettingsTarget.Resolve(node) is { } target && ProcessNodeSettingsState.Exists(target, editor);
 
     protected override void OnParametersSet() {
+        if (Disabled) {
+            wizard = null;
+        }
         if (Session?.CurrentEditor is { } editor) {
             Session.NodeSettings.Reconcile(editor, Scope);
         }
@@ -564,17 +576,7 @@
             });
         }
 
-        actions.AddRange(Canvas.ToolboxActions
-            .Where(action => action.IsEnabled)
-            .Take(5)
-            .Select(action => new CanvasWorkbenchAction {
-                ActionId = action.ActionKey.Value,
-                Label = action.Label,
-                MenuLabel = action.Label,
-                Description = action.Summary,
-                Icon = action.Icon,
-                Tone = ResolveToolboxTone(action.Kind)
-            }));
+        actions.AddRange(Canvas.ToolboxActions.Where(action => action.IsEnabled).Select(BuildQuickCreateAction));
 
         return actions;
     }
@@ -663,8 +665,8 @@
     }
 
     private async Task HandleCanvasContextActionAsync(CanvasWorkbenchContextActionRequest request) {
-        if (!string.IsNullOrWhiteSpace(request.NodeId)) {
-            await SelectNodeByKeyAsync(new ProcessDefinitionCanvasNodeKey(request.NodeId));
+        if (!string.IsNullOrWhiteSpace(request.NodeId) && !TrySelectNode(new(request.NodeId))) {
+            return;
         }
 
         if (Disabled) { return; }
@@ -704,8 +706,9 @@
     }
 
     private async Task HandleCanvasCreateActionAsync(CanvasWorkbenchCreateActionRequest request) {
-        if (!string.IsNullOrWhiteSpace(request.SourceNodeId)) {
-            selectedNodeKey = new ProcessDefinitionCanvasNodeKey(request.SourceNodeId);
+        var parentId = request.ParentNodeId ?? request.SourceNodeId;
+        if (Disabled || !string.IsNullOrWhiteSpace(parentId) && !TrySelectNode(new(parentId))) {
+            return;
         }
 
         if (TryResolveToolboxAction(request.ActionId, out var toolboxAction)) {
@@ -718,10 +721,16 @@
         await OpenEditorWindowAsync();
     }
 
-    private Task SelectNodeByKeyAsync(ProcessDefinitionCanvasNodeKey key) {
-        if (ShowNodeDetails(key)) {
-            canvasUiState.SelectedNodeIds = [key.Value];
+    private bool TrySelectNode(ProcessDefinitionCanvasNodeKey key) {
+        if (!ShowNodeDetails(key)) {
+            return false;
         }
+        canvasUiState.SelectedNodeIds = [key.Value];
+        return true;
+    }
+
+    private Task SelectNodeByKeyAsync(ProcessDefinitionCanvasNodeKey key) {
+        TrySelectNode(key);
         return Task.CompletedTask;
     }
 
@@ -783,11 +792,10 @@
     }
 
     private Task ExecuteToolboxActionAsync(ProcessDefinitionCanvasToolboxActionProjection action) {
-        if (action.ActionKey.Value == Contracts.ProcessModelDecision.ToolboxAction) {
+        if (!Disabled && action.IsEnabled) {
             wizard = new(selectedNodeKey, selectedEdgeKey, action);
-            return Task.CompletedTask;
         }
-        return ExecuteCanvasCommandAsync(ResolveCommandKind(action.Kind), action.ActionKey);
+        return Task.CompletedTask;
     }
 
     private async Task HighlightArtifactReferencesAsync(ProcessDefinitionCanvasNodeKey nodeKey) {
@@ -823,17 +831,21 @@
         ProcessDefinitionCanvasCommandKind commandKind,
         ProcessDefinitionCanvasToolboxActionKey? toolboxActionKey,
         IReadOnlyList<ProcessDefinitionCanvasNodePosition>? nodePositions = null,
-        Contracts.ProcessModelDecision? decision = null) {
+        ProcessDecisionWizard.Submission? creation = null) {
         var command = new ProcessDefinitionCanvasCommand(
             Scope,
             Canvas.DefinitionKey,
             commandKind,
             syncedVersionToken ?? Canvas.VersionToken,
             toolboxActionKey,
-            selectedNodeKey,
-            selectedEdgeKey,
+            creation is null ? selectedNodeKey : creation.Parent,
+            creation is null ? selectedEdgeKey : null,
             ProcessDefinitionCanvasRecompositionMode.BalancedFlow,
-            nodePositions) { ModelDecision = decision };
+            nodePositions) {
+            ModelDecision = creation?.Decision,
+            NodeTitle = creation?.Title,
+            BindingRoleKey = creation?.Role
+        };
         await ExecuteCommand.InvokeAsync(command);
     }
 
@@ -897,15 +909,6 @@
 
         return next;
     }
-
-    private static ProcessDefinitionCanvasCommandKind ResolveCommandKind(ProcessDefinitionCanvasToolboxActionKind kind)
-        => kind switch {
-            ProcessDefinitionCanvasToolboxActionKind.BranchRouter => ProcessDefinitionCanvasCommandKind.AddBranchRouter,
-            ProcessDefinitionCanvasToolboxActionKind.RoleBinding => ProcessDefinitionCanvasCommandKind.AddRoleBinding,
-            ProcessDefinitionCanvasToolboxActionKind.ArtifactExpectation => ProcessDefinitionCanvasCommandKind.AddArtifactExpectation,
-            ProcessDefinitionCanvasToolboxActionKind.SubprocessBoundary => ProcessDefinitionCanvasCommandKind.AddSubprocessBoundary,
-            _ => ProcessDefinitionCanvasCommandKind.AddStep
-        };
 
     private static ProcessDefinitionCanvasSelectionKind ResolveSelectionKind(ProcessDefinitionCanvasNodeKind kind)
         => kind switch {

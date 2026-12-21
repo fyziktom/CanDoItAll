@@ -22,6 +22,7 @@ public sealed class SettingsUrlCodecTests {
     [InlineData("?tab=providers", "?tab=providers")]
     [InlineData("?tab=Remote-Instances&secretId=" + Record, "?tab=remote-instances")]
     [InlineData("?tab=api-access", "?tab=api-access")]
+    [InlineData("?tab=Prompt-Firewall&secretId=" + Record, "?tab=prompt-firewall")]
     [InlineData("?tab=secrets&secretId=6F1F0A51-6A3D-4A8F-9F0E-0C2D6F7A4B11", "?tab=secrets&secretId=" + Record)]
     [InlineData("?tab=data-sources&profileId=" + Record, "?tab=data-sources&profileId=" + Record)]
     [InlineData("?tab=storage&storageId=" + Record, "?tab=storage&storageId=" + Record)]

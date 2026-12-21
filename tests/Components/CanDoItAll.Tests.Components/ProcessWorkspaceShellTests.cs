@@ -1627,11 +1627,91 @@ public sealed partial class ProcessWorkspaceShellTests
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='processes-canvas-toolbox-process-step-implementation']")));
         cut.Find("[data-testid='processes-canvas-node-step-architecture-decision']").Click();
         cut.Find("[data-testid='processes-canvas-toolbox-process-step-implementation']").Click();
+        Assert.Null(client.LastCanvasCommand);
+        Assert.Single(cut.FindAll("[data-testid='process-canvas-add-window']"));
+        cut.Find("[data-testid='process-wizard-title']").Input("  ");
+        Assert.True(cut.Find("[data-testid='process-wizard-apply']").HasAttribute("disabled"));
+        cut.Find("[data-testid='process-wizard-title']").Input("Implement payment capture");
+        cut.Find("[data-testid='process-wizard-apply']").Click();
 
         cut.WaitForAssertion(() => Assert.Equal(ProcessDefinitionCanvasCommandKind.AddStep, client.LastCanvasCommand?.CommandKind));
+        Assert.Equal("Implement payment capture", client.LastCanvasCommand?.NodeTitle);
         Assert.Equal(new ProcessDefinitionCanvasToolboxActionKey("process-step.implementation"), client.LastCanvasCommand?.ToolboxActionKey);
         Assert.Equal(new ProcessDefinitionCanvasNodeKey("step:architecture-decision"), client.LastCanvasCommand?.SelectedNodeKey);
         Assert.Contains("Canvas command accepted", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Canvas_context_and_quick_add_keep_the_reviewed_parent_and_cancel_without_mutation() {
+        using var context = CreateContext(out var client);
+        var cut = context.Render<ProcessWorkspaceShell>();
+        ActivateProcessDetailTab(cut, "processes-detail-tab-steps", "processes-detail-panel-steps");
+        var workbench = cut.FindComponent<CanvasWorkbench>().Instance;
+        const string branch = "branch:architecture-decision";
+        const string step = "step:architecture-decision";
+        const string action = "process-step.implementation";
+        await cut.InvokeAsync(() => workbench.OnContextAction(branch, action, 0, 0));
+        var dismissed = cut.FindComponent<ProcessDecisionWizard>().Instance;
+        Assert.Equal(branch, dismissed.InitialParent?.Value);
+        cut.Find("[data-testid='process-wizard-cancel']").Click();
+        Assert.Empty(cut.FindAll("[data-testid='process-canvas-add-window']"));
+        Assert.Null(client.LastCanvasCommand);
+
+        await cut.InvokeAsync(() => workbench.OnContextAction("deleted-step", action, 0, 0));
+        Assert.Empty(cut.FindAll("[data-testid='process-canvas-add-window']"));
+        await cut.InvokeAsync(() => workbench.CreateActionInvoked.InvokeAsync(new CanvasWorkbenchCreateActionRequest(
+            action, step, 0, 0, null, "", "", "", "child", "command", "", null)));
+        Assert.Equal(step, cut.FindComponent<ProcessDecisionWizard>().Instance.InitialParent?.Value);
+        await cut.InvokeAsync(() => dismissed.Closed.InvokeAsync());
+        cut.Find("[data-testid='process-wizard-parent']").Change(branch);
+        cut.Find("[data-testid='process-wizard-apply']").Click();
+        cut.WaitForAssertion(() => Assert.Equal(branch, client.LastCanvasCommand?.SelectedNodeKey?.Value));
+        Assert.Null(client.LastCanvasCommand?.SelectedEdgeKey);
+    }
+
+    [Theory]
+    [InlineData("process-canvas.add-role-binding", "process-wizard-role")]
+    [InlineData("process-step.decision", "process-wizard-attach-router")]
+    public async Task Canvas_context_rejects_duplicate_attachments(string action, string control) {
+        using var context = CreateContext(out var client);
+        var cut = context.Render<ProcessWorkspaceShell>();
+        ActivateProcessDetailTab(cut, "processes-detail-tab-steps", "processes-detail-panel-steps");
+        var workbench = cut.FindComponent<CanvasWorkbench>().Instance;
+        await cut.InvokeAsync(() => workbench.OnContextAction("step:architecture-decision", action, 0, 0));
+        var field = cut.Find($"[data-testid='{control}']");
+        if (action == "process-step.decision") {
+            field.Click();
+        }
+        Assert.Single(cut.FindAll("[data-testid='process-wizard-problem']"));
+        Assert.True(cut.Find("[data-testid='process-wizard-apply']").HasAttribute("disabled"));
+        Assert.Null(client.LastCanvasCommand);
+    }
+
+    [Theory]
+    [InlineData("process-step.subprocess", ProcessDefinitionCanvasCommandKind.AddStep)]
+    [InlineData("process-step.subprocess", ProcessDefinitionCanvasCommandKind.AddSubprocessBoundary)]
+    [InlineData("process-canvas.add-artifact-expectation", ProcessDefinitionCanvasCommandKind.AddArtifactExpectation)]
+    public async Task Canvas_quick_add_reviews_the_selected_command_before_submission(
+        string action, ProcessDefinitionCanvasCommandKind expected) {
+        using var context = CreateContext(out var client);
+        var cut = context.Render<ProcessWorkspaceShell>();
+        ActivateProcessDetailTab(cut, "processes-detail-tab-steps", "processes-detail-panel-steps");
+        var workbench = cut.FindComponent<CanvasWorkbench>().Instance;
+        const string step = "step:architecture-decision";
+        var node = workbench.Surface.Nodes.Single(item => item.Id == step);
+        Assert.Contains(node.ContextActions, item => item.ActionId == action);
+        await cut.InvokeAsync(() => workbench.OnContextAction(step, action, 0, 0));
+        Assert.Null(client.LastCanvasCommand);
+        if (expected == ProcessDefinitionCanvasCommandKind.AddSubprocessBoundary) {
+            cut.Find("[data-testid='process-wizard-placement']").Change(expected.ToString());
+            Assert.Empty(cut.FindAll("[data-testid='process-wizard-title']"));
+        } else {
+            cut.Find("[data-testid='process-wizard-title']").Input("Release checklist");
+        }
+        cut.Find("[data-testid='process-wizard-apply']").Click();
+        cut.WaitForAssertion(() => Assert.Equal(expected, client.LastCanvasCommand?.CommandKind));
+        Assert.Equal(step, client.LastCanvasCommand?.SelectedNodeKey?.Value);
+        Assert.Equal(expected == ProcessDefinitionCanvasCommandKind.AddSubprocessBoundary ? null : "Release checklist", client.LastCanvasCommand?.NodeTitle);
     }
 
     [Fact]
@@ -5266,7 +5346,11 @@ public sealed partial class ProcessWorkspaceShellTests
                         "Attach required evidence to the selected step.",
                         "inventory_2",
                         IsEnabled: true,
-                        DisabledReason: null)
+                        DisabledReason: null),
+                    new ProcessDefinitionCanvasToolboxActionProjection(
+                        new ProcessDefinitionCanvasToolboxActionKey("process-step.subprocess"),
+                        ProcessDefinitionCanvasToolboxActionKind.SubprocessBoundary,
+                        "Subprocess", "Add a child process.", "account_tree", true, null, ProcessDefinitionStepKind.Subprocess)
                 ],
                 new ProcessDefinitionCanvasSelectionProjection(
                     ProcessDefinitionCanvasSelectionKind.Step,

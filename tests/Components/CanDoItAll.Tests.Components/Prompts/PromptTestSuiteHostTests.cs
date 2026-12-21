@@ -15,7 +15,7 @@ public sealed class PromptTestSuiteHostTests {
         var suites = new Suites();
         using var context = CreateContext(suites);
         var cut = Render(context);
-        Assert.Contains(PromptTestSuiteExamples.Question, cut.Find("[data-testid='prompt-test-suites-dialog']").TextContent);
+        Assert.Contains(PromptTestSuiteExamples.Question, cut.Find("[data-testid='prompt-test-suites']").TextContent);
         cut.Find(Id("examples")).Click();
         var editor = cut.FindComponent<PromptTestSuiteSurface>().Instance.Editor;
         var template = PromptTestSuiteExamples.Create();
@@ -29,6 +29,28 @@ public sealed class PromptTestSuiteHostTests {
         Assert.Equal(0, request.ExpectedRevision);
         Assert.Equal("Own safety cases", request.Content.Title);
         Assert.Empty(suites.Publications);
+    }
+
+    [Fact]
+    public void Results_only_offer_published_versions_and_never_open_the_editor() {
+        var suites = new Suites();
+        using var context = CreateContext(suites);
+        var cut = Render(context);
+        cut.Find(Id("examples")).Click();
+        cut.Find(Id("save")).Click();
+
+        var drafts = context.Render<PromptTestSuiteHost>(parameters => parameters.Add(host => host.Results, true));
+        Assert.Contains("Publish this suite", drafts.Find(Id("row")).TextContent);
+        Assert.Empty(drafts.FindAll("[data-testid='prompt-results-open']"));
+        cut.Find(Id("publish")).Click();
+
+        var published = context.Render<PromptTestSuiteHost>(parameters => parameters.Add(host => host.Results, true));
+        Assert.Contains("Published v1", published.Find("[data-testid='prompt-results-version']").TextContent);
+        Assert.NotNull(published.Find("[data-testid='prompt-results-open']"));
+        Assert.Empty(published.FindAll(Id("open")));
+        Assert.Empty(published.FindAll(Id("new")));
+        Assert.Single(suites.Saves);
+        Assert.Single(suites.Publications);
     }
 
     [Fact]

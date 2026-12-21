@@ -31,6 +31,7 @@ public partial class WorkflowCanvasEditor : IDisposable {
     [Inject] public IPromptGalleryService PromptGallery { get; set; } = default!;
     [Inject] public ILogger<WorkflowCanvasEditor> Logger { get; set; } = default!;
     [Parameter] public WorkflowEditorScope? Access { get; set; }
+    [Parameter] public WorkflowNodeBindingLookup? LoadNodeBindings { get; set; }
     [Parameter] public string? PrincipalStamp { get; set; }
     [Parameter] public Guid? ProjectId { get; set; }
     [Parameter] public WorkflowDefinition? Definition { get; set; }

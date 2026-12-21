@@ -113,7 +113,7 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
         var step = CreateNode(
             stepKey,
             ProcessDefinitionCanvasNodeKind.Step,
-            action.Label,
+            command.NodeTitle?.Trim() ?? action.Label,
             action.Kind == ProcessDefinitionCanvasToolboxActionKind.BranchRouter ? "Decision step" : "Authoring step",
             action.Summary,
             position.X,
@@ -176,13 +176,17 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
             $"Canvas step '{step.Title}' added.");
     }
 
+    private static ProcessDefinitionCanvasEditorNodeProjection? ResolveAttachmentTarget(
+        ProcessDefinitionCanvasSnapshot baseline, ProcessDefinitionCanvasNodeKey? key)
+        => key is null ? FindLastStepNode(baseline) : ResolveSelectedNode(baseline, key);
+
     private ProcessDefinitionCanvasCommandResult ExecuteAddBranchRouter(
         ProcessDefinitionCanvasStateKey stateKey,
         ProcessDefinitionCanvasSnapshot baseline,
         ProcessDefinitionCanvasCommand command,
         DateTimeOffset observedAtUtc)
     {
-        var step = ResolveSelectedNode(baseline, command.SelectedNodeKey) ?? FindLastStepNode(baseline);
+        var step = ResolveAttachmentTarget(baseline, command.SelectedNodeKey);
         if (step is null || step.Kind != ProcessDefinitionCanvasNodeKind.Step)
         {
             return CreateRejectedResult(baseline, command.CommandKind, observedAtUtc, "Select a step before adding a branch router.");
@@ -228,10 +232,11 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
         ProcessDefinitionCanvasCommand command,
         DateTimeOffset observedAtUtc)
     {
-        var step = ResolveSelectedNode(baseline, command.SelectedNodeKey) ?? FindLastStepNode(baseline);
+        var step = ResolveAttachmentTarget(baseline, command.SelectedNodeKey);
         var role = baseline.Nodes.FirstOrDefault(node =>
             node.Kind == ProcessDefinitionCanvasNodeKind.Role &&
-            node.RoleKey is not null);
+            node.RoleKey is not null &&
+            (command.BindingRoleKey == null || node.RoleKey == command.BindingRoleKey));
         if (step is null || step.Kind != ProcessDefinitionCanvasNodeKind.Step)
         {
             return CreateRejectedResult(baseline, command.CommandKind, observedAtUtc, "Select a step before adding a role binding.");
@@ -239,7 +244,9 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
 
         if (role is null)
         {
-            return CreateRejectedResult(baseline, command.CommandKind, observedAtUtc, "No role node is available to bind to the selected step.");
+            return CreateRejectedResult(baseline, command.CommandKind, observedAtUtc, command.BindingRoleKey is null
+                ? "No role node is available to bind to the selected step."
+                : "The selected role is no longer available. Reload the definition and choose a role.");
         }
 
         var roleKey = role.RoleKey!.Value;
@@ -328,7 +335,7 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
         ProcessDefinitionCanvasCommand command,
         DateTimeOffset observedAtUtc)
     {
-        var step = ResolveSelectedNode(baseline, command.SelectedNodeKey) ?? FindLastStepNode(baseline);
+        var step = ResolveAttachmentTarget(baseline, command.SelectedNodeKey);
         if (step is null || step.Kind != ProcessDefinitionCanvasNodeKind.Step)
         {
             return CreateRejectedResult(baseline, command.CommandKind, observedAtUtc, "Select a step before adding an artifact expectation.");
@@ -344,7 +351,7 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
         var artifact = CreateNode(
             artifactKey,
             ProcessDefinitionCanvasNodeKind.Artifact,
-            $"Artifact {artifactIndex.ToString(CultureInfo.InvariantCulture)}",
+            command.NodeTitle?.Trim() ?? $"Artifact {artifactIndex.ToString(CultureInfo.InvariantCulture)}",
             "Required evidence",
             $"Artifact expectation attached to {step.Title}.",
             artifactPosition.X,
@@ -388,7 +395,7 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
         ProcessDefinitionCanvasCommand command,
         DateTimeOffset observedAtUtc)
     {
-        var step = ResolveSelectedNode(baseline, command.SelectedNodeKey) ?? FindLastStepNode(baseline);
+        var step = ResolveAttachmentTarget(baseline, command.SelectedNodeKey);
         if (step is null || step.Kind != ProcessDefinitionCanvasNodeKind.Step)
         {
             return CreateRejectedResult(baseline, command.CommandKind, observedAtUtc, "Select a step before adding a subprocess boundary.");

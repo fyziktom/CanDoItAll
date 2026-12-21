@@ -653,6 +653,73 @@ public sealed class WorkflowCanvasAcceptanceTests {
         Assert.Equal(["\"no\"", "\"uncertain\"", "\"yes\""], cases);
     }
 
+    [Fact]
+    public async Task Every_creatable_kind_opens_setup_from_both_canvas_menus_and_end_cannot_append() {
+        await using var context = CreateContext();
+        var cut = Render(context, Definition(), new((_, _) => throw new InvalidOperationException(), Valid));
+        var surface = cut.FindComponent<CanvasWorkbench>().Instance.Surface;
+        var start = surface.Nodes.Single(node => node.Id == "start");
+        var end = surface.Nodes.Single(node => node.Id == "end");
+        var after = Assert.Single(start.ContextActions, action => action.ActionId == WorkflowCanvasDefinitionMapper.AddAfterActionId);
+        Assert.DoesNotContain(end.ContextActions, action => action.ActionId == WorkflowCanvasDefinitionMapper.AddAfterActionId);
+        foreach (var kind in WorkflowCanvasDefinitionMapper.CreatableNodeKinds) {
+            var id = WorkflowCanvasDefinitionMapper.BuildCreateActionId(kind);
+            var plus = Assert.Single(surface.Chrome.QuickCreateActions, item => item.ActionId == id);
+            var child = Assert.Single(after.Children, item => item.ActionId == id);
+            Assert.Equal(plus.CreateMode, child.CreateMode);
+            Assert.NotEqual("command", plus.CreateMode);
+            Assert.NotEmpty(plus.CreateMode);
+            Assert.Empty(child.InputFields);
+        }
+    }
+
+    [Fact]
+    public async Task Choosing_a_route_splices_only_that_connection_and_preserves_custom_ports_and_legacy_predicate() {
+        await using var context = CreateContext();
+        var draft = WorkflowCanvasDefinitionMapper.CreateDraft([]);
+        var untouched = Assert.Single(draft.Edges);
+        var reviewer = WorkflowCanvasDefinitionMapper.CreateNode(WorkflowNodeKind.HumanInput, draft.Nodes, [], 480, 220);
+        draft.Nodes.Insert(1, reviewer);
+        var selected = new WorkflowCanvasEdgeDraft(new("review"), draft.StartNodeId, reviewer.Id) {
+            SourcePortId = new("approved-output"), TargetPortId = new("review-input"),
+            Kind = WorkflowEdgeKind.Conditional, ConditionExpression = "approved == true",
+            Routing = WorkflowEdgeRouting.Always with { RoutingLanguage = WorkflowRoutingLanguages.LegacyConditionExpression }
+        };
+        draft.Edges.Add(selected);
+        WorkflowDefinition? validated = null;
+        var cut = Render(context, WorkflowCanvasDefinitionMapper.ToDefinition(draft),
+            new((_, _) => throw new InvalidOperationException(), (definition, token) => {
+                validated = definition;
+                return Valid(definition, token);
+            }));
+        var canvas = cut.FindComponent<CanvasWorkbench>().Instance;
+        var action = canvas.Surface.Chrome.QuickCreateActions.Single(item =>
+            item.ActionId == WorkflowCanvasDefinitionMapper.BuildCreateActionId(WorkflowNodeKind.StrictLogic));
+        Task OpenAsync() => cut.InvokeAsync(() => canvas.CreateActionInvoked.InvokeAsync(new(
+            action.ActionId, "start", 0, 0, "start", "", "", "", "child", action.CreateMode, "", null)));
+        await OpenAsync();
+        Assert.True(cut.Find("[data-testid=workflow-insert-continue]").HasAttribute("disabled"));
+        await cut.Find("[data-testid=workflow-insert-cancel]").ClickAsync();
+        Assert.Equal(3, canvas.Surface.Nodes.Count);
+        await OpenAsync();
+        await cut.Find("[data-testid=workflow-insert-route]").ChangeAsync(new() { Value = selected.Id.Value });
+        await cut.Find("[data-testid=workflow-insert-continue]").ClickAsync();
+        await cut.Find("[data-testid=workflow-canvas-validate]").ClickAsync();
+        var graph = Assert.IsType<WorkflowDefinition>(validated).Graph;
+        var inserted = Assert.Single(graph.Nodes, node => node.Kind == WorkflowNodeKind.StrictLogic);
+        Assert.Equal(3, graph.Edges.Count);
+        Assert.Equal(untouched.TargetNodeId, graph.Edges.Single(edge => edge.Id == untouched.Id).TargetNodeId);
+        var before = graph.Edges.Single(edge => edge.Id == selected.Id);
+        Assert.Equal(selected.SourcePortId, before.SourcePortId);
+        Assert.Equal(selected.ConditionExpression, before.ConditionExpression);
+        Assert.Equal(selected.Routing.RoutingLanguage, before.Routing.RoutingLanguage);
+        Assert.Equal(inserted.Id, before.TargetNodeId);
+        var after = graph.Edges.Single(edge => edge.SourceNodeId == inserted.Id);
+        Assert.Equal(selected.TargetPortId, after.TargetPortId);
+        Assert.Equal(reviewer.Id, after.TargetNodeId);
+        Assert.Equal(WorkflowEdgeKind.Direct, after.Kind);
+    }
+
     internal static BunitContext CreateContext() {
         var context = new BunitContext();
         context.Services.AddLogging();

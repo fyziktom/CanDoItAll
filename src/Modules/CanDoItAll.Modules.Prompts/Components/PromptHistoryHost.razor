@@ -5,10 +5,23 @@
 @inject IPromptGalleryUiAccess Access
 @inject ILogger<PromptGalleryObservation> Log
 
-<Dialog IsOpen="true" Eyebrow="Prompt gallery" Title="Change history" TestId="prompt-history-dialog"
-        Subtitle="@(SuiteId.HasValue ? "Private suite · Content includes the answer key" : "Gallery · Digests cover the prompt text")"
-        Size="ModalSize.Wide" DenseChrome="true" OnClose="@(() => Closed.InvokeAsync())">
-    <ChildContent>
+@if (PromptId.HasValue || SuiteId.HasValue) {
+    <Dialog IsOpen="true" Eyebrow="Prompt gallery" Title="Change history" TestId="prompt-history-dialog"
+            Subtitle="@(SuiteId.HasValue ? "Private suite · Content includes the answer key" : "Gallery · Digests cover the prompt text")"
+            Size="ModalSize.Wide" DenseChrome="true" OnClose="@(() => Closed.InvokeAsync())">
+        <ChildContent>@History</ChildContent>
+        <Footer>
+            <Button Text="Close" Tone="ButtonTone.Default" Click="@(() => Closed.InvokeAsync())" data-testid="prompt-history-close" />
+        </Footer>
+    </Dialog>
+} else {
+    <Stack GapScale="LayoutGap.Medium" data-testid="prompt-gallery-history">
+        @History
+    </Stack>
+}
+
+@code {
+    private RenderFragment History => @<text>
         @if (denied) {
             <Alert AlertStyle="AlertStyle.Warning" role="alert">
                 <TextBlock Value="Change history requires current access. Reopen the Gallery to continue." />
@@ -22,13 +35,8 @@
         @if (busy) {
             <TextBlock Value="Loading changes…" role="status" />
         }
-    </ChildContent>
-    <Footer>
-        <Button Text="Close" Tone="ButtonTone.Default" Click="@(() => Closed.InvokeAsync())" data-testid="prompt-history-close" />
-    </Footer>
-</Dialog>
+    </text>;
 
-@code {
     [Parameter] public Guid? SuiteId { get; set; }
     [Parameter] public Guid? PromptId { get; set; }
     [Parameter] public EventCallback Closed { get; set; }

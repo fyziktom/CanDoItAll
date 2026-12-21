@@ -18,10 +18,20 @@ Do pole pro otázku zadejte „Žádá uživatel o sjednání schůzky?“ Do vs
 | Kde | Jak otázku použít |
 | --- | --- |
 | Prompt Gallery | V **Prompts** otevřete celé prompty, v **Prompt parts** jejich části. Nová položka na kartě částí už má vybraný správný typ. **Groups** nabízí přehled a přechod na filtrovaný seznam. Pro návrat fungují adresa stránky a historie prohlížeče. |
-| Test suites | Uložte oba případy s klíči `yes` a `no`, vydejte verzi, vyberte dva cíle a zadejte stejnou otázku. Před potvrzením zkontrolujte přenášená data a počet volání. Po dokončení porovnejte odpovědi a zkuste změnit práh nad uloženými výsledky. |
+| Change history | V galerii zkontrolujte autora a čas změny. Ověřte, že se v historii nezobrazuje text dotazu ani odpovědi. |
+| Settings → Prompt firewall | Otevřete pravidla jako správce a ověřte jejich chování v simulaci. Změny pravidel se projeví po potvrzení a publikování s důvodem. |
+| Private test cases | Uložte oba případy s klíči `yes` a `no` a vydejte verzi. Na kartě **Experiments & results** otevřete vydanou verzi, vyberte dva cíle a zadejte stejnou otázku. Před potvrzením zkontrolujte přenášená data a počet volání. Po dokončení porovnejte odpovědi a zkuste změnit práh nad uloženými výsledky. |
 | Simple Chat | V editoru definice zvolte Decision, cíl, otázku a práh. Každá nová zpráva se posuzuje zvlášť. Historie zůstane čitelná. Značka Decision se zobrazí i v plovoucím seznamu. Starší protokol vzdálených šablon v1 neumí přenést předvolbu, proto přes něj nejsou tyto definice dostupné. Viz [API chatů](../../llm-chats-api.md). |
 | Agent | Na kartě **Decisions** povolte jeden cíl. Vzdálený přenos vyžaduje samostatný souhlas. Agent může volat `decision_evaluate` s otázkou a vstupem. Poskytovatele si argumenty nástroje změnit nemůže. |
 | Workflow | Přidejte LLM Call. Pro běžné volání zadejte systémové pokyny a uživatelský vstup. Pro rozhodování vyberte cíl, otázku a cestu k textu, například `$.prompt` ve vstupu `{"prompt":"Domluv schůzku na pátek"}`. Ověřte cesty pro ano, ne i neurčitý výsledek. |
+
+## Vložení kroku z plátna
+
+Ve workflow klikněte pravým tlačítkem na zdrojový uzel a vyberte **Add after** a typ kroku. Stejnou nabídku otevřete tlačítkem **+** nad plátnem pro označený uzel. Při více odchozích spojích vyberte větev podle popisku a cíle. Pokud použijete plus u koncového uzlu, vybíráte příchozí spoj. Pravé tlačítko na volném místě vytvoří samostatný uzel, který připojíte ručně.
+
+Malé okno zůstává na plátně. U **LLM call** zvolte druh volání, cíl, instrukce a zkontrolujte souhrn. Vytvoření potvrďte až po kontrole. Výběr větve ani zrušení průvodce nemění graf. Při vložení zůstává podmínka na původním spoji a nový krok pokračuje k původnímu cíli. U rozhodování vede ke stejnému cíli každá nová větev. Před uložením ověřte datové typy vstupu a výstupu pomocí **Validate**.
+
+V procesním editoru lze použít i postranní nabídku. U kroku vyberte roli, u přílohy ověřte cílový krok a u podprocesu způsob jeho připojení.
 
 ## Ověření vývojové instalace
 

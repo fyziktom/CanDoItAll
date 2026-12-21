@@ -63,7 +63,8 @@
         new(nameof(WorkspaceSection.Secrets), "Secrets", Secrets.Secrets.Count.ToString()),
         new(nameof(WorkspaceSection.RemoteInstances), "Remote instances"),
         new(nameof(WorkspaceSection.Providers), "Providers", Defaults.Providers.Count.ToString()),
-        new(nameof(WorkspaceSection.ApiAccess), "API Access", ApiStatusLabel)
+        new(nameof(WorkspaceSection.ApiAccess), "API Access", ApiStatusLabel),
+        new(nameof(WorkspaceSection.PromptFirewall), "Prompt firewall")
     ];
 
     private Task SelectAsync(string key) => Enum.TryParse<WorkspaceSection>(key, out var section) && Enum.IsDefined(section)

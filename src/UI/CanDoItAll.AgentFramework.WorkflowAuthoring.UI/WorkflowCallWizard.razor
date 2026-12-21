@@ -1,16 +1,30 @@
 @namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI
 
-<Dialog IsOpen="true" Title="@(Editing is null ? "Add inference" : "Edit inference")" Eyebrow="Workflow"
-        OnClose="CloseAsync" Size="ModalSize.Wide" TestId="workflow-call-wizard">
-    <ChildContent>
+@if (Floating) {
+    <Stack GapScale="LayoutGap.Small">
+        @WizardContent
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">@WizardActions</Cluster>
+    </Stack>
+} else {
+    <Dialog IsOpen="true" Title="@(Editing is null ? "Add inference" : "Edit inference")" Eyebrow="Workflow"
+            OnClose="CloseAsync" Size="ModalSize.Wide" TestId="workflow-call-wizard">
+        <ChildContent>@WizardContent</ChildContent>
+        <Footer>@WizardActions</Footer>
+    </Dialog>
+}
+
+@code {
+    [Parameter] public bool Floating { get; set; }
+
+    private RenderFragment WizardContent => @<Stack GapScale="LayoutGap.Small">
         <Steps Value="step" CanSelect="false">
             <StepsItem Text="Work" Icon="category">
-                <Grid ColumnsLg="3" Gap="LayoutGap.Small">
-                    <Button Text="Standard model" Icon="chat" Style="min-height:7rem"
+                <Grid ColumnsLg="@(Floating ? 1 : 3)" Gap="LayoutGap.Small">
+                    <Button Text="Standard model" Icon="chat" Style="@(Floating ? "min-height:3rem" : "min-height:7rem")"
                             Click="@(() => Pick(CallKind.Standard))" data-testid="workflow-wizard-standard" />
-                    <Button Text="Decision model" Icon="alt_route" Style="min-height:7rem" Disabled="@(!CanAuthorDecisions)"
+                    <Button Text="Decision model" Icon="alt_route" Style="@(Floating ? "min-height:3rem" : "min-height:7rem")" Disabled="@(!CanAuthorDecisions)"
                             Click="@(() => Pick(CallKind.Decision))" data-testid="workflow-wizard-decision" />
-                    <Button Text="Generate image" Icon="image" Style="min-height:7rem" Disabled="@(!HasImage)"
+                    <Button Text="Generate image" Icon="image" Style="@(Floating ? "min-height:3rem" : "min-height:7rem")" Disabled="@(!HasImage)"
                             Click="@(() => Pick(CallKind.Image))" data-testid="workflow-wizard-image" />
                 </Grid>
                 <TextBlock Value="Use a standard model for a text or JSON response. A decision sends a question and one string, then branches by probability. Image generation has its own settings." />
@@ -72,7 +86,7 @@
                     }
                 </Stack>
             </StepsItem>
-            <StepsItem Text="Prompt &amp; data" Icon="input">
+            <StepsItem Text="@(Floating ? "Prompt" : "Prompt & data")" Icon="input">
                 <Stack GapScale="LayoutGap.Small">
                     @if (IsDecision) {
                         <FormField Text="Yes or no question">
@@ -165,8 +179,9 @@
         @if (!string.IsNullOrEmpty(Error)) {
             <Alert AlertStyle="AlertStyle.Warning">@Error</Alert>
         }
-    </ChildContent>
-    <Footer>
+    </Stack>;
+
+    private RenderFragment WizardActions => @<text>
         <Button Text="Cancel" Click="CloseAsync" Disabled="@Busy" data-testid="workflow-wizard-cancel" />
         @if (step > (Editing is null ? 0 : 1)) {
             <Button Text="Back" Click="@(() => step = kind == CallKind.Image ? 0 : step - 1)" Disabled="@Busy" data-testid="workflow-wizard-back" />
@@ -174,12 +189,10 @@
         @if (step is 1 or 2) {
             <Button Text="Next" Disabled="@(Busy || !ValidTarget || step == 2 && Problem is not null)" Click="@(() => step++)" data-testid="workflow-wizard-next" />
         } else if (step == 3) {
-            <Button Text="@(Editing is null ? "Add node" : "Apply changes")" Disabled="@(Busy || kind != CallKind.Image && Problem is not null)" Click="SubmitAsync" data-testid="workflow-wizard-apply" />
+            <Button Text="@(kind == CallKind.Image ? "Configure image" : Editing is null ? "Add node" : "Apply changes")" Disabled="@(Busy || kind != CallKind.Image && Problem is not null)" Click="SubmitAsync" data-testid="workflow-wizard-apply" />
         }
-    </Footer>
-</Dialog>
+    </text>;
 
-@code {
     [Parameter, EditorRequired] public IReadOnlyList<LlmCallComponent> Components { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<WorkflowProviderOption> Providers { get; set; } = [];
     [Parameter] public bool HasImage { get; set; }

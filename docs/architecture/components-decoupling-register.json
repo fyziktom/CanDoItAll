@@ -6420,6 +6420,28 @@
       "rationale": "Evaluated build/import input; no rendering body. Dependency evaluation is recorded separately."
     },
     {
+      "identity": "src/App/CanDoItAll.Composition/RuntimeHostServiceCollectionExtensions.cs",
+      "path": "src/App/CanDoItAll.Composition/RuntimeHostServiceCollectionExtensions.cs",
+      "sha256_lf": "b460354c2712e821d21d7fe7882351a2b65ca6baf12c9a5b8e8686fad81f6636",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Composition.RuntimeHostServiceCollectionExtensions",
+      "project": "src/App/CanDoItAll.Composition/CanDoItAll.Composition.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "CanDoItAll.Web"
+      ],
+      "native_owner": "CanDoItAll.Composition",
+      "visual_owner": "PromptPolicyHost",
+      "descendants": [
+        "PromptPolicyHost"
+      ],
+      "assets": "CanDoItAll.Modules.Prompts",
+      "scenario": "CanDoItAll.Modules.Prompts",
+      "evidence": "CanDoItAll.Modules.Prompts",
+      "rationale": "The composition root registers the deferred policy component in a typed Settings slot. The prompt module owns authorized reads and writes."
+    },
+    {
       "identity": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "path": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "sha256_lf": "c5084ca40b8c461e536ed619300916a9336090c9aae3449dbc5062056bd384dd",
@@ -12894,7 +12916,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowCanvasEditor.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowCanvasEditor.razor",
-      "sha256_lf": "db6c6105b0e42569e1087a7c98ddfdbb39e0ae956e5eddee243720db7991a2e3",
+      "sha256_lf": "d186ec61e58c50019d59eae6268bf70cb0059d72996c2b776f4cb3d1dab0736f",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.WorkflowCanvasEditor",
@@ -12920,7 +12942,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowCanvasEditor.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowCanvasEditor.razor.cs",
-      "sha256_lf": "c3f9138c2df0bbb240b120813a8e42257691f3ba50c8b2c6da2c9d5475a0b244",
+      "sha256_lf": "ada82cdf99a34706826fcd6e18cafadaa168be577989cf24a7ee700125b07252",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.WorkflowCanvasEditor",
@@ -13143,7 +13165,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor",
-      "sha256_lf": "3c06f70c2181a12d57247099057b61a6fa78a1e5f4ac91255c9a85aa39df1ed3",
+      "sha256_lf": "85df7f20b893f5967a1feab94783ff2841c7d3bbe76b811012c6665d3e83ac80",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.WorkflowsPage",
@@ -13181,7 +13203,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor.cs",
-      "sha256_lf": "a3c49416d001c36aaf77be5ca6fc58460e97ef922ce6f66aa3124da265c3d8d9",
+      "sha256_lf": "ef0bbccfec08764af55160180385e50fc815d969c72327248627e143df12d61f",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.WorkflowsPage, CanDoItAll.Modules.AgentFramework.Pages.WorkflowRouteRequest, CanDoItAll.Modules.AgentFramework.Pages.ProjectWorkflowRouteValidation, CanDoItAll.Modules.AgentFramework.Pages.PageOwner",
@@ -15027,7 +15049,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptHistoryHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptHistoryHost.razor",
-      "sha256_lf": "2916275400b5aa01e6d56bab414e93de45d5f9c4febde65a899d756c2092dd31",
+      "sha256_lf": "809768b4b65ad942f99543c300ba1eec8e6d7c6e8442defd21cdaa09b1b5cd1a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptHistoryHost",
@@ -15038,10 +15060,11 @@
         "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptTestSuiteHost.razor"
       ],
       "native_owner": "IPromptHistory, current authorization, history paging and dialog lifetime",
-      "visual_owner": "Dialog, PromptHistorySurface",
+      "visual_owner": "Dialog, PromptHistorySurface, Stack",
       "descendants": [
         "Dialog",
-        "PromptHistorySurface"
+        "PromptHistorySurface",
+        "Stack"
       ],
       "assets": "CanDoItAll.Modules.Prompts",
       "scenario": "CanDoItAll.Modules.Prompts",
@@ -15051,7 +15074,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
-      "sha256_lf": "2d533a17250bfd9578480f5df50e5dec4bcafb1b65bbb2f938001ef6b23347cc",
+      "sha256_lf": "def5f84eefa3829e942b16934e899edd35c1ee7af74fc5b3103901229b8f4a71",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptPolicyHost",
@@ -15061,16 +15084,17 @@
         "src/Modules/CanDoItAll.Modules.Prompts/Pages/PromptGalleryPage.razor"
       ],
       "native_owner": "IPromptPolicyAdministration, PromptTrainingService and IPromptExperiments",
-      "visual_owner": "Dialog, PromptGalleryPickerButton, PromptPolicySurface",
+      "visual_owner": "FormSection, PromptGalleryPickerButton, PromptPolicySurface, Stack",
       "descendants": [
-        "Dialog",
+        "FormSection",
         "PromptGalleryPickerButton",
-        "PromptPolicySurface"
+        "PromptPolicySurface",
+        "Stack"
       ],
       "assets": "CanDoItAll.Modules.Prompts",
       "scenario": "CanDoItAll.Modules.Prompts",
       "evidence": "CanDoItAll.Modules.Prompts",
-      "rationale": "The host authorizes administrative reads, validates drafts and owns simulation and revision publication."
+      "rationale": "The Settings page loads this owner through its firewall slot. It rechecks administrative access, owns simulation and guards revision publication. The gallery picker only supplies the selected prompt."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptSuiteTransfer.razor",
@@ -15097,7 +15121,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptTestSuiteHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptTestSuiteHost.razor",
-      "sha256_lf": "1f54e43680cbf01ca2bb7062d461d3debe9915bbfc8e328b92a3eff03425e90e",
+      "sha256_lf": "6e472691b9a53244a3962c43f81703d1d6b2936b0f5c103c1c5a5681089a7e44",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptTestSuiteHost",
@@ -15107,14 +15131,16 @@
         "src/Modules/CanDoItAll.Modules.Prompts/Pages/PromptGalleryPage.razor"
       ],
       "native_owner": "IPromptTestSuiteService, gallery access, prompt version selection and dialog lifecycle",
-      "visual_owner": "Dialog, PromptExperimentHost, PromptGallerySearchHost, PromptHistoryHost, PromptSuiteTransfer, PromptTestSuiteSurface",
+      "visual_owner": "Dialog, Grid, PromptExperimentHost, PromptGallerySearchHost, PromptHistoryHost, PromptSuiteTransfer, PromptTestSuiteSurface, SelectInput",
       "descendants": [
         "Dialog",
+        "Grid",
         "PromptExperimentHost",
         "PromptGallerySearchHost",
         "PromptHistoryHost",
         "PromptSuiteTransfer",
-        "PromptTestSuiteSurface"
+        "PromptTestSuiteSurface",
+        "SelectInput"
       ],
       "assets": "CanDoItAll.Modules.Prompts",
       "scenario": "CanDoItAll.Modules.Prompts",
@@ -15124,7 +15150,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Pages/PromptGalleryPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Pages/PromptGalleryPage.razor",
-      "sha256_lf": "2bfc70bc9d923e81167ee57c23dfbcb2fb73951638df00a980011b8ad6cf9642",
+      "sha256_lf": "6b0fd9f69b142cd1e6dea1cb0c32da15d0f806903d59ceb1596e2d438a9c6caa",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Pages.PromptGalleryPage",
@@ -15134,9 +15160,10 @@
         "/prompt-gallery"
       ],
       "native_owner": "IPromptGalleryCuratorLauncher CuratorLauncher; NotificationService Notifications; NavigationManager Navigation; IAppNavigationHistory History",
-      "visual_owner": "AgentAvatarActionButton, AppToolbarActions, AppToolbarHelp, AppToolbarStats, Dialog, PromptGalleryItemEditorHost, PromptGalleryOverviewHost, PromptGallerySearchHost, PromptHistoryHost, PromptPolicyHost, PromptTestSuiteHost, SecondaryTabs",
+      "visual_owner": "AgentAvatarActionButton, Alert, AppToolbarActions, AppToolbarHelp, AppToolbarStats, Dialog, PromptGalleryItemEditorHost, PromptGalleryOverviewHost, PromptGallerySearchHost, PromptHistoryHost, PromptTestSuiteHost, SecondaryTabs",
       "descendants": [
         "AgentAvatarActionButton",
+        "Alert",
         "AppToolbarActions",
         "AppToolbarHelp",
         "AppToolbarStats",
@@ -15145,14 +15172,13 @@
         "PromptGalleryOverviewHost",
         "PromptGallerySearchHost",
         "PromptHistoryHost",
-        "PromptPolicyHost",
         "PromptTestSuiteHost",
         "SecondaryTabs"
       ],
       "assets": "CanDoItAll.Modules.Prompts",
       "scenario": "CanDoItAll.Modules.Prompts",
       "evidence": "CanDoItAll.Modules.Prompts",
-      "rationale": "Reviewed native route, read/write admission, context publication or dialog-result adapter. Composes the listed extracted descendants; no reusable form remains in this host. Concurrent-editing pilot review: retained native host/effect ownership and stable typed draft/render seams; see concurrent-editing-prompt-pilot.md."
+      "rationale": "Library tabs route to scoped lists, overview, test cases, published experiments and editor history. The page owns navigation and prompt editing."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/_Imports.razor",
@@ -17394,7 +17420,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workspace/Pages/SettingsPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Workspace/Pages/SettingsPage.razor",
-      "sha256_lf": "e4bb287b5030b7595027da7e8fd77efa61e2e771337ec11575ef2c9a74950121",
+      "sha256_lf": "627aedeb02bef5a7441b0261bdd4755029f56cf8fafced85cb45c5401143e985",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workspace.Pages.SettingsPage",
@@ -17416,12 +17442,12 @@
       "assets": "CanDoItAll.Modules.Workspace",
       "scenario": "CanDoItAll.Modules.Workspace",
       "evidence": "CanDoItAll.Modules.Workspace",
-      "rationale": "The Settings route activates the remote instance registry only for the selected section and current profile. Feature hosts retain their read, edit and import lifetimes."
+      "rationale": "The Settings route loads remote instances and administrator firewall policy on demand. The composition root binds policy rendering to the authorized prompts owner."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workspace/Pages/SettingsPage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workspace/Pages/SettingsPage.razor.cs",
-      "sha256_lf": "931be5ed93e66b64e5749b8565040c9121ab43c8f9897a41f409d08c05a81352",
+      "sha256_lf": "1f3fd819aec52a9873b42ebb5cdbea86507d3158cdcb5738c05255edde9af369",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workspace.Pages.SettingsPage",
@@ -29380,7 +29406,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCallWizard.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCallWizard.razor",
-      "sha256_lf": "22bc4cd55a4aabc483b5fb574f9221d911d6ad5ff0c751cc462cf6709af96ada",
+      "sha256_lf": "142083d4dfbb2ec8d5109f960684dc8d01c79eb8b816ff72573603d8c79d5978",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCallWizard",
@@ -29402,7 +29428,9 @@
         "SelectInput",
         "TextAreaInput",
         "TextInput",
-        "NumberInput"
+        "NumberInput",
+        "Stack",
+        "Cluster"
       ],
       "assets": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "scenario": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
@@ -29454,9 +29482,32 @@
       "rationale": "Shared presentation of the workflow stage and its responsive header. Commands and authorized workflow data stay with each caller."
     },
     {
+      "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.Creation.cs",
+      "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.Creation.cs",
+      "sha256_lf": "11e4b395d17cb722c823c1d61acd31edead5e79e05961f9653b1f70181f4e50d",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface",
+      "project": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "Partial/compile dependency of CanDoItAll.AgentFramework.WorkflowAuthoring.UI"
+      ],
+      "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
+      "visual_owner": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
+      "descendants": [
+        "CanvasWorkbench",
+        "WorkflowCallWizard"
+      ],
+      "assets": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
+      "scenario": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
+      "evidence": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
+      "rationale": "The canvas resolves setup on request and owns insertion against the selected connection. The host supplies authorized choices."
+    },
+    {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
-      "sha256_lf": "1e5d342541147af8c7b37b2b1f9efe38c2b09ab9cfa7f83fba57788616d3c885",
+      "sha256_lf": "cb0db286ccb540c352ab94965e7d21512868eac937f4269e7c2ade7c68823a2d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface",
@@ -29476,17 +29527,22 @@
         "WorkflowExecutionPolicyEditor",
         "Tabs",
         "WorkflowCanvasFrame",
-        "WorkflowCallWizard"
+        "WorkflowCallWizard",
+        "FormField",
+        "SelectInput",
+        "Stack",
+        "Button",
+        "Cluster"
       ],
       "assets": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "scenario": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "evidence": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
-      "rationale": "Keeps the graph as the primary editing surface. The canvas toolbar controls the inspector and available document actions."
+      "rationale": "The workflow editor owns insertion, branch choice and the floating or expanded call wizard. Steps remain local until submission."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
-      "sha256_lf": "6d6826c9e90af6aed05dfa3b2bd74f3dbe6b795c9790553352bd8bf54640055f",
+      "sha256_lf": "6225054f4d45958d7076846766bf24573d92f042e0013863934adc20e0612b49",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.RemovalBridge, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.DecisionBranchSpec, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.PromptBindingExecutionPair",
@@ -35385,7 +35441,7 @@
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDecisionWizard.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDecisionWizard.razor",
-      "sha256_lf": "0b65937431be9afe8e1c5ef166b3b2e185bb1c62e6af4cecba2d86a192228e24",
+      "sha256_lf": "d38fea8d75ee9aee523039c49a610e8f150ff54bf5e7377c2e52b8619b545dda",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessDecisionWizard",
@@ -35398,7 +35454,6 @@
       "native_owner": "The process shell owns the catalog capability. Canvas and step owners retain write authority.",
       "visual_owner": "CanDoItAll.Processes.UI",
       "descendants": [
-        "Dialog",
         "Steps",
         "StepsItem",
         "Grid",
@@ -35407,17 +35462,23 @@
         "FormField",
         "SelectInput",
         "TextAreaInput",
-        "NumberInput"
+        "NumberInput",
+        "CanvasFloatingWindow",
+        "TextInput",
+        "Alert",
+        "Cluster",
+        "Stack",
+        "Dialog"
       ],
       "assets": "CanDoItAll.Processes.UI",
       "scenario": "CanDoItAll.Processes.UI",
       "evidence": "CanDoItAll.Processes.UI",
-      "rationale": "The process host supplies a scoped catalog reader. The wizard returns a local binding for a single canvas insertion or a step draft edit."
+      "rationale": "The floating process wizard receives authorized targets and emits one reviewed operation for the chosen canvas anchor."
     },
     {
       "identity": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor",
       "path": "src/UI/CanDoItAll.Processes.UI/ProcessDefinitionCanvasPanel.razor",
-      "sha256_lf": "a902120d898be9ff85a31a942f2c6dcf7a30eab683af3c771272e38a4da3ca90",
+      "sha256_lf": "d20edcdcbd1d6454a7311deb395c5f3fcda282301a8a93600d8b36d39df47d9d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Processes.UI.ProcessDefinitionCanvasPanel",
@@ -40393,7 +40454,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workspace.UI/WorkspaceSettingsSurface.razor",
       "path": "src/UI/CanDoItAll.Workspace.UI/WorkspaceSettingsSurface.razor",
-      "sha256_lf": "1e6a238b95748a1ef4b97095acc05877ca6d35bc9ea7f35e7ef5ea1df1b26904",
+      "sha256_lf": "be39c5e864900deed813705e4a00688d1e4e50c332334223725c8ffdaeb94850",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workspace.UI.WorkspaceSettingsSurface",
@@ -40413,7 +40474,7 @@
       "assets": "CanDoItAll.Workspace.UI",
       "scenario": "CanDoItAll.Workspace.UI",
       "evidence": "CanDoItAll.Workspace.UI",
-      "rationale": "The shell selects the typed remote-instances section and renders its deferred slot. The route owns that section and chooses its native host."
+      "rationale": "The shell renders the selected settings section and defers reads and edits to its typed slots, including the administrator firewall."
     },
     {
       "identity": "src/UI/CanDoItAll.Workspace.UI/_Imports.razor",

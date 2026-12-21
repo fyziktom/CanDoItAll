@@ -191,8 +191,7 @@ public sealed class PromptGalleryBrowserTests
         await Assertions.Expect(page.GetByTestId("prompt-gallery-editor-title")).ToHaveValueAsync(title);
 
         // A reload restores the editor and the committed filters from the URL alone.
-        await page.ReloadAsync();
-        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        await ReloadInteractivePageAsync(page);
         await editor.WaitForAsync();
         await Assertions.Expect(page.GetByTestId("prompt-gallery-editor-title")).ToHaveValueAsync(title);
         await Assertions.Expect(page.GetByTestId("prompt-gallery-status-filter")).ToHaveValueAsync("Draft");
@@ -351,7 +350,7 @@ public sealed class PromptGalleryBrowserTests
         var errors = new List<string>();
         page.PageError += (_, message) => errors.Add(message);
         var title = $"Instruction review {Guid.NewGuid().ToString("N")[..8]}";
-        var open = page.GetByTestId("prompt-gallery-test-suites-open");
+        var open = GalleryTab(page, "Private test cases");
         var version = page.GetByTestId("prompt-suite-version");
         var input = page.GetByTestId("prompt-suite-input");
         var sample = page.GetByTestId("prompt-suite-sample");
@@ -359,6 +358,8 @@ public sealed class PromptGalleryBrowserTests
 
         await OpenGalleryAsync(page, "/prompt-gallery");
         await open.ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync($"{fixture.BaseUrl}/prompt-gallery?tab=test-cases");
+        await ReloadInteractivePageAsync(page);
         await page.GetByTestId("prompt-suite-examples").ClickAsync();
         await page.GetByTestId("prompt-suite-title").FillAsync(title);
         var original = await input.InputValueAsync();
@@ -404,7 +405,7 @@ public sealed class PromptGalleryBrowserTests
             """);
         Assert.Equal(1, labelLines);
         await page.ScreenshotAsync(new() { Path = Path.Combine(ArtifactsDirectory(), "test-suite-list.png") });
-        await Assertions.Expect(page.GetByTestId("prompt-test-suites-dialog")).ToContainTextAsync(title);
+        await Assertions.Expect(page.GetByTestId("prompt-test-suites")).ToContainTextAsync(title);
         await page.GetByTestId("prompt-suite-open").Filter(new() { HasText = title }).ClickAsync();
         await Assertions.Expect(input).ToHaveValueAsync(changed);
         await version.SelectOptionAsync("1");
@@ -419,21 +420,19 @@ public sealed class PromptGalleryBrowserTests
         await using var context = await NewContextAsync();
         var page = await context.NewPageAsync();
         await OpenGalleryAsync(page, "/prompt-gallery");
-        var tabs = page.GetByTestId("prompt-gallery-tabs");
-        ILocator Tab(string title) => tabs.GetByRole(AriaRole.Button, new() { Name = title, Exact = true });
-        await Tab("Prompt parts").ClickAsync();
+        await GalleryTab(page, "Prompt parts").ClickAsync();
         await Assertions.Expect(page.GetByTestId("prompt-gallery-kind-filter")).ToHaveValueAsync("Part");
-        await Tab("Prompts").ClickAsync();
+        await GalleryTab(page, "Prompts").ClickAsync();
         await Assertions.Expect(page.GetByTestId("prompt-gallery-kind-filter")).ToHaveValueAsync("FullPrompt");
-        await Tab("Groups").ClickAsync();
+        await GalleryTab(page, "Groups").ClickAsync();
         await Assertions.Expect(page.GetByTestId("prompt-gallery-groups")).ToBeVisibleAsync();
-        await page.ReloadAsync();
+        await ReloadInteractivePageAsync(page);
         await Assertions.Expect(page.GetByTestId("prompt-gallery-groups")).ToBeVisibleAsync();
         await page.GoBackAsync();
         await Assertions.Expect(page.GetByTestId("prompt-gallery-kind-filter")).ToHaveValueAsync("FullPrompt");
-        await Tab("Drafts").ClickAsync();
+        await GalleryTab(page, "Drafts").ClickAsync();
         await Assertions.Expect(page.GetByTestId("prompt-gallery-status-filter")).ToHaveValueAsync("Draft");
-        await Tab("Prompt parts").ClickAsync();
+        await GalleryTab(page, "Prompt parts").ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "New part", Exact = true }).ClickAsync();
         await Assertions.Expect(page.GetByTestId("prompt-gallery-editor-kind")).ToHaveValueAsync("Part");
     }
@@ -446,7 +445,7 @@ public sealed class PromptGalleryBrowserTests
         var title = $"Review {Guid.NewGuid():N}";
         const string privateText = "A draft body excluded from history.";
         await CreateDraftAsync(page, title, privateText);
-        await page.GetByTestId("prompt-gallery-overview-open").ClickAsync();
+        await GalleryTab(page, "Groups").ClickAsync();
         var group = page.GetByTestId("prompt-overview-group").First;
         await Assertions.Expect(group).ToBeVisibleAsync();
         await page.ScreenshotAsync(new() { Path = Path.Combine(ArtifactsDirectory(), "overview.png") });
@@ -468,6 +467,11 @@ public sealed class PromptGalleryBrowserTests
         await Assertions.Expect(page.GetByTestId("prompt-history-filter").First).ToBeVisibleAsync();
         await page.GetByTestId("prompt-history-close").ClickAsync();
         await Assertions.Expect(page.GetByTestId("prompt-gallery-editor-title")).ToHaveValueAsync(title);
+        await page.GetByTestId("prompt-gallery-editor-cancel").ClickAsync();
+        await GalleryTab(page, "Change history").ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync($"{fixture.BaseUrl}/prompt-gallery?tab=history");
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-history")).ToContainTextAsync(title);
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-history")).Not.ToContainTextAsync(privateText);
         Assert.False(await page.Locator("#blazor-error-ui").IsVisibleAsync());
     }
 
@@ -476,9 +480,10 @@ public sealed class PromptGalleryBrowserTests
         await using var context = await NewContextAsync();
         var page = await context.NewPageAsync();
         await OpenGalleryAsync(page, "/prompt-gallery");
-        await page.GetByTestId("prompt-gallery-test-suites-open").ClickAsync();
+        await GalleryTab(page, "Private test cases").ClickAsync();
         await page.GetByTestId("prompt-suite-examples").ClickAsync();
-        await page.GetByTestId("prompt-suite-title").FillAsync($"Local comparison {Guid.NewGuid():N}");
+        var title = $"Local comparison {Guid.NewGuid():N}";
+        await page.GetByTestId("prompt-suite-title").FillAsync(title);
         await page.GetByTestId("prompt-suite-save").ClickAsync();
         await page.GetByTestId("prompt-suite-publish").ClickAsync();
         await page.GetByTestId("prompt-suite-run-open").ClickAsync();
@@ -508,6 +513,16 @@ public sealed class PromptGalleryBrowserTests
         await Assertions.Expect(page.GetByTestId("experiment-saved-mode")).ToContainTextAsync("Local batch");
         await Assertions.Expect(page.GetByTestId("experiment-coverage")).ToContainTextAsync("Completed 144");
         await page.ScreenshotAsync(new() { Path = Path.Combine(ArtifactsDirectory(), "local-batch.png") });
+        await page.GetByTestId("experiment-close").ClickAsync();
+        await page.GetByTestId("prompt-run-exit").ClickAsync();
+        await page.GetByTestId("prompt-suite-back").ClickAsync();
+        await GalleryTab(page, "Experiments & results").ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync($"{fixture.BaseUrl}/prompt-gallery?tab=experiments");
+        await ReloadInteractivePageAsync(page);
+        var row = page.GetByTestId("prompt-suite-row").Filter(new() { HasText = title });
+        await row.GetByTestId("prompt-results-open").ClickAsync();
+        await page.GetByTestId("experiment-open").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("experiment-coverage")).ToContainTextAsync("Completed 144");
     }
 
     [Fact]
@@ -547,7 +562,7 @@ public sealed class PromptGalleryBrowserTests
             await using var context = await NewContextAsync();
             var page = await context.NewPageAsync();
             await OpenGalleryAsync(page, "/prompt-gallery");
-            await page.GetByTestId("prompt-gallery-test-suites-open").ClickAsync();
+            await GalleryTab(page, "Private test cases").ClickAsync();
             await page.GetByTestId("prompt-suite-examples").ClickAsync();
             await page.GetByTestId("prompt-suite-title").FillAsync(name);
             await page.GetByTestId("prompt-suite-save").ClickAsync();
@@ -593,7 +608,7 @@ public sealed class PromptGalleryBrowserTests
         var page = await context.NewPageAsync();
         var title = $"Batch {Guid.NewGuid():N}";
         await OpenGalleryAsync(page, "/prompt-gallery");
-        await page.GetByTestId("prompt-gallery-test-suites-open").ClickAsync();
+        await GalleryTab(page, "Private test cases").ClickAsync();
         await page.GetByTestId("prompt-suite-examples").ClickAsync();
         await page.GetByTestId("prompt-suite-title").FillAsync(title);
         await page.GetByTestId("prompt-suite-file").SetInputFilesAsync(new FilePayload {
@@ -666,7 +681,11 @@ public sealed class PromptGalleryBrowserTests
         var page = await context.NewPageAsync();
         await page.SetViewportSizeAsync(1600, 980);
         await OpenGalleryAsync(page, "/prompt-gallery");
-        await page.GetByTestId("prompt-gallery-firewall").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("prompt-gallery-firewall")).ToHaveCountAsync(0);
+        await page.GotoAsync($"{fixture.BaseUrl}/settings");
+        await WaitForInteractiveHostAsync(page);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Prompt firewall", Exact = true }).ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync($"{fixture.BaseUrl}/settings?tab=prompt-firewall");
         var status = page.GetByTestId("policy-status");
         await Assertions.Expect(status).ToContainTextAsync("Live · Off");
         await page.GetByTestId("policy-detector").SelectOptionAsync(nameof(PromptDetector.Decision));
@@ -694,9 +713,10 @@ public sealed class PromptGalleryBrowserTests
         await page.GetByTestId("policy-publish").ClickAsync();
         await Assertions.Expect(status).ToContainTextAsync("Live · Off");
         await page.GetByTestId("policy-Revisions").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("prompt-policy-dialog")).ToContainTextAsync("Verify activation");
-        await Assertions.Expect(page.GetByTestId("prompt-policy-dialog")).ToContainTextAsync("End pilot");
-        await page.GetByTestId("policy-close").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("settings-prompt-firewall")).ToContainTextAsync("Verify activation");
+        await Assertions.Expect(page.GetByTestId("settings-prompt-firewall")).ToContainTextAsync("End pilot");
+        await ReloadInteractivePageAsync(page);
+        await Assertions.Expect(status).ToContainTextAsync("Live · Off");
     }
 
     private async Task OpenGalleryAsync(IPage page, string path)
@@ -704,13 +724,26 @@ public sealed class PromptGalleryBrowserTests
         var response = await page.GotoAsync($"{fixture.BaseUrl}{path}");
         Assert.NotNull(response);
         Assert.True(response!.Ok, $"Expected {path} to return 2xx, got {(int)response.Status}.");
-        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        await WaitForInteractiveHostAsync(page);
         await page.GetByTestId("prompt-gallery-search-list").WaitForAsync();
+    }
+
+    private static async Task ReloadInteractivePageAsync(IPage page) {
+        await page.ReloadAsync();
+        await WaitForInteractiveHostAsync(page);
+    }
+
+    private static async Task WaitForInteractiveHostAsync(IPage page) {
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        await page.WaitForFunctionAsync("() => typeof databaseSwitchListeners !== 'undefined' && databaseSwitchListeners.size === 1");
     }
 
     // Creates a draft through the real editor and returns the persisted identity read from the refreshed list.
     // Playwright normalizes a string URL through System.Uri, which unescapes %20, so an exact URL holding an escaped
     // value is matched as an anchored pattern instead.
+    private static ILocator GalleryTab(IPage page, string title) =>
+        page.GetByTestId("prompt-gallery-tabs").GetByRole(AriaRole.Button, new() { Name = title, Exact = true });
+
     private static Regex ExactUrl(string url) => new("^" + Regex.Escape(url) + "$");
 
     private static async Task<Guid> CreateDraftAsync(IPage page, string title, string content, Func<ILocator, Task>? configure = null)

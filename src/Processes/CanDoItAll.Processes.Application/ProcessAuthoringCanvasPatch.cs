@@ -32,6 +32,9 @@ internal static class ProcessAuthoringCanvasPatch {
                 };
                 step.RequireCompatibleModelDecision();
             }
+            if (command.NodeTitle is not null) {
+                step.Title = node.Title;
+            }
             step.Key = node.StepKey!.Value.Value;
             step.Order = definition.Steps.Count == 0 ? 0 : definition.Steps.Max(item => item.Order) + 1;
             var parent = before.Nodes.FirstOrDefault(item => item.NodeKey == command.SelectedNodeKey);

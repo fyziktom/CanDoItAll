@@ -124,6 +124,17 @@ public sealed partial class ProcessDefinitionCanvasEditorProjectionService
                 return Task.FromResult(result);
             }
 
+            if (command.NodeTitle is { } title &&
+                (command.CommandKind is not (ProcessDefinitionCanvasCommandKind.AddStep or ProcessDefinitionCanvasCommandKind.AddArtifactExpectation) ||
+                 !ProcessDefinitionCanvasCommand.IsValidNodeTitle(title))) {
+                return Task.FromResult(CreateRejectedResult(baseline, command.CommandKind, observedAtUtc,
+                    $"New step and artifact titles must contain 1–{ProcessDefinitionCanvasCommand.MaxNodeTitleLength} characters on one line."));
+            }
+            if (command.BindingRoleKey is not null && command.CommandKind != ProcessDefinitionCanvasCommandKind.AddRoleBinding) {
+                return Task.FromResult(CreateRejectedResult(baseline, command.CommandKind, observedAtUtc,
+                    "A binding role can only be specified when adding a role binding."));
+            }
+
             result = command.CommandKind switch
             {
                 ProcessDefinitionCanvasCommandKind.MoveNodes => ExecuteMoveNodes(stateKey, baseline, command, observedAtUtc),

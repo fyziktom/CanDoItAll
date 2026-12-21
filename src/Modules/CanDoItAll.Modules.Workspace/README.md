@@ -48,7 +48,7 @@ hosts remain here. See the [selection record](../../../docs/architecture/workspa
 
 `SettingsPage` owns the `/settings` URL through `SettingsUrlCodec` (see
 [navigation state](../../../docs/architecture/navigation-state.md)): `tab` (`data-sources`,
-`storage`, `files`, `provider-history`, `secrets`, `api-access`; Workspace is the omitted
+`storage`, `files`, `provider-history`, `secrets`, `api-access`, `remote-instances`, `prompt-firewall`; Workspace is the omitted
 default and `providers` remains a Replace redirect to `/agents?tab=providers`), `secretId` on
 Secrets, `profileId` on Data Sources, `storageId` on Storage and the committed account search
 `q` and one-based `page` on API Access. Only identities and the committed search are written;

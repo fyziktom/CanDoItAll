@@ -1,5 +1,6 @@
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Modules.Security;
 using CanDoItAll.Tests.Support;
@@ -189,9 +190,9 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         await page.GetByTestId("workflow-wizard-tokens").FillAsync("150");
         await page.GetByTestId("workflow-wizard-tokens").PressAsync("Tab");
         await page.GetByTestId("workflow-wizard-next").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("workflow-call-wizard")).ToContainTextAsync("$.order.title");
+        await Assertions.Expect(page.GetByTestId("workflow-floating-call")).ToContainTextAsync("$.order.title");
         await page.GetByTestId("workflow-wizard-apply").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("workflow-call-wizard")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("workflow-floating-call")).ToHaveCountAsync(0);
         await page.GetByTestId("workflow-canvas-save").ClickAsync();
         await page.GetByText("Workflow saved", new() { Exact = true }).WaitForAsync();
         await page.GetByTestId("workflows-tab-history").ClickAsync();
@@ -204,7 +205,183 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         Assert.False(await page.Locator("#blazor-error-ui").IsVisibleAsync());
     }
 
-    private async Task<Guid> SeedPreviewProviderAsync(string baseUrl) {
+    [Fact]
+    public async Task Workflow_canvas_plus_cancels_a_decision_and_right_click_inserts_a_call_before_the_existing_successor() {
+        await using var upstream = await WorkflowResponseFixture.StartAsync("Unused for authoring");
+        await SeedPreviewProviderAsync(upstream.BaseUrl, enableDecisions: true);
+        await using var context = await fixture.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1180, Height = 980 } });
+        var page = await OpenBlankCanvasAsync(context);
+        var plus = page.GetByRole(AriaRole.Button, new() { Name = "Open quick create actions", Exact = true });
+        await plus.ClickAsync();
+        await ChooseNodeAsync(page, WorkflowNodeKind.LlmCall);
+        var floating = page.GetByTestId("workflow-floating-call");
+        await PrepareDecisionAsync(floating);
+        await floating.GetByTestId("workflow-wizard-cancel").ClickAsync();
+        await Assertions.Expect(floating).ToHaveCountAsync(0);
+        await ExpectNodeCountAsync(page, 2);
+
+        await plus.ClickAsync();
+        await ChooseNodeAsync(page, WorkflowNodeKind.HumanInput);
+        var request = page.Locator(".cw-canvas-composer[data-setup-renderer='workflow-node-humaninput']");
+        await request.GetByLabel("Node name").FillAsync("Review text");
+        var requestKind = request.GetByLabel("Request kind");
+        await CanvasComposerUi.ShowFieldAsync(request, requestKind);
+        await requestKind.SelectOptionAsync(nameof(WorkflowExternalRequestKind.Approval));
+        await request.Locator("button[data-tone='accent']").ClickAsync();
+        await ExpectNodeCountAsync(page, 3);
+
+        await AddAfterAsync(page, "start", WorkflowNodeKind.LlmCall);
+        await floating.GetByTestId("workflow-wizard-standard").ClickAsync();
+        await floating.GetByTestId("workflow-wizard-provider").SelectOptionAsync("0");
+        await floating.GetByTestId("workflow-wizard-name").FillAsync("Condense text");
+        await floating.GetByTestId("workflow-wizard-next").ClickAsync();
+        const string instructions = "Shorten the paragraph while retaining the original language.";
+        await floating.GetByTestId("workflow-wizard-system").FillAsync(instructions);
+        await floating.GetByTestId("workflow-wizard-next").ClickAsync();
+        await floating.GetByTestId("workflow-wizard-apply").ClickAsync();
+        await ExpectNodeCountAsync(page, 4);
+        var graph = await SaveAndReadGraphAsync(page);
+        var call = Assert.Single(graph.Nodes, node => node.Kind == WorkflowNodeKind.LlmCall);
+        var review = Assert.Single(graph.Nodes, node => node.Kind == WorkflowNodeKind.HumanInput);
+        var end = Assert.Single(graph.Nodes, node => node.Kind == WorkflowNodeKind.End);
+        Assert.Equal(instructions, call.Settings.Instructions);
+        Assert.Null(call.Settings.Decision);
+        Assert.Equal(WorkflowExternalRequestKind.Approval, review.Settings.ExternalRequestKind);
+        Assert.Equal(3, graph.Edges.Count);
+        Assert.Contains(graph.Edges, edge => edge.SourceNodeId == graph.StartNodeId && edge.TargetNodeId == call.Id);
+        Assert.Contains(graph.Edges, edge => edge.SourceNodeId == call.Id && edge.TargetNodeId == review.Id);
+        Assert.Contains(graph.Edges, edge => edge.SourceNodeId == review.Id && edge.TargetNodeId == end.Id);
+        Assert.Equal(graph.Nodes.Count, graph.Nodes.Select(node => (node.CanvasX, node.CanvasY)).Distinct().Count());
+        Assert.Equal(0, upstream.Requests);
+    }
+
+    [Fact]
+    public async Task Workflow_canvas_right_click_adds_a_decision_and_inserts_only_on_the_selected_route() {
+        await using var upstream = await WorkflowResponseFixture.StartAsync("Unused for authoring");
+        await SeedPreviewProviderAsync(upstream.BaseUrl, enableDecisions: true);
+        await using var context = await fixture.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1680, Height = 1050 } });
+        var page = await OpenBlankCanvasAsync(context);
+        await AddAfterAsync(page, "start", WorkflowNodeKind.LlmCall);
+        var floating = page.GetByTestId("workflow-floating-call");
+        await PrepareDecisionAsync(floating);
+        await floating.GetByTestId("workflow-wizard-apply").ClickAsync();
+        await ExpectNodeCountAsync(page, 6);
+
+        await AddAfterAsync(page, "llm", WorkflowNodeKind.StrictLogic);
+        var route = page.GetByTestId("workflow-insert-route");
+        var choice = route.Locator("option").Filter(new() { HasTextString = WorkflowDecisionBinding.Uncertain });
+        await Assertions.Expect(choice).ToHaveCountAsync(1);
+        await route.SelectOptionAsync((await choice.GetAttributeAsync("value"))!);
+        await page.GetByTestId("workflow-insert-continue").ClickAsync();
+        var logic = page.Locator(".cw-canvas-composer[data-setup-renderer='workflow-node-strictlogic']");
+        const string label = "Inspect uncertainty";
+        await logic.GetByLabel("Node name").FillAsync(label);
+        var input = logic.GetByLabel("Input shape");
+        await CanvasComposerUi.ShowFieldAsync(logic, input);
+        await input.SelectOptionAsync(nameof(WorkflowValueShapeKind.Json));
+        await logic.GetByLabel("Result shape").SelectOptionAsync(nameof(WorkflowValueShapeKind.Json));
+        await logic.Locator("button[data-tone='accent']").ClickAsync();
+        await ExpectNodeCountAsync(page, 7);
+        var graph = await SaveAndReadGraphAsync(page);
+        var decision = Assert.Single(graph.Nodes, node => node.Kind == WorkflowNodeKind.LlmCall);
+        Assert.Equal(new WorkflowDecisionBinding(DecisionProtocol.OpenAI, "$.text", 0.2, 0.8), decision.Settings.Decision);
+        var inserted = Assert.Single(graph.Nodes, node => node.Name == label);
+        var branches = graph.Edges.Where(edge => edge.SourceNodeId == decision.Id).ToArray();
+        Assert.Equal(3, branches.Length);
+        foreach (var outcome in new[] { WorkflowDecisionBinding.Yes, WorkflowDecisionBinding.No, WorkflowDecisionBinding.Uncertain }) {
+            var branch = Assert.Single(branches, edge => edge.Routing.Label == outcome);
+            var successor = Assert.Single(graph.Nodes, node => node.Name == $"{decision.Name} · {outcome}");
+            Assert.Equal(WorkflowRouteKind.SwitchCase, branch.Routing.Kind);
+            if (outcome == WorkflowDecisionBinding.Uncertain) {
+                Assert.Equal(inserted.Id, branch.TargetNodeId);
+                Assert.Contains(graph.Edges, edge => edge.SourceNodeId == inserted.Id && edge.TargetNodeId == successor.Id);
+            } else {
+                Assert.Equal(successor.Id, branch.TargetNodeId);
+            }
+        }
+        Assert.Equal(0, upstream.Requests);
+    }
+
+    private async Task<IPage> OpenBlankCanvasAsync(IBrowserContext context) {
+        var page = await context.NewPageAsync();
+        await page.GotoAsync($"{fixture.BaseUrl}/agents/workflows");
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        await page.GetByTestId("workflows-new").ClickAsync();
+        await ExpectNodeCountAsync(page, 2);
+        return page;
+    }
+
+    private static async Task ExpectNodeCountAsync(IPage page, int count) {
+        await page.WaitForFunctionAsync("""
+            count => {
+                const host = document.querySelector('.cw-canvas-host');
+                return host && window.CanDoItAll?.canvasWorkbench?.getSceneSnapshot(host)?.minimap?.nodeCount === count;
+            }
+            """, count);
+    }
+
+    private static async Task AddAfterAsync(IPage page, string sourceId, WorkflowNodeKind kind) {
+        await page.Locator(".cw-canvas-host").ScrollIntoViewIfNeededAsync();
+        var point = await page.WaitForFunctionAsync("""
+            id => {
+                const host = document.querySelector('.cw-canvas-host');
+                const node = window.CanDoItAll.canvasWorkbench.getSceneSnapshot(host)?.nodes.find(node => node.id === id);
+                if (!node) return false;
+                const rect = host.getBoundingClientRect();
+                const x = rect.left + node.left + node.width / 2;
+                const y = rect.top + node.top + node.height / 2;
+                return document.elementFromPoint(x, y)?.closest('.cw-canvas-host') === host && [x, y];
+            }
+            """, sourceId);
+        var xy = await point.JsonValueAsync<float[]>();
+        await page.Mouse.ClickAsync(xy[0], xy[1], new() { Button = MouseButton.Right });
+        await page.Locator($".cw-context-menu__action[data-action-id='{WorkflowCanvasDefinitionMapper.AddAfterActionId}']").HoverAsync();
+        await ChooseNodeAsync(page, kind);
+    }
+
+    private static Task ChooseNodeAsync(IPage page, WorkflowNodeKind kind) =>
+        page.Locator($".cw-context-menu__action[data-action-id='{WorkflowCanvasDefinitionMapper.BuildCreateActionId(kind)}']").ClickAsync();
+
+    private static async Task PrepareDecisionAsync(ILocator window) {
+        await window.GetByTestId("workflow-wizard-decision").ClickAsync();
+        await window.GetByTestId("workflow-wizard-target").SelectOptionAsync("0");
+        await window.GetByTestId("workflow-wizard-name").FillAsync("Detect language");
+        await window.GetByTestId("workflow-wizard-next").ClickAsync();
+        await Assertions.Expect(window.GetByTestId("workflow-wizard-system")).ToBeHiddenAsync();
+        await window.GetByTestId("workflow-wizard-question").FillAsync("Is the text in Czech?");
+        await window.GetByTestId("workflow-wizard-path").FillAsync("$.text");
+        await window.GetByTestId("workflow-wizard-no").FillAsync("20");
+        await window.GetByTestId("workflow-wizard-yes").FillAsync("80");
+        await window.GetByTestId("workflow-wizard-yes").PressAsync("Tab");
+        await window.GetByTestId("workflow-wizard-next").ClickAsync();
+        await Assertions.Expect(window).ToContainTextAsync("$.text");
+        Assert.True(await window.EvaluateAsync<bool>("""
+            dialog => {
+                const bounds = dialog.getBoundingClientRect();
+                const canvas = document.querySelector('.cw-canvas-host').getBoundingClientRect();
+                return bounds.left >= canvas.left - 1 && bounds.right <= canvas.right + 1 &&
+                    bounds.width < canvas.width && dialog.scrollWidth <= dialog.clientWidth + 1;
+            }
+            """), "The floating wizard must fit inside the canvas without horizontal scrolling.");
+    }
+
+    private async Task<WorkflowGraph> SaveAndReadGraphAsync(IPage page) {
+        const string workflowName = "Canvas insertion proof";
+        await WorkflowCanvasUi.OpenDefinitionAsync(page);
+        await page.GetByTestId("workflow-canvas-name").FillAsync(workflowName);
+        await page.GetByTestId("workflow-canvas-name").PressAsync("Tab");
+        await WorkflowCanvasUi.SetGraphSettingsAsync(page, false);
+        await page.GetByTestId("workflow-canvas-save").ClickAsync();
+        await page.GetByText("Workflow saved", new() { Exact = true }).WaitForAsync();
+        await using var services = await TestApplicationBootstrap.BuildServiceProviderAsync(fixture.OwnedDatabaseProfile,
+            "Workflow.Smoke.Insert", TestSchemaBootstrapModules.Full);
+        await using var scope = services.CreateAsyncScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<IWorkflowCatalogService>();
+        var definition = Assert.Single(await catalog.ListDefinitionsAsync(), item => item.Name == workflowName);
+        return (await catalog.GetDefinitionAsync(definition.Id))!.Definition.Graph;
+    }
+
+    private async Task<Guid> SeedPreviewProviderAsync(string baseUrl, bool enableDecisions = false) {
         await using var services = await TestApplicationBootstrap.BuildServiceProviderAsync(fixture.OwnedDatabaseProfile,
             "Workflow.Smoke.Seed", TestSchemaBootstrapModules.Full);
         await using var scope = services.CreateAsyncScope();
@@ -217,6 +394,7 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         var providerId = await scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>().SaveProviderAsync(new ProviderProfileEditorModel {
             Name = "000 Workflow smoke fixture", Kind = ProviderKind.OpenAi, Transport = ProviderTransportKind.Responses,
             BaseUrl = baseUrl, ApiKeyEnvironmentVariable = $"secret:{secret.Value:D}", DefaultModel = model,
+            ConfigurationJson = enableDecisions ? DecisionModelPolicy.Write("{}", [new(model, DecisionProtocol.OpenAI, baseUrl)]) : string.Empty,
             SuggestedModels = [model], SupportsStreaming = false, SupportsTools = false,
             ModelPrices = [new() { Model = model, TariffKind = ProviderTariffKind.ExplicitFree }]
         });

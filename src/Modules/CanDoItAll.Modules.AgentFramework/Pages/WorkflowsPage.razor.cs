@@ -767,6 +767,38 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
     }
 
+    private async Task<IReadOnlyList<WorkflowNodeBindingOption>> ReadNodeBindingsAsync(WorkflowNodeKind kind, CancellationToken token) {
+        var owner = CaptureOwner();
+        await AuthorizeCanvasAsync(false, token);
+        using var grant = kind == WorkflowNodeKind.AgentStep
+            ? await EditingAccess.OpenAsync(new(Changes.Scope, EditingOwner.AgentDefinition), token) : null;
+        IReadOnlyList<WorkflowNodeBindingOption> bindings;
+        if (grant is not null) {
+            if (grant.PrincipalStamp != catalogPrincipalStamp) {
+                throw new UnauthorizedAccessException("Reopen the workflow with current agent access.");
+            }
+            await EditingAccess.ValidateAsync(grant, false, token);
+            var agents = await AgentWorkspaceService.ListAgentsAsync(includeTemplates: false, cancellationToken: token);
+            bindings = agents.Where(agent => !agent.IsTemplate && agent.Status is AgentLifecycleStatus.Active or AgentLifecycleStatus.Draft)
+                .Select(agent => new WorkflowNodeBindingOption(agent.Id, agent.Name)).ToArray();
+        } else if (kind == WorkflowNodeKind.Subworkflow) {
+            var workflows = await CatalogService.ListDefinitionsAsync(token);
+            bindings = workflows.Where(item => item.Id != owner.DefinitionId && item.Status is WorkflowLifecycleStatus.Active or WorkflowLifecycleStatus.Draft)
+                .Select(item => new WorkflowNodeBindingOption(item.Id.Value, item.Name)).ToArray();
+        } else {
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+        await AuthorizeCanvasAsync(false, token);
+        if (grant is not null) {
+            await EditingAccess.ValidateAsync(grant, false, token);
+        }
+        token.ThrowIfCancellationRequested();
+        if (!Owns(owner) || grant?.Lifetime.IsCancellationRequested == true) {
+            throw new UnauthorizedAccessException("The workflow binding selection is no longer current.");
+        }
+        return bindings;
+    }
+
     private ValueTask AuthorizeCanvasAsync(bool write, CancellationToken cancellationToken) {
         if (disposed || catalogObservationRetired || catalogObservation is not { } observation) {
             return ValueTask.FromException(new UnauthorizedAccessException("Current native workflow editing access is required."));
