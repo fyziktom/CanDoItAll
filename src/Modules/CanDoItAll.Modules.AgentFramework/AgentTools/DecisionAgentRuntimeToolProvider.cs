@@ -30,7 +30,13 @@ public static class DecisionToolPolicy {
 }
 
 public sealed record AgentDecisionToolResult(Guid OperationId, DecisionTarget Target, bool Answer, double Probability,
-    decimal? Cost, string? Currency);
+    decimal? Cost, string? Currency) : IAgentToolInvocationResultEvidence {
+    AgentToolInvocationOutcome IAgentToolInvocationResultEvidence.Outcome => AgentToolInvocationOutcome.Succeeded;
+    AgentToolEffectState IAgentToolInvocationResultEvidence.EffectState => AgentToolEffectState.Committed;
+    string IAgentToolInvocationResultEvidence.FailureCode => string.Empty;
+    string IAgentToolInvocationResultEvidence.SafeMessage => string.Empty;
+    bool IAgentToolInvocationResultEvidence.CanRetryWithCorrectedInput => false;
+}
 
 public sealed class DecisionAgentRuntimeToolProvider(
     IProviderRuntimeProfileSource profiles, IDecisionInvocationPort decisions, IPromptFirewall firewall,
@@ -56,8 +62,11 @@ public sealed class DecisionAgentRuntimeToolProvider(
         }
         var tool = AIFunctionFactory.Create(
             (string prompt, string question, CancellationToken token = default) => EvaluateAsync(context, access, prompt, question, token),
-            DecisionToolPolicy.Evaluate,
-            "Evaluate a yes/no question about a supplied text using your configured decision model. Pass the text as prompt and the criterion as question. Returns the probability of yes and a boolean at 0.5. A call can incur charges. Do not retry uncertain calls.");
+            new AIFunctionFactoryOptions {
+                Name = DecisionToolPolicy.Evaluate,
+                Description = "Evaluate a yes/no question about a supplied text using your configured decision model. Pass the text as prompt and the criterion as question. Returns the probability of yes and a boolean at 0.5. A call can incur charges. Do not retry uncertain calls.",
+                MarshalResult = static (value, _, _) => ValueTask.FromResult(value)
+            });
         return ValueTask.FromResult<IReadOnlyList<AITool>>([tool]);
     }
 

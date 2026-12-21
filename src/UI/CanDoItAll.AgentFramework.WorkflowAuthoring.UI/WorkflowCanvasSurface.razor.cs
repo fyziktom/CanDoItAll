@@ -129,7 +129,11 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     private string newComponentModel = string.Empty;
     private string workflowToolboxSearchText = string.Empty;
     private string? expandedWorkflowToolboxGroupKey = "workflow-decisions";
-    private string testInputJson = WorkflowPreviewInputSupport.DefaultInputJson;
+    private string? submittedPreviewInput;
+    private string PreviewInputJson {
+        get => submittedPreviewInput ?? WorkflowPreviewInputSupport.BuildDefaultInputJson(document.Baseline?.InputParameters ?? [], out _);
+        set => submittedPreviewInput = value;
+    }
     private WorkflowPreviewInputState previewInputState = new();
     private IReadOnlyList<WorkflowPreviewProject> previewProjectOptions = [];
     private WorkflowDefinition? previewInputDefinition;
@@ -254,6 +258,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         }
         currentReview.Clear();
         loadedDefinitionKey = incomingKey;
+        submittedPreviewInput = null;
         saveUnknown = retained?.SaveUnknown ?? false;
         bindingUnknown = retained?.BindingUnknown ?? false;
         previewUnknown = retained?.PreviewUnknown ?? false;
@@ -325,6 +330,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         document = WorkflowCanvasDefinitionMapper.CreateDraft(componentOptions);
         currentReview.Clear();
         loadedDefinitionKey = "draft";
+        submittedPreviewInput = null;
         isBusy = false;
         isTesting = false;
         activePreviewAttempt = null;
@@ -1114,13 +1120,13 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             Logger.LogWarning("Workflow preview preparation failed for {WorkflowId}: {FailureType}", definition.Id, error.GetType().Name);
             return;
         }
-        if (requirements.NeedsPreviewDialog)
+        if (requirements.NeedsPreviewDialog || definition.InputParameters.Count > 0)
         {
             await OpenPreviewInputDialogAsync(definition, requirements);
             return;
         }
 
-        await RunPreviewCoreAsync(definition, testInputJson, WorkflowPreviewSimulationPlan.Empty, revision);
+        await RunPreviewCoreAsync(definition, submittedPreviewInput ?? WorkflowPreviewInputSupport.DefaultInputJson, WorkflowPreviewSimulationPlan.Empty, revision);
     }
 
     private Task OpenPreviewInputDialogAsync(
@@ -1129,21 +1135,26 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     {
         previewInputDefinition = definition;
         previewInputRevision = revision;
+        previewInputErrorMessage = string.Empty;
+        var testInputJson = submittedPreviewInput ??
+            WorkflowPreviewInputSupport.BuildDefaultInputJson(definition.InputParameters, out previewInputErrorMessage);
         previewInputState = new WorkflowPreviewInputState
         {
             InputJson = testInputJson,
             ProjectId = WorkflowPreviewInputSupport.TryReadJsonString(testInputJson, "$.projectId") ??
                         WorkflowPreviewInputSupport.TryReadJsonString(testInputJson, "$.project.id") ??
                         string.Empty,
-            ParentNodeId = WorkflowPreviewInputSupport.TryReadJsonString(testInputJson, "$.nodeId") ??
-                           WorkflowPreviewInputSupport.TryReadJsonString(testInputJson, "$.runContext.workflowNodeId") ??
-                           string.Empty,
+            ParentNodeId = requirements.NeedsPreviewDialog
+                ? WorkflowPreviewInputSupport.TryReadJsonString(testInputJson, "$.nodeId") ??
+                  WorkflowPreviewInputSupport.TryReadJsonString(testInputJson, "$.runContext.workflowNodeId") ?? string.Empty
+                : string.Empty,
             Requirements = requirements
         };
-        previewInputErrorMessage = string.Empty;
         previewProjectOptions = [];
         isPreviewInputDialogOpen = true;
-        _ = LoadPreviewProjectOptionsAsync();
+        if (requirements.NeedsPreviewDialog) {
+            _ = LoadPreviewProjectOptionsAsync();
+        }
         return Task.CompletedTask;
     }
 
@@ -1191,7 +1202,7 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
             return;
         }
 
-        testInputJson = inputJson;
+        submittedPreviewInput = inputJson;
         var simulationPlan = WorkflowPreviewInputSupport.BuildSimulationPlan(previewInputState);
         var definition = previewInputDefinition;
         isPreviewInputDialogOpen = false;

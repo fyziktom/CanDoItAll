@@ -396,6 +396,51 @@ public sealed class WorkflowCanvasAcceptanceTests {
     }
 
     [Fact]
+    public async Task Preview_shows_declared_defaults_before_submitting_the_edited_input() {
+        await using var context = CreateContext();
+        var original = Definition() with {
+            InputParameters = [
+                new("message", "Message", WorkflowInputParameterKind.Text, true, "", "$.request.message",
+                    "Schůzka", WorkflowInputParameterOptionSource.None, null, null, ""),
+                new("count", "Count", WorkflowInputParameterKind.Integer, true, "", "",
+                    "12", WorkflowInputParameterOptionSource.None, null, null, "")
+            ]
+        };
+        WorkflowPreviewSubmission? submitted = null;
+        var preview = new WorkflowPreviewOperations(_ => WorkflowPreviewRequirements.Empty,
+            _ => throw new InvalidOperationException("No project read needed."), (request, _, _) => {
+                submitted = request;
+                return Task.FromResult<WorkflowPreviewOutcome>(new WorkflowPreviewOutcome.Completed(
+                    WorkflowValidationResult.Success, null, true, true, "Fixture complete"));
+            });
+        var cut = Render(context, original, new((_, _) => throw new InvalidOperationException(), Valid), preview: preview);
+        await cut.Find("[data-testid='workflow-canvas-run-preview']").ClickAsync();
+        Assert.Null(submitted);
+        Assert.Empty(cut.FindAll("[data-testid='workflow-canvas-preview-project-id']"));
+        Assert.Empty(cut.FindAll("[data-testid='workflow-canvas-preview-node-id']"));
+        var input = cut.Find("[data-testid='workflow-canvas-preview-input-json']");
+        Assert.Equal("""{"request":{"message":"Schůzka"},"count":12}""", input.GetAttribute("value"));
+        const string edited = """{"request":{"message":"Kontrola"},"count":2}""";
+        await cut.InvokeAsync(() => input.Change(edited));
+        await cut.Find("[data-testid='workflow-canvas-preview-input-run']").ClickAsync();
+        var body = Assert.IsType<WorkflowPreviewSubmission>(submitted).InputJson;
+        Assert.Equal("Kontrola", WorkflowPreviewInputSupport.TryReadJsonString(body, "$.request.message"));
+        Assert.Equal("2", WorkflowPreviewInputSupport.TryReadJsonString(body, "$.count"));
+    }
+
+    [Fact]
+    public void Preview_preserves_the_original_input_for_no_parameters_and_reports_unsupported_paths() {
+        Assert.Equal(WorkflowPreviewInputSupport.DefaultInputJson, WorkflowPreviewInputSupport.BuildDefaultInputJson([], out var error));
+        Assert.Empty(error);
+        var manual = WorkflowPreviewInputSupport.BuildDefaultInputJson([
+            new("line", "Line", WorkflowInputParameterKind.Text, true, "", "$.lines[0]",
+                "one", WorkflowInputParameterOptionSource.None, null, null, "")
+        ], out error);
+        Assert.Equal("{}", manual);
+        Assert.Contains("manually", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Preview_submits_the_dialog_snapshot_and_does_not_certify_later_edits() {
         await using var context = CreateContext();
         var original = Definition();
@@ -554,7 +599,7 @@ public sealed class WorkflowCanvasAcceptanceTests {
                 return Valid(definition, token);
             }))
             .Add(x => x.Components, [])
-            .Add(x => x.ProviderOptions, [provider])
+            .Add(x => x.LibraryReady, false)
             .Add(x => x.BindPrompt, (request, _) => {
                 requests.Add(request);
                 var create = request.Create!;
@@ -567,6 +612,8 @@ public sealed class WorkflowCanvasAcceptanceTests {
         await cut.Find("[data-testid=workflow-canvas-toggle-toolbox]").ClickAsync();
         await cut.Find("[data-testid=workflow-toolbox-group-workflow-nodes]").ClickAsync();
         await cut.Find("[data-testid=workflow-toolbox-node-LlmCall]").ClickAsync();
+        Assert.NotNull(cut.Find("[data-testid=workflow-wizard-loading]"));
+        cut.Render(p => p.Add(x => x.LibraryReady, true).Add(x => x.ProviderOptions, [provider]));
         await cut.Find(decision ? "[data-testid=workflow-wizard-decision]" : "[data-testid=workflow-wizard-standard]").ClickAsync();
         await cut.Find("[data-testid=workflow-wizard-name]").InputAsync(new() { Value = "Review" });
         await cut.Find(decision ? "[data-testid=workflow-wizard-target]" : "[data-testid=workflow-wizard-provider]").ChangeAsync(new() { Value = "0" });

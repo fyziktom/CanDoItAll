@@ -20,6 +20,7 @@
             }
             @if (editor is { } draft) {
                 <PromptPolicySurface Editor="@draft" Busy="@busy" SemanticAvailable="@PromptSemanticDetector.IsAvailable"
+                                     PreviewDecision="@(draft.Preview is { } observations ? PromptFirewall.Decide(observations) : null)"
                                      Add="@(() => RunAsync(AddAsync))"
                                      Targets="@(() => RunAsync(TargetsAsync))" Simulate="@(() => RunAsync(SimulateAsync))"
                                      Publish="@(() => RunAsync(PublishAsync))" Refresh="@(() => RunAsync(RefreshAsync))"

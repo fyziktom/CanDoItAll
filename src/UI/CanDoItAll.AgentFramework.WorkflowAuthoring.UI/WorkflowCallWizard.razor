@@ -15,8 +15,18 @@
 
 @code {
     [Parameter] public bool Floating { get; set; }
+    [Parameter] public bool LibraryReady { get; set; } = true;
+    private bool initialized;
 
-    private RenderFragment WizardContent => @<Stack GapScale="LayoutGap.Small">
+    private RenderFragment WizardContent => @<text>
+        @if (initialized) {
+            @WizardSteps
+        } else {
+            <TextBlock Value="Waiting for the workflow components and models." role="status" data-testid="workflow-wizard-loading" />
+        }
+    </text>;
+
+    private RenderFragment WizardSteps => @<Stack GapScale="LayoutGap.Small">
         <Steps Value="step" CanSelect="false">
             <StepsItem Text="Work" Icon="category">
                 <Grid ColumnsLg="@(Floating ? 1 : 3)" Gap="LayoutGap.Small">
@@ -298,7 +308,11 @@
         }
     }
 
-    protected override void OnInitialized() {
+    protected override void OnParametersSet() {
+        if (initialized || !LibraryReady) {
+            return;
+        }
+        initialized = true;
         providers = Providers.Where(p => p.IsEnabled && p.ModelOptions.Count > 0).ToArray();
         targets = Providers.Where(p => p.IsEnabled).SelectMany(p => p.DecisionTargets.Select(t => new Option(p, t))).ToArray();
         if (Editing is not null || InitialComponent is not null) {

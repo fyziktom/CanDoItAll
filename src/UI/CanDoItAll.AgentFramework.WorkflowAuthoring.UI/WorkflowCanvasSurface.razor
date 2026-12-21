@@ -313,7 +313,7 @@
 }
 
 @code {
-    private RenderFragment CallContent(CallWizardOwner wizard) => @<WorkflowCallWizard @key="wizard" Floating="wizard.Floating" Components="componentOptions" Providers="ProviderOptions"
+    private RenderFragment CallContent(CallWizardOwner wizard) => @<WorkflowCallWizard @key="wizard" Floating="wizard.Floating" LibraryReady="LibraryReady" Components="componentOptions" Providers="ProviderOptions"
                         HasImage="@(ImageExecutor is not null)" Editing="wizard.Node" InitialComponent="wizard.Component"
                         InitialName="@wizard.Request?.Title" Busy="@isBusy" Error="@wizardError" CanAuthorDecisions="@CanAuthorDecisions"
                         CanCreate="@(CanCreatePrompt && BindPrompt is not null && LibraryReady && !bindingUnknown)"
@@ -484,7 +484,7 @@
                     <label class="workflow-canvas-field mt-3">
                         <span>Preview input JSON</span>
                         <textarea class="form-input ui-input ui-input--outlined ui-input--textarea workflow-canvas-textarea"
-                                  @bind="testInputJson"
+                                  @bind="PreviewInputJson"
                                   data-testid="workflow-canvas-test-input"></textarea>
                     </label>
 

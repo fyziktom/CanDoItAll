@@ -10167,7 +10167,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatDefinitionCatalogSurface.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatDefinitionCatalogSurface.razor",
-      "sha256_lf": "e45eff8cce7ce5b1eb5dbeb35d93429df3d0735d8983d3e4b7ec9df7587eb774",
+      "sha256_lf": "55a4b5fd94d4dc370f3c2e4b85cae009cac2f1889196758f6f18880337aadfbf",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI.LlmChatDefinitionCatalogSurface",
@@ -13203,7 +13203,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor.cs",
-      "sha256_lf": "ef0bbccfec08764af55160180385e50fc815d969c72327248627e143df12d61f",
+      "sha256_lf": "c07d700a230c0f2466d908a2abd70301eb8d82b6e6c4c30e5d640fbbeb5325d8",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.WorkflowsPage, CanDoItAll.Modules.AgentFramework.Pages.WorkflowRouteRequest, CanDoItAll.Modules.AgentFramework.Pages.ProjectWorkflowRouteValidation, CanDoItAll.Modules.AgentFramework.Pages.PageOwner",
@@ -15074,7 +15074,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
-      "sha256_lf": "def5f84eefa3829e942b16934e899edd35c1ee7af74fc5b3103901229b8f4a71",
+      "sha256_lf": "a66a9148c16f72388b507917aafe18d314f4e8eb112b5d3d825cfc487479f122",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptPolicyHost",
@@ -15121,7 +15121,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptTestSuiteHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptTestSuiteHost.razor",
-      "sha256_lf": "6e472691b9a53244a3962c43f81703d1d6b2936b0f5c103c1c5a5681089a7e44",
+      "sha256_lf": "e5c8d774d0a625679e38b3826b99fa6cfdf9f3be4eb2fc0b3f545e8f7775c1d9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptTestSuiteHost",
@@ -29406,7 +29406,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCallWizard.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCallWizard.razor",
-      "sha256_lf": "142083d4dfbb2ec8d5109f960684dc8d01c79eb8b816ff72573603d8c79d5978",
+      "sha256_lf": "df706d3a79d107b4c87bef6566fe248da137e6230e6da8c3ce2e969c87f98798",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCallWizard",
@@ -29507,7 +29507,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
-      "sha256_lf": "cb0db286ccb540c352ab94965e7d21512868eac937f4269e7c2ade7c68823a2d",
+      "sha256_lf": "7144aff46f6eec83e25e55e9ce9f97fcc5911a39c7265d1f8344a8d7c7599616",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface",
@@ -29542,7 +29542,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
-      "sha256_lf": "6225054f4d45958d7076846766bf24573d92f042e0013863934adc20e0612b49",
+      "sha256_lf": "9106e6e162b4368099dfee2e8bbed8f37ca9c4e9e9873d964551fb556039f59d",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.RemovalBridge, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.DecisionBranchSpec, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.PromptBindingExecutionPair",
@@ -29678,7 +29678,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowPreviewInputDialog.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowPreviewInputDialog.razor",
-      "sha256_lf": "b32cf0d847f61c22e5f1b6f80bf018f33dbec55ffd9aafd4cf4ada555ba7a8d8",
+      "sha256_lf": "2d8fc8e55a3e5f2092e975e25e24817b03036acbe995265bb217a2dde53a8d42",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowPreviewInputDialog",
@@ -36712,7 +36712,7 @@
     {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentDispatch.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptExperimentDispatch.razor",
-      "sha256_lf": "c846b138a1d0129b38db66a755bb8bea8fab6896c171483c6949b90b85f0f7ae",
+      "sha256_lf": "59e47bc1a5927efb9d934dd133cabbb76014e2bcaef6e096e7996b75b24fd336",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.Gallery.PromptExperimentDispatch",
@@ -36857,7 +36857,7 @@
     {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptPolicySurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptPolicySurface.razor",
-      "sha256_lf": "7f401bb39d1fe65e25f34252a68f381c60d0eb2efa01b84477efbce2f106d9d8",
+      "sha256_lf": "1c2a92b1e3c441421d1166ea2f9fdbf36c8adcdc9dd17a909a596dbf4f35686d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.Gallery.PromptPolicySurface",
@@ -36868,7 +36868,14 @@
       ],
       "native_owner": "PromptPolicyHost",
       "visual_owner": "CanDoItAll.Prompts.UI",
-      "descendants": [],
+      "descendants": [
+        "Alert",
+        "Cluster",
+        "CompactStatStrip",
+        "CompactStat",
+        "Stack",
+        "TextBlock"
+      ],
       "assets": "CanDoItAll.Prompts.UI",
       "scenario": "CanDoItAll.Prompts.UI",
       "evidence": "CanDoItAll.Prompts.UI",

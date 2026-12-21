@@ -173,6 +173,31 @@ public sealed class WorkflowsPageTests
     }
 
     [Fact]
+    public async Task Workflow_history_uses_the_selected_definition_defaults_and_keeps_manual_input_on_tab_changes() {
+        await using var environment = CanDoItAllTestEnvironment.Create("workflow-preview-defaults");
+        await using var harness = await CreateInMemoryWorkflowHarnessAsync(environment);
+        var catalog = harness.Context.Services.GetRequiredService<IWorkflowCatalogService>();
+        var original = await CreateCanvasLoadDefinitionAsync(catalog);
+        await catalog.SaveDefinitionAsync(new(original.Id, original.VersionId, original.Name,
+            original.Description, original.Status, original.Graph, original.RuntimePolicy) {
+            InputParameters = [
+                new("message", "Message", WorkflowInputParameterKind.Text, true, "", "$.message",
+                    "Example", WorkflowInputParameterOptionSource.None, null, null, "")
+            ]
+        });
+        harness.Context.Services.GetRequiredService<NavigationManager>().NavigateTo($"/agents/workflows/{original.Id.Value:D}");
+        var cut = harness.Context.Render<WorkflowsPage>();
+        await cut.WaitForElement("[data-testid='workflows-tab-history']").ClickAsync();
+        var input = cut.WaitForElement("[data-testid='workflows-test-input']");
+        Assert.Equal("""{"message":"Example"}""", input.GetAttribute("value"));
+        const string manual = """{"message":"Edited"}""";
+        await cut.InvokeAsync(() => input.Change(manual));
+        await cut.Find("[data-testid='workflows-tab-editor']").ClickAsync();
+        await cut.Find("[data-testid='workflows-tab-history']").ClickAsync();
+        cut.WaitForAssertion(() => Assert.Equal(manual, cut.Find("[data-testid='workflows-test-input']").GetAttribute("value")));
+    }
+
+    [Fact]
     public async Task Refreshing_a_record_workspace_retains_a_stale_draft_and_rejects_its_save() {
         await using var environment = CanDoItAllTestEnvironment.Create("workflow-record-live");
         await using var harness = await CreateInMemoryWorkflowHarnessAsync(environment);

@@ -122,8 +122,35 @@
                     <Button Text="Simulate" Disabled="@(Busy || edit.Rules.Count == 0 || string.IsNullOrWhiteSpace(edit.Sample))"
                             Click="@(() => Simulate.InvokeAsync())" data-testid="policy-simulate" />
                     @if (edit.Preview is { } preview) {
-                        <TextBlock Value="@(preview.Count == 0 ? "No matching rules" : string.Join(" · ", preview.Select(Describe)))"
-                                   role="status" data-testid="policy-preview" />
+                        <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" role="status" data-testid="policy-preview">
+                            @if (preview.Count == 0) {
+                                <TextBlock Value="No matching rules" />
+                            } else {
+                                @if (PreviewDecision is { } decision) {
+                                    <Alert AlertStyle="@(decision.Allowed ? AlertStyle.Success : AlertStyle.Warning)">
+                                        <TextBlock Value="@(decision.Allowed ? "The draft would allow this input." : "The draft would block this input.")"
+                                                   TextStyle="TextStyle.Subtitle2" data-testid="policy-action" />
+                                    </Alert>
+                                }
+                                @foreach (var result in preview) {
+                                    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.SpaceBetween"
+                                             data-testid="policy-observation">
+                                        <TextBlock Value="@result.Rule" TextStyle="TextStyle.Subtitle2" Class="break-all" />
+                                        <CompactStatStrip>
+                                            <CompactStat Text="@result.Mode.ToString()" />
+                                            <CompactStat Text="@result.Verdict.ToString()" Tone="@VerdictTone(result.Verdict)" />
+                                            @if (result.Score is { } score) {
+                                                <CompactStat Text="@($"Score {score:0.###}")" />
+                                            }
+                                            <CompactStat Text="@($"{result.Milliseconds} ms")" />
+                                        </CompactStatStrip>
+                                    </Cluster>
+                                }
+                                @if (preview[^1] is { Mode: PromptProtection.Enforce, Verdict: PromptVerdict.Risk }) {
+                                    <TextBlock Value="Inspection stops at the first enforced risk. Later rules are skipped." TextStyle="TextStyle.Caption" />
+                                }
+                            }
+                        </Stack>
                     }
                 </FormSection>
             </Stack>
@@ -187,6 +214,7 @@
 @code {
     [Parameter, EditorRequired] public PromptPolicyEditor Editor { get; set; } = default!;
     [Parameter] public RenderFragment? QuestionPicker { get; set; }
+    [Parameter] public PromptInspection? PreviewDecision { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public bool SemanticAvailable { get; set; }
     [Parameter, EditorRequired] public EventCallback Add { get; set; }
@@ -198,6 +226,12 @@
     private enum View { Rules, Revisions, Inspections, Classifiers }
     private View selected;
     private bool advanced;
+
+    private static string VerdictTone(PromptVerdict verdict) => verdict switch {
+        PromptVerdict.Clear => "success",
+        PromptVerdict.Risk => "danger",
+        _ => "warning"
+    };
 
     private void ClearPreview() => Editor.Preview = null;
 

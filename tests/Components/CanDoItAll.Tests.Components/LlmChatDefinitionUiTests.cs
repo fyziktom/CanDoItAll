@@ -220,7 +220,7 @@ public sealed class LlmChatDefinitionUiTests
         var header = cut.Find("[data-testid='llm-chat-definition-header']");
         Assert.NotNull(header.QuerySelector("[data-testid='llm-chat-definition-filter-bar']"));
         var filters = cut.Find("[data-testid='llm-chat-definition-filters']");
-        Assert.Contains("flex-nowrap", filters.ClassList);
+        Assert.Contains("flex-wrap", filters.ClassList);
         Assert.NotNull(filters.QuerySelector("[data-testid='llm-chat-definition-search']"));
         Assert.NotNull(filters.QuerySelector("[data-testid='llm-chat-definition-tag-filter']"));
         Assert.NotNull(filters.QuerySelector("[data-testid='llm-chat-definition-status-filter']"));

@@ -5,11 +5,24 @@ using CanDoItAll.Modules.Prompts.Components;
 using CanDoItAll.Prompts.UI.Gallery;
 using CanDoItAll.SharedKernel;
 using CanDoItAll.Tests.Support;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CanDoItAll.Tests.Components.Prompts;
 
 public sealed class PromptTestSuiteHostTests {
+    [Fact]
+    public async Task Reading_the_suite_list_allows_navigation_but_unpublished_edits_are_protected() {
+        var pending = new TaskCompletionSource<PromptTestSuitePage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var context = CreateContext(new Suites { PendingList = pending.Task });
+        var cut = Render(context);
+        Assert.False(cut.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation);
+        pending.SetResult(new([], 0));
+        await cut.WaitForElement(Id("examples")).ClickAsync();
+        cut.Find(Id("title")).Input("Unsaved changes");
+        Assert.True(cut.FindComponent<NavigationLock>().Instance.ConfirmExternalNavigation);
+    }
+
     [Fact]
     public void Built_in_examples_start_a_private_editable_copy_without_writing_until_save() {
         var suites = new Suites();
@@ -214,12 +227,13 @@ public sealed class PromptTestSuiteHostTests {
 
     private sealed class Suites : IPromptTestSuiteService {
         private PromptTestSuiteSnapshot? snapshot;
+        public Task<PromptTestSuitePage>? PendingList { get; init; }
         public List<SavePromptTestSuite> Saves { get; } = [];
         public List<PublishPromptTestSuite> Publications { get; } = [];
         public Exception? Rejection { get; init; }
 
         public Task<PromptTestSuitePage> ListAsync(int offset, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult(new PromptTestSuitePage(snapshot is null ? [] : [snapshot.Summary], snapshot is null ? 0 : 1));
+            PendingList ?? Task.FromResult(new PromptTestSuitePage(snapshot is null ? [] : [snapshot.Summary], snapshot is null ? 0 : 1));
 
         public Task<PromptTestSuiteSnapshot> GetAsync(Guid suiteId, int? version, CancellationToken cancellationToken) =>
             Task.FromResult(snapshot! with { Version = version });

@@ -183,6 +183,7 @@
     private PromptTestSuitePage? page;
     private int offset;
     private bool busy;
+    private bool writing;
     private bool blocked;
     private bool retired;
     private bool historyOpen;
@@ -193,7 +194,7 @@
     [Parameter] public bool AllowEdit { get; set; }
     [Parameter] public bool Results { get; set; }
 
-    private bool HasPendingWork => busy || editor?.IsDirty == true;
+    private bool HasPendingWork => writing || editor?.IsDirty == true;
     private string Subtitle => picking is not null ? "Choose a full prompt with a published version."
         : editor?.Version is { } version ? $"Published v{version} · read only"
         : editor is null ? "Private to your account in this workspace."
@@ -368,6 +369,7 @@
             return;
         }
         busy = true;
+        writing = write;
         error = null;
         try {
             var token = lifetime.Token;
@@ -389,6 +391,7 @@
             error = write ? "The result is unknown. Check the saved suite before making further changes."
                 : "Could not load the requested data. Try again.";
         } finally {
+            writing = false;
             busy = false;
         }
     }

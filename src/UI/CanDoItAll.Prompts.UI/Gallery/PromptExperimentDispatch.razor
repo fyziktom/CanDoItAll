@@ -10,9 +10,14 @@
 <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
     <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap">
         <TextBlock TextStyle="TextStyle.Subtitle2" Value="@ModeName(plan.Mode)" data-testid="experiment-saved-mode" />
-        <TextBlock Value="@($"{plan.CaseIds.Count} cases · {plan.Candidates.Count} candidates · {plan.Repeats} repeats")"
+        <TextBlock Value="@($"{plan.CaseIds.Count} cases · {plan.Candidates.Count} {(plan.Candidates.Count == 1 ? "candidate" : "candidates")} · {plan.Repeats} {(plan.Repeats == 1 ? "repeat" : "repeats")}")"
                    TextStyle="TextStyle.Caption" />
     </Cluster>
+    <TextBlock TextStyle="TextStyle.Caption" Value="@Editor.PartitionSummary" data-testid="experiment-partitions" />
+    @if (plan.Mode == PromptExperimentMode.LocalBatch) {
+        <TextBlock TextStyle="TextStyle.Caption" Value="Each result includes the time for its entire batch. Compare accuracy here and use individual calls to compare latency."
+                   data-testid="experiment-batch-timing" />
+    }
     @if (report.Budget is { } budget) {
         <CompactStatStrip role="status" data-testid="experiment-budget">
             <CompactStat Text="@(budget.LimitUsd.HasValue ? $"Limit {Money(budget.LimitUsd)}" : "No spending limit")" />

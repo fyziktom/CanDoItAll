@@ -56,6 +56,8 @@ public sealed class PromptExperimentHostTests {
         Assert.Empty(service.Calls);
         Assert.Equal(PromptExperimentMode.LocalBatch, service.Report.Plan.Mode);
         Assert.Equal(0m, service.Report.Plan.BudgetUsd);
+        Assert.Equal("Test 24", cut.Find(Id("partitions")).TextContent.Trim());
+        Assert.Contains("entire batch", cut.Find(Id("batch-timing")).TextContent);
         Assert.Contains("Limit USD 0", cut.Find(Id("budget")).TextContent);
         Assert.True(cut.Find(Id("all")).HasAttribute("disabled"));
         cut.Find(Id("consent")).Change(true);

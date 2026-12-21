@@ -126,6 +126,7 @@ public sealed class PromptExperimentEditor(Guid suiteId, int version, PromptSuit
     public PromptExperimentReport? Report { get; private set; }
     public IReadOnlyList<PromptExperimentPosition> Visible { get; private set; } = [];
     public PromptExperimentPosition? Current => Visible.ElementAtOrDefault(Index);
+    public string PartitionSummary { get; private set; } = string.Empty;
     public int Pending => Report?.Positions.Count(row => row.State == PromptAttemptState.Queued) ?? 0;
     public int NextCount => Report?.Plan.Mode switch {
         PromptExperimentMode.OpenAiBatch => Report.Positions.Count,
@@ -156,6 +157,10 @@ public sealed class PromptExperimentEditor(Guid suiteId, int version, PromptSuit
         var same = Report?.Plan.RunId == report?.Plan.RunId;
         var current = Current?.OperationId;
         Report = report;
+        PartitionSummary = report is null ? string.Empty : string.Join(" · ", report.Plan.CaseIds
+            .GroupBy(id => Items[id].Case.Partition)
+            .OrderBy(group => group.Key)
+            .Select(group => $"{group.Key} {group.Count()}"));
         Consent = false;
         var rows = report?.Positions ?? [];
         Metrics = rows.GroupBy(row => row.Candidate).ToDictionary(group => group.Key, PerformanceFor);

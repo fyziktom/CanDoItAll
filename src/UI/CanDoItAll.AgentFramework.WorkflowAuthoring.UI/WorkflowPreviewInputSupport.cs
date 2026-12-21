@@ -10,6 +10,55 @@ public static class WorkflowPreviewInputSupport {
     public const string DefaultInputJson = "{\"prompt\":\"Summarize this workflow input.\"}";
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 
+    private static readonly JsonSerializerOptions PreviewJson = new(JsonSerializerDefaults.Web) {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All)
+    };
+
+    public static string BuildDefaultInputJson(IReadOnlyList<WorkflowInputParameterDescriptor> parameters, out string error) {
+        error = string.Empty;
+        if (parameters.Count == 0) {
+            return DefaultInputJson;
+        }
+
+        var root = new JsonObject();
+        foreach (var parameter in parameters) {
+            if (!parameter.IsRequired && string.IsNullOrWhiteSpace(parameter.DefaultValue)) {
+                continue;
+            }
+            var jsonPath = string.IsNullOrWhiteSpace(parameter.JsonPath) ? $"$.{parameter.Key}" : parameter.JsonPath.Trim();
+            if (!WorkflowRoutingValidation.TryParseJsonPath(jsonPath, out var path, out _) ||
+                path.Count is 0 or > 32 || path.Any(segment => string.IsNullOrEmpty(segment.PropertyName))) {
+                error = "Preview defaults require object properties. Enter the input JSON manually.";
+                return "{}";
+            }
+            var current = root;
+            for (var i = 0; i < path.Count - 1; i++) {
+                var nested = EnsureObject(current, path[i].PropertyName!, out error);
+                if (nested is null) {
+                    return "{}";
+                }
+                current = nested;
+            }
+
+            var key = path[^1].PropertyName!;
+            if (current.ContainsKey(key)) {
+                error = "Preview input paths overlap. Enter the input JSON manually.";
+                return "{}";
+            }
+            if (parameter.Kind is WorkflowInputParameterKind.Integer or WorkflowInputParameterKind.DurationMinutes) {
+                if (!int.TryParse(parameter.DefaultValue, System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var number)) {
+                    error = "A numeric input requires a value. Enter the input JSON manually.";
+                    return "{}";
+                }
+                current[key] = number;
+            } else {
+                current[key] = parameter.DefaultValue;
+            }
+        }
+        return root.ToJsonString(PreviewJson);
+    }
+
     public static bool TryBuildInputJson(
         WorkflowPreviewInputState state,
         out string inputJson,

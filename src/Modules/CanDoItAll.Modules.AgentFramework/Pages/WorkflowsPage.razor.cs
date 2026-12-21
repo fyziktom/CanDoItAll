@@ -164,6 +164,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
     private IReadOnlyList<WorkflowArtifactRecord> runDetailArtifacts = [];
     private WorkflowTestRunResult? testResult;
     private string testInputJson = WorkflowPreviewInputSupport.DefaultInputJson;
+    private bool hasEditedTestInput;
     private WorkflowPreviewInputState previewInputState = new();
     private IReadOnlyList<WorkflowPreviewProject> previewProjectOptions = [];
     private string previewInputErrorMessage = string.Empty;
@@ -548,6 +549,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
                 break;
             case WorkflowAction.TestInputChanged:
                 testInputJson = intent.Text ?? "";
+                hasEditedTestInput = true;
                 break;
             case WorkflowAction.RunTest:
                 await RunSelectedWorkflowAsync();
@@ -1332,6 +1334,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
 
         selectedDefinition = FreezeDefinition(detail.Definition);
+        PreparePreviewInput(selectedDefinition);
         validationIssues = detail.Validation.Issues.ToImmutableArray();
         selectedDefinitionId = detail.Definition.Id;
         selectedDefinitionDetailLoaded = true;
@@ -1612,6 +1615,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
 
         testInputJson = inputJson;
+        hasEditedTestInput = true;
         var simulationPlan = WorkflowPreviewInputSupport.BuildSimulationPlan(previewInputState);
         isPreviewInputDialogOpen = false;
         await RunSelectedWorkflowCoreAsync(inputJson, draftDefinition: null, simulationPlan);
@@ -2006,6 +2010,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
         selectedDefinitionId = definition.Id;
         selectedDefinition = FreezeDefinition(definition);
+        PreparePreviewInput(selectedDefinition);
         selectedDefinitionDetailLoaded = true;
         selectedDefinitionDetailUnavailable = false;
         selectedDefinitionNavigation = routeIdentity;
@@ -2225,6 +2230,16 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
     }
 
+    private void PreparePreviewInput(WorkflowDefinition definition) {
+        if (hasEditedTestInput) {
+            return;
+        }
+        testInputJson = WorkflowPreviewInputSupport.BuildDefaultInputJson(definition.InputParameters, out var error);
+        if (error.Length > 0) {
+            errorMessage = error;
+        }
+    }
+
     private void SetSelectedDefinitionPlaceholder(WorkflowId definitionId) {
         InvalidateSelectionEffects();
         RenewRead(ref selectionReadCancellation);
@@ -2238,6 +2253,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         isRunsPageLoading = false;
         isRunSelectionLoading = false;
         if (selectedDefinition?.Id == definitionId && selectedDefinitionDetailLoaded) {
+            PreparePreviewInput(selectedDefinition);
             selectedDefinitionId = definitionId;
             return;
         }
@@ -2833,6 +2849,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         isPreparingTest = false;
         definitionLoadTask = null;
         testResult = null;
+        hasEditedTestInput = false;
         testInputJson = WorkflowPreviewInputSupport.DefaultInputJson;
         isBusy = false;
         componentLibraryLoadTask = null;

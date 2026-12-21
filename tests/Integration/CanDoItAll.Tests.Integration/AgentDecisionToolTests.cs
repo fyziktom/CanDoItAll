@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Maf;
@@ -20,6 +19,22 @@ using DecisionResult = CanDoItAll.AgentFramework.Llm.Abstractions.DecisionResult
 namespace CanDoItAll.Tests.Integration.AgentFramework;
 
 public sealed class AgentDecisionToolTests {
+    [Theory]
+    [InlineData(0.15, false)]
+    [InlineData(0.85, true)]
+    public async Task Receipt_confirms_the_invocation_independently_of_the_predicate(double probability, bool expected) {
+        var fixture = new AgentDecisionToolFixture { Probability = probability };
+        var tool = await fixture.FunctionAsync();
+        var result = await AgentDecisionToolFixture.RunAsync(tool);
+        var assessment = MafRuntimeToolInvocationResultClassifier.Assess(tool.Name, ToolInvocationClassification.Mutation, result);
+        Assert.Equal(expected, result.Answer);
+        Assert.Equal(AgentToolInvocationOutcome.Succeeded, assessment.Outcome);
+        Assert.Equal(AgentToolEffectState.Committed, assessment.EffectState);
+        Assert.Empty(assessment.FailureCode);
+        Assert.False(assessment.CanRetryWithCorrectedInput);
+        Assert.False(JsonSerializer.SerializeToElement(result).TryGetProperty(nameof(IAgentToolInvocationResultEvidence.Outcome), out _));
+    }
+
     [Fact]
     public async Task Registered_agent_retains_the_configured_route_and_revocation_blocks_a_previously_attached_tool() {
         var probe = new AgentDecisionToolFixture();
@@ -131,7 +146,7 @@ public sealed class AgentDecisionToolTests {
 
     [Fact]
     public async Task Malformed_decision_has_no_invented_answer_or_automatic_retry() {
-        var fixture = new AgentDecisionToolFixture { InvalidAnswer = true };
+        var fixture = new AgentDecisionToolFixture { Probability = double.NaN };
         var tool = await fixture.FunctionAsync();
         var error = await Assert.ThrowsAnyAsync<Exception>(() => AgentDecisionToolFixture.RunAsync(tool));
         Assert.True(MafAgentToolFailureMapper.TryMap(error, out var failure));
@@ -158,9 +173,6 @@ internal sealed class AgentDecisionToolFixture : IProviderRuntimeProfileSource, 
     IDecisionInvocationPort {
     internal const string Question = "Does the sentence state that the notebook is green?";
     internal const string Prompt = "The notebook is green.";
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) {
-        Converters = { new JsonStringEnumConverter<DecisionProtocol>() }
-    };
 
     public AgentDecisionToolFixture(string model = "local-model", DecisionProtocol protocol = DecisionProtocol.Ollama) {
         var local = protocol == DecisionProtocol.Ollama;
@@ -186,7 +198,7 @@ internal sealed class AgentDecisionToolFixture : IProviderRuntimeProfileSource, 
     public List<DecisionRequest> Calls { get; } = [];
     public bool Block { get; set; }
     public Action? BeforeDispatch { get; set; }
-    public bool InvalidAnswer { get; set; }
+    public double Probability { get; init; } = 0.85;
     public DecisionAgentRuntimeToolProvider Provider(IDecisionInvocationPort? port = null) =>
         new(this, port ?? this, this, this, NullLogger<DecisionAgentRuntimeToolProvider>.Instance);
 
@@ -218,11 +230,7 @@ internal sealed class AgentDecisionToolFixture : IProviderRuntimeProfileSource, 
 
     public static async Task<AgentDecisionToolResult> RunAsync(AIFunction tool, string prompt = Prompt, CancellationToken token = default) {
         var raw = await tool.InvokeAsync(new AIFunctionArguments { ["prompt"] = prompt, ["question"] = Question }, token);
-        return raw switch {
-            AgentDecisionToolResult typed => typed,
-            JsonElement element => element.Deserialize<AgentDecisionToolResult>(Json)!,
-            _ => throw new InvalidOperationException("The tool returned no answer.")
-        };
+        return Assert.IsType<AgentDecisionToolResult>(raw);
     }
 
     public Task<ProviderProfile?> GetProviderAsync(Guid providerId, CancellationToken cancellationToken = default) =>
@@ -243,7 +251,7 @@ internal sealed class AgentDecisionToolFixture : IProviderRuntimeProfileSource, 
         await request.RevalidateAsync!(cancellationToken);
         Calls.Add(request);
         return new(request.OperationId, request.Target,
-            [new(request.Questions.Single().Id, DecisionQuestionKind.Predicate, InvalidAnswer ? double.NaN : 0.85)],
+            [new(request.Questions.Single().Id, DecisionQuestionKind.Predicate, Probability)],
             LlmUsage.Zero, TimeSpan.Zero);
     }
 
