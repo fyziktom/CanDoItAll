@@ -202,6 +202,31 @@ public sealed class WorkflowExternalResponseServiceTests
         Assert.Equal(0, fixture.Validator.CallCount);
     }
 
+    [Fact]
+    public async Task Blocked_response_creates_no_operation_and_cannot_resume_the_workflow() {
+        var fixture = await Fixture.CreateAsync();
+        var inspector = new RejectResponse();
+        var service = new WorkflowExternalResponseService(fixture.RunStore, fixture.BoundaryStore, fixture.OperationStore,
+            fixture.Continuation, fixture.Authorizer, fixture.Validator, new FixedTimeProvider(Now), fixture.Logger, firewall: inspector);
+        var result = await service.SubmitAsync(fixture.CreateCommand());
+        Assert.Equal(WorkflowExternalResponseServiceOutcome.InvalidResponse, result.Outcome);
+        Assert.Equal(fixture.Run.WorkflowId.Value, inspector.Input!.WorkflowId);
+        Assert.Equal(SharedKernel.PromptChannel.WorkflowExternalResponse, inspector.Input.Channel);
+        Assert.Equal(1, fixture.Authorizer.CallCount);
+        Assert.Equal(1, fixture.Validator.CallCount);
+        Assert.Equal(0, fixture.OperationStore.CreateCallCount);
+        Assert.Equal(0, fixture.Continuation.CallCount);
+    }
+
+    private sealed class RejectResponse : SharedKernel.IPromptFirewall {
+        public SharedKernel.PromptInput? Input { get; private set; }
+
+        public ValueTask<SharedKernel.PromptInspection> InspectAsync(SharedKernel.PromptInput input, CancellationToken cancellationToken = default) {
+            Input = input;
+            return ValueTask.FromResult(new SharedKernel.PromptInspection(false, SharedKernel.PromptVerdict.Risk));
+        }
+    }
+
     private sealed class Fixture
     {
         private Fixture(

@@ -123,6 +123,7 @@ public static class AgentsHistoryUrl {
         (HistoryOperation.SynthesizeSpeech, "synthesize-speech"),
         (HistoryOperation.ListModels, "list-models"),
         (HistoryOperation.TestHealth, "test-health"),
+        (HistoryOperation.Decide, "decide"),
         (HistoryOperation.CreateOrUpdateModel, "create-or-update-model"));
 
     public static UrlTokenMap<HistoryOutcome> Outcomes { get; } = new(

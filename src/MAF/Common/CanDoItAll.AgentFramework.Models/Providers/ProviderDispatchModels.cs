@@ -8,7 +8,9 @@ public enum AgentProviderCapabilityKind
     SpeechToText,
     TextToSpeech,
     Health,
-    ModelMaintenance
+    ModelMaintenance,
+    Decision,
+    RemoteBatch
 }
 
 public enum AgentProviderOperationKind
@@ -21,7 +23,9 @@ public enum AgentProviderOperationKind
     TranscribeSpeech,
     SynthesizeSpeech,
     TestHealth,
-    CreateOrUpdateModel
+    CreateOrUpdateModel,
+    Decide,
+    RemoteBatch
 }
 
 public sealed record ProviderDispatchQuery
@@ -34,6 +38,9 @@ public sealed record ProviderDispatchQuery
     {
         ArgumentNullException.ThrowIfNull(provider);
         ProviderModelSelectionPolicy.EnsureAllowed(provider, model);
+        if (capability == AgentProviderCapabilityKind.ChatCompletion && !DecisionModelPolicy.SupportsChat(provider, model)) {
+            throw new ProviderModelSelectionException(provider.Id, model);
+        }
         Provider = provider;
         Capability = capability;
         Operation = operation;

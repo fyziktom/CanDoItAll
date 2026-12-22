@@ -89,8 +89,10 @@
                                     SpeakLatestAssistantMessageRequested="SpeakLatestManagerChatAssistantMessageAsync"
                                     SelectionGeneration="workspaceGeneration">
     <ChildContent Context="chat">
-        <ProcessWorkspaceSurface Session="@this" ManagerChat="chat" IsCatalog="@IsCatalog" ReviewTeam="OpenTeamReview"
-                                 CatalogView="@Route.CatalogView" CatalogViewChanged="ChangeCatalogViewAsync" OpenActivity="OpenActivityAsync" />
+        <CascadingValue TValue="IProcessDecisionTargetCatalog" Value="Services.GetService<IProcessDecisionTargetCatalog>()" IsFixed="true">
+            <ProcessWorkspaceSurface Session="@this" ManagerChat="chat" IsCatalog="@IsCatalog" ReviewTeam="OpenTeamReview"
+                                     CatalogView="@Route.CatalogView" CatalogViewChanged="ChangeCatalogViewAsync" OpenActivity="OpenActivityAsync" />
+        </CascadingValue>
     </ChildContent>
 </ChatWorkspacePanel>
 @if (teamReviewOpen && shell?.DefinitionCatalog.SelectedItem is { CanLaunch: true } item && teamReviewContext == (ProjectId, item.Key.Value, acceptedProfileGeneration)) {

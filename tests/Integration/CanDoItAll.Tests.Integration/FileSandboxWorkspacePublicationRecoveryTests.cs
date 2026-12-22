@@ -193,6 +193,74 @@ public sealed class FileSandboxWorkspacePublicationRecoveryTests {
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Standalone_start_and_catalog_checked_update_accept_only_unrelated_index_advances(bool existing, bool changedRun) {
+        await using var scenario = await Scenario.CreateAsync();
+        var direct = scenario.Original with {
+            Run = scenario.Original.Run with { Id = Guid.NewGuid(), ChatSessionId = null }, ChatSession = null
+        };
+        if (existing) {
+            direct = await scenario.Store.SaveExecutionRunDetailAsync(direct);
+        }
+        var revision = (await scenario.Store.LoadSnapshotAsync()).Revision;
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var wait = new KeyWait();
+        IAsyncDisposable? held = await scenario.HoldRunAsync(direct.Run, cancellation.Token);
+        Task<Exception?>? attempt = null;
+        var attemptObserved = false;
+        Exception? primary = null;
+        var callbacks = 0;
+        try {
+            var writer = scenario.NewStore();
+            attempt = Record.ExceptionAsync(async () => {
+                if (existing) {
+                    await writer.UpdateExecutionRunDetailAsync(direct.Run.Id, (catalog, current) => {
+                        Interlocked.Increment(ref callbacks);
+                        Assert.Contains(catalog.Agents, agent => agent.Id == current.Run.AgentId);
+                        return current with { Run = current.Run with { ResultSummary = "Approved", Revision = current.Run.Revision + 1 } };
+                    }, cancellation.Token);
+                } else {
+                    await writer.SaveExecutionRunDetailAsync(direct, cancellation.Token);
+                }
+            });
+            await wait.Entered.WaitAsync(TimeSpan.FromSeconds(5));
+            await scenario.NewStore().UpdateExecutionRunDetailAsync(scenario.Original.Run.Id,
+                item => item with { Run = item.Run with { ResultSummary = "Other run", Revision = item.Run.Revision + 1 } },
+                cancellation.Token);
+            Assert.False(attempt.IsCompleted);
+            if (changedRun) {
+                var path = scenario.Layout.RunPath(direct.Run.Id);
+                var before = await File.ReadAllTextAsync(path, cancellation.Token);
+                var changed = before.Replace("Original result", "Modified result", StringComparison.Ordinal);
+                Assert.NotEqual(before, changed);
+                await File.WriteAllTextAsync(path, changed, cancellation.Token);
+            }
+            var release = held;
+            held = null;
+            await release.DisposeAsync();
+            var error = await attempt.WaitAsync(TimeSpan.FromSeconds(5));
+            attemptObserved = true;
+            if (changedRun) {
+                Assert.IsType<SandboxWorkspaceConcurrencyException>(error);
+            } else {
+                Assert.Null(error);
+            }
+            Assert.Equal(existing ? 1 : 0, callbacks);
+            var after = await scenario.NewStore().LoadSnapshotAsync(cancellation.Token);
+            Assert.Equal(revision + (changedRun ? 1 : 2), after.Revision);
+            Assert.Equal("Other run", after.Document.ExecutionRuns.Single(item => item.Id == scenario.Original.Run.Id).ResultSummary);
+            var saved = after.Document.ExecutionRuns.Single(item => item.Id == direct.Run.Id);
+            Assert.Equal(changedRun ? "Modified result" : existing ? "Approved" : "Original result", saved.ResultSummary);
+        } catch (Exception failure) {
+            primary = failure;
+        } finally {
+            await CompleteAttemptAsync(primary, cancellation, held, attempt, attemptObserved);
+        }
+    }
+
+    [Theory]
     [InlineData(PendingMutation.Run)]
     [InlineData(PendingMutation.Workspace)]
     [InlineData(PendingMutation.AgentDeletion)]

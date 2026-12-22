@@ -642,7 +642,7 @@ public sealed class InMemoryWorkflowCatalogService :
         WorkflowNode node,
         IReadOnlyDictionary<WorkflowComponentId, LlmCallComponent> components)
     {
-        if (node.Kind != WorkflowNodeKind.LlmCall ||
+        if (node.Settings.Decision is not null || node.Kind != WorkflowNodeKind.LlmCall ||
             node.Settings.ComponentId is not { } componentId ||
             !components.TryGetValue(componentId, out var component))
         {

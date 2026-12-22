@@ -11,6 +11,19 @@ using AgentFrameworkProviderProfileEditorModel = CanDoItAll.AgentFramework.Model
 
 public static class ProviderMetadata
 {
+    public static string PreserveModelCatalog(string? configuration) {
+        var settings = ParseObjectStrict(configuration);
+        settings[ProviderProfileMetadataPropertyNames.PreserveModelCatalog] = true;
+        return settings.ToJsonString();
+    }
+
+    public static bool HasUserModelCatalog(string? configuration) {
+        if (string.IsNullOrWhiteSpace(configuration)) {
+            return false;
+        }
+        return ManagedSeedProviderFallbacks.HasUserModelCatalog(ParseObjectStrict(configuration));
+    }
+
     private const string ConnectorPluginKeyPropertyName = "connectorPluginKey";
     private const string ConfigSchemaVersionPropertyName = "configSchemaVersion";
     private const string SecretRecordIdPropertyName =

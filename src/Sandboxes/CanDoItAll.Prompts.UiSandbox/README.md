@@ -55,6 +55,7 @@ the context; filters, paging, favorites and the intent line stay transient.
 | `editor-loading`, `editor-missing` | Editor loading and a missing target with Retry, never an empty draft |
 | `editor-rejected`, `editor-busy`, `editor-unknown-result` | Backend rejection warning, disabled form during a command, unknown save outcome |
 | `picker` | Embedded compact picker with the pinned chat provider/model filter |
+| `test-suite` | Local test suite editor with two accepted answers. Check a sample response without any provider or database. |
 | `compatibility`, `compatibility-blocked` | Warning dialog with suppressible warnings, and a blocking error that offers only Cancel |
 
 Inline validation appears in `editor-new` when Save draft is clicked with an empty name or

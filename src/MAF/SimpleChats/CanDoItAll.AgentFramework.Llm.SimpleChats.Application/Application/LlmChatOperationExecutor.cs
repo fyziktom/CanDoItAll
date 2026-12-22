@@ -192,7 +192,9 @@ public sealed class LlmChatOperationExecutor(
                 registration.CancellationToken).ConfigureAwait(false);
             var invocationResult = await streamingPipeline.ConsumeAsync(
                 operation.Id,
-                conversationEngine.StreamTurnAsync(admission, registration.CancellationToken),
+                revision.Decision is null
+                    ? conversationEngine.StreamTurnAsync(admission, registration.CancellationToken)
+                    : conversationEngine.StreamDecisionTurnAsync(admission, revision, registration.CancellationToken),
                 registration.CancellationToken).ConfigureAwait(false);
             await stateMachine.FinalizeSuccessAsync(
                 admission,

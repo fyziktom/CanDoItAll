@@ -105,7 +105,10 @@ public sealed class WorkflowScenario : IDisposable {
         await HoldAsync();
         return Mode == WorkflowScenarioMode.Unknown ? new WorkflowPromptBindingOutcome.Unknown(WorkflowComponentId.New())
             : new WorkflowPromptBindingOutcome.Accepted(Component with { Id = WorkflowComponentId.New(),
-                Name = request.Selection.Title, PromptArtifactId = request.Selection.ArtifactId, PromptVersionId = request.Selection.VersionId,
+                Name = request.Selection?.Title ?? request.Create!.Name, PromptArtifactId = request.Selection?.ArtifactId ?? Guid.NewGuid(),
+                PromptVersionId = request.Selection?.VersionId ?? Guid.NewGuid(), Instructions = request.Selection?.Content ?? request.Create!.Instructions,
+                InputShape = request.Create?.Input ?? Component.InputShape, ResultShape = request.Create?.Result ?? Component.ResultShape,
+                ModelSettings = request.Create?.Settings ?? Component.ModelSettings,
                 ProviderProfileId = request.Provider.ProviderProfileId, Model = request.Model });
     }
 

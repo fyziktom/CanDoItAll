@@ -60,6 +60,7 @@ public sealed class AgentsUrlCodec : IUrlStateCodec<AgentsUrlState> {
         (AgentEditorSection.Runtime, "runtime"),
         (AgentEditorSection.Memory, "memory"),
         (AgentEditorSection.Images, "images"),
+        (AgentEditorSection.Decisions, "decisions"),
         (AgentEditorSection.ProjectStructureAccess, "project-structure"),
         (AgentEditorSection.WorkspaceTools, "workspace-tools"),
         (AgentEditorSection.Secrets, "secrets"),

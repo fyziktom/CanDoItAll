@@ -55,25 +55,25 @@ public sealed class AgentChatBackgroundExecution(
         return true;
     }
 
-    public Task<AgentChatRunResult> SendAsync(ValueTask<AgentChatOwnerId> owner, IAgentExecutionActivityOperationLease operation,
+    public Task<AgentChatRunResult> SendAsync(ValueTask<AgentChatAdmission> admission, IAgentExecutionActivityOperationLease operation,
         AgentChatSendRequest request, AgentTurnContextObservation observation)
-        => ExecuteAsync(owner, operation, request.ConversationHandleId, AgentChatReturnLocation.FromContext(observation.Context),
+        => ExecuteAsync(admission, operation, request.ConversationHandleId, AgentChatReturnLocation.FromContext(observation.Context),
             observation.ConversationBinding, (executor, activity, token) => executor.SendAsync(activity, request, observation, token), requiresIdle: true);
 
-    public Task<AgentChatRunResult> ApproveAsync(ValueTask<AgentChatOwnerId> owner, IAgentExecutionActivityOperationLease operation,
+    public Task<AgentChatRunResult> ApproveAsync(ValueTask<AgentChatAdmission> admission, IAgentExecutionActivityOperationLease operation,
         IReadOnlyList<PendingToolApprovalDecision> decisions, bool autoApprove)
-        => ExecuteAsync(owner, operation, null, null, null, (executor, activity, token) =>
+        => ExecuteAsync(admission, operation, null, null, null, (executor, activity, token) =>
             executor.ApproveAsync(activity, operation.AgentId!.Value, operation.ChatSessionId!.Value, decisions, autoApprove, token));
 
-    public Task<ExecutionRunResult> RecoverAsync(ValueTask<AgentChatOwnerId> owner, IAgentExecutionActivityOperationLease operation, Guid runId)
-        => ExecuteAsync(owner, operation, null, null, null, (executor, activity, token) => executor.RecoverAsync(activity, runId, token));
+    public Task<ExecutionRunResult> RecoverAsync(ValueTask<AgentChatAdmission> admission, IAgentExecutionActivityOperationLease operation, Guid runId)
+        => ExecuteAsync(admission, operation, null, null, null, (executor, activity, token) => executor.RecoverAsync(activity, runId, token));
 
-    public Task<ExecutionRunDetail> PlanAsync(ValueTask<AgentChatOwnerId> owner, IAgentExecutionActivityOperationLease operation,
+    public Task<ExecutionRunDetail> PlanAsync(ValueTask<AgentChatAdmission> admission, IAgentExecutionActivityOperationLease operation,
         AgentPlanningActionRequest request)
-        => ExecuteAsync(owner, operation, null, null, null, (executor, activity, token) => executor.PlanAsync(activity, request, token));
+        => ExecuteAsync(admission, operation, null, null, null, (executor, activity, token) => executor.PlanAsync(activity, request, token));
 
-    public Task<ExecutionRunDetail> CancelPendingAsync(ValueTask<AgentChatOwnerId> owner, IAgentExecutionActivityOperationLease operation, Guid runId)
-        => ExecuteAsync(owner, operation, null, null, null, (executor, activity, token) => executor.CancelPendingAsync(activity, runId, token));
+    public Task<ExecutionRunDetail> CancelPendingAsync(ValueTask<AgentChatAdmission> admission, IAgentExecutionActivityOperationLease operation, Guid runId)
+        => ExecuteAsync(admission, operation, null, null, null, (executor, activity, token) => executor.CancelPendingAsync(activity, runId, token));
 
     public bool RequestCancellation(AgentChatOwnerId owner, Guid profileId, DatabaseProfileGeneration generation,
         Guid agentId, Guid sessionId) {
@@ -90,7 +90,7 @@ public sealed class AgentChatBackgroundExecution(
         return true;
     }
 
-    private Task<TResult> ExecuteAsync<TResult>(ValueTask<AgentChatOwnerId> ownerResolution,
+    private Task<TResult> ExecuteAsync<TResult>(ValueTask<AgentChatAdmission> admissionResolution,
         IAgentExecutionActivityOperationLease operation, AgentChatHandleId? handle, AgentChatReturnLocation? location,
         AgentConversationContextBinding? binding,
         Func<IAgentChatOperationExecutor, IAgentExecutionActivityOperationLease, CancellationToken, Task<TResult>> execute,
@@ -98,23 +98,23 @@ public sealed class AgentChatBackgroundExecution(
         var completion = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         _ = completion.Task.ContinueWith(static task => _ = task.Exception, CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        _ = QueueAfterOwnerAsync(ownerResolution, operation, handle, location, binding, execute, requiresIdle, completion);
+        _ = QueueAfterOwnerAsync(admissionResolution, operation, handle, location, binding, execute, requiresIdle, completion);
         return completion.Task;
     }
 
-    private async Task QueueAfterOwnerAsync<TResult>(ValueTask<AgentChatOwnerId> ownerResolution,
+    private async Task QueueAfterOwnerAsync<TResult>(ValueTask<AgentChatAdmission> admissionResolution,
         IAgentExecutionActivityOperationLease operation, AgentChatHandleId? handle, AgentChatReturnLocation? location,
         AgentConversationContextBinding? binding,
         Func<IAgentChatOperationExecutor, IAgentExecutionActivityOperationLease, CancellationToken, Task<TResult>> execute,
         bool requiresIdle, TaskCompletionSource<TResult> completion) {
         try {
-            var owner = await ownerResolution.ConfigureAwait(false);
-            ownerResolution = default;
-            RequireOwner(owner);
+            var admission = await admissionResolution.ConfigureAwait(false);
+            admissionResolution = default;
+            RequireOwner(admission.Owner);
             using (ExecutionContext.SuppressFlow()) {
                 _ = Task.Run(async () => {
                     try {
-                        completion.TrySetResult(await ExecuteOwnedAsync(owner, operation, handle, location, binding, execute, requiresIdle)
+                        completion.TrySetResult(await ExecuteOwnedAsync(admission, operation, handle, location, binding, execute, requiresIdle)
                             .ConfigureAwait(false));
                     } catch (Exception exception) {
                         logger.LogWarning("Owned agent operation failed. Stream={StreamId} FailureType={FailureType}.",
@@ -136,11 +136,11 @@ public sealed class AgentChatBackgroundExecution(
             }
             completion.TrySetException(exception);
         } finally {
-            ownerResolution = default;
+            admissionResolution = default;
         }
     }
 
-    private async Task<TResult> ExecuteOwnedAsync<TResult>(AgentChatOwnerId owner,
+    private async Task<TResult> ExecuteOwnedAsync<TResult>(AgentChatAdmission admission,
         IAgentExecutionActivityOperationLease operation, AgentChatHandleId? handle, AgentChatReturnLocation? location,
         AgentConversationContextBinding? binding,
         Func<IAgentChatOperationExecutor, IAgentExecutionActivityOperationLease, CancellationToken, Task<TResult>> execute,
@@ -150,14 +150,20 @@ public sealed class AgentChatBackgroundExecution(
         try {
             lock (gate) {
                 ObjectDisposedException.ThrowIf(stopping, this);
-                entry = Admit(owner, operation, handle, location, binding, requiresIdle);
+                entry = Admit(admission.Owner, operation, handle, location, binding, requiresIdle);
             }
             RaiseChanged();
             entry.Cancellation!.Token.ThrowIfCancellationRequested();
             entry.Scope ??= await scopes.CreateAsync().ConfigureAwait(false);
             var activity = new AgentChatCatalogActivityLease(operation, (state, sessionId, runId) =>
                 Update(entry, state, sessionId, runId));
-            var result = await execute(entry.Scope.Executor, activity, entry.Cancellation.Token).ConfigureAwait(false);
+            TResult result;
+            entry.Scope.Admission.Current = admission;
+            try {
+                result = await execute(entry.Scope.Executor, activity, entry.Cancellation.Token).ConfigureAwait(false);
+            } finally {
+                entry.Scope.Admission.Current = null;
+            }
             if (!operation.IsTerminal) {
                 throw new InvalidOperationException("The owned agent operation completed without terminal activity.");
             }

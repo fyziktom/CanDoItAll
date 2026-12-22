@@ -133,6 +133,7 @@ public sealed class PromptGallerySeedImporter(
             };
             artifact.SearchText = PromptGalleryPersistence.BuildSearchText(artifact);
             await dbContext.Set<PromptArtifact>().AddAsync(artifact, cancellationToken);
+            PromptAudit.Stage(dbContext, artifact, PromptChangeKind.Imported, new(PromptActorKind.Catalog));
             await dbContext.Set<PromptVersion>().AddAsync(new PromptVersion
             {
                 PromptArtifactId = artifact.Id,

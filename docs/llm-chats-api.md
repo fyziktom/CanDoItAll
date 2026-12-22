@@ -51,6 +51,32 @@ actual scopes; API requests and authorized-file HTTP routes still require authen
 See [local container browser access](operations/containers.md#local-browser-access-with-api-authorization-enabled)
 for the explicit, loopback-published Docker ingress configuration.
 
+## Decision presets
+
+Use **Runtime → Mode → Decision** in a Simple Chat definition. Select an enabled provider, an approved
+model and the protocol. Enter a yes/no question and a probability threshold between 0 and 1 (default
+0.5). Save and activate the definition. Both the catalog and the floating chat picker show a **Decision**
+badge. Changing the preset creates a new revision. Start a new conversation to use it.
+
+Each message is a separate input to the saved question. The transcript keeps earlier questions and
+answers for review. Only the current message text goes to the decision model. For example, a question
+such as “Does the customer ask for a refund?” returns **Yes** when the probability is at least the
+threshold. The answer includes both numbers. Timeouts, operation tracking, provider history and the
+Simple Chat prompt firewall apply as usual. A disabled binding prevents dispatch.
+
+When creating or updating a definition over HTTP, choose a target from `decisions` in
+`GET /api/llm-chats/provider-options`. Copy its `providerProfileId` and `model`, put the question in
+`systemPrompt`, and supply `decision` with its `protocol` value and a numeric `threshold`. Omit
+generation parameters, thinking effort and response schemas. Omit `decision` for standard chats.
+Remote template version 1 cannot represent a decision binding. Decision presets support API sharing
+and are excluded from the version 1 template catalog.
+
+The opt-in integration group `LlmChatDecisionLiveTests` sends two synthetic customer messages to each
+selected provider through the normal conversation API. Set `CANDOITALL_LIVE_OLLAMA_DECISION_MODEL`
+for native Ollama on loopback port 11434 and/or `CANDOITALL_LIVE_OPENAI_DECISION_MODEL` plus
+`OPENAI_API_KEY` for the official OpenAI endpoint. The latter may incur charges. Leave the model
+variables unset for offline testing.
+
 ## Runtime Bounds And Configuration
 
 LLM Chat execution remains a database-backed queue. `LlmChats:Dispatcher:WorkerCount` starts a fixed

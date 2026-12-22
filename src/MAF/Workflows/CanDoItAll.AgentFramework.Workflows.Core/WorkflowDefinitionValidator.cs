@@ -191,17 +191,23 @@ public sealed class WorkflowDefinitionValidator : IWorkflowDefinitionValidator
         }
 
         AddNodeKindIssues(definition, issues);
+        foreach (var node in graph.Nodes.Where(node => node.Settings.Decision is not null)) {
+            AddDecisionIssues(node, graph, issues);
+        }
         AddRoutingIssues(graph, issues);
-        var componentIds = components.Select(component => component.Id).ToHashSet();
         var componentsById = components.ToDictionary(component => component.Id);
         foreach (var node in graph.Nodes.Where(node => node.Kind == WorkflowNodeKind.LlmCall))
         {
-            if (node.Settings.ComponentId is null || !componentIds.Contains(node.Settings.ComponentId.Value))
+            if (node.Settings.ComponentId is not { } id || !componentsById.TryGetValue(id, out var component))
             {
                 issues.Add(new WorkflowValidationIssue(
                     WorkflowValidationIssueCode.InvalidComponentReference,
                     $"LLM workflow node '{node.Id}' must reference a prepared LLM Call Component.",
                     node.Id));
+            } else if (node.Settings.Decision is { } decision && component.ModelSettings.DecisionOnly is { } operation &&
+                decision.Protocol != operation) {
+                issues.Add(new(WorkflowValidationIssueCode.InvalidProviderModel,
+                    $"Decision node '{node.Id}' must use its component's configured operation.", node.Id));
             }
 
             if (WorkflowInstructionSnapshotPolicy.RequiresComponentBackfill(node.Settings.Instructions))
@@ -238,6 +244,16 @@ public sealed class WorkflowDefinitionValidator : IWorkflowDefinitionValidator
                 issues.Add(new WorkflowValidationIssue(
                     WorkflowValidationIssueCode.UnsupportedModality,
                     $"LLM Call Component '{component.Id}' uses modality '{component.Modality}', which is not supported by the current workflow runtime."));
+            }
+
+            var settings = component.ModelSettings;
+            if (settings.InputPath is { } path && !WorkflowInputPath.IsValid(path) ||
+                settings.UserPrompt is { Length: > 16384 } || settings.UserPrompt?.Contains('\0') == true ||
+                settings.DecisionOnly is { } protocol && (!Enum.IsDefined(protocol) || component.ProviderProfileId is null ||
+                    component.Modality != WorkflowModality.Text || component.Instructions?.Length > DecisionQuestionPolicy.MaximumText ||
+                    settings.InputPath is not null || settings.UserPrompt is not null || settings.Temperature.HasValue ||
+                    settings.MaxOutputTokens.HasValue || settings.RequireJsonOutput || !string.IsNullOrWhiteSpace(settings.ResponseFormatJsonSchema))) {
+                issues.Add(new(WorkflowValidationIssueCode.InvalidProviderModel, $"Component '{component.Id}' has invalid prompt or decision settings."));
             }
 
             if (component.ModelSettings.Temperature is < 0 or > 2)
@@ -344,6 +360,42 @@ public sealed class WorkflowDefinitionValidator : IWorkflowDefinitionValidator
             {
                 AddExecutorSettingsSchemaIssues(node, descriptor, settingsDocument.RootElement, issues);
             }
+        }
+    }
+
+    private static void AddDecisionIssues(WorkflowNode node, WorkflowGraph graph, List<WorkflowValidationIssue> issues) {
+        var settings = node.Settings;
+        if (node.Kind != WorkflowNodeKind.LlmCall || settings.ExecutorId is not null ||
+            settings.AgentId is not null || settings.SubworkflowId is not null || settings.ExternalRequestKind is not null ||
+            settings.ProviderProfileId is not { } id || id == Guid.Empty || string.IsNullOrWhiteSpace(settings.Model) ||
+            settings.Instructions is not { Length: > 0 and <= DecisionQuestionPolicy.MaximumText } ||
+            settings.Decision is not { IsValid: true }) {
+            issues.Add(new(WorkflowValidationIssueCode.InvalidProviderModel,
+                $"Decision node '{node.Id}' must pin a prepared call, question, input, thresholds and provider target.", node.Id));
+        }
+
+        HashSet<string> required = [WorkflowDecisionBinding.Yes, WorkflowDecisionBinding.No, WorkflowDecisionBinding.Uncertain];
+        foreach (var edge in graph.Edges.Where(edge => edge.SourceNodeId == node.Id)) {
+            var route = edge.Routing;
+            if (edge.Kind == WorkflowEdgeKind.Conditional && route is { Kind: WorkflowRouteKind.SwitchCase,
+                    JsonPath: WorkflowDecisionBinding.OutcomePath, ExpectedValueKind: WorkflowRouteValueKind.String } &&
+                TryReadOutcome(route.ExpectedValueJson) is { } outcome && required.Remove(outcome)) {
+                continue;
+            }
+            issues.Add(new(WorkflowValidationIssueCode.InvalidRouteDefinition,
+                "Decision branches require unique switch cases for yes, no and uncertain at $.outcome.", node.Id, edge.Id));
+        }
+        if (required.Count != 0) {
+            issues.Add(new(WorkflowValidationIssueCode.InvalidRouteDefinition,
+                $"Decision node '{node.Id}' is missing branches for {string.Join(", ", required)}.", node.Id));
+        }
+    }
+
+    private static string? TryReadOutcome(string? json) {
+        try {
+            return string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<string>(json);
+        } catch (JsonException) {
+            return null;
         }
     }
 
@@ -712,7 +764,7 @@ public sealed class WorkflowDefinitionValidator : IWorkflowDefinitionValidator
             node.Settings.ComponentId is { } componentId &&
             componentsById.TryGetValue(componentId, out var component))
         {
-            return component.InputShape;
+            return node.Settings.Decision is null ? component.InputShape : null;
         }
 
         return node.Settings.InputShape;
@@ -726,7 +778,7 @@ public sealed class WorkflowDefinitionValidator : IWorkflowDefinitionValidator
             node.Settings.ComponentId is { } componentId &&
             componentsById.TryGetValue(componentId, out var component))
         {
-            return component.ResultShape;
+            return node.Settings.Decision is null ? component.ResultShape : WorkflowDecisionBinding.Output;
         }
 
         return node.Settings.ResultShape;

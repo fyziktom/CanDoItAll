@@ -1,0 +1,64 @@
+<Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.SpaceBetween">
+        @if (Filtered) {
+            <Button Text="All prompt changes" Icon="arrow_back" Tone="ButtonTone.Default" Disabled="@Busy"
+                    Click="@(() => Filter.InvokeAsync(null))" data-testid="prompt-history-all" />
+        }
+        <TextBlock Value="Recorded changes since audit was enabled. Times are UTC." TextStyle="TextStyle.Caption" />
+        <Button Text="Refresh" Icon="refresh" Tone="ButtonTone.Default" Disabled="@Busy"
+                Click="@(() => Page.InvokeAsync(0))" data-testid="prompt-history-refresh" />
+    </Cluster>
+    @if (History.Items.Count == 0) {
+        <EmptyState Title="No recorded changes" Description="Older versions may predate change tracking." />
+    }
+    @foreach (var row in History.Items) {
+        <FormSection @key="row.Id" Title="@(row.Title ?? (IsSuite ? "Private suite" : "Prompt"))"
+                     Description="@Describe(row)">
+            <Actions>
+                @if (!IsSuite && !Filtered) {
+                    <Button Text="This prompt" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@Busy"
+                            Click="@(() => Filter.InvokeAsync(row.TargetId))" data-testid="prompt-history-filter" />
+                }
+            </Actions>
+            <ChildContent>
+                <TextBlock Value="@Actor(row)" TextStyle="TextStyle.Subtitle2" data-testid="prompt-history-actor" />
+                <TextBlock Value="@($"Item {row.TargetId} · Change {row.Id}")" TextStyle="TextStyle.Caption" Class="break-all" />
+                @if (row.PreviousDigest is { } previous && previous != row.Digest) {
+                    <TextBlock Value="@($"Previous SHA-256  {previous}")" TextStyle="TextStyle.Caption" Class="break-all" />
+                }
+                <TextBlock Value="@($"SHA-256  {row.Digest}")" TextStyle="TextStyle.Caption" Class="break-all" />
+            </ChildContent>
+        </FormSection>
+    }
+    @if (History.More || Offset > 0) {
+        <Cluster Gap="LayoutGap.Small">
+            <Button Text="Previous" Tone="ButtonTone.Default" Disabled="@(Busy || Offset == 0)"
+                    Click="@(() => Page.InvokeAsync(Offset - PromptChangePage.PageSize))" />
+            <TextBlock Value="@($"Page {Offset / PromptChangePage.PageSize + 1}")" />
+            <Button Text="Next" Tone="ButtonTone.Default" Disabled="@(Busy || !History.More)"
+                    Click="@(() => Page.InvokeAsync(Offset + PromptChangePage.PageSize))" />
+        </Cluster>
+    }
+</Stack>
+
+@code {
+    [Parameter, EditorRequired] public PromptChangePage History { get; set; } = default!;
+    [Parameter] public int Offset { get; set; }
+    [Parameter] public bool Filtered { get; set; }
+    [Parameter] public bool IsSuite { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<Guid?> Filter { get; set; }
+    [Parameter] public EventCallback<int> Page { get; set; }
+
+    private static string Actor(PromptChange row) => row.ActorId is null
+        ? row.ActorKind.ToString()
+        : $"{row.ActorKind} · {row.ActorName} {row.ActorId}";
+
+    private static string Describe(PromptChange row) {
+        var revision = row.Revision is { } number ? $" · Revision {number}" : "";
+        var state = row.PreviousDigest is null ? "" : row.PreviousDigest == row.Digest
+            ? " · Content unchanged" : " · Content changed";
+        var version = row.Version == 0 ? "Unpublished" : $"Latest v{row.Version}";
+        return $"{row.AtUtc.UtcDateTime:yyyy-MM-dd HH:mm:ss.fff} · {row.Kind} · {version}{revision}{state}";
+    }
+}

@@ -361,6 +361,7 @@ public static class AgentFrameworkModuleServiceCollectionExtensions
         services.AddScoped<IAgentConversationContextService, AgentConversationContextService>();
         services.AddScoped<IAgentTurnContextCaptureService, AgentTurnContextCaptureService>();
         services.AddScoped<IAgentChatOperationExecutor, AgentChatOperationExecutor>();
+        services.TryAddScoped<AgentChatAdmissionContext>();
         services.TryAddSingleton<IAgentChatExecutionScopeFactory, AgentChatExecutionScopeFactory>();
         services.TryAddSingleton<AgentChatBackgroundExecution>();
         services.TryAddSingleton<IAgentChatExecutionCatalog>(provider => provider.GetRequiredService<AgentChatBackgroundExecution>());
@@ -424,6 +425,7 @@ public static class AgentFrameworkModuleServiceCollectionExtensions
         services.TryAddScoped<ImageGenerationResultDisclosureService>();
         services.TryAddScoped<IAgentWorkspaceToolResultSource, WorkspaceToolResultSource>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAgentRuntimeToolProvider, ImageGenerationAgentRuntimeToolProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAgentRuntimeToolProvider, DecisionAgentRuntimeToolProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAgentRuntimeToolProvider, WorkflowAgentRuntimeToolProvider>());
         services.TryAddSingleton<AgentToolPolicyCatalog>();
         foreach (var policy in PromptGalleryToolPolicy.Capabilities
@@ -431,7 +433,8 @@ public static class AgentFrameworkModuleServiceCollectionExtensions
             .Concat(WorkflowToolPolicy.Capabilities)
             .Concat(WorkflowCuratorToolPolicy.Capabilities)
             .Concat(CapabilityCuratorToolPolicy.Capabilities)
-            .Concat(ImageGenerationToolPolicy.Capabilities)) {
+            .Concat(ImageGenerationToolPolicy.Capabilities)
+            .Concat(DecisionToolPolicy.Capabilities)) {
             if (!services.Any(descriptor => ReferenceEquals(descriptor.ImplementationInstance, policy))) {
                 services.AddSingleton(policy);
             }

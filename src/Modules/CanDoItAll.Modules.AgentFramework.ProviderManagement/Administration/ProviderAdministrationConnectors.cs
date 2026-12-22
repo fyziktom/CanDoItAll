@@ -10,7 +10,9 @@ using AgentFrameworkProviderKind = CanDoItAll.AgentFramework.Models.ProviderKind
 
 public sealed record ProviderModelPricingDiscoveryResult(
     IReadOnlyList<ProviderDiscoveredModelPrice> Models,
-    string Message);
+    string Message) {
+    public IReadOnlyList<string> DecisionModels { get; init; } = [];
+}
 
 public static class ProviderConnectorFieldKeys
 {
@@ -177,7 +179,8 @@ internal sealed class OpenAiProviderAdministrationConnector(IHttpClientFactory h
                 Error.Failure($"OpenAI model pricing discovery failed with HTTP {(int)response.StatusCode}."));
         }
 
-        var managedChat = ManagedSeedProviderFallbacks.IsManagedOpenAiChatCatalog(profile.Name, profile.BaseUrl);
+        var managedChat = ManagedSeedProviderFallbacks.IsManagedOpenAiChatCatalog(profile.Name, profile.BaseUrl) &&
+            ProviderMetadata.ResolvePurpose(profile, ProviderProfilePurpose.Chat) == ProviderProfilePurpose.Chat;
         return Result<ProviderModelPricingDiscoveryResult>.Success(ReadOpenAiModelPricing(payload, managedChat));
     }
 
@@ -205,7 +208,7 @@ internal sealed class OpenAiProviderAdministrationConnector(IHttpClientFactory h
         using var document = JsonDocument.Parse(payload);
         var discoveredModels = EnumerateOpenAiModelElements(document.RootElement)
             .Select(ReadOpenAiModelPricing)
-            .Where(model => !string.IsNullOrWhiteSpace(model.Model) && (!managedChat || !OpenAiModelSuggestions.IsRetiredChatModel(model.Model)))
+            .Where(model => !string.IsNullOrWhiteSpace(model.Model) && (!managedChat || IsChatCatalogModel(model.Model)))
             .OrderBy(model => model.Model, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var explicitPriceCount = discoveredModels.Count(model => model.HasExplicitPrices);
@@ -215,6 +218,12 @@ internal sealed class OpenAiProviderAdministrationConnector(IHttpClientFactory h
 
         return new ProviderModelPricingDiscoveryResult(discoveredModels, message);
     }
+
+    private static bool IsChatCatalogModel(string name) =>
+        !OpenAiModelSuggestions.IsRetiredChatModel(name) &&
+        (name.StartsWith("chat-", StringComparison.OrdinalIgnoreCase) ||
+         name.StartsWith("ft:", StringComparison.OrdinalIgnoreCase) ||
+         name.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase) && name.Length > 4 && char.IsAsciiDigit(name[4]));
 
     private static IEnumerable<JsonElement> EnumerateOpenAiModelElements(JsonElement root)
     {
@@ -500,12 +509,24 @@ internal sealed class OllamaProviderAdministrationConnector(IHttpClientFactory h
                 Error.Failure($"Ollama model discovery failed with HTTP {(int)response.StatusCode}."));
         }
 
-        var models = ReadOllamaModelNames(payload)
+        using var document = JsonDocument.Parse(payload);
+        var chat = ProviderMetadata.ResolvePurpose(profile, ProviderProfilePurpose.Chat) == ProviderProfilePurpose.Chat;
+        var entries = EnumerateOllamaModelElements(document.RootElement)
+            .Where(item => !chat || !IsEmbeddingOnly(item)).ToArray();
+        var models = entries.Select(ResolveOllamaModelName)
+            .Where(DecisionModelPolicy.ValidModel)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .Select(model => new ProviderDiscoveredModelPrice(model, null, null, null))
             .ToList();
         return Result<ProviderModelPricingDiscoveryResult>.Success(new ProviderModelPricingDiscoveryResult(
             models,
-            $"Loaded {models.Count} Ollama model name(s); Ollama does not expose token pricing, so prices remain editable settings."));
+            $"Loaded {models.Count} Ollama model name(s); Ollama does not expose token pricing, so prices remain editable settings.") {
+            DecisionModels = entries.Where(item => item.ValueKind == JsonValueKind.Object &&
+                    item.TryGetProperty("capabilities", out var capabilities) && capabilities.ValueKind == JsonValueKind.Array &&
+                    capabilities.EnumerateArray().Any(entry => entry.ValueKind == JsonValueKind.String && entry.GetString() == "decision"))
+                .Select(ResolveOllamaModelName).Where(DecisionModelPolicy.ValidModel).Distinct(StringComparer.Ordinal).ToArray()
+        });
     }
 
     private HttpClient CreateClient(ProviderProfile profile)
@@ -515,16 +536,11 @@ internal sealed class OllamaProviderAdministrationConnector(IHttpClientFactory h
         return client;
     }
 
-    private static IReadOnlyList<string> ReadOllamaModelNames(string payload)
-    {
-        using var document = JsonDocument.Parse(payload);
-        return EnumerateOllamaModelElements(document.RootElement)
-            .Select(ResolveOllamaModelName)
-            .Where(model => !string.IsNullOrWhiteSpace(model))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(model => model, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
+    private static bool IsEmbeddingOnly(JsonElement item) =>
+        item.ValueKind == JsonValueKind.Object &&
+        item.TryGetProperty("capabilities", out var capabilities) && capabilities.ValueKind == JsonValueKind.Array &&
+        capabilities.GetArrayLength() > 0 &&
+        capabilities.EnumerateArray().All(capability => capability.ValueKind == JsonValueKind.String && capability.GetString() == "embedding");
 
     private static IEnumerable<JsonElement> EnumerateOllamaModelElements(JsonElement root)
     {

@@ -3,6 +3,7 @@ using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.UI.Capabilities;
 using CanDoItAll.Infrastructure.ControlPlane;
@@ -43,7 +44,7 @@ internal sealed record SharedAssistantCatalog(IReadOnlyList<AgentDefinition> Age
 internal sealed class SharedProjectAssistant(SharedResourceAuthorization resources, SharedProjectPortfolio projects, SharedProjectStructure structure,
     SharedProjectFileAccess files, SharedAutomationActivity activity, SharedChatActions actions, SharedProjectWebSession session, IAgentFrameworkWorkspaceService catalog, IProviderRuntimeProfileSource providers, IAgentProviderCredentialResolver credentials, ILlmInvocationPort model,
     AgentConfigurationChanges changes, AgentConfigurationWriteContext writes, AccountAgentUsageStore usageStore,
-    IOptions<WorkspaceHostingOptions> hosting, TimeProvider clock, ILogger<SharedProjectAssistant> logger) {
+    IOptions<WorkspaceHostingOptions> hosting, TimeProvider clock, ILogger<SharedProjectAssistant> logger, IPromptFirewall? firewall = null) {
     public async Task<SharedAssistantCatalog> ListAsync(CancellationToken token, bool inspect = false, Guid? selection = null) {
         if (inspect) {
             await resources.RequireCapabilityInspectionAsync(token);
@@ -289,12 +290,13 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
 
     public async Task<string> AskAsync(Guid agentId, Guid projectId, Guid lifetimeId, string question, CancellationToken token,
         SharedAttachment? attachment = null, IReadOnlyList<SharedAssistantTurn>? thread = null) =>
-        (await AskWithProofAsync(agentId, projectId, lifetimeId, question, token, attachment, thread)).Answer;
+        (await AskWithProofAsync(agentId, projectId, lifetimeId, question, token, attachment, thread, fromApi: true)).Answer;
 
     internal async Task<SharedModelReply> AskWithProofAsync(Guid agentId, Guid projectId, Guid lifetimeId,
         string question, CancellationToken token, SharedAttachment? attachment = null, IReadOnlyList<SharedAssistantTurn>? thread = null,
         string? expectedHash = null, IReadOnlyList<LlmAttachment>? images = null, Guid? sessionId = null,
-        Action<ExecutionState, string>? progress = null, IReadOnlyList<SharedAttachment>? additional = null) {
+        Action<ExecutionState, string>? progress = null, IReadOnlyList<SharedAttachment>? additional = null,
+        bool fromApi = false) {
         if (string.IsNullOrWhiteSpace(question) || question.Length > 4000) {
             throw new ArgumentException("Enter a project question of up to 4,000 characters.");
         }
@@ -364,6 +366,8 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         progress?.Invoke(ExecutionState.Preparing, attachment is null && requested.Length == 0 && !reuse
             ? "Checking project access" : "Reading project documents");
         await RevalidateAsync();
+        await InspectAsync(new(fromApi ? PromptChannel.SharedAgentApi : PromptChannel.SharedProjectAgent,
+            question, agentId, projectId, HasAttachments: documents.Count > 0 || images is { Count: > 0 }), token);
         progress?.Invoke(ExecutionState.Preparing, "Reading the current project plan");
         var (graph, schedule) = await structure.ReadForAgentAsync(expected, clock.GetUtcNow(), token);
         var definition = await projects.OpenAsync(projectId, lifetimeId, token);
@@ -409,8 +413,15 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
                 throw new UnauthorizedAccessException();
             }
         }
+        await InspectAsync(new(PromptChannel.SharedAgent, question, agentId, HasAttachments: images is { Count: > 0 }), token);
         return await InvokeAsync(agent, "No project is selected. You cannot browse storage.",
             null, question, thread, RevalidateAsync, token, new(AccountAgentActivity.Conversation, null, null, sessionId), images, progress: progress);
+    }
+
+    private async Task InspectAsync(PromptInput input, CancellationToken token) {
+        if (firewall is not null && await firewall.InspectAsync(input, token) is { Allowed: false } result) {
+            throw new PromptRejectedException(result.Message);
+        }
     }
 
     private async Task<SharedModelReply> InvokeAsync(AgentDefinition agent, string guidance, string? data, string question, IReadOnlyList<SharedAssistantTurn> thread,

@@ -328,6 +328,22 @@ public sealed record ProcessDefinitionCanvasCommand(
     ProcessDefinitionCanvasEdgeKey? SelectedEdgeKey,
     ProcessDefinitionCanvasRecompositionMode RecompositionMode,
     IReadOnlyList<ProcessDefinitionCanvasNodePosition>? NodePositions = null) {
+    [Description("Optional pure model decision for an explicit decision-step insertion.")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Contracts.ProcessModelDecision? ModelDecision { get; init; }
+
+    public const int MaxNodeTitleLength = 200;
+    public static bool IsValidNodeTitle(string title)
+        => !string.IsNullOrWhiteSpace(title) && title.Length <= MaxNodeTitleLength && !title.Any(char.IsControl);
+
+    [Description("Optional display title for a newly inserted step or artifact. Other commands cannot rename existing nodes.")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NodeTitle { get; init; }
+
+    [Description("Role chosen when adding a binding. Older callers that omit it retain the original first-role selection.")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ProcessDefinitionRoleKey? BindingRoleKey { get; init; }
+
     public Guid OperationId { get; init; } = Guid.NewGuid();
 }
 

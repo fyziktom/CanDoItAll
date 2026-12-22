@@ -5,6 +5,7 @@ namespace CanDoItAll.Processes.Application;
 
 internal static class ProcessAuthoringStepPatch {
     public static void Apply(ProcessTemplateDefinitionStepDocument target, ProcessDefinitionStepDraftProjection patch) {
+        target.ModelDecision = patch.ModelDecision;
         target.Title = patch.Basic.Title;
         target.Subtitle = patch.Basic.Subtitle;
         target.Notes = patch.Basic.Notes;

@@ -38,6 +38,7 @@ public sealed class SettingsUrlCodec : IUrlStateCodec<SettingsUrlState> {
         (WorkspaceSection.Secrets, "secrets"),
         (WorkspaceSection.Providers, "providers"),
         (WorkspaceSection.ApiAccess, "api-access"),
+        (WorkspaceSection.PromptFirewall, "prompt-firewall"),
         (WorkspaceSection.RemoteInstances, "remote-instances"));
 
     private static readonly UrlTokenMap<ApiAccountFilter> AccountFilters = new(

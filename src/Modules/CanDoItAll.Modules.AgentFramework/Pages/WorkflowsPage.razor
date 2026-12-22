@@ -45,6 +45,7 @@
                                   PrincipalStamp="@(catalogObservationRetired ? null : catalogPrincipalStamp)" ProjectId="selectedRouteProject?.ProjectId"
                                   HeadObservation="headObservation"
                                   Authorize="AuthorizeCanvasAsync"
+                                  LoadNodeBindings="ReadNodeBindingsAsync"
                                   OwnerToken="editorCancellation.Token"
                                   NewDraftRequested="@(boundCodec.IsNewDraft ? default : EventCallback.Factory.Create(this, StartCanvasDraft))"
                                   Components="components"

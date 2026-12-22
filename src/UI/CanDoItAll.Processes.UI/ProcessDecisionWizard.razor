@@ -1,0 +1,338 @@
+@namespace CanDoItAll.Processes.UI
+@using CanDoItAll.Processes.Contracts
+@using ActionKind = CanDoItAll.Processes.Projections.ProcessDefinitionCanvasToolboxActionKind
+@using CommandKind = CanDoItAll.Processes.Projections.ProcessDefinitionCanvasCommandKind
+@using NodeKind = CanDoItAll.Processes.Projections.ProcessDefinitionCanvasNodeKind
+@implements IDisposable
+
+@if (InitialAction is not null && Canvas is not null) {
+    <CanvasFloatingWindow WindowId="@WindowId" TestId="process-canvas-add-window" Kicker="Add to process"
+                          Title="@InitialAction.Label" AriaLabel="Set up process node"
+                          DefaultPlacement="top-right" DefaultWidth="400" DefaultHeight="440" MinWidth="320" MinHeight="260"
+                          MaxWidth="560" MaxHeight="680" State="@window" StateChanged="WindowChangedAsync" HideLabel="Cancel">
+        <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+            @if (step == 1) {
+                @Execution
+            } else if (step == 2) {
+                @Question
+            } else {
+                @Review
+            }
+            @Controls
+        </Stack>
+    </CanvasFloatingWindow>
+} else {
+    <Dialog IsOpen="true" Title="@(Editing is null ? "Add to process" : "Edit model decision")" Eyebrow="Process"
+            Size="ModalSize.Wide" OnClose="Closed" TestId="process-decision-wizard">
+        <ChildContent>
+            <Steps Value="step" CanSelect="false">
+                <StepsItem Text="Work" Icon="category">
+                    <Grid ColumnsLg="3" Gap="LayoutGap.Small">
+                        @foreach (var item in Actions) {
+                            <Button Text="@(item.ActionKey.Value == ProcessModelDecision.ToolboxAction ? "Decision step" : item.Label)"
+                                    Icon="@item.Icon" Style="min-height:6rem" Disabled="@(!item.IsEnabled)" Click="@(() => Pick(item))"
+                                    data-testid="@($"process-wizard-{item.ActionKey.Value}")" />
+                        }
+                    </Grid>
+                </StepsItem>
+                <StepsItem Text="Execution" Icon="hub">@Execution</StepsItem>
+                <StepsItem Text="Question" Icon="input">@Question</StepsItem>
+                <StepsItem Text="Review" Icon="fact_check">@Review</StepsItem>
+            </Steps>
+        </ChildContent>
+        <Footer>@Controls</Footer>
+    </Dialog>
+}
+
+@code {
+    private RenderFragment Execution => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+        @if (Editing is null) {
+            <Button Text="New step with role and record" Icon="assignment" Click="@(() => Choose(CommandKind.AddStep))" />
+            @if (action?.ActionKey.Value == ProcessModelDecision.ToolboxAction) {
+                <Button Text="Decision model" Icon="alt_route" Disabled="@(Catalog is null || loading)" Click="SelectTargetAsync" data-testid="process-wizard-model" />
+            }
+            @if (action?.Kind == ActionKind.BranchRouter) {
+                <Button Text="Attach router to a step" Icon="account_tree" Click="@(() => Choose(CommandKind.AddBranchRouter))" data-testid="process-wizard-attach-router" />
+            }
+        }
+        @if (Catalog is null) {
+            <TextBlock Value="Decision targets are unavailable in this editor." />
+        } else if (choosingTarget) {
+            <TextBlock Value="Put approvals, tools, artifacts and subprocesses in separate steps." />
+            <FormField Text="Provider, model and operation">
+                <SelectInput TValue="int" @bind-Value="index" data-testid="process-wizard-target">
+                    <option value="-1">Choose a decision target</option>
+                    @for (var i = 0; i < targets.Count; i++) {
+                        var item = targets[i];
+                        <option value="@i">@item.ProfileName · @item.Model · @item.Protocol</option>
+                    }
+                </SelectInput>
+            </FormField>
+            @if (message.Length > 0) {
+                <TextBlock Value="@message" />
+                @if (!loading) {
+                    <Button Text="Reload models" Icon="refresh" Click="SelectTargetAsync" data-testid="process-wizard-reload" />
+                }
+            }
+        }
+    </Stack>;
+
+    private RenderFragment Question => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+        <TextBlock Value="The model receives this question and the text from the DecisionInput launch variable. Assign an agent role before launch." />
+        <FormField Text="Yes or no question · saved with this revision">
+            <TextAreaInput @bind-Value="question" Rows="3" Immediate="true" maxlength="4096" data-testid="process-wizard-question"
+                           placeholder="Is this a refund request?" />
+        </FormField>
+        <Grid ColumnsLg="2" Gap="LayoutGap.Small">
+            <FormField Text="No through (%)"><NumberInput TValue="double" @bind-Value="no" min="0" max="100" /></FormField>
+            <FormField Text="Yes from (%)"><NumberInput TValue="double" @bind-Value="yes" min="0" max="100" /></FormField>
+        </Grid>
+        @if (!Valid) {
+            <TextBlock Value="Use 1–4096 characters and increasing thresholds between 0 and 100." />
+        }
+    </Stack>;
+
+    private RenderFragment Review => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+        @if (choosingTarget && Target is { } target) {
+            <TextBlock Value="@($"{target.ProfileName} · {target.Model} · {target.Protocol}")" TextStyle="TextStyle.Eyebrow" />
+            <TextBlock Value="@question" />
+            <TextBlock Value="@($"DecisionInput → No ≤ {no}% · Uncertain · Yes ≥ {yes}%")" />
+            <TextBlock Value="Review each route in step settings before publishing. A failed inference stops the step." />
+        } else if (action is { } selected) {
+            <TextBlock Value="@selected.Summary" />
+        }
+        @if (Canvas is not null && action is not null) {
+            @if (action.Kind == ActionKind.SubprocessBoundary) {
+                <FormField Text="Subprocess placement">
+                    <SelectInput TValue="ProcessDefinitionCanvasCommandKind" @bind-Value="kind" data-testid="process-wizard-placement">
+                        <option value="@CommandKind.AddStep">Create a subprocess step</option>
+                        <option value="@CommandKind.AddSubprocessBoundary">Convert an existing step to a subprocess</option>
+                    </SelectInput>
+                </FormField>
+                <TextBlock Value="Configure the child definition and artifact mappings in step settings." />
+            }
+            @if (NeedsParent) {
+                <FormField Text="@(kind == CommandKind.AddStep ? "Add after" : "Attach to step")">
+                    <SelectInput TValue="string" @bind-Value="parentId" data-testid="process-wizard-parent">
+                        <option value="">Choose a parent</option>
+                        @foreach (var item in Canvas.Nodes.Where(CanAttach)) {
+                            <option value="@item.NodeKey.Value">@item.Title</option>
+                        }
+                    </SelectInput>
+                </FormField>
+            }
+            @if (NeedsTitle) {
+                <FormField Text="@(kind == CommandKind.AddStep ? "Step title" : "Required evidence title")">
+                    <TextInput @bind-Value="title" Immediate="true" maxlength="@ProcessDefinitionCanvasCommand.MaxNodeTitleLength" data-testid="process-wizard-title" />
+                </FormField>
+            } else if (kind == CommandKind.AddRoleBinding) {
+                <FormField Text="Required responsible role">
+                    <SelectInput TValue="string" @bind-Value="roleId" data-testid="process-wizard-role">
+                        <option value="">Choose a role</option>
+                        @foreach (var role in AvailableRoles) {
+                            <option value="@(role.RoleKey!.Value.Value)">@role.Title</option>
+                        }
+                    </SelectInput>
+                </FormField>
+            } else if (kind == CommandKind.AddBranchRouter) {
+                <TextBlock Value="Adds a Continue route. Set its outcomes in step settings." />
+            }
+            @if (Problem is { } problem) {
+                <Alert AlertStyle="AlertStyle.Warning" data-testid="process-wizard-problem">@problem</Alert>
+            }
+        }
+    </Stack>;
+
+    private RenderFragment Controls => @<Cluster Gap="LayoutGap.Small" Class="flex-wrap">
+        <Button Text="Cancel" Click="Closed" data-testid="process-wizard-cancel" />
+        @if (CanGoBack) {
+            <Button Text="Back" Click="Back" data-testid="process-wizard-back" />
+        }
+        @if (step == 1 && choosingTarget || step == 2) {
+            <Button Text="Next" Disabled="@(Target is null || step == 2 && !Valid)" Click="@(() => step++)" data-testid="process-wizard-next" />
+        } else if (step == 3) {
+            <Button Text="@SubmitLabel" Disabled="@(Problem is not null)" Click="SubmitAsync" data-testid="process-wizard-apply" />
+        }
+    </Cluster>;
+
+    [Parameter] public IProcessDecisionTargetCatalog? Catalog { get; set; }
+    [Parameter] public IReadOnlyList<ProcessDefinitionCanvasToolboxActionProjection> Actions { get; set; } = [];
+    [Parameter] public ProcessModelDecision? Editing { get; set; }
+    [Parameter] public ProcessDefinitionCanvasToolboxActionProjection? InitialAction { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+    [Parameter] public EventCallback<Submission> Apply { get; set; }
+
+    [Parameter] public ProcessDefinitionCanvasEditorProjection? Canvas { get; set; }
+    [Parameter] public ProcessDefinitionCanvasNodeKey? InitialParent { get; set; }
+    [Parameter] public string WindowId { get; set; } = string.Empty;
+
+    public sealed record Submission(ProcessDefinitionCanvasToolboxActionProjection? Action, ProcessModelDecision? Decision,
+        ProcessDefinitionCanvasCommandKind Kind, ProcessDefinitionCanvasNodeKey? Parent, string? Title, ProcessDefinitionRoleKey? Role);
+
+    private CanvasWorkbenchWindowState window = new() { IsVisible = true, Width = 400, Height = 440 };
+    private ProcessDefinitionCanvasCommandKind kind = CommandKind.AddStep;
+    private string title = string.Empty;
+    private string parentId = string.Empty;
+    private string roleId = string.Empty;
+
+    private Task WindowChangedAsync(CanvasWorkbenchWindowState state) {
+        window = CanvasWorkbenchWindowState.Normalize(state);
+        return window.IsVisible ? Task.CompletedTask : Closed.InvokeAsync();
+    }
+
+    private bool NeedsTitle => kind is CommandKind.AddStep or CommandKind.AddArtifactExpectation;
+    private bool NeedsParent => kind != CommandKind.AddStep || Canvas!.Nodes.Any(node => node.Kind == NodeKind.Step);
+    private bool CanAttach(ProcessDefinitionCanvasEditorNodeProjection node) =>
+        node.Kind == NodeKind.Step && (kind != CommandKind.AddStep || node.StepKind != ProcessDefinitionStepKind.End) ||
+        node.Kind == NodeKind.BranchRouter && kind == CommandKind.AddStep;
+
+    private ProcessDefinitionCanvasEditorNodeProjection? Parent =>
+        Canvas?.Nodes.FirstOrDefault(node => node.NodeKey.Value == parentId && CanAttach(node));
+
+    private IEnumerable<ProcessDefinitionCanvasEditorNodeProjection> AvailableRoles {
+        get {
+            var bound = Canvas!.Edges.Where(edge => edge.Kind == ProcessDefinitionCanvasEdgeKind.RoleBinding &&
+                edge.ToNodeKey.Value == parentId).Select(edge => edge.FromNodeKey).ToHashSet();
+            var assigned = Canvas.Nodes.Where(node => bound.Contains(node.NodeKey)).Select(node => node.RoleKey).ToHashSet();
+            return Canvas.Nodes.Where(node => node.Kind == NodeKind.Role && node.RoleKey.HasValue && !assigned.Contains(node.RoleKey))
+                .DistinctBy(node => node.RoleKey);
+        }
+    }
+
+    private string SubmitLabel => Editing is not null ? "Apply to draft" : kind switch {
+        CommandKind.AddRoleBinding => "Bind role",
+        CommandKind.AddArtifactExpectation => "Require evidence",
+        CommandKind.AddBranchRouter => "Attach router",
+        CommandKind.AddSubprocessBoundary => "Convert step",
+        _ => "Add step"
+    };
+
+    private string? Problem {
+        get {
+            if (Canvas is null) {
+                return null;
+            }
+            if (action?.StepKind == ProcessDefinitionStepKind.Start && NeedsParent) {
+                return "A start step needs an empty process. Choose a different step.";
+            }
+            if (NeedsParent && Parent is null) {
+                return Canvas.Nodes.Any(CanAttach) ? "Choose the step this change belongs to." : "No compatible step is available.";
+            }
+            if (NeedsTitle && !ProcessDefinitionCanvasCommand.IsValidNodeTitle(title)) {
+                return $"Enter a title of 1–{ProcessDefinitionCanvasCommand.MaxNodeTitleLength} characters.";
+            }
+            if (kind == CommandKind.AddRoleBinding && !AvailableRoles.Any(node => node.RoleKey?.Value == roleId)) {
+                return AvailableRoles.Any() ? "Choose a role." : "No unassigned role is available for this step.";
+            }
+            if (kind is CommandKind.AddBranchRouter or CommandKind.AddSubprocessBoundary) {
+                var attachment = kind == CommandKind.AddBranchRouter ? NodeKind.BranchRouter : NodeKind.SubprocessBoundary;
+                var stepKey = Parent?.StepKey;
+                if (Canvas.Nodes.Any(node => node.Kind == attachment && node.StepKey == stepKey)) {
+                    return "This step already has that attachment.";
+                }
+            }
+            return null;
+        }
+    }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private ProcessDefinitionCanvasToolboxActionProjection? action;
+    private IReadOnlyList<ProcessDecisionTarget> targets = [];
+    private bool choosingTarget;
+    private bool loading;
+    private int index = -1;
+    private int step;
+    private double no = 25;
+    private double yes = 75;
+    private string question = string.Empty;
+    private string message = string.Empty;
+    private ProcessDecisionTarget? Target => targets.ElementAtOrDefault(index);
+    private bool Valid => Target is not null && !string.IsNullOrWhiteSpace(question) && question.Length <= 4096 && no >= 0 && no < yes && yes <= 100;
+
+    protected override async Task OnInitializedAsync() {
+        if (Editing is { } model) {
+            step = 1;
+            question = model.Question;
+            no = model.NoThrough * 100;
+            yes = model.YesFrom * 100;
+            await SelectTargetAsync();
+        } else if (InitialAction is { IsEnabled: true } initial) {
+            Pick(initial);
+        }
+    }
+
+    private void Pick(ProcessDefinitionCanvasToolboxActionProjection item) {
+        action = item;
+        title = item.Label;
+        parentId = InitialParent?.Value ?? string.Empty;
+        roleId = string.Empty;
+        Choose(item.Kind switch {
+            ActionKind.RoleBinding => CommandKind.AddRoleBinding,
+            ActionKind.ArtifactExpectation => CommandKind.AddArtifactExpectation,
+            _ => CommandKind.AddStep
+        });
+        if (item.Kind == ActionKind.BranchRouter) {
+            step = 1;
+        }
+    }
+
+    private void Choose(ProcessDefinitionCanvasCommandKind operation) {
+        kind = operation;
+        choosingTarget = false;
+        step = 3;
+    }
+
+    private int PreviousStep => step == 3 && !choosingTarget
+        ? action?.Kind == ActionKind.BranchRouter ? 1 : 0
+        : step - 1;
+
+    private bool CanGoBack => PreviousStep >= (Editing is null && InitialAction is null ? 0 : 1);
+    private void Back() => step = PreviousStep;
+
+    private async Task SelectTargetAsync() {
+        if (loading || Catalog is null) {
+            return;
+        }
+        kind = CommandKind.AddStep;
+        choosingTarget = true;
+        loading = true;
+        index = -1;
+        targets = [];
+        message = "Loading available models…";
+        try {
+            targets = await Catalog.ListAsync(lifetime.Token);
+            if (Editing is { } model) {
+                index = targets.ToList().FindIndex(item => item.ProfileId == model.ProviderProfileId && item.Model == model.Model && item.Protocol == model.Protocol);
+            }
+            message = targets.Count == 0 ? "Enable a decision model in a provider profile first." :
+                Editing is not null && index < 0 ? "The saved model is unavailable. Choose a new target or reload the list." : string.Empty;
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (InvalidOperationException) {
+            message = "Unable to load decision profiles. Check provider settings and reload the list.";
+        } finally {
+            loading = false;
+        }
+    }
+
+    private Task SubmitAsync() {
+        if (step != 3 || Problem is not null || choosingTarget && !Valid || Editing is null && action is null) {
+            return Task.CompletedTask;
+        }
+        ProcessModelDecision? model = null;
+        if (choosingTarget && Target is { } target) {
+            var basis = Editing ?? new ProcessModelDecision(target.ProfileId, target.Model, target.Protocol, question);
+            model = basis with {
+                ProviderProfileId = target.ProfileId, Model = target.Model, Protocol = target.Protocol,
+                Question = question, NoThrough = no / 100d, YesFrom = yes / 100d
+            };
+        }
+        return Apply.InvokeAsync(new Submission(action, model, kind, Parent?.NodeKey,
+            Canvas is not null && NeedsTitle ? title.Trim() : null,
+            kind == CommandKind.AddRoleBinding ? new ProcessDefinitionRoleKey(roleId) : null));
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

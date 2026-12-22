@@ -43,6 +43,21 @@ public sealed class SettingsPageUrlStateTests {
     }
 
     [Fact]
+    public async Task Prompt_firewall_requires_administrator_access_even_from_its_settings_tab() {
+        await using var harness = await ComponentTestHarness.CreateAsync();
+        var navigation = Navigation(harness);
+        navigation.NavigateTo("http://localhost/settings");
+        var cut = harness.Context.Render<SettingsPage>();
+        cut.WaitForElement("[data-testid='defaults-name']");
+
+        await cut.InvokeAsync(() => Tab(cut, "Prompt firewall").ClickAsync(new()));
+        Assert.Equal("http://localhost/settings?tab=prompt-firewall", navigation.Uri);
+        cut.WaitForAssertion(() => Assert.Contains("An active administrator session is required.",
+            cut.Find("[data-testid='settings-prompt-firewall']").TextContent));
+        Assert.Empty(cut.FindAll("[data-testid='policy-publish']"));
+    }
+
+    [Fact]
     public async Task Providers_tab_is_a_cross_page_link_that_pushes_the_agents_route() {
         await using var harness = await ComponentTestHarness.CreateAsync();
         var navigation = Navigation(harness);

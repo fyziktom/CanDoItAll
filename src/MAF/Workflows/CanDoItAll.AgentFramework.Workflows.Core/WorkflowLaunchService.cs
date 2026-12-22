@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CanDoItAll.SharedKernel;
 using System.Runtime.ExceptionServices;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
@@ -13,7 +14,8 @@ public sealed class WorkflowLaunchService(
     IWorkflowRunStore runStore,
     IWorkflowLaunchAuthorizationScopeResolver authorizationScopeResolver,
     TimeProvider timeProvider,
-    IWorkflowStructureLaunchPreparation? structurePreparation = null, IWorkflowAccountExecutionPolicy? accounts = null) : IWorkflowLaunchService
+    IWorkflowStructureLaunchPreparation? structurePreparation = null, IWorkflowAccountExecutionPolicy? accounts = null,
+    IPromptFirewall? firewall = null) : IWorkflowLaunchService
 {
     private static readonly TimeSpan ClaimLeaseDuration = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ClaimRenewalInterval = TimeSpan.FromMinutes(1);
@@ -415,6 +417,14 @@ public sealed class WorkflowLaunchService(
                 throw new UnauthorizedAccessException();
             }
             await (accounts ?? throw new UnauthorizedAccessException()).RequireAsync(account, detail.Definition, cancellationToken);
+        }
+        if (persisted is null && firewall is not null) {
+            var inspection = await firewall.InspectAsync(new(PromptChannel.Workflow, inputJson,
+                ProjectId: (origin as WorkflowLaunchOrigin.ProjectStructureNode)?.ProjectId,
+                WorkflowId: detail.Definition.Id.Value, ProcessId: origin.AccountAuthority?.ProcessDefinitionId), cancellationToken);
+            if (!inspection.Allowed) {
+                throw new InvalidOperationException($"{inspection.Code}: {inspection.Message}");
+            }
         }
         if (persisted is null && origin.StructureAuthority is { ProjectScope: not null } authority) {
             var prepared = await (structurePreparation ?? throw new InvalidOperationException(

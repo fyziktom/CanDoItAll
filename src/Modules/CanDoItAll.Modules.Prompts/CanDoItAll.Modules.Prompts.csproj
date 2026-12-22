@@ -8,6 +8,14 @@
   </PropertyGroup>
 
 
+  <PropertyGroup Condition="'$(EnablePromptSemanticDriver)' == 'true'">
+    <DefineConstants>$(DefineConstants);PROMPT_SEMANTIC_DRIVER</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(EnablePromptSemanticDriver)' == 'true'">
+    <ProjectReference Include="../../Integration/CanDoItAll.PromptSemantics/CanDoItAll.PromptSemantics.csproj" />
+  </ItemGroup>
+
   <ItemGroup>
     <SupportedPlatform Include="browser" />
   </ItemGroup>

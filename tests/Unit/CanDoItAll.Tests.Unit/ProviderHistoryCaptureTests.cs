@@ -9,6 +9,33 @@ namespace CanDoItAll.Tests.Unit;
 
 public sealed class ProviderHistoryCaptureTests {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Decisions_and_metadata_only_chat_keep_usage_but_exclude_content_even_in_detailed_history(bool native) {
+        var history = new RecordingProviderHistory { Mode = HistoryCaptureMode.Detailed };
+        var context = HistoryInvocationContext.Create(currentTurn: new("sensitive content", 1));
+        var provider = ProviderHistoryTestDriver.Provider() with {
+            ModelPrices = [new("history-model", 1m, 1m, 2m)]
+        };
+        var factory = Factory(new(), history);
+        if (native) {
+            var target = new DecisionTarget(provider.Id, "history-model", DecisionProtocol.OpenAI);
+            await factory.Resolve<IProviderDecisionDriver>(provider.Kind).DecideAsync(new(provider, target,
+                "sensitive content", [new("green", "Green?")], null, [], context));
+        } else {
+            await factory.Resolve<IProviderChatCompletionDriver>(provider.Kind).CompleteChatAsync(ChatRequest() with {
+                Provider = provider, History = context, MetadataOnly = true
+            });
+        }
+        Assert.Null(Assert.Single(history.Inputs));
+        var item = Assert.Single(history.Completions);
+        Assert.Equal(native ? HistoryOperation.Decide : HistoryOperation.CompleteChat, item.Start.Operation);
+        Assert.Equal(HistoryPriceState.CalculatedAtExecution, item.Completion.Price.State);
+        Assert.Null(item.Response);
+        Assert.Single(context.Attempts.EvidenceSnapshot());
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

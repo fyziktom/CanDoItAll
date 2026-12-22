@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.Modules.AgentFramework;
 
@@ -22,7 +23,8 @@ public sealed class AgentChatOperationExecutor(
     IAgentFrameworkWorkspaceActivityExecutionService workspaceExecutionService,
     IAgentTurnContextCaptureService turnContextCaptureService,
     IAgentChatExecutionNotificationHub notificationHub,
-    IAgentConversationContextService? conversationContextService = null) : IAgentChatOperationExecutor {
+    IAgentConversationContextService? conversationContextService = null,
+    IPromptFirewall? firewall = null) : IAgentChatOperationExecutor {
     private const string CapturingContextMessage = "Capturing the current workspace context.";
     private const string PreparingInputMessage = "Preparing the agent invocation from the current workspace context.";
     private const string ResolvingSessionMessage = "Loading the conversation awaiting an approval response.";
@@ -124,6 +126,14 @@ public sealed class AgentChatOperationExecutor(
                     CapturingContextMessage);
                 await Task.Yield();
 
+                if (firewall is not null) {
+                    var inspection = await firewall.InspectAsync(new(PromptChannel.AgentChat, prompt, agentId,
+                        HasAttachments: attachmentPaths is { Count: > 0 }), cancellationToken);
+                    if (!inspection.Allowed) {
+                        operation.Fail(inspection.Message, inspection.Code);
+                        throw new InvalidOperationException(inspection.Message);
+                    }
+                }
                 if (observation?.ConversationBinding is { } originalBinding && conversationKey is { } key) {
                     conversationContextService?.RestoreBinding(key, originalBinding);
                 }

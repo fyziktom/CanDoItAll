@@ -65,6 +65,34 @@ public sealed class DefinitionEditorSurfaceTests {
         Assert.All(intents, intent => Assert.Equal(presentation.Generation, intent.Generation));
     }
 
+    [Fact]
+    public void Decision_form_requires_approved_routes_and_keeps_an_independent_threshold_in_the_draft() {
+        using var context = CreateContext();
+        var original = DefinitionEditorSandboxFixture.Create(DefinitionEditorScenario.Existing);
+        var provider = original.Providers.Single() with { Decisions = [new("review", DefinitionDecisionProtocol.Ollama)] };
+        var presentation = original with { Providers = [provider] };
+        var intents = new List<DefinitionEditorIntent>();
+        var cut = context.Render<LlmChatDefinitionEditorSurface>(p => p.Add(x => x.Presentation, presentation)
+            .Add(x => x.Intent, value => intents.Add(value)));
+        cut.Find("[data-testid='llm-chat-definition-tab-runtime']").Click();
+        cut.Find("[data-testid='llm-chat-definition-mode']").Change("Decision");
+        Assert.Empty(cut.FindAll("[data-testid='llm-chat-definition-thinking-effort']"));
+        Assert.Empty(cut.FindAll("[data-testid='llm-chat-definition-temperature']"));
+        Assert.NotNull(cut.Find("[data-testid='llm-chat-definition-question']"));
+        cut.Find("[data-testid='llm-chat-definition-threshold']").Input("0.83");
+        cut.Find("[data-testid='llm-chat-definition-tab-output']").Click();
+        Assert.Empty(cut.FindAll("[data-testid='llm-chat-definition-response-format']"));
+        cut.Find("[data-testid='llm-chat-definition-editor-save']").Click();
+        var saved = Assert.Single(intents, item => item.Action == DefinitionEditorAction.Save).Submission!;
+        Assert.Equal(DefinitionEditorMode.Decision, saved.Mode);
+        Assert.Equal(DefinitionDecisionProtocol.Ollama, saved.Protocol);
+        Assert.Equal("review", saved.Model);
+        Assert.Equal("0.83", saved.Threshold);
+        Assert.False(DefinitionEditorComparison.Same(saved, saved with { Threshold = "0.5" }));
+        Assert.True(DefinitionEditorComparison.Same(saved,
+            new DefinitionEditorComparison(original.Source!, saved, original.Source!).Apply()));
+    }
+
     private static BunitContext CreateContext() {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;

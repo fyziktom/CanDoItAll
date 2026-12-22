@@ -32,6 +32,7 @@ internal static class ProcessAgentVisibleLaunchVariablePolicy
         ProcessRuntimeLaunchVariables.ProcessStepDeterministicToolPlanDescriptorJson,
         ProcessRuntimeLaunchVariables.ProcessStepScriptHelperDescriptorJson,
         ProcessRuntimeLaunchVariables.ProcessStepRuntimeOwnedExecutorKey,
+        ProcessRuntimeLaunchVariables.ProcessStepModelDecisionJson,
         ProcessRuntimeLaunchVariables.ProcessStepScopedLaunchVariablePrefixesByStep
     };
 

@@ -11,7 +11,8 @@ internal static class AgentDefinitionFactory
         AgentDefinition? existingAgent,
         DateTimeOffset now,
         IProviderProfileService providerProfileService,
-        string operationLabel)
+        string operationLabel,
+        ProviderProfile? decisionProvider = null)
     {
         var normalizedTemplateKey = WorkspaceCatalogIdentityNormalizer.NormalizeTemplateKey(
             model.TemplateKey,
@@ -32,6 +33,8 @@ internal static class AgentDefinitionFactory
         var normalizedProviders = catalog.Providers
             .Select(providerProfileService.NormalizeImportedProfile)
             .ToList();
+        configurationJson = AgentDecisionToolMetadata.Write(configurationJson, model.DecisionToolAccess,
+            decisionProvider is null ? normalizedProviders : [decisionProvider]);
         var selectedProvider = ResolveSelectedProvider(model.ProviderProfileId, normalizedProviders);
         var normalizedModel = NormalizeAgentModelForSave(model.Model);
         var effectiveModel = ResolveEffectiveModel(normalizedModel, selectedProvider);

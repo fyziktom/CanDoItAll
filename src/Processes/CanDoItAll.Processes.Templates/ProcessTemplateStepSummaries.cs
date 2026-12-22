@@ -51,7 +51,7 @@ internal static class ProcessTemplateStepSummaryBuilder
                 .ToArray(),
             step.ArtifactExpectations
                 .Select((artifact, index) => CreateArtifactExpectationSummary(stepKey, artifact, index))
-                .ToArray());
+                .ToArray()) { ModelDecision = step.ModelDecision };
     }
 
     private static ProcessTemplateDefinitionStepBranchOutcomeSummary CreateBranchOutcomeSummary(

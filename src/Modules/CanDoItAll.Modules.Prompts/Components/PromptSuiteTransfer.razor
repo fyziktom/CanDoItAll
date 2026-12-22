@@ -1,0 +1,116 @@
+@implements IDisposable
+@using Microsoft.Extensions.Logging
+@using Microsoft.JSInterop
+@inject IPromptTestSuiteService Suites
+@inject IJSRuntime Browser
+@inject ILogger<PromptSuiteTransfer> Log
+
+<PromptSuiteTransferSurface Version="@Version" Disabled="@Disabled" IsOpen="@open" Busy="@busy"
+                            Error="@error" Review="@review" Open="Open" Close="Close"
+                            Selected="ReviewAsync" Confirm="ConfirmAsync" Download="DownloadAsync" />
+
+@code {
+    private const string DownloadModule = "./_content/CanDoItAll.AppComponents/js/file-tools-host-actions.js";
+    private readonly CancellationTokenSource lifetime = new();
+    private PromptSuiteReview? review;
+    private string? error;
+    private bool busy;
+    private bool open;
+
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public Guid SuiteId { get; set; }
+    [Parameter] public int? Version { get; set; }
+    [Parameter] public EventCallback<PromptTestSuiteContent> Imported { get; set; }
+
+    private void Open() {
+        if (!Disabled && !busy && !lifetime.IsCancellationRequested) {
+            open = true;
+        }
+    }
+
+    private void Close() {
+        if (!busy) {
+            open = false;
+            review = null;
+            error = null;
+        }
+    }
+
+    private Task ReviewAsync(InputFileChangeEventArgs selection) => RunAsync(async token => {
+        if (Version is not null || !Imported.HasDelegate) {
+            return;
+        }
+        review = null;
+        if (selection.FileCount != 1 || selection.File.Size is <= 0 or > PromptSuitePackage.MaximumBytes) {
+            error = "Choose one nonempty JSON package no larger than 8 MiB.";
+            return;
+        }
+        var file = selection.File;
+        await using var stream = file.OpenReadStream(PromptSuitePackage.MaximumBytes, token);
+        var bytes = new byte[checked((int)file.Size)];
+        await stream.ReadExactlyAsync(bytes, token);
+        token.ThrowIfCancellationRequested();
+        review = PromptSuitePackage.Review(bytes);
+    });
+
+    private async Task ConfirmAsync() {
+        if (!open || Disabled || busy || Version is not null || review is null || lifetime.IsCancellationRequested) {
+            return;
+        }
+        var content = review.Content;
+        Close();
+        await Imported.InvokeAsync(content);
+    }
+
+    private Task DownloadAsync(PromptSuiteExport mode) => RunAsync(async token => {
+        if (Version is not { } version || SuiteId == Guid.Empty) {
+            return;
+        }
+        var id = SuiteId;
+        await using var module = await BrowserInterop.InvokeAsync<IJSObjectReference>(Browser, "import", token, DownloadModule);
+        var published = await Suites.GetAsync(id, version, token);
+        token.ThrowIfCancellationRequested();
+        if (Disabled || id != SuiteId || version != Version || published.Summary.SuiteId != id || published.Version != version) {
+            error = "The requested publication changed. Reopen the suite before exporting.";
+            return;
+        }
+        var bytes = PromptSuitePackage.Export(published, mode);
+        var name = mode switch {
+            PromptSuiteExport.Inputs => "inputs",
+            PromptSuiteExport.WithAnswerKeys => "with-keys",
+            PromptSuiteExport.TrainingWithKeys => "training-with-keys",
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        };
+        using var data = new DotNetStreamReference(new MemoryStream(bytes, writable: false));
+        await BrowserInterop.InvokeVoidAsync(module, "downloadFileFromStream", token, $"prompt-suite-v{version}-{name}.json", data);
+        open = false;
+    });
+
+    private async Task RunAsync(Func<CancellationToken, Task> operation) {
+        if (!open || Disabled || busy || lifetime.IsCancellationRequested) {
+            return;
+        }
+        busy = true;
+        error = null;
+        try {
+            await operation(lifetime.Token);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (PromptTestSuiteException failure) {
+            error = failure.Message;
+        } catch (UnauthorizedAccessException) {
+            error = "Gallery access changed. Reopen the suite with current access.";
+        } catch (Exception failure) {
+            Log.LogWarning("Suite JSON transfer failed with {FailureType}. Publication {Publication}.",
+                failure.GetType().Name, Version);
+            error = Version is null ? "Could not read the package. Check the file and try again."
+                : "Could not confirm the download. Check your browser downloads.";
+        } finally {
+            busy = false;
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

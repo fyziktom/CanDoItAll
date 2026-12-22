@@ -25,6 +25,8 @@ public sealed class EditorRendererTests {
             if (section.Section is AgentEditorSection.Sharing) {
                 Assert.Single(cut.FindAll("[data-testid='definition-sharing-api']"));
                 Assert.Single(cut.FindAll("[data-testid='definition-sharing-template']"));
+            } else if (section.Section == AgentEditorSection.Decisions) {
+                Assert.Single(cut.FindAll("[data-testid='agents-catalog-decision-target']"));
             } else if (section.Section is not (AgentEditorSection.Identity or AgentEditorSection.Runtime or AgentEditorSection.Images or AgentEditorSection.Voice)) {
                 Assert.Single(cut.FindComponents<AgentEditorAccessSurface>());
                 Assert.DoesNotContain("retained production section", cut.Markup);
@@ -75,6 +77,32 @@ public sealed class EditorRendererTests {
         cut.Find("[data-testid='agents-catalog-voice-override']").Change(string.Empty);
         Assert.Empty(draft.VoiceAccess.PreferredVoiceId);
         Assert.Same(draft, Draft(cut));
+    }
+
+    [Fact]
+    public async Task Decisions_pin_a_single_model_and_reset_external_consent_after_a_route_change() {
+        using var context = Context();
+        var cut = context.Render<ScenarioEditor>();
+        var draft = Draft(cut);
+        await Tab(cut, AgentEditorSection.Decisions);
+        const string selector = "[data-testid='agents-catalog-decision-target']";
+        const string external = "[data-testid='agents-catalog-decision-external']";
+        Assert.Null(draft.DecisionToolAccess.Target);
+        Assert.Equal(3, cut.FindAll(selector + " option").Count);
+        cut.Find(selector).Change("2");
+        Assert.Equal(DecisionProtocol.OpenAI, draft.DecisionToolAccess.Target?.Protocol);
+        Assert.False(draft.DecisionToolAccess.AllowExternal);
+        cut.Find(external).Change(true);
+        Assert.True(draft.DecisionToolAccess.AllowExternal);
+        await Tab(cut, AgentEditorSection.Identity);
+        await Tab(cut, AgentEditorSection.Decisions);
+        Assert.True(draft.DecisionToolAccess.AllowExternal);
+        cut.Find(selector).Change("1");
+        Assert.Equal(DecisionProtocol.Ollama, draft.DecisionToolAccess.Target?.Protocol);
+        Assert.False(draft.DecisionToolAccess.AllowExternal);
+        Assert.Empty(cut.FindAll(external));
+        cut.Find(selector).Change("0");
+        Assert.Equal(new AgentDecisionToolAccess(), draft.DecisionToolAccess);
     }
 
     [Fact]

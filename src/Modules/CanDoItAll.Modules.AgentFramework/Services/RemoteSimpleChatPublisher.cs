@@ -71,6 +71,9 @@ public sealed class RemoteSimpleChatPublisher(ILlmChatDefinitionApplicationServi
             if (result.Value.Definition.Status is not (LlmChatDefinitionStatus.Draft or LlmChatDefinitionStatus.Active)) {
                 throw new RemoteInstanceReadException("Only a draft or active Simple Chat can be shared as a template.");
             }
+            if (result.Value.Revision.Decision is not null) {
+                throw new RemoteInstanceReadException("Shared templates v1 cannot preserve Decision mode. Use API sharing for this Simple Chat.");
+            }
             RemoteSimpleChatSettings.From(result.Value.Revision.Settings);
         }
     }
@@ -88,7 +91,7 @@ public sealed class RemoteSimpleChatPublisher(ILlmChatDefinitionApplicationServi
             throw new RemoteInstanceReadException("The shared Simple Chat revision could not be read.");
         }
         var details = result.Value!;
-        if (details.Definition.Status is not (LlmChatDefinitionStatus.Draft or LlmChatDefinitionStatus.Active)) {
+        if (details.Revision.Decision is not null || details.Definition.Status is not (LlmChatDefinitionStatus.Draft or LlmChatDefinitionStatus.Active)) {
             return null;
         }
         var publisherId = await identities.GetOrCreateAsync(token);

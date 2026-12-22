@@ -29,6 +29,7 @@ internal sealed class HistoryProviderDriverFactory(IAgentProviderFactory inner,
 
     private IAgentProviderDriver Decorate<TDriver>(TDriver driver) where TDriver : class, IAgentProviderDriver =>
         typeof(TDriver) switch {
+            var type when type == typeof(IProviderDecisionDriver) => new HistoryDecisionDriver((IProviderDecisionDriver)driver, recorder, clock),
             var type when type == typeof(IProviderChatCompletionDriver) => new HistoryChatDriver((IProviderChatCompletionDriver)driver, recorder, clock),
             var type when type == typeof(IProviderImageGenerationDriver) => new HistoryImageDriver((IProviderImageGenerationDriver)driver, recorder, clock),
             var type when type == typeof(IProviderSpeechToTextDriver) => new HistoryTranscriptionDriver((IProviderSpeechToTextDriver)driver, recorder, clock),
@@ -39,6 +40,7 @@ internal sealed class HistoryProviderDriverFactory(IAgentProviderFactory inner,
                 new HistoryStreamingChatDriver((IProviderStreamingChatCompletionDriver)driver, recorder, clock),
             var type when type == typeof(IProviderHealthDriver) => new HistoryHealthDriver((IProviderHealthDriver)driver, recorder, clock),
             var type when type == typeof(IProviderInferenceRelayDriver) => driver,
+            var type when type == typeof(IProviderRemoteBatchDriver) => driver,
             _ => throw new InvalidOperationException("The provider capability has no history adapter.")
         };
 }

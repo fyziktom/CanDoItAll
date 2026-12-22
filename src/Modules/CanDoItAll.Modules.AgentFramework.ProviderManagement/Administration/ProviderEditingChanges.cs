@@ -72,6 +72,8 @@ public sealed class ProviderEditingOpening : IRemoteInstanceOpening {
         await AuthorizeAsync(false, CancellationToken.None);
     }
 
+    public ValueTask RevalidateWriteAsync(CancellationToken cancellationToken) => AuthorizeAsync(true, cancellationToken);
+
     private async ValueTask AuthorizeAsync(bool write, CancellationToken cancellationToken) {
         try {
             if (stopped || !owns()) {

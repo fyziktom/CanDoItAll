@@ -81,6 +81,9 @@ internal static class ProviderDriverProtocol
             request.Model,
             request.Provider.ConfigurationJson,
             request.ModelParameterConfigurationJson);
+        if (request.MaxOutputTokens is { } limit) {
+            maxOutputTokens = Math.Min(limit, maxOutputTokens ?? limit);
+        }
         if (maxOutputTokens is not null)
         {
             payload["max_completion_tokens"] = maxOutputTokens.Value;
@@ -108,6 +111,9 @@ internal static class ProviderDriverProtocol
             request.Model,
             request.Provider.ConfigurationJson,
             request.ModelParameterConfigurationJson);
+        if (request.MaxOutputTokens is { } limit) {
+            maxOutputTokens = Math.Min(limit, maxOutputTokens ?? limit);
+        }
         if (maxOutputTokens is not null)
         {
             payload["max_output_tokens"] = maxOutputTokens.Value;

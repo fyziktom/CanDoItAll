@@ -619,7 +619,8 @@ public sealed partial class FileSandboxWorkspaceStore :
                 previousDetail,
                 detail,
                 validatedCatalog,
-                cancellationToken);
+                cancellationToken,
+                allowIndependentRunAdvance: true);
         } catch (Exception failure) {
             operation.RetainFailure(failure);
             throw;
@@ -940,7 +941,8 @@ public sealed partial class FileSandboxWorkspaceStore :
             }
 
             ValidateExecutionRunDetail(catalog, updatedDetail);
-            return await SaveExecutionRunDetailCoreAsync(operation, previousDetail, updatedDetail, catalog, cancellationToken, observation.Snapshot);
+            return await SaveExecutionRunDetailCoreAsync(operation, previousDetail, updatedDetail, catalog, cancellationToken,
+                observation.Snapshot, allowIndependentRunAdvance: true);
         } catch (Exception failure) {
             operation.RetainFailure(failure);
             throw;
@@ -1206,7 +1208,8 @@ public sealed partial class FileSandboxWorkspaceStore :
         ExecutionRunDetail detail,
         SandboxWorkspaceCatalog? validatedCatalog,
         CancellationToken cancellationToken,
-        FileSandboxWorkspaceRunReadSnapshot? snapshot = null, Func<CancellationToken, Task>? requireCurrentAuthority = null) {
+        FileSandboxWorkspaceRunReadSnapshot? snapshot = null, Func<CancellationToken, Task>? requireCurrentAuthority = null,
+        bool allowIndependentRunAdvance = false) {
         detail = detail with { ChatSession = ChatSessionTitleChange.PreserveCurrentTitle(previousDetail?.ChatSession, detail.ChatSession) };
         detail = FileSandboxWorkspacePreparedValues.Freeze(detail);
         var unchanged = previousDetail is not null && executionSliceStore.HasSameRunDetailPayload(previousDetail, detail);
@@ -1225,16 +1228,21 @@ public sealed partial class FileSandboxWorkspaceStore :
         await using var publication = await operation.AcquireAsync(
             FileSandboxWorkspaceWriteSet.Run(previousDetail?.Run, detail.Run, includeCatalog),
             witness, cancellationToken, requireCurrentAuthority,
-            canAcceptNewerIndexes: includeCatalog && previousDetail?.Run.ChatSessionId is not null &&
-                previousDetail.Run.ChatSessionId == detail.Run.ChatSessionId ? IsCurrentChatRunAsync : null,
+            canAcceptNewerIndexes: includeCatalog && allowIndependentRunAdvance ? CanUseCurrentIndexesAsync : null,
             // Bound only the lock wait so a busy child cannot consume the entire recovery slice.
             keyWaitLimit: requireCurrentAuthority is not null && detail.Run.Outcome == RunOutcome.Cancelled
                 ? CancellationKeyWait : null);
 
-        // The witness still checks catalog, run and transcript bytes. Build the commit from the
-        // latest shared indexes under the guard without replaying the approval callback.
-        async Task<bool> IsCurrentChatRunAsync(CancellationToken token) {
-            var session = await chatProjectionStore.GetChatSessionAsync(detail.Run.ChatSessionId!.Value, token);
+        // The witness still checks catalog, run directory and transcript. Only direct runs can
+        // use the freshly read indexes here. Source reservations require their original lookup.
+        async Task<bool> CanUseCurrentIndexesAsync(CancellationToken token) {
+            if (chatPaths.Length == 0) {
+                return true;
+            }
+            if (previousDetail?.Run.ChatSessionId is not { } sessionId || sessionId != detail.Run.ChatSessionId) {
+                return false;
+            }
+            var session = await chatProjectionStore.GetChatSessionAsync(sessionId, token);
             return session?.LatestExecutionRunId == detail.Run.Id && session.AgentId == detail.Run.AgentId;
         }
 

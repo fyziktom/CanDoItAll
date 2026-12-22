@@ -17,6 +17,7 @@ internal interface ILlmChatProviderExecutionResolver
         ProviderKind providerKind,
         string model,
         AgentReasoningEffortLevel? thinkingEffort,
+        DecisionProtocol? decision,
         CancellationToken cancellationToken = default);
 }
 
@@ -61,6 +62,15 @@ public sealed class CanonicalLlmChatProviderResolver(
             : Result<LlmChatResolvedProvider>.Failure(result.Errors);
     }
 
+    public async Task<Result<LlmChatResolvedProvider>> ResolveDecisionAsync(DecisionTarget target,
+        CancellationToken cancellationToken = default) {
+        var result = await ResolveCoreAsync(target.ProviderProfileId, null, target.Model, null,
+            cancellationToken, target.Protocol).ConfigureAwait(false);
+        return result.IsSuccess
+            ? Result<LlmChatResolvedProvider>.Success(result.Value!.Resolved)
+            : Result<LlmChatResolvedProvider>.Failure(result.Errors);
+    }
+
     public async Task<Result<IReadOnlyList<LlmChatProviderOption>>> ListOptionsAsync(
         CancellationToken cancellationToken = default)
     {
@@ -70,6 +80,7 @@ public sealed class CanonicalLlmChatProviderResolver(
                      .Where(IsAvailableChatProvider)
                      .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
         {
+            var mainOnly = ManagedSeedProviderFallbacks.UseMainModelSuggestions(provider);
             var models = new List<LlmChatModelOption>();
             foreach (var model in ListModels(provider))
             {
@@ -90,7 +101,7 @@ public sealed class CanonicalLlmChatProviderResolver(
                     DisplayName = provider.GetModelDisplayName(model),
                     IsSuggested = provider.IsSourceManaged
                         ? provider.SuggestedModels.Contains(model, StringComparer.Ordinal)
-                        : provider.Kind != ProviderKind.OpenAi || OpenAiModelSuggestions.IsMainModel(model)
+                        : !mainOnly || OpenAiModelSuggestions.IsMainModel(model)
                 });
             }
 
@@ -99,6 +110,7 @@ public sealed class CanonicalLlmChatProviderResolver(
                 provider.Name,
                 provider.Kind,
                 models) {
+                Decisions = DecisionModelPolicy.Targets(provider),
                 IsSourceManaged = provider.IsSourceManaged
             });
         }
@@ -111,20 +123,22 @@ public sealed class CanonicalLlmChatProviderResolver(
         ProviderKind providerKind,
         string model,
         AgentReasoningEffortLevel? thinkingEffort,
+        DecisionProtocol? decision,
         CancellationToken cancellationToken)
         => await ResolveCoreAsync(
             providerProfileId,
             providerKind,
             model,
             thinkingEffort,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, decision).ConfigureAwait(false);
 
     private async Task<Result<LlmChatProviderExecutionResolution>> ResolveCoreAsync(
         Guid providerProfileId,
         ProviderKind? providerKind,
         string model,
         AgentReasoningEffortLevel? thinkingEffort,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DecisionProtocol? decision = null)
     {
         if (providerProfileId == Guid.Empty || string.IsNullOrWhiteSpace(model))
         {
@@ -149,6 +163,15 @@ public sealed class CanonicalLlmChatProviderResolver(
         }
 
         var normalizedModel = model.Trim();
+        if (decision is { } protocol) {
+            if (!DecisionModelPolicy.Supports(provider, new(provider.Id, normalizedModel, protocol))) {
+                return Failure(LlmChatErrorCodes.ModelNotSupported, "Enable this model and decision protocol in the selected provider.");
+            }
+            var effort = new ProviderModelThinkingEffortCapability(normalizedModel, AgentThinkingEffortSupportStatus.Unsupported,
+                AgentThinkingEffortCapabilitySource.Defined, []);
+            return Result<LlmChatProviderExecutionResolution>.Success(new(provider,
+                new(provider.Id, provider.Name, provider.Kind, normalizedModel, effort, null)));
+        }
         var canonicalModel = ListModels(provider).FirstOrDefault(candidate =>
             string.Equals(candidate, normalizedModel, StringComparison.Ordinal));
         if (canonicalModel is null)
@@ -207,6 +230,7 @@ public sealed class CanonicalLlmChatProviderResolver(
             .Where(model => !string.IsNullOrWhiteSpace(model))
             .Select(model => model.Trim())
             .Distinct(StringComparer.Ordinal)
+            .Where(model => DecisionModelPolicy.SupportsChat(provider, model))
             .ToArray();
 
     private static Result<LlmChatProviderExecutionResolution> Failure(string code, string message)

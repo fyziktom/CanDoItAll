@@ -6,6 +6,7 @@ namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 
 public static class WorkflowExecutorCanvasCatalog
 {
+    internal const string MenuId = "workflow-executor:menu";
     private const string CreateExecutorActionPrefix = "workflow-executor:create:";
     private const string PluginExecutorsActionId = "workflow-executor:plugins";
     public static IReadOnlyList<CanvasWorkbenchAction> BuildQuickCreateActions(
@@ -35,7 +36,7 @@ public static class WorkflowExecutorCanvasCatalog
         [
             new CanvasWorkbenchAction
             {
-                ActionId = "workflow-executor:menu",
+                ActionId = MenuId,
                 Label = "Executors",
                 MenuLabel = "Executors",
                 Description = "Run typed tools with explicit settings, timeout, retry, and result contracts.",

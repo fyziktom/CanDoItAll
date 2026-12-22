@@ -39,7 +39,7 @@ internal sealed class ProviderHistoryObservation(
         var usage = evidence?.Usage ?? new(HistoryUsageState.Unavailable);
         var price = ProviderExecutionPricing.Evaluate(tariff, usage.InputTokens, usage.CachedInputTokens,
             usage.CacheWriteTokens, usage.OutputTokens,
-            Start.Operation is HistoryOperation.CompleteChat or HistoryOperation.AnalyzeImage,
+            Start.Operation is HistoryOperation.CompleteChat or HistoryOperation.AnalyzeImage or HistoryOperation.Decide,
             evidence?.ReportedAmount, evidence?.ReportedCurrency);
         var completion = new HistoryAttemptCompletion(outcome, clock.GetUtcNow(), usage,
             ProviderHistoryPriceMapping.From(price), evidence?.RemoteRequest) {

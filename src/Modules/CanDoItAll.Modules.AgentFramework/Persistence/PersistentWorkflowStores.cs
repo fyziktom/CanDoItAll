@@ -474,7 +474,8 @@ public sealed partial class PersistentWorkflowCatalogService(
         IReadOnlyList<LlmCallComponent> componentSnapshot, bool creatingLocalPrompts, CancellationToken cancellationToken) {
         var result = validator.Validate(definition, componentSnapshot);
         var issues = result.Issues.ToList();
-        var effectiveNodeComponents = ResolveEffectiveNodeComponents(definition, componentSnapshot);
+        var calls = ResolveEffectiveNodeComponents(definition, componentSnapshot);
+        var effectiveNodeComponents = calls.Select(call => call.Component).ToArray();
 
         if (definition.RuntimePolicy.RequireDurableProductionRuns &&
             definition.RuntimePolicy.PreferredBackend == WorkflowRuntimeBackendKind.InProcess)
@@ -512,11 +513,15 @@ public sealed partial class PersistentWorkflowCatalogService(
 
         var providerSnapshot = await LoadProviderSnapshotAsync(effectiveNodeComponents, cancellationToken);
 
-        foreach (var component in effectiveNodeComponents)
+        foreach (var (component, decision) in calls)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var providerResolution = ResolveProvider(component, providerSnapshot);
-            issues.AddRange(ValidateProviderCompatibility(component, providerResolution));
+            if (decision is null && component.ModelSettings.DecisionOnly.HasValue) {
+                issues.Add(new(WorkflowValidationIssueCode.InvalidProviderModel, $"Component '{component.Id}' requires a decision node."));
+            } else {
+                issues.AddRange(ValidateProviderCompatibility(component, providerResolution, decision?.Protocol));
+            }
             if (compatibilitySnapshots is not null)
             {
                 issues.AddRange(ValidatePromptGalleryExecutionCompatibility(
@@ -665,7 +670,7 @@ public sealed partial class PersistentWorkflowCatalogService(
 
         var providerResolution = await ResolveProviderAsync(componentCandidate, cancellationToken);
         var validation = validator.Validate(WorkflowDefinitionValidator.CreateComponentValidationDefinition(componentCandidate), [componentCandidate]);
-        var providerIssues = ValidateProviderCompatibility(componentCandidate, providerResolution);
+        var providerIssues = ValidateProviderCompatibility(componentCandidate, providerResolution, componentCandidate.ModelSettings.DecisionOnly);
         var issues = validation.Issues.Concat(providerIssues).ToArray();
         if (issues.Length > 0) {
             throw new WorkflowComponentValidationException(issues);
@@ -1109,8 +1114,14 @@ public sealed partial class PersistentWorkflowCatalogService(
 
     private IReadOnlyList<WorkflowValidationIssue> ValidateProviderCompatibility(
         LlmCallComponent component,
-        ProviderResolution resolution)
+        ProviderResolution resolution,
+        DecisionProtocol? decision)
     {
+        if (decision is { } operation) {
+            return resolution.Provider is { IsEnabled: true } profile &&
+                DecisionModelPolicy.Supports(profile, new(profile.Id, component.Model, operation))
+                ? [] : [new(WorkflowValidationIssueCode.InvalidProviderModel, "The decision model or operation is unavailable.")];
+        }
         if (!resolution.ShouldValidate)
         {
             return [];
@@ -1146,6 +1157,9 @@ public sealed partial class PersistentWorkflowCatalogService(
             ];
         }
 
+        if (!DecisionModelPolicy.SupportsChat(provider, component.Model)) {
+            return [new(WorkflowValidationIssueCode.InvalidProviderModel, "The selected model only supports decision calls.")];
+        }
         var featureMatrix = ResolveProviderFeatureMatrix(provider);
         var providerSupportsVision = featureMatrix?.SupportsVision ?? true;
         if (component.Modality is (WorkflowModality.Vision or WorkflowModality.Multimodal) && !providerSupportsVision)
@@ -1197,27 +1211,8 @@ public sealed partial class PersistentWorkflowCatalogService(
         return providerProfileService?.ResolveFeatureMatrix(provider);
     }
 
-    private WorkflowProviderOption CreateProviderOption(ProviderProfile provider)
-    {
-        var featureMatrix = ResolveProviderFeatureMatrix(provider);
-        return new WorkflowProviderOption(
-            provider.Id,
-            provider.Name,
-            provider.Kind,
-            provider.Transport,
-            provider.Purpose,
-            provider.DefaultModel,
-            BuildModelOptions(provider),
-            provider.IsEnabled,
-            provider.SupportsStreaming,
-            provider.SupportsTools,
-            featureMatrix?.SupportsStructuredOutput ?? true,
-            featureMatrix?.SupportsVision ?? true,
-            provider.SupportsBackgroundResponses) {
-            ModelCatalog = provider.ModelCatalog,
-            IsSourceManaged = provider.IsSourceManaged
-        };
-    }
+    private WorkflowProviderOption CreateProviderOption(ProviderProfile provider) =>
+        WorkflowProviderOption.FromProfile(provider, ResolveProviderFeatureMatrix(provider));
 
     private async Task<IReadOnlyList<LlmCallComponent>> ListReferencedComponentsAsync(
         WorkflowDefinition definition,
@@ -1244,15 +1239,6 @@ public sealed partial class PersistentWorkflowCatalogService(
             .ToArray();
     }
 
-    private static IReadOnlyList<string> BuildModelOptions(ProviderProfile provider)
-    {
-        return provider.SuggestedModels
-            .Prepend(provider.DefaultModel)
-            .Where(model => !string.IsNullOrWhiteSpace(model))
-            .Select(model => model.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
 
     private async Task<WorkflowGraph> SnapshotGraphAsync(
         WorkflowDbContext dbContext,
@@ -1327,7 +1313,7 @@ public sealed partial class PersistentWorkflowCatalogService(
         WorkflowNode node,
         IReadOnlyDictionary<Guid, LlmCallComponent> components)
     {
-        if (node.Kind != WorkflowNodeKind.LlmCall ||
+        if (node.Settings.Decision is not null || node.Kind != WorkflowNodeKind.LlmCall ||
             node.Settings.ComponentId is not { } componentId ||
             !components.TryGetValue(componentId.Value, out var component))
         {
@@ -1350,7 +1336,7 @@ public sealed partial class PersistentWorkflowCatalogService(
         };
     }
 
-    private static IReadOnlyList<LlmCallComponent> ResolveEffectiveNodeComponents(
+    private static IReadOnlyList<(LlmCallComponent Component, WorkflowDecisionBinding? Decision)> ResolveEffectiveNodeComponents(
         WorkflowDefinition definition,
         IReadOnlyList<LlmCallComponent> components)
     {
@@ -1359,13 +1345,13 @@ public sealed partial class PersistentWorkflowCatalogService(
             .Where(node => node.Kind == WorkflowNodeKind.LlmCall && node.Settings.ComponentId.HasValue)
             .Select(node => (Node: node, Component: componentsById.GetValueOrDefault(node.Settings.ComponentId!.Value)))
             .Where(item => item.Component is not null)
-            .Select(item => item.Component! with
+            .Select(item => (item.Component! with
             {
                 ProviderProfileId = item.Node.Settings.ProviderProfileId ?? item.Component.ProviderProfileId,
                 Model = string.IsNullOrWhiteSpace(item.Node.Settings.Model)
                     ? item.Component.Model
                     : item.Node.Settings.Model.Trim()
-            })
+            }, item.Node.Settings.Decision))
             .ToArray();
     }
 

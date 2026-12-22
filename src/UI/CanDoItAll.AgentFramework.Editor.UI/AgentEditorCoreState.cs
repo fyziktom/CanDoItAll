@@ -8,6 +8,8 @@ namespace CanDoItAll.AgentFramework.Editor.UI;
 
 public readonly record struct AgentEditorOrigin(Guid Value);
 
+public sealed record AgentDecisionToolOption(DecisionTarget Target, string Provider, string Endpoint, bool LocalOnly);
+
 public sealed record AgentEditorSlotContext(AgentEditorOrigin Origin, AgentEditorModel Draft, AgentEditorSection Section);
 
 public sealed record AgentEditorCoreState(AgentEditorOrigin Origin, EditContext Context) {
@@ -44,6 +46,7 @@ public sealed record AgentEditorCoreState(AgentEditorOrigin Origin, EditContext 
     public ConversationProviderOption? RuntimeProvider { get; init; }
     public ConversationThinkingEffortPresentation<AgentReasoningEffortLevel?> ThinkingEffort { get; init; } = default!;
     public string? RuntimeParameterPolicy { get; init; }
+    public IReadOnlyList<AgentDecisionToolOption> DecisionTargets { get; init; } = [];
     public IReadOnlyList<ConversationProviderOption> ImageProviders { get; init; } = [];
     public ConversationPresentationKey? ImageProviderKey { get; init; }
     public ConversationProviderOption? ImageProvider { get; init; }
@@ -74,6 +77,7 @@ public abstract record AgentEditorCoreIntent {
     public sealed record ToolUse(bool Value) : AgentEditorCoreIntent;
     public sealed record ExternalCallApproval(bool Value) : AgentEditorCoreIntent;
     public sealed record AutoApproval(bool Value) : AgentEditorCoreIntent;
+    public sealed record DecisionTool(AgentDecisionToolAccess Access) : AgentEditorCoreIntent;
     public sealed record ImageGeneration(bool Value) : AgentEditorCoreIntent;
     public sealed record ImageAssetStorage(bool Value) : AgentEditorCoreIntent;
     public sealed record ImageProvider(ConversationPresentationKey? Value) : AgentEditorCoreIntent;

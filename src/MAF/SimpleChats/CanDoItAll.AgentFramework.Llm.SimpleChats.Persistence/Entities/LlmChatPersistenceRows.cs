@@ -49,6 +49,10 @@ internal sealed class LlmChatDefinitionRevisionRow
 
     public string Model { get; set; } = string.Empty;
 
+    public DecisionProtocol? DecisionProtocol { get; set; }
+
+    public double? DecisionThreshold { get; set; }
+
     public double? Temperature { get; set; }
 
     public AgentReasoningEffortLevel? ThinkingEffort { get; set; }

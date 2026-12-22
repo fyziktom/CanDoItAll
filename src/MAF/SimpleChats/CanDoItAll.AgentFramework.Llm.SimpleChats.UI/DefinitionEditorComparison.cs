@@ -3,7 +3,8 @@ using CanDoItAll.Editing;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.UI;
 
-public sealed record DefinitionRuntimeChoice(Guid? ProviderId, string Model, DefinitionEditorEffort? Effort, string Parameters);
+public sealed record DefinitionRuntimeChoice(Guid? ProviderId, string Model, DefinitionEditorEffort? Effort, string Parameters,
+    DefinitionEditorMode Mode = DefinitionEditorMode.Chat, DefinitionDecisionProtocol? Protocol = null, string Threshold = "0.5");
 public sealed record DefinitionOutputChoice(DefinitionEditorFormat Format, string Schema, string Name, string Description);
 
 public sealed class DefinitionEditorComparison {
@@ -45,6 +46,7 @@ public sealed class DefinitionEditorComparison {
         }
         return local with {
             Name = Name.Result, Summary = Summary.Result, AvatarImageUrl = Avatar.Result, SystemPrompt = Prompt.Result,
+            Mode = Runtime.Result.Mode, Protocol = Runtime.Result.Protocol, Threshold = Runtime.Result.Threshold,
             ProviderProfileId = Runtime.Result.ProviderId, Model = Runtime.Result.Model, ThinkingEffort = Runtime.Result.Effort,
             ModelParameterConfigurationJson = Runtime.Result.Parameters, TemperatureInput = Temperature.Result, TimeoutInput = Timeout.Result,
             ResponseFormat = Output.Result.Format, SchemaJson = Output.Result.Schema, SchemaName = Output.Result.Name,
@@ -80,7 +82,8 @@ public sealed class DefinitionEditorComparison {
         }
     }
     private static DefinitionRuntimeChoice RuntimeOf(DefinitionEditorValues value)
-        => new(value.ProviderProfileId, value.Model, value.ThinkingEffort, value.ModelParameterConfigurationJson);
+        => new(value.ProviderProfileId, value.Model, value.ThinkingEffort, value.ModelParameterConfigurationJson,
+            value.Mode, value.Protocol, value.Threshold);
     private static DefinitionOutputChoice OutputOf(DefinitionEditorValues value)
         => new(value.ResponseFormat, value.SchemaJson, value.SchemaName, value.SchemaDescription);
 

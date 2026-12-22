@@ -24,6 +24,16 @@ public sealed class AgentProviderPresentationMapperTests
     }
 
     [Fact]
+    public void Refreshed_catalog_shows_new_models_and_excludes_dedicated_decision_models() {
+        var provider = CreateProvider();
+        var configured = provider with {
+            SuggestedModels = ["new-chat", "decision"],
+            ConfigurationJson = DecisionModelPolicy.Write("{}", [new("decision", DecisionProtocol.OpenAI, provider.BaseUrl, DecisionOnly: true)])
+        };
+        Assert.Equal(["new-chat"], AgentProviderPresentationMapper.Map(configured).SuggestedModels);
+    }
+
+    [Fact]
     public void Invalid_provider_presentation_key_fails_explicitly()
     {
         var key = new ConversationPresentationKey("not-a-provider-id");

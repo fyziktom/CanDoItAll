@@ -35,6 +35,7 @@ public static class AgentEditorModelSnapshot {
         target.ProcessAccess = value.ProcessAccess;
         target.WorkspaceToolAccess = value.WorkspaceToolAccess;
         target.ImageGenerationAccess = value.ImageGenerationAccess;
+        target.DecisionToolAccess = value.DecisionToolAccess;
         target.VoiceAccess = value.VoiceAccess;
         target.MemoryAccess = value.MemoryAccess;
     }
@@ -84,6 +85,7 @@ public static class AgentEditorModelSnapshot {
             AllowedDefinitionIds = source.ProcessAccess.AllowedDefinitionIds.ToList()
         },
         WorkspaceToolAccess = CopyWorkspaceAccess(source.WorkspaceToolAccess),
+        DecisionToolAccess = source.DecisionToolAccess ?? new(),
         ImageGenerationAccess = new() {
             CanGenerateImages = source.ImageGenerationAccess.CanGenerateImages,
             CanStoreImagesAsProjectAssets = source.ImageGenerationAccess.CanStoreImagesAsProjectAssets,

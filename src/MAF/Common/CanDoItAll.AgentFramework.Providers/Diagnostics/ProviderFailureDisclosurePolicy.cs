@@ -10,6 +10,8 @@ public enum ProviderFailureOperation
 
 public static class ProviderFailureDisclosurePolicy
 {
+    public const string SharedPromptRejectionCode = "shared_provider_prompt_rejected";
+
     public const string SanitizedHealthSuccessMessage =
         "The source-managed provider health check succeeded.";
 
@@ -46,6 +48,7 @@ public static class ProviderFailureDisclosurePolicy
                 ? SanitizedHealthSuccessMessage
                 : SanitizedHealthFailureMessage,
             SuggestedModels = provider.SuggestedModels.ToArray(),
+            DecisionModels = [],
             ModelThinkingEffortCapabilities =
                 provider.ModelThinkingEffortCapabilities.ToArray()
         };
@@ -91,7 +94,9 @@ public static class ProviderFailureDisclosurePolicy
             diagnosticException is ProviderFailureBoundaryException nestedBoundary
                 ? nestedBoundary.DiagnosticStatusCode
                 : diagnosticStatusCode ?? (int?)(diagnosticException as HttpRequestException)?.StatusCode,
-            HasTimeoutCause(diagnosticException));
+            HasTimeoutCause(diagnosticException)) {
+            IsPromptRejection = diagnosticException is ProviderFailureBoundaryException { IsPromptRejection: true }
+        };
     }
 
     private static bool HasTimeoutCause(Exception? exception) {
@@ -158,4 +163,6 @@ public sealed class ProviderFailureBoundaryException : InvalidOperationException
     public int? DiagnosticStatusCode { get; }
 
     public bool IsTimeout { get; }
+
+    public bool IsPromptRejection { get; internal init; }
 }

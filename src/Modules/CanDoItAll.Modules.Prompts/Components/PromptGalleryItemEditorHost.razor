@@ -69,6 +69,7 @@
     private DialogReference? guardedDialog;
     private Func<Task<bool>>? priorGuard;
 
+    [Parameter] public PromptGalleryItemKind InitialKind { get; set; }
     [Parameter] public Guid? ItemId { get; set; }
     [Parameter] public EventCallback<PromptGalleryEditorCommit> Committed { get; set; }
     [Parameter] public EventCallback Cancelled { get; set; }
@@ -84,7 +85,7 @@
         : !session.IsReviewCurrent ? "Another change arrived during review. Read current again before applying." : null;
 
     protected override void OnInitialized() {
-        session = new(Gallery) {
+        session = new(Gallery, InitialKind) {
             Changed = () => InvokeAsync(StateHasChanged),
             Authorize = (write, token) => observation?.AuthorizeAsync(write, token)
                 ?? ValueTask.FromException(new UnauthorizedAccessException("Gallery access is unavailable.")),

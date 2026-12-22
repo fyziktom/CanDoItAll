@@ -20,6 +20,7 @@ public sealed record LlmChatProviderOptionPresentation(
     Guid ProviderProfileId,
     string ProviderName,
     IReadOnlyList<LlmChatModelOptionPresentation> Models) {
+    public IReadOnlyList<CanDoItAll.AgentFramework.Models.DecisionTarget> Decisions { get; init; } = [];
     public bool IsSourceManaged { get; init; }
 }
 
@@ -62,6 +63,7 @@ public sealed class LlmChatProviderUiGateway(
                 DisplayName = model.DisplayName,
                 IsSuggested = model.IsSuggested
             })]) {
+            Decisions = option.Decisions,
             IsSourceManaged = option.IsSourceManaged
         };
 }

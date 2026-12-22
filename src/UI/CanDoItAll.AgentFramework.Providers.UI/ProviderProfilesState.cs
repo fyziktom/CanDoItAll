@@ -24,7 +24,7 @@ public static class ProviderEditorSections {
     public static IReadOnlyList<ProviderEditorSectionDefinition> All { get; } = Array.AsReadOnly<ProviderEditorSectionDefinition>([
         new(ProviderEditorSection.Connection, "Connection", "plug"),
         new(ProviderEditorSection.Prices, "Prices", "paid"),
-        new(ProviderEditorSection.Runtime, "Runtime", "tune"),
+        new(ProviderEditorSection.Runtime, "Models & decisions", "tune"),
         new(ProviderEditorSection.Thinking, "Thinking", "psychology"),
         new(ProviderEditorSection.Sharing, "Sharing", "share"),
         new(ProviderEditorSection.History, "History", "history")

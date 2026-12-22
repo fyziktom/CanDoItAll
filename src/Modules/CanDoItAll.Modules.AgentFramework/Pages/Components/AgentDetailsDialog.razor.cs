@@ -69,6 +69,19 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
     private bool isDisposed;
     private IReadOnlyList<AgentDefinition> agents = [];
     private IReadOnlyList<ProviderProfile> providers = [];
+    private IReadOnlyList<AgentDecisionToolOption> decisionTargets = [];
+
+    private void SetProviderOptions(IReadOnlyList<ProviderProfile> options) {
+        providers = options;
+        decisionTargets = providers.SelectMany(provider => DecisionModelPolicy.Effective(provider)
+                .Select(binding => new AgentDecisionToolOption(new(provider.Id, binding.Model, binding.Protocol),
+                    provider.Name, binding.Endpoint, binding.LocalOnly)))
+            .OrderByDescending(item => item.LocalOnly)
+            .ThenBy(item => item.Provider, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Target.Model, StringComparer.Ordinal)
+            .ThenBy(item => item.Target.Protocol)
+            .ToArray();
+    }
     private IReadOnlyList<CapabilityCatalogItem> capabilities = [];
     private IReadOnlyList<AgentEditorProject> projectStructureProjects = [];
     private IReadOnlyList<AgentEditorSecret> secrets = [];
@@ -114,7 +127,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         if (!IsCurrent(owner) || providerSelectionRevision != selectionRevision || owner.Draft.ProviderProfileId != providerId) {
             throw new OperationCanceledException(request.Token);
         }
-        providers = refreshedProviders;
+        SetProviderOptions(refreshedProviders);
         areProvidersLoaded = true;
         providerLoadErrorMessage = null;
     }
@@ -210,7 +223,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         targetApplied = true;
         appliedTargetId = AgentId;
         await ReplaceSessionAsync(new(AgentId));
-        providers = [];
+        SetProviderOptions([]);
         capabilities = [];
         agents = [];
         secrets = [];
@@ -247,7 +260,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
             owner.Load(loaded.Draft, loaded.Agents.FirstOrDefault(agent => agent.Id == loaded.Draft.Id)?.CreatedAtUtc);
             agents = loaded.Agents;
             capabilities = loaded.Capabilities;
-            providers = loaded.Providers.Items;
+            SetProviderOptions(loaded.Providers.Items);
             secrets = loaded.Secrets.Items;
             linkedPartyId = loaded.LinkedPartyId;
             areProvidersLoaded = loaded.Providers.Error is null;
@@ -367,6 +380,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         RuntimeProvider = SelectedRuntimeProvider is { } runtime ? AgentProviderPresentationMapper.Map(runtime) : null,
         ThinkingEffort = AgentThinkingEffortPresentation.Create(SelectedRuntimeProvider, owner.Draft.Model, owner.Draft.ThinkingEffortOverride),
         RuntimeParameterPolicy = SelectedRuntimeProvider is { } provider ? DescribeRuntimeParameterPolicy(provider) : null,
+        DecisionTargets = decisionTargets,
         ImageProviders = ImageGenerationProviderPresentationOptions,
         ImageProviderKey = SelectedImageGenerationProviderKey,
         ImageProvider = SelectedImageGenerationProvider is { } image ? AgentProviderPresentationMapper.Map(image) : null,
@@ -409,6 +423,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
             AgentEditorCoreIntent.ToolUse value => ChangeFor(owner, () => ToggleToolAccess(value.Value)),
             AgentEditorCoreIntent.ExternalCallApproval value => ChangeFor(owner, () => ToggleExternalCallApprovalRequirement(value.Value)),
             AgentEditorCoreIntent.AutoApproval value => HandleAutoApprovalChangedAsync(value.Value),
+            AgentEditorCoreIntent.DecisionTool value => ChangeFor(owner, () => owner.Draft.DecisionToolAccess = value.Access),
             AgentEditorCoreIntent.ImageGeneration value => ChangeFor(owner, () => ToggleImageGenerationAccess(value.Value)),
             AgentEditorCoreIntent.ImageAssetStorage value => ChangeFor(owner, () => ToggleImageProjectAssetStorage(value.Value)),
             AgentEditorCoreIntent.ImageProvider value => HandleImageGenerationProviderPresentationChangedAsync(value.Value),

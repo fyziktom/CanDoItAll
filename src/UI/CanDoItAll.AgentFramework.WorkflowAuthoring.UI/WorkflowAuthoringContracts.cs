@@ -7,6 +7,9 @@ namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 
 public sealed record WorkflowSecretOption(Guid Id, string Name, string Kind);
 
+public sealed record WorkflowNodeBindingOption(Guid Id, string Name);
+public delegate Task<IReadOnlyList<WorkflowNodeBindingOption>> WorkflowNodeBindingLookup(WorkflowNodeKind kind, CancellationToken token);
+
 public sealed record WorkflowCanvasNodeSelection(WorkflowId WorkflowId, WorkflowNodeId NodeId, string Name, WorkflowNodeKind Kind);
 public sealed record WorkflowHeadObservation(WorkflowId Id, WorkflowVersionId? VersionId);
 
@@ -24,8 +27,13 @@ public sealed record WorkflowDocumentOperations(
     public Func<WorkflowId, CancellationToken, Task<WorkflowDefinition?>>? ReadCurrent { get; init; }
 }
 
-public sealed record WorkflowPromptBindingRequest(PromptGallerySelection Selection,
-    WorkflowProviderOption Provider, string Model, LlmCallComponent? Current);
+public sealed record WorkflowNewCall(string Name, string Instructions, WorkflowModelSettings Settings,
+    WorkflowValueShape Input, WorkflowValueShape Result);
+
+public sealed record WorkflowPromptBindingRequest(PromptGallerySelection? Selection,
+    WorkflowProviderOption Provider, string Model, LlmCallComponent? Current) {
+    public WorkflowNewCall? Create { get; init; }
+}
 
 public abstract record WorkflowPromptBindingOutcome {
     public sealed record Accepted(LlmCallComponent Component) : WorkflowPromptBindingOutcome;

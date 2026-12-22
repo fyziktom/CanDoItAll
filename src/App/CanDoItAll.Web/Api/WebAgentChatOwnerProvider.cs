@@ -1,13 +1,17 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
+using CanDoItAll.Modules.AgentFramework;
+using CanDoItAll.Modules.Prompts;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.Options;
 
 namespace CanDoItAll.Web.Api;
 
-internal sealed class WebAgentChatOwnerProvider : IAgentChatOwnerProvider, IDisposable {
+internal sealed record WebAgentChatAdmission(AgentChatOwnerId Owner, PromptAuditActor Actor) : AgentChatAdmission(Owner);
+
+internal sealed class WebAgentChatOwnerProvider : IAgentChatAdmissionProvider, IDisposable {
     private static readonly AgentChatOwnerId LocalWorkspaceOwner = CreateOwner(OwnerKind.LocalWorkspace, null, "local-workspace");
     private readonly WebCurrentPrincipalResolver principals;
     private readonly AuthenticationStateProvider? authentication;
@@ -28,15 +32,19 @@ internal sealed class WebAgentChatOwnerProvider : IAgentChatOwnerProvider, IDisp
 
     public event EventHandler? Changed;
 
-    public async ValueTask<AgentChatOwnerId> GetOwnerAsync(CancellationToken cancellationToken = default) {
+    public async ValueTask<AgentChatOwnerId> GetOwnerAsync(CancellationToken cancellationToken = default)
+        => (await AdmitAsync(cancellationToken)).Owner;
+
+    public async ValueTask<AgentChatAdmission> AdmitAsync(CancellationToken cancellationToken) {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
         cancellationToken.ThrowIfCancellationRequested();
         if (useLocalWorkspaceOwner) {
-            return LocalWorkspaceOwner;
+            return new WebAgentChatAdmission(LocalWorkspaceOwner, new(PromptActorKind.LocalOperator));
         }
         var principal = await principals.ResolveAsync(cancellationToken);
-        return CreateOwner(principal.IsLocalOperator ? OwnerKind.LocalOperator : OwnerKind.Authenticated,
+        var owner = CreateOwner(principal.IsLocalOperator ? OwnerKind.LocalOperator : OwnerKind.Authenticated,
             principal.Issuer, principal.Subject);
+        return new WebAgentChatAdmission(owner, WebPromptAuditIdentity.Actor(principal));
     }
 
     private static AgentChatOwnerId CreateOwner(OwnerKind kind, string? issuer, string subject) {

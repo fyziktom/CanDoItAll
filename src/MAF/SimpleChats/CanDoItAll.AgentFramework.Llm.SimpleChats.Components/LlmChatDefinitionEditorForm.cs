@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.UI;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
@@ -15,6 +17,9 @@ internal static class LlmChatDefinitionEditorForm {
             Summary = editor.Definition.Summary,
             AvatarImageUrl = editor.Definition.AvatarImageUrl,
             SystemPrompt = editor.SystemPrompt,
+            Mode = editor.Definition.Decision is null ? DefinitionEditorMode.Chat : DefinitionEditorMode.Decision,
+            Protocol = editor.Definition.Decision is { } preset ? ToPresentation(preset.Protocol) : null,
+            Threshold = (editor.Definition.Decision?.Threshold ?? 0.5).ToString(System.Globalization.CultureInfo.InvariantCulture),
             ProviderProfileId = editor.ProviderProfileId,
             Model = editor.Model,
             Temperature = editor.Temperature,
@@ -37,6 +42,27 @@ internal static class LlmChatDefinitionEditorForm {
         out string validationMessage) {
         if (!string.IsNullOrEmpty(values.PendingTagInput)) {
             return Invalid("Finish adding the pending tag or remove its unfinished text before saving.", out mutation, out validationMessage);
+        }
+        LlmChatDecisionPreset? decision = null;
+        if (!Enum.IsDefined(values.Mode)) {
+            return Invalid("Select a chat mode.", out mutation, out validationMessage);
+        }
+        if (values.Mode == DefinitionEditorMode.Decision) {
+            if (values.Protocol is not { } selected || !Enum.IsDefined(selected)) {
+                return Invalid("Choose an enabled decision model and protocol.", out mutation, out validationMessage);
+            }
+            if (!TryReadNumber(values.Threshold, out var threshold) || threshold is null or < 0 or > 1) {
+                return Invalid("Enter a decision threshold between 0 and 1.", out mutation, out validationMessage);
+            }
+            if (string.IsNullOrWhiteSpace(values.SystemPrompt) || values.SystemPrompt.Length > DecisionQuestionPolicy.MaximumText ||
+                values.SystemPrompt.Contains('\0')) {
+                return Invalid($"Enter a question of up to {DecisionQuestionPolicy.MaximumText} characters.", out mutation, out validationMessage);
+            }
+            decision = new(ToContract(selected), threshold.Value);
+            values = values with {
+                Temperature = null, TemperatureInput = null, ThinkingEffort = null, ModelParameterConfigurationJson = "",
+                ResponseFormat = DefinitionEditorFormat.Text, SchemaName = "", SchemaJson = "", SchemaDescription = ""
+            };
         }
         if (!TryReadNumber(values.TemperatureText, out var temperature) || temperature is < 0 or > 2) {
             return Invalid("Temperature must be empty or a number from 0 to 2. Your unfinished entry is retained.", out mutation, out validationMessage);
@@ -83,10 +109,24 @@ internal static class LlmChatDefinitionEditorForm {
             values.SchemaName,
             values.SchemaDescription,
             values.RevisionReason,
-            tags.ToImmutableArray());
+            tags.ToImmutableArray(), decision);
         validationMessage = string.Empty;
         return true;
     }
+
+    public static DefinitionDecisionProtocol ToPresentation(DecisionProtocol protocol) => protocol switch {
+        DecisionProtocol.Ollama => DefinitionDecisionProtocol.Ollama,
+        DecisionProtocol.OpenAI => DefinitionDecisionProtocol.OpenAI,
+        DecisionProtocol.StructuredChat => DefinitionDecisionProtocol.StructuredChat,
+        _ => throw new ArgumentOutOfRangeException(nameof(protocol))
+    };
+
+    private static DecisionProtocol ToContract(DefinitionDecisionProtocol protocol) => protocol switch {
+        DefinitionDecisionProtocol.Ollama => DecisionProtocol.Ollama,
+        DefinitionDecisionProtocol.OpenAI => DecisionProtocol.OpenAI,
+        DefinitionDecisionProtocol.StructuredChat => DecisionProtocol.StructuredChat,
+        _ => throw new ArgumentOutOfRangeException(nameof(protocol))
+    };
 
     private static bool TryReadNumber(string text, out double? value) {
         value = null;

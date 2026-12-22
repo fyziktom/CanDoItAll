@@ -155,6 +155,31 @@ module hosts the Simple Chats workspace, floating-shell contribution, Prompt Gal
 and usage projection; it does not route those conversations through agent execution. Web owns the
 separate authorized HTTP/OpenAPI adapter.
 
+## Agent decision tool
+
+Enable a decision model on a provider, then open **Agents → Decisions** and select
+one provider, model and protocol. The agent keeps its primary chat model.
+**Runtime → Allow tool use** is also required. External targets require explicit
+consent to transmit the text and question. Changing the target clears that consent.
+Select **Disabled** to revoke access. The tool is disabled on existing agents.
+
+`decision_evaluate` takes `prompt` and `question`. It returns the probability of
+yes, a boolean with threshold 0.5, an operation ID and any reported charge.
+The agent cannot override the route. The saved configuration pins the endpoint.
+An unavailable provider or changed route stops the call. The tool requests
+approval by default, masks both arguments in approval metadata and checks the
+decision firewall when configured. A provider might still bill a call that
+fails after dispatch. An uncertain result should be reviewed before retrying.
+
+`AgentDecisionToolTests` uses an isolated agent catalog and a controlled decision
+port. To exercise actual inference, select `AgentDecisionToolLiveTests` with
+`CANDOITALL_RUN_LIVE_PROVIDER_TESTS=1` and set either
+`CANDOITALL_LIVE_OLLAMA_DECISION_MODEL` or `CANDOITALL_LIVE_OPENAI_DECISION_MODEL`.
+The OpenAI check needs `OPENAI_API_KEY`. It defaults to the native decision
+protocol. For a general model with structured output, set
+`CANDOITALL_LIVE_OPENAI_DECISION_PROTOCOL=StructuredChat`. Each enabled check
+submits one positive and one negative synthetic example.
+
 ## Project-access deletion persistence
 
 AgentProjectAccessDbContext maps only the existing project-access revocation record.

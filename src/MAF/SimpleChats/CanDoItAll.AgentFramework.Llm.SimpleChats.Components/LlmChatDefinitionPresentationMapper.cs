@@ -14,7 +14,7 @@ internal static class LlmChatDefinitionPresentationMapper {
             LlmChatDefinitionStatus.Suspended => LlmChatDefinitionStatusFilter.Suspended,
             LlmChatDefinitionStatus.Archived => LlmChatDefinitionStatusFilter.Archived,
             _ => throw new ArgumentOutOfRangeException(nameof(definition), "Unknown definition status.")
-        }, definition.Revision, definition.UpdatedAtUtc, definition.Tags.ToImmutableArray());
+        }, definition.Revision, definition.UpdatedAtUtc, definition.Tags.ToImmutableArray()) { IsDecision = definition.Decision is not null };
 
     public static ConversationParticipantPresentation ToParticipant(LlmChatDefinitionListItem definition, Guid? selectedDefinitionId = null)
         => ToCatalogCard(definition).ToParticipant(selectedDefinitionId);

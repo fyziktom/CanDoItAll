@@ -129,6 +129,7 @@ if (sharedHosting || transferSettings.Enabled) {
 if (sharedHosting) {
     builder.Services.AddSharedWebAuthentication(builder.Configuration, hosting);
     builder.Services.AddSingleton<IShellNavigationContributor, SharedWorkspaceNavigation>();
+    builder.Services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, SharedAuthenticationStateProvider>();
     builder.Services.AddScoped<IInteractiveAccessPrincipalProvider, SharedInteractivePrincipal>();
     builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, SharedCircuitAccess>();
     builder.Services.AddScoped<CanDoItAll.Editing.IEditingUiAccess, WebEditingUiAccess>();

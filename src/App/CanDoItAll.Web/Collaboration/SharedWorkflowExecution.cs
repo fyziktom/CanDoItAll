@@ -30,7 +30,7 @@ internal sealed class SharedWorkflowExecution(SharedRunCosts costs, SharedProjec
     IWorkflowLaunchService launcher, IWorkflowAccountExecutionPolicy access, IOptions<WorkspaceHostingOptions> hosting) {
     internal static bool IsSupported(WorkflowDefinition definition) => definition.Status == WorkflowLifecycleStatus.Active &&
         definition.Graph.Nodes.All(node => node.Kind is WorkflowNodeKind.Start or WorkflowNodeKind.End or WorkflowNodeKind.LlmCall &&
-            node.Settings is { ExecutorId: null, AgentId: null, SubworkflowId: null, ExternalRequestKind: null } &&
+            node.Settings is { ExecutorId: null, AgentId: null, SubworkflowId: null, ExternalRequestKind: null, Decision: null } &&
             (node.Kind == WorkflowNodeKind.LlmCall || node.Settings.ComponentId is null));
 
     internal async Task<WorkflowRunSnapshot> StartAsync(WorkflowCatalogItem item, string input, Guid intent, CancellationToken token, ProjectCostScope? costScope = null) {

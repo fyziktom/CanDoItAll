@@ -6,12 +6,35 @@ namespace CanDoItAll.Processes.Application;
 internal static class ProcessAuthoringCanvasPatch {
     public static ProcessAuthoringContent Apply(ProcessAuthoringContent content, ProcessDefinitionCanvasCommand command,
         ProcessDefinitionCanvasEditorProjection before, ProcessDefinitionCanvasEditorProjection after, ProcessTemplatePackLoader templates) {
+        if (command.ModelDecision is not null && (command.CommandKind != ProcessDefinitionCanvasCommandKind.AddStep ||
+            command.ToolboxActionKey?.Value != Contracts.ProcessModelDecision.ToolboxAction)) {
+            throw new InvalidOperationException("Model decisions may only be installed on a new decision step.");
+        }
         var knownNodes = before.Nodes.Select(node => node.NodeKey).ToHashSet();
         var added = after.Nodes.Where(node => !knownNodes.Contains(node.NodeKey)).ToArray();
         var definition = content.Definition;
         if (command.CommandKind == ProcessDefinitionCanvasCommandKind.AddStep) {
             var node = added.Single(item => item.Kind == ProcessDefinitionCanvasNodeKind.Step);
             var step = templates.LoadStepTemplate(command.ToolboxActionKey!.Value.Value);
+            if (command.ModelDecision is { } model) {
+                step = new ProcessTemplateDefinitionStepDocument {
+                    StepKind = nameof(ProcessDefinitionStepKind.Decision),
+                    Title = "Model decision",
+                    InputContractSummary = Contracts.ProcessModelDecision.InputVariable,
+                    OutputContractSummary = "Yes, no or uncertain",
+                    TargetLeadHours = step.TargetLeadHours,
+                    ModelDecision = model,
+                    BranchOutcomes = [
+                        new() { Key = model.Yes, Title = "Yes", RouteTargetKind = "NextStep" },
+                        new() { Key = model.No, Title = "No", RouteTargetKind = "NextStep" },
+                        new() { Key = model.Uncertain, Title = "Uncertain", RouteTargetKind = "NextStep" }
+                    ]
+                };
+                step.RequireCompatibleModelDecision();
+            }
+            if (command.NodeTitle is not null) {
+                step.Title = node.Title;
+            }
             step.Key = node.StepKey!.Value.Value;
             step.Order = definition.Steps.Count == 0 ? 0 : definition.Steps.Max(item => item.Order) + 1;
             var parent = before.Nodes.FirstOrDefault(item => item.NodeKey == command.SelectedNodeKey);

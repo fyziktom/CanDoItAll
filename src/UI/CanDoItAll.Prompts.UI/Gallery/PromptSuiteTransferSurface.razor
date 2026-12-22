@@ -1,0 +1,75 @@
+<Button Text="@(Version is null ? "Import JSON" : "Export JSON")"
+        Icon="@(Version is null ? "upload" : "download")" Tone="ButtonTone.Default"
+        Disabled="@(Disabled || Busy)" Click="@(() => Open.InvokeAsync())"
+        data-testid="@(Version is null ? "prompt-suite-import" : "prompt-suite-export")" />
+<Dialog IsOpen="@IsOpen" TestId="prompt-suite-transfer" DenseChrome="true"
+        Eyebrow="Private test suites" Size="ModalSize.Medium"
+        Title="@(Version is null ? "Import a draft copy" : $"Export published v{Version}")"
+        CloseOnBackdrop="false" OnClose="@(() => Close.InvokeAsync())">
+    <ChildContent>
+        <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+            @if (Error is not null) {
+                <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="prompt-suite-transfer-error">
+                    <TextBlock Value="@Error" />
+                </Alert>
+            }
+            @if (Version is not null) {
+                <TextBlock Value="Inputs include the suite name, source, license, case IDs, metadata, prompt text and attached files. Local Gallery links are removed." />
+                <Alert AlertStyle="AlertStyle.Warning">
+                    <TextBlock Value="Files contain private data in plain text. Include answer keys only for trusted recipients. Keep them out of model inputs." />
+                </Alert>
+            } else if (Review is { } document) {
+                <TextBlock Value="@document.Content.Title" TextStyle="TextStyle.Subtitle2" data-testid="prompt-suite-import-review" />
+                <TextBlock Value="@($"Published v{document.SourceVersion} · {document.Content.Cases.Count} cases · {document.Content.Cases.Count(item => item.Answers.Count > 0)} with answers")" />
+                <TextBlock Value="@($"Attached files: {document.Content.Cases.Count(item => item.Attachment is not null)} · Declared source: {document.Content.Source ?? "unspecified"} · License: {document.Content.License ?? "unspecified"}")" />
+                <TextBlock Value="No source links or access grants will be imported. Review the cases in the editor before saving." />
+                @if (document.Mode == PromptSuiteExport.WithAnswerKeys) {
+                    <Alert AlertStyle="AlertStyle.Warning">
+                        <TextBlock Value="This package includes answer keys. Check each key before using it to judge a model." />
+                    </Alert>
+                } else {
+                    <TextBlock Value="Inputs only. Add answer keys in the editor to enable grading." />
+                }
+                <TextBlock TextStyle="TextStyle.Caption" Value="The SHA-256 checksum matches the file contents. It does not verify the author." />
+            } else {
+                <FileUpload Compact="true" PrimaryText="Select a test suite JSON file" SecondaryText="One file up to 8 MiB"
+                            InputTestHookId="prompt-suite-import-file" Change="@Selected" Accept=".json,application/json"
+                            Disabled="@(Busy || Disabled)" />
+                <TextBlock Value="A preview will appear here. Existing suites will stay unchanged." />
+            }
+            @if (Busy) {
+                <TextBlock role="status" Value="@(Version is null ? "Checking the package…" : "Preparing the download…")" />
+            }
+        </Stack>
+    </ChildContent>
+    <Footer>
+        <Cluster Wrap="FlexWrap.Wrap" Gap="LayoutGap.Small">
+            <Button Text="Cancel" Tone="ButtonTone.Default" Disabled="@Busy" Click="@(() => Close.InvokeAsync())" />
+            @if (Version is not null) {
+                <Button Text="Training only with keys" Tone="ButtonTone.Default" Disabled="@(Busy || Disabled)"
+                        Click="@(() => Download.InvokeAsync(PromptSuiteExport.TrainingWithKeys))" data-testid="prompt-suite-export-training" />
+                <Button Text="Include answer keys" Tone="ButtonTone.Default" Disabled="@(Busy || Disabled)"
+                        Click="@(() => Download.InvokeAsync(PromptSuiteExport.WithAnswerKeys))" data-testid="prompt-suite-export-keys" />
+                <Button Text="Inputs only" Disabled="@(Busy || Disabled)"
+                        Click="@(() => Download.InvokeAsync(PromptSuiteExport.Inputs))" data-testid="prompt-suite-export-inputs" />
+            } else if (Review is not null) {
+                <Button Text="Create draft copy" Disabled="@(Busy || Disabled)"
+                        Click="@(() => Confirm.InvokeAsync())" data-testid="prompt-suite-import-confirm" />
+            }
+        </Cluster>
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter] public int? Version { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public PromptSuiteReview? Review { get; set; }
+    [Parameter] public EventCallback Open { get; set; }
+    [Parameter] public EventCallback Close { get; set; }
+    [Parameter] public EventCallback<InputFileChangeEventArgs> Selected { get; set; }
+    [Parameter] public EventCallback Confirm { get; set; }
+    [Parameter] public EventCallback<PromptSuiteExport> Download { get; set; }
+}

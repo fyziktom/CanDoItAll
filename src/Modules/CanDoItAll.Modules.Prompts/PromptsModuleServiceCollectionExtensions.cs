@@ -1,5 +1,6 @@
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Editing;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.Infrastructure.Editing;
 using Microsoft.EntityFrameworkCore;
 using CanDoItAll.Infrastructure.Persistence;
@@ -15,6 +16,16 @@ public static class PromptsModuleServiceCollectionExtensions
         services.TryAddSingleton<EditingChangeFeed>();
         services.TryAddScoped<EditingOperationContext>();
         services.TryAddScoped<IPromptGalleryUiAccess, UnavailablePromptGalleryUiAccess>();
+        services.TryAddScoped<IPromptTestSuiteAccess, UnavailablePromptTestSuiteAccess>();
+        services.TryAddScoped<IPromptTestSuiteService, PromptTestSuiteService>();
+        services.TryAddScoped<IPromptExperiments, PromptExperiments>();
+        services.TryAddScoped<IPromptHistory, PromptHistory>();
+        services.TryAddSingleton<PromptFirewall>();
+        services.TryAddSingleton<IPromptFirewall>(provider => provider.GetRequiredService<PromptFirewall>());
+        services.TryAddScoped<IPromptPolicyAccess, UnavailablePromptPolicyAccess>();
+        services.TryAddScoped<IPromptPolicyAdministration, PromptPolicyAdministration>();
+        services.TryAddScoped<PromptTrainingService>();
+        services.TryAddScoped<IPromptGalleryOverviewService, PromptGalleryOverviewService>();
         services.TryAddScoped(provider => {
             var database = provider.GetRequiredService<ICanonicalRuntimeDatabase>();
             var feed = provider.GetRequiredService<EditingChangeFeed>();
@@ -57,6 +68,11 @@ public static class PromptsModuleServiceCollectionExtensions
             ServiceDescriptor.Scoped<IPromptGalleryProjectionDriver, SearchIndexPromptGalleryProjectionDriver>());
         return services;
     }
+}
+
+internal sealed class UnavailablePromptPolicyAccess : IPromptPolicyAccess {
+    public ValueTask<string> RequireAdministratorAsync(CancellationToken token) =>
+        throw new UnauthorizedAccessException("Firewall administration requires an authenticated host.");
 }
 
 public static class PromptsModuleAssemblyMarker;

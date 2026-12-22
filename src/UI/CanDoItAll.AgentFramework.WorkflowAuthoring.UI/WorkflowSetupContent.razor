@@ -1,0 +1,22 @@
+@namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI
+
+<section @ref="body" tabindex="-1" role="dialog" aria-label="@Label" @onkeydown="HandleKeyAsync"
+         style="min-width:0;min-height:0;scroll-margin-block:1.75rem">
+    @ChildContent
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public EventCallback Closed { get; set; }
+
+    private ElementReference body;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (firstRender) {
+            await body.FocusAsync();
+        }
+    }
+
+    private Task HandleKeyAsync(KeyboardEventArgs args) => args.Key == "Escape" ? Closed.InvokeAsync() : Task.CompletedTask;
+}

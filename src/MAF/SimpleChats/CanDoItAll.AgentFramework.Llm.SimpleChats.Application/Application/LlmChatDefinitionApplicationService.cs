@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
@@ -22,11 +23,8 @@ public sealed class LlmChatDefinitionApplicationService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
-        var resolved = await providerResolver.ResolveAsync(
-            command.ProviderProfileId,
-            command.Model,
-            command.Settings.ThinkingEffort,
-            cancellationToken).ConfigureAwait(false);
+        var resolved = await ResolveAsync(command.ProviderProfileId, command.Model, command.Settings,
+            command.Decision, cancellationToken).ConfigureAwait(false);
         if (resolved.IsFailure)
         {
             return Result<LlmChatDefinitionDetails>.Failure(resolved.Errors);
@@ -85,8 +83,8 @@ public sealed class LlmChatDefinitionApplicationService(
 
                 attemptedDefinitionId = id;
                 try {
-                    var resolved = await providerResolver.ResolveAsync(snapshot.ProviderProfileId, snapshot.Model,
-                        snapshot.Settings.ThinkingEffort, token).ConfigureAwait(false);
+                    var resolved = await ResolveAsync(snapshot.ProviderProfileId, snapshot.Model,
+                        snapshot.Settings, snapshot.Decision, token).ConfigureAwait(false);
                     if (resolved.IsFailure) {
                         throw new DefinitionCreateRejectedException(resolved.Errors);
                     }
@@ -169,11 +167,8 @@ public sealed class LlmChatDefinitionApplicationService(
             return Result<LlmChatDefinitionDetails>.Failure(LlmChatErrors.DefinitionConcurrencyConflict());
         }
 
-        var resolved = await providerResolver.ResolveAsync(
-            command.ProviderProfileId,
-            command.Model,
-            command.Settings.ThinkingEffort,
-            cancellationToken).ConfigureAwait(false);
+        var resolved = await ResolveAsync(command.ProviderProfileId, command.Model, command.Settings,
+            command.Decision, cancellationToken).ConfigureAwait(false);
         if (resolved.IsFailure)
         {
             return Result<LlmChatDefinitionDetails>.Failure(resolved.Errors);
@@ -395,7 +390,8 @@ public sealed class LlmChatDefinitionApplicationService(
             command.Timeout,
             command.ResponseFormat,
             now,
-            command.RevisionReason);
+            command.RevisionReason,
+            command.Decision);
 
     private static LlmChatDefinitionRevision CreateRevision(
         UpdateLlmChatDefinitionCommand command,
@@ -417,7 +413,14 @@ public sealed class LlmChatDefinitionApplicationService(
             command.Timeout,
             command.ResponseFormat,
             now,
-            command.RevisionReason);
+            command.RevisionReason,
+            command.Decision);
+
+    private Task<Result<LlmChatResolvedProvider>> ResolveAsync(Guid profileId, string model,
+        LlmModelSettings settings, LlmChatDecisionPreset? decision, CancellationToken token) =>
+        decision is null
+            ? providerResolver.ResolveAsync(profileId, model, settings.ThinkingEffort, token)
+            : providerResolver.ResolveDecisionAsync(new(profileId, model, decision.Protocol), token);
 
     private static bool CanTransition(LlmChatDefinitionStatus current, LlmChatDefinitionStatus target)
         => (current, target) switch

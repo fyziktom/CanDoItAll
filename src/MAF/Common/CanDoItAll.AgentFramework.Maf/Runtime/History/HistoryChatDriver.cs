@@ -11,8 +11,10 @@ internal sealed class HistoryChatDriver(IProviderChatCompletionDriver inner, IPr
 
     public async Task<ProviderChatCompletionResult> CompleteChatAsync(ProviderChatCompletionRequest request, CancellationToken cancellationToken = default) {
         var observation = await ProviderHistoryObservation.BeginAsync(recorder, clock, request.Provider, request.Model,
-            request.Attachments is { Count: > 0 } ? HistoryOperation.AnalyzeImage : HistoryOperation.CompleteChat, request.History, cancellationToken);
+            request.Attachments is { Count: > 0 } ? HistoryOperation.AnalyzeImage : HistoryOperation.CompleteChat,
+            request.MetadataOnly ? request.History with { CurrentTurn = null } : request.History, cancellationToken);
         return await observation.ExecuteAsync(() => inner.CompleteChatAsync(request, cancellationToken),
-            result => new(result.ObservedUsage ?? new(HistoryUsageState.Unavailable), result.ResponseText, RemoteRequest: result.RemoteRequest), cancellationToken);
+            result => new(result.ObservedUsage ?? new(HistoryUsageState.Unavailable),
+                request.MetadataOnly ? null : result.ResponseText, RemoteRequest: result.RemoteRequest), cancellationToken);
     }
 }

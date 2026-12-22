@@ -63,7 +63,7 @@ public static class ApiEndpointRouteBuilderExtensions
         group.MapAgentAttachmentsApi();
         group.MapAgentVoiceApi();
         group.MapAgentRecruitingApi();
-        group.MapPromptGalleryApi();
+        var prompts = group.MapPromptGalleryApi();
         group.MapWorkflowsApi();
         group.MapWorkflowRunEventsApi();
         group.MapProcessesApi();
@@ -75,6 +75,9 @@ public static class ApiEndpointRouteBuilderExtensions
         group.MapLlmChatOperationsApi();
         endpoints.MapSharedProviderCatalogApi();
         if (options.Authorization.Enabled) {
+            prompts.MapPromptTestSuites();
+            prompts.MapPromptHistory();
+            group.MapPromptProtection();
             endpoints.MapRemoteAgentTemplates();
             endpoints.MapRemoteSimpleChats();
             endpoints.MapRemoteWorkflows();

@@ -32,6 +32,7 @@ public sealed class PromptsSandboxTests : IDisposable
 
     [Theory]
     [InlineData("normal", "prompt-gallery-grid")]
+    [InlineData("test-suite", "prompt-suite-grade")]
     [InlineData("long-data", "prompt-gallery-next-page")]
     [InlineData("error", "prompt-gallery-retry")]
     [InlineData("editor-new", "prompt-gallery-item-editor")]

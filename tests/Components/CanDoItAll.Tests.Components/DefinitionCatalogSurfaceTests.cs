@@ -98,6 +98,20 @@ public sealed class DefinitionCatalogSurfaceTests {
             cut.Markup.Contains($"Publish {card.DefinitionId:D}", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public void Decision_badge_is_projected_from_the_revision_and_preserves_custom_tags() {
+        using var context = CreateContext();
+        var original = DefinitionCatalogSandboxFixture.Create(DefinitionCatalogScenario.Manageable);
+        var decision = original.Cards[0] with { IsDecision = true };
+        var presentation = original with { Cards = [decision] };
+        var cut = context.Render<LlmChatDefinitionCatalogSurface>(p => p.Add(x => x.Presentation, presentation)
+            .Add(x => x.Limits, DefinitionCatalogSandboxFixture.Limits));
+        var participant = cut.FindComponent<ConversationParticipantCard>().Instance.Participant;
+        Assert.Equal(["Active", "Decision"], participant.Badges.Select(item => item.Text));
+        Assert.Equal(original.Cards[0].Tags, participant.Tags);
+        Assert.Contains("Decision", cut.Markup);
+    }
+
     private static BunitContext CreateContext() {
         var context = new BunitContext();
         context.Services.AddLogging();

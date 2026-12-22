@@ -413,6 +413,29 @@ public sealed record WorkflowProviderOption(
     /// </summary>
     public IReadOnlyList<ProviderModelDisplayMetadata> ModelCatalog { get; init; } = [];
 
+    [Description("Exact decision targets enabled on this provider.")]
+    public IReadOnlyList<DecisionTarget> DecisionTargets { get; init; } = [];
+
+    public static WorkflowProviderOption FromProfile(ProviderProfile provider, ProviderFeatureMatrix? featureMatrix) {
+        var bindings = DecisionModelPolicy.Effective(provider).ToArray();
+        var dedicated = bindings.Where(binding => binding.DecisionOnly).Select(binding => binding.Model)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var models = provider.SuggestedModels.Prepend(provider.DefaultModel)
+            .Where(model => !string.IsNullOrWhiteSpace(model))
+            .Select(model => model.Trim())
+            .Where(model => !dedicated.Contains(model))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var preferred = models.FirstOrDefault(model => model == provider.DefaultModel) ?? models.FirstOrDefault() ?? string.Empty;
+        return new(provider.Id, provider.Name, provider.Kind, provider.Transport, provider.Purpose, preferred, models,
+            provider.IsEnabled, provider.SupportsStreaming, provider.SupportsTools,
+            featureMatrix?.SupportsStructuredOutput ?? true, featureMatrix?.SupportsVision ?? true, provider.SupportsBackgroundResponses) {
+            DecisionTargets = bindings.Select(binding => new DecisionTarget(provider.Id, binding.Model, binding.Protocol)).ToArray(),
+            ModelCatalog = provider.ModelCatalog,
+            IsSourceManaged = provider.IsSourceManaged
+        };
+    }
+
     /// <summary>
     /// True when the provider profile is imported from and managed by a shared provider source. Model selection
     /// uses that source's published routing identifiers; custom model overrides are unavailable.

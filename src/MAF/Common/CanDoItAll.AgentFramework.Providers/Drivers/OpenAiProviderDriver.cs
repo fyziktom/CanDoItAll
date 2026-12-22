@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
@@ -13,7 +14,10 @@ public sealed class OpenAiProviderDriver(
     HttpClient httpClient,
     IProviderDriverCredentialResolver credentialResolver,
     IProviderHttpClientSelector? httpClientSelector = null,
-    IProviderInferenceRelayTransport? inferenceRelayTransport = null) :
+    IProviderInferenceRelayTransport? inferenceRelayTransport = null,
+    HttpClient? decisionClient = null) :
+    IProviderDecisionDriver,
+    IProviderRemoteBatchDriver,
     IProviderHealthDriver,
     IProviderModelCatalogDriver,
     IProviderChatCompletionDriver,
@@ -27,6 +31,8 @@ public sealed class OpenAiProviderDriver(
     private static readonly IReadOnlySet<AgentProviderCapabilityKind> SupportedCapabilities = new HashSet<AgentProviderCapabilityKind>
     {
         AgentProviderCapabilityKind.Health,
+        AgentProviderCapabilityKind.Decision,
+        AgentProviderCapabilityKind.RemoteBatch,
         AgentProviderCapabilityKind.ModelCatalog,
         AgentProviderCapabilityKind.ChatCompletion,
         AgentProviderCapabilityKind.ImageGeneration,
@@ -35,6 +41,13 @@ public sealed class OpenAiProviderDriver(
     };
 
     public ProviderKind ProviderKind => ProviderKind.OpenAi;
+
+    public Task<ProviderRemoteBatchReply> ExecuteBatchAsync(ProviderRemoteBatchRequest request, CancellationToken token) =>
+        OpenAiBatchTransport.ExecuteAsync(decisionClient ?? httpClient, credentialResolver, request, token);
+
+    public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) =>
+        DecisionTransport.SendAsync(decisionClient ?? ResolveHttpClient(request.Provider), request, DecisionProtocol.OpenAI,
+            BuildEndpoint(request.Provider, "decisions"), cancellationToken, () => ResolveCredential(request.Provider));
 
     public IReadOnlySet<AgentProviderCapabilityKind> Capabilities => SupportedCapabilities;
 
@@ -51,7 +64,7 @@ public sealed class OpenAiProviderDriver(
             : httpClient;
     }
 
-    private static Task EnsureSuccessAsync(
+    private static async Task EnsureSuccessAsync(
         HttpResponseMessage response,
         string operation,
         ProviderProfile provider,
@@ -59,11 +72,40 @@ public sealed class OpenAiProviderDriver(
     {
         var includeRemoteError = provider.CredentialBinding?.Purpose !=
             ProviderCredentialPurpose.SourceAccessToken;
-        return ProviderDriverProtocol.EnsureSuccessAsync(
+        if (!includeRemoteError &&
+            response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable &&
+            await IsPromptRejectionAsync(response.Content, cancellationToken).ConfigureAwait(false)) {
+            throw new ProviderFailureBoundaryException(provider.Id, ProviderFailureOperation.RuntimeRequest,
+                diagnosticFailureType: null, diagnosticStatusCode: (int)response.StatusCode) { IsPromptRejection = true };
+        }
+        await ProviderDriverProtocol.EnsureSuccessAsync(
             response,
             operation,
             cancellationToken,
-            includeRemoteError);
+            includeRemoteError).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<bool> IsPromptRejectionAsync(HttpContent content, CancellationToken token) {
+        const int maximumBytes = 2048;
+        if (!string.Equals(content.Headers.ContentType?.MediaType, "application/json", StringComparison.OrdinalIgnoreCase) ||
+            content.Headers.ContentLength is <= 0 or > maximumBytes) {
+            return false;
+        }
+        var buffer = new byte[maximumBytes + 1];
+        await using var stream = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        var count = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken: token).ConfigureAwait(false);
+        if (count > maximumBytes) {
+            return false;
+        }
+        try {
+            using var document = JsonDocument.Parse(buffer.AsMemory(0, count), new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 8 });
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object &&
+                error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String &&
+                code.ValueEquals(ProviderFailureDisclosurePolicy.SharedPromptRejectionCode);
+        } catch (JsonException) {
+            return false;
+        }
     }
 
     public async Task<ProviderHealthResult> TestHealthAsync(
@@ -82,6 +124,10 @@ public sealed class OpenAiProviderDriver(
                 cancellationToken).ConfigureAwait(false);
             var suggestedModels = models.Select(model => model.Model).ToList();
             var model = ResolveHealthModel(provider, suggestedModels, ManagedSeedProviderFallbacks.OpenAiDefaultModel);
+            if (!DecisionModelPolicy.SupportsChat(provider, model)) {
+                return new ProviderHealthResult(suggestedModels.Contains(model, StringComparer.Ordinal),
+                    "Only the OpenAI catalog was checked. Use the dedicated probe for this decision-only model.", suggestedModels);
+            }
             var result = await CompleteChatAsync(
                 CreateHealthChatRequest(provider, model),
                 cancellationToken).ConfigureAwait(false);
@@ -188,6 +234,10 @@ public sealed class OpenAiProviderDriver(
         ProviderModelSelectionPolicy.EnsureAllowed(
             request.Provider,
             request.Model);
+        if (request.MaxOutputTokens is { } limit && (!RemoteBatchPolicy.Supports(request.Provider, request.Model) ||
+            limit is < RemoteBatchPolicy.MinimumOutputTokens or > RemoteBatchPolicy.MaximumOutputTokens || request.Attachments is { Count: > 0 })) {
+            throw new InvalidOperationException("The provider cannot enforce the specified text operation.");
+        }
         if (request.Provider.Transport == ProviderTransportKind.Responses)
         {
             return await CompleteResponseAsync(request, cancellationToken).ConfigureAwait(false);
@@ -209,7 +259,7 @@ public sealed class OpenAiProviderDriver(
             payload,
             options: ProviderDriverJson.Options);
 
-        using var response = await ResolveHttpClient(request.Provider)
+        using var response = await ResolveChatClient(request)
             .SendAsync(httpRequest, cancellationToken)
             .ConfigureAwait(false);
         await EnsureSuccessAsync(
@@ -219,6 +269,10 @@ public sealed class OpenAiProviderDriver(
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (request.RequireCompleteResponse) {
+            DecisionTransport.EnsureComplete(document.RootElement, false);
+        }
+        EnsureBoundedResponseModel(request, document.RootElement);
         var choice = document.RootElement.GetProperty("choices")[0].GetProperty("message");
         var usage = document.RootElement.TryGetProperty("usage", out var usageElement)
             ? usageElement
@@ -413,7 +467,7 @@ public sealed class OpenAiProviderDriver(
         ProviderDriverProtocol.AddOpenAiResponsesResponseFormat(payload, request);
         httpRequest.Content = JsonContent.Create(payload, options: ProviderDriverJson.Options);
 
-        using var response = await ResolveHttpClient(request.Provider)
+        using var response = await ResolveChatClient(request)
             .SendAsync(httpRequest, cancellationToken)
             .ConfigureAwait(false);
         await EnsureSuccessAsync(
@@ -423,6 +477,10 @@ public sealed class OpenAiProviderDriver(
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (request.RequireCompleteResponse) {
+            DecisionTransport.EnsureComplete(document.RootElement, true);
+        }
+        EnsureBoundedResponseModel(request, document.RootElement);
         return ProviderDriverProtocol.ReadOpenAiResponsesResult(request.Model, document.RootElement) with {
             RemoteRequest = ProviderResponseCorrelation.Read(request.Provider, response)
         };
@@ -651,6 +709,16 @@ public sealed class OpenAiProviderDriver(
         catch (FormatException exception)
         {
             throw new InvalidOperationException("OpenAI image generation returned invalid base64 image data.", exception);
+        }
+    }
+
+    private HttpClient ResolveChatClient(ProviderChatCompletionRequest request) =>
+        request.MaxOutputTokens is not null ? decisionClient ?? httpClient : ResolveHttpClient(request.Provider);
+
+    private static void EnsureBoundedResponseModel(ProviderChatCompletionRequest request, JsonElement response) {
+        if (request.MaxOutputTokens is not null && !RemoteBatchPolicy.MatchesResponseModel(
+            request.Model, ProviderDriverJson.ReadString(response, "model"))) {
+            throw new InvalidOperationException("The response model does not match the bounded call.");
         }
     }
 

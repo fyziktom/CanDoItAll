@@ -8,7 +8,10 @@ namespace CanDoItAll.AgentFramework.Providers;
 
 public sealed class OllamaProviderDriver(
     HttpClient httpClient,
-    IProviderInferenceRelayTransport? inferenceRelayTransport = null) :
+    IProviderInferenceRelayTransport? inferenceRelayTransport = null,
+    HttpClient? decisionClient = null,
+    HttpClient? localDecisionClient = null) :
+    IProviderDecisionDriver,
     IProviderHealthDriver,
     IProviderModelCatalogDriver,
     IProviderChatCompletionDriver,
@@ -21,12 +24,21 @@ public sealed class OllamaProviderDriver(
     private static readonly IReadOnlySet<AgentProviderCapabilityKind> SupportedCapabilities = new HashSet<AgentProviderCapabilityKind>
     {
         AgentProviderCapabilityKind.Health,
+        AgentProviderCapabilityKind.Decision,
         AgentProviderCapabilityKind.ModelCatalog,
         AgentProviderCapabilityKind.ChatCompletion,
         AgentProviderCapabilityKind.ModelMaintenance
     };
 
     public ProviderKind ProviderKind => ProviderKind.Ollama;
+
+    public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) {
+        var client = DecisionModelPolicy.IsLocal(request.Provider, request.Target)
+            ? localDecisionClient ?? throw new InvalidOperationException("Local decisions require an isolated transport.")
+            : decisionClient ?? httpClient;
+        return DecisionTransport.SendAsync(client, request, DecisionProtocol.Ollama,
+            BuildEndpoint(request.Provider, "v1/systemone"), cancellationToken);
+    }
 
     public IReadOnlySet<AgentProviderCapabilityKind> Capabilities => SupportedCapabilities;
 
@@ -46,6 +58,15 @@ public sealed class OllamaProviderDriver(
                 cancellationToken).ConfigureAwait(false);
             var suggestedModels = models.Select(model => model.Model).ToList();
             var model = ResolveHealthModel(provider, suggestedModels, "qwen3.5:9b");
+            var decisions = models.Where(item => item.SupportsDecision).Select(item => item.Model).ToArray();
+            var thinking = models.Where(item => item.ThinkingEffortCapability is not null)
+                .Select(item => item.ThinkingEffortCapability!).ToList();
+            if (decisions.Contains(model, StringComparer.Ordinal) || !DecisionModelPolicy.SupportsChat(provider, model)) {
+                return new ProviderHealthResult(suggestedModels.Contains(model, StringComparer.Ordinal),
+                    "Only the Ollama catalog was checked. Use the dedicated probe for this decision model.", suggestedModels) {
+                    DecisionModels = decisions, ModelThinkingEffortCapabilities = thinking
+                };
+            }
             var result = await CompleteChatAsync(
                 new ProviderChatCompletionRequest(
                     provider,
@@ -58,10 +79,8 @@ public sealed class OllamaProviderDriver(
                 ? new ProviderHealthResult(false, "Ollama health check returned an empty chat response.", suggestedModels)
                 : new ProviderHealthResult(true, $"Ollama returned /api/tags and completed a chat probe with model '{model}'.", suggestedModels)) with
             {
-                ModelThinkingEffortCapabilities = models
-                    .Where(item => item.ThinkingEffortCapability is not null)
-                    .Select(item => item.ThinkingEffortCapability!)
-                    .ToList()
+                ModelThinkingEffortCapabilities = thinking,
+                DecisionModels = decisions
             };
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -126,6 +145,10 @@ public sealed class OllamaProviderDriver(
         await ProviderDriverProtocol.EnsureSuccessAsync(response, "Ollama chat completion", cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (request.RequireCompleteResponse && (!document.RootElement.GetProperty("done").GetBoolean() ||
+            document.RootElement.GetProperty("done_reason").GetString() != "stop")) {
+            throw new ProviderDecisionResponseException();
+        }
         var message = document.RootElement.TryGetProperty("message", out var messageElement)
             ? messageElement
             : default;
@@ -346,9 +369,10 @@ public sealed class OllamaProviderDriver(
             item,
             "model catalog",
             AgentThinkingEffortSupportStatus.Unknown);
-        if (thinkingStatus == AgentThinkingEffortSupportStatus.Unknown)
+        var decision = ReportsDecision(item);
+        if (!decision && thinkingStatus == AgentThinkingEffortSupportStatus.Unknown)
         {
-            (modelFamily, thinkingStatus) = await ReadModelThinkingDetailsAsync(
+            (modelFamily, thinkingStatus, decision) = await ReadModelThinkingDetailsAsync(
                 provider,
                 model,
                 modelFamily,
@@ -361,6 +385,7 @@ public sealed class OllamaProviderDriver(
             capability,
             ProviderDispatchLimits.Unbatched(TimeSpan.FromMinutes(5)))
         {
+            SupportsDecision = decision,
             ThinkingEffortCapability = AgentThinkingEffortPolicy.CreateDiscoveredCapability(
                 model,
                 modelFamily,
@@ -368,7 +393,11 @@ public sealed class OllamaProviderDriver(
         };
     }
 
-    private async Task<(string ModelFamily, AgentThinkingEffortSupportStatus ThinkingStatus)>
+    private static bool ReportsDecision(JsonElement item) =>
+        item.TryGetProperty("capabilities", out var capabilities) && capabilities.ValueKind == JsonValueKind.Array &&
+        capabilities.EnumerateArray().Any(capability => capability.GetString() == "decision");
+
+    private async Task<(string ModelFamily, AgentThinkingEffortSupportStatus ThinkingStatus, bool Decision)>
         ReadModelThinkingDetailsAsync(
         ProviderProfile provider,
         string model,
@@ -401,7 +430,7 @@ public sealed class OllamaProviderDriver(
             root,
             $"model details for '{model}'",
             AgentThinkingEffortSupportStatus.Unsupported);
-        return (modelFamily, thinkingStatus);
+        return (modelFamily, thinkingStatus, ReportsDecision(root));
     }
 
     private static AgentThinkingEffortSupportStatus ResolveThinkingStatus(

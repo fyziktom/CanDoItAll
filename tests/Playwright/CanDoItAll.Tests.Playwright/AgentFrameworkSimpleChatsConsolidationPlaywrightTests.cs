@@ -95,6 +95,32 @@ public sealed class AgentFrameworkSimpleChatsConsolidationPlaywrightTests(
     }
 
     [Fact]
+    public async Task Simple_chat_catalog_filters_stay_clear_of_actions_and_result_count() {
+        await using var session = await OpenAgentsAsync("/agents?tab=simple-chats&simpleChatView=definitions");
+        var page = session.Page;
+        var filters = page.GetByTestId("llm-chat-definition-filters");
+        await filters.WaitForAsync();
+        await page.GetByTestId("llm-chat-definition-create").WaitForAsync();
+        foreach (var width in new[] { 1920, 1536, 950 }) {
+            await page.SetViewportSizeAsync(width, 988);
+            var withinHeader = await filters.EvaluateAsync<bool>("""
+                controls => {
+                    const bounds = controls.getBoundingClientRect();
+                    const bar = controls.closest('[data-testid="llm-chat-definition-filter-bar"]').getBoundingClientRect();
+                    const header = controls.closest('[data-testid="llm-chat-definition-header"]');
+                    const actions = header.querySelectorAll('button');
+                    return controls.scrollWidth <= controls.clientWidth + 1 &&
+                        bounds.left >= bar.left && bounds.right <= bar.right &&
+                        [...actions].filter(action => !controls.contains(action)).every(action =>
+                            action.getBoundingClientRect().bottom <= bar.top + 1);
+                }
+                """);
+            Assert.True(withinHeader, $"Catalog filters overlap at {width}px.");
+        }
+        session.AssertNoErrors();
+    }
+
+    [Fact]
     public async Task SimpleChatSettingsTabsAndSharedAvatarWorkflowRemainOperational()
     {
         await using var session = await OpenAgentsAsync(

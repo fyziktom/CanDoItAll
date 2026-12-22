@@ -48,11 +48,15 @@
             </PageHeader>
         </Header>
         <ChildContent>
-            <PromptGallerySearchSurface Presentation="@fixture.Search"
-                                        Compact="false"
-                                        AllowEdit="true"
-                                        ShowSelectAction="false"
-                                        Intent="HandleSearchIntent" />
+            @if (fixture.Suite is { } suite) {
+                <PromptTestSuiteSurface Editor="@suite" AllowEdit="true" />
+            } else {
+                <PromptGallerySearchSurface Presentation="@fixture.Search"
+                                            Compact="false"
+                                            AllowEdit="true"
+                                            ShowSelectAction="false"
+                                            Intent="HandleSearchIntent" />
+            }
         </ChildContent>
     </PageScaffold>
 </main>

@@ -1,6 +1,7 @@
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.Infrastructure.ControlPlane;
 
 namespace CanDoItAll.Modules.AgentFramework;
@@ -18,13 +19,14 @@ public sealed class AgentChatExecutionOrchestrator(
     IDatabaseRuntimeState? historicalRuntimeState = null,
     AgentChatBackgroundExecution? background = null,
     IAgentChatOwnerProvider? ownerProvider = null,
-    IAgentChatContextRegistry? contextRegistry = null)
+    IAgentChatContextRegistry? contextRegistry = null,
+    IPromptFirewall? firewall = null)
     : IAgentChatExecutionOrchestrator {
     private const string SendAcceptedMessage = "Agent request accepted.";
     private const string ApprovalAcceptedMessage = "Approval response accepted.";
     private const string RecoveryAcceptedMessage = "Original run recovery accepted.";
     private readonly IAgentChatOperationExecutor inlineExecutor = new AgentChatOperationExecutor(
-        workspaceExecutionService, turnContextCaptureService, notificationHub, conversationContextService);
+        workspaceExecutionService, turnContextCaptureService, notificationHub, conversationContextService, firewall);
 
     public (AgentExecutionActivityStreamId StreamId, Task<ExecutionRunDetail> Completion) StartPlanningAction(
         Guid agentId, AgentPlanningActionRequest request, CancellationToken cancellationToken = default,
@@ -35,7 +37,7 @@ public sealed class AgentChatExecutionOrchestrator(
         var operation = AdmitOperation(agentId, request.ChatSessionId, "Planning action accepted.", expectedStream);
         return (operation.StreamId, background is null
             ? inlineExecutor.PlanAsync(operation, request, cancellationToken)
-            : background.PlanAsync(GetOwner(cancellationToken), operation, request));
+            : background.PlanAsync(GetAdmission(cancellationToken), operation, request));
     }
 
     public Task<AgentHistoricalReceiptReview> ReadSavedEffectReceiptsAsync(AgentHistoricalReceiptReviewRequest request,
@@ -64,7 +66,7 @@ public sealed class AgentChatExecutionOrchestrator(
             SendAcceptedMessage);
         var completion = background is null
             ? inlineExecutor.SendAsync(operation, frozenRequest, observation, cancellationToken)
-            : background.SendAsync(GetOwner(cancellationToken), operation, frozenRequest, observation!);
+            : background.SendAsync(GetAdmission(cancellationToken), operation, frozenRequest, observation!);
         return new AgentChatOperationHandle(operation.StreamId, completion);
     }
 
@@ -126,7 +128,7 @@ public sealed class AgentChatExecutionOrchestrator(
         var frozenDecisions = decisions.ToArray();
         var completion = background is null
             ? inlineExecutor.ApproveAsync(operation, agentId, chatSessionId, frozenDecisions, autoApprovePendingToolCalls, cancellationToken)
-            : background.ApproveAsync(GetOwner(cancellationToken), operation, frozenDecisions, autoApprovePendingToolCalls);
+            : background.ApproveAsync(GetAdmission(cancellationToken), operation, frozenDecisions, autoApprovePendingToolCalls);
         return new AgentChatOperationHandle(operation.StreamId, completion);
     }
 
@@ -143,7 +145,7 @@ public sealed class AgentChatExecutionOrchestrator(
         var operation = AdmitOperation(agentId, chatSessionId, RecoveryAcceptedMessage, rejectedStreamId);
         return (operation.StreamId, background is null
             ? inlineExecutor.RecoverAsync(operation, executionRunId, cancellationToken)
-            : background.RecoverAsync(GetOwner(cancellationToken), operation, executionRunId));
+            : background.RecoverAsync(GetAdmission(cancellationToken), operation, executionRunId));
     }
 
     public Task<AgentChatRunResult> RespondToPendingApprovalsAsync(
@@ -172,12 +174,15 @@ public sealed class AgentChatExecutionOrchestrator(
         var operation = AdmitOperation(agentId, chatSessionId, "Pending approval cancellation accepted.", expectedStream);
         return (operation.StreamId, background is null
             ? inlineExecutor.CancelPendingAsync(operation, executionRunId, cancellationToken)
-            : background.CancelPendingAsync(GetOwner(cancellationToken), operation, executionRunId));
+            : background.CancelPendingAsync(GetAdmission(cancellationToken), operation, executionRunId));
     }
 
-    private async ValueTask<AgentChatOwnerId> GetOwner(CancellationToken cancellationToken)
-        => await (ownerProvider ?? throw new InvalidOperationException("Background chat execution requires an owner provider."))
-            .GetOwnerAsync(cancellationToken).ConfigureAwait(false);
+    private async ValueTask<AgentChatAdmission> GetAdmission(CancellationToken cancellationToken) {
+        var provider = ownerProvider ?? throw new InvalidOperationException("Background chat execution requires an owner provider.");
+        return provider is IAgentChatAdmissionProvider admissions
+            ? await admissions.AdmitAsync(cancellationToken).ConfigureAwait(false)
+            : new(await provider.GetOwnerAsync(cancellationToken).ConfigureAwait(false));
+    }
 
     private AgentTurnContextObservation CaptureObservation(AgentConversationKey? key) {
         var binding = key is { } conversation ? conversationContextService?.GetOrCreateBinding(conversation) : null;

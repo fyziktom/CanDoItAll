@@ -55,6 +55,7 @@ internal sealed class AgentFrameworkProcessStepExecutor : IAgentFrameworkProcess
     private readonly ProcessExecutionMetadataComposer executionMetadataComposer;
     private readonly IReadOnlyDictionary<ProcessDecisionExecutionContract, IProcessDecisionStepExecutor> decisionExecutors;
     private readonly ILogger<AgentFrameworkProcessStepExecutor> logger;
+    private readonly ProcessModelDecisionExecutor? modelExecutor;
 
     public AgentFrameworkProcessStepExecutor(
         ICanDoItAllAgentWorkspaceFactory workspaceFactory,
@@ -70,7 +71,9 @@ internal sealed class AgentFrameworkProcessStepExecutor : IAgentFrameworkProcess
         ProcessParentSubprocessArtifactContextHydrator parentArtifactContextHydrator,
         ProcessExecutionMetadataComposer executionMetadataComposer,
         ILogger<AgentFrameworkProcessStepExecutor> logger,
-        IEnumerable<IProcessDecisionStepExecutor> decisionExecutors) {
+        IEnumerable<IProcessDecisionStepExecutor> decisionExecutors,
+        ProcessModelDecisionExecutor? modelExecutor = null) {
+        this.modelExecutor = modelExecutor;
         this.workspaceFactory = workspaceFactory;
         this.agentReferenceDataProvider = agentReferenceDataProvider;
         this.assignmentStore = assignmentStore;
@@ -111,6 +114,14 @@ internal sealed class AgentFrameworkProcessStepExecutor : IAgentFrameworkProcess
             return Failed("process.adapter.assignment_missing", $"No runtime assignment exists for step '{stepId}'.", stepId.ToString());
         }
 
+        var hasModelDecision = assignment.LaunchVariables.TryGetValue(ProcessRuntimeLaunchVariables.ProcessStepModelDecisionJson, out var modelJson);
+        if (hasModelDecision && (assignment.DecisionDataPolicy is not null || modelExecutor is null || assignment.WorkflowBinding is not null)) {
+            return Failed("process.adapter.incompatible_model_decision", "A pure model decision cannot execute with this assignment.", assignment.StepKey);
+        }
+        if (!hasModelDecision && modelExecutor is not null &&
+            await modelExecutor.InspectAsync(assignment, assignment.Prompt, cancellationToken) is { } blocked) {
+            return blocked;
+        }
         if (assignment.DecisionDataPolicy is { } policy) {
             if (policy.ExecutionContract is not { } contract || !decisionExecutors.TryGetValue(contract, out var executor)) {
                 return Failed(ProcessExecutionAdapterDiagnosticCodes.DecisionDataPolicyUnsupported,
@@ -206,6 +217,11 @@ internal sealed class AgentFrameworkProcessStepExecutor : IAgentFrameworkProcess
 
         if (await EvaluateHostCapabilityGateAsync(cancellationToken).ConfigureAwait(false) is { } hostCapabilityFailure) {
             return hostCapabilityFailure;
+        }
+
+        if (hasModelDecision) {
+            var result = await modelExecutor!.ExecuteAsync(request, assignment, modelJson!, cancellationToken);
+            return CompleteWithDispatchHostEvidence(result);
         }
 
         if (await subprocessCoordinator.TryLaunchMappedSubprocessAsync(

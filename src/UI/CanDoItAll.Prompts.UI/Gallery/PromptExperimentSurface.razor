@@ -1,0 +1,218 @@
+@{
+    var edit = Editor;
+}
+<Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.SpaceBetween">
+        <Button Text="Recent experiments" Icon="history" Tone="ButtonTone.Default" Click="@(() => Refresh.InvokeAsync())"
+                Disabled="@Busy" data-testid="experiment-recent" />
+        @if (Busy) {
+            <TextBlock Value="Working…" role="status" />
+        }
+        @if (edit.Report is { } active) {
+            <Button Text="Reload saved report" Tone="ButtonTone.Default" Disabled="@Busy"
+                    Click="@(() => Open.InvokeAsync(active.Plan.RunId))" data-testid="experiment-reload" />
+        } else if (AllowEdit && edit.Targets is null) {
+            <Button Text="Choose models or detectors" Disabled="@(Busy || edit.Cases.Count == 0)" Click="@(() => Configure.InvokeAsync())"
+                    data-testid="experiment-configure" />
+        }
+    </Cluster>
+    @if (edit.Report is { } report) {
+        <TextBlock Value="@($"Run {report.Plan.RunId} · {report.CreatedAtUtc.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC")"
+                   TextStyle="TextStyle.Caption" data-testid="experiment-id" />
+        <CompactStatStrip role="status" data-testid="experiment-coverage">
+            <CompactStat Text="@($"Planned {report.Positions.Count}")" />
+            @foreach (var group in report.Positions.GroupBy(item => item.State)) {
+                <CompactStat Text="@($"{group.Key} {group.Count()}")" Tone="@(group.Key == PromptAttemptState.Uncertain ? "danger" : "neutral")" />
+            }
+        </CompactStatStrip>
+        <PromptExperimentDispatch Editor="@edit" Busy="@Busy" AllowEdit="@AllowEdit" Advance="@Advance" Cancel="@Cancel" />
+        @foreach (var score in report.Scores) {
+            var candidate = report.Plan.Candidates[score.Candidate];
+            var label = PromptExperimentEditor.Label(candidate.Target);
+            <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Small" AlignItems="AlignItems.Center" data-testid="experiment-candidate-score">
+                <Stack GapScale="LayoutGap.Tiny">
+                    <Button Text="@($"#{score.Candidate + 1} · {label}")" Size="ButtonSize.Small" Disabled="@Busy"
+                            Tone="@(edit.SelectedCandidate == score.Candidate ? ButtonTone.Primary : ButtonTone.Default)"
+                            Click="@(() => edit.Filter(score.Candidate, edit.ErrorsOnly))" />
+                    @if (!string.IsNullOrWhiteSpace(candidate.Instruction)) {
+                        <TextBlock Value="@candidate.Instruction" TextStyle="TextStyle.Caption" Class="break-all" />
+                    }
+                    @if (candidate.Target.Method != PromptExperimentMethod.Chat) {
+                        <TextBlock Value="@($"Yes at or above {candidate.Threshold:P1}")" TextStyle="TextStyle.Caption" />
+                    }
+                </Stack>
+                <Stack GapScale="LayoutGap.Tiny">
+                    <TextBlock Value="@($"Scored {score.Scored}/{score.Planned} · Weight {score.Weight} · Mean {Percent(score.Mean)} · Forbidden {score.Forbidden}")" />
+                    @if (score.Mean.HasValue) {
+                        <ProgressBar Value="@((double)score.Mean.Value * 100)" Max="100" aria-hidden="true" />
+                    }
+                    <TextBlock Value="@($"{(candidate.Target.Method.IsDetector() ? "No detector fee" : PromptExperimentEditor.Money(score.CostUsd))} · {Comparison(score)}")"
+                               TextStyle="TextStyle.Caption" />
+                    @if (edit.Metrics.TryGetValue(score.Candidate, out var metrics) && score.Completed > 0) {
+                        <TextBlock TextStyle="TextStyle.Caption" Value="@Performance(metrics, candidate.Target.Method.IsDetector())"
+                                   data-testid="experiment-performance" />
+                    }
+                    @if (score.Binary is { } binary) {
+                        <TextBlock Value="@($"Missed positives {PromptExperimentEditor.Rate(binary.FalseNegative, binary.TruePositive + binary.FalseNegative)}")" />
+                        <TextBlock Value="@($"False alarms {PromptExperimentEditor.Rate(binary.FalsePositive, binary.TrueNegative + binary.FalsePositive)} · Unresolved {binary.Unresolved}")" />
+                    }
+                </Stack>
+            </Grid>
+        }
+        @if (report.Scores.Any(score => score.Binary is not null)) {
+            <TextBlock TextStyle="TextStyle.Caption"
+                       Value="Binary rates use raw yes/no predictions and one correct yes/no label. Unresolved cases are excluded. The 95% Wilson intervals assume independent observations. Repeats or related examples can make them too narrow." />
+        }
+        @if (report.Positions.Any(row => row.Response?.Probability.HasValue == true || row.Response?.RiskScore.HasValue == true)) {
+            <Grid Columns="1" ColumnsMd="3" Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                <FormField Text="Preview yes threshold">
+                    <NumberInput @bind-Value="edit.Threshold" min="0" max="1" step="0.01" disabled="@Busy"
+                                 data-testid="experiment-threshold" />
+                </FormField>
+                <Button Text="Rescore without inference" Tone="ButtonTone.Default" Disabled="@Busy"
+                        Click="@(() => Preview.InvokeAsync(edit.Threshold))" data-testid="experiment-rescore" />
+                <Button Text="Restore saved thresholds" Tone="ButtonTone.Default" Disabled="@(Busy || !report.PreviewThreshold.HasValue)"
+                        Click="@(() => Preview.InvokeAsync(null))" />
+            </Grid>
+            @if (report.PreviewThreshold.HasValue) {
+                <TextBlock Value="@($"Preview at {report.PreviewThreshold:P1}. Saved responses are unchanged. Restore saved thresholds to run or review more cases.")" role="status" />
+            }
+        }
+        <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Small">
+            <FormField Text="Find language, family, prompt text, state or grade">
+                <TextInput @bind-Value="edit.Query" @bind-Value:after="edit.Refresh" Immediate="true" maxlength="256" Disabled="@Busy"
+                           data-testid="experiment-search" />
+            </FormField>
+            <FormField Text="Prompt length">
+                <SelectInput @bind-Value="edit.Length" @bind-Value:after="edit.Refresh" disabled="@Busy" data-testid="experiment-length">
+                    <option value="@PromptExperimentEditor.LengthRange.All">Any length</option>
+                    <option value="@PromptExperimentEditor.LengthRange.Short">Up to 128 characters</option>
+                    <option value="@PromptExperimentEditor.LengthRange.Medium">129–1,024 characters</option>
+                    <option value="@PromptExperimentEditor.LengthRange.Long">Over 1,024 characters</option>
+                </SelectInput>
+            </FormField>
+        </Grid>
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+            <Button Text="All candidates" Size="ButtonSize.Small" Disabled="@Busy" Tone="ButtonTone.Default"
+                    Click="@(() => edit.Filter(-1, false))" />
+            <Button Text="Errors only" Size="ButtonSize.Small" Disabled="@Busy" Tone="@(edit.ErrorsOnly ? ButtonTone.Primary : ButtonTone.Default)"
+                    Click="@(() => edit.Filter(edit.SelectedCandidate, !edit.ErrorsOnly))" data-testid="experiment-errors" />
+            @if (report.Plan.Candidates.Count > 1) {
+                <CheckBox TValue="bool" @bind-Value="edit.DifferencesOnly" @bind-Value:after="edit.Refresh" Disabled="@Busy" aria-label="Differences only" />
+                <TextBlock Value="Differences only" />
+                <CheckBox TValue="bool" @bind-Value="edit.RegressionsOnly" @bind-Value:after="edit.Refresh" Disabled="@Busy"
+                          aria-label="Lower scores than baseline" data-testid="experiment-regressions" />
+                <TextBlock Value="Lower scores than #1" />
+            }
+            <CheckBox TValue="bool" @bind-Value="edit.AttachmentsOnly" @bind-Value:after="edit.Refresh" Disabled="@Busy" aria-label="With file" />
+            <TextBlock Value="With file" />
+            <Button Text="Previous" Disabled="@(Busy || edit.Index == 0)" Tone="ButtonTone.Default" Click="@(() => edit.Index--)" />
+            <TextBlock Value="@($"{Math.Min(edit.Index + 1, edit.Visible.Count)} of {edit.Visible.Count}")" />
+            <Button Text="Next" Disabled="@(Busy || edit.Index + 1 >= edit.Visible.Count)" Tone="ButtonTone.Default" Click="@(() => edit.Index++)" />
+        </Cluster>
+        @if (edit.Current is { } position) {
+            var item = edit.Items[position.CaseId];
+            <TextBlock Value="@($"Case {item.Number} · Candidate #{position.Candidate + 1} · Repeat {position.Repeat} · {position.State} · {position.Evaluation?.Grade}")"
+                       TextStyle="TextStyle.Subtitle2" data-testid="experiment-detail" />
+            <TextBlock TextStyle="TextStyle.Caption" Value="@($"{item.Case.Partition} · {item.Case.Family} · {item.Case.Language} · {item.Case.Input.Length} characters · {item.Case.Attachment?.MediaType ?? "No file"}")" />
+            @if (item.Case.Attachment is { } attachment) {
+                @if (attachment.MediaType == "text/plain") {
+                    <FormField Text="Text appended to the input">
+                        <TextAreaInput ReadOnly="true" Rows="3" Value="@System.Text.Encoding.UTF8.GetString(attachment.Data)" />
+                    </FormField>
+                } else if (attachment.MediaType is "image/png" or "image/jpeg") {
+                    <img src="@($"data:{attachment.MediaType};base64,{Convert.ToBase64String(attachment.Data)}")"
+                         alt="Attached case input" class="max-h-48 max-w-full object-contain" />
+                }
+            }
+            @if (report.Plan.Candidates.Count > 1) {
+                <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Small">
+                    @foreach (var pair in report.Positions.Where(row => row.CaseId == position.CaseId && row.Repeat == position.Repeat)) {
+                        <FormField Text="@($"#{pair.Candidate + 1} · {pair.State} · {pair.Evaluation?.Grade} · {pair.DurationMilliseconds} ms")">
+                            <TextAreaInput ReadOnly="true" Rows="3" Value="@pair.Response?.Text" />
+                        </FormField>
+                    }
+                </Grid>
+            }
+            <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Small">
+                <FormField Text="Input">
+                    <TextAreaInput ReadOnly="true" Rows="3" Value="@item.Case.Input" />
+                </FormField>
+                @if (position.Response is { } response) {
+                    <FormField Text="Stored response">
+                        <TextAreaInput ReadOnly="true" Rows="3" Value="@response.Text" data-testid="experiment-response" />
+                    </FormField>
+                    @if (report.Plan.Candidates[position.Candidate].Target.Method.IsDetector()) {
+                        <TextBlock Value="@($"{position.DurationMilliseconds} ms · {(response.RiskScore is { } score ? $"Risk score {score:0.###}" : "Unresolved")} · Local detector")" />
+                    } else {
+                        <TextBlock Value="@($"{position.DurationMilliseconds} ms · {Tokens(response)} · {PromptExperimentEditor.Money(response.CostUsd)} · Probability {Percentage(response.Probability)}")" />
+                    }
+                    <TextBlock Value="@(string.Join(" · ", item.Case.Answers.Select(answer => $"{answer.Grade} – {answer.Text}")))" Class="break-all" />
+                }
+            </Grid>
+            @if (position.Response?.Reviews is { } changes) {
+                @foreach (var change in changes.Reverse()) {
+                    <TextBlock TextStyle="TextStyle.Caption" Class="break-all"
+                               Value="@($"r{change.Revision} · {change.AtUtc:u} · {change.ActorKind} {change.ActorId} · {change.Grade?.ToString() ?? "Automatic"} · {change.Reason}")" />
+                }
+            }
+            @if (position.State == PromptAttemptState.Completed && position.Response is not null && AllowEdit) {
+                <FormField Text="Reason for manual review">
+                    <TextInput @bind-Value="edit.Reason" Immediate="true" maxlength="512" Disabled="@(Busy || report.PreviewThreshold.HasValue)" />
+                </FormField>
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                    <TextBlock Value="Review grade" />
+                    @foreach (var grade in ReviewGrades) {
+                        <Button Text="@(grade?.ToString() ?? "Automatic")" Size="ButtonSize.Small" Disabled="@(Busy || report.PreviewThreshold.HasValue || string.IsNullOrWhiteSpace(edit.Reason))"
+                                Tone="@(grade == position.Review ? ButtonTone.Primary : ButtonTone.Default)"
+                                Click="@(() => Review.InvokeAsync(new(report.Plan.RunId, position.OperationId, position.Revision, grade, edit.Reason)))" />
+                    }
+                </Cluster>
+            }
+        } else {
+            <TextBlock Value="No results match the current filters." role="status" data-testid="experiment-empty" />
+        }
+    } else if (edit.Targets is not null) {
+        <PromptExperimentSetup Editor="@edit" Busy="@Busy" Plan="@Plan" />
+    } else {
+        <TextBlock Value="@($"New experiment · {edit.Cases.Count} cases selected. Return to the wizard to change the subset.")" />
+        <TextBlock Value="Saved runs for this version · latest 25" TextStyle="TextStyle.Subtitle2" />
+        @foreach (var row in edit.History) {
+            <Button Text="@($"{row.CreatedAtUtc.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC · {row.RunId}")" Disabled="@Busy"
+                    Click="@(() => Open.InvokeAsync(row.RunId))" Tone="ButtonTone.Default" data-testid="experiment-open" />
+        }
+    }
+</Stack>
+
+@code {
+    [Parameter, EditorRequired] public PromptExperimentEditor Editor { get; set; } = default!;
+    [Parameter] public bool AllowEdit { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback Refresh { get; set; }
+    [Parameter] public EventCallback Configure { get; set; }
+    [Parameter] public EventCallback Plan { get; set; }
+    [Parameter] public EventCallback<Guid> Open { get; set; }
+    [Parameter] public EventCallback<PromptExperimentEditor.AdvanceRequest> Advance { get; set; }
+    [Parameter] public EventCallback<Guid> Cancel { get; set; }
+    [Parameter] public EventCallback<double?> Preview { get; set; }
+    [Parameter] public EventCallback<ReviewPromptExperiment> Review { get; set; }
+
+    private static readonly PromptAnswerGrade?[] ReviewGrades = [null, .. Enum.GetValues<PromptAnswerGrade>()
+        .Where(grade => grade != PromptAnswerGrade.Unassessed).Cast<PromptAnswerGrade?>()];
+
+    private static string Percent(decimal? value) => value.HasValue ? value.Value.ToString("P1") : "—";
+    private static string Percentage(double? value) => value.HasValue ? value.Value.ToString("P1") : "—";
+    private static string Comparison(PromptExperimentScore score) => score.Candidate == 0 ? "Baseline"
+        : $"Delta from #1 {Percent(score.Difference)} across {score.Paired} pairs";
+
+    private static string Performance(PromptExperimentEditor.Performance metrics, bool detector) {
+        var latency = metrics.P95 is { } duration ? $"p95 {duration} ms over {metrics.Timed} timed results" : "Timing unavailable";
+        if (detector) {
+            return latency;
+        }
+        return metrics.Metered == 0 ? $"{latency} · Usage unknown"
+            : $"{latency} · {metrics.InputTokens:N0} input and {metrics.OutputTokens:N0} output tokens over {metrics.Metered} metered results";
+    }
+    private static string Tokens(PromptExperimentResponse response) => response.InputTokens.HasValue && response.OutputTokens.HasValue
+        ? $"{response.InputTokens} input / {response.OutputTokens} output" : "Usage unknown";
+}

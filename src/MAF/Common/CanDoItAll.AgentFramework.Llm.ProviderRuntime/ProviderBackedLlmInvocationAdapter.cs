@@ -26,6 +26,14 @@ public sealed class ProviderBackedLlmInvocationAdapter(
 
         var provider = request.Provider;
         var model = ResolveModel(provider, request.Model);
+        if (request.Settings?.MaxOutputTokens is { } limit) {
+            if (!RemoteBatchPolicy.Supports(provider, model) ||
+                limit is < RemoteBatchPolicy.MinimumOutputTokens or > RemoteBatchPolicy.MaximumOutputTokens ||
+                request.Attachments.Length != 0) {
+                throw new ArgumentException("A bounded text call requires a supported direct model and output limit.", nameof(request));
+            }
+            request = request with { SingleAttempt = true, MetadataOnly = true, RequireCompleteResponse = true };
+        }
         using var deadlineCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (request.Timeout is { } timeout)
         {
@@ -57,12 +65,17 @@ public sealed class ProviderBackedLlmInvocationAdapter(
                         provider.Name,
                         model,
                         request.CorrelationId,
-                        exception,
+                        request.MetadataOnly && exception is not (ProviderDecisionResponseException or DecisionInvocationException)
+                            ? null : exception,
                         aggregateUsage);
                 }
 
                 try
                 {
+                    if (request.Settings?.MaxOutputTokens is { } maximum &&
+                        (result.OutputTokens > maximum || result.CachedInputTokens > result.InputTokens)) {
+                        throw new LlmInvocationException(LlmInvocationFailureKind.ProviderFailure, provider.Name, model, request.CorrelationId);
+                    }
                     var attemptUsage = new LlmUsage(
                         result.InputTokens, result.OutputTokens, result.CachedInputTokens);
                     aggregateUsage = aggregateUsage is null
@@ -88,7 +101,7 @@ public sealed class ProviderBackedLlmInvocationAdapter(
                         aggregateUsage);
                 }
 
-                if (attempt >= MaximumEmptyResponseAttempts)
+                if (request.SingleAttempt || attempt >= MaximumEmptyResponseAttempts)
                 {
                     throw new LlmInvocationException(
                         LlmInvocationFailureKind.EmptyResponse,
@@ -131,6 +144,9 @@ public sealed class ProviderBackedLlmInvocationAdapter(
             {
                 EnsureProviderKindMatches(context.Descriptor, context.Query.Provider);
                 var driver = handle.ProviderFactory.Resolve<IProviderChatCompletionDriver>(context.Query.Provider.Kind);
+                if (request.RevalidateAsync is not null) {
+                    await request.RevalidateAsync(token).ConfigureAwait(false);
+                }
                 return await driver.CompleteChatAsync(context.Payload, token).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
@@ -149,7 +165,12 @@ public sealed class ProviderBackedLlmInvocationAdapter(
             BuildAttachments(request.Attachments),
             ResolveModelParameterConfiguration(request.Settings),
             request.Settings?.Temperature,
-            BuildResponseFormat(request.ResponseFormat)) { History = request.History };
+            BuildResponseFormat(request.ResponseFormat)) {
+                History = request.MetadataOnly ? request.History with { CurrentTurn = null } : request.History,
+                MetadataOnly = request.MetadataOnly,
+                MaxOutputTokens = request.Settings?.MaxOutputTokens,
+                RequireCompleteResponse = request.RequireCompleteResponse
+            };
 
     private async ValueTask<IProviderRuntimeHandle> GetRuntimeHandleAsync(
         ProviderProfile provider,

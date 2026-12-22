@@ -9,49 +9,45 @@
         <ChildContent>
             <div class="workflow-canvas-node-dialog workflow-canvas-node-dialog--single">
                 <main class="workflow-canvas-node-dialog__main">
-                    <section class="workflow-canvas-dialog-section">
-                        <TextBlock TextStyle="TextStyle.Eyebrow" Value="Required context" />
-                        <p class="workflow-canvas-help">@WorkflowPreviewInputSupport.BuildRequirementSummary(State.Requirements)</p>
-                        @if (!string.IsNullOrWhiteSpace(State.ProjectLoadError))
-                        {
+                    @if (State.Requirements.NeedsPreviewDialog) {
+                        @if (!string.IsNullOrWhiteSpace(State.ProjectLoadError)) {
                             <p class="workflow-canvas-error">@State.ProjectLoadError</p>
                         }
-                    </section>
+                        <section class="workflow-canvas-dialog-section">
+                            <Grid Gap="LayoutGap.Small" ColumnsLg="2">
+                                @if (Projects.Count > 0)
+                                {
+                                    <label class="workflow-canvas-field">
+                                        <span>Project</span>
+                                        <select class="form-input ui-input ui-input--outlined"
+                                                value="@State.ProjectId"
+                                                @onchange="HandlePreviewProjectChanged"
+                                                data-testid="@($"{TestIdPrefix}-project-select")">
+                                            <option value="">Choose project</option>
+                                            @foreach (var project in Projects)
+                                            {
+                                                <option value="@project.Id.ToString("D")">@project.Name</option>
+                                            }
+                                        </select>
+                                    </label>
+                                }
 
-                    <section class="workflow-canvas-dialog-section">
-                        <Grid Gap="LayoutGap.Small" ColumnsLg="2">
-                            @if (Projects.Count > 0)
-                            {
                                 <label class="workflow-canvas-field">
-                                    <span>Project</span>
-                                    <select class="form-input ui-input ui-input--outlined"
-                                            value="@State.ProjectId"
-                                            @onchange="HandlePreviewProjectChanged"
-                                            data-testid="@($"{TestIdPrefix}-project-select")">
-                                        <option value="">Choose project</option>
-                                        @foreach (var project in Projects)
-                                        {
-                                            <option value="@project.Id.ToString("D")">@project.Name</option>
-                                        }
-                                    </select>
+                                    <span>Project id</span>
+                                    <input class="form-input ui-input ui-input--outlined"
+                                           @bind="State.ProjectId" @bind:after="NotifyChangedAsync"
+                                           data-testid="@($"{TestIdPrefix}-project-id")" />
                                 </label>
-                            }
 
-                            <label class="workflow-canvas-field">
-                                <span>Project id</span>
-                                <input class="form-input ui-input ui-input--outlined"
-                                       @bind="State.ProjectId" @bind:after="NotifyChangedAsync"
-                                       data-testid="@($"{TestIdPrefix}-project-id")" />
-                            </label>
-
-                            <label class="workflow-canvas-field">
-                                <span>Parent node id</span>
-                                <input class="form-input ui-input ui-input--outlined"
-                                       @bind="State.ParentNodeId" @bind:after="NotifyChangedAsync"
-                                       data-testid="@($"{TestIdPrefix}-node-id")" />
-                            </label>
-                        </Grid>
-                    </section>
+                                <label class="workflow-canvas-field">
+                                    <span>Parent node id</span>
+                                    <input class="form-input ui-input ui-input--outlined"
+                                           @bind="State.ParentNodeId" @bind:after="NotifyChangedAsync"
+                                           data-testid="@($"{TestIdPrefix}-node-id")" />
+                                </label>
+                            </Grid>
+                        </section>
+                    }
 
                     @if (State.Requirements.SimulationRequirements.Count > 0)
                     {

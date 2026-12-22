@@ -19,7 +19,7 @@ internal sealed class WorkflowResponseFixture : IAsyncDisposable {
     internal Task ResponseWritten => responseWritten.Task;
 
     internal static async Task<WorkflowResponseFixture> StartAsync(string output, bool incomplete = false,
-        int maximumOutputTokens = 150, double? temperature = null) {
+        int maximumOutputTokens = 150, double? temperature = null, Action<JsonElement>? verifyRequest = null) {
         var fixture = new WorkflowResponseFixture();
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -35,6 +35,7 @@ internal sealed class WorkflowResponseFixture : IAsyncDisposable {
                     Assert.False(input.RootElement.TryGetProperty("temperature", out _));
                 }
                 Assert.Equal(maximumOutputTokens, input.RootElement.GetProperty("max_output_tokens").GetInt32());
+                verifyRequest?.Invoke(input.RootElement);
                 Assert.Equal(1, Interlocked.Increment(ref fixture.requests));
                 await context.Response.WriteAsJsonAsync(new {
                     id = "resp_workflow_fixture", @object = "response", created_at = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),

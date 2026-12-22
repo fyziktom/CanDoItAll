@@ -6,6 +6,7 @@ public static class ProviderProfileMetadataPropertyNames
     public const string ProviderTransport = "providerTransport";
     public const string ProviderPurpose = "providerPurpose";
     public const string SuggestedModels = "suggestedModels";
+    public const string PreserveModelCatalog = "preserveModelCatalog";
     public const string ModelThinkingEffortCapabilities = "modelThinkingEffortCapabilities";
     public const string SecretRecordId = "secretRecordId";
 }
@@ -389,6 +390,7 @@ public sealed record ProviderProfile(
     /// profiles).
     /// </summary>
     public string ConnectorPluginKey { get; init; } = string.Empty;
+    public const string OpenAiConnectorKey = "provider.openai";
 
     /// <summary>
     /// Credential of an imported profile (its shared provider source's access token); null for local profiles.
@@ -472,4 +474,6 @@ public sealed record ProviderHealthResult(
     /// does not discover them.
     /// </summary>
     public IReadOnlyList<ProviderModelThinkingEffortCapability>? ModelThinkingEffortCapabilities { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> DecisionModels { get; init; } = [];
 }

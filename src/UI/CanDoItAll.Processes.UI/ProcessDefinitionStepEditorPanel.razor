@@ -18,6 +18,12 @@
                         case ProcessNodeSettingsSection.Details:
             <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small" data-testid="processes-step-basic">
                 <TextBlock TextStyle="TextStyle.Eyebrow" Value="Basic" />
+                @if (State.ModelDecision is { } binding) {
+                    <TextBlock Value="@($"DecisionInput → {binding.Model} · {binding.Protocol}")" />
+                    <TextBlock Value="@binding.Question" />
+                    <Button Text="Edit model decision" Icon="edit" Disabled="@(Disabled || DecisionTargets is null)"
+                            Click="@(() => editingDecision = binding)" data-testid="process-edit-model-decision" />
+                }
                 <label class="text-xs font-semibold text-[var(--tone-text-muted)]" for="@FieldId("processes-step-title-input")">Title</label>
                 <input id="@FieldId("processes-step-title-input")"
                        class="min-h-9 w-full rounded-md border border-chrome-300 px-3 text-sm text-chrome-900 shadow-sm"
@@ -195,7 +201,22 @@
     }
 </Stack>
 
+@if (editingDecision is { } owner && ReferenceEquals(owner, State.ModelDecision) && !Disabled) {
+    <ProcessDecisionWizard @key="owner" Editing="owner" Catalog="DecisionTargets" Closed="@(() => editingDecision = null)"
+                           Apply="@(draft => ApplyDecision(owner, draft))" />
+}
+
 @code {
+    [CascadingParameter] public IProcessDecisionTargetCatalog? DecisionTargets { get; set; }
+    private Contracts.ProcessModelDecision? editingDecision;
+
+    private void ApplyDecision(Contracts.ProcessModelDecision owner, ProcessDecisionWizard.Submission draft) {
+        if (!Disabled && ReferenceEquals(editingDecision, owner) && ReferenceEquals(State.ModelDecision, owner) && draft.Decision is { } model) {
+            State.ModelDecision = model;
+            editingDecision = null;
+        }
+    }
+
     [Parameter, EditorRequired] public ProcessDefinitionStepEditorProjection StepEditor { get; set; } = default!;
     [Parameter, EditorRequired] public ProcessWorkspaceShellScope Scope { get; set; } = default!;
     [Parameter] public bool Disabled { get; set; }

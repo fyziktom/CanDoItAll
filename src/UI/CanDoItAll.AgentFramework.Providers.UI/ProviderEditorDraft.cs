@@ -27,6 +27,12 @@ public sealed class ProviderEditorDraft {
     }
 
     public ProviderProfileEditorModel Model { get; }
+    public string? DiscoverySummary { get; set; }
+    public bool IsNativeDecisionCandidate(string name) =>
+        Model.Kind == ProviderKind.Ollama && DetectedDecisionModels.Contains(name, StringComparer.Ordinal) ||
+        Model.Kind == ProviderKind.OpenAi && name == OpenAiModelIds.Gpt6Luna;
+
+    public IReadOnlyList<string> DetectedDecisionModels { get; set; } = [];
     public EditContext Context { get; }
     public string PendingTag {
         get => pendingTag;
@@ -52,6 +58,7 @@ public sealed class ProviderEditorDraft {
             return suggestedModelsText;
         }
         set {
+            DiscoverySummary = null;
             suggestedModelsText = value;
             Model.SuggestedModels = value.Split(['\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -70,6 +77,8 @@ public sealed class ProviderEditorDraft {
             return;
         }
         Model.Kind = kind;
+        DetectedDecisionModels = [];
+        DiscoverySummary = null;
         Model.BaseUrl = string.Empty;
         Model.ApiKeyEnvironmentVariable = string.Empty;
         Model.DefaultModel = string.Empty;
@@ -93,6 +102,8 @@ public sealed class ProviderEditorDraft {
                 using var document = JsonDocument.Parse(Model.ConfigurationJson);
                 if (document.RootElement.ValueKind != JsonValueKind.Object) {
                     validation.Add(new FieldIdentifier(Model, nameof(Model.ConfigurationJson)), "Configuration must be a JSON object.");
+                } else if (document.RootElement.TryGetProperty(DecisionModelPolicy.PropertyName, out _)) {
+                    DecisionModelPolicy.Read(Model.ConfigurationJson);
                 }
             } catch (JsonException) {
                 validation.Add(new FieldIdentifier(Model, nameof(Model.ConfigurationJson)), "Configuration must contain valid JSON. Your text is retained.");

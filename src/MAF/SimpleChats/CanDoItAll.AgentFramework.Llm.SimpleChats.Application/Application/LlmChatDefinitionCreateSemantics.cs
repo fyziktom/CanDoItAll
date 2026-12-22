@@ -17,6 +17,7 @@ internal static class LlmChatDefinitionCreateSemantics {
         }
 
         LlmChatDefinitionValidation.ValidateSettings(command.Settings, command.Timeout);
+        command.Decision?.Validate(command.SystemPrompt, command.Settings, command.ResponseFormat);
         return command with {
             Name = LlmChatDefinitionValidation.NormalizeRequired(command.Name,
                 LlmChatDefinitionValidation.MaximumNameLength, nameof(command.Name)),
@@ -44,7 +45,7 @@ internal static class LlmChatDefinitionCreateSemantics {
 
     public static LlmChatDefinitionCreateFingerprint Fingerprint(CreateLlmChatDefinitionCommand command) {
         var settings = LlmChatFingerprints.CreateRequestedSettings(command.ProviderProfileId, command.Model,
-            command.Settings, command.Timeout, command.ResponseFormat);
+            command.Settings, command.Timeout, command.ResponseFormat, command.Decision);
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream)) {
             writer.WriteStartObject();

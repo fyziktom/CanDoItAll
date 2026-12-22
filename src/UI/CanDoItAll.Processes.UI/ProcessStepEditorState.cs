@@ -28,6 +28,7 @@ public sealed partial class ProcessStepEditorState {
     public bool AllowsSafeRefusal { get; set; }
     public bool RequiresApproval { get; set; }
     public bool RequiresDecisionRecord { get; set; }
+    public Contracts.ProcessModelDecision? ModelDecision { get; set; }
     public ProcessDefinitionRoleKey? DecisionRoleKey { get; set; }
     public IReadOnlyList<ProcessDefinitionRoleProjection> RoleOptions { get; set; } = [];
     internal bool RebaseUnchangedStep { get; init; }
@@ -176,6 +177,7 @@ public sealed partial class ProcessStepEditorState {
         AllowsSafeRefusal = draft.Basic.AllowsSafeRefusal;
         RequiresApproval = draft.Basic.RequiresApproval;
         RequiresDecisionRecord = draft.Basic.RequiresDecisionRecord;
+        ModelDecision = draft.ModelDecision;
         DecisionRoleKey = draft.Basic.DecisionRoleKey;
         OperationTargetScope = draft.OperationContract.TargetScope;
         SelectedOperations = draft.OperationContract.AllowedOperations.ToHashSet();
@@ -201,6 +203,7 @@ public sealed partial class ProcessStepEditorState {
 
     private static bool SameStep(ProcessDefinitionStepDraftProjection? previous, ProcessDefinitionStepDraftProjection current)
         => previous is not null && previous.Basic == current.Basic && previous.Contracts == current.Contracts &&
+            previous.ModelDecision == current.ModelDecision &&
             previous.OperationContract.TargetScope == current.OperationContract.TargetScope &&
             previous.OperationContract.AllowedOperations.SequenceEqual(current.OperationContract.AllowedOperations) &&
             previous.BranchOutcomes.SequenceEqual(current.BranchOutcomes) && previous.ArtifactExpectations.SequenceEqual(current.ArtifactExpectations) &&
@@ -266,7 +269,7 @@ public sealed partial class ProcessStepEditorState {
                     .Where(artifact => !string.IsNullOrWhiteSpace(artifact.SubprocessChildStepKey) ||
                                        !string.IsNullOrWhiteSpace(artifact.SubprocessChildArtifactTitle) ||
                                        artifact.SubprocessChildArtifactExpectationId.HasValue)
-                    .ToArray()));
+                    .ToArray())) { ModelDecision = ModelDecision };
     }
 
     public void ToggleOperation(
@@ -505,6 +508,7 @@ public static ProcessDefinitionStepKind ParseStepKind(ChangeEventArgs args)
             AllowsSafeRefusal,
             RequiresApproval,
             RequiresDecisionRecord,
+            ModelDecision,
             DecisionRoleKey,
             OperationTargetScope,
             SelectedOperations.ToArray(),
@@ -531,6 +535,7 @@ public static ProcessDefinitionStepKind ParseStepKind(ChangeEventArgs args)
         bool AllowsSafeRefusal,
         bool RequiresApproval,
         bool RequiresDecisionRecord,
+        Contracts.ProcessModelDecision? ModelDecision,
         ProcessDefinitionRoleKey? DecisionRoleKey,
         ProcessDefinitionStepTargetScopeKind OperationTargetScope,
         IReadOnlyList<ProcessDefinitionStepOperationKind> SelectedOperations,
@@ -555,6 +560,7 @@ public static ProcessDefinitionStepKind ParseStepKind(ChangeEventArgs args)
             AllowsSafeRefusal == other.AllowsSafeRefusal &&
             RequiresApproval == other.RequiresApproval &&
             RequiresDecisionRecord == other.RequiresDecisionRecord &&
+            ModelDecision == other.ModelDecision &&
             DecisionRoleKey == other.DecisionRoleKey &&
             OperationTargetScope == other.OperationTargetScope &&
             SelectedOperations.SequenceEqual(other.SelectedOperations) &&
@@ -590,6 +596,7 @@ public static ProcessDefinitionStepKind ParseStepKind(ChangeEventArgs args)
         AllowsSafeRefusal = current.AllowsSafeRefusal == submitted.AllowsSafeRefusal ? AllowsSafeRefusal : current.AllowsSafeRefusal;
         RequiresApproval = current.RequiresApproval == submitted.RequiresApproval ? RequiresApproval : current.RequiresApproval;
         RequiresDecisionRecord = current.RequiresDecisionRecord == submitted.RequiresDecisionRecord ? RequiresDecisionRecord : current.RequiresDecisionRecord;
+        ModelDecision = current.ModelDecision == submitted.ModelDecision ? ModelDecision : current.ModelDecision;
         DecisionRoleKey = current.DecisionRoleKey == submitted.DecisionRoleKey ? DecisionRoleKey : current.DecisionRoleKey;
         OperationTargetScope = current.OperationTargetScope == submitted.OperationTargetScope ? OperationTargetScope : current.OperationTargetScope;
         SelectedOperations = current.SelectedOperations.SequenceEqual(submitted.SelectedOperations) ? SelectedOperations : current.SelectedOperations.ToHashSet();

@@ -18,12 +18,30 @@ public sealed class LlmChatOperationAdmissionService(
     ILlmChatConversationEngine conversationEngine,
     ILlmChatOperationEvidenceSink evidenceSink,
     TimeProvider timeProvider,
-    LlmChatOperationEventJournal eventJournal)
+    LlmChatOperationEventJournal eventJournal,
+    IPromptFirewall? firewall = null)
 {
-    internal Task<Result<LlmChatSendAdmission>> AdmitAsync(
-        SendLlmChatTurnCommand command,
-        CancellationToken cancellationToken)
-        => unitOfWork.ExecuteAsync(async token =>
+    internal async Task<Result<LlmChatSendAdmission>> AdmitAsync(
+        SendLlmChatTurnCommand command, CancellationToken cancellationToken) {
+        var mayStart = true;
+        if (firewall is not null && await firewall.AppliesAsync(PromptChannel.SimpleChat, cancellationToken)) {
+            mayStart = await unitOfWork.ExecuteAsync(async token => {
+                await LlmChatWriteAdmission.RequireTargetAsync(command.ConversationId.Value, token, LlmChatWriteResource.ConversationOperation);
+                if (await operationRepository.TryGetAsync(command.OperationId, token) is not null) {
+                    return false;
+                }
+                var current = await conversationRepository.TryGetAsync(command.ConversationId, token);
+                return current is { Status: not LlmChatConversationStatus.Archived } &&
+                    (command.CanStartNewTurn is null || await command.CanStartNewTurn(current.DefinitionId, token));
+            }, cancellationToken);
+            if (mayStart) {
+                var result = await firewall.InspectAsync(new(PromptChannel.SimpleChat, command.Message), cancellationToken);
+                if (!result.Allowed) {
+                    return Result<LlmChatSendAdmission>.Failure(Error.Validation(result.Message, result.Code));
+                }
+            }
+        }
+        return await unitOfWork.ExecuteAsync(async token =>
         {
             await LlmChatWriteAdmission.RequireTargetAsync(command.ConversationId.Value, token, LlmChatWriteResource.ConversationOperation);
             var turnState = await turnStateRepository.LockAsync(command.ConversationId, token)
@@ -66,7 +84,7 @@ public sealed class LlmChatOperationAdmissionService(
                     : Result<LlmChatSendAdmission>.Failure(LlmChatErrors.OperationIdConflict());
             }
 
-            if (command.CanStartNewTurn is { } canStart && !await canStart(conversation.DefinitionId, token)) {
+            if (!mayStart || command.CanStartNewTurn is { } canStart && !await canStart(conversation.DefinitionId, token)) {
                 return Result<LlmChatSendAdmission>.Failure(LlmChatErrors.ConversationNotFound());
             }
 
@@ -125,6 +143,7 @@ public sealed class LlmChatOperationAdmissionService(
                 token).ConfigureAwait(false);
             return Result<LlmChatSendAdmission>.Success(new(admittedOperation, true));
         }, cancellationToken);
+    }
 
     private static bool Matches(
         LlmChatOperation operation,

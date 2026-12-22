@@ -17,7 +17,8 @@ public sealed record CreateLlmChatDefinitionCommand(
     TimeSpan? Timeout,
     LlmResponseFormat? ResponseFormat,
     string RevisionReason,
-    IReadOnlyList<string>? Tags = null);
+    IReadOnlyList<string>? Tags = null,
+    LlmChatDecisionPreset? Decision = null);
 
 public sealed record UpdateLlmChatDefinitionCommand(
     LlmChatDefinitionId DefinitionId,
@@ -32,7 +33,8 @@ public sealed record UpdateLlmChatDefinitionCommand(
     LlmResponseFormat? ResponseFormat,
     string RevisionReason,
     long ExpectedConcurrencyToken,
-    IReadOnlyList<string>? Tags = null);
+    IReadOnlyList<string>? Tags = null,
+    LlmChatDecisionPreset? Decision = null);
 
 public sealed record ChangeLlmChatDefinitionStatusCommand(
     LlmChatDefinitionId DefinitionId,

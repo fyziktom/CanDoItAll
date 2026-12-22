@@ -253,6 +253,53 @@ else {
                                 case AgentEditorSection.Memory:
                                     @DeferredSection?.Invoke(new(sectionState.Origin, sectionDraft, definition.Section))
                                     break;
+                                case AgentEditorSection.Decisions:
+                                    var access = sectionDraft.DecisionToolAccess;
+                                    var options = sectionState.DecisionTargets;
+                                    var selected = options.FirstOrDefault(item => item.Target == access.Target && item.Endpoint == access.Endpoint);
+                                    var position = selected is null ? access.Target is null ? 0 : -1
+                                        : options.TakeWhile(item => item != selected).Count() + 1;
+                                    <FormSection Title="Decision tool" Description="Let this agent send a text and a yes/no question to one model. The tool returns a probability. The agent keeps its main chat model.">
+                                        <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" data-testid="agents-catalog-decision-tool">
+                                            <FormField Text="Allowed provider, model and protocol">
+                                                <SelectInput TValue="int" Value="@position"
+                                                             ValueChanged="index => ChooseDecisionTool(sectionState, index)"
+                                                             ValueExpression="@(() => position)" disabled="@sectionState.IsMutationBlocked"
+                                                             data-testid="agents-catalog-decision-target">
+                                                    <option value="0">Disabled</option>
+                                                    @if (position < 0) {
+                                                        <option value="-1" disabled>Unavailable · @access.Target?.Model</option>
+                                                    }
+                                                    @for (var index = 0; index < options.Count; index++) {
+                                                        var route = options[index];
+                                                        <option value="@(index + 1)">@route.Provider · @route.Target.Model · @route.Target.Protocol · @(route.LocalOnly ? "Local" : "External")</option>
+                                                    }
+                                                </SelectInput>
+                                            </FormField>
+                                            @if (position < 0) {
+                                                <Alert AlertStyle="AlertStyle.Warning">The saved route is unavailable. Choose a current model or disable the tool before saving.</Alert>
+                                            }
+                                            @if (sectionState.AreProvidersLoaded && options.Count == 0) {
+                                                <TextBlock TextStyle="TextStyle.Body2">Enable a decision model on a provider in Providers, then reopen the agent.</TextBlock>
+                                            }
+                                            @if (selected is not null) {
+                                                <TextBlock TextStyle="TextStyle.Body2" Value="@($"Destination · {selected.Endpoint}")" />
+                                                @if (!sectionDraft.Permissions.CanUseTools) {
+                                                    <Alert AlertStyle="AlertStyle.Warning">Enable Allow tool use on the Runtime tab to make this tool available.</Alert>
+                                                }
+                                                @if (!selected.LocalOnly) {
+                                                    <CheckboxOption TValue="bool" Value="@access.AllowExternal"
+                                                                    ValueChanged="value => sectionState.Changed.InvokeAsync(new AgentEditorCoreIntent.DecisionTool(access with { AllowExternal = value }))"
+                                                                    data-testid="agents-catalog-decision-external">
+                                                        Allow sending the question and input to this provider. Charges may apply.
+                                                    </CheckboxOption>
+                                                } else {
+                                                    <TextBlock TextStyle="TextStyle.Body2">Only the selected local route is allowed. If unavailable, the call stops.</TextBlock>
+                                                }
+                                            }
+                                        </Stack>
+                                    </FormSection>
+                                    break;
                                 case AgentEditorSection.Images:
                                     <FormSection Title="Image Generation" Description="Control whether this agent may generate image deliverables and which image provider it should use.">
                                         <Grid Gap="LayoutGap.Large" ColumnsMd="3" data-testid="agents-catalog-image-generation-access">
@@ -402,6 +449,15 @@ else {
 }
 
 @code {
+    private static Task ChooseDecisionTool(AgentEditorCoreState state, int index) {
+        if (index < 0 || index > state.DecisionTargets.Count || state.IsMutationBlocked) {
+            return Task.CompletedTask;
+        }
+        var option = index == 0 ? null : state.DecisionTargets[index - 1];
+        return state.Changed.InvokeAsync(new AgentEditorCoreIntent.DecisionTool(
+            option is null ? new() : new(option.Target, Endpoint: option.Endpoint)));
+    }
+
     private RenderFragment VoiceOption(AgentEditorCoreState sectionState) => @<CheckboxOption TValue="bool"
                 Value="@sectionState.Draft.VoiceAccess.CanUseVoiceMode"
                 ValueChanged="value => sectionState.Changed.InvokeAsync(new AgentEditorCoreIntent.Voice(value))"

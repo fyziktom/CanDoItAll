@@ -27,7 +27,7 @@ public sealed class PromptsOwnerPersistenceTests {
         await using var canonical = await application.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         await using var owner = await application.Services.GetRequiredService<IDbContextFactory<PromptsDbContext>>().CreateDbContextAsync();
         var entities = owner.GetService<IDesignTimeModel>().Model.GetEntityTypes().ToArray();
-        Assert.Equal(10, entities.Length);
+        Assert.Equal(CurrentDatabaseModelAssertions.PromptsEntityCount, entities.Length);
         foreach (var entity in entities) {
             var full = Assert.IsAssignableFrom<IEntityType>(canonical.GetService<IDesignTimeModel>().Model.FindEntityType(entity.ClrType));
             Assert.Equal(full.ToDebugString(MetadataDebugStringOptions.LongDefault), entity.ToDebugString(MetadataDebugStringOptions.LongDefault));

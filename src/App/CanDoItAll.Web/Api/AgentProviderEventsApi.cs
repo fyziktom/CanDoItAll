@@ -1,4 +1,5 @@
 using CanDoItAll.AgentFramework.Core;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
 using IProviderRuntimeAdministrationService = CanDoItAll.Modules.AgentFramework.ProviderManagement.IProviderRuntimeAdministrationService;
@@ -111,6 +112,10 @@ internal static class AgentProviderEventsApi
                 "providers.not-found");
         }
 
+        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.ProviderTest,
+            PromptProtectionApi.ProviderInput(request.SystemPrompt, request.Messages, request.Prompt))) is { } denied) {
+            return denied;
+        }
         var operationId = Guid.NewGuid();
         ServerSentEventResponseWriter.Prepare(context.Response);
         await ServerSentEventResponseWriter.WriteEventAsync(

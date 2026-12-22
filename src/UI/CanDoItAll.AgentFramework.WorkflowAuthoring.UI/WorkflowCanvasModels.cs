@@ -103,6 +103,8 @@ public sealed class WorkflowCanvasNodeDraft(WorkflowNodeId id, WorkflowNodeKind 
 
     public string Model { get; set => Changes.Set(WorkflowDraftField.Model, ref field, value); } = string.Empty;
 
+    public WorkflowDecisionBinding? Decision { get; set => Changes.Set(WorkflowDraftField.Decision, ref field, value); }
+
     public Guid? AgentId { get; set => Changes.Set(WorkflowDraftField.AgentId, ref field, value); }
 
     public WorkflowId? SubworkflowId { get; set => Changes.Set(WorkflowDraftField.SubworkflowId, ref field, value); }
@@ -307,6 +309,7 @@ public static class WorkflowCanvasDefinitionMapper
                 ComponentId = node.Settings.ComponentId,
                 ProviderProfileId = node.Settings.ProviderProfileId,
                 Model = node.Settings.Model,
+                Decision = node.Settings.Decision,
                 AgentId = node.Settings.AgentId,
                 SubworkflowId = node.Settings.SubworkflowId,
                 ExternalRequestKind = node.Settings.ExternalRequestKind,
@@ -358,6 +361,7 @@ public static class WorkflowCanvasDefinitionMapper
                     InputShape = node.InputShape,
                     ResultShape = node.ResultShape,
                     ProviderProfileId = node.ProviderProfileId,
+                    Decision = node.Decision,
                     Model = node.Model,
                     ExecutorId = node.ExecutorId,
                     ExecutorSettingsJson = node.ExecutorSettingsJson,
@@ -417,6 +421,11 @@ public static class WorkflowCanvasDefinitionMapper
         var nodes = document.Nodes
             .Select(node => BuildWorkbenchNode(node, componentsById, executorsById, issuesByNode))
             .ToList();
+        var chrome = BuildChrome(executors, secrets);
+        var nodeActions = chrome.QuickCreateActions.Where(item => item.ActionId != WorkflowExecutorCanvasCatalog.MenuId).ToList();
+        if (chrome.QuickCreateActions.Any(item => item.ActionId == WorkflowExecutorCanvasCatalog.MenuId)) {
+            nodeActions.Add(NodeMenuAction(WorkflowNodeKind.Executor));
+        }
         var decisionSummariesBySource = document.Edges
             .GroupBy(edge => edge.SourceNodeId)
             .Where(group => group.Count() > 1 || group.Any(edge => edge.Routing.Kind != WorkflowRouteKind.Always))
@@ -429,6 +438,14 @@ public static class WorkflowCanvasDefinitionMapper
             .ToHashSet(StringComparer.Ordinal);
         foreach (var node in nodes)
         {
+            if (node.Kind != nameof(WorkflowNodeKind.End)) {
+                node.ContextActions.Insert(0, new CanvasWorkbenchAction {
+                    ActionId = AddAfterActionId, Label = "Add after", MenuLabel = "Add after",
+                    Description = "Insert a step on an outgoing route.", Icon = "add", Tone = "accent",
+                    SubmenuLayout = "hive", Children = nodeActions
+                });
+            }
+
             if (decisionNodeIds.Contains(node.Id))
             {
                 AddDecisionContextActions(node);
@@ -483,7 +500,7 @@ public static class WorkflowCanvasDefinitionMapper
             Nodes = nodes,
             Links = links,
             UiState = resolvedUiState,
-            Chrome = BuildChrome(executors, secrets)
+            Chrome = chrome
         };
     }
 
@@ -741,44 +758,69 @@ public static class WorkflowCanvasDefinitionMapper
         }
     }
 
+    internal const string BeginSetup = "workflow-setup";
+    internal const string SubmitSetup = "workflow-submit";
+    public const string AddAfterActionId = "workflow-node:add-after";
+
     private static CanvasWorkbenchChrome BuildChrome(
         IReadOnlyList<WorkflowExecutorDescriptor> executors,
-        IReadOnlyList<WorkflowSecretOption> secrets)
-    {
-        return new CanvasWorkbenchChrome
-        {
-            HintText = "Select workflow nodes, add typed steps from the toolbox, connect ports, validate, and run previews.",
-            EmptyStateKicker = "Workflow canvas",
-            EmptyStateTitle = "No workflow nodes",
-            EmptyStateDescription = "Use the toolbox to add typed workflow steps.",
-            FocusActionLabel = "Focus start",
-            ShowQuickCreateRail = true,
-            CollapseOnDoubleClick = false,
-            QuickCreateActions = WorkflowCanvasDecisionCatalog.BuildQuickCreateActions()
-                .Concat(CreatableNodeKinds
-                    .Select(kind => new CanvasWorkbenchAction
-                    {
-                        ActionId = BuildCreateActionId(kind),
-                        Label = ResolveDefaultNodeName(kind),
-                        MenuLabel = ResolveDefaultNodeName(kind),
-                        Description = ResolveDefaultInstructions(kind),
-                        Icon = ResolveIcon(kind),
-                        Tone = ResolveTone(kind),
-                        SetupRendererKey = $"workflow-node-{kind.ToString().ToLowerInvariant()}",
-                        RequiresInput = true,
-                        CreateMode = "dialog",
-                        TitlePlaceholder = ResolveDefaultNodeName(kind),
-                        NotesPlaceholder = ResolveDefaultInstructions(kind),
-                        SubmitLabel = "Add node",
-                        InputFields = BuildNodeSetupFields(kind),
-                        DefaultInputValues = BuildNodeDefaultInputValues(kind)
-                    }))
-                .Concat(WorkflowExecutorCanvasCatalog.BuildQuickCreateActions(executors, secrets))
-                .ToList()
+        IReadOnlyList<WorkflowSecretOption> secrets) => new() {
+        HintText = "Right-click a step to add after it, or use + to insert at the selection.",
+        EmptyStateKicker = "Workflow canvas",
+        EmptyStateTitle = "No workflow nodes",
+        EmptyStateDescription = "Use + to add a workflow step.",
+        FocusActionLabel = "Focus start",
+        ShowQuickCreateRail = true,
+        CollapseOnDoubleClick = false,
+        QuickCreateActions = [
+            .. WorkflowCanvasDecisionCatalog.BuildQuickCreateActions().Select(MenuAction),
+            .. CreatableNodeKinds.Select(NodeMenuAction),
+            .. WorkflowExecutorCanvasCatalog.BuildQuickCreateActions(executors, secrets).Select(MenuAction)
+        ]
+    };
+
+    // The menu carries only the intent. Resolve the current form, secret options and route when opened.
+    private static CanvasWorkbenchAction MenuAction(CanvasWorkbenchAction action) => new() {
+        ActionId = action.ActionId, Label = action.Label, MenuLabel = action.MenuLabel,
+        Description = action.Description, Icon = action.Icon, Tone = action.Tone,
+        SubmenuLayout = action.SubmenuLayout, MenuSize = action.MenuSize, CreateMode = BeginSetup,
+        Children = action.Children.Select(MenuAction).ToList()
+    };
+
+    private static CanvasWorkbenchAction NodeMenuAction(WorkflowNodeKind kind) => new() {
+        ActionId = BuildCreateActionId(kind),
+        Label = ResolveDefaultNodeName(kind),
+        MenuLabel = ResolveDefaultNodeName(kind),
+        Description = ResolveDefaultInstructions(kind),
+        Icon = ResolveIcon(kind),
+        Tone = ResolveTone(kind),
+        CreateMode = BeginSetup
+    };
+
+    internal static CanvasWorkbenchAction NodeSetup(WorkflowNodeKind kind, IReadOnlyList<WorkflowNodeBindingOption>? bindings = null) {
+        var action = NodeMenuAction(kind);
+        action.SetupRendererKey = $"workflow-node-{kind.ToString().ToLowerInvariant()}";
+        action.RequiresInput = true;
+        action.CreateMode = SubmitSetup;
+        action.NotesLabel = kind switch {
+            WorkflowNodeKind.HumanInput => "Request to the reviewer",
+            WorkflowNodeKind.Artifact => "What should be captured?",
+            WorkflowNodeKind.AgentStep => "Instructions to the agent",
+            WorkflowNodeKind.Subworkflow => "Handoff instructions",
+            WorkflowNodeKind.Triage => "How should inputs be classified?",
+            _ => "Transformation instructions"
         };
+        action.NotesPlaceholder = action.Description;
+        if (kind == WorkflowNodeKind.Artifact) {
+            action.Description = "Draft only. Use an executor for artifact output in a runnable workflow.";
+        }
+        action.SubmitLabel = "Add node";
+        action.InputFields = BuildNodeSetupFields(kind, bindings);
+        action.DefaultInputValues = BuildNodeDefaultInputValues(kind);
+        return action;
     }
 
-    private static List<CanvasWorkbenchInputField> BuildNodeSetupFields(WorkflowNodeKind kind)
+    private static List<CanvasWorkbenchInputField> BuildNodeSetupFields(WorkflowNodeKind kind, IReadOnlyList<WorkflowNodeBindingOption>? bindings)
     {
         var fields = new List<CanvasWorkbenchInputField>
         {
@@ -811,29 +853,25 @@ public static class WorkflowCanvasDefinitionMapper
             });
         }
 
-        if (kind == WorkflowNodeKind.AgentStep)
-        {
-            fields.Add(new CanvasWorkbenchInputField
-            {
-                Key = "agentId",
+        if (kind is WorkflowNodeKind.AgentStep or WorkflowNodeKind.Subworkflow) {
+            var agent = kind == WorkflowNodeKind.AgentStep;
+            var label = agent ? "Agent" : "Subworkflow";
+            var select = bindings is { Count: > 0 };
+            fields.Add(new CanvasWorkbenchInputField {
+                Key = agent ? "agentId" : "subworkflowId",
                 SectionKey = "binding",
-                SectionTitle = "Binding",
-                SectionDescription = "Optional for now; bind the node to an agent when the id is known.",
-                Label = "Agent id",
-                Placeholder = "00000000-0000-0000-0000-000000000000"
-            });
-        }
-
-        if (kind == WorkflowNodeKind.Subworkflow)
-        {
-            fields.Add(new CanvasWorkbenchInputField
-            {
-                Key = "subworkflowId",
-                SectionKey = "binding",
-                SectionTitle = "Binding",
-                SectionDescription = "Optional for now; bind the node to another workflow when the id is known.",
-                Label = "Subworkflow id",
-                Placeholder = "00000000-0000-0000-0000-000000000000"
+                SectionTitle = label,
+                SectionDescription = (select ? "Choose a draft or active definition, or bind later." :
+                    "No choices available. Enter a known ID or bind later.") + " This step is draft-only. Use an executor for active workflows.",
+                Label = select ? label : $"{label} ID",
+                InputMode = select ? "select" : "text",
+                Placeholder = select ? "Bind later" : "00000000-0000-0000-0000-000000000000",
+                Options = (bindings ?? []).ToLookup(item => item.Name, StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+                    .SelectMany(group => group.Select(item => new CanvasWorkbenchInputOption {
+                        Value = item.Id.ToString("D"),
+                        Label = group.Count() > 1 ? $"{item.Name} · {item.Id:D}" : item.Name
+                    })).ToList()
             });
         }
 

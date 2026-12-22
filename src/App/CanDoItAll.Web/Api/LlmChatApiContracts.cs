@@ -76,7 +76,10 @@ internal sealed record LlmChatDefinitionMutationApiRequest(
     IReadOnlyList<string>? Tags,
     string RevisionReason,
     LlmChatResponseFormatApiRequest? ResponseFormat = null,
-    long? ExpectedConcurrencyToken = null);
+    long? ExpectedConcurrencyToken = null) {
+    [System.ComponentModel.Description("Optional predicate preset. Supply the question in systemPrompt and omit chat generation settings.")]
+    public LlmChatDecisionPreset? Decision { get; init; }
+}
 
 /// <summary>
 /// Model settings of the definition revision written by a create or update request. Members not listed here are
@@ -240,6 +243,10 @@ internal sealed record LlmChatDefinitionApiResponse(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [System.ComponentModel.Description("Decision mode and threshold. Omitted for ordinary chats.")]
+    public LlmChatDecisionPreset? Decision { get; init; }
+
     /// <summary>Model settings of the current revision. Omitted in list items.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LlmChatModelSettingsApiResponse? ModelSettings { get; init; }
@@ -319,7 +326,11 @@ internal sealed record LlmChatDefinitionEditorApiResponse(
     string RevisionReason,
     long ConcurrencyToken,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc) {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [System.ComponentModel.Description("Decision mode and threshold. Omitted for ordinary chats.")]
+    public LlmChatDecisionPreset? Decision { get; init; }
+}
 
 /// <summary>Model settings stored with an LLM Chat definition revision.</summary>
 /// <param name="Temperature">Sampling temperature from 0 through 2, or null when the provider decides.</param>
@@ -480,7 +491,10 @@ internal sealed record LlmChatProviderOptionApiResponse(
     string ProviderName,
     [property: JsonConverter(typeof(LlmChatCamelCaseEnumJsonConverter<ProviderKind>))]
     ProviderKind ProviderKind,
-    IReadOnlyList<LlmChatModelOptionApiResponse> Models);
+    IReadOnlyList<LlmChatModelOptionApiResponse> Models) {
+    [System.ComponentModel.Description("Approved decision models and protocols for this provider.")]
+    public IReadOnlyList<DecisionTarget> Decisions { get; init; } = [];
+}
 
 /// <summary>A model offered by a provider profile to LLM Chat definitions.</summary>
 /// <param name="Model">Model identifier; send it as <c>model</c> when creating or updating a definition.</param>

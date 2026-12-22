@@ -27,7 +27,7 @@ public sealed class AuditedLlmChatStreamingInvocationPort(
         request = LlmChatHistoryContext.Attach(request, operationId, operationScope.Current?.HistoryCaller);
         var firstHistoryAttempt = request.History.Attempts.Count;
         var requestedEffort = request.Settings?.ThinkingEffort;
-        var effectiveEffort = requestedEffort ??
+        var effectiveEffort = inner is LlmChatDecisionStream ? null : requestedEffort ??
             capabilityResolver.ResolveProviderDefaultThinkingEffort(request.Provider, request.Model);
         consumerState.Reset();
         LlmStreamingAttemptStarted? activeAttempt = null;

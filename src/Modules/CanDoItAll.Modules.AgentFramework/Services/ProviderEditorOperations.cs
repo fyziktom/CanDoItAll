@@ -30,8 +30,13 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
         if (!await session.Editor.ValidateAsync()) {
             return new(ProviderFeedbackKind.Error, "Provider save rejected", "Correct the invalid provider fields before saving.");
         }
-        var submission = Unresolved is { RetryAllowed: true, Submission: { } retry }
-            ? retry : ProviderEditorSubmission.CaptureForSave(session.Draft, session.Editor);
+        ProviderEditorSubmission submission;
+        try {
+            submission = Unresolved is { RetryAllowed: true, Submission: { } retry }
+                ? retry : ProviderEditorSubmission.CaptureForSave(session.Draft, session.Editor, session.Original);
+        } catch (InvalidOperationException) {
+            return new(ProviderFeedbackKind.Error, "Provider save rejected", "Check provider configuration before saving the catalog.");
+        }
         var request = submission.CreateRequest();
         if (string.IsNullOrWhiteSpace(request.DefaultModel) ||
             (request.SuggestedModels.Count > 0 && !request.SuggestedModels.Contains(request.DefaultModel.Trim(), StringComparer.OrdinalIgnoreCase))) {
@@ -104,6 +109,40 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
         }
     }
 
+    public async Task<ProviderEditorFeedback?> ProbeDecisionAsync(DecisionTarget? target, Func<CancellationToken, ValueTask> revalidate) {
+        if (WritesBlocked || !session.CanEdit || session.IsSourceManaged || target is null ||
+            session.SelectedProvider is not { } profile || DecisionModelPolicy.Resolve(profile, target) is not { } binding) {
+            return null;
+        }
+        var config = session.Draft.ConfigurationJson;
+        var operation = Begin();
+        try {
+            var bindings = DecisionModelPolicy.Read(config);
+            if (!bindings.Contains(binding) || session.Draft.BaseUrl?.Trim().TrimEnd('/') != binding.Endpoint) {
+                return new(ProviderFeedbackKind.Warning, "Review changes", "Save the current target before running a probe.");
+            }
+            var feedback = await commands.ProbeDecisionAsync(target, binding, revalidate, operation.Token);
+            if (!IsCurrent(operation)) {
+                return null;
+            }
+            if (feedback.Kind == ProviderFeedbackKind.Success) {
+                if (config != session.Draft.ConfigurationJson) {
+                    return new(ProviderFeedbackKind.Warning, "Probe passed", "The draft changed while testing. No verification time was applied.");
+                }
+                var verified = binding with { VerifiedAtUtc = DateTimeOffset.UtcNow };
+                session.Draft.ConfigurationJson = DecisionModelPolicy.Write(config, bindings.Select(item => item == binding ? verified : item).ToArray());
+                session.Editor.Notify(nameof(session.Draft.ConfigurationJson));
+            }
+            return feedback;
+        } catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) {
+            return null;
+        } catch (Exception failure) when (failure is not UnauthorizedAccessException) {
+            return new(ProviderFeedbackKind.Warning, "Probe unavailable", "Check provider history before retrying.");
+        } finally {
+            End(operation);
+        }
+    }
+
     public async Task<ProviderEditorFeedback?> CheckHealthAsync() {
         if (WritesBlocked || !session.CanEdit || session.State.ProviderId is not { } providerId) {
             return null;
@@ -133,6 +172,9 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
             }
             if (!IsCurrent(operation)) {
                 return null;
+            }
+            if (!sourceManaged && result.Health is { Success: true } hint) {
+                session.Editor.DetectedDecisionModels = hint.DecisionModels;
             }
             return result.Health is { } health
                 ? new(health.Success ? ProviderFeedbackKind.Success : ProviderFeedbackKind.Warning,
@@ -172,11 +214,24 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
             if (submission.HasLaterEdits(session.Draft)) {
                 return new(ProviderFeedbackKind.Warning, "Provider draft changed", "The discovery result was not applied because the draft changed. Retry discovery when ready.");
             }
-            session.Draft.ModelPrices = result.Value!.ModelPrices;
+            var configuration = ProviderMetadata.PreserveModelCatalog(session.Draft.ConfigurationJson);
+            var discovered = result.Value!.Models;
+            var previous = session.Draft.SuggestedModels.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var added = discovered.Except(previous, StringComparer.OrdinalIgnoreCase).Count();
+            var removed = previous.Except(discovered, StringComparer.OrdinalIgnoreCase).Count();
+            session.Editor.DetectedDecisionModels = result.Value.DecisionModels;
+            session.Editor.DiscoverySummary = $"{discovered.Count} available · {added} added · {removed} removed from this draft";
+            session.Draft.ConfigurationJson = configuration;
+            session.Draft.ModelPrices = result.Value.ModelPrices;
             session.Draft.SuggestedModels = result.Value.Models.ToList();
             if (!session.Draft.SuggestedModels.Contains(session.Draft.DefaultModel, StringComparer.OrdinalIgnoreCase)) {
-                session.Draft.DefaultModel = string.Empty;
+                var tagged = session.Draft.DefaultModel.Trim() + ":latest";
+                session.Draft.DefaultModel = session.Draft.Kind == CanDoItAll.AgentFramework.Models.ProviderKind.Ollama
+                    ? discovered.FirstOrDefault(model => model.Equals(tagged, StringComparison.OrdinalIgnoreCase)) ?? string.Empty
+                    : string.Empty;
             }
+            session.Editor.Notify(nameof(session.Draft.ConfigurationJson));
+            session.Editor.Notify(nameof(session.Draft.SuggestedModels));
             return new(ProviderFeedbackKind.Success, "Provider models loaded",
                 "Models and pricing were loaded into this draft. Review the default model before saving.");
         } catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) {

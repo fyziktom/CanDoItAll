@@ -1,9 +1,11 @@
 using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.RemoteInstances;
 using System.ComponentModel;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.Modules.AgentFramework;
 using CapabilitySetupTestResult = CanDoItAll.AgentFramework.Capabilities.Abstractions.CapabilitySetupTestResult;
 using IProviderRuntimeAdministrationService = CanDoItAll.Modules.AgentFramework.ProviderManagement.IProviderRuntimeAdministrationService;
@@ -196,7 +198,8 @@ internal static class AgentsApi
         agents.MapPost("/providers/{providerId:guid}/test-chat", RunAgentProviderTestChatAsync)
             .WithName("RunAgentProviderTestChat").WithApiPermission(ApiAccessScopeNames.ExecuteAgents)
             .Produces<ProviderTestChatResult>(StatusCodes.Status200OK)
-            .ProducesApiErrors(StatusCodes.Status404NotFound, StatusCodes.Status503ServiceUnavailable);
+            .ProducesApiErrors(StatusCodes.Status404NotFound, StatusCodes.Status422UnprocessableEntity,
+                StatusCodes.Status429TooManyRequests, StatusCodes.Status503ServiceUnavailable);
 
         agents.MapPost("/providers/{providerId:guid}/ollama-modelfile", CreateAgentProviderModelMaintenanceAsync)
             .WithName("CreateAgentProviderModelMaintenance").WithApiPermission(ApiAccessScopeNames.ExecuteAgents)
@@ -1370,12 +1373,25 @@ internal static class AgentsApi
         IProviderRuntimeAdministrationService providerAdministration,
         CancellationToken cancellationToken)
     {
+        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.ProviderTest,
+            PromptProtectionApi.ProviderInput(request.SystemPrompt, request.Messages, request.Prompt))) is { } denied) {
+            return denied;
+        }
         try
         {
             return Results.Ok(await providerAdministration.RunProviderTestChatAsync(
                 providerId,
                 ProviderHistoryRequestContext.WithCaller(request, context),
                 cancellationToken));
+        }
+        catch (ProviderFailureBoundaryException exception) when (exception.IsPromptRejection) {
+            var verdict = exception.DiagnosticStatusCode switch {
+                StatusCodes.Status400BadRequest => PromptVerdict.Risk,
+                StatusCodes.Status429TooManyRequests => PromptVerdict.Capacity,
+                _ => PromptVerdict.Unavailable
+            };
+            var inspection = new PromptInspection(false, verdict);
+            return PromptProtectionApi.Failure(inspection.StatusCode, inspection.Code, inspection.Message);
         }
         catch (KeyNotFoundException)
         {
@@ -1976,6 +1992,10 @@ internal static class AgentsApi
         if (validation is not null)
         {
             return validation;
+        }
+        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentChatApi, request.Prompt, agentId,
+            HasAttachments: request.AttachmentPaths is { Count: > 0 })) is { } denied) {
+            return denied;
         }
 
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
@@ -3000,6 +3020,10 @@ internal static class AgentsApi
         if (validation is not null)
         {
             return validation;
+        }
+        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentRunApi, request.Prompt, request.AgentId,
+            HasAttachments: request.InputAttachmentPaths is { Count: > 0 })) is { } denied) {
+            return denied;
         }
 
         AgentActivityApiResults.SetOperationIdHeader(

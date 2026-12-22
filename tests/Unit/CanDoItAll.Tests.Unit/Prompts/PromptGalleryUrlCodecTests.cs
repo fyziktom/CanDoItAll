@@ -16,6 +16,10 @@ public sealed class PromptGalleryUrlCodecTests {
         "?promptId=" + Prompt + "&q=hello&tags=b%2Ca&kind=part&status=final&provider=OpenAI&model=gpt-5&favorites=true&archived=true&chatModel=false&page=3")]
     [InlineData("?kind=prompt&status=published&page=0&favorites=yes&archived=no&chatModel=true", "")]
     [InlineData("?kind=full-prompt&page=1", "?kind=full-prompt")]
+    [InlineData("?tab=Test-Cases&promptId=" + Prompt + "&kind=part", "?tab=test-cases")]
+    [InlineData("?tab=experiments&groups=true&page=3", "?tab=experiments")]
+    [InlineData("?tab=history&promptId=" + Prompt, "?tab=history")]
+    [InlineData("?tab=unsupported&groups=true", "?groups=true")]
     [InlineData("?promptId=not-a-guid&page=-2", "")]
     public void Locations_have_one_stable_canonical_form(string query, string canonical) {
         var state = Codec.Read(UrlQuery.Parse(query));

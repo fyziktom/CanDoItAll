@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Web.Api;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CanDoItAll.Tests.Integration.AgentFramework;
 
@@ -523,6 +526,100 @@ public sealed class WorkflowApiIntegrationTests
         Assert.NotEmpty(options);
         Assert.All(options, option => Assert.Equal(ProviderProfilePurpose.Chat, option.Purpose));
         Assert.Contains(options, option => option.IsEnabled && !string.IsNullOrWhiteSpace(option.DefaultModel));
+    }
+
+    private const string LiveOllama = DecisionTestProvider.OllamaModel;
+    private const string LiveOpenAI = DecisionTestProvider.OpenAiModel;
+
+    [LiveDecisionFact(LiveOllama)]
+    [Trait("Category", "LiveProcess")]
+    [Trait("Category", "HostPlatform")]
+    public Task Workflow_decision_Ollama_live() =>
+        RunDecisionAsync(Environment.GetEnvironmentVariable(LiveOllama)!, DecisionProtocol.Ollama);
+
+    [LiveDecisionFact(LiveOpenAI)]
+    [Trait("Category", "LiveProcess")]
+    [Trait("Category", "HostPlatform")]
+    public Task Workflow_decision_OpenAI_live() =>
+        RunDecisionAsync(Environment.GetEnvironmentVariable(LiveOpenAI)!, DecisionProtocol.OpenAI);
+
+    [Fact]
+    public Task Workflow_decision_persists_a_dedicated_call_and_routes_the_selected_input() =>
+        RunDecisionAsync("test-judge", DecisionProtocol.Ollama, new DecisionProbe());
+
+    private static async Task RunDecisionAsync(string model, DecisionProtocol protocol, DecisionProbe? probe = null) {
+        await using var host = await ApiTestHost.CreateAsync(jwtEnabled: false, configureServices: services => {
+            if (probe is not null) {
+                services.RemoveAll<IDecisionInvocationPort>();
+                services.AddSingleton<IDecisionInvocationPort>(probe);
+            }
+        });
+        var target = await DecisionTestProvider.CreateAsync(host, model, protocol);
+        var client = host.Client;
+        var providers = await client.GetFromJsonAsync<WorkflowProviderOption[]>("/api/workflows/provider-options");
+        var provider = Assert.Single(providers!, item => item.ProviderProfileId == target.ProviderProfileId);
+        Assert.DoesNotContain(model, provider.ModelOptions);
+        Assert.Equal(target, Assert.Single(provider.DecisionTargets));
+
+        const string question = "Does the customer explicitly ask for a refund?";
+        var settings = new WorkflowModelSettings(null, null, false, "") { DecisionOnly = protocol };
+        var componentRequest = CreateComponentRequest() with {
+            ProviderProfileId = target.ProviderProfileId, Model = model, ModelSettings = settings,
+            Instructions = question, InputShape = JsonShape(), ResultShape = WorkflowDecisionBinding.Output
+        };
+        using var saved = await client.PostAsJsonAsync("/api/workflows/components", componentRequest);
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        var component = (await saved.Content.ReadFromJsonAsync<LlmCallComponent>())!;
+        Assert.Equal(protocol, component.ModelSettings.DecisionOnly);
+        var call = CreateNode("judge", WorkflowNodeKind.LlmCall, component.Id, component.InputShape, component.ResultShape);
+        var decision = call with { Settings = call.Settings with {
+            Instructions = question, Decision = new(protocol, "$.message"),
+            ProviderProfileId = target.ProviderProfileId, Model = model
+        }};
+        string[] outcomes = [WorkflowDecisionBinding.Yes, WorkflowDecisionBinding.No, WorkflowDecisionBinding.Uncertain];
+        var graph = new WorkflowGraph(new("start"), [
+            CreateNode("start", WorkflowNodeKind.Start, resultShape: component.InputShape), decision,
+            .. outcomes.Select(value => CreateNode(value, WorkflowNodeKind.StrictLogic, inputShape: component.ResultShape, resultShape: component.ResultShape)),
+            CreateNode("end", WorkflowNodeKind.End, inputShape: component.ResultShape)
+        ], [
+            CreateEdge("start-to-judge", "start", "judge"),
+            .. outcomes.Select(value => CreateEdge($"judge-to-{value}", "judge", value, WorkflowEdgeKind.Conditional,
+                WorkflowEdgeRouting.SwitchCase(WorkflowDecisionBinding.OutcomePath, JsonSerializer.Serialize(value), WorkflowRouteValueKind.String, value))),
+            .. outcomes.Select(value => CreateEdge($"{value}-to-end", value, "end"))
+        ]);
+
+        using var response = await client.PostAsJsonAsync("/api/workflows/definitions", CreateDefinitionSaveRequest(component.Id, graph));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        var definition = (await response.Content.ReadFromJsonAsync<WorkflowDefinition>())!;
+        Assert.Equal(decision.Settings.Decision, Assert.Single(definition.Graph.Nodes, node => node.Id == call.Id).Settings.Decision);
+        const string message = "Please refund my order in full. I want my money back.";
+        using var run = await client.PostAsJsonAsync("/api/workflows/test-runs", new WorkflowTestRunRequest(
+            definition.Id, definition.VersionId, null, JsonSerializer.Serialize(new { message, unrelated = "Do not send" }),
+            WorkflowRuntimeBackendKind.InProcess, ValidateOnly: false));
+        Assert.True(run.IsSuccessStatusCode, await run.Content.ReadAsStringAsync());
+        var test = (await run.Content.ReadFromJsonAsync<WorkflowTestRunResult>())!;
+        Assert.True(test.Succeeded, test.ErrorMessage);
+        Assert.Equal(WorkflowRunState.Completed, test.Run?.State);
+        Assert.Contains(test.Events, entry => entry.NodeId == new WorkflowNodeId(WorkflowDecisionBinding.Yes));
+        Assert.DoesNotContain(test.Events, entry => entry.NodeId == new WorkflowNodeId(WorkflowDecisionBinding.No) ||
+            entry.NodeId == new WorkflowNodeId(WorkflowDecisionBinding.Uncertain));
+        if (probe is not null) {
+            var request = Assert.Single(probe.Requests);
+            Assert.Equal(target, request.Target);
+            Assert.NotNull(request.ExpectedBinding);
+            Assert.Equal(message, request.Input);
+            Assert.Equal(question, Assert.Single(request.Questions).Text);
+        }
+    }
+
+    private sealed class DecisionProbe : IDecisionInvocationPort {
+        public List<DecisionRequest> Requests { get; } = [];
+
+        public Task<DecisionResult> InvokeAsync(DecisionRequest request, CancellationToken cancellationToken = default) {
+            Requests.Add(request);
+            return Task.FromResult(new DecisionResult(request.OperationId, request.Target,
+                [new(Assert.Single(request.Questions).Id, DecisionQuestionKind.Predicate, 0.99)], new(10, 1), TimeSpan.Zero));
+        }
     }
 
     private static async Task<LlmCallComponent> SaveComponentAsync(ApiTestHost host)

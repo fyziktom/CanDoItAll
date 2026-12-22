@@ -34,9 +34,24 @@ internal sealed class WorkflowProviderCompatibilityService(
         CancellationToken cancellationToken)
     {
         var issues = new List<WorkflowValidationIssue>();
+        foreach (var node in definition.Graph.Nodes.Where(node => node.Settings.Decision is not null)) {
+            var settings = node.Settings;
+            var profile = providerSource is not null && settings.ProviderProfileId is { } id
+                ? await providerSource.GetProviderAsync(id, cancellationToken) : null;
+            if (profile is not { IsEnabled: true } ||
+                !DecisionModelPolicy.Supports(NormalizeProvider(profile), new(profile.Id, settings.Model, settings.Decision!.Protocol))) {
+                issues.Add(new(WorkflowValidationIssueCode.InvalidProviderModel,
+                    $"Decision node '{node.Id}' requires an enabled model and protocol on the pinned provider.", node.Id));
+            }
+        }
+
         foreach (var component in ResolveEffectiveNodeComponents(definition, components))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (component.ModelSettings.DecisionOnly.HasValue) {
+                issues.Add(new(WorkflowValidationIssueCode.InvalidProviderModel, $"Component '{component.Id}' requires a decision node."));
+                continue;
+            }
             issues.AddRange(await ValidateComponentAsync(component, cancellationToken));
         }
 
@@ -86,6 +101,14 @@ internal sealed class WorkflowProviderCompatibilityService(
             ];
         }
 
+        if (component.ModelSettings.DecisionOnly is { } operation) {
+            return DecisionModelPolicy.Supports(provider, new(provider.Id, component.Model, operation))
+                ? [] : [new(WorkflowValidationIssueCode.InvalidProviderModel, "The decision model or operation is unavailable.")];
+        }
+        if (!DecisionModelPolicy.SupportsChat(provider, component.Model)) {
+            return [new(WorkflowValidationIssueCode.InvalidProviderModel,
+                $"LLM Call Component '{component.Id}' selected a model restricted to decision calls.")];
+        }
         var featureMatrix = ResolveProviderFeatureMatrix(provider);
         var providerSupportsVision = featureMatrix?.SupportsVision ?? true;
         if (component.Modality is (WorkflowModality.Vision or WorkflowModality.Multimodal) &&
@@ -136,37 +159,8 @@ internal sealed class WorkflowProviderCompatibilityService(
         return providerProfileService?.ResolveFeatureMatrix(provider);
     }
 
-    private WorkflowProviderOption CreateProviderOption(ProviderProfile provider)
-    {
-        var featureMatrix = ResolveProviderFeatureMatrix(provider);
-        return new WorkflowProviderOption(
-            provider.Id,
-            provider.Name,
-            provider.Kind,
-            provider.Transport,
-            provider.Purpose,
-            provider.DefaultModel,
-            BuildModelOptions(provider),
-            provider.IsEnabled,
-            provider.SupportsStreaming,
-            provider.SupportsTools,
-            featureMatrix?.SupportsStructuredOutput ?? true,
-            featureMatrix?.SupportsVision ?? true,
-            provider.SupportsBackgroundResponses) {
-            ModelCatalog = provider.ModelCatalog,
-            IsSourceManaged = provider.IsSourceManaged
-        };
-    }
-
-    private static IReadOnlyList<string> BuildModelOptions(ProviderProfile provider)
-    {
-        return provider.SuggestedModels
-            .Prepend(provider.DefaultModel)
-            .Where(model => !string.IsNullOrWhiteSpace(model))
-            .Select(model => model.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
+    private WorkflowProviderOption CreateProviderOption(ProviderProfile provider) =>
+        WorkflowProviderOption.FromProfile(provider, ResolveProviderFeatureMatrix(provider));
 
     private static IReadOnlyList<LlmCallComponent> ResolveEffectiveNodeComponents(
         WorkflowDefinition definition,
@@ -174,7 +168,7 @@ internal sealed class WorkflowProviderCompatibilityService(
     {
         var componentsById = components.ToDictionary(component => component.Id);
         return definition.Graph.Nodes
-            .Where(node => node.Kind == WorkflowNodeKind.LlmCall && node.Settings.ComponentId.HasValue)
+            .Where(node => node.Kind == WorkflowNodeKind.LlmCall && node.Settings.ComponentId.HasValue && node.Settings.Decision is null)
             .Select(node => (Node: node, Component: componentsById.GetValueOrDefault(node.Settings.ComponentId!.Value)))
             .Where(item => item.Component is not null)
             .Select(item => item.Component! with

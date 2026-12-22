@@ -8,6 +8,7 @@ public static class AgentEditorSections {
         new(AgentEditorSection.Runtime, "Runtime"),
         new(AgentEditorSection.Memory, "Memory"),
         new(AgentEditorSection.Images, "Images"),
+        new(AgentEditorSection.Decisions, "Decisions"),
         new(AgentEditorSection.ProjectStructureAccess, "Project Structure Access"),
         new(AgentEditorSection.WorkspaceTools, "Workspace Tools"),
         new(AgentEditorSection.Secrets, "Secrets"),

@@ -30,7 +30,8 @@ public sealed record LlmChatDefinitionMutation(
     string SchemaName,
     string SchemaDescription,
     string RevisionReason,
-    IReadOnlyList<string> Tags);
+    IReadOnlyList<string> Tags,
+    LlmChatDecisionPreset? Decision = null);
 
 public sealed record LlmChatDefinitionListItem(
     Guid DefinitionId,
@@ -41,7 +42,8 @@ public sealed record LlmChatDefinitionListItem(
     int Revision,
     long ConcurrencyToken,
     DateTimeOffset UpdatedAtUtc,
-    IReadOnlyList<string> Tags);
+    IReadOnlyList<string> Tags,
+    LlmChatDecisionPreset? Decision = null);
 
 public sealed record LlmChatDefinitionEditor(
     LlmChatDefinitionListItem Definition,
@@ -169,7 +171,7 @@ public sealed class LlmChatDefinitionUiGateway(
             mutation.Timeout,
             ToResponseFormat(mutation),
             mutation.RevisionReason,
-            mutation.Tags), cancellationToken), ToEditor, static editor => editor.Definition).ConfigureAwait(false);
+            mutation.Tags, mutation.Decision), cancellationToken), ToEditor, static editor => editor.Definition).ConfigureAwait(false);
     }
 
     public async Task<LlmChatUiResult<LlmChatDefinitionEditor>> UpdateAsync(
@@ -202,7 +204,7 @@ public sealed class LlmChatDefinitionUiGateway(
             ToResponseFormat(mutation),
             mutation.RevisionReason,
             expectedConcurrencyToken,
-            mutation.Tags), cancellationToken), ToEditor, static editor => editor.Definition).ConfigureAwait(false);
+            mutation.Tags, mutation.Decision), cancellationToken), ToEditor, static editor => editor.Definition).ConfigureAwait(false);
     }
 
     public async Task<LlmChatUiResult<LlmChatDefinitionListItem>> ChangeStatusAsync(
@@ -279,7 +281,7 @@ public sealed class LlmChatDefinitionUiGateway(
             details.Definition.CurrentRevision.Value,
             details.Definition.ConcurrencyToken,
             details.Definition.UpdatedAtUtc,
-            details.EffectiveTags);
+            details.EffectiveTags, details.Revision.Decision);
 
     private static LlmChatDefinitionEditor ToEditor(LlmChatDefinitionDetails details)
     {

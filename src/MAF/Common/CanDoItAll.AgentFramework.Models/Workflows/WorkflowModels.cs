@@ -611,7 +611,19 @@ public sealed record WorkflowModelSettings(
     double? Temperature,
     int? MaxOutputTokens,
     bool RequireJsonOutput,
-    string ResponseFormatJsonSchema);
+    string ResponseFormatJsonSchema) {
+    [Description("Optional user message before the admitted workflow payload. Empty uses the runtime instructions.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UserPrompt { get; init; }
+
+    [Description("Optional path to one string in the incoming JSON payload. Empty forwards the full payload.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InputPath { get; init; }
+
+    [Description("When set, this component is prepared for a decision node using this provider operation.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DecisionProtocol? DecisionOnly { get; init; }
+}
 
 /// <summary>
 /// Reusable LLM call component: a model call (provider, model, instructions, input and result shapes, permissions)
@@ -744,6 +756,10 @@ public sealed record WorkflowNodeSettings(
     /// Timeout and retry policy of the executor for this node; null uses the executor's default policy.
     /// </summary>
     public WorkflowExecutorExecutionPolicy? ExecutionPolicy { get; init; }
+
+    [Description("Optional predicate mode for a prepared LLM call. Requires an explicit provider, model, question and three switch cases.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WorkflowDecisionBinding? Decision { get; init; }
 }
 
 /// <summary>

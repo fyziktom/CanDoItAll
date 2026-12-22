@@ -10,6 +10,7 @@ namespace CanDoItAll.Modules.AgentFramework;
 public sealed class ProviderEditorSubmission {
     private readonly ProviderProfileEditorModel original;
     private readonly byte[] originalState;
+    private string? catalogConfiguration;
     private readonly ProviderEditorDraft? editor;
     private readonly IReadOnlyDictionary<FieldIdentifier, long> revisions;
     private readonly IReadOnlyList<ProviderModelTokenPriceEditorModel> priceRows;
@@ -25,9 +26,16 @@ public sealed class ProviderEditorSubmission {
     public static ProviderEditorSubmission Capture(ProviderProfileEditorModel draft, ProviderEditorDraft? editor = null) => new(draft, editor);
     public ProviderMutationAttempt? Attempt { get; private set; }
 
-    public static ProviderEditorSubmission CaptureForSave(ProviderProfileEditorModel draft, ProviderEditorDraft? editor = null) {
+    public static ProviderEditorSubmission CaptureForSave(ProviderProfileEditorModel draft, ProviderEditorDraft? editor = null,
+        ProviderProfileEditorModel? baseline = null) {
         var result = Capture(draft, editor);
-        var request = Copy(result.original);
+        if (baseline is not null && (baseline.DefaultModel?.Trim() != draft.DefaultModel?.Trim() ||
+            !baseline.SuggestedModels.SequenceEqual(draft.SuggestedModels, StringComparer.Ordinal) ||
+            baseline.ConfigurationJson != draft.ConfigurationJson && ProviderMetadata.HasUserModelCatalog(baseline.ConfigurationJson) &&
+                !ProviderMetadata.HasUserModelCatalog(draft.ConfigurationJson))) {
+            result.catalogConfiguration = ProviderMetadata.PreserveModelCatalog(draft.ConfigurationJson);
+        }
+        var request = result.CreateRequest();
         var candidate = request.Id ?? Guid.NewGuid();
         var kind = request.Id.HasValue && request.ExpectedConcurrencyToken != Guid.Empty ? ProviderMutationKind.Update : ProviderMutationKind.Create;
         request.Id = candidate;
@@ -40,6 +48,9 @@ public sealed class ProviderEditorSubmission {
 
     public ProviderProfileEditorModel CreateRequest() {
         var request = Copy(original);
+        if (catalogConfiguration is not null) {
+            request.ConfigurationJson = catalogConfiguration;
+        }
         if (Attempt is { } attempt) {
             request.Id = attempt.ProviderId;
             if (attempt.IsCreate) {

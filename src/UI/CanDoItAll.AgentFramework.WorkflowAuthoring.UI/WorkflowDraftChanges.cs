@@ -4,7 +4,7 @@ namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 
 internal enum WorkflowDraftField {
     Name, Description, Status, RuntimePolicy, StartNodeId, Nodes, Edges,
-    Id, Kind, ComponentId, ProviderProfileId, Model, AgentId, SubworkflowId,
+    Id, Kind, ComponentId, ProviderProfileId, Model, Decision, AgentId, SubworkflowId,
     ExternalRequestKind, ExecutorId, ExecutorSettings, ExecutionPolicy,
     Instructions, InputShape, ResultShape, CanvasX, CanvasY,
     SourceNodeId, TargetNodeId, SourcePortId, TargetPortId, ConditionExpression, Routing

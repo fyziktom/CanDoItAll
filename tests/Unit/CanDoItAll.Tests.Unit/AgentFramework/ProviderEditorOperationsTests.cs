@@ -13,6 +13,35 @@ public sealed class ProviderEditorOperationsTests {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Neutral_probe_marks_only_the_reviewed_draft_and_never_saves_automatically(bool changeDraft) {
+        const string endpoint = "https://example.invalid";
+        var json = DecisionModelPolicy.Write("{}", [new("model", DecisionProtocol.OpenAI, endpoint)]);
+        var reads = new Reads { Endpoint = endpoint, Settings = json };
+        using var session = await NewSession(reads);
+        await session.SelectAsync(reads.Id);
+        var commands = new Commands(reads.Id);
+        var operations = new ProviderEditorOperations(session, commands);
+        var checks = 0;
+        var result = await operations.ProbeDecisionAsync(new(reads.Id, "model", DecisionProtocol.OpenAI), _ => {
+            checks++;
+            if (changeDraft) {
+                session.Draft.ConfigurationJson = "{}";
+            }
+            return ValueTask.CompletedTask;
+        });
+        Assert.Equal(1, checks);
+        Assert.Equal(0, commands.Writes);
+        Assert.Equal(changeDraft ? ProviderFeedbackKind.Warning : ProviderFeedbackKind.Success, result!.Kind);
+        if (changeDraft) {
+            Assert.Equal("{}", session.Draft.ConfigurationJson);
+        } else {
+            Assert.NotNull(Assert.Single(DecisionModelPolicy.Read(session.Draft.ConfigurationJson)).VerifiedAtUtc);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Missing_acceptance_requires_explicit_current_review_and_never_replays_the_previous_submission(bool unconfirmed) {
         var reads = new Reads();
         using var session = await NewSession(reads);
@@ -522,6 +551,68 @@ public sealed class ProviderEditorOperationsTests {
         Assert.Equal(reads.Token, session.Draft.ExpectedConcurrencyToken);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Manual_model_edits_survive_reconciliation_without_marking_unrelated_saves(bool editModels, bool removeDecision) {
+        const string endpoint = "https://example.invalid";
+        var reads = new Reads {
+            Endpoint = endpoint,
+            Settings = removeDecision ? DecisionModelPolicy.Write("{}", [new("model", DecisionProtocol.OpenAI, endpoint)]) : "{}"
+        };
+        using var session = await NewSession(reads);
+        await session.SelectAsync(reads.Id);
+        session.Draft.Name = "Edited";
+        if (editModels) {
+            session.Draft.DefaultModel = "manual";
+            session.Draft.SuggestedModels = ["manual"];
+        }
+        if (removeDecision) {
+            session.Draft.ConfigurationJson = "{}";
+        }
+        ProviderEditorSubmission? captured = null;
+        var commands = new Commands(reads.Id) {
+            Save = (submission, _) => {
+                captured = submission;
+                var accepted = submission.CreateRequest();
+                accepted.ExpectedConcurrencyToken = Guid.NewGuid();
+                return Task.FromResult(new ProviderWriteResult(ProviderWriteDisposition.Committed, reads.Id,
+                    ConcurrencyToken: accepted.ExpectedConcurrencyToken, Accepted: accepted));
+            }
+        };
+        await new ProviderEditorOperations(session, commands).SaveAsync();
+        Assert.NotNull(captured);
+        var request = captured.CreateRequest();
+        Assert.Equal(ProviderMutationAttempt.Capture(request, reads.Id, ProviderMutationKind.Update).SubmissionFingerprint,
+            captured.Attempt!.SubmissionFingerprint);
+        Assert.Equal(editModels || removeDecision, ProviderMetadata.HasUserModelCatalog(request.ConfigurationJson));
+        Assert.Equal(request.ConfigurationJson, session.Draft.ConfigurationJson);
+        Assert.Empty(DecisionModelPolicy.Read(request.ConfigurationJson));
+    }
+
+    [Fact]
+    public async Task Discovery_replaces_deleted_models_keeps_latest_alias_and_marks_detected_models_without_approval() {
+        var reads = new Reads();
+        using var session = await NewSession(reads);
+        session.Draft.Kind = RuntimeKind.Ollama;
+        session.Draft.DefaultModel = "chat";
+        session.Draft.SuggestedModels = ["chat", "gone"];
+        session.Draft.ConfigurationJson = """{"local":true}""";
+        var commands = new Commands(reads.Id) {
+            Discover = (_, _) => Task.FromResult(Result<ProviderModelPricingRefreshResult>.Success(new([], 2, 0, 2, "Loaded") {
+                Models = ["chat:latest", "judge"], DecisionModels = ["judge"]
+            }))
+        };
+        var operations = new ProviderEditorOperations(session, commands);
+        Assert.Equal(ProviderFeedbackKind.Success, (await operations.DiscoverModelsAsync())!.Kind);
+        Assert.Equal("chat:latest", session.Draft.DefaultModel);
+        Assert.Equal(["chat:latest", "judge"], session.Draft.SuggestedModels);
+        Assert.True(session.Editor.IsNativeDecisionCandidate("judge"));
+        Assert.True(ProviderMetadata.HasUserModelCatalog(session.Draft.ConfigurationJson));
+        Assert.Empty(DecisionModelPolicy.Read(session.Draft.ConfigurationJson));
+    }
+
     [Fact]
     public async Task Discovery_does_not_apply_to_a_changed_draft() {
         var reads = new Reads();
@@ -736,6 +827,8 @@ public sealed class ProviderEditorOperationsTests {
     }
 
     private sealed class Reads : IProviderProfilesReads {
+        public string Endpoint { get; init; } = string.Empty;
+        public string Settings { get; init; } = "{}";
         public Guid Id { get; set; } = Guid.NewGuid();
         public Guid Token { get; set; } = Guid.NewGuid();
         public string Name { get; set; } = "Canonical";
@@ -743,14 +836,20 @@ public sealed class ProviderEditorOperationsTests {
         public Task<EditorModel>? PendingEditor { get; set; }
         public Task<ProviderProfilesCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(new ProviderProfilesCatalog([new RuntimeProfile(Id, "Canonical", RuntimeKind.OpenAi,
-                string.Empty, string.Empty, "model", ProviderTransportKind.Responses, true, true, true, false, true,
-                "{}", string.Empty, string.Empty, null, ["model"])], new([])));
+                Endpoint, string.Empty, "model", ProviderTransportKind.Responses, true, true, true, false, true,
+                Settings, string.Empty, string.Empty, null, ["model"])], new([])));
         public Task<EditorModel> LoadEditorAsync(Guid providerId, CancellationToken cancellationToken = default)
             => FailEditor ? Task.FromException<EditorModel>(new IOException("Read failed"))
-                : PendingEditor ?? Task.FromResult(new EditorModel { Id = Id, Name = Name, DefaultModel = "model", ExpectedConcurrencyToken = Token });
+                : PendingEditor ?? Task.FromResult(new EditorModel { Id = Id, Name = Name, DefaultModel = "model", ExpectedConcurrencyToken = Token,
+                    BaseUrl = Endpoint, ConfigurationJson = Settings });
     }
 
     private sealed class Commands(Guid providerId) : IProviderEditorCommands {
+        public async Task<ProviderEditorFeedback> ProbeDecisionAsync(DecisionTarget target, DecisionModelBinding binding,
+            Func<CancellationToken, ValueTask> revalidate, CancellationToken cancellationToken) {
+            await revalidate(cancellationToken);
+            return new(ProviderFeedbackKind.Success, "Passed", "Verified");
+        }
         public Func<ProviderMutationAttempt, CancellationToken, Task<ProviderMutationVerification>>? Verify { get; set; }
         public int Writes { get; private set; }
         public int Deletes { get; private set; }

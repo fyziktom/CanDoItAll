@@ -13,10 +13,17 @@ public sealed class PromptsDbContextTests {
         Assert.Equal(new[] {
             typeof(PromptArtifact), typeof(PromptVersion), typeof(PromptCollection), typeof(PromptTag),
             typeof(PromptArtifactTag), typeof(PromptSupportedProviderModel), typeof(PromptSupportedConsumer),
-            typeof(PromptTemplateToken), typeof(PromptCompatibilityWarningPreference), typeof(PromptUsageRecord)
+            typeof(PromptTemplateToken), typeof(PromptCompatibilityWarningPreference), typeof(PromptUsageRecord),
+            typeof(PromptTestSuiteRecord), typeof(PromptTestSuiteVersionRecord), typeof(PromptChangeRecord),
+            typeof(PromptExperimentRecord), typeof(PromptExperimentSlotRecord),
+            typeof(PromptPolicyRecord), typeof(PromptInspectionRecord), typeof(PromptClassifierRecord)
         }.OrderBy(type => type.Name), context.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name));
-        var token = Assert.Single(context.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties()), property => property.IsConcurrencyToken);
-        Assert.Equal(typeof(PromptArtifact), token.DeclaringType.ClrType);
+        var tokens = context.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties())
+            .Where(property => property.IsConcurrencyToken).ToDictionary(property => property.DeclaringType.ClrType);
+        Assert.Equal(3, tokens.Count);
+        Assert.Equal(nameof(PromptExperimentSlotRecord.Revision), tokens[typeof(PromptExperimentSlotRecord)].Name);
+        Assert.Equal(nameof(PromptTestSuiteRecord.Revision), tokens[typeof(PromptTestSuiteRecord)].Name);
+        var token = tokens[typeof(PromptArtifact)];
         Assert.Equal(nameof(PromptArtifact.UpdatedAtUtc), token.Name);
         Assert.Equal(typeof(DateTimeOffset), token.ClrType);
         Assert.Throws<InvalidOperationException>(() => context.Set<SearchDocument>().ToList());

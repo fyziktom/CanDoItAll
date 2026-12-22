@@ -12,6 +12,59 @@ namespace CanDoItAll.Tests.Components.ProviderProfilesUi;
 
 public sealed class ProviderRendererTests {
     [Fact]
+    public async Task Discovered_openai_native_route_is_selectable_without_replacing_the_default_chat_model() {
+        using var context = Context();
+        var view = new ProviderScenarioSession();
+        var editor = view.Editor;
+        editor.Model.Kind = ProviderKind.OpenAi;
+        editor.Model.Purpose = ProviderProfilePurpose.Chat;
+        editor.Model.BaseUrl = "https://api.openai.com/v1";
+        editor.Model.DefaultModel = "chat";
+        editor.Model.SuggestedModels = ["chat", OpenAiModelIds.Gpt6Luna];
+        editor.Model.ConfigurationJson = "{}";
+        var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
+        await Tab(cut, ProviderEditorSection.Runtime);
+        Assert.NotNull(cut.Find("[data-testid='providers-load-models']"));
+        await cut.Find("[data-testid='providers-decision-suggestion']").ClickAsync();
+        Assert.Empty(DecisionModelPolicy.Read(editor.Model.ConfigurationJson));
+        await cut.Find("[data-testid='providers-decision-enable']").ClickAsync();
+        var binding = Assert.Single(DecisionModelPolicy.Read(editor.Model.ConfigurationJson));
+        Assert.Equal(DecisionProtocol.OpenAI, binding.Protocol);
+        Assert.Equal(OpenAiModelIds.Gpt6Luna, binding.Model);
+        Assert.Equal("chat", editor.Model.DefaultModel);
+        await context.DisposeRenderedComponentsAsync();
+    }
+
+    [Fact]
+    public async Task Runtime_controls_require_explicit_decision_approval_and_preserve_other_provider_settings() {
+        using var context = Context();
+        var view = new ProviderScenarioSession();
+        var editor = view.Editor;
+        editor.Model.Kind = ProviderKind.Ollama;
+        editor.Model.Purpose = ProviderProfilePurpose.Chat;
+        editor.Model.BaseUrl = "http://127.0.0.1:11434";
+        editor.Model.DefaultModel = "native";
+        editor.Model.SuggestedModels = ["native", "other"];
+        editor.DetectedDecisionModels = ["native"];
+        editor.Model.ConfigurationJson = """{"otherSetting":42}""";
+        var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
+        await Tab(cut, ProviderEditorSection.Runtime);
+        Assert.Contains("native (detected)", cut.Markup, StringComparison.Ordinal);
+        Assert.Empty(DecisionModelPolicy.Read(editor.Model.ConfigurationJson));
+        await cut.Find("[data-testid='providers-decision-enable']").ClickAsync();
+        var binding = Assert.Single(DecisionModelPolicy.Read(editor.Model.ConfigurationJson));
+        Assert.Equal(new DecisionModelBinding("native", DecisionProtocol.Ollama, editor.Model.BaseUrl), binding);
+        await cut.Find("[data-testid='providers-decision-local']").ClickAsync();
+        await cut.Find("[data-testid='providers-decision-images']").ClickAsync();
+        Assert.Equal(binding with { LocalOnly = true, SupportsImages = true }, Assert.Single(DecisionModelPolicy.Read(editor.Model.ConfigurationJson)));
+        await Tab(cut, ProviderEditorSection.Connection);
+        await Tab(cut, ProviderEditorSection.Runtime);
+        await cut.Find("[data-testid='providers-decision-remove']").ClickAsync();
+        Assert.Equal("""{"otherSetting":42}""", editor.Model.ConfigurationJson);
+        await context.DisposeRenderedComponentsAsync();
+    }
+
+    [Fact]
     public async Task Recovery_review_labels_its_current_basis_without_disclosing_private_settings_or_raw_secret_values() {
         using var context = Context();
         var current = new ProviderProfileEditorModel {

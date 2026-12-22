@@ -93,7 +93,20 @@ public sealed class ProcessAuthoringWorkspaceTests {
         };
         var action = canvas.ToolboxActions.First(item => item.StepKind == ProcessDefinitionStepKind.Work);
         ProcessDefinitionCanvasCommand command = new(ProcessWorkspaceShellScope.Global, key, kind, canvas.VersionToken, action.ActionKey,
-            selected.NodeKey, null, ProcessDefinitionCanvasRecompositionMode.PreserveProjection, [new(selected.NodeKey, 321, 654)]);
+            selected.NodeKey, null, ProcessDefinitionCanvasRecompositionMode.PreserveProjection, [new(selected.NodeKey, 321, 654)]) {
+            NodeTitle = kind is ProcessDefinitionCanvasCommandKind.AddStep or ProcessDefinitionCanvasCommandKind.AddArtifactExpectation
+                ? "Confirm handoff" : null,
+            BindingRoleKey = kind == ProcessDefinitionCanvasCommandKind.AddRoleBinding
+                ? canvas.Nodes.First(node => node.Kind == ProcessDefinitionCanvasNodeKind.Role).RoleKey : null
+        };
+        if (command.NodeTitle is not null || command.BindingRoleKey.HasValue) {
+            var invalid = command.NodeTitle is not null
+                ? command with { OperationId = Guid.NewGuid(), NodeTitle = "hidden\nline" }
+                : command with { OperationId = Guid.NewGuid(), BindingRoleKey = new ProcessDefinitionRoleKey("deleted-role") };
+            var rejected = await client.ExecuteDefinitionCanvasCommandAsync(invalid);
+            Assert.Equal(ProcessDefinitionCanvasCommandStatus.Rejected, rejected.Receipt.Status);
+            Assert.Equal(canvas.VersionToken, rejected.Projection.VersionToken);
+        }
         var result = await client.ExecuteDefinitionCanvasCommandAsync(command);
         Assert.Equal(ProcessDefinitionCanvasCommandStatus.Accepted, result.Receipt.Status);
         await using var independent = app.Services.CreateAsyncScope();
@@ -115,13 +128,14 @@ public sealed class ProcessAuthoringWorkspaceTests {
                 Assert.Equal(2, stored.Content.Definition.Steps.Count);
                 Assert.Equal(2, current.StepEditor!.StepDrafts.Count);
                 Assert.Equal("authoring-step", stored.Content.Definition.Steps.Last().DependsOnStepKey);
+                Assert.Equal("Confirm handoff", stored.Content.Definition.Steps.Last().Title);
                 break;
             case ProcessDefinitionCanvasCommandKind.AddBranchRouter:
                 Assert.Single(stored.Content.Definition.Steps[0].BranchOutcomes);
                 Assert.Contains(current.Canvas!.Nodes, node => node.Kind == ProcessDefinitionCanvasNodeKind.BranchRouter);
                 break;
             case ProcessDefinitionCanvasCommandKind.AddRoleBinding:
-                Assert.Single(stored.Content.Definition.Steps[0].RoleAssignments);
+                Assert.Equal(command.BindingRoleKey?.Value, Assert.Single(stored.Content.Definition.Steps[0].RoleAssignments).RoleKey);
                 Assert.Single(current.RoleEditor!.StepRoleBindings);
                 break;
             case ProcessDefinitionCanvasCommandKind.AddArtifactExpectation:
@@ -130,6 +144,7 @@ public sealed class ProcessAuthoringWorkspaceTests {
                 var addedArtifact = current.StepEditor.SelectedStep.ArtifactExpectations.Single(row =>
                     !seeded.Content.Definition.Steps[0].ArtifactExpectations.Any(original => original.Key == row.ArtifactKey.Value));
                 Assert.Equal(ProcessDefinitionArtifactKind.Evidence, addedArtifact.ArtifactKind);
+                Assert.Equal("Confirm handoff", stored.Content.Definition.Steps[0].ArtifactExpectations.Last().Title);
                 break;
             case ProcessDefinitionCanvasCommandKind.AddSubprocessBoundary:
                 Assert.Equal("Subprocess", stored.Content.Definition.Steps[0].StepKind);

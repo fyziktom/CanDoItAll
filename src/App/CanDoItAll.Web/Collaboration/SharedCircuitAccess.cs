@@ -1,12 +1,23 @@
 using System.Security.Claims;
 using CanDoItAll.Web.Infrastructure;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 
 namespace CanDoItAll.Web.Collaboration;
 
+internal sealed class SharedAuthenticationStateProvider : ServerAuthenticationStateProvider {
+    public SharedAuthenticationStateProvider() {
+        AuthenticationStateChanged += _ => IsInitialized = true;
+    }
+
+    public bool IsInitialized { get; private set; }
+}
+
 internal sealed class SharedInteractivePrincipal(AuthenticationStateProvider authentication, IHttpContextAccessor http) : IInteractiveAccessPrincipalProvider {
-    public bool IsAvailable => http.HttpContext?.Request.Path.StartsWithSegments("/api") != true;
+    public bool IsAvailable => http.HttpContext is { } context
+        ? !context.Request.Path.StartsWithSegments("/api")
+        : authentication is not SharedAuthenticationStateProvider { IsInitialized: false };
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0013", Justification = "Reads the current principal per operation. No identity is retained between calls.")]
     public async ValueTask<ClaimsPrincipal> GetCurrentAsync(CancellationToken cancellationToken) =>

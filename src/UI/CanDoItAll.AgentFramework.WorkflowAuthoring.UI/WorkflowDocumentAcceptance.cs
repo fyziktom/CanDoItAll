@@ -36,6 +36,7 @@ internal static class WorkflowDocumentAcceptance {
             node.ComponentId = Field(WorkflowDraftField.ComponentId, node.ComponentId, before.Settings.ComponentId, saved.Settings.ComponentId);
             node.ProviderProfileId = Field(WorkflowDraftField.ProviderProfileId, node.ProviderProfileId, before.Settings.ProviderProfileId, saved.Settings.ProviderProfileId);
             node.Model = Field(WorkflowDraftField.Model, node.Model, before.Settings.Model, saved.Settings.Model);
+            node.Decision = Field(WorkflowDraftField.Decision, node.Decision, before.Settings.Decision, saved.Settings.Decision);
             node.AgentId = Field(WorkflowDraftField.AgentId, node.AgentId, before.Settings.AgentId, saved.Settings.AgentId);
             node.SubworkflowId = Field(WorkflowDraftField.SubworkflowId, node.SubworkflowId, before.Settings.SubworkflowId, saved.Settings.SubworkflowId);
             node.ExternalRequestKind = Field(WorkflowDraftField.ExternalRequestKind, node.ExternalRequestKind, before.Settings.ExternalRequestKind, saved.Settings.ExternalRequestKind);

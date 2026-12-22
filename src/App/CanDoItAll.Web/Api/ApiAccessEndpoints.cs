@@ -102,8 +102,8 @@ internal static class ApiAccessEndpoints {
         return service.SearchAsync(new(search ?? string.Empty, offset ?? 0, pageSize ?? 25, kind ?? ApiCredentialKind.Machine), cancellationToken);
     }
 
-    internal static IResult Error(int status, string message, string code) =>
-        Results.Json(new ApiErrorResponse([new(code, message, ErrorSeverity.Error)]), statusCode: status);
+    internal static IResult Error(int status, string message, string code, string? correlationId = null) =>
+        Results.Json(new ApiErrorResponse([new(code, message, ErrorSeverity.Error)]) { CorrelationId = correlationId }, statusCode: status);
 }
 
 internal sealed class ApiAccessExceptionFilter(ILogger<ApiAccessExceptionFilter> logger) : IEndpointFilter {

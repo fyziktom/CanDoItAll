@@ -23,6 +23,8 @@
                         Disabled="@isBusy"
                         data-testid="workflow-canvas-new-draft" />
                 }
+                <Button Text="Add with wizard" Icon="add" Click="OpenLargeCallAsync"
+                        Disabled="@(isBusy || editingAccessRetired)" data-testid="workflow-call-wizard-open" />
                 <Button Text="Validate"
                         Tone="ButtonTone.Default"
                         Click="ValidateAsync"
@@ -184,6 +186,8 @@
                                     The component library changed. Refresh it to see current prepared calls; your workflow draft is retained.
                                 </Alert>
                             }
+                            <Button Text="Add model call" Icon="add" Size="ButtonSize.Small" Disabled="@(isBusy || editingAccessRetired)"
+                                    Click="OpenLargeCallAsync" data-testid="workflow-component-call-open" />
                             <Button Text="Refresh library" Icon="refresh" Size="ButtonSize.Small"
                                     Disabled="@(isBusy || editingAccessRetired)" Click="LibraryRefreshRequested"
                                     data-testid="workflow-canvas-refresh-components" />
@@ -225,7 +229,7 @@
                             @if (componentOptions.Count == 0)
                             {
                                 <EmptyState Eyebrow="No components"
-                                            Title="Select a Gallery prompt"
+                                            Title="Create a model call or select a Gallery prompt"
                                             Description="The Gallery provides canonical prompt content; prepared calls retain provider, model, execution settings, and an immutable prompt snapshot." />
                             }
                             else
@@ -257,13 +261,70 @@
                             @InspectorContent
                         </CanvasFloatingWindow>
                     }
+                    @if (insertionChoice is { } choice && Owns(choice.Document) && !editingAccessRetired) {
+                        <CanvasFloatingWindow @key="choice" WindowId="@setupWindowId" TestId="workflow-insertion"
+                                              AriaLabel="Choose where to add the step" Title="@($"Add step · {choice.Caption}")"
+                                              DefaultWidth="@PickerWidth" DefaultHeight="@PickerHeight" MinWidth="360" MaxWidth="800" MinHeight="210"
+                                              State="@setupWindow" StateChanged="ChangeSetupWindow">
+                            <WorkflowSetupContent Label="Choose where to add the step" Closed="@(() => insertionChoice = null)">
+                                <Grid Columns="1" Gap="LayoutGap.Small" RowTemplate="minmax(0, 1fr) auto" FillHeight="true">
+                                    <Grid Columns="@(choice.Routes.Length > 1 && choice.PickExecutor ? 2 : 1)" Gap="LayoutGap.Small">
+                                        @if (choice.Routes.Length > 1) {
+                                            <FormField Text="Insert on this route">
+                                                <SelectInput TValue="string" @bind-Value="choice.RouteId" data-testid="workflow-insert-route">
+                                                    <option value="">Choose a connection</option>
+                                                    @foreach (var edge in choice.Routes) {
+                                                        <option value="@edge.Id.Value">@ConnectionName(choice, edge)</option>
+                                                    }
+                                                </SelectInput>
+                                            </FormField>
+                                        }
+                                        @if (choice.PickExecutor) {
+                                            <FormField Text="Executor">
+                                                <SelectInput TValue="string" @bind-Value="choice.ExecutorId" data-testid="workflow-insert-executor">
+                                                    <option value="">Choose a tool</option>
+                                                    @foreach (var executor in executorDescriptors.Where(x => x.CanExecute).OrderBy(x => x.Name)) {
+                                                        <option value="@executor.Id.Value">@executor.Category · @executor.Name</option>
+                                                    }
+                                                </SelectInput>
+                                            </FormField>
+                                        }
+                                    </Grid>
+                                    <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
+                                        <Button Text="Cancel" Click="@(() => insertionChoice = null)" data-testid="workflow-insert-cancel" />
+                                        <Button Text="Continue" Disabled="@(!choice.Ready || isBusy)" Click="@(() => ContinueInsertionAsync(choice))"
+                                                data-testid="workflow-insert-continue" />
+                                    </Cluster>
+                                </Grid>
+                            </WorkflowSetupContent>
+                        </CanvasFloatingWindow>
+                    }
+                    @if (callWizard is { Floating: true } floating && Owns(floating.Document) && !editingAccessRetired) {
+                        <CanvasFloatingWindow @key="floating" WindowId="@setupWindowId" TestId="workflow-floating-call"
+                                              AriaLabel="Configure inference" Title="Add inference" ShowHeader="false" AllowResize="false"
+                                              DefaultWidth="@InferenceWidth" DefaultHeight="@InferenceHeight" MinWidth="420" MinHeight="250"
+                                              MaxWidth="@InferenceWidth" State="@setupWindow" StateChanged="ChangeSetupWindow">
+                            <WorkflowSetupContent Label="Configure inference" Closed="@(() => CloseCallWizard(floating))">
+                                @CallContent(floating)
+                            </WorkflowSetupContent>
+                        </CanvasFloatingWindow>
+                    }
                     <NodeSettingsWindows TKey="WorkflowNodeWindow" Windows="@nodeWindows.Windows" Title="window => window.Title" WindowTestId="@(window => $"workflow-node-window-{window.Node.Id.Value}")" Closed="nodeWindows.Close" Content="@NodeSettingsContent" />
                 </OverlayContent>
             </CanvasWorkbench>
         </Canvas>
 </WorkflowCanvasFrame>
+@if (callWizard is { Floating: false } wizard && Owns(wizard.Document) && !editingAccessRetired) {
+    @CallContent(wizard)
+}
 
 @code {
+    private RenderFragment CallContent(CallWizardOwner wizard) => @<WorkflowCallWizard @key="wizard" Floating="wizard.Floating" LibraryReady="LibraryReady" Components="componentOptions" Providers="ProviderOptions"
+                        HasImage="@(ImageExecutor is not null)" Editing="wizard.Node" InitialComponent="wizard.Component"
+                        InitialName="@wizard.Request?.Title" Placement="@wizard.Insertion?.Caption" InitialDecisionPath="@DecisionPath(wizard)"
+                        Busy="@isBusy" Error="@wizardError" CanAuthorDecisions="@CanAuthorDecisions"
+                        CanCreate="@(CanCreatePrompt && BindPrompt is not null && LibraryReady && !bindingUnknown)"
+                        Closed="@(() => CloseCallWizard(wizard))" Apply="@(draft => ApplyCallAsync(wizard, draft))" />;
     private RenderFragment InspectorContent => @<Tabs SelectedIndex="@workflowInspectorTabIndex"
                   SelectedIndexChanged="HandleWorkflowInspectorTabChanged"
                   RenderMode="TabRenderMode.Server"
@@ -430,7 +491,7 @@
                     <label class="workflow-canvas-field mt-3">
                         <span>Preview input JSON</span>
                         <textarea class="form-input ui-input ui-input--outlined ui-input--textarea workflow-canvas-textarea"
-                                  @bind="testInputJson"
+                                  @bind="PreviewInputJson"
                                   data-testid="workflow-canvas-test-input"></textarea>
                     </label>
 
@@ -508,13 +569,25 @@
                         </select>
                     </label>
 
-                    @if (selected.Kind == WorkflowNodeKind.LlmCall)
+                    @if (selected.Decision is { } binding) {
+                        <TextBlock TextStyle="TextStyle.Eyebrow" Value="Decision model" />
+                        <TextBlock Value="@($"{selected.Model} · {binding.Protocol} · {binding.InputPath}")" />
+                        <TextBlock Value="@($"No ≤ {binding.NoThrough:P} · Uncertain · Yes ≥ {binding.YesFrom:P}")" />
+                        <Button Text="Edit decision" Icon="edit" Disabled="@(!CanAuthorDecisions)" Click="@(() => OpenCallWizard(selected))" data-testid="workflow-edit-call" />
+                    } else if (selected.Kind == WorkflowNodeKind.LlmCall)
                     {
                         var selectedComponent = ResolveSelectedComponent(selected);
                         var selectedProvider = ResolveSelectedNodeProvider(selected);
                         var providerUsageBadge = BuildLlmProviderUsageBadge(selected);
+                        <Button Text="Edit call and prompts" Icon="edit" Click="@(() => OpenCallWizard(selected))" data-testid="workflow-edit-call" />
                         <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-node-prompt-identity">
                             <div class="workflow-canvas-executor-summary__details">
+                                @if (selectedComponent?.ModelSettings.InputPath is { } selectedPath) {
+                                    <TextBlock Value="@($"Input string · {selectedPath}")" />
+                                }
+                                @if (selectedComponent?.ModelSettings.UserPrompt is { } selectedUser) {
+                                    <TextBlock Value="@($"User message · {selectedUser}")" />
+                                }
                                 <strong>Gallery prompt</strong>
                                 <span>@BuildPromptIdentity(selectedComponent)</span>
                             </div>
@@ -697,9 +770,12 @@
                 </Stack>
             </TabsItem>
             <TabsItem Text="Payload" Icon="data_object" data-testid="workflow-node-tab-payload">
-                @if (selected.Kind == WorkflowNodeKind.LlmCall && ResolveSelectedComponent(selected) is { } bound) {
+                @if (selected.Kind == WorkflowNodeKind.LlmCall && selected.Decision is null && ResolveSelectedComponent(selected) is { } bound) {
                     <Stack GapScale="LayoutGap.Small">
                         <TextBlock TextStyle="TextStyle.Note" Value="@($"Payload shapes from {bound.Name}")" />
+                        <TextBlock Value="@($"Input selection · {bound.ModelSettings.InputPath ?? "entire payload"}")" />
+                        <TextBlock Value="@($"User message · {bound.ModelSettings.UserPrompt ?? "standard transformation request"}")" />
+                        <TextBlock Value="@($"Temperature · {bound.ModelSettings.Temperature?.ToString() ?? "default"} · output tokens · {bound.ModelSettings.MaxOutputTokens?.ToString() ?? "default"}")" />
                         <TextBlock Value="@($"Input shape · {bound.InputShape.Kind}")" />
                         <TextBlock Value="@($"Result shape · {bound.ResultShape.Kind}")" />
                     </Stack>
