@@ -32,6 +32,8 @@ Ustálit, co znamená zrušení, placený pokus a poslední kontrola před před
 
 ## Deliverables
 
+- Přiřadit přenosu TransferId a uchovat vazby na AttemptId a vlastníka vypořádání. Oddělit ukončení čtenáře, storno operace a skutečný konec práce. Určit nejčasnější místo čtení před Detailed a přehráním.
+
 - Rozlišit OperationId a AttemptId. Odstraňovat čekající pokus jen při shodě konkrétní instance. Oddělit dokončení klienta, doručení a úklid včetně odpovědi po zrušení.
 - Přenést DispatchAuthorization až k fyzickému předání. Sjednotit ověření a pravidla opakování v běžném volání, streamu, dokončené alternativě, MAF i nativní cestě. Sepsat a vyloučit skrytá opakování v každém ovladači.
 - Přenést stav NotSent, DeliveryUnknown a potvrzený výsledek do nástroje, historie a volajících. Předat vlastnictví streamu s tělem. Dodržet MetadataOnly i po chybě, odstranit předčasné sent a odhady doručení z typu výjimky.
@@ -72,9 +74,12 @@ Nevytvářet další soubory partial pro rozdělení logiky. Při změně existu
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U2, U4, U6, I2, I4. Unit 345, Integration 125. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U9 U10 I5 I6. Celkem se základem Unit 574, Integration 414. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M01, M04 · D01–08 · A01 · O02, O04 · S01, S05.
 - Zaměřené testy po kroku, širší kontrola podle změněných hranic a společné uzavření v SB12. Statickou kontrolu chráněných změn neodkládat.
 
 ## Acceptance Checklist
+
+- [ ] Zastavit klienta po předání a před účtenkou. Druhý čtenář nezpůsobí nový placený pokus. Po přijetí ceny zůstane jediný doložitelný příspěvek.
 
 - [ ] Pozdní A neukončí nové B. SingleAttempt nedovolí druhý přenos ani při prázdné odpovědi. Odvolání mezi pokusy zabrání dalšímu předání. Pomalé tělo si ponechá výpůjčku.
 - [ ] Překontrolovat všechny implementace přenosu včetně historických dekorátorů a původní testy kontraktů. Otevřený přenos bez vlastníka zastavuje SB03.

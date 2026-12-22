@@ -51,9 +51,30 @@ SB09 a SB10 lze rozdělit mezi různé vlastníky po zmrazení hranice SB08. Sou
 - SB09 a SB10 uzavřít včetně oprávnění, storna, ceny a obnovy. SB11 otevírá měření nad integrovaným kandidátem.
 - SB11 a SB12 vyžadují schválená kritéria, [důkazy architektury](architecture-checkpoints.md), širokou regresi a obnovu. Bez splněné podmínky je dotčená etapa zablokovaná.
 
+## Pět průřezových požadavků v prvních deseti etapách
+
+Zachovat dosavadní pořadí. Čísla R13–R17 označují [průřezové požadavky](../requirements/01-normalized-requirements.md), žádnou novou etapu. Od prvního dne je potřeba znát poslední místo, kde lze ještě zabránit účinku, a kdo po něm vlastní výsledek.
+
+| Kdy | Nejpozdější závazný výstup |
+|---|---|
+| Před SB02 | Mapa od skutečných přenosů zpět k původu a dopředu ke všem příjemcům. Doložit stav jedné úspěšné, odmítnuté, odpojené a neznámé operace. Včetně zdroje spotřeby a případného úniku prvního výstupu do historie. |
+| SB02 před změnou souběhu | Věcně oddělit ukončení klienta, stav přenosu, uvolnění prostředku a vypořádání. Schválit identitu a autoritu každého z nich, včetně způsobu dohledání v původní historii. U trvalých změn připravit navazující migraci v etapě vlastníka. |
+| SB03–04 před SB05 | Izolace generací a práv, jednotná kapacita, bezpečný konec streamu, vyrovnání rezervace pro jednotlivý pokus i po restartu. Při neprokázané izolaci nákladů nepovolovat placené slučování. |
+| SB05 před připojením politiky | Ověřit zásadu jeden přenos, více pokusů a oddělený stav členů, včetně neznámé ceny a částečného zrušení. Jednotlivá cesta musí stále fungovat se stejnými zárukami. |
+| SB06–08 | Propojit rozhodnutí s konkrétním účinkem, oddělit čtenáře aktivity a výsledku, znovu autorizovat obnovené použití. Neotevřít více hostů nad společnými daty bez D08. Samostatný protokol publikace nechrání obnovu běhů jiného hostu. |
+| SB09–10 | Uzavřít všechny další účinky od médií po vzdálenou úlohu. Potvrdit přechody storna, ceny, vydání a úklidu. Dokončit [mapu příjemců](../inventories/02-effect-inventory.md) před společným měřením. |
+
+**Tři bilance pro SB11 a SB12.** Z nezávislé stopy a uložených stavů musí být možné vysvětlit stejný průchod třemi způsoby.
+
+1. **Práce.** Počty přijatých a odmítnutých operací, samostatných pokusů, fyzických přenosů, stavů po odpojení a uvolněných prostředků. Každý stále otevřený případ má dohledatelného vlastníka, důvod a termín dalšího vyhodnocení.
+2. **Cena.** Účtovaná částka podle jedinečných přenosů a plátců po měnách musí souhlasit s příspěvky a opravami. Neznámé částky a rezervace zobrazit zvlášť. Duplicitní událost nesmí změnit výsledek.
+3. **Obsah a účinky.** Ke každému chráněnému předání a vydání doložit rozhodnutí, účinnou revizi, oprávněného příjemce a skutečný stav. Zakázané předání musí mít nulu ve všech dotčených výstupech. U zrušeného přenosu uvést poslední doloženou fázi. Neodvozovat doručení z úspěchu providera.
+
+Nejasnost v kterékoli bilanci je důvod vrátit se k nejbližšímu vlastníkovi. Doložená nejistota protistrany s konkrétním vlastníkem nápravy je platný stav. Nelze ji vykázat jako úspěch nebo nulovou cenu.
+
 ## Předávací postup pro pozdější nasazení
 
 1. Na kopii reprezentativní instalace zaznamenat aktivní pravidla, modely, poslední známé stavy úloh a rezervace. Ověřit zálohu i její obnovu. Nacvičit přechod se zastaveným příjmem a odpojenými starými pracovníky. Přidávat pouze navazující migrace. Změnu významu starého modelu, nekompatibilitu i rozšíření pravidla vyřešit před přijetím provozu.
-2. Kandidáta nejprve prověřit na izolovaném profilu s řízeným poskytovatelem. Další postup od jednoho schváleného profilu k širšímu provozu vázat na výsledky L01–L08 pro každou konfiguraci. Zachovat stávající Enforce. Vyzkoušení nového pravidla v Observe je samostatná schválená publikace.
+2. Kandidáta nejprve prověřit na izolovaném profilu s řízeným poskytovatelem. Další postup od jednoho schváleného profilu k širšímu provozu vázat na výsledky L01–L11 pro každou konfiguraci. Zachovat stávající Enforce. Vyzkoušení nového pravidla v Observe je samostatná schválená publikace.
 3. Při zhoršení propustnosti zastavit rozšiřování, ověřit možnost návratu k předem kvalifikovanému nulovému oknu a zachovat všechny kontroly. Při záměně obsahu, neplatném účinku nebo nesouladu evidence zastavit dotčená předání, určit rozsah podle pokusů a vyřešit nejisté výsledky. Nikdy nevracet nezajištěný starý plánovač za běhu.
 4. Návrat pravidel vydat jako novou revizi. Návrat binární verze připustit jen po kontrole kompatibility a vyřešení nových zápisů podle [postupu obnovy](../../../../docs/architecture/decision-models-prompt-firewall/17-policy-lifecycle.md). Záloha databáze sama nevrací již předané požadavky poskytovatele. Po obnově znovu spárovat stav pomocí prokázaných ID. Před otevíráním provozu vyžadovat souhlas odpovědných vlastníků služby a dat.

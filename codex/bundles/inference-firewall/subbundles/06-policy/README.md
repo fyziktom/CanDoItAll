@@ -34,6 +34,8 @@ Odstranit dotaz na revizi z každého vstupu a současně nedovolit novou práci
 
 ## Deliverables
 
+- Uložit odděleně výsledek metody, rozhodnutí o vstupu, skutečný účinek a stav vydání odpovědi. Metadata se nesmějí stát kopií obsahu. Zahrnout vynucení na výstupu do stejné autority publikace, jen pro výslovně podporované cesty.
+
 - Zavést aditivní data politiky, identitu datové sady, epochu a ověřený snímek při startu. Odstranit závislost na MAX(Revision) a druhém čtení při shodě. Neznámý stav ponechat odlišný od OFF.
 - Doplnit ověření modelu před publikací, souběh zapisovatelů, opakování PublicationId a protokol uzavření hostů podle kap. 17. Pro jediného účastníka zachovat tentýž protokol. Pro sdílený profil otestovat přerušení přechodu a obnovu.
 - Zapojit souhlas s přesným obsahem do posledního ověření SB02. Znovu posoudit změněné položky mimo obsazený cíl. Oddělit povinný audit od čistého sledování, včetně poruchy DB. Neaktivovat neprověřené kanály.
@@ -74,9 +76,12 @@ Nevytvářet další soubory partial pro rozdělení logiky. Při změně existu
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U1, U2, U4, I1, I2, I4. Unit 238, Integration 141. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U10 U11 I5 I6. Celkem se základem Unit 476, Integration 430. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M05, M07 · D03–06, D08 · A04 · O01–02, O04 · S03, S07, S09.
 - Zaměřené testy po kroku, širší kontrola podle změněných hranic a společné uzavření v SB12. Statickou kontrolu chráněných změn neodkládat.
 
 ## Acceptance Checklist
+
+- [ ] Při dvou pravidlech nevykázat dva zakázané požadavky. Při odvolání autority nebo nepotvrzeném povinném auditu žádný další chráněný účinek. OFF nevyvolá zápis kontroly.
 
 - [ ] Po zahřátí 1 i 1 000 žádostí OFF nebo bez shody bez dotazů a přípravy textu pro kontrolu. Po potvrzení přechodu žádná stará předání. Při nedoloženém uzavření druhého procesu změna neuspěje.
 - [ ] Uzavřít v izolované DB migraci, restart i ztrátu potvrzení. Vyžadovat výslovné rozhodnutí o chování čistého Observe a dostupnosti při odpojení.

@@ -2,6 +2,9 @@
 
 ## Vstup do každé etapy
 
+- Přidat důkaz z [přímého měření](../architecture/05-isolation-and-measurement.md) a [rozšířeného výběru](../architecture/06-regression-impact.md). Zkontrolovat změny v registraci, reálných přenosech a čtenářích podle [inventáře](../inventories/02-effect-inventory.md).
+- Při zásahu do autority, média, ceny, zpracování odpovědi, obnovy nebo historie vybrat dotčené [bezpečnostní případy](../../../../docs/architecture/decision-models-prompt-firewall/22-security-review.md). U každého předem určit aktéra, povolený účinek, výslovně zakázané příjemce a nezávislé místo pozorování.
+
 - Zapsat SHA, předchozí důkazy a stav pracovního stromu. Znovu přečíst [pravidla](../../../../AGENTS.md), [testování](../../../../docs/testing.md) a [aktuální CI](../../../../.github/workflows/ci.yml). Při změně zdrojů zkontrolovat graf, konstruktory, továrny, přímá vytvoření, závislosti a stávající partial části.
 - Pro každý nález před změnou popsat pozitivní chování, záporný průběh, nezávislý pozorovatelný účinek, původní důkaz a nedostatečnou zdánlivou opravu. Použít [vzor](../templates/subbundle-readme-template.md).
 - Naplánovat očekávané počty testů, výběr, vlastníka a izolaci prostředí. Před vytvořením dočasných prostředků zapsat, komu patří a jak se uklidí. Sdílet ověřenou izolovanou databázi, serializovat sestavení se stejnými výstupy.

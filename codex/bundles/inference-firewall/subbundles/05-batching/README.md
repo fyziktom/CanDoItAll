@@ -33,6 +33,8 @@ Spojit připravené položky bez druhé fronty a narovnat obnovu existujícího 
 
 ## Deliverables
 
+- Před slučováním ověřit účetní režim, izolaci účtu, schopnost oddělit odpovědi a cenu. Zrušeného příjemce po přenosu odpojit bez ztráty jeho nákladové vazby.
+
 - Rozšířit výběr ze SB04 o kompatibilitu, čas uzavření a rozpočet. Zrušit druhý buffer a časovače, registrovat stabilního vykonavatele. Zrušit zachycení prvního delegáta a jeho kontextu. Ověřit také odstavení plné fronty.
 - Deklarovat skutečné schopnosti ovladače. S testovacím vícevstupovým protokolem ověřit přeskupení A a C, odmítání neplatných ID, izolaci storna a přepočet po odebrání položky. Bez schopnosti nezavádět čekání.
 - Samostatně upravit ProviderBatchJobBalancer. Omezit rozpracování bez čekání s drženým globálním místem, obnovovat dle identity plánu a vstupu, oddělit zápis výsledku od nového pokusu. Nezapojovat jej jako plánovač živých zpráv.
@@ -73,9 +75,12 @@ Nevytvářet další soubory partial pro rozdělení logiky. Při změně existu
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U2, U3, U4, U6, I2, I4. Unit 381, Integration 125. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U10 U12 I5 I6. Celkem se základem Unit 695, Integration 414. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M03–04 · D06 · A03 · O03, O07 · S01, S05–06.
 - Zaměřené testy po kroku, širší kontrola podle změněných hranic a společné uzavření v SB12. Statickou kontrolu chráněných změn neodkládat.
 
 ## Acceptance Checklist
+
+- [ ] T01 zopakovat s C odpojeným před předáním i po něm. U neoddělitelné ceny odmítnout společný placený přenos z nezávislých rozpočtů.
 
 - [ ] Jeden přenos {A,C} ve 520 ms při T01, jednotlivě bez prodlevy u běžných ovladačů. Bez úniku stavu cizího scope. Po chybě zápisu úspěchu nula nových účtovaných volání.
 - [ ] Před SB06 prokázat chování s vypnutou kontrolou, bez aktivních starých front a bez delegáta převzatého od prvního uživatele.

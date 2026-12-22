@@ -32,8 +32,15 @@
 | N04 | Otevřeno | Vyžaduje výsledky SB03, SB04, SB05, SB09, SB11. |
 | N05 | Otevřeno | Vyžaduje výsledky SB02, SB06, SB10, SB12. |
 | N06 | Otevřeno | Vyžaduje výsledky SB01, SB07, SB11, SB12. |
+| N07 | Otevřeno | R13 · SB01–05, SB08–12 · D01–D08, L09. |
+| N08 | Otevřeno | R14 · SB01–12 · M01–M08, inventář účinků. |
+| N09 | Otevřeno | R15 · SB01–12 · A01–A08, L10. |
+| N10 | Otevřeno | R16 · SB01–12 · O01–O08, L11. |
+| N11 | Otevřeno | R17 · SB01–12 · S01–S10, L09–11. |
 
 ## Commands
+
+Před uzavřením každé etapy doložit rozsah R13–R17 a dopad na další čtenáře i zápisy. Ke každé konfiguraci uvést tři bilance z [plánu](../plan/01-phase-plan.md), stav kontrol S, skutečně změřené hodnoty M a výsledky obnovy. U cesty bez výstupního vynucení výslovně uvést tuto mez.
 
 Při každém kroku uvést projekt, filtr, důvod, očekávané a zjištěné počty, zdroj očekávání, podmínky zneplatnění, rozhodnutí o širší regresi, přesný příkaz, prostředí, kód ukončení a odkaz na trvalý výstup podle [vzoru důkazů](../templates/subbundle-readme-template.md).
 

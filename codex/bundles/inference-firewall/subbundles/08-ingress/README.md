@@ -35,6 +35,8 @@ Přivést každou chráněnou operaci s ověřeným původem až k hranici před
 
 ## Deliverables
 
+- Přenést souhlas až k příjemci. Oddělit čtení aktivity od vydání výsledku i od provedení nástroje. Při výslovné kontrole celku zachytit odpověď před historií, deníkem, schválením a další inferencí. Znovu ověřit změněnou autoritu při přehrání.
+
 - Vyplnit celý inventář vstupů včetně managera a Workbench. Oddělit nové zdroje v pravidlech a výchozím mapování podle kap. 17. Ověřit oprávnění před přípravou, propagovat rozhodnutí k poslednímu předání i po frontě.
 - Ověřit výsledná pole, důvěryhodné části, původ a změny nástrojových dat. Změřit délku sestaveného Decision včetně instrukcí a možností na hranicích 65 535, 65 536 a 65 537 znaků při výchozím limitu 65 536.
 - V Simple Chat získat trvalý nárok před kontrolou. Rozlišit vlastníka, obsah, expiraci převzetí a neznámé doručení. Odstranit závod samostatného čtení a pozdějšího vložení. Nepřidávat druhou organizaci fronty tahů.
@@ -75,9 +77,12 @@ Nevytvářet další soubory partial pro rozdělení logiky. Při změně existu
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U1, U2, U5, U7, U8, I1, I2, I3, I4. Unit 254, Integration 193. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U9 U10 U11 U12 I5 I6 I7. Celkem se základem Unit 703, Integration 658. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M05, M07–08 · D01–05, D08 · A05 · O01–02, O04–06 · S01–03, S07, S09.
 - Zaměřené testy po kroku, širší kontrola podle změněných hranic a společné uzavření v SB12. Statickou kontrolu chráněných změn neodkládat.
 
 ## Acceptance Checklist
+
+- [ ] U zamítnuté odpovědi zůstanou před všemi příjemci nulové počty vydání i akcí, zatímco náklad hlavního modelu zůstane doložen. Pouze vstupní kontrola nezmění stream na čekání na celek.
 
 - [ ] Dva souběžné požadavky na dvou hostech vytvoří právě jeden tah a jeden detektor. Jiný obsah je konflikt. Zamítnutý manager, Workbench i změněné pole po frontě mají nula dotčených přenosů.
 - [ ] Potvrdit každou položku inventáře včetně interních vstupů. Převzetí mediální části a Galerie dále vyžaduje samostatný důkaz SB09 a SB10.

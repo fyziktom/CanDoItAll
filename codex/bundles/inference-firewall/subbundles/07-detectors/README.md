@@ -35,6 +35,8 @@ Zajistit shodu skóre, nejistoty, eskalace a skutečných volání v každé ces
 
 ## Deliverables
 
+- Vrátit ze sondy vedle typovaného výsledku také ověřené reference na přenos, spotřebu a cenu. Rozlišit vyhodnocení vstupu a výsledku. Samotný detektor nesmí rekurzivně aktivovat nový detektor.
+
 - Oddělit hrubé skóre, třídu, nedostatek důkazů a technickou závadu. U prázdného vektoru nepřipustit trénovací aktualizaci bias. Stabilizovat identitu případu a verze modelu, odmítnout překryvy oddílů.
 - Převést živý výpočet, simulaci, Galerie i tréninkové vyhodnocení na společnou interpretaci podle Q02. Sdílet jen tentýž výpočet v rámci povoleného kontextu. SimilarityBatch zapojit na výběr SB05, ostatní metody bez nedoloženého čekání.
 - Ověřit nativní a strukturovanou smlouvu Decision včetně koncových spotřebitelů. Zachovat omezení pro větve procesu, otázky, data i oprávnění. Odstranit duplicitní tvorbu modelu. Omezit cache podle identity a paměti.
@@ -75,9 +77,12 @@ Nevytvářet další soubory partial pro rozdělení logiky. Při změně existu
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U1, U2, U3, U6, U7, I1, I2. Unit 267, Integration 47. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U10 U12 I5 I6. Celkem se základem Unit 581, Integration 336. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M06 · D04–06 · A04 · O01, O06 · S02, S05, S08.
 - Zaměřené testy po kroku, širší kontrola podle změněných hranic a společné uzavření v SB12. Statickou kontrolu chráněných změn neodkládat.
 
 ## Acceptance Checklist
+
+- [ ] Ověřit platný výsledek i ztrátu odpovědi. Zákaz, prázdné příznaky či chyba protokolu nezakryjí uskutečněný náklad.
 
 - [ ] Chybějící příznaky ani při vlastních prazích nejsou Clear. Podmíněná eskalace proběhne přesně jednou. Dávka a jednotlivé položky mají stejný verdikt a při T01 jeden skutečný průchod indexem.
 - [ ] Porovnat výsledky všech spotřebitelů při změně modelu a prahů. Dříve schválený artefakt s odlišnou interpretací nelze automaticky převést do provozu.

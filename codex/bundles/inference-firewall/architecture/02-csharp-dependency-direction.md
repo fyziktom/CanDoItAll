@@ -1,5 +1,7 @@
 # Závislosti a jejich směr
 
+**Doplnění pro výstupy a cenu.** Obsah zadržený do posouzení nesmí projít přes zapisovatele Detailed, veřejné události ani nástroj. Na hranici přenosu oddělit spotřebu a stav od čitelného obsahu. Vyhodnocení politiky získat přes kompozici, bez přímé závislosti ovladačů na Prompts. Identitu předání předávat jako údaj, ne jako zpětný odkaz na živý runtime. Historie i Usage nesmějí znovu volat transport. Při výstupním posouzení na témže zařízení nejprve ukončit původní fyzickou práci a ponechat jen omezenou rezervaci odpovědi. Pokud protokol neumí takový přechod, nepovolit na něm vynucení nad celkem.
+
 Šipka vyjadřuje směr závislosti. Graf je záměrně omezen na řešené hranice. Nezobrazuje každou tranzitivní referenci řešení.
 
 ```mermaid

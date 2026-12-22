@@ -33,6 +33,8 @@ Odstranit čekání na nejpomalejší řádek při zachování nedělitelnosti v
 
 ## Deliverables
 
+- Rozdělit původní záměr, potvrzení, žádost o storno a skutečnou cenu. Oddělit stažení, ověření výsledku a jeho vydání. Při obnově po pádu použít pouze původní prokázaný přenos a opět ověřit práva.
+
 - U Managed odstranit bariéru po skupině a znovu získávat další pozici do potvrzených limitů. Oddělit kontext každého pracovníka. V Local batch provádět omezené kontroly s průběžným výběrem povolených řádků.
 - U vzdálené úlohy rozdělit přípravu, záměr uploadu, známý soubor a vytvoření úlohy. Sdílet ověření mezi přímým pokračováním a obnovou. Každý přechod podmínit očekávanou verzí a ověřenou autoritou.
 - Uložit trvalé storno, rezervaci hlavní práce zvlášť od zaplacené kontroly, nejistotu a stav úklidu. Aditivně migrovat používané instalace. Chybu zápisu neopravovat novým odesláním.
@@ -73,9 +75,12 @@ Nevytvářet další části PromptExperiments ani WebPromptExperimentInvoker. P
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U1, U2, U3, U4, I1, I2. Unit 274, Integration 47. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U10 U11 I5 I7. Celkem se základem Unit 512, Integration 347. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M04, M08 · D06–08 · A06 · O04, O07 · S04–05, S08.
 - Zaměřené testy po kroku, širší kontrola podle změněných hranic a společné uzavření v SB12. Statickou kontrolu chráněných změn neodkládat.
 
 ## Acceptance Checklist
+
+- [ ] Pád po přijetí výsledku a před potvrzením úložiště nevede k druhému založení úlohy. Neznámý náklad se po stornu neuvolní jen podle stavu pozice.
 
 - [ ] C začne před dokončením B. Úspěšný řádek se po restartu neúčtuje znovu. Zamítnutá vzdálená dávka se nedělí. Obnova po uploadu respektuje změnu pravidel a zrušení.
 - [ ] Před SB11 vyúčtovat nebo výslovně doložit nejisté stavy všech testů po pádu a ukončit úklid izolovaných souborů.

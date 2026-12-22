@@ -17,4 +17,6 @@ Začít řízeným průchodem A/B/C a pozdní odpovědí A v dnešním hostu. Ja
 
 ## Architektonická sada
 
+Doplnění po poslední revizi zahrnuje [odpojení a převzetí běhu](../../../../docs/architecture/decision-models-prompt-firewall/19-failure-lifecycle.md), [nákladový a bezpečnostní audit](../../../../docs/architecture/decision-models-prompt-firewall/20-audit-costs.md), [rozhodnutí nad odpovědí](../../../../docs/architecture/decision-models-prompt-firewall/21-output-control.md) a [bezpečnostní hodnocení](../../../../docs/architecture/decision-models-prompt-firewall/22-security-review.md). Přímé a integrační důkazy rozlišuje [izolace a měření](05-isolation-and-measurement.md). U zapnutého firewallu sledovat záchyt a průchod výsledku. Obsahovou kontrolu celé odpovědi uplatnit jen při zvoleném podporovaném režimu.
+
 [Současný stav](00-csharp-current-state-inventory.md) · [Odpovědnosti](01-csharp-boundary-map.md) · [Směr závislostí](02-csharp-dependency-direction.md) · [Volba řešení](03-csharp-pattern-selection-records.md) · [Testy](04-csharp-testability-plan.md) · [Podmínky uzavření](../plan/architecture-checkpoints.md)

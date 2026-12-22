@@ -2,6 +2,10 @@
 
 ## Assumptions
 
+- Audit aktivity, cen a výsledků používá minimální metadata. Ukládání těla do bezpečnostního auditu nepatří do zadání. Obsahová kontrola výstupu je samostatná volba dle [kapitoly 21](../../../../docs/architecture/decision-models-prompt-firewall/21-output-control.md). Při vynucení nad celkem nelze zároveň slíbit okamžité vydávání jeho částí. Před SB06 stanovit podporované účely a schopnosti včetně případného odmítnutí.
+- Rozhodnutí o rozdělení ceny vyžaduje doloženou smlouvu poskytovatele a identitu plátce. Nezávislé rozpočty bez doložitelného rozpadu nepouštějí společný placený přenos. Pravidla uchování, čtení a vývozů určit pro konkrétní instalaci před aktivací.
+- Úplnost inventáře se musí ověřovat při sestavení nad skutečně aktivními moduly a protokoly. Návrh vznikl ze statického čtení, nedokládá dosažitelnost nebo aktivaci každé trasy.
+
 - Stávající ovladače živého chatu a Decision považujeme do důkazu opaku za jednotlivé. Zapojení skutečného podporovaného víceřádkového protokolu je podmínkou tvrzení o produkčním slučování na daném cíli. První měřitelný společný výpočet uvnitř aplikace je Similarity.
 - Pro pilot zachovat jeden protokol politiky i na jednom hostu. OFF je platně potvrzené vypnutí. Pokud místní oprávnění k obsluze vyprší, nelze slíbit zároveň pokračování odpojeného hostu a okamžité účinné zapnutí jinde. Provozovatel musí před SB06 potvrdit podmínky dostupnosti.
 - U čistého Observe navrhujeme pokračování při výpadku samotného měření a samostatný signál ztráty. Smíšený režim nesmí obejít povinnou evidenci. Potvrdit změnu před vydáním.

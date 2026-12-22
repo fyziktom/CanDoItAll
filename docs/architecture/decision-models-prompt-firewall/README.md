@@ -1,6 +1,8 @@
 # Rozhodovací modely a firewall promptů
 
-**Navazující návrh je připravený k revizi.** Kapitola 13 popisuje stav backendu. Kapitoly 14–18 a [implementační plán](../../../codex/bundles/inference-firewall/README.md) ve větvi **codex/firewall-decision-review** vymezují další práci. Žádná z navržených úprav runtime zatím není provedena.
+**Návrh po závěrečné revizi před implementací.** Kapitola 13 popisuje stav backendu. Kapitoly 14–22 a [implementační plán](../../../codex/bundles/inference-firewall/README.md) ve větvi **codex/firewall-decision-review** vymezují další práci. Žádná z navržených úprav runtime zatím není provedena.
+
+Nejdřív ověřit [všechny příjemce výsledku](../../../codex/bundles/inference-firewall/inventories/02-effect-inventory.md), potom izolovat a změřit [jednotlivé funkce](../../../codex/bundles/inference-firewall/architecture/05-isolation-and-measurement.md). Základem je korektní pokus i po odpojení. Teprve pak lze bezpečně slučovat práci. Vstupní ochrana sama nekontroluje obsah vrácené odpovědi.
 
 Původní etapy 1–12 vycházejí z `development` na `1feb2d20dd899fabaa41c331ef711a6fbfc3d98f` a z práce ve větvi **codex/decision-models-prompt-firewall**. Dřívější výsledky platí pro sestavení a scénáře uvedené v jednotlivých kapitolách.
 
@@ -30,6 +32,10 @@ V Galerii lze sestavit soukromou testovací sadu, připnout vydaný prompt, při
 | [16. Kvalifikace modelů](16-model-qualification.md) | Kvalita dat, prahy, kaskáda, Decision, kalibrace a podmínky vydání. |
 | [17. Životní cyklus politiky](17-policy-lifecycle.md) | Vypnutí, publikace na více hostech, změna během čekání, audit a trvalé přijetí chatu. |
 | [18. Hlas a přílohy](18-voice-media.md) | Oprávnění k přenosu, přepis a úpravy, média workflow, syntéza a limity. |
+| [19. Odpojení a obnova](19-failure-lifecycle.md) | Konec čtenáře, storno práce, převzetí úlohy, přerušení streamu a restart. |
+| [20. Audit a náklady](20-audit-costs.md) | Vazba mezi úkonem, přenosem a cenou, opožděná potvrzení, přehledy, přístup a retence. |
+| [21. Zpracování výstupu](21-output-control.md) | Co firewall zachytil, které údaje a akce se uvolnily, jak oddělit sledování a vynucení. |
+| [22. Bezpečnostní revize](22-security-review.md) | Prioritní rizika, ochrana oprávnění, výsledků i evidence a rozhodování při incidentu. |
 
 ## Co ovlivnilo návrh
 

@@ -12,6 +12,8 @@
 
 **Srovnání.** Zmrazit vstupy, pořadí, délky, očekávané verdikty a skript zpoždění nezávisle na kandidátovi. Změřit původní backend z review, nový backend s vypnutým slučováním a nový backend se slučováním. U každého oddělit OFF, zapnuto bez shody, Observe, Enforce a směs. Na shodném novém sestavení navíc porovnat řízený průchod přímo ke stávajícímu cíli bez ceny kontroly, aby slabá výchozí verze neskryla režii. Tento kontrolní vstup smí existovat pouze v testu. Zvlášť porovnat proud povolených vstupů a smíšený proud se zákazy. Vyřazené položky mění počet příležitostí k dávkování.
 
+**Kdy který průchod vyžadovat.** V SB01 slouží úplné scénáře k identifikaci chybějících pozorování. V SB02–05 se kontroluje předání, původ a čas. Zatím chybějící rozhodnutí nahradit pouze v řízeném vstupu testu konkrétního vlastníka. V SB06–10 zopakovat s reálnou politikou, jejími spotřebiteli a perzistencí. Závěr o celé ochraně vyžaduje společné ověření SB11–12. Měření jednotlivé funkce samo neuzavírá integrační scénář.
+
 ## T01 · Dvě nezávislé příležitosti ke sloučení
 
 Všechny časy jsou virtuální od začátku případu. Přidělený čas 3 s, zahřáté kompatibilní skupiny, okno 20 ms, limit 8 položek, volný cíl a dostatečný počet tokenů i míst. Stejný vlastník bez závislosti mezi tahy. Vstupní řádky A, B, C přicházejí v časech 0, 8, 16 ms. Pořadí připravenosti určuje dokončení příslušného auditu a všech nutných stupňů.
@@ -71,6 +73,18 @@ Každý řádek má úspěšnou i poruchovou variantu. U každé kontrolovat př
 | L08 | Smíšená stopa, 60 % chat, 15 % Decision, 10 % hlas, 10 % workflow, 5 % experimenty. Zvlášť 1 a 12 dílů audia a velké přílohy. 10 % pomalých kontrol, 5 % odpojení před a po předání podle pevného seznamu. | Sledovat špičku rezervovaných i skutečně načtených bajtů před kontrolou a během přenosu, paměť klienta i hostu, limit řečové služby, pořadí a oddělené náklady přepisu, cíle a syntézy. |
 
 L02–L06 začít na řízeném serveru. Příklad opakovatelného profilu pro text je 90 % kontrol po 40 ms, 9 % po 500 ms a 1 % po 2 s, první odpověď cíle po 100 ms, konec po 400 ms, každá desátá zpráva riziková. Vytvořit jednou podle uloženého seedu, odděleně zopakovat s dlouhými položkami na čele. Pro měření přínosu dávek proměřit stejné vstupy s okny 0/5/10/20 ms a velikostmi 1/2/4/8 v mezích ovladače. Skript s konstantní dobou bez ohledu na velikost dávky prokáže plánování, zrychlení skutečného modelu z něj nevyplývá.
+
+## Doplňkové zátěžové průchody po závěrečné revizi
+
+Spouštět na řízeném transportu v SB11, zopakovat pro dotčené podmínky v SB12. Zaznamenat pořadí zlomových bodů, žádné zrušení nevyvolávat náhodným uspáním. Přidat zkoušky [D01–D08](19-failure-lifecycle.md), [A01–A08](20-audit-costs.md), [O01–O08](21-output-control.md) a [S01–S10](22-security-review.md). Na skutečný provider nepřenášet syntetické výpadky ani přehrávání účtenek.
+
+| ID | Přesný průběh | Rozhodnutí |
+|---|---|---|
+| L09 · Odpojení a opětovný odběr | Z 1 000 identifikovaných případů je 200 přímých příkazů zrušených před předáním, 200 po přijetí poskytovatelem, 200 po první viditelné části, 200 odpojení pozorovatele trvalého běhu s dalším čtenářem a 200 běžných dokončení. Každý má jeden možný jednotlivý přenos bez dalšího modelu. Použít oddělené vlny s kapacitou pro všechny a řízenými potvrzeními. Znovu připojit pouze oprávněné čtenáře. | Přesně 800 původních přenosů. Odchod pozorovatele při trvající práci nevytvoří nový pokus. Porovnat 200 částečně vydaných odpovědí s počty na transportu. Všechna pozdní potvrzení spárovaná. Samostatná varianta s přetížením vykáže navíc odmítnutí a znovu odvodí očekávaný počet. |
+| L10 · Úložiště a náklady | Zopakovat A07 pro dvě instance s 1 000 operacemi celkem. Pozastavit jen čtecí projekci 200 hlavních přenosů a doručit 50 duplicit. V jiné sérii přerušit povinný zápis před předáním, po přijetí a před vydáním výstupu. Poté obnovit spojení. | V prvním běhu 1 900 přenosů, přehled nejprve 8 USD s přiznanou neúplností, nakonec 10 USD. Ve druhém běhu žádný nový chráněný účinek bez vyžadovaného zápisu, už vzniklá cena se neztratí. Sledovat zásobu nevyřízených záznamů v počtu i stáří, dobu dočtení, počet konfliktů a obsazení spojení DB. |
+| L11 · Zadržené odpovědi a následné účinky | 100 samostatných odpovědí po 1 024 B ve čtyřech částech, všech 100 po vstupním povolení. Lokální výstupní detektor označí 20 podle poslední části, každá odpověď směřuje jednomu čtenáři. Průběžné vydání bez výstupního pravidla, Observe a vynucení nad celkem. Napoprvé dostatečná kapacita, bez dalších poruch. Podruhé snížit limit celé zadržované paměti na osm souběžných těl, opakovat s pomalým čtenářem a společnou GPU. | V první sérii 100 přenosů cíle v každém režimu. Postupně 0/100/100 vyhodnocení výstupu, 100/100/80 vydaných výsledků a 0/0/20 zadržených celků. U zákazu ani jediná část v historii, přehrání, nástroji nebo TTS. V druhé sérii žádná devátá rezervace, žádné čekání na detektor s drženou GPU, vysvětlit každý nový výsledek a odmítnutí. |
+
+**Při porovnání režimů** vykazovat zvlášť čas k první části od modelu a k první části vydané klientovi, dobu zadržení, špičku paměti, cenu zadržené práce, dobu potvrzení povinné evidence a zpoždění přehledu. Běh s nulovou prací pro OFF porovnat při stejném nastavení historie a finančních pravidel. Uvést i změnu celého produktu vůči původní verzi. Zlepšení režie samotného firewallu nesmí zakrýt náklad přesunutý do společného runtime.
 
 ## Vyhodnocení a verdikt
 

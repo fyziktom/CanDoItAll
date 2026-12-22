@@ -2,14 +2,20 @@
 
 ## QA Review
 
-- Původní zadání a šest bodů N jsou spojené s dvanácti ověřitelnými požadavky. [Mapa](../traceability/01-requirement-traceability.md) zahrnuje i pozdní dokončení, omezení mediálních vstupů, nedostatek důkazů a chybu po fyzickém přijetí.
-- Dostupný výběr 597 + 193 je pouze inventář. Nové případy musí ověřit skupiny T, P, Q, V a L. Skutečné výsledky, datum a sestavení nelze doplnit před provedením.
+- Původní zadání a jedenáct bodů N jsou spojené se sedmnácti ověřitelnými požadavky. [Mapa](../traceability/01-requirement-traceability.md) zahrnuje i pozdní dokončení, omezení mediálních vstupů, nedostatek důkazů a chybu po fyzickém přijetí.
+- [Původní výběr](../architecture/04-csharp-testability-plan.md) a [doplnění po rozboru dopadů](../architecture/06-regression-impact.md) zahrnují 1 046 Unit a 664 Integration včetně 6 případů vedených samostatně. Jde o zjištění seznamu. Nové případy M, T, P, Q, V, D, A, O, S a L vyžadují samostatné důkazy.
 - U hlasu, výběru modelů, politiky, chatu a Galerie je součástí akceptace viditelný výsledek a účinek na backendu. Příprava nezavádí nový layout ani úpravu knihovny komponent.
 
 ## Senior C# Blazor Architect Review
 
 - [Architektonická kontrola](csharp-architecture-gate.md) vyžaduje před slučováním stabilní pokus, výpůjčku a přidělení prostředku. Zachovává omezení domén a nepřidává společnou frontu nad stávajícími čekáními.
 - Předpoklady pro nové kanály, chování Observe a automatické odeslání hlasu jsou výslovné návrhy. Vyžadují věcné schválení před odpovídající změnou.
+
+## Závěrečná revize dopadů a bezpečnosti
+
+- Rozšířeno na N01–N11 a R01–R17. Ověřit smlouvy všech příjemců, včetně pohledu aktivita versus obsah, agregace versus konkrétní náklad a výsledek metody versus skutečně zabráněná akce.
+- Před vícehostitelským provozem je nepřekročitelnou podmínkou D08. Zastavení jednoho procesu ani samotné datum vytvoření nestačí k převzetí práce.
+- [Bezpečnostní revize](../../../../docs/architecture/decision-models-prompt-firewall/22-security-review.md) rozlišuje vysoké priority a podmínky před přechodem instalací. Ověření jejich účinnosti je součástí budoucího provedení. Výslovná kontrola obsahu odpovědí je nová volba. Bez ní zůstává záznam o stavu zpracování, nikdy předstíraný verdikt o odpovědi.
 
 ## Senior Manager Review
 

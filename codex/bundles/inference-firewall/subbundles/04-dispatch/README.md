@@ -33,6 +33,8 @@ Odstranit vnořené čekání. Všechny aktivní cesty musí mít jeden měřite
 
 ## Deliverables
 
+- Počítat paměť výsledků, limit zadržovaných bajtů, souběžné rezervace i úklid. Oddělit místo fyzické inference od paměti odpovědi a od omezení auditu. Nečekat na výstupní detektor s obsazeným místem téhož zdroje.
+
 - Přiřadit aliasy ke skutečnému prostředku a rozpočtu replik. Zavést omezení účtu, počtu, bajtů a tokenů před drahou prací. Zachovat třídu od původního volajícího až do sondy.
 - Využít existující projekt pro čistý výběr proveditelné práce a runtime pro její životnost. V první fázi vybírat po jedné. Zahrnout úklid, omezený vstup, termín a férové přidělování včetně jediné GPU.
 - Převést všechny aktivní cesty včetně MAF, STT, TTS, obrázků, relay a experimentů. Odstranit překryv DecisionDispatchCapacity a ProviderDispatchLaneGate. Osm míst kontroly nahradit omezením příjmu a CPU výpočtu, nedržet je do ukončení modelu.
@@ -73,9 +75,12 @@ Nevytvářet další soubory partial pro rozdělení logiky. Při změně existu
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U2, U3, U4, U5, U6, I3, I4. Unit 481, Integration 146. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U9 U10 U11 I5. Celkem se základem Unit 782, Integration 270. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M03–04 · D06–07 · A02 · O03 · S05–06.
 - Zaměřené testy po kroku, širší kontrola podle změněných hranic a společné uzavření v SB12. Statickou kontrolu chráněných změn neodkládat.
 
 ## Acceptance Checklist
+
+- [ ] Při jediném místě na GPU a plném čekání na audit se nezacyklí dokončení, nepřekročí se limit a přijatý uživatel dostane vysvětlitelný stav.
 
 - [ ] Účet s malou frontou i offline práce se posouvají. Při N+1 je důvod odmítnutí přesný. Součet přes aliasy i dvě repliky drží strop. Vypnutí s aktivním čtením neuvolní cizí místo.
 - [ ] Inventář každé aktivní cesty má potvrdit jediný příděl až do fyzického konce. Vnořený nebo obejitý příděl zastavuje dávkování.

@@ -12,7 +12,7 @@ Doložit uzavření na jednom sestavení, obnovitelnost a podmínky řízeného 
 ## Covered Inputs
 
 - [R12 a vazby na review](../../traceability/01-requirement-traceability.md) · N05, N06.
-- [kap. 15](../../../../../docs/architecture/decision-models-prompt-firewall/15-load-evaluation.md) a [kap. 17](../../../../../docs/architecture/decision-models-prompt-firewall/17-policy-lifecycle.md). Povinné scénáře zahrnují P01–P06, Q06, T04–T12, V01–V06 a opakování dotčených L01–L08.
+- [kap. 15](../../../../../docs/architecture/decision-models-prompt-firewall/15-load-evaluation.md) a [kap. 17](../../../../../docs/architecture/decision-models-prompt-firewall/17-policy-lifecycle.md). Povinné scénáře zahrnují P01–P06, Q06, T04–T12, V01–V06 a opakování dotčených L01–L11.
 
 ## Prerequisites
 
@@ -30,6 +30,8 @@ Doložit uzavření na jednom sestavení, obnovitelnost a podmínky řízeného 
 - `repo://tests/Integration/CanDoItAll.Tests.Integration/SharedProviderRuntimeProjectionIntegrationTests.cs`
 
 ## Deliverables
+
+- Doložit souběh starých dat a nového kontraktu, obnovu po pádu, práva čtenářů i dobu uchování. Zopakovat incident s odebráním práv a nezávisle porovnat tři bilance uvedené v plánu.
 
 - Na zmrazeném sestavení zopakovat klíčové invarianty i široké ověření podle aktuální CI. Překontrolovat závislosti, úklid a zrušené staré cesty. Přezkoumat všechny změněné veřejné smlouvy.
 - Nacvičit čistou i převzatou DB, nejednoznačné stavy, zálohu a obnovu. Zabránit současnému běhu hostů bez stejného protokolu ochrany. Dokázat návrat konfigurace a odmítnutí nebezpečného downgrade.
@@ -71,16 +73,19 @@ Nevytvářet další soubory partial pro rozdělení logiky. Při změně existu
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U1, U2, U3, U4, U5, U6, U7, U8, I1, I2, I3, I4. Unit 597, Integration 193. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U9 U10 U11 U12 I5 I6 I7. Celkem se základem Unit 1046, Integration 658. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M08 · D07–08 · A07–08 · O04, O08 · S01–10.
 - Na jediném výsledném SHA provést široké ověření včetně požadavků aktuální CI a nezávislé revize.
 
 ## Acceptance Checklist
+
+- [ ] Před nasazením musí každý aktivní příjemce, ovladač a účetní zdroj mít vlastníka a úspěšný důkaz. Chybějící podpora zůstane vypnutá a viditelná.
 
 - [ ] Po obnově se neodešle nejistá práce, nesníží se účinnost ochrany a starý host nezíská přístup. Každá položka původního review má dohledatelný konečný výsledek.
 - [ ] Žádné nevyřešené povinné scénáře. Uzavřít až po nezávislé kontrole důkazů, skutečných počtů běhů, výsledného rozdílu a úplné evidence v závěrečné zprávě.
 
 ## Proof Required
 
-- Zaznamenat P01–P06, Q06, T04–T12, V01–V06 a opakování dotčených L01–L08 podle [plánu ověření](../../architecture/04-csharp-testability-plan.md) a [vzoru důkazů](../../templates/subbundle-readme-template.md). Uložit selhání před opravou nebo kontrolovanou negativní variantu i průchozí výsledek.
+- Zaznamenat P01–P06, Q06, T04–T12, V01–V06 a opakování dotčených L01–L11 podle [plánu ověření](../../architecture/04-csharp-testability-plan.md) a [vzoru důkazů](../../templates/subbundle-readme-template.md). Uložit selhání před opravou nebo kontrolovanou negativní variantu i průchozí výsledek.
 - U dotčených uživatelských cest doložit viditelný výsledek a konzistenci s backendem v podporovaném hostu.
 
 ## Progression Gate

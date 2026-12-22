@@ -1,5 +1,7 @@
 # Zadání pro implementujícího
 
+Doplň původní výběr o [dotčené vlastníky](../architecture/06-regression-impact.md). Připrav přímý test a měření podle [M01–M08](../architecture/05-isolation-and-measurement.md). Po každé změně pořadí předání nebo zpracování odpovědi zkontroluj původce, příjemce, historii a cenu včetně odpojení. Bez potvrzeného záznamu o uvolnění neoznačuj výsledek za doručený.
+
 Použít až po pokynu k implementaci. V [plánu](../plan/01-phase-plan.md) vyber první výslovně zadanou nezablokovanou etapu. Porovnej výchozí kód s revizí review a otevři [zprávu](../reviews/01-execution-report.md). Uveď dotčený invariant, konkrétní uživatelský důsledek a vlastníka opravy. Při neplatném předpokladu obnov návaznosti ještě před změnou.
 
 1. Přečti zadání etapy, [kontrolní body](../plan/architecture-checkpoints.md), zdrojové odkazy a příslušné kapitoly návrhu. Připrav negativní test reprodukující závadu a pozorování na fyzickém předání. Ulož původní výsledek.

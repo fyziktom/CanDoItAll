@@ -11,6 +11,8 @@
 - Pomalý vstup zdrží jen práci, která na něm opravdu závisí nebo využívá tutéž nedělitelnou kapacitu. Zákaz či zrušení jedné položky nepřenese její obsah s ostatními. Každá má vlastní výsledek, cenu i historii.
 - Jedna zpráva má rychlou cestu. Stovky dalších se vejdou do předem omezené fronty, nebo dostanou včas odlišitelné odmítnutí. Velká fronta se neprohlásí za vyšší propustnost.
 
+**Po závěrečné revizi.** U každého fyzického předání rozlišovat [vlastníka po odpojení](19-failure-lifecycle.md), [povinnost vypořádat cenu](20-audit-costs.md) a [oprávnění uvolnit výsledek](21-output-control.md). Tyto stavy mohou skončit v různých časech. Omezení prostředků a kontrola důvěry zahrnují také vrácená data. [Bezpečnostní podmínky](22-security-review.md) platí pro každou dotčenou etapu.
+
 ## 1. Základní refaktoring před rozšířením
 
 | Pořadí | Současný problém a místo řezu | Výstup, který musí prokázat test |
@@ -31,6 +33,7 @@ Následující názvy označují navržené typy nebo význam existujících pol
 |---|---|---|
 | `OperationId` + oddíl vlastníka | Vlastník původní operace | Logický požadavek. Opakování se stejným obsahem vrátí stav, jiný obsah pod týmž ID je konflikt. Korelace ze sítě sama neprokazuje totožnost. |
 | `AttemptId` | Runtime při každém pokusu o fyzickou práci | Jedinečné i při opakování. Výsledek, zrušení, účtování a odstranění čekajícího záznamu vyžadují konkrétní instanci pokusu. |
+| `TransferId` | Vlastník předání před každým možným přenosem | Váže jeden přenos na jeden či více konkrétních pokusů. Samotné přidělení ID nedokazuje odeslání. Uvnitř jedné operace rozlišit sondu, kontrolu, hlavní inferenci a další účinky. |
 | `BatchId`, `ItemId` | Ovladač před sestavením přenosu | Výsledky párovat podle uzavřené množiny ID. Číslo pořadí slouží k zobrazení. U sdílené práce zachovat vazbu na všechny oprávněné příjemce. |
 | `ProviderRuntimeKey` a generace | Registr profilu a pool | Rozlišit kanonický profil, jeho verzi, typ spojení a verzi oprávnění k pověření. Název v relay, volba modelu a omezení konkrétní publikace patří do kontextu volání. |
 | `DispatchAuthorization` | Aplikační vlastník připojí kontrolu ke konkrétnímu pokusu | Ověření identity, zdroje, konfigurace a oprávnění k přenosu těsně před účinkem. Obsahuje odkaz na ověření `PromptInspectionPermit`, pokud to cesta požaduje. Ovladač nerozhoduje o politice. |

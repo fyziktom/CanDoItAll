@@ -34,6 +34,8 @@ Prokázat oprávnění i skutečný obsah pro každou fázi od načtení vstupu 
 
 ## Deliverables
 
+- Prokázat přepis, finální zprávu, odpověď, syntézu a přehrání zvlášť. Kontrolovat skutečný mediální objekt, velikost, verzi, příjemce a účinek při zrušení rozpracované části.
+
 - Před materializací uplatnit rezervace podle V01. Při překročení mezí uvolnit vše včetně rozpracované části. Ověřit oddělené schopnosti zdrojového a místního profilu.
 - Prověřit pořadí částí, přerušení, skládání s konceptem a jeho přepsání. Ověřit skutečný odeslaný text ve všech popsaných hostech. Kontrolu přenosu audia a povolení textu evidovat odděleně.
 - Zapojit kontrolu skutečné verze přílohy a promptu až po jejich dohledání. Při nepokryté příloze dodržet deklarovaný režim. Prokázat oprávnění pro jednotlivé přenosy syntézy, odpojení a vyúčtování.
@@ -74,9 +76,12 @@ Nevytvářet další soubory partial pro rozdělení logiky. Při změně existu
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U1, U4, U5, U6, U7, I1, I3, I4. Unit 465, Integration 162. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U10 U12 I5 I7. Celkem se základem Unit 779, Integration 462. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M01, M07 · D04, D06 · A05 · O08 · S02, S06, S09.
 - Zaměřené testy po kroku, širší kontrola podle změněných hranic a společné uzavření v SB12. Statickou kontrolu chráněných změn neodkládat.
 
 ## Acceptance Checklist
+
+- [ ] Při zákazu před vydáním 0 zahájených syntéz. Při odvolání za běhu zachovat historii již přenesených dílů bez obsahu a nezačít další.
 
 - [ ] Zákaz finální zprávy dovoluje jen již oprávněný přepis. Žádný nepovolený cíl ani následná syntéza této odpovědi. Změněný soubor se nepřenese na původní souhlas.
 - [ ] Zahrnout prostředí nativního i sdíleného uživatele a viditelné výsledky odeslání. U nepodporované modality ověřit, že příjem končí před transportem.

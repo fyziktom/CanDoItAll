@@ -1,5 +1,7 @@
 # Kdo co vlastní
 
+**Po poslední revizi.** Stav životnosti pokusu vlastní Providers. Účetní důkaz předání a jeho vazby rozšiřují stávající historii, autoritativní rozpočet zůstává u konkrétního plátce. Přehled Usage čte potvrzené příspěvky. Prompts vlastní výklad výsledku inspekce. Vlastník příjemce uplatní jeho rozhodnutí ještě před vydáním či akcí. Žádný z těchto čtenářů nesmí sám spouštět náhradní inferenci kvůli chybě úložiště. Přesná rozhraní odpovědností a přímá měření jsou v [M01–M08](05-isolation-and-measurement.md).
+
 Pracovní názvy nových typů určují význam. Při realizaci přednostně upravit existující typy. Začít bez nového projektu. Rozhraní přidat pouze pro skutečnou výměnu implementace nebo hranici vlastníků.
 
 | Etapa a místo | Vstup a výstup | Co změnit nebo odstranit |

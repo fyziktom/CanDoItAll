@@ -30,6 +30,8 @@ Zachytit dnešní chování v reprodukovatelném pokusu ještě před přesunem 
 
 ## Deliverables
 
+- Doplnit referenci účinků o všechny příjemce včetně nástrojů, historie, diagnostiky a přehrání. Zadržet odděleně poslední zápis, fyzický přenos, vrácení ceny a první vydání obsahu.
+
 - Připnout původní revizi, DI registrace, profily, omezení, sadu požadavků i pořadí událostí. Připravit měření skutečných přenosů a neutrální ovladač s více nezávislými ID jen v testu.
 - Zastavit a uvolňovat fáze přes řízený transport a hodiny. Zachytit průchod OFF, cenu dotazů na revizi, samostatné inference a původní odmítnutí. Uložit referenci L01 a L02.
 - Připravit negativní reprodukce pozdního dokončení, výměny profilu a neplatného souhlasu. Uložit očekávaný a původní výsledek zvlášť. Nezavádět trvale zelený test požadující vadné chování.
@@ -70,9 +72,12 @@ Nevytvářet další soubory partial pro rozdělení logiky. Při změně existu
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U1, U2, U3, U4, I1, I2. Unit 274, Integration 47. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U9 U10 U11 U12 I5 I6 I7. Celkem se základem Unit 723, Integration 512. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M01–08 · D01–08 · A01 · O01 · S01–04.
 - Zaměřené testy po kroku, širší kontrola podle změněných hranic a společné uzavření v SB12. Statickou kontrolu chráněných změn neodkládat.
 
 ## Acceptance Checklist
+
+- [ ] Vyvolat chybějící a duplicitní účinek i událost po odpojení. Nezávislá stopa musí rozlišit všechny tři od běžného dokončení.
 
 - [ ] Reference přesně vyčíslí přenosy i odmítnutí A/B/C, test rozpozná i záměrně přidaný přenos a záměnu ID.
 - [ ] Před změnami musí existovat opakovatelná reference a samostatný důkaz citlivosti testu. Známé vady jsou otevřené až do své etapy.

@@ -16,3 +16,13 @@
 > Na základě tohoto review nyní připrav detailní návrh vylepšení a doplnění architektury, způsobu jak to efektivně hodnotit a na základě toho implementační podklady, který bude řešit všechna identifikovaná slabá místa včetně testování jednotlivých kombinací a zátěže.
 > pokud vidíš, že i některé části kolem této problematiky mají nedostatky, které bude vhodné prvně odstranit, tak musíme začít s těmi refaktoringy. Nesmíme nad tím stavět nějaké složité konstrukce které budou jen hotfixovat problémy v základní implementaci kolem inferencí, jejich batchování apod.
 > Zatím nedělej implementaci.
+
+## Poslední revize před implementací
+
+> To jsou dobré poznatky a plán. Opravdu musíme uvažovat ne jen o pozitivních případech, ale i o negativních, jako je odpojení během procesování a další specifické případy.
+> určitě je potřeba opravit prvně samotný mechanismus inferencí a také správně funkce či funkční celky izolovat, abychom je mohli dobře testovat a měřit.
+> Toto téma se dotýká napříč celou aplikací, takže musíme mít jistotu, že nezapomeneme zvážit všechny nutné úpravy. Důležitá je také auditní stopa. jak nákladů, tak v případě aktivního firewall i záchytu a zpracování výstupu.
+> Udělej ještě poslední detailní revizi plánu než se pustíme do implementace.
+> Zaměř se nad analýzou dopadů a dlouhodobou údržbou a stabilitou.
+> Nakonec proveď i hodnocení bezpečnosti a případné vylepšení z pohledu zabezpečení.
+> Zatím nezahajuj implementaci, jen vylepši architekturu a plán.

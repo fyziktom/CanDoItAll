@@ -2,6 +2,8 @@
 
 ## Zjištěný základ
 
+Tabulka pokrývá původní výběr před poslední revizí. Při přípravě běhu zahrnout i [další vlastníky, počty a povinné scénáře](06-regression-impact.md) a [izolaci funkcí](05-isolation-and-measurement.md).
+
 Na nezměněných sestaveních Release ve větvi review bylo provedeno pouze zjištění seznamu existujících případů. **597 Unit a 193 Integration** jsou součty disjunktních skupin níže, bez LiveProcess a Quarantined. Nejde o výsledek běhu ani o míru pokrytí. Čísla nejsou sčitatelná napříč etapami, protože se jejich výběry překrývají.
 
 | Kód | Proč skupina patří do výběru | Případů | Přesné názvy tříd a jejich počty |
@@ -37,8 +39,8 @@ Před zahájením ověřit všechny dotčené testovací projekty včetně nově
 | [SB08 · Vstupy, sestavený obsah a jedinečnost chatu](../subbundles/08-ingress/README.md) | U1 U2 U5 U7 U8 I1 I2 I3 I4 | 254 / 193 | `DuplicateAdmissionHasOneInspectionOwner` | P04–P06, Q03–Q04, T03–T05, T12 |
 | [SB09 · Hlas, média a přílohy](../subbundles/09-voice-media/README.md) | U1 U4 U5 U6 U7 I1 I3 I4 | 465 / 162 | `EditedDraftCannotUseTranscriptApproval` | V01–V06, T06–T07, T12, L08 |
 | [SB10 · Galerie, účtování a obnova](../subbundles/10-experiments/README.md) | U1 U2 U3 U4 I1 I2 | 274 / 47 | `UploadedFileRequiresFreshSubmitPermission` | T01, T04–T05, T09–T12, P04–P05, Q04 |
-| [SB11 · Ověření kvality a kapacity](../subbundles/11-qualification/README.md) | U1 U2 U3 U4 U5 U6 U7 U8 I1 I2 I3 I4 | 597 / 193 | `MissingCasesCannotImproveQualification` | T01–T12, P01–P06, Q01–Q06, V01–V06, L01–L08 |
-| [SB12 · Přechod instalací a závěrečná revize](../subbundles/12-rollout/README.md) | U1 U2 U3 U4 U5 U6 U7 U8 I1 I2 I3 I4 | 597 / 193 | `RestoredUnknownAttemptIsNeverResent` | P01–P06, Q06, T04–T12, V01–V06 a opakování dotčených L01–L08 |
+| [SB11 · Ověření kvality a kapacity](../subbundles/11-qualification/README.md) | U1 U2 U3 U4 U5 U6 U7 U8 I1 I2 I3 I4 | 597 / 193 | `MissingCasesCannotImproveQualification` | T01–T12, P01–P06, Q01–Q06, V01–V06, L01–L11 |
+| [SB12 · Přechod instalací a závěrečná revize](../subbundles/12-rollout/README.md) | U1 U2 U3 U4 U5 U6 U7 U8 I1 I2 I3 I4 | 597 / 193 | `RestoredUnknownAttemptIsNeverResent` | P01–P06, Q06, T04–T12, V01–V06 a opakování dotčených L01–L11 |
 
 ## Vrstvy důkazu
 

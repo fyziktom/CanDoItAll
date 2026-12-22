@@ -31,6 +31,8 @@ Oddělit životnost skutečné konfigurace od dočasné projekce pro volání a 
 
 ## Deliverables
 
+- Ověřit identitu příjemce, oprávnění pro konkrétní operaci, pověření, lokalitu, povolený dopravní protokol i podporu zadržení odpovědi. Změna příjemce vyžaduje opětovné schválení.
+
 - Vymezit kanonický profil, jeho generaci a kontext výběru. Převést získávání runtime z dvojice zápis a čtení podle ID na atomické přidělení správné výpůjčky. Nezapisovat projekci jako profil.
 - Uzavřít starou generaci novým zájemcům, doběhnout platné přenosy mimo zámek. Při odvolání odmítnout další práci a oddělit přerušení běžícího přenosu od jeho vyúčtování.
 - Odvodit schopnosti každého modelu při publikaci i při použití staré publikace. U vydavatele znovu ověřit přípustnost operace a konkrétní model včetně ručně vybrané trasy.
@@ -71,9 +73,12 @@ Nevytvářet další soubory partial pro rozdělení logiky. Při změně existu
 
 - Proof tier: `Governed`
 - [Původní výběr](../../architecture/04-csharp-testability-plan.md) U4, U5, U6, I4. Unit 407, Integration 94. Před spuštěním přepočítat pro dané SHA a přidat nové případy samostatně.
+- [Doplněný výběr](../../architecture/06-regression-impact.md) U10 U11 I5 I6. Celkem se základem Unit 645, Integration 383. [Průřezové důkazy](../../traceability/01-requirement-traceability.md) M02 · D04–05, D07 · A01 · O05, O07 · S01, S04.
 - Zaměřené testy po kroku, širší kontrola podle změněných hranic a společné uzavření v SB12. Statickou kontrolu chráněných změn neodkládat.
 
 ## Acceptance Checklist
+
+- [ ] Při nové trase, jiné generaci nebo odebraném právu neodejde na novou adresu původní obsah ani cizí pověření. Neschopnost zadržet hostovanou akci je viditelná před přijetím požadavku.
 
 - [ ] Pozdržené A při souběžném relay B nezanikne. Původní generace se uvolní po posledním těle. Starý čtenář ji neobnoví. Chat na DecisionOnly má nula přenosů.
 - [ ] Před SB04 znovu projít sestavení profilu pro chat, Decision, STT a obě strany relay včetně změny pověření.

@@ -1,5 +1,7 @@
 # Architektonická kontrola před vývojem
 
+**Po závěrečné revizi plánu.** Přidat přímé důkazy M01–M08, inventář příjemců výsledků a [bezpečnostní podmínky](../../../../docs/architecture/decision-models-prompt-firewall/22-security-review.md). Přezkoumat rozhodnutí před prvním vydáním a pořadí vůči historii, protokolu nástrojů a přehrání. Vyžadovat D08 před spuštěním více hostů a tři bilance [práce, ceny a účinků](../plan/01-phase-plan.md) před uzavřením.
+
 **Rozhodnutí pro návrh.** Lze zadat SB01. Každý další krok vyžaduje předchozí důkaz. Souhlas s návrhem nenahrazuje uzavření změny C#.
 
 | Kontrolní otázka | Podklad a závěr pro přípravu | Budoucí důkaz |
