@@ -84,7 +84,6 @@
     --container-xl: 36rem;
     --container-3xl: 48rem;
     --container-4xl: 56rem;
-    --container-6xl: 72rem;
     --text-xs: 0.75rem;
     --text-xs--line-height: calc(1 / 0.75);
     --text-sm: 0.875rem;
@@ -499,6 +498,9 @@
   .max-h-40 {
     max-height: calc(var(--spacing) * 40);
   }
+  .max-h-48 {
+    max-height: calc(var(--spacing) * 48);
+  }
   .max-h-60 {
     max-height: calc(var(--spacing) * 60);
   }
@@ -592,9 +594,6 @@
   .max-w-4xl {
     max-width: var(--container-4xl);
   }
-  .max-w-6xl {
-    max-width: var(--container-6xl);
-  }
   .max-w-\[6rem\] {
     max-width: 6rem;
   }
@@ -627,9 +626,6 @@
   }
   .min-w-40 {
     min-width: calc(var(--spacing) * 40);
-  }
-  .min-w-64 {
-    min-width: calc(var(--spacing) * 64);
   }
   .min-w-96 {
     min-width: calc(var(--spacing) * 96);
@@ -684,9 +680,6 @@
   }
   .basis-72 {
     flex-basis: calc(var(--spacing) * 72);
-  }
-  .basis-\[52rem\] {
-    flex-basis: 52rem;
   }
   .border-collapse {
     border-collapse: collapse;
@@ -950,6 +943,9 @@
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-sky-500) 10%, transparent);
     }
+  }
+  .object-contain {
+    object-fit: contain;
   }
   .\!p-2 {
     padding: calc(var(--spacing) * 2) !important;
@@ -1314,11 +1310,6 @@
   .focus-visible\:ring-offset-2:focus-visible {
     --tw-ring-offset-width: 2px;
     --tw-ring-offset-shadow: var(--tw-ring-inset, ) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
-  }
-  @media (width < 80rem) {
-    .max-\[80rem\]\:flex-wrap {
-      flex-wrap: wrap;
-    }
   }
   @media (width >= 48rem) {
     .md\:col-span-2 {
