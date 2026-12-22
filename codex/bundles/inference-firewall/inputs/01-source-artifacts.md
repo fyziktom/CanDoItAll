@@ -1,0 +1,6 @@
+# Výchozí podklady
+
+- [Review](../../../../docs/architecture/decision-models-prompt-firewall/13-backend-review.md) vychází ze zdrojů `a88452be4` a je součástí revize `756b7939c` ve větvi **codex/firewall-decision-review**. Odkazy na řádky v návrhu odpovídají tomuto výchozímu kódu.
+- [Původní cíle](../../../../docs/architecture/decision-models-prompt-firewall/06-delivery.md), [dřívější měření](../../../../docs/architecture/decision-models-prompt-firewall/10-decisions-validation.md) a [dávky a rozpočet](../../../../docs/architecture/decision-models-prompt-firewall/11-batches-and-limits.md) vymezují dřívější záměr a omezení. Při rozporu popisuje současný stav zdrojový kód.
+- [Inventář C#](../architecture/00-csharp-current-state-inventory.md) uvádí rozsah statické analýzy. V každém SB jsou přenosné odkazy na přesné zdroje. [Původní výběr testů](../architecture/04-csharp-testability-plan.md) je zjištěn na dosavadních sestaveních Release.
+- Pro budoucí práci platí [instrukce projektu](../../../../.github/copilot-instructions.md), [testování](../../../../docs/testing.md), [CI](../../../../.github/workflows/ci.yml) a [postup pro starší PostgreSQL](../../../../docs/operations/postgresql-beta-baseline.md). Ověřit znovu na aktuální revizi.
