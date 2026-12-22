@@ -23,7 +23,8 @@ public sealed class AgentEditorSessionTests {
         var context = cut.FindComponent<EditForm>().Instance.EditContext!;
         var draft = Assert.IsType<AgentEditorModel>(context.Model);
         cut.Find("[data-testid='agents-catalog-name']").Input("Retained draft");
-        Assert.Equal(new[] { "Identity", "Runtime", "Memory", "Images", "Project Structure Access", "Workspace Tools", "Secrets", "Process Access", "Capabilities", "Voice", "Sharing" },
+        Assert.Equal(new[] { "Identity", "Runtime", "Memory", "Images", "Decisions",
+            "Project Structure Access", "Workspace Tools", "Secrets", "Process Access", "Capabilities", "Voice", "Sharing" },
             cut.FindAll("[data-testid='agents-details-tabs'] button[role='tab']").Select(tab => tab.TextContent.Trim()));
         cut.Render(parameters => parameters.Add(component => component.Section, AgentEditorSection.Sharing));
         cut.Find("[data-testid='definition-sharing-template']").Change(true);
