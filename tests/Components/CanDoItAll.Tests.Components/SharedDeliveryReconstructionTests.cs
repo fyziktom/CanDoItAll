@@ -103,7 +103,7 @@ public sealed class SharedDeliveryReconstructionTests {
         var cut = harness.Context.Render<AgentProviderProfilesPanel>();
         cut.WaitForElement("[data-testid='providers-name-input']").Input("Unsaved local name");
         var context = cut.FindComponent<ProviderProfileEditorForm>().Instance.Context;
-        await cut.FindAll("button[role='tab']").Single(x => x.TextContent.Contains("Runtime", StringComparison.Ordinal)).ClickAsync();
+        await cut.Find("[data-testid='provider-editor-tab-runtime']").ClickAsync();
         var raw = "first\n\n second \n first";
         cut.Find("[data-testid='providers-suggested-models']").Input(raw);
         await cut.Find("[data-testid='providers-connections']").ClickAsync();

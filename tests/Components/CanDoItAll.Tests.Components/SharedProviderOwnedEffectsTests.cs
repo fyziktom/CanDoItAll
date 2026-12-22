@@ -34,7 +34,7 @@ public sealed class SharedProviderOwnedEffectsTests {
             await cut.Find("[data-testid='providers-new']").ClickAsync();
         }
         cut.Find("[data-testid='providers-name-input']").Input("Unsaved name");
-        await cut.FindAll("button[role='tab']").Single(x => x.TextContent.Contains("Runtime", StringComparison.Ordinal)).ClickAsync();
+        await cut.Find("[data-testid='provider-editor-tab-runtime']").ClickAsync();
         var raw = "first\n\n second \n first";
         cut.Find("[data-testid='providers-suggested-models']").Input(raw);
         cut.Find("[data-testid='providers-notes']").Input("Unsaved notes");

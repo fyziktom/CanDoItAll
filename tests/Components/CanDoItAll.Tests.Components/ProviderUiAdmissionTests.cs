@@ -73,7 +73,7 @@ public sealed class ProviderUiAdmissionTests {
         await cut.FindComponent<ProviderProfileEditorForm>().Find("form").SubmitAsync();
         cut.WaitForElement("[data-testid='providers-review-current']");
         cut.Find("[data-testid='providers-tags-input']").Input("Unfinished recovery tag");
-        await cut.FindAll("[role='tab']").Single(tab => tab.TextContent.Contains("Runtime", StringComparison.Ordinal)).ClickAsync();
+        await cut.Find("[data-testid='provider-editor-tab-runtime']").ClickAsync();
         cut.Find("[data-testid='providers-config-json']").Input("{unfinished recovery");
         var context = cut.FindComponent<ProviderProfileEditorForm>().Instance.Context;
         reads.Editor.Name = "Current saved peer";
@@ -157,7 +157,7 @@ public sealed class ProviderUiAdmissionTests {
         cut.WaitForElement("[data-testid='providers-name-input']");
         var context = cut.FindComponent<ProviderProfileEditorForm>().Instance.Context;
         cut.Find("[data-testid='providers-tags-input']").Input("unfinished provider tag");
-        await cut.FindAll("[role='tab']").Single(tab => tab.TextContent.Contains("Runtime", StringComparison.Ordinal)).ClickAsync();
+        await cut.Find("[data-testid='provider-editor-tab-runtime']").ClickAsync();
         cut.Find("[data-testid='providers-config-json']").Input("{unfinished");
         var topic = new EditingTopic(harness.Context.Services.GetRequiredService<ProviderEditingChanges>().Scope,
             EditingOwner.ProviderProfile, reads.Editor.Id);
