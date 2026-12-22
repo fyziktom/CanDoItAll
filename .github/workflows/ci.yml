@@ -23,6 +23,10 @@ on:
           - split
           - full
         default: split
+      verify-installer:
+        description: 'Test the unsigned Windows installer and transfer to a second PC'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -738,6 +742,7 @@ jobs:
     needs: dependencies
     if: >-
       needs.dependencies.outputs.release-version != '' || needs.dependencies.outputs.installer-changed == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.verify-installer) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     env:
       RELEASE_VERSION: ${{ needs.dependencies.outputs.release-version || format('0.0.1-ci.{0}', github.run_number) }}
