@@ -22,6 +22,7 @@ V Galerii lze sestavit soukromou testovací sadu, připnout vydaný prompt, při
 | [10. Rozhodování, experimenty a ochrana vstupů](10-decisions-validation.md) | Ovládání, výsledky na CZ/EN, hardware, ověření jednotlivých cest a omezení. |
 | [11. Dávky, ceny a Semantic](11-batches-and-limits.md) | Volba režimu, měření, rozpočet běhu, výpadky a obnova vzdálené úlohy. |
 | [12. Galerie a rozhodovací nástroje](12-gallery-and-tools.md) | Aktualizace katalogu, předvolby chatu, otázky pro agenty a tvorba workflow. |
+| [13. Backend při souběhu](13-backend-review.md) | Revize firewallu, dávkování před kontrolou i po ní, hlas, sdílené profily a chybějící zátěžové testy. |
 
 ## Co ovlivnilo návrh
 
