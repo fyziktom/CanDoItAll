@@ -284,6 +284,20 @@ public sealed class AgentExternalProvisioningServiceTests
     }
 
     [Fact]
+    public async Task Enabling_a_decision_target_cannot_replay_an_existing_provisioning_receipt() {
+        var store = new InMemoryWorkspaceStore(SandboxWorkspaceDocument.Empty);
+        var service = CreateService(store);
+        var command = new AgentExternalProvisioningCommand("partner-system", "review-agent", "decision-access", null, CreateEditor());
+        var first = await service.UpsertAsync(command);
+        var updated = CreateEditor();
+        updated.DecisionToolAccess = new(new(Guid.NewGuid(), "review-model", DecisionProtocol.Ollama));
+        var conflict = await Assert.ThrowsAsync<AgentExternalProvisioningException>(() =>
+            service.UpsertAsync(command with { Agent = updated }));
+        Assert.Equal(AgentExternalProvisioningFailureKind.Conflict, conflict.Kind);
+        Assert.Equal(first, Assert.Single(store.Document.AgentExternalProvisioningOperations).Receipt);
+    }
+
+    [Fact]
     public async Task Legacy_fingerprint_and_receipt_remain_exact_and_are_not_fresh_write_authority() {
         const string legacyFingerprint = "C62A2372A1CECA3AA45235745A8CC705C415E8AB6010AAB8549B5FCB4814A845";
         var store = new InMemoryWorkspaceStore(SandboxWorkspaceDocument.Empty);

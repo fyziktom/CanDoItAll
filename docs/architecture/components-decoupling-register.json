@@ -11172,7 +11172,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/CanDoItAll.Modules.AgentFramework.ProviderManagement.csproj",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/CanDoItAll.Modules.AgentFramework.ProviderManagement.csproj",
-      "sha256_lf": "f4e7dc6d56eb0828331779e747e5e35d9fa466028d99675c2a75a0a9dd4dc59d",
+      "sha256_lf": "8f2b7652aa3e66e1f6b722bb6975132e18a4b3aa700d127d04f976dafd1302d9",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",

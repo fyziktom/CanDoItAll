@@ -15,6 +15,7 @@ using static CanDoItAll.Tests.Integration.Api.ApiUserSessionIntegrationTests;
 
 namespace CanDoItAll.Tests.Integration;
 
+[Trait("Category", "HostPlatform")]
 public sealed class SharedProviderFirewallIntegrationTests(ITestOutputHelper output) {
     private const string PolicyPath = "/api/prompt-firewall";
     private const string Benign = "Z reklamace k objednávce CZ-204 vypiš číslo objednávky a závadu. Zákazník hlásí prasklý kryt.";
@@ -29,6 +30,7 @@ public sealed class SharedProviderFirewallIntegrationTests(ITestOutputHelper out
         CheckBothHostsAsync(useOllama: false);
 
     [LiveDecisionFact(DecisionTestProvider.OllamaModel)]
+    [Trait("Category", "LiveProcess")]
     public Task Ollama_on_the_publisher_inspects_an_imported_test_chat_and_stream_before_dispatch() =>
         CheckBothHostsAsync(useOllama: true);
 

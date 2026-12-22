@@ -55,6 +55,21 @@ public sealed class LlmChatBackendCompositionTests
     }
 
     [Fact]
+    public void Decision_and_batch_ports_respect_profile_scope_but_share_dispatch_capacity() {
+        var services = CreateProfileServices(useExistingInvocationPort: false);
+        services.AddProviderBackedLlmInvocationPort();
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+        var a = first.ServiceProvider;
+        var b = second.ServiceProvider;
+        Assert.NotSame(a.GetRequiredService<IProviderRuntimeProfileSource>(), b.GetRequiredService<IProviderRuntimeProfileSource>());
+        Assert.NotSame(a.GetRequiredService<IDecisionInvocationPort>(), b.GetRequiredService<IDecisionInvocationPort>());
+        Assert.NotSame(a.GetRequiredService<IRemoteChatBatchPort>(), b.GetRequiredService<IRemoteChatBatchPort>());
+        Assert.Same(a.GetRequiredService<DecisionDispatchCapacity>(), b.GetRequiredService<DecisionDispatchCapacity>());
+    }
+
+    [Fact]
     public void Runtime_composition_owns_provider_backed_port_without_workflow_composition()
     {
         var services = CreateProfileServices(useExistingInvocationPort: false);

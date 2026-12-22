@@ -10,6 +10,7 @@ using static CanDoItAll.Tests.Integration.Api.ApiUserSessionIntegrationTests;
 
 namespace CanDoItAll.Tests.Integration.Api;
 
+[Trait("Category", "HostPlatform")]
 public sealed class PromptTestSuiteApiIntegrationTests {
     private const string Gallery = "/api/prompt-gallery";
     private const string Suites = Gallery + "/test-suites";
@@ -42,13 +43,11 @@ public sealed class PromptTestSuiteApiIntegrationTests {
     }
 
     [LiveDecisionFact(DecisionTestProvider.OllamaModel)]
-    [Trait("Category", "HostPlatform")]
     [Trait("Category", "LiveProcess")]
     public Task Gallery_issues_a_suite_and_scores_Ollama_live() =>
         ScoreLiveSuiteAsync(DecisionTestProvider.OllamaModel, DecisionProtocol.Ollama, PromptExperimentMethod.Ollama);
 
     [LiveDecisionFact(DecisionTestProvider.OpenAiModel)]
-    [Trait("Category", "HostPlatform")]
     [Trait("Category", "LiveProcess")]
     public Task Gallery_issues_a_suite_and_scores_OpenAI_live() =>
         ScoreLiveSuiteAsync(DecisionTestProvider.OpenAiModel, DecisionProtocol.OpenAI, PromptExperimentMethod.OpenAI);

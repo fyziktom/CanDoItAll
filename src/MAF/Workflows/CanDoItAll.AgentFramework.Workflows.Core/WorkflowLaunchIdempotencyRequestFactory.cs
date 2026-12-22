@@ -68,6 +68,14 @@ public static class WorkflowLaunchIdempotencyRequestFactory
     public static string CreateKeyHash(WorkflowLaunchIdempotencyKey callerKey)
         => HashString(callerKey.Value);
 
+    internal static string ValidateAndNormalizeInput(string inputJson) {
+        try {
+            return CanonicalizeInputJson(string.IsNullOrWhiteSpace(inputJson) ? "{}" : inputJson.Trim());
+        } catch (JsonException exception) {
+            throw new ArgumentException("Workflow launch input must be a valid JSON object.", nameof(inputJson), exception);
+        }
+    }
+
     public static string CanonicalizeInputJson(string inputJson)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(inputJson);

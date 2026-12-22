@@ -20,7 +20,8 @@ public sealed class PromptsDbContextTests {
         }.OrderBy(type => type.Name), context.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name));
         var tokens = context.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties())
             .Where(property => property.IsConcurrencyToken).ToDictionary(property => property.DeclaringType.ClrType);
-        Assert.Equal(3, tokens.Count);
+        Assert.Equal(4, tokens.Count);
+        Assert.Equal(nameof(PromptExperimentRecord.RemoteJson), tokens[typeof(PromptExperimentRecord)].Name);
         Assert.Equal(nameof(PromptExperimentSlotRecord.Revision), tokens[typeof(PromptExperimentSlotRecord)].Name);
         Assert.Equal(nameof(PromptTestSuiteRecord.Revision), tokens[typeof(PromptTestSuiteRecord)].Name);
         var token = tokens[typeof(PromptArtifact)];

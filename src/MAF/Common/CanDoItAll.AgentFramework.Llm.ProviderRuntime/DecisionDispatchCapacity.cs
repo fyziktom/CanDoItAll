@@ -4,14 +4,14 @@ using CanDoItAll.AgentFramework.ProviderHistory;
 
 namespace CanDoItAll.AgentFramework.Llm.ProviderRuntime;
 
-internal sealed class DecisionDispatchCapacity {
+public sealed class DecisionDispatchCapacity {
     private const int MaximumPending = 64;
     private const int MaximumPendingPerEndpoint = 16;
     private readonly Dictionary<(string Host, int Port), Lane> lanes = [];
     private readonly Lock gate = new();
     private int pending;
 
-    public async Task<DecisionResult> RunAsync(ProviderProfile provider, HistoryWorkload workload,
+    internal async Task<DecisionResult> RunAsync(ProviderProfile provider, HistoryWorkload workload,
         Func<Task<DecisionResult>> dispatch, CancellationToken token) {
         var endpoint = new Uri(provider.BaseUrl);
         var key = (endpoint.IsLoopback ? "localhost" : endpoint.IdnHost, endpoint.Port);

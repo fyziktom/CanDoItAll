@@ -95,7 +95,7 @@ public sealed class ProviderProfilesSessionTests {
     [Theory]
     [InlineData(ProviderEditorSection.Connection, 0, "Connection")]
     [InlineData(ProviderEditorSection.Prices, 1, "Prices")]
-    [InlineData(ProviderEditorSection.Runtime, 2, "Runtime")]
+    [InlineData(ProviderEditorSection.Runtime, 2, "Models & decisions")]
     [InlineData(ProviderEditorSection.Thinking, 3, "Thinking")]
     [InlineData(ProviderEditorSection.Sharing, 4, "Sharing")]
     [InlineData(ProviderEditorSection.History, 5, "History")]

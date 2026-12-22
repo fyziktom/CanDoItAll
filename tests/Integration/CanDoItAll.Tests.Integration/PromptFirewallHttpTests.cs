@@ -12,6 +12,7 @@ using static CanDoItAll.Tests.Integration.Api.ApiUserSessionIntegrationTests;
 
 namespace CanDoItAll.Tests.Integration.Api;
 
+[Trait("Category", "HostPlatform")]
 public sealed class PromptFirewallHttpTests(ITestOutputHelper output) {
     private const string Policies = "/api/prompt-firewall";
     private const string Decisions = "/api/decisions";
@@ -126,7 +127,6 @@ public sealed class PromptFirewallHttpTests(ITestOutputHelper output) {
         Assert.Equal(before.Count, (await workspace.ListExecutionRunsAsync(query)).Count);
     }
 
-    [Trait("Category", "HostPlatform")]
     [Trait("Category", "LiveProcess")]
     [LiveDecisionFact(DecisionTestProvider.OllamaModel)]
     public async Task Local_decision_firewall_checks_inbox_messages_at_the_authenticated_http_boundary() {

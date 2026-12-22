@@ -11,10 +11,13 @@ namespace CanDoItAll.AgentFramework.Llm.ProviderRuntime;
 
 public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProfileSource source,
     IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, ILlmInvocationPort chat,
-    ILogger<ProviderBackedDecisionInvocationAdapter> logger) : IDecisionInvocationPort {
+    ILogger<ProviderBackedDecisionInvocationAdapter> logger, DecisionDispatchCapacity capacity) : IDecisionInvocationPort {
     private enum Phase { Preparation, Revalidation, Dispatch }
 
-    private readonly DecisionDispatchCapacity capacity = new();
+    public ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProfileSource source,
+        IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, ILlmInvocationPort chat,
+        ILogger<ProviderBackedDecisionInvocationAdapter> logger)
+        : this(source, descriptors, pool, chat, logger, new()) { }
 
     public ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProfileSource source,
         IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, ILlmInvocationPort chat)

@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.Modules.AgentFramework.ProviderManagement;
@@ -7,6 +8,10 @@ using RuntimeProviderProfileEditorModel = CanDoItAll.AgentFramework.Models.Provi
 
 public interface IProviderRuntimeAdministrationService
 {
+    Task<DecisionResult> ProbeDecisionAsync(DecisionTarget target, DecisionModelBinding binding,
+        Func<CancellationToken, ValueTask> revalidate, CancellationToken cancellationToken)
+        => throw new NotSupportedException("This provider host has no decision runtime.");
+
     Task<IReadOnlyList<RuntimeProviderProfile>> ListProvidersAsync(
         CancellationToken cancellationToken = default);
 

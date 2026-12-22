@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CanDoItAll.Tests.Integration.AgentFramework;
 
+[Trait("Category", "HostPlatform")]
 public sealed class WorkflowApiIntegrationTests
 {
     [Fact]
@@ -533,13 +534,11 @@ public sealed class WorkflowApiIntegrationTests
 
     [LiveDecisionFact(LiveOllama)]
     [Trait("Category", "LiveProcess")]
-    [Trait("Category", "HostPlatform")]
     public Task Workflow_decision_Ollama_live() =>
         RunDecisionAsync(Environment.GetEnvironmentVariable(LiveOllama)!, DecisionProtocol.Ollama);
 
     [LiveDecisionFact(LiveOpenAI)]
     [Trait("Category", "LiveProcess")]
-    [Trait("Category", "HostPlatform")]
     public Task Workflow_decision_OpenAI_live() =>
         RunDecisionAsync(Environment.GetEnvironmentVariable(LiveOpenAI)!, DecisionProtocol.OpenAI);
 

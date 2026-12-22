@@ -1,4 +1,3 @@
-using System.Text.Json;
 using CanDoItAll.SharedKernel;
 using System.Runtime.ExceptionServices;
 using CanDoItAll.AgentFramework.Models;
@@ -32,7 +31,7 @@ public sealed class WorkflowLaunchService(
         cancellationToken.ThrowIfCancellationRequested();
 
         ValidateIntent(intent);
-        var inputJson = ValidateAndNormalizeInput(intent.InputJson);
+        var inputJson = WorkflowLaunchIdempotencyRequestFactory.ValidateAndNormalizeInput(intent.InputJson);
         var authorizedIntent = ResolveAuthorizationScope(intent);
         if (authorizedIntent.Idempotency is WorkflowLaunchIdempotency.CallerSupplied keyed)
         {
@@ -684,23 +683,6 @@ public sealed class WorkflowLaunchService(
                 AuthorizationPolicyFingerprint = authorization.PolicyFingerprint
             }
         };
-    }
-
-    private static string ValidateAndNormalizeInput(string inputJson)
-    {
-        var normalized = string.IsNullOrWhiteSpace(inputJson) ? "{}" : inputJson.Trim();
-        try
-        {
-            return WorkflowLaunchIdempotencyRequestFactory.CanonicalizeInputJson(normalized);
-        }
-        catch (JsonException exception)
-        {
-            throw new ArgumentException(
-                "Workflow launch input must be a valid JSON object.",
-                nameof(inputJson),
-                exception);
-        }
-
     }
 
     private static void ThrowIfDefinitionInvalid(WorkflowDefinitionDetail detail)

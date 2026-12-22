@@ -376,6 +376,9 @@ internal sealed class AgentExternalProvisioningService(
         if (agent.ApiAvailable) {
             configuration.Remove(JsonNamingPolicy.CamelCase.ConvertName(nameof(agent.ApiAvailable)));
         }
+        if (agent.DecisionToolAccess == new AgentDecisionToolAccess()) {
+            configuration.Remove(JsonNamingPolicy.CamelCase.ConvertName(nameof(agent.DecisionToolAccess)));
+        }
         if (agent.SharedTemplate is null) {
             configuration.Remove(JsonNamingPolicy.CamelCase.ConvertName(nameof(agent.SharedTemplate)));
         }

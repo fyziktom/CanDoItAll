@@ -1,4 +1,6 @@
 using CanDoItAll.AgentFramework.Core;
+using CanDoItAll.AgentFramework.Llm.Abstractions;
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
 
@@ -12,9 +14,23 @@ internal sealed class ProviderRuntimeAdministrationService(
     IProviderDiagnosticsService providerDiagnosticsService,
     IProviderProfileRegistry providerRegistry,
     IProviderRuntimeProfileSource providerSource,
-    ProviderMutationWitness witnesses) :
+    ProviderMutationWitness witnesses,
+    IDecisionInvocationPort? decisions = null) :
     IProviderRuntimeAdministrationService
 {
+    public Task<DecisionResult> ProbeDecisionAsync(DecisionTarget target, DecisionModelBinding binding,
+        Func<CancellationToken, ValueTask> revalidate, CancellationToken cancellationToken) {
+        if (decisions is null) {
+            throw new NotSupportedException("This provider host has no decision runtime.");
+        }
+        return decisions.InvokeAsync(new(Guid.CreateVersion7(), target, "The notebook is green.",
+            [new("green", "Is the notebook green?")]) {
+                ExpectedBinding = binding,
+                Workload = HistoryWorkload.Diagnostic,
+                RevalidateAsync = revalidate
+            }, cancellationToken);
+    }
+
     public Task<IReadOnlyList<RuntimeProviderProfile>> ListProvidersAsync(
         CancellationToken cancellationToken = default)
         => providerRegistry.ListProvidersAsync(cancellationToken);

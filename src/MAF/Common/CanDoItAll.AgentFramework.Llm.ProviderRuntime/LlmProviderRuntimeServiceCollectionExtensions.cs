@@ -11,8 +11,9 @@ public static class LlmProviderRuntimeServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<ILlmInvocationPort, ProviderBackedLlmInvocationAdapter>();
-        services.TryAddSingleton<IDecisionInvocationPort, ProviderBackedDecisionInvocationAdapter>();
-        services.TryAddSingleton<IRemoteChatBatchPort, ProviderBackedRemoteChatBatchAdapter>();
+        services.TryAddSingleton<DecisionDispatchCapacity>();
+        services.TryAddScoped<IDecisionInvocationPort, ProviderBackedDecisionInvocationAdapter>();
+        services.TryAddScoped<IRemoteChatBatchPort, ProviderBackedRemoteChatBatchAdapter>();
         services.TryAddSingleton<ILlmStreamingInvocationPort, ProviderBackedLlmStreamingInvocationAdapter>();
         return services;
     }

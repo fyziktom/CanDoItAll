@@ -12,7 +12,7 @@ public sealed class ToolCapabilityOperationEffectsTests {
     public void Every_installed_metadata_field_matches_the_independent_pre_cut_catalog() {
         var expected = Rows(ExpectedMetadata);
         var actual = ProductToolPolicies.Capabilities.OrderBy(policy => policy.Name, StringComparer.Ordinal).Select(Describe).ToArray();
-        Assert.Equal(221, actual.Length);
+        Assert.Equal(222, actual.Length);
         Assert.Equal(expected, actual);
     }
 
@@ -22,7 +22,7 @@ public sealed class ToolCapabilityOperationEffectsTests {
             .Select(policy => RuntimeToolCapabilityDescriptorFactory.CreateRuntimeToolCapabilityDescriptor(
                 policy.Name, policy.Name, "Descriptor parity", [], toolPolicies: ProductToolPolicies))
             .Select(Describe).ToArray();
-        Assert.Equal(221, actual.Length);
+        Assert.Equal(222, actual.Length);
         Assert.Equal(Rows(ExpectedDescriptors), actual);
     }
 
@@ -40,7 +40,7 @@ public sealed class ToolCapabilityOperationEffectsTests {
             values[2] = "maf.tool." + values[1];
             return string.Join('|', values);
         }).ToArray();
-        Assert.Equal(221, actual.Length);
+        Assert.Equal(222, actual.Length);
         Assert.Equal(expected, actual);
     }
 
@@ -147,6 +147,7 @@ capability_curator_mcp_setup_test|Mutation|true|true|ExternalAction|Static|Execu
 capability_curator_save|Mutation|true|true|InternalStateMutation|None|||false|false|false|false|None|StateChanging|capability-curator-approval-redacted-v1|false|
 capability_curator_tool_setup_test|Mutation|true|true|ExternalAction|Static|ExecuteExternalAction|ExternalActionControlled|false|true|false|false|None|ExternalSideEffect|capability-curator-approval-redacted-v1|false|ExternalAction,ScriptExecution
 capability_curator_verify|Mutation|true|true|ExternalAction|Static|ExecuteExternalAction|ExternalActionControlled|false|true|false|false|None|ExternalSideEffect|capability-curator-approval-redacted-v1|false|ExternalAction,ScriptExecution
+decision_evaluate|Mutation|true|true|ExternalAction|Static|ExecuteExternalAction|ExternalActionControlled|false|true|false|false|None|ExternalSideEffect|decision-approval-redacted-v1|true|ExternalAction
 hr_agent_avatar_generate|Mutation|true|true|MediaGeneration|Static|ExecuteExternalAction|ExternalActionControlled|false|true|false|false|None|StateChanging|hr-approval-redacted-v1|true|ExternalAction,ScriptExecution
 hr_agent_create|Mutation|true|true|InternalStateMutation|None|||false|false|false|false|None|StateChanging|hr-approval-redacted-v1|true|
 hr_agent_creation_options_get|Read|false|false|InternalDataRead|None|||false|false|true|false|None|Idempotent||false|
@@ -371,6 +372,7 @@ capability_curator_mcp_setup_test|capability-curator-mcp-setup-test|maf.capabili
 capability_curator_save|capability-curator-save|maf.capability_curator_save|Mutation|InternalStateMutation|true|true
 capability_curator_tool_setup_test|capability-curator-tool-setup-test|maf.capability_curator_tool_setup_test|ExternalAction,ScriptExecution|ExternalAction|true|true
 capability_curator_verify|capability-curator-verify|maf.capability_curator_verify|ExternalAction,ScriptExecution|ExternalAction|true|true
+decision_evaluate|decision-evaluate|maf.decision_evaluate|ExternalAction|ExternalAction|true|true
 hr_agent_avatar_generate|hr-agent-avatar-generate|maf.hr_agent_avatar_generate|ExternalAction,ScriptExecution|MediaGeneration|true|true
 hr_agent_create|hr-agent-create|maf.hr_agent_create|Mutation|InternalStateMutation|true|true
 hr_agent_creation_options_get|hr-agent-creation-options-get|maf.hr_agent_creation_options_get|Read|InternalDataRead|false|false

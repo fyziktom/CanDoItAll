@@ -18,6 +18,7 @@ using DecisionResult = CanDoItAll.AgentFramework.Llm.Abstractions.DecisionResult
 
 namespace CanDoItAll.Tests.Integration.AgentFramework;
 
+[Trait("Category", "HostPlatform")]
 public sealed class AgentDecisionToolTests {
     [Theory]
     [InlineData(0.15, false)]

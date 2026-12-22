@@ -1,7 +1,6 @@
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
-using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.Modules.AgentFramework.ProviderManagement;
 using CanDoItAll.SharedKernel;
 using CanDoItAll.SharedKernel.Configuration;
@@ -39,23 +38,18 @@ public sealed class ProviderEditorCommands(
     IProviderRuntimeAdministrationService runtime,
     IProviderAdministrationService administration,
     IProviderCatalogReconciliation reconciliation,
-    IProviderMutationVerification verification,
-    IDecisionInvocationPort? decisions = null) : IProviderEditorCommands {
+    IProviderMutationVerification verification) : IProviderEditorCommands {
     public async Task<ProviderEditorFeedback> ProbeDecisionAsync(DecisionTarget target, DecisionModelBinding binding,
         Func<CancellationToken, ValueTask> revalidate, CancellationToken cancellationToken) {
-        if (decisions is null) {
-            return new(ProviderFeedbackKind.Warning, "Probe unavailable", "This host has no decision runtime.");
-        }
         try {
-            var result = await decisions.InvokeAsync(new(Guid.CreateVersion7(), target, "The notebook is green.",
-                [new("green", "Is the notebook green?")]) {
-                    ExpectedBinding = binding, Workload = HistoryWorkload.Diagnostic, RevalidateAsync = revalidate
-                }, cancellationToken);
+            var result = await runtime.ProbeDecisionAsync(target, binding, revalidate, cancellationToken);
             var charge = result.Cost is { } amount ? $"{amount} {result.Currency}" : "price unavailable";
             var usage = $"{result.Usage.InputTokens} input tokens, {result.Usage.OutputTokens} output tokens, {charge}.";
             return result.Answers is [{ Probability: > 0.5 }]
                 ? new(ProviderFeedbackKind.Success, "Text probe passed", $"{usage} Save the provider to retain the check time.")
                 : new(ProviderFeedbackKind.Warning, "Unexpected decision", usage);
+        } catch (NotSupportedException) {
+            return new(ProviderFeedbackKind.Warning, "Probe unavailable", "This host has no decision runtime.");
         } catch (DecisionInvocationException failure) {
             return new(ProviderFeedbackKind.Warning, "Decision probe failed", $"The operation returned {failure.Kind}. Check history before retrying.");
         }
