@@ -199,7 +199,13 @@ internal static class AgentsApi
             .WithName("RunAgentProviderTestChat").WithApiPermission(ApiAccessScopeNames.ExecuteAgents)
             .Produces<ProviderTestChatResult>(StatusCodes.Status200OK)
             .ProducesApiErrors(StatusCodes.Status404NotFound, StatusCodes.Status422UnprocessableEntity,
-                StatusCodes.Status429TooManyRequests, StatusCodes.Status503ServiceUnavailable);
+                StatusCodes.Status429TooManyRequests, StatusCodes.Status503ServiceUnavailable)
+            .DescribeApiResponse(StatusCodes.Status422UnprocessableEntity,
+                "The local or shared provider's prompt policy rejected the conversation or could not clear it for inference.")
+            .DescribeApiResponse(StatusCodes.Status429TooManyRequests,
+                "The local or shared provider's prompt inspection queue is full. Retry the test chat later.")
+            .DescribeApiResponse(StatusCodes.Status503ServiceUnavailable,
+                "The provider profile, its shared import or a required prompt inspection is unavailable.");
 
         agents.MapPost("/providers/{providerId:guid}/ollama-modelfile", CreateAgentProviderModelMaintenanceAsync)
             .WithName("CreateAgentProviderModelMaintenance").WithApiPermission(ApiAccessScopeNames.ExecuteAgents)
