@@ -18091,7 +18091,7 @@
     {
       "identity": "src/Sandboxes/CanDoItAll.AgentFramework.Editor.UiSandbox/Components/Editor.razor",
       "path": "src/Sandboxes/CanDoItAll.AgentFramework.Editor.UiSandbox/Components/Editor.razor",
-      "sha256_lf": "2105cd1b9b1386a05ef0bd509944f3c5feeabed7cab65cc699727f6d694de58a",
+      "sha256_lf": "af6b6bdd3c3f73d589287bc280795dd7ae593f444e9f338382e7aed691830e09",
       "kind": "RAZOR",
       "role": "SCENARIO",
       "type": "CanDoItAll.AgentFramework.Editor.UiSandbox.Components.Editor",

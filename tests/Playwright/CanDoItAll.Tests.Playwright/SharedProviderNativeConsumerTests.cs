@@ -226,7 +226,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
         await fixture.Page.GetByTestId("agents-catalog-new").ClickAsync();
         var dialog = fixture.Page.GetByTestId("agents-details-dialog").Last;
         await dialog.GetByTestId("agents-catalog-name").WaitForAsync();
-        await Assertions.Expect(dialog.GetByRole(AriaRole.Tab)).ToHaveCountAsync(11);
+        await Assertions.Expect(dialog.GetByRole(AriaRole.Tab)).ToHaveCountAsync(12);
         var name = "PP2C file agent " + marker;
         await dialog.GetByTestId("agents-catalog-name").FillAsync(name);
         await dialog.GetByTestId("agents-catalog-instructions").FillAsync(marker + ". Use the exact scoped file tools and honor every approval decision.");
@@ -271,7 +271,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
         Assert.False(initial.WorkspaceToolAccess.CanWriteStorage);
         Assert.Empty(initial.AllowedSecretReferences);
         await fixture.NavigateAsync($"/agents?tab=agents&agentId={agentId:D}");
-        foreach (var label in new[] { "Identity", "Runtime", "Images", "Voice", "Memory", "Project Structure Access", "Workspace Tools", "Secrets", "Process Access", "Capabilities" }) {
+        foreach (var label in new[] { "Identity", "Runtime", "Images", "Decisions", "Voice", "Memory", "Project Structure Access", "Workspace Tools", "Secrets", "Process Access", "Capabilities" }) {
             await dialog.GetByRole(AriaRole.Tab, new() { Name = label, Exact = true }).ClickAsync();
             await Assertions.Expect(dialog.GetByTestId("agents-catalog-save")).ToBeInViewportAsync(new() { Ratio = 1 });
         }

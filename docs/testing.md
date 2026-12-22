@@ -850,8 +850,9 @@ actual counts, limitations, graph/watch evidence and the wider-gate decision.
 ## Agent Editor A2
 
 The [Editor.UI light tests](../tests/Components/CanDoItAll.AgentFramework.Editor.UI.Tests/README.md)
-exercise all ten sections, actual child renderers and neutral widgets through the independent sandbox. They are
-included in the Components/Stable solutions and the three component CI lists. Assembly guards
+exercise the editor sections, actual child renderers and neutral widgets through the
+independent sandbox. They are included in the Components/Stable solutions and the three
+component CI lists. Assembly guards
 check transitive/public dependencies and reject forbidden or unresolved edges.
 
 Build the AgentFramework module directly before discovering the owning `AgentEditor*`,
@@ -861,9 +862,10 @@ commands in separate core-only and access-section edits, preserving project life
 Favorite tags and another agent. Native adapters and unit snapshot/policy tests remain necessary.
 
 `AgentEditorSandboxBrowserTests` checks source and standalone publish at 1920×1080 without
-product DI/database. The positive `FileJourneyHarnessBrowserTests` case traverses all ten
-sections through the real application, validates actual model/effort/instructions requests,
-and proves scoped approved file writes, attachments, read-backs and downloads. Its denial
+product DI/database. The positive `FileJourneyHarnessBrowserTests` case checks that the
+decision tool starts disabled in the fixture. It traverses the editor sections in the
+real application, validates model, effort and instruction requests, and proves scoped
+approved file writes, attachments, read-backs and downloads. Its denial
 and retained-evidence controls remain part of the consumer selection. Only the external model
 response is scripted; this lane authorizes zero paid model requests. See the
 [A2 record](architecture/agent-editor-completion-a2.md) for current results and the Stable decision.

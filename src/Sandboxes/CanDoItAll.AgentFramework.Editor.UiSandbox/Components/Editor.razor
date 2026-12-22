@@ -1,7 +1,7 @@
 @page "/"
 <PageTitle>Agent Editor Completion A2 sandbox</PageTitle>
 <Stack Class="p-4" GapScale="LayoutGap.Small" data-testid="editor-sandbox" data-interactive="@interactive.ToString().ToLowerInvariant()">
-    <FormSection Title="Agent Editor Completion A2" Description="One ten-section editor with the real memory rows, root list, storage chooser, capability list and confirmations. Native effects are simulated with in-memory fixture state.">
+    <FormSection Title="Agent Editor Completion A2" Description="Test the editor tabs, memory settings, storage chooser and capabilities. Changes stay in memory.">
         <Cluster Gap="LayoutGap.Small">
             <SelectInput @bind-Value="scenario" aria-label="Scenario" data-testid="editor-scenario">
                 @foreach (var value in Enum.GetValues<AgentEditorScenario>()) {

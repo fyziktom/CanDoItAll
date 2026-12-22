@@ -35,7 +35,7 @@ public sealed class AgentEditorSandboxBrowserTests {
             await page.GotoAsync(host.BaseUrl);
             await Assertions.Expect(page.GetByTestId("editor-sandbox")).ToHaveAttributeAsync("data-interactive", "true");
             var editor = page.GetByTestId("editor-a");
-            await Assertions.Expect(editor.GetByRole(AriaRole.Tab)).ToHaveCountAsync(11);
+            await Assertions.Expect(editor.GetByRole(AriaRole.Tab)).ToHaveCountAsync(12);
             var name = editor.GetByTestId("agents-catalog-name");
             await name.FillAsync("Žluťoučký 東京 🧭 before blur");
             await name.PressAsync("Enter");
@@ -63,6 +63,9 @@ public sealed class AgentEditorSandboxBrowserTests {
             await editor.GetByTestId("agents-catalog-image-generation-provider").SelectOptionAsync(new SelectOptionValue { Label = "Fixture reasoning provider" });
             await Assertions.Expect(editor.GetByTestId("agents-catalog-image-model-choice")).ToBeEnabledAsync();
             await Shot("images");
+            await Tab("Decisions");
+            await Assertions.Expect(editor.GetByTestId("agents-catalog-decision-target")).ToHaveValueAsync("0");
+            await Shot("decisions");
             await Tab("Voice");
             await editor.GetByTestId("agents-catalog-voice-enabled").CheckAsync();
             await editor.GetByTestId("agents-catalog-voice-override").SelectOptionAsync("alloy");

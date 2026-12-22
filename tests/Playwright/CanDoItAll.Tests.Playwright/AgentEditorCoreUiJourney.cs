@@ -24,7 +24,7 @@ internal static class AgentEditorCoreUiJourney {
         await page.WaitForFunctionAsync("() => typeof databaseSwitchListeners !== 'undefined' && databaseSwitchListeners.size === 1");
         var dialog = page.GetByTestId("agents-details-dialog").Last;
         await Assertions.Expect(dialog.GetByTestId("agents-catalog-name")).ToHaveValueAsync(baseline.Before.Name);
-        await Assertions.Expect(dialog.GetByRole(AriaRole.Tab)).ToHaveCountAsync(11);
+        await Assertions.Expect(dialog.GetByRole(AriaRole.Tab)).ToHaveCountAsync(12);
         await dialog.GetByTestId("agents-catalog-name").FillAsync(" ");
         await dialog.GetByTestId("agents-catalog-name").PressAsync("Enter");
         await page.GetByText("Agent save failed", new() { Exact = true }).First.WaitForAsync();
@@ -37,7 +37,7 @@ internal static class AgentEditorCoreUiJourney {
         });
         await dialog.GetByTestId("agents-catalog-name").FillAsync("A2 saved Žluťoučký 東京");
         await dialog.GetByTestId("agents-catalog-role").FillAsync("Scoped file reviewer");
-        await dialog.GetByTestId("agents-catalog-summary").FillAsync("Ten editor sections, real retained authority.");
+        await dialog.GetByTestId("agents-catalog-summary").FillAsync("Agent editor sections, real retained authority.");
         const string instructions = "A2 identity marker 東京. Use only the exact requested tools and scoped project. Respect approvals and denials. Never invent tool results.";
         await dialog.GetByTestId("agents-catalog-instructions").FillAsync(instructions);
         await page.ScreenshotAsync(new() { Path = host.Artifact("agent-core-identity.png") });
@@ -62,6 +62,8 @@ internal static class AgentEditorCoreUiJourney {
         await dialog.GetByTestId("agents-catalog-image-generation-project-assets").CheckAsync();
         await Assertions.Expect(dialog.GetByTestId("agents-catalog-image-generation-enabled")).Not.ToBeCheckedAsync();
         await page.ScreenshotAsync(new() { Path = host.Artifact("agent-core-images.png") });
+        await Tab("Decisions");
+        await Assertions.Expect(dialog.GetByTestId("agents-catalog-decision-target")).ToHaveValueAsync("0");
         await Tab("Voice");
         await dialog.GetByTestId("agents-catalog-voice-enabled").CheckAsync();
         await dialog.GetByTestId("agents-catalog-voice-override").SelectOptionAsync("alloy");
