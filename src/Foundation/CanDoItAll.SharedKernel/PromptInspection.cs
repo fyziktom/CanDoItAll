@@ -9,8 +9,15 @@ public enum PromptChannel {
     ProviderTest, Decision, Experiment
 }
 
-public sealed record PromptInput(PromptChannel Channel, string Text, Guid? AgentId = null, Guid? ProjectId = null,
-    Guid? WorkflowId = null, Guid? ProcessId = null, bool HasAttachments = false);
+[Description("Text and context to inspect. Simulation accepts explicit scope IDs. Live requests use the host's actual context.")]
+public sealed record PromptInput(
+    [property: Description("Entry point to simulate."), System.Text.Json.Serialization.JsonRequired] PromptChannel Channel,
+    [property: Description("Synthetic text to inspect, up to 65536 characters.")] string Text,
+    [property: Description("Agent whose rules should be matched.")] Guid? AgentId = null,
+    [property: Description("Project whose rules should be matched.")] Guid? ProjectId = null,
+    [property: Description("Workflow whose rules should be matched.")] Guid? WorkflowId = null,
+    [property: Description("Process whose rules should be matched.")] Guid? ProcessId = null,
+    [property: Description("Indicates the presence of attachments, without sending their content.")] bool HasAttachments = false);
 
 [Description("Result of a prompt inspection. No raw text is included.")]
 public enum PromptVerdict { Bypassed, Clear, Uncertain, Unavailable, Capacity, Risk }

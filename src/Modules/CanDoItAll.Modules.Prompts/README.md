@@ -206,16 +206,40 @@ Manage access rules, simulation, enforcement and policy history in **Settings â†
 (`/settings?tab=prompt-firewall`). Prompt Gallery remains the source of versioned prompt text.
 
 The application supplies the trusted input channel and verified scope IDs. An initial
-profile has no active rules. Publishing a complete replacement requires a live
-administrator identity, the current revision and an audit reason. The administrator
+profile has no active rules. Publication requires a verified publisher, the current
+revision and an audit reason. The administrator
 can simulate the draft, compare recent checks and copy an earlier revision before
 publication. Model rules select an explicit local decision binding and optionally
 pin a published full-prompt version. Editing that prompt leaves the pinned version
 unchanged.
 
-The HTTP surface includes `/api/prompt-firewall`, its `/history`, `/observations` and
-`/classifiers` subresources, and a separate inference operation at `/api/decisions`.
-The standalone inference route requires model execution permission. Its default
+### Temporary HTTP administration
+
+HTTP management starts closed. The **Prompt firewall** API group requires JWT authorization
+even on loopback. Without JWT the routes are absent. The general `api` grant, gallery
+permissions and the account management switch cannot open this group.
+
+1. In **Settings â†’ Prompt firewall**, choose **Open for 15 minutes** on the server to configure.
+   Use the configured administrator session or grant a registered machine token only
+   `api.prompt-firewall.manage`. Use a short lifetime and a separate credential per agent.
+2. Confirm `promptFirewallManagementEnabled` and `promptFirewallManagementUntilUtc` at
+   `GET /api/access/status`. Read the current policy at `GET /api/prompt-firewall`.
+3. Simulate the complete draft and a synthetic input with `POST /api/prompt-firewall/simulate`.
+   Simulation evaluates matching rules even for disabled drafts and may call a model. It
+   saves neither a revision nor inspection history. Publish the reviewed draft with
+   `POST /api/prompt-firewall`. Read it back and reconcile conflicts before retrying.
+4. **Close now** on each server. Confirm closure in status and HTTP 403 for a valid
+   administrator session. Revoke delegated tokens separately to prevent use in a future
+   window. Published rules continue to run. The window also covers reads of `/history`
+   and `/observations` and reads and training under `/classifiers`.
+
+The window belongs to one running host. For unattended setup configure
+`Api__PromptFirewallManagement__EnabledUntilUtc` with a UTC timestamp ending in `Z`
+at most one hour after startup. Remove the setting after setup. Restarting with a
+still-future deadline reopens access until that deadline. No HTTP operation can open
+the window.
+
+The independent inference route `POST /api/decisions` requires model execution permission. Its default
 is local execution. See the [validation record](../../../docs/architecture/decision-models-prompt-firewall/10-decisions-validation.md)
 for channel coverage, the cold-start budget, evidence retention boundaries and
 the limitations of the starter corpus.

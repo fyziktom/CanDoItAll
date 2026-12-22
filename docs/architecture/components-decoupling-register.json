@@ -15074,7 +15074,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
-      "sha256_lf": "a66a9148c16f72388b507917aafe18d314f4e8eb112b5d3d825cfc487479f122",
+      "sha256_lf": "370fc2aea5eb6b7f5ead51f3b1fbfff2837ca413505a41562b9df87b37343e19",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptPolicyHost",

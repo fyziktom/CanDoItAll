@@ -19,7 +19,7 @@ public sealed class PromptFirewallIntegrationTests {
     [Fact]
     public async Task Revision_changes_take_effect_only_on_publication_and_inspection_evidence_excludes_content() {
         var password = Password();
-        await using var host = await CreateHostAsync(password, useInMemoryDatabase: false);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), useInMemoryDatabase: false);
         var client = host.Client;
         using var anonymous = await client.GetAsync(Path);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
@@ -58,7 +58,7 @@ public sealed class PromptFirewallIntegrationTests {
     [Fact]
     public async Task Training_is_explicit_and_reproducible_and_missing_pins_cannot_be_published() {
         var password = Password();
-        await using var host = await CreateHostAsync(password);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15));
         var client = host.Client;
         SetToken(client, (await LoginAsync(client, "admin", password)).Token);
         var samples = PromptSafetyCorpus.Samples().ToArray();
@@ -84,7 +84,7 @@ public sealed class PromptFirewallIntegrationTests {
     public async Task Local_decision_exhaustion_is_bounded_and_cancelled_work_releases_capacity() {
         var password = Password();
         var probe = new Probe();
-        await using var host = await CreateHostAsync(password, configureServices: services => services.AddSingleton<IPromptDecisionProbe>(probe));
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), configureServices: services => services.AddSingleton<IPromptDecisionProbe>(probe));
         SetToken(host.Client, (await LoginAsync(host.Client, "admin", password)).Token);
         var decision = Rule with { Mode = PromptProtection.Enforce, Detector = PromptDetector.Decision,
             ProviderId = Guid.NewGuid(), Model = "test", TimeoutMs = 10000 };
@@ -115,7 +115,7 @@ public sealed class PromptFirewallIntegrationTests {
     [Fact]
     public async Task Semantic_uses_the_same_local_classifier_in_the_firewall_and_gallery_or_rejects_unavailable_activation() {
         var password = Password();
-        await using var host = await CreateHostAsync(password);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15));
         var client = host.Client;
         SetToken(client, (await LoginAsync(client, "admin", password)).Token);
         var draft = new PromptPolicyDraft(0, true, "Inspect locally", [

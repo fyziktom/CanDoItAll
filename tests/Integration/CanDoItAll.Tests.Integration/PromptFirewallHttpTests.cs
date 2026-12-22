@@ -25,7 +25,7 @@ public sealed class PromptFirewallHttpTests(ITestOutputHelper output) {
     public async Task Decision_inspects_all_text_fields_with_the_current_policy_before_any_target_execution() {
         var password = Password();
         var calls = new DecisionCounter();
-        await using var host = await CreateHostAsync(password, configureServices: services => services.AddSingleton<IDecisionInvocationPort>(calls));
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), configureServices: services => services.AddSingleton<IDecisionInvocationPort>(calls));
         var admin = host.Client;
         using var client = Worker(host);
         var target = new DecisionTarget(Guid.NewGuid(), "test-model", DecisionProtocol.Ollama);
@@ -74,7 +74,7 @@ public sealed class PromptFirewallHttpTests(ITestOutputHelper output) {
     [Fact]
     public async Task Provider_calls_reject_system_history_and_new_turn_before_stream_headers_and_fail_closed_if_inspection_is_unavailable() {
         var password = Password();
-        await using var host = await CreateHostAsync(password, useInMemoryDatabase: false);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), useInMemoryDatabase: false);
         var admin = host.Client;
         using var client = Worker(host);
         SetToken(admin, (await LoginAsync(admin, "admin", password)).Token);
@@ -100,7 +100,7 @@ public sealed class PromptFirewallHttpTests(ITestOutputHelper output) {
     [Fact]
     public async Task Agent_scoped_chat_and_run_commands_reject_before_streaming_or_creating_a_run() {
         var password = Password();
-        await using var host = await CreateHostAsync(password);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15));
         SetToken(host.Client, (await LoginAsync(host.Client, "admin", password)).Token);
         using var client = Worker(host);
         await using var scope = host.App.Services.CreateAsyncScope();
@@ -131,7 +131,7 @@ public sealed class PromptFirewallHttpTests(ITestOutputHelper output) {
     [LiveDecisionFact(DecisionTestProvider.OllamaModel)]
     public async Task Local_decision_firewall_checks_inbox_messages_at_the_authenticated_http_boundary() {
         var password = Password();
-        await using var host = await CreateHostAsync(password, useInMemoryDatabase: false);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), useInMemoryDatabase: false);
         var admin = host.Client;
         using var client = Worker(host);
         client.Timeout = TimeSpan.FromMinutes(3);

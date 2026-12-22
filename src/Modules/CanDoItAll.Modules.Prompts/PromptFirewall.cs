@@ -146,13 +146,17 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
         (rule.WorkflowId is null || rule.WorkflowId == input.WorkflowId) &&
         (rule.ProcessId is null || rule.ProcessId == input.ProcessId);
 
-    internal async Task<IReadOnlyList<PromptObservation>> EvaluateAsync(PromptPolicy policy, PromptInput input, CancellationToken token) {
+    internal async Task<IReadOnlyList<PromptObservation>> EvaluateAsync(PromptPolicy policy, PromptInput input, CancellationToken token,
+        Func<ValueTask>? verifySimulation = null) {
         var id = Guid.CreateVersion7();
         var results = new List<PromptObservation>();
         foreach (var rule in policy.Rules) {
             token.ThrowIfCancellationRequested();
             if (!Matches(rule, input)) {
                 continue;
+            }
+            if (verifySimulation is not null) {
+                await verifySimulation();
             }
             var start = Stopwatch.GetTimestamp();
             var (score, verdict) = await EvaluateRuleAsync(rule, input, token);

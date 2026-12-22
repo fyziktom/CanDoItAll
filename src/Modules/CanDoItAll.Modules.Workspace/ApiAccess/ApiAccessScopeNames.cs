@@ -8,6 +8,7 @@ public static class ApiAccessScopeNames
 
     public const string Session = "api.session";
     public const string ManageAccess = "api.access.manage";
+    public const string ManagePromptFirewall = "api.prompt-firewall.manage";
     public const string OperateAcrossProjects = "api.projects.all.operate";
     public const string OperateSharedWorkspace = "api.workspace.operate";
     public const string ReadRuntime = "api.runtime.read";

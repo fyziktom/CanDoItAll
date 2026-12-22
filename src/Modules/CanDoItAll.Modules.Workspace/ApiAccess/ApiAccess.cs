@@ -27,6 +27,8 @@ public sealed class ApiAccessOptions
 
     public ApiUserAuthenticationOptions UserAuthentication { get; set; } = new();
 
+    public PromptFirewallManagementOptions PromptFirewallManagement { get; set; } = new();
+
     public ApiAccessManagementOptions AccessManagement { get; set; } = new();
 
     public ApiBootstrapAdminOptions BootstrapAdmin { get; set; } = new();
@@ -194,6 +196,10 @@ public sealed record ApiAccessStatus(
     public bool UserAuthenticationEnabled { get; init; }
     [Description("Whether HTTP account and token administration is exposed; a registered administrator session is still required.")]
     public bool AccessManagementEnabled { get; init; }
+    [Description("Whether the separate authenticated prompt firewall management window is currently open. Independent of enforcement.")]
+    public bool PromptFirewallManagementEnabled => PromptFirewallManagementUntilUtc.HasValue;
+    [Description("Closing time of the current HTTP firewall management window, or null when closed.")]
+    public DateTimeOffset? PromptFirewallManagementUntilUtc { get; init; }
     [Description("Configured lifetime in minutes for newly issued user and administrator sessions.")]
     public int UserTokenLifetimeMinutes { get; init; } = 60;
 }

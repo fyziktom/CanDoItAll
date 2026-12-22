@@ -37,7 +37,7 @@ public sealed class SharedProviderFirewallIntegrationTests(ITestOutputHelper out
     private async Task CheckBothHostsAsync(bool useOllama) {
         await using var publisher = await StartPublisherAsync();
         var password = Password();
-        await using var consumer = await CreateHostAsync(password, useInMemoryDatabase: false);
+        await using var consumer = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), useInMemoryDatabase: false);
         await AuthorizeAdminAsync(consumer, password);
         Assert.NotEqual(publisher.Client.BaseAddress, consumer.Client.BaseAddress);
         using var localApi = ApiClient(consumer, ApiAccessScopeNames.ExecuteAgents);
@@ -150,7 +150,7 @@ public sealed class SharedProviderFirewallIntegrationTests(ITestOutputHelper out
 
     private async Task<ApiTestHost> StartPublisherAsync() {
         var password = Password();
-        var host = await CreateHostAsync(password, useInMemoryDatabase: false, configureServices: services => {
+        var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), useInMemoryDatabase: false, configureServices: services => {
             services.RemoveAll<ISharedProviderRelayDispatcher>();
             services.AddSingleton<ISharedProviderRelayDispatcher>(fixture.PersistedDispatcher);
         });

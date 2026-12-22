@@ -92,7 +92,7 @@ public sealed class PromptTestSuiteApiIntegrationTests {
     public async Task Local_detectors_compare_persist_and_rescore_without_bypassing_live_experiment_policy() {
         const string experiments = Suites + "/experiments";
         var password = Password();
-        await using var host = await CreateHostAsync(password, useInMemoryDatabase: false);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), useInMemoryDatabase: false);
         var client = host.Client;
         var credential = ExperimentToken(host);
         SetToken(client, credential);

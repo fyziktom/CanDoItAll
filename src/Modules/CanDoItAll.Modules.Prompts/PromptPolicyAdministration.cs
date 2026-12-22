@@ -39,9 +39,7 @@ public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContex
         var policy = await PrepareAsync(draft, token);
         await using var db = await factory.CreateDbContextAsync(token);
         db.Add(new PromptPolicyRecord { Revision = policy.Revision, Definition = JsonSerializer.Serialize(policy) });
-        if (await access.RequireAdministratorAsync(token) != policy.Publisher) {
-            throw new UnauthorizedAccessException();
-        }
+        await VerifyPublisherAsync(policy, token);
         try {
             await db.SaveChangesAsync(token);
         } catch (DbUpdateException error) when (DbUpdateExceptionClassifier.IsUniqueConstraintViolation(error)) {
@@ -55,7 +53,15 @@ public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContex
         if (string.IsNullOrWhiteSpace(input.Text) || input.Text.Length > 65536 || !Enum.IsDefined(input.Channel)) {
             throw new PromptPolicyInvalid("Supply a sample input and an actual channel.");
         }
-        return await firewall.EvaluateAsync(plan, input, token);
+        var results = await firewall.EvaluateAsync(plan, input, token, () => VerifyPublisherAsync(plan, token));
+        await VerifyPublisherAsync(plan, token);
+        return results;
+    }
+
+    private async ValueTask VerifyPublisherAsync(PromptPolicy policy, CancellationToken token) {
+        if (await access.RequireAdministratorAsync(token) != policy.Publisher) {
+            throw new UnauthorizedAccessException();
+        }
     }
 
     private async Task<PromptPolicy> PrepareAsync(PromptPolicyDraft draft, CancellationToken token) {

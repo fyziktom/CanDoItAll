@@ -22,6 +22,7 @@ public static class PromptsModuleServiceCollectionExtensions
         services.TryAddScoped<IPromptHistory, PromptHistory>();
         services.TryAddSingleton<PromptFirewall>();
         services.TryAddSingleton<IPromptFirewall>(provider => provider.GetRequiredService<PromptFirewall>());
+        services.TryAddScoped<IPromptFirewallApiWindow, UnavailablePromptFirewallApiWindow>();
         services.TryAddScoped<IPromptPolicyAccess, UnavailablePromptPolicyAccess>();
         services.TryAddScoped<IPromptPolicyAdministration, PromptPolicyAdministration>();
         services.TryAddScoped<PromptTrainingService>();
@@ -68,6 +69,13 @@ public static class PromptsModuleServiceCollectionExtensions
             ServiceDescriptor.Scoped<IPromptGalleryProjectionDriver, SearchIndexPromptGalleryProjectionDriver>());
         return services;
     }
+}
+
+internal sealed class UnavailablePromptFirewallApiWindow : IPromptFirewallApiWindow {
+    public bool Available => false;
+    public DateTimeOffset? OpenUntilUtc => null;
+    public ValueTask OpenAsync(CancellationToken token) => throw new NotSupportedException();
+    public ValueTask CloseAsync(CancellationToken token) => throw new NotSupportedException();
 }
 
 internal sealed class UnavailablePromptPolicyAccess : IPromptPolicyAccess {

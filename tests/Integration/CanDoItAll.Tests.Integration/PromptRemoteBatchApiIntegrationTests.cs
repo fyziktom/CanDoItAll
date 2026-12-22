@@ -151,7 +151,7 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
     }
 
     private static Task<ApiTestHost> HostAsync(Probe probe, string? password = null) =>
-        CreateHostAsync(password ?? Password(), useInMemoryDatabase: false, configureServices: services => {
+        CreateHostAsync(password ?? Password(), firewallUntil: password is null ? null : DateTimeOffset.UtcNow.AddMinutes(15), useInMemoryDatabase: false, configureServices: services => {
             services.RemoveAll<IRemoteChatBatchPort>();
             services.AddSingleton<IRemoteChatBatchPort>(probe);
         });

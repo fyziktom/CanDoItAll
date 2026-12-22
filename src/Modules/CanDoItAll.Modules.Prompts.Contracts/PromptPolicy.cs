@@ -58,6 +58,13 @@ public sealed record PromptObservation(
     [property: Description("Elapsed time in milliseconds.")] long Milliseconds,
     [property: Description("Observation time in UTC.")] DateTimeOffset AtUtc);
 
+public interface IPromptFirewallApiWindow {
+    bool Available { get; }
+    DateTimeOffset? OpenUntilUtc { get; }
+    ValueTask OpenAsync(CancellationToken token);
+    ValueTask CloseAsync(CancellationToken token);
+}
+
 public interface IPromptPolicyAdministration {
     Task<PromptPolicy> CurrentAsync(CancellationToken token);
     Task<IReadOnlyList<PromptPolicy>> HistoryAsync(int offset, CancellationToken token);

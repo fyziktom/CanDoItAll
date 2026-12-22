@@ -77,6 +77,7 @@ public static class ApiEndpointRouteBuilderExtensions
         if (options.Authorization.Enabled) {
             prompts.MapPromptTestSuites();
             prompts.MapPromptHistory();
+            _ = endpoints.ServiceProvider.GetRequiredService<PromptFirewallApiGate>();
             group.MapPromptProtection();
             endpoints.MapRemoteAgentTemplates();
             endpoints.MapRemoteSimpleChats();
@@ -128,7 +129,7 @@ public static class ApiEndpointRouteBuilderExtensions
     /// exists only while <c>Api:Enabled</c> is true, so <c>apiEnabled</c> is always true in a response.
     /// </remarks>
     /// <response code="200">The current API access configuration.</response>
-    internal static IResult GetAccessStatus(IApiTokenService tokenService) =>
-        Results.Ok(tokenService.GetStatus());
+    internal static IResult GetAccessStatus(IApiTokenService tokenService, PromptFirewallApiGate gate) =>
+        Results.Ok(tokenService.GetStatus() with { PromptFirewallManagementUntilUtc = gate.OpenUntilUtc });
 
 }
