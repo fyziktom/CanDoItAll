@@ -5,6 +5,7 @@ using System.ComponentModel;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.Modules.AgentFramework;
 using CapabilitySetupTestResult = CanDoItAll.AgentFramework.Capabilities.Abstractions.CapabilitySetupTestResult;
 using IProviderRuntimeAdministrationService = CanDoItAll.Modules.AgentFramework.ProviderManagement.IProviderRuntimeAdministrationService;
@@ -197,7 +198,8 @@ internal static class AgentsApi
         agents.MapPost("/providers/{providerId:guid}/test-chat", RunAgentProviderTestChatAsync)
             .WithName("RunAgentProviderTestChat").WithApiPermission(ApiAccessScopeNames.ExecuteAgents)
             .Produces<ProviderTestChatResult>(StatusCodes.Status200OK)
-            .ProducesApiErrors(StatusCodes.Status404NotFound, StatusCodes.Status503ServiceUnavailable);
+            .ProducesApiErrors(StatusCodes.Status404NotFound, StatusCodes.Status422UnprocessableEntity,
+                StatusCodes.Status429TooManyRequests, StatusCodes.Status503ServiceUnavailable);
 
         agents.MapPost("/providers/{providerId:guid}/ollama-modelfile", CreateAgentProviderModelMaintenanceAsync)
             .WithName("CreateAgentProviderModelMaintenance").WithApiPermission(ApiAccessScopeNames.ExecuteAgents)
@@ -1381,6 +1383,15 @@ internal static class AgentsApi
                 providerId,
                 ProviderHistoryRequestContext.WithCaller(request, context),
                 cancellationToken));
+        }
+        catch (ProviderFailureBoundaryException exception) when (exception.IsPromptRejection) {
+            var verdict = exception.DiagnosticStatusCode switch {
+                StatusCodes.Status400BadRequest => PromptVerdict.Risk,
+                StatusCodes.Status429TooManyRequests => PromptVerdict.Capacity,
+                _ => PromptVerdict.Unavailable
+            };
+            var inspection = new PromptInspection(false, verdict);
+            return PromptProtectionApi.Failure(inspection.StatusCode, inspection.Code, inspection.Message);
         }
         catch (KeyNotFoundException)
         {

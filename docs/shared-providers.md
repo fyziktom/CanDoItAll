@@ -46,6 +46,34 @@ The native catalog includes versioned publication identities, revisions, availab
 
 The OpenAI compatibility surface is a bounded subset. Chat accepts supported messages, function tools, structured output, sampling/token controls, `reasoning_effort`, and `stream_options.include_usage`. Responses is stateless: use `store:false` and `background:false`; supported input items, function tools and reasoning controls are validated against the publication. Stored-response continuation and arbitrary provider-specific fields are not supported. Image generation returns bounded base64 data, not remote image URLs. Consult the target host's [OpenAPI document](api-control-plane.md), since advertised capabilities and per-provider limits can be narrower.
 
+## Prompt firewall on a shared inference endpoint
+
+On the **publisher**, open **Settings → Prompt firewall** and publish an enabled
+rule for `ProviderRelay`. Use `Observe` to measure results or `Enforce` to stop
+requests. The firewall is disabled by default. The publisher checks all three
+inference routes above, including streaming requests, after validating authorization,
+the request and the publication, before dispatching to the upstream model. The
+consumer's settings and caller-supplied context headers cannot disable that check.
+
+On the **consumer**, `ProviderTest` independently covers the local provider test
+and its event stream. A local rejection stops the request before the publisher
+receives it. A request allowed locally is still subject to `ProviderRelay`.
+Check `GET /api/prompt-firewall/observations` as an administrator on each instance
+to see which channel inspected the request and which verdict it recorded.
+
+The publisher inspects message text, instructions, tool definitions, arguments,
+outputs and image generation prompts. Vision attachments count as uninspected
+media. With attachment coverage required, an enforcing rule stops such a
+request. With coverage disabled, only the accompanying text is evaluated.
+
+The relay returns an OpenAI error with code `shared_provider_prompt_rejected`
+before streaming starts. HTTP 400 means the prompt could not be cleared, 429
+means inspection capacity was exhausted and 503 means inspection was unavailable.
+The local `POST /api/agents/providers/{id}/test-chat` translates a recognized
+policy rejection to HTTP 422 and preserves 429 and 503 using local messages.
+For an already started local event stream, check for the terminal
+`provider.chat.failed` event even when HTTP status is 200.
+
 ## Network and credential policy
 
 HTTPS public destinations are the default. Plain HTTP loopback (`localhost`, `127.0.0.1`, `[::1]`) is allowed for local development without granting general private-network access. Non-loopback HTTP and private-network access require explicit source approval and remain subject to destination restrictions. Discovery and imported runtime selection share the same URI policy. Destination/DNS checks and redirect restrictions remain enforced by the selected transport; approving one source is not a global network bypass.

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-21T23:10:54.362335+00:00",
+  "generated_utc": "2026-12-22T00:23:16.734450+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16473,
+  "allowance_count": 16474,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -39647,6 +39647,12 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/OpenAiProviderDriver.cs",
       "category": "case-policy",
       "source_fingerprint": "899a6d8384099c21e2f3db360c58590266c183f98a5a88db716b11f3cf48633a",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/OpenAiProviderDriver.cs",
+      "category": "case-policy",
+      "source_fingerprint": "a23859b427b48348da1cd90c154ba77ac3742c50b9e8b5cd2568c218f1679751",
       "count": 1
     },
     {

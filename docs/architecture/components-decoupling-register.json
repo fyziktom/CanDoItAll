@@ -29406,7 +29406,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCallWizard.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCallWizard.razor",
-      "sha256_lf": "df706d3a79d107b4c87bef6566fe248da137e6230e6da8c3ce2e969c87f98798",
+      "sha256_lf": "7b232eaa9adcbcef067053779e6f266bdd8ea50e24268d841b8ac35a0a8f9916",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCallWizard",
@@ -29430,12 +29430,13 @@
         "TextInput",
         "NumberInput",
         "Stack",
-        "Cluster"
+        "Cluster",
+        "Alert"
       ],
       "assets": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "scenario": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "evidence": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
-      "rationale": "The workflow owner supplies approved components and model targets. Review emits one typed draft and cancellation leaves the canvas untouched."
+      "rationale": "One set of editor fields and validation serves both the anchored and expanded dialogs. The host owns insertion and persistence."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasFrame.razor",
@@ -29484,7 +29485,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.Creation.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.Creation.cs",
-      "sha256_lf": "11e4b395d17cb722c823c1d61acd31edead5e79e05961f9653b1f70181f4e50d",
+      "sha256_lf": "9356ed53741c38ba038a5998b1f3829d290e86ac029fe4c871bc8784152169f7",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface",
@@ -29507,7 +29508,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor",
-      "sha256_lf": "7144aff46f6eec83e25e55e9ce9f97fcc5911a39c7265d1f8344a8d7c7599616",
+      "sha256_lf": "6f70d6138b542cb50b59ec2d8de33d98c3dcf864a49ee2716124dca554b33208",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface",
@@ -29532,7 +29533,8 @@
         "SelectInput",
         "Stack",
         "Button",
-        "Cluster"
+        "Cluster",
+        "WorkflowSetupContent"
       ],
       "assets": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "scenario": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
@@ -29542,7 +29544,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor.cs",
-      "sha256_lf": "9106e6e162b4368099dfee2e8bbed8f37ca9c4e9e9873d964551fb556039f59d",
+      "sha256_lf": "6fe98b8bc4e82f21c100e8c96f416d40179c68bce627839607dcf76e10b61afd",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowCanvasSurface, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.RemovalBridge, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.DecisionBranchSpec, CanDoItAll.AgentFramework.WorkflowAuthoring.UI.PromptBindingExecutionPair",
@@ -29802,6 +29804,26 @@
       "scenario": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "evidence": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
       "rationale": "Existing light value/intent or controlled-operation seam; no re-extraction. Current source delta reviewed against the actual descendant/owner seam; historical result is not re-labelled as new execution."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowSetupContent.razor",
+      "path": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowSetupContent.razor",
+      "sha256_lf": "87e1bfd0ac196deaf62a90a7446d7b66d441bd702a555d2ad157bdd8cb2f944e",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI.WorkflowSetupContent",
+      "project": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowCanvasSurface.razor"
+      ],
+      "native_owner": "The workflow editor owns the document, provider availability and final save.",
+      "visual_owner": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
+      "descendants": [],
+      "assets": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
+      "scenario": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
+      "evidence": "CanDoItAll.AgentFramework.WorkflowAuthoring.UI",
+      "rationale": "The dialog region receives focus on creation and delegates Escape to the owner. It has no independent read or write access."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.WorkflowAuthoring.UI/WorkflowTemplateCatalogDialog.razor",

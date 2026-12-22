@@ -186,6 +186,49 @@ public sealed class ConcreteProviderDriverTests
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.BadRequest, true)]
+    [InlineData(HttpStatusCode.TooManyRequests, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.Unauthorized, false)]
+    public async Task Shared_prompt_errors_preserve_only_a_recognized_rejection_and_status(HttpStatusCode status, bool recognized) {
+        const string rejected = """{"error":{"code":"shared_provider_prompt_rejected","message":"private-marker"}}""";
+        var provider = CreateProvider(ProviderKind.OpenAi, "https://source.example.test/openai/v1", "shared-model") with {
+            ModelSelectionConstraint = new(["shared-model"]),
+            CredentialBinding = new ProviderCredentialBinding(Guid.NewGuid(), ProviderCredentialPurpose.SourceAccessToken,
+                ProviderCredentialConsumerKind.Source, Guid.NewGuid())
+        };
+        async Task CheckAsync(string body, bool expected, bool unknownLength = false) {
+            var handler = new CapturingHandler((_, _) => {
+                var response = JsonResponse(body, status);
+                if (unknownLength) {
+                    response.Content.Headers.ContentLength = null;
+                    response.Headers.TransferEncodingChunked = true;
+                }
+                return response;
+            });
+            using var client = new HttpClient(handler);
+            var driver = new OpenAiProviderDriver(client, new FixedCredentialResolver("source-token"));
+            var error = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
+                driver.CompleteChatAsync(new ProviderChatCompletionRequest(provider, provider.DefaultModel, "System", [], "Request")));
+            var failure = ProviderFailureDisclosurePolicy.CreateBoundaryException(provider, ProviderFailureOperation.RuntimeRequest, error);
+            Assert.Equal(expected, failure.IsPromptRejection);
+            if (expected) {
+                Assert.Equal((int)status, failure.DiagnosticStatusCode);
+            }
+            Assert.DoesNotContain("private-marker", error.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("private-marker", failure.ToString(), StringComparison.Ordinal);
+            Assert.Single(handler.Requests);
+        }
+        await CheckAsync(rejected, recognized);
+        await CheckAsync(rejected, recognized, unknownLength: true);
+        await CheckAsync(rejected + new string(' ', 2048), false);
+        await CheckAsync(rejected + new string(' ', 2048), false, unknownLength: true);
+        await CheckAsync("""{"error":{"code":"other","message":"shared_provider_prompt_rejected private-marker"}}""", false);
+        await CheckAsync("""{"error":{"code":"other","code":"shared_provider_prompt_rejected"}}""", false);
+        await CheckAsync(rejected[..^1], false);
+    }
+
+    [Theory]
     [InlineData(AgentProviderOperationKind.TranscribeSpeech)]
     [InlineData(AgentProviderOperationKind.SynthesizeSpeech)]
     public async Task OpenAiProviderDriver_RejectsSourceManagedAudioBeforeHttpDispatch(

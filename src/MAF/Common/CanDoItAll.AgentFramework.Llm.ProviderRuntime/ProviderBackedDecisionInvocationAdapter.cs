@@ -4,12 +4,21 @@ using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Providers;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CanDoItAll.AgentFramework.Llm.ProviderRuntime;
 
 public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProfileSource source,
-    IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, ILlmInvocationPort chat) : IDecisionInvocationPort {
+    IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, ILlmInvocationPort chat,
+    ILogger<ProviderBackedDecisionInvocationAdapter> logger) : IDecisionInvocationPort {
+    private enum Phase { Preparation, Revalidation, Dispatch }
+
     private readonly DecisionDispatchCapacity capacity = new();
+
+    public ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProfileSource source,
+        IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, ILlmInvocationPort chat)
+        : this(source, descriptors, pool, chat, NullLogger<ProviderBackedDecisionInvocationAdapter>.Instance) { }
 
     public async Task<DecisionResult> InvokeAsync(DecisionRequest request, CancellationToken cancellationToken = default) {
         var started = Stopwatch.GetTimestamp();
@@ -19,11 +28,13 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var token = timeout.Token;
         ExceptionDispatchInfo? admissionFailure = null;
+        var phase = Phase.Preparation;
         try {
             var provider = await RequiredProfileAsync(request, token).ConfigureAwait(false);
             var history = (request.History ?? HistoryInvocationContext.Create(request.Workload, request.Caller,
                 correlationId: request.OperationId.ToString("N"))) with { CurrentTurn = null };
             async ValueTask RevalidateAsync(CancellationToken ct) {
+                phase = Phase.Revalidation;
                 if (request.RevalidateAsync is not null) {
                     try {
                         await request.RevalidateAsync(ct).ConfigureAwait(false);
@@ -38,25 +49,37 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
                     throw new DecisionInvocationException(DecisionFailureKind.Unsupported);
                 }
                 ct.ThrowIfCancellationRequested();
+                phase = Phase.Dispatch;
             }
             var guarded = request with { RevalidateAsync = RevalidateAsync };
             return await capacity.RunAsync(provider, history.Workload,
                 () => DispatchAsync(provider, guarded, history, started, token), token).ConfigureAwait(false);
         } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
             throw;
-        } catch (DecisionInvocationException) {
-            throw;
         } catch (Exception failure) {
-            admissionFailure?.Throw();
             var error = failure is LlmInvocationException { InnerException: { } cause } ? cause : failure;
-            throw new DecisionInvocationException(error switch {
+            var kind = error switch {
                 DecisionInvocationException decision => decision.Kind,
-                OperationCanceledException or TimeoutException => DecisionFailureKind.TimedOut,
+                OperationCanceledException or TimeoutException or ProviderFailureBoundaryException { IsTimeout: true } => DecisionFailureKind.TimedOut,
                 ProviderDecisionResponseException { Refused: true } => DecisionFailureKind.Refused,
                 ProviderDecisionResponseException or LlmInvocationException { Kind: LlmInvocationFailureKind.EmptyResponse }
                     => DecisionFailureKind.InvalidResponse,
                 _ => DecisionFailureKind.ProviderFailure
-            });
+            };
+            var status = error switch {
+                HttpRequestException http => (int?)http.StatusCode,
+                ProviderFailureBoundaryException boundary => boundary.DiagnosticStatusCode,
+                _ => null
+            };
+            logger.LogWarning(
+                "Decision {OperationId} on provider {ProviderId} ({Protocol}, {Workload}) failed during {Phase}: {Kind}, {ErrorType}, HTTP {StatusCode}.",
+                request.OperationId, request.Target.ProviderProfileId, request.Target.Protocol, request.Workload, phase, kind,
+                error.GetType().Name, status is >= 100 and <= 599 ? status : null);
+            if (failure is DecisionInvocationException) {
+                throw;
+            }
+            admissionFailure?.Throw();
+            throw new DecisionInvocationException(kind);
         }
     }
 

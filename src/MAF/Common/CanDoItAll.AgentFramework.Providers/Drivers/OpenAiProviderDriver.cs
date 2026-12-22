@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
@@ -63,7 +64,7 @@ public sealed class OpenAiProviderDriver(
             : httpClient;
     }
 
-    private static Task EnsureSuccessAsync(
+    private static async Task EnsureSuccessAsync(
         HttpResponseMessage response,
         string operation,
         ProviderProfile provider,
@@ -71,11 +72,40 @@ public sealed class OpenAiProviderDriver(
     {
         var includeRemoteError = provider.CredentialBinding?.Purpose !=
             ProviderCredentialPurpose.SourceAccessToken;
-        return ProviderDriverProtocol.EnsureSuccessAsync(
+        if (!includeRemoteError &&
+            response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable &&
+            await IsPromptRejectionAsync(response.Content, cancellationToken).ConfigureAwait(false)) {
+            throw new ProviderFailureBoundaryException(provider.Id, ProviderFailureOperation.RuntimeRequest,
+                diagnosticFailureType: null, diagnosticStatusCode: (int)response.StatusCode) { IsPromptRejection = true };
+        }
+        await ProviderDriverProtocol.EnsureSuccessAsync(
             response,
             operation,
             cancellationToken,
-            includeRemoteError);
+            includeRemoteError).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<bool> IsPromptRejectionAsync(HttpContent content, CancellationToken token) {
+        const int maximumBytes = 2048;
+        if (!string.Equals(content.Headers.ContentType?.MediaType, "application/json", StringComparison.OrdinalIgnoreCase) ||
+            content.Headers.ContentLength is <= 0 or > maximumBytes) {
+            return false;
+        }
+        var buffer = new byte[maximumBytes + 1];
+        await using var stream = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        var count = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken: token).ConfigureAwait(false);
+        if (count > maximumBytes) {
+            return false;
+        }
+        try {
+            using var document = JsonDocument.Parse(buffer.AsMemory(0, count), new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 8 });
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object &&
+                error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String &&
+                code.ValueEquals(ProviderFailureDisclosurePolicy.SharedPromptRejectionCode);
+        } catch (JsonException) {
+            return false;
+        }
     }
 
     public async Task<ProviderHealthResult> TestHealthAsync(

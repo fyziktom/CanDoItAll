@@ -1344,7 +1344,14 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
 
     private async Task HandleCanvasStateChangedAsync(string stateJson)
     {
+        var previous = canvasUiState;
         canvasUiState = CanvasWorkbenchUiState.Parse(stateJson);
+        if (previous.Zoom != canvasUiState.Zoom || previous.PanX != canvasUiState.PanX || previous.PanY != canvasUiState.PanY) {
+            var request = insertionChoice?.Request ?? (callWizard is { Floating: true } wizard ? wizard.Request : null);
+            if (request is not null && !setupWindow.IsMinimized && setupWindow is { Width: { } width, Height: { } height }) {
+                setupWindow = SetupAt(request, width, height);
+            }
+        }
         selectedNodeId = canvasUiState.SelectedNodeIds.FirstOrDefault();
         canvasUiState.ActiveInspectorTab = "workflow";
         await NotifySelectedNodeChangedAsync();
@@ -1925,7 +1932,8 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
         string? notes,
         string? objectSubtype)
     {
-        var position = ResolveCreatePosition(request: null);
+        var anchor = SelectedNode ?? document.Nodes.FirstOrDefault(node => node.Id == document.StartNodeId);
+        var position = anchor is null ? ResolveCreatePosition(request: null) : (X: anchor.CanvasX, Y: anchor.CanvasY);
         return new CanvasWorkbenchCreateActionRequest(
             action.ActionId,
             SourceNodeId: selectedNodeId ?? document.StartNodeId.Value,

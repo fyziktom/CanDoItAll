@@ -630,6 +630,11 @@ public sealed class WorkflowCanvasAcceptanceTests {
             await cut.Find("[data-testid=workflow-wizard-no]").ChangeAsync(new() { Value = "20" });
         } else {
             await cut.Find("[data-testid=workflow-wizard-user]").InputAsync(new() { Value = "One sentence" });
+            Assert.Empty(cut.FindAll("[data-testid=workflow-wizard-tokens]"));
+            await cut.Find("[data-testid=workflow-wizard-next]").ClickAsync();
+            await cut.Find("[data-testid=workflow-wizard-back]").ClickAsync();
+            Assert.Equal("$.request.text", cut.Find("[data-testid=workflow-wizard-path]").GetAttribute("value"));
+            await cut.Find("[data-testid=workflow-wizard-next]").ClickAsync();
             await cut.Find("[data-testid=workflow-wizard-tokens]").ChangeAsync(new() { Value = "120" });
         }
         await cut.Find("[data-testid=workflow-wizard-next]").ClickAsync();
@@ -698,6 +703,43 @@ public sealed class WorkflowCanvasAcceptanceTests {
         Assert.Equal(component.Instructions, node.Settings.Instructions);
         var cases = validated.Graph.Edges.Where(edge => edge.SourceNodeId == node.Id).Select(edge => edge.Routing!.ExpectedValueJson).Order().ToArray();
         Assert.Equal(["\"no\"", "\"uncertain\"", "\"yes\""], cases);
+    }
+
+    [Fact]
+    public async Task Floating_setup_projects_the_creation_point_and_uses_the_single_start_input_for_a_decision() {
+        await using var context = CreateContext();
+        var definition = Definition() with {
+            InputParameters = [
+                new("message", "Message", WorkflowInputParameterKind.Text, true, "", "$.request.message",
+                    "Meeting", WorkflowInputParameterOptionSource.None, null, null, "")
+            ]
+        };
+        var cut = Render(context, definition, new((_, _) => throw new InvalidOperationException(), Valid));
+        var canvas = cut.FindComponent<CanvasWorkbench>().Instance;
+        var action = canvas.Surface.Chrome.QuickCreateActions.Single(item =>
+            item.ActionId == WorkflowCanvasDefinitionMapper.BuildCreateActionId(WorkflowNodeKind.LlmCall));
+        await cut.InvokeAsync(() => canvas.StateChanged.InvokeAsync("""{"zoom":1.5,"panX":40,"panY":10}"""));
+        await cut.InvokeAsync(() => canvas.CreateActionInvoked.InvokeAsync(new(
+            action.ActionId, "start", 360, 100, "start", "", "", "", "child", action.CreateMode, "", null)));
+
+        var floating = cut.FindComponent<CanvasFloatingWindow>();
+        Assert.Equal(580d, floating.Instance.State.Left + floating.Instance.State.Width / 2);
+        Assert.Equal(184d, floating.Instance.State.Top);
+        Assert.Equal("$.request.message", cut.FindComponent<WorkflowCallWizard>().Instance.InitialDecisionPath);
+        Assert.Empty(cut.FindComponents<Steps>());
+
+        await cut.InvokeAsync(() => canvas.StateChanged.InvokeAsync("""{"zoom":1,"panX":100,"panY":50}"""));
+        Assert.Equal(460d, floating.Instance.State.Left + floating.Instance.State.Width / 2);
+        Assert.Equal(174d, floating.Instance.State.Top);
+        await cut.Find("[data-testid=workflow-wizard-cancel]").ClickAsync();
+        Assert.Empty(cut.FindComponents<WorkflowCallWizard>());
+
+        await cut.InvokeAsync(() => canvas.CreateActionInvoked.InvokeAsync(new(
+            action.ActionId, null, -10, 0, null, "", "", "", "canvas", action.CreateMode, "", null)));
+        var next = cut.FindComponent<CanvasFloatingWindow>().Instance;
+        Assert.True(next.State.Left > 0 && next.State.Left < 90);
+        Assert.Equal(74d, next.State.Top);
+        Assert.Equal("$.prompt", cut.FindComponent<WorkflowCallWizard>().Instance.InitialDecisionPath);
     }
 
     [Fact]

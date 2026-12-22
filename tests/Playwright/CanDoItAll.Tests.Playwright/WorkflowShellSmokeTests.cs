@@ -187,6 +187,7 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         await page.GetByTestId("workflow-wizard-system").FillAsync(expectedSystem);
         await page.GetByTestId("workflow-wizard-user").FillAsync(expectedUser);
         await page.GetByTestId("workflow-wizard-path").FillAsync("$.order.title");
+        await page.GetByTestId("workflow-wizard-next").ClickAsync();
         await page.GetByTestId("workflow-wizard-tokens").FillAsync("150");
         await page.GetByTestId("workflow-wizard-tokens").PressAsync("Tab");
         await page.GetByTestId("workflow-wizard-next").ClickAsync();
@@ -209,7 +210,7 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
     public async Task Workflow_canvas_plus_cancels_a_decision_and_right_click_inserts_a_call_before_the_existing_successor() {
         await using var upstream = await WorkflowResponseFixture.StartAsync("Unused for authoring");
         await SeedPreviewProviderAsync(upstream.BaseUrl, enableDecisions: true);
-        await using var context = await fixture.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1180, Height = 980 } });
+        await using var context = await fixture.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1180, Height = 900 } });
         var page = await OpenBlankCanvasAsync(context);
         var plus = page.GetByRole(AriaRole.Button, new() { Name = "Open quick create actions", Exact = true });
         await plus.ClickAsync();
@@ -231,13 +232,24 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         await ExpectNodeCountAsync(page, 3);
 
         await AddAfterAsync(page, "start", WorkflowNodeKind.LlmCall);
+        await ExpectSetupFitsAsync(floating, "workflow-wizard-standard");
         await floating.GetByTestId("workflow-wizard-standard").ClickAsync();
+        await ExpectSetupFitsAsync(floating, "workflow-wizard-provider");
         await floating.GetByTestId("workflow-wizard-provider").SelectOptionAsync("0");
         await floating.GetByTestId("workflow-wizard-name").FillAsync("Condense text");
         await floating.GetByTestId("workflow-wizard-next").ClickAsync();
+        await ExpectSetupFitsAsync(floating, "workflow-wizard-system");
         const string instructions = "Shorten the paragraph while retaining the original language.";
         await floating.GetByTestId("workflow-wizard-system").FillAsync(instructions);
         await floating.GetByTestId("workflow-wizard-next").ClickAsync();
+        await ExpectSetupFitsAsync(floating, "workflow-wizard-tokens");
+        var output = floating.GetByTestId("workflow-wizard-output");
+        await output.SelectOptionAsync(nameof(WorkflowValueShapeKind.Json));
+        await ExpectSetupFitsAsync(floating, "workflow-wizard-schema");
+        await output.SelectOptionAsync(nameof(WorkflowValueShapeKind.Text));
+        await Assertions.Expect(floating.GetByTestId("workflow-wizard-schema")).ToBeHiddenAsync();
+        await floating.GetByTestId("workflow-wizard-next").ClickAsync();
+        await ExpectSetupFitsAsync(floating, "workflow-wizard-apply");
         await floating.GetByTestId("workflow-wizard-apply").ClickAsync();
         await ExpectNodeCountAsync(page, 4);
         var graph = await SaveAndReadGraphAsync(page);
@@ -343,11 +355,14 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         page.Locator($".cw-context-menu__action[data-action-id='{WorkflowCanvasDefinitionMapper.BuildCreateActionId(kind)}']").ClickAsync();
 
     private static async Task PrepareDecisionAsync(ILocator window) {
+        await ExpectSetupFitsAsync(window, "workflow-wizard-decision");
         await window.GetByTestId("workflow-wizard-decision").ClickAsync();
+        await ExpectSetupFitsAsync(window, "workflow-wizard-target");
         await window.GetByTestId("workflow-wizard-target").SelectOptionAsync("0");
         await window.GetByTestId("workflow-wizard-name").FillAsync("Detect language");
         await window.GetByTestId("workflow-wizard-next").ClickAsync();
         await Assertions.Expect(window.GetByTestId("workflow-wizard-system")).ToBeHiddenAsync();
+        await ExpectSetupFitsAsync(window, "workflow-wizard-question");
         await window.GetByTestId("workflow-wizard-question").FillAsync("Is the text in Czech?");
         await window.GetByTestId("workflow-wizard-path").FillAsync("$.text");
         await window.GetByTestId("workflow-wizard-no").FillAsync("20");
@@ -355,14 +370,25 @@ public sealed class WorkflowShellSmokeTests : IAsyncLifetime {
         await window.GetByTestId("workflow-wizard-yes").PressAsync("Tab");
         await window.GetByTestId("workflow-wizard-next").ClickAsync();
         await Assertions.Expect(window).ToContainTextAsync("$.text");
+        await ExpectSetupFitsAsync(window, "workflow-wizard-apply");
+    }
+
+    private static async Task ExpectSetupFitsAsync(ILocator window, string field) {
+        await Assertions.Expect(window.GetByTestId(field)).ToBeVisibleAsync();
+        await Assertions.Expect(window.GetByTestId("workflow-wizard-actions")).ToBeInViewportAsync(new() { Ratio = 1 });
         Assert.True(await window.EvaluateAsync<bool>("""
             dialog => {
                 const bounds = dialog.getBoundingClientRect();
-                const canvas = document.querySelector('.cw-canvas-host').getBoundingClientRect();
-                return bounds.left >= canvas.left - 1 && bounds.right <= canvas.right + 1 &&
-                    bounds.width < canvas.width && dialog.scrollWidth <= dialog.clientWidth + 1;
+                const host = dialog.closest('.cw-stage-surface').querySelector('.cw-canvas-host');
+                const canvas = host.getBoundingClientRect();
+                const anchor = window.CanDoItAll.canvasWorkbench.getSceneSnapshot(host).nodes.find(node => node.id === 'start');
+                const center = canvas.left + anchor.left + anchor.width / 2;
+                const fits = element => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1;
+                return bounds.width >= 600 && bounds.left >= canvas.left - 1 && bounds.right <= canvas.right + 1 &&
+                    center >= bounds.left && center <= bounds.right &&
+                    [dialog, dialog.querySelector('.cw-floating-window__body'), dialog.querySelector('[data-testid=workflow-wizard-fields]')].every(fits);
             }
-            """), "The floating wizard must fit inside the canvas without horizontal scrolling.");
+            """), $"The floating wizard must open at the start node and fit {field} and all actions without scrolling.");
     }
 
     private async Task<WorkflowGraph> SaveAndReadGraphAsync(IPage page) {

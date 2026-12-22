@@ -1,3 +1,6 @@
+using System.Text;
+using System.Text.Json;
+using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.Security;
 using CanDoItAll.Security.Abstractions;
@@ -41,29 +44,43 @@ public sealed class SharedProviderRelayApplicationService(
         SharedProviderRelaySupportDescriptor.MaximumAllowedImageCount);
 
     private static PromptInput RelayPrompt(ReadOnlyMemory<byte> payload) {
-        using var document = System.Text.Json.JsonDocument.Parse(payload);
-        var text = new System.Text.StringBuilder();
+        using var document = JsonDocument.Parse(payload);
+        var text = new StringBuilder();
         var media = false;
-        void Visit(System.Text.Json.JsonElement item) {
+        foreach (var field in document.RootElement.EnumerateObject()) {
+            if (!field.NameEquals("model")) {
+                Visit(field.Value, field.Name is "messages" or "input");
+            }
+        }
+        return new(PromptChannel.ProviderRelay, text.ToString(), HasAttachments: media);
+
+        void Visit(JsonElement item, bool inMessages) {
             switch (item.ValueKind) {
-                case System.Text.Json.JsonValueKind.Object:
+                case JsonValueKind.Object:
                     foreach (var property in item.EnumerateObject()) {
-                        media |= property.Name is "image_url" or "file_data" or "input_audio" or "file_id";
-                        Visit(property.Value);
+                        if (inMessages && (property.NameEquals("role") || property.NameEquals("type"))) {
+                            continue;
+                        }
+                        if (inMessages && property.NameEquals("image_url")) {
+                            media = true;
+                            continue;
+                        }
+                        Visit(property.Value, inMessages);
                     }
                     break;
-                case System.Text.Json.JsonValueKind.Array:
+                case JsonValueKind.Array:
                     foreach (var child in item.EnumerateArray()) {
-                        Visit(child);
+                        Visit(child, inMessages);
                     }
                     break;
-                case System.Text.Json.JsonValueKind.String:
-                    text.AppendLine(item.GetString());
+                case JsonValueKind.String:
+                    if (text.Length > 0) {
+                        text.Append('\n');
+                    }
+                    text.Append(item.GetString());
                     break;
             }
         }
-        Visit(document.RootElement);
-        return new(PromptChannel.ProviderRelay, text.ToString(), HasAttachments: media);
     }
 
     public async ValueTask<SharedProviderRelayDispatchResult> InvokeAsync(
@@ -122,9 +139,13 @@ public sealed class SharedProviderRelayApplicationService(
             var input = RelayPrompt(normalizedRequest.CanonicalPayloadUtf8);
             var inspection = await firewall.InspectAsync(input, cancellationToken);
             if (!inspection.Allowed) {
-                return Failed(new SharedProviderFailure(
-                    inspection.StatusCode == 422 ? SharedProviderFailureCategory.Validation : SharedProviderFailureCategory.Unavailable,
-                    new SharedProviderFailureCode("shared_provider_prompt_rejected"), inspection.Message));
+                var category = inspection.Verdict switch {
+                    PromptVerdict.Risk or PromptVerdict.Uncertain => SharedProviderFailureCategory.Validation,
+                    PromptVerdict.Capacity => SharedProviderFailureCategory.RateLimited,
+                    _ => SharedProviderFailureCategory.Unavailable
+                };
+                return Failed(new SharedProviderFailure(category,
+                    new SharedProviderFailureCode(ProviderFailureDisclosurePolicy.SharedPromptRejectionCode), inspection.Message));
             }
         }
 

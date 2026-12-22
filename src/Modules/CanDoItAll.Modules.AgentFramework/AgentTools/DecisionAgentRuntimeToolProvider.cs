@@ -10,6 +10,7 @@ using CanDoItAll.AgentFramework.Tooling;
 using CanDoItAll.SharedKernel;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using DecisionResult = CanDoItAll.AgentFramework.Llm.Abstractions.DecisionResult;
 using DecisionRequest = CanDoItAll.AgentFramework.Llm.Abstractions.DecisionRequest;
 using static CanDoItAll.AgentFramework.Core.ToolCapabilityMetadataFactory;
 
@@ -40,7 +41,7 @@ public sealed record AgentDecisionToolResult(Guid OperationId, DecisionTarget Ta
 
 public sealed class DecisionAgentRuntimeToolProvider(
     IProviderRuntimeProfileSource profiles, IDecisionInvocationPort decisions, IPromptFirewall firewall,
-    IAgentCatalogReadLeaseStore catalog, ILogger<DecisionAgentRuntimeToolProvider> logger,
+    IAgentCatalogReadLeaseStore catalog, IAgentProviderCredentialResolver credentials, ILogger<DecisionAgentRuntimeToolProvider> logger,
     IAgentToolAdmissionVerifier? admissions = null, IAgentExecutionAuthorityResolver? authority = null) : IAgentRuntimeToolProvider {
     private const string QuestionId = "predicate";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) {
@@ -100,7 +101,7 @@ public sealed class DecisionAgentRuntimeToolProvider(
             if (context.ToolInventoryOnly) {
                 throw Denied();
             }
-            var binding = await RequireBindingAsync(access, token);
+            var (provider, binding) = await RequireBindingAsync(access, token);
             await RevalidateAsync(token);
             var inspection = await firewall.InspectAsync(new(PromptChannel.Decision, question + "\n\n" + prompt,
                 AgentId: context.Agent.Id, ProjectId: context.Governance?.SourceProjectLifetime?.ProjectId), token);
@@ -113,8 +114,14 @@ public sealed class DecisionAgentRuntimeToolProvider(
                 ExpectedBinding = binding,
                 RevalidateAsync = RevalidateAsync
             };
-            sent = true;
-            var result = await decisions.InvokeAsync(request, token);
+            DecisionResult result;
+            using (var preparation = credentials is IAgentProviderCredentialDispatchScopeFactory factory
+                ? await factory.PrepareAsync([provider], token)
+                : null) {
+                using var scope = preparation?.BeginScope();
+                sent = true;
+                result = await decisions.InvokeAsync(request, token);
+            }
             if (result.OperationId != operation || result.Target != target ||
                 result.Answers is not [{ Id: QuestionId, Kind: DecisionQuestionKind.Predicate, Probability: { } probability }] ||
                 !double.IsFinite(probability) || probability is < 0 or > 1) {
@@ -158,9 +165,9 @@ public sealed class DecisionAgentRuntimeToolProvider(
         return await RequireAgentAsync(context, access, token);
     }
 
-    private async Task<DecisionModelBinding> RequireBindingAsync(AgentDecisionToolAccess access, CancellationToken token) {
+    private async Task<(ProviderProfile Provider, DecisionModelBinding Binding)> RequireBindingAsync(AgentDecisionToolAccess access, CancellationToken token) {
         var provider = await profiles.GetProviderAsync(access.Target!.ProviderProfileId, token);
-        return provider is not null && access.Resolve(provider) is { } binding ? binding : throw Denied();
+        return provider is not null && access.Resolve(provider) is { } binding ? (provider, binding) : throw Denied();
     }
 
     private async Task<IAgentCatalogReadLease> RequireAgentAsync(AgentRuntimeToolProviderContext context, AgentDecisionToolAccess access,

@@ -9,11 +9,23 @@ namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI;
 
 public partial class WorkflowCanvasSurface {
     private readonly string setupWindowId = $"workflow-setup-{Guid.NewGuid():N}";
-    private CanvasWorkbenchWindowState setupWindow = CreateWindowState(432, 490);
+    private const int InferenceWidth = 672;
+    private const int InferenceHeight = 408;
+    private const int PickerWidth = 544;
+    private const int PickerHeight = 216;
+    private CanvasWorkbenchWindowState setupWindow = new();
     private InsertionChoice? insertionChoice;
     private NativeSetup? nativeSetup;
 
     private sealed record NativeSetup(string ActionId, Insertion Placement);
+    private static string DecisionPath(CallWizardOwner wizard) {
+        if (wizard.Insertion?.Source?.Kind == WorkflowNodeKind.Start &&
+            wizard.Document.Baseline?.InputParameters is [{ Kind: WorkflowInputParameterKind.Text } input]) {
+            return string.IsNullOrWhiteSpace(input.JsonPath) ? $"$.{input.Key}" : input.JsonPath.Trim();
+        }
+        return "$.prompt";
+    }
+
     private sealed record Insertion(WorkflowCanvasDocument Document, WorkflowCanvasNodeDraft? Source, WorkflowCanvasEdgeDraft? Edge,
         string Caption) {
         private readonly long? edgeRevision = Edge?.Changes.Revision;
@@ -40,6 +52,14 @@ public partial class WorkflowCanvasSurface {
         var name = choice.Document.Nodes.FirstOrDefault(node => node.Id == target)?.Name ?? target.Value;
         return $"{WorkflowCanvasDefinitionMapper.ResolveRouteLabel(edge)} → {name}";
     }
+
+    private CanvasWorkbenchWindowState SetupAt(CanvasWorkbenchCreateActionRequest request, double width, double height) =>
+        new() {
+            Width = width,
+            Height = height,
+            Left = Math.Max(1, request.X * canvasUiState.Zoom + canvasUiState.PanX - width / 2),
+            Top = Math.Max(1, request.Y * canvasUiState.Zoom + canvasUiState.PanY + 24)
+        };
 
     private void ChangeSetupWindow(CanvasWorkbenchWindowState state) {
         if (state.IsVisible) {
@@ -76,9 +96,10 @@ public partial class WorkflowCanvasSurface {
         nativeSetup = null;
         var choice = new InsertionChoice(document, request, anchor, routes, large, bound);
         insertionChoice = choice;
-        setupWindow = ToggleWindow(CreateWindowState(402, 350));
         if (choice.Ready) {
             await ContinueInsertionAsync(choice);
+        } else {
+            setupWindow = SetupAt(request, PickerWidth, PickerHeight);
         }
     }
 
@@ -117,7 +138,7 @@ public partial class WorkflowCanvasSurface {
             request = request with { ActionId = WorkflowExecutorCanvasCatalog.BuildCreateActionId(executor.Id) };
         }
         if (request.ActionId == WorkflowCanvasDefinitionMapper.BuildCreateActionId(WorkflowNodeKind.LlmCall)) {
-            setupWindow = ToggleWindow(CreateWindowState(432, 490));
+            setupWindow = SetupAt(request, InferenceWidth, InferenceHeight);
             OpenCallWizard(component: ResolveRequestedComponent(request), request: request, insertion: placement, floating: !choice.Large);
             return;
         }

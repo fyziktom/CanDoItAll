@@ -1,10 +1,21 @@
 @namespace CanDoItAll.AgentFramework.WorkflowAuthoring.UI
 
 @if (Floating) {
-    <Stack GapScale="LayoutGap.Small">
-        @WizardContent
-        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">@WizardActions</Cluster>
-    </Stack>
+    <Grid Columns="1" RowTemplate="auto minmax(0, 1fr) auto" Gap="LayoutGap.Small" FillHeight="true"
+          Style="min-height:0;overflow:hidden" data-testid="workflow-wizard-step">
+        <Grid ColumnTemplate="auto minmax(0, 1fr)" Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+            <TextBlock TextStyle="TextStyle.Subtitle2" Value="@StepTitle" aria-live="polite" />
+            <TextBlock TextStyle="TextStyle.Note" Value="@Placement" title="@Placement"
+                       Style="text-align:end;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" />
+        </Grid>
+        <Stack @key="step" GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch"
+               Style="min-height:0;overflow:auto;overflow-wrap:anywhere" data-testid="workflow-wizard-fields">
+            @WizardContent
+        </Stack>
+        <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End" data-testid="workflow-wizard-actions">
+            @WizardActions
+        </Cluster>
+    </Grid>
 } else {
     <Dialog IsOpen="true" Title="@(Editing is null ? "Add inference" : "Edit inference")" Eyebrow="Workflow"
             OnClose="CloseAsync" Size="ModalSize.Wide" TestId="workflow-call-wizard">
@@ -16,189 +27,221 @@
 @code {
     [Parameter] public bool Floating { get; set; }
     [Parameter] public bool LibraryReady { get; set; } = true;
+    [Parameter] public string? Placement { get; set; }
+    [Parameter] public string InitialDecisionPath { get; set; } = "$.prompt";
     private bool initialized;
 
     private RenderFragment WizardContent => @<text>
-        @if (initialized) {
-            @WizardSteps
-        } else {
+        @if (!initialized) {
             <TextBlock Value="Waiting for the workflow components and models." role="status" data-testid="workflow-wizard-loading" />
+        } else if (Floating) {
+            @switch (step) {
+                case CallStep.Work:
+                    @Work
+                    break;
+                case CallStep.Model:
+                    @ModelFields
+                    break;
+                case CallStep.Prompt:
+                    @PromptFields
+                    break;
+                case CallStep.Output:
+                    @OutputFields
+                    break;
+                case CallStep.Review:
+                    @Review
+                    break;
+            }
+        } else {
+            <Steps Value="@(step == CallStep.Review ? 3 : (int)step)" CanSelect="false">
+                <StepsItem Text="Work" Icon="category">@Work</StepsItem>
+                <StepsItem Text="Model" Icon="hub">@ModelFields</StepsItem>
+                <StepsItem Text="Prompt & data" Icon="input">@PromptFields</StepsItem>
+                <StepsItem Text="Review" Icon="fact_check">@Review</StepsItem>
+            </Steps>
         }
-    </text>;
-
-    private RenderFragment WizardSteps => @<Stack GapScale="LayoutGap.Small">
-        <Steps Value="step" CanSelect="false">
-            <StepsItem Text="Work" Icon="category">
-                <Grid ColumnsLg="@(Floating ? 1 : 3)" Gap="LayoutGap.Small">
-                    <Button Text="Standard model" Icon="chat" Style="@(Floating ? "min-height:3rem" : "min-height:7rem")"
-                            Click="@(() => Pick(CallKind.Standard))" data-testid="workflow-wizard-standard" />
-                    <Button Text="Decision model" Icon="alt_route" Style="@(Floating ? "min-height:3rem" : "min-height:7rem")" Disabled="@(!CanAuthorDecisions)"
-                            Click="@(() => Pick(CallKind.Decision))" data-testid="workflow-wizard-decision" />
-                    <Button Text="Generate image" Icon="image" Style="@(Floating ? "min-height:3rem" : "min-height:7rem")" Disabled="@(!HasImage)"
-                            Click="@(() => Pick(CallKind.Image))" data-testid="workflow-wizard-image" />
-                </Grid>
-                <TextBlock Value="Use a standard model for a text or JSON response. A decision sends a question and one string, then branches by probability. Image generation has its own settings." />
-                @if (!CanAuthorDecisions) {
-                    <TextBlock Value="Decision bindings require the native workflow editor." />
-                }
-            </StepsItem>
-            <StepsItem Text="Model" Icon="hub">
-                <Stack GapScale="LayoutGap.Small">
-                    <TextBlock Value="@(IsDecision ? "Decision model" : "Standard model")" TextStyle="TextStyle.Subtitle2" />
-                    <FormField Text="Starting point">
-                        <SelectInput TValue="int" @bind-Value="callIndex" @bind-Value:after="LoadSource" data-testid="workflow-wizard-component">
-                            <option value="-1">@(CanCreate ? "New call · write a prompt" : "Choose a prepared call")</option>
-                            @for (var i = 0; i < calls.Length; i++) {
-                                <option value="@i">@calls[i].Name · @calls[i].Model</option>
-                            }
-                        </SelectInput>
-                    </FormField>
-                    <FormField Text="Node name">
-                        <TextInput @bind-Value="name" Immediate="true" maxlength="160" data-testid="workflow-wizard-name" />
-                    </FormField>
-                    @if (IsDecision) {
-                        <FormField Text="Provider · model · operation">
-                            <SelectInput TValue="int" @bind-Value="targetIndex" data-testid="workflow-wizard-target">
-                                <option value="-1">Choose a decision target</option>
-                                @for (var i = 0; i < targets.Length; i++) {
-                                    <option value="@i">@targets[i].Label</option>
-                                }
-                            </SelectInput>
-                        </FormField>
-                        @if (targets.Length == 0) {
-                            <TextBlock Value="Enable a decision model on an active provider profile, then refresh the workflow library." />
-                        }
-                    } else {
-                        <Grid ColumnsLg="2" Gap="LayoutGap.Small">
-                            <FormField Text="Provider">
-                                <SelectInput TValue="int" @bind-Value="providerIndex" @bind-Value:after="SetModel" data-testid="workflow-wizard-provider">
-                                    <option value="-1">Choose a provider</option>
-                                    @for (var i = 0; i < providers.Length; i++) {
-                                        <option value="@i">@providers[i].Name · @providers[i].Kind</option>
-                                    }
-                                </SelectInput>
-                            </FormField>
-                            <FormField Text="Model">
-                                <SelectInput TValue="string" @bind-Value="model" data-testid="workflow-wizard-model">
-                                    <option value="">Choose a model</option>
-                                    @foreach (var option in Provider?.ModelOptions ?? []) {
-                                        <option value="@option">@(Provider?.ModelCatalog.FirstOrDefault(item => item.Id == option)?.DisplayName ?? option)</option>
-                                    }
-                                </SelectInput>
-                            </FormField>
-                        </Grid>
-                        @if (providers.Length == 0) {
-                            <TextBlock Value="Add a chat model to an enabled provider profile, then refresh the workflow library." />
-                        }
-                    }
-                    @if (Editing is not null && Call is null || !CanCreate && calls.Length == 0) {
-                        <Alert AlertStyle="AlertStyle.Warning">The saved call is unavailable. Select an available component or create a replacement if authorized.</Alert>
-                    }
-                </Stack>
-            </StepsItem>
-            <StepsItem Text="@(Floating ? "Prompt" : "Prompt & data")" Icon="input">
-                <Stack GapScale="LayoutGap.Small">
-                    @if (IsDecision) {
-                        <FormField Text="Yes or no question">
-                            <TextAreaInput @bind-Value="instructions" Rows="4" Immediate="true" maxlength="4096"
-                                           ReadOnly="@(!CanCreate)" data-testid="workflow-wizard-question" />
-                        </FormField>
-                        <TextBlock Value="The question is the instruction for the decision operation. It receives no chat system or user message." />
-                    } else {
-                        <FormField Text="System prompt">
-                            <TextAreaInput @bind-Value="instructions" Rows="4" Immediate="true" ReadOnly="@(!CanCreate)"
-                                           data-testid="workflow-wizard-system" />
-                        </FormField>
-                        <FormField Text="User message · optional, followed by the selected input">
-                            <TextAreaInput @bind-Value="userPrompt" Rows="2" Immediate="true" maxlength="16384"
-                                           ReadOnly="@(!CanCreate)" data-testid="workflow-wizard-user" />
-                        </FormField>
-                        <TextBlock Value="Leave the user message empty to use the standard workflow transformation request." />
-                    }
-                    <FormField Text="@(IsDecision ? "Input string · $ for text, $.field for a JSON property" : "Input path · blank for the entire payload, $ or $.field for a string")">
-                        <TextInput @bind-Value="path" Immediate="true" maxlength="256" ReadOnly="@(!CanCreate && !IsDecision)" data-testid="workflow-wizard-path" />
-                    </FormField>
-                    @if (HasPath && WorkflowInputPath.IsValid(path.Trim())) {
-                        <TextBlock Value="@($"Example input · {InputExample()}")" />
-                    }
-                    @if (IsDecision) {
-                        <Grid ColumnsLg="2" Gap="LayoutGap.Small">
-                            <FormField Text="No through (%)"><NumberInput TValue="double" @bind-Value="no" min="0" max="100" data-testid="workflow-wizard-no" /></FormField>
-                            <FormField Text="Yes from (%)"><NumberInput TValue="double" @bind-Value="yes" min="0" max="100" data-testid="workflow-wizard-yes" /></FormField>
-                        </Grid>
-                        <TextBlock Value="Values between the thresholds go to Uncertain. A missing input or a failed call stops the node." />
-                    } else {
-                        <Grid ColumnsLg="2" Gap="LayoutGap.Small">
-                            <FormField Text="Incoming payload">
-                                <SelectInput TValue="WorkflowValueShapeKind" Value="@InputShape.Kind" ValueChanged="@(value => input = value)" Disabled="@(!CanCreate || HasPath)" data-testid="workflow-wizard-input">
-                                    @foreach (var shape in InputShapes) {
-                                        <option value="@shape">@shape</option>
-                                    }
-                                </SelectInput>
-                            </FormField>
-                            <FormField Text="Output">
-                                <SelectInput TValue="WorkflowValueShapeKind" @bind-Value="output" Disabled="@(!CanCreate)" data-testid="workflow-wizard-output">
-                                    <option value="@WorkflowValueShapeKind.Text">Text</option>
-                                    <option value="@WorkflowValueShapeKind.Json">JSON</option>
-                                </SelectInput>
-                            </FormField>
-                            <FormField Text="Temperature · 0–2 or blank">
-                                <NumberInput TValue="double?" @bind-Value="temperature" min="0" max="2" step="0.1" Disabled="@(!CanCreate)" data-testid="workflow-wizard-temperature" />
-                            </FormField>
-                            <FormField Text="Maximum output tokens · blank for provider default">
-                                <NumberInput TValue="int?" @bind-Value="tokens" min="1" Disabled="@(!CanCreate)" data-testid="workflow-wizard-tokens" />
-                            </FormField>
-                        </Grid>
-                        @if (output == WorkflowValueShapeKind.Json) {
-                            <FormField Text="Response JSON Schema · optional">
-                                <TextAreaInput @bind-Value="schema" Rows="3" Immediate="true" ReadOnly="@(!CanCreate)" data-testid="workflow-wizard-schema" />
-                            </FormField>
-                        }
-                    }
-                    @if (Problem is { } problem) {
-                        <Alert AlertStyle="AlertStyle.Warning" data-testid="workflow-wizard-error">@problem</Alert>
-                    }
-                </Stack>
-            </StepsItem>
-            <StepsItem Text="Review" Icon="fact_check">
-                @if (kind == CallKind.Image) {
-                    <TextBlock Value="Open the image executor to configure its provider and prompt." />
-                } else {
-                    <Stack GapScale="LayoutGap.Small">
-                        <TextBlock Value="@name" TextStyle="TextStyle.Subtitle2" />
-                        <TextBlock Value="@(Target?.Label ?? $"{Provider?.Name} · {model}")" />
-                        <FormField Text="@(IsDecision ? "Question" : "System prompt")">
-                            <TextAreaInput Value="@instructions" ReadOnly="true" Rows="4" />
-                        </FormField>
-                        @if (IsDecision) {
-                            <TextBlock Value="@($"Only {path} and the question are sent. No ≤ {no}% · Uncertain · Yes ≥ {yes}%.")" />
-                            <TextBlock Value="@(Editing is null ? "Three branches will receive the outcome and probability as JSON." : "Existing decision routes will be preserved.")" />
-                        } else {
-                            @if (!string.IsNullOrWhiteSpace(userPrompt)) {
-                                <TextBlock Value="@userPrompt" />
-                            }
-                            <TextBlock Value="@($"{InputShape.Kind} · {(HasPath ? path : "entire input")} → {output} · temperature {temperature?.ToString() ?? "default"} · tokens {tokens?.ToString() ?? "default"}")" />
-                        }
-                        <Alert AlertStyle="AlertStyle.Info">
-                            @(NeedsSave ? "This action saves a separate reusable call and its prompt in the Gallery now. Save the workflow separately to keep this node." : "This node reuses a prepared call. Save the workflow to keep the changes.")
-                        </Alert>
-                    </Stack>
-                }
-            </StepsItem>
-        </Steps>
+        @if (step is CallStep.Prompt or CallStep.Output && Problem is { } problem) {
+            <TextBlock Value="@problem" role="alert" data-testid="workflow-wizard-error" />
+        }
         @if (!string.IsNullOrEmpty(Error)) {
             <Alert AlertStyle="AlertStyle.Warning">@Error</Alert>
         }
+    </text>;
+
+    private RenderFragment Work => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="width:100%">
+        <Grid Columns="3" Gap="LayoutGap.Small">
+            <Button Text="Standard model" Icon="chat" Style="min-height:7rem;flex-direction:column"
+                    Click="@(() => Pick(CallKind.Standard))" data-testid="workflow-wizard-standard" />
+            <Button Text="Decision model" Icon="alt_route" Style="min-height:7rem;flex-direction:column" Disabled="@(!CanAuthorDecisions)"
+                    Click="@(() => Pick(CallKind.Decision))" data-testid="workflow-wizard-decision" />
+            <Button Text="Generate image" Icon="image" Style="min-height:7rem;flex-direction:column" Disabled="@(!HasImage)"
+                    Click="@(() => Pick(CallKind.Image))" data-testid="workflow-wizard-image" />
+        </Grid>
+        <TextBlock Value="Use a standard model for a text or JSON response. A decision sends a question and one string, then branches by probability. Image generation has its own settings." />
+        @if (!CanAuthorDecisions) {
+            <TextBlock Value="Decision bindings require the native workflow editor." />
+        }
     </Stack>;
+
+    private RenderFragment ModelFields => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="width:100%">
+        <Grid Columns="2" Gap="LayoutGap.Small">
+            <FormField Text="Starting point">
+                <SelectInput TValue="int" @bind-Value="callIndex" @bind-Value:after="LoadSource" data-testid="workflow-wizard-component">
+                    <option value="-1">@(CanCreate ? "New call · write a prompt" : "Choose a prepared call")</option>
+                    @for (var i = 0; i < calls.Length; i++) {
+                        <option value="@i">@calls[i].Name · @calls[i].Model</option>
+                    }
+                </SelectInput>
+            </FormField>
+            <FormField Text="Node name">
+                <TextInput @bind-Value="name" Immediate="true" maxlength="160" data-testid="workflow-wizard-name" />
+            </FormField>
+        </Grid>
+        @if (IsDecision) {
+            <FormField Text="Provider · model · operation">
+                <SelectInput TValue="int" @bind-Value="targetIndex" data-testid="workflow-wizard-target">
+                    <option value="-1">Choose a decision target</option>
+                    @for (var i = 0; i < targets.Length; i++) {
+                        <option value="@i">@targets[i].Label</option>
+                    }
+                </SelectInput>
+            </FormField>
+            @if (targets.Length == 0) {
+                <TextBlock Value="Enable a decision model on an active provider profile, then refresh the workflow library." />
+            }
+        } else {
+            <Grid ColumnsLg="2" Gap="LayoutGap.Small">
+                <FormField Text="Provider">
+                    <SelectInput TValue="int" @bind-Value="providerIndex" @bind-Value:after="SetModel" data-testid="workflow-wizard-provider">
+                        <option value="-1">Choose a provider</option>
+                        @for (var i = 0; i < providers.Length; i++) {
+                            <option value="@i">@providers[i].Name · @providers[i].Kind</option>
+                        }
+                    </SelectInput>
+                </FormField>
+                <FormField Text="Model">
+                    <SelectInput TValue="string" @bind-Value="model" data-testid="workflow-wizard-model">
+                        <option value="">Choose a model</option>
+                        @foreach (var option in Provider?.ModelOptions ?? []) {
+                            <option value="@option">@(Provider?.ModelCatalog.FirstOrDefault(item => item.Id == option)?.DisplayName ?? option)</option>
+                        }
+                    </SelectInput>
+                </FormField>
+            </Grid>
+            @if (providers.Length == 0) {
+                <TextBlock Value="Add a chat model to an enabled provider profile, then refresh the workflow library." />
+            }
+        }
+        @if (Editing is not null && Call is null || !CanCreate && calls.Length == 0) {
+            <Alert AlertStyle="AlertStyle.Warning">The saved call is unavailable. Select an available component or create a replacement if authorized.</Alert>
+        }
+    </Stack>;
+
+    private RenderFragment PromptFields => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="width:100%">
+        @if (IsDecision) {
+            <FormField Text="Yes or no question">
+                <TextAreaInput @bind-Value="instructions" Rows="@(Floating ? 3 : 4)" Immediate="true" maxlength="4096"
+                               ReadOnly="@(!CanCreate)" data-testid="workflow-wizard-question" />
+            </FormField>
+            <Grid ColumnTemplate="minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr)" Gap="LayoutGap.Small">
+                @PathField
+                <FormField Text="No through (%)"><NumberInput TValue="double" @bind-Value="no" min="0" max="100" data-testid="workflow-wizard-no" /></FormField>
+                <FormField Text="Yes from (%)"><NumberInput TValue="double" @bind-Value="yes" min="0" max="100" data-testid="workflow-wizard-yes" /></FormField>
+            </Grid>
+            <TextBlock TextStyle="TextStyle.Note" Value="Values between these thresholds go to Uncertain. A missing input or failed call stops the node." />
+        } else {
+            <Grid Columns="@(Floating ? 2 : 1)" Gap="LayoutGap.Small">
+                <FormField Text="System prompt">
+                    <TextAreaInput @bind-Value="instructions" Rows="4" Immediate="true" ReadOnly="@(!CanCreate)"
+                                   data-testid="workflow-wizard-system" />
+                </FormField>
+                <FormField Text="User message · optional">
+                    <TextAreaInput @bind-Value="userPrompt" Rows="@(Floating ? 4 : 2)" Immediate="true" maxlength="16384"
+                                   ReadOnly="@(!CanCreate)" data-testid="workflow-wizard-user" />
+                </FormField>
+            </Grid>
+            <TextBlock TextStyle="TextStyle.Note" Value="The selected input follows the user message. Leave the message blank for the default request." />
+            @PathField
+        }
+        @if (HasPath && WorkflowInputPath.IsValid(path.Trim())) {
+            <TextBlock TextStyle="TextStyle.Note" Value="@($"Example input · {InputExample()}")" />
+        }
+        @if (!IsDecision && !Floating) {
+            @OutputFields
+        }
+    </Stack>;
+
+    private RenderFragment PathField => @<FormField Text="@(IsDecision ? "Input string · $ or $.field" : "Input path · blank for the entire payload, $ or $.field for a string")">
+        <TextInput @bind-Value="path" Immediate="true" maxlength="256" ReadOnly="@(!CanCreate && !IsDecision)" data-testid="workflow-wizard-path" />
+    </FormField>;
+
+    private RenderFragment OutputFields => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="width:100%">
+        <Grid Columns="2" Gap="LayoutGap.Small">
+            <FormField Text="Incoming payload">
+                <SelectInput TValue="WorkflowValueShapeKind" Value="@InputShape.Kind" ValueChanged="@(value => input = value)" Disabled="@(!CanCreate || HasPath)" data-testid="workflow-wizard-input">
+                    @foreach (var shape in InputShapes) {
+                        <option value="@shape">@shape</option>
+                    }
+                </SelectInput>
+            </FormField>
+            <FormField Text="Output">
+                <SelectInput TValue="WorkflowValueShapeKind" @bind-Value="output" Disabled="@(!CanCreate)" data-testid="workflow-wizard-output">
+                    <option value="@WorkflowValueShapeKind.Text">Text</option>
+                    <option value="@WorkflowValueShapeKind.Json">JSON</option>
+                </SelectInput>
+            </FormField>
+            <FormField Text="Temperature · 0–2 or blank">
+                <NumberInput TValue="double?" @bind-Value="temperature" min="0" max="2" step="0.1" Disabled="@(!CanCreate)" data-testid="workflow-wizard-temperature" />
+            </FormField>
+            <FormField Text="Token limit · optional">
+                <NumberInput TValue="int?" @bind-Value="tokens" min="1" Disabled="@(!CanCreate)" data-testid="workflow-wizard-tokens" />
+            </FormField>
+        </Grid>
+        @if (output == WorkflowValueShapeKind.Json) {
+            <FormField Text="Response JSON Schema · optional">
+                <TextAreaInput @bind-Value="schema" Rows="3" Immediate="true" ReadOnly="@(!CanCreate)" data-testid="workflow-wizard-schema" />
+            </FormField>
+        }
+    </Stack>;
+
+    private RenderFragment Review => @<text>
+        @if (kind == CallKind.Image) {
+            <TextBlock Value="Open the image executor to configure its provider and prompt." />
+        } else {
+            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="width:100%">
+                <TextBlock TextStyle="TextStyle.Subtitle2" Value="@($"{name} · {Target?.Label ?? $"{Provider?.Name} · {model}"}")" />
+                <Grid Columns="@(string.IsNullOrWhiteSpace(userPrompt) || IsDecision ? 1 : 2)" Gap="LayoutGap.Small">
+                    <FormField Text="@(IsDecision ? "Question" : "System prompt")">
+                        <TextAreaInput Value="@instructions" ReadOnly="true" Rows="@(Floating ? 3 : 4)" />
+                    </FormField>
+                    @if (!IsDecision && !string.IsNullOrWhiteSpace(userPrompt)) {
+                        <FormField Text="User message">
+                            <TextAreaInput Value="@userPrompt" ReadOnly="true" Rows="@(Floating ? 3 : 4)" />
+                        </FormField>
+                    }
+                </Grid>
+                @if (IsDecision) {
+                    <TextBlock Value="@($"Only {path} and the question are sent. No ≤ {no}% · Uncertain · Yes ≥ {yes}%.")" />
+                    <TextBlock Value="@(Editing is null ? "Three branches will receive the outcome and probability as JSON." : "Existing decision routes will be preserved.")" />
+                } else {
+                    <TextBlock Value="@($"{InputShape.Kind} · {(HasPath ? path : "entire input")} → {output} · temperature {temperature?.ToString() ?? "default"} · tokens {tokens?.ToString() ?? "default"}")" />
+                }
+                <Alert AlertStyle="AlertStyle.Info">
+                    @(NeedsSave ? "This saves a new call and Gallery prompt. Save the workflow separately to keep the node." : "This reuses a prepared call. Save the workflow to keep the changes.")
+                </Alert>
+            </Stack>
+        }
+    </text>;
 
     private RenderFragment WizardActions => @<text>
         <Button Text="Cancel" Click="CloseAsync" Disabled="@Busy" data-testid="workflow-wizard-cancel" />
-        @if (step > (Editing is null ? 0 : 1)) {
-            <Button Text="Back" Click="@(() => step = kind == CallKind.Image ? 0 : step - 1)" Disabled="@Busy" data-testid="workflow-wizard-back" />
+        @if (step != CallStep.Work && !(step == CallStep.Model && Editing is not null)) {
+            <Button Text="Back" Click="Back" Disabled="@Busy" data-testid="workflow-wizard-back" />
         }
-        @if (step is 1 or 2) {
-            <Button Text="Next" Disabled="@(Busy || !ValidTarget || step == 2 && Problem is not null)" Click="@(() => step++)" data-testid="workflow-wizard-next" />
-        } else if (step == 3) {
+        @if (step is CallStep.Model or CallStep.Prompt or CallStep.Output) {
+            <Button Text="Next" Disabled="@(Busy || !ValidTarget || step != CallStep.Model && Problem is not null)"
+                    Click="Next" data-testid="workflow-wizard-next" />
+        } else if (step == CallStep.Review) {
             <Button Text="@(kind == CallKind.Image ? "Configure image" : Editing is null ? "Add node" : "Apply changes")" Disabled="@(Busy || kind != CallKind.Image && Problem is not null)" Click="SubmitAsync" data-testid="workflow-wizard-apply" />
         }
     </text>;
@@ -223,7 +266,37 @@
         public string Label => $"{Provider.Name} · {Target.Model} · {Target.Protocol}";
     }
 
-    private int step;
+    private enum CallStep { Work, Model, Prompt, Output, Review }
+
+    private CallStep step;
+    private string StepTitle => step switch {
+        CallStep.Work => "Add inference · Choose a task",
+        CallStep.Model => IsDecision ? "2 of 4 · Decision model" : "2 of 5 · Standard model",
+        CallStep.Prompt => IsDecision ? "3 of 4 · Question and thresholds" : "3 of 5 · Prompt and input",
+        CallStep.Output => "4 of 5 · Response settings",
+        CallStep.Review when kind == CallKind.Image => "Generate image",
+        CallStep.Review => IsDecision ? "4 of 4 · Review decision" : "5 of 5 · Review call",
+        _ => throw new InvalidOperationException("Unknown workflow call step.")
+    };
+
+    private void Back() {
+        step = step switch {
+            CallStep.Review when kind == CallKind.Image => CallStep.Work,
+            CallStep.Review when Floating && !IsDecision => CallStep.Output,
+            CallStep.Review or CallStep.Output => CallStep.Prompt,
+            CallStep.Prompt => CallStep.Model,
+            _ => CallStep.Work
+        };
+    }
+
+    private void Next() {
+        step = step switch {
+            CallStep.Model => CallStep.Prompt,
+            CallStep.Prompt when Floating && !IsDecision => CallStep.Output,
+            _ => CallStep.Review
+        };
+    }
+
     private CallKind kind;
     private LlmCallComponent[] calls = [];
     private WorkflowProviderOption[] providers = [];
@@ -286,6 +359,9 @@
             if (HasPath && !WorkflowInputPath.IsValid(path.Trim())) {
                 return "Use $ or a property path such as $.request.text. Arrays and wildcard paths are unavailable.";
             }
+            if (Floating && step == CallStep.Prompt) {
+                return null;
+            }
             if (temperature is < 0 or > 2 || tokens is <= 0) {
                 return "Use a temperature in 0–2 and a positive output token limit or leave these fields blank.";
             }
@@ -325,7 +401,7 @@
             return;
         }
         kind = selected;
-        step = selected == CallKind.Image ? 3 : 1;
+        step = selected == CallKind.Image ? CallStep.Review : CallStep.Model;
         calls = Components.Where(c => c.Modality == WorkflowModality.Text && (IsDecision || c.ModelSettings.DecisionOnly is null)).ToArray();
         callIndex = Array.FindIndex(calls, c => c.Id == (Editing?.ComponentId ?? InitialComponent?.Id));
         LoadSource();
@@ -351,7 +427,7 @@
         instructions = source?.Instructions ?? string.Empty;
         userPrompt = settings?.UserPrompt ?? string.Empty;
         schema = settings?.ResponseFormatJsonSchema ?? string.Empty;
-        path = IsDecision ? "$.prompt" : settings?.InputPath ?? string.Empty;
+        path = IsDecision ? InitialDecisionPath : settings?.InputPath ?? string.Empty;
         input = source?.InputShape.Kind ?? WorkflowValueShapeKind.Text;
         output = source?.ResultShape.Kind ?? WorkflowValueShapeKind.Text;
         temperature = settings?.Temperature;
@@ -379,7 +455,7 @@
     private Task CloseAsync() => Busy ? Task.CompletedTask : Closed.InvokeAsync();
 
     private Task SubmitAsync() {
-        if (Busy || step != 3 || (kind == CallKind.Image ? !HasImage : Problem is not null)) {
+        if (Busy || step != CallStep.Review || (kind == CallKind.Image ? !HasImage : Problem is not null)) {
             return Task.CompletedTask;
         }
         var create = kind != CallKind.Image && NeedsSave

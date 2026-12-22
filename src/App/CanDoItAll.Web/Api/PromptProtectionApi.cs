@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Infrastructure.ControlPlane;
@@ -95,6 +96,23 @@ internal static class PromptProtectionApi {
     internal static string ProviderInput(string? system, IReadOnlyList<ProviderTestChatMessage>? history, string? prompt) =>
         string.Join("\n", (history ?? []).Select(message => message?.Content).Prepend(system).Append(prompt));
 
+    private static string DecisionInput(DecisionApiRequest request) {
+        var text = new StringBuilder(request.Input);
+        if (request.Instructions is { } instructions) {
+            text.AppendLine().Append(instructions);
+        }
+        foreach (var question in request.Questions) {
+            text.AppendLine().Append(question.Id).AppendLine().Append(question.Text);
+            if (question.TrueCriteria is not null) {
+                text.AppendLine().Append(question.TrueCriteria).AppendLine().Append(question.FalseCriteria);
+            }
+            foreach (var option in question.Options ?? []) {
+                text.AppendLine().Append(option.Id).AppendLine().Append(option.Description);
+            }
+        }
+        return text.ToString();
+    }
+
     internal static IResult Failure(int status, string code, string message) =>
         Results.Json(new ApiErrorResponse([new ApiErrorItem(code, message, ErrorSeverity.Error)]), statusCode: status);
 
@@ -128,8 +146,7 @@ internal static class PromptProtectionApi {
                 await principals.RequireScopeAsync(current, ApiAuthorizationPolicies.ExecuteLlmChats, ApiAccessScopeNames.ExecuteLlmChats, cancellation);
             }
             await RevalidateAsync(token);
-            var content = request.Input + "\n" + request.Instructions + "\n" + System.Text.Json.JsonSerializer.Serialize(request.Questions);
-            if (await CheckAsync(context, new(PromptChannel.Decision, content)) is { } denied) {
+            if (await CheckAsync(context, new(PromptChannel.Decision, DecisionInput(request))) is { } denied) {
                 return denied;
             }
             var caller = ProviderHistoryRequestContext.Caller(context);

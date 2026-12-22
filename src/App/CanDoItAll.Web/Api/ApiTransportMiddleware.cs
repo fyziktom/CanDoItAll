@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Web.Infrastructure;
@@ -33,9 +34,24 @@ public sealed class ApiTransportMiddleware(RequestDelegate next, ILogger<ApiTran
         } catch (BadHttpRequestException exception) when (!context.Response.HasStarted) {
             await ApiAccessEndpoints.Error(exception.StatusCode, "The API request is malformed or too large.", "api.request-invalid").ExecuteAsync(context);
         } catch (Exception exception) when (exception is not OperationCanceledException && !context.Response.HasStarted) {
-            logger.LogError("API request {TraceId} failed: {ErrorType}.", context.TraceIdentifier, exception.GetType().Name);
-            await ApiAccessEndpoints.Error(StatusCodes.Status500InternalServerError, "The API operation failed.", "api.internal-error").ExecuteAsync(context);
+            var cause = exception.GetBaseException();
+            var endpoint = context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+            logger.LogError("API request {TraceId} failed: {ErrorType}, cause {CauseType}, endpoint {Endpoint}, origin {Origin}.",
+                context.TraceIdentifier, exception.GetType().Name, cause.GetType().Name, endpoint,
+                ProductFrame(cause) ?? (cause == exception ? null : ProductFrame(exception)));
+            await ApiAccessEndpoints.Error(StatusCodes.Status500InternalServerError, "The API operation failed.",
+                "api.internal-error", context.TraceIdentifier).ExecuteAsync(context);
         }
+    }
+
+    private static string? ProductFrame(Exception error) {
+        foreach (var frame in new StackTrace(error, false).GetFrames()) {
+            var method = frame.GetMethod();
+            if (method?.DeclaringType is { } type && type.Namespace?.StartsWith("CanDoItAll.", StringComparison.Ordinal) == true) {
+                return type.DeclaringType is { } owner ? $"{owner.Name}.{type.Name}.{method.Name}" : $"{type.Name}.{method.Name}";
+            }
+        }
+        return null;
     }
 
     private static bool IsPermittedLoopback(HttpContext context, ApiAccessOptions options) {

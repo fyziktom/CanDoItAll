@@ -36,6 +36,32 @@ public sealed class AgentDecisionToolTests {
     }
 
     [Fact]
+    public async Task Decision_tool_prepares_only_its_target_inside_an_active_agent_credential_scope_and_restores_the_parent() {
+        await using var host = await AgentUiAdapterTestHost.CreateAsync(_ => { });
+        var credentials = host.App.Services.GetRequiredService<IAgentProviderCredentialResolver>();
+        var factory = Assert.IsAssignableFrom<IAgentProviderCredentialDispatchScopeFactory>(credentials);
+        var probe = new AgentDecisionToolFixture("remote", DecisionProtocol.OpenAI);
+        var target = probe.Profile with { ApiKeyEnvironmentVariable = "CANDOITALL_TEST_MISSING_TOOL_KEY" };
+        probe.Profile = target;
+        var main = target with { Id = probe.Actor.ProviderProfileId!.Value, ApiKeyEnvironmentVariable = "CANDOITALL_TEST_MISSING_MAIN_KEY" };
+        using var preparation = await factory.PrepareAsync([main], default);
+        using var parent = preparation.BeginScope();
+        var original = credentials.Resolve(main);
+        Assert.Throws<InvalidOperationException>(() => credentials.Resolve(target));
+        probe.BeforeDispatch = () => {
+            _ = credentials.Resolve(target);
+            Assert.Throws<InvalidOperationException>(() => credentials.Resolve(main));
+        };
+        var owner = new DecisionAgentRuntimeToolProvider(probe, probe, probe, probe, credentials,
+            NullLogger<DecisionAgentRuntimeToolProvider>.Instance);
+        var tool = Assert.IsAssignableFrom<AIFunction>(Assert.Single(await owner.CreateToolsAsync(probe.Context, default)));
+        Assert.Equal(target.Id, (await AgentDecisionToolFixture.RunAsync(tool)).Target.ProviderProfileId);
+        Assert.Single(probe.Calls);
+        Assert.Same(original, credentials.Resolve(main));
+        Assert.Throws<InvalidOperationException>(() => credentials.Resolve(target));
+    }
+
+    [Fact]
     public async Task Registered_agent_retains_the_configured_route_and_revocation_blocks_a_previously_attached_tool() {
         var probe = new AgentDecisionToolFixture();
         await using var host = await AgentUiAdapterTestHost.CreateAsync(services => {
@@ -200,7 +226,7 @@ internal sealed class AgentDecisionToolFixture : IProviderRuntimeProfileSource, 
     public Action? BeforeDispatch { get; set; }
     public double Probability { get; init; } = 0.85;
     public DecisionAgentRuntimeToolProvider Provider(IDecisionInvocationPort? port = null) =>
-        new(this, port ?? this, this, this, NullLogger<DecisionAgentRuntimeToolProvider>.Instance);
+        new(this, port ?? this, this, this, new EnvironmentVariableAgentProviderCredentialResolver(), NullLogger<DecisionAgentRuntimeToolProvider>.Instance);
 
     public static async Task<(AIFunction Tool, AgentEditorModel Draft)> RegisterAsync(IServiceProvider services, DecisionTarget target) {
         var workspace = services.GetRequiredService<IAgentFrameworkWorkspaceService>();

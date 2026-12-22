@@ -1448,7 +1448,7 @@ public sealed class SharedProviderOpenAiCompatibilityFixture : IAsyncLifetime
         }
     }
 
-    private async Task SeedPersistedProviderGraphAsync(ApiTestHost? host = null)
+    internal async Task SeedPersistedProviderGraphAsync(ApiTestHost? host = null, bool supportsVision = false)
     {
         var now = DateTimeOffset.UtcNow;
         await using var scope = (host ?? PersistedHost).App.Services.CreateAsyncScope();
@@ -1482,6 +1482,7 @@ public sealed class SharedProviderOpenAiCompatibilityFixture : IAsyncLifetime
             supportsStreaming: true,
             supportsTools: true,
             supportsStructuredOutput: true);
+        chatProfile.SupportsVision = supportsVision;
         var responsesProfile = CreateOpenAiProfile(
             PersistedResponsesProfileId,
             "Persisted responses relay",

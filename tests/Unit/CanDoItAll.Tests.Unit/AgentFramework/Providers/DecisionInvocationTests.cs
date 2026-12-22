@@ -6,6 +6,7 @@ using CanDoItAll.AgentFramework.Llm.ProviderRuntime;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Providers;
+using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework.Providers;
 
@@ -86,6 +87,48 @@ public sealed class DecisionInvocationTests {
         Assert.Equal("green", result.Answers[1].Choice);
         Assert.Equal([0.1, 0.9], result.Answers[2].Distribution);
         Assert.Equal(new LlmUsage(100, 2, 40), result.Usage);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, DecisionFailureKind.ProviderFailure, 429)]
+    [InlineData(HttpStatusCode.BadGateway, DecisionFailureKind.ProviderFailure, 502)]
+    [InlineData(HttpStatusCode.OK, DecisionFailureKind.InvalidResponse, null)]
+    [InlineData(null, DecisionFailureKind.TimedOut, null)]
+    public async Task OpenAI_failures_log_only_correlated_diagnostics_without_replay(HttpStatusCode? status,
+        DecisionFailureKind kind, int? loggedStatus) {
+        await using var test = new Fixture(DecisionProtocol.OpenAI) {
+            Status = status ?? HttpStatusCode.OK,
+            Reply = _ => status is null ? throw new TimeoutException("sensitive") : "sensitive"
+        };
+        var error = await Assert.ThrowsAsync<DecisionInvocationException>(() => test.InvokeAsync());
+        Assert.Equal(kind, error.Kind);
+        Assert.Null(error.InnerException);
+        Assert.Equal("/v1/decisions", Assert.Single(test.Calls).Path);
+        var log = Assert.Single(test.Warnings);
+        Assert.Equal(test.Request.OperationId, log["OperationId"]);
+        Assert.Equal(test.Profile.Id, log["ProviderId"]);
+        Assert.Equal(kind, log["Kind"]);
+        Assert.Equal("Dispatch", log["Phase"]?.ToString());
+        Assert.Equal(loggedStatus, log["StatusCode"]);
+        var diagnostic = JsonSerializer.Serialize(log);
+        Assert.DoesNotContain("sensitive", diagnostic, StringComparison.Ordinal);
+        Assert.DoesNotContain(test.Request.Input, diagnostic, StringComparison.Ordinal);
+        Assert.DoesNotContain(test.Request.Questions[0].Text, diagnostic, StringComparison.Ordinal);
+        Assert.DoesNotContain("test-only", diagnostic, StringComparison.Ordinal);
+        Assert.DoesNotContain(Endpoint, diagnostic, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Revalidation_failure_is_identified_before_provider_send_and_propagates_unchanged() {
+        await using var test = new Fixture(DecisionProtocol.OpenAI);
+        var denied = new UnauthorizedAccessException("sensitive");
+        var request = test.Request with { RevalidateAsync = _ => throw denied };
+        Assert.Same(denied, await Assert.ThrowsAsync<UnauthorizedAccessException>(() => test.InvokeAsync(request)));
+        Assert.Empty(test.Calls);
+        var log = Assert.Single(test.Warnings);
+        Assert.Equal("Revalidation", log["Phase"]?.ToString());
+        Assert.Null(log["StatusCode"]);
+        Assert.DoesNotContain("sensitive", JsonSerializer.Serialize(log), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -231,7 +274,8 @@ public sealed class DecisionInvocationTests {
             ModelPrices = [new(Model, 1m, 0.25m, 3m)]
         };
 
-    private sealed class Fixture : HttpMessageHandler, IProviderRuntimeProfileSource, IProviderDriverCredentialResolver, IAsyncDisposable {
+    private sealed class Fixture : HttpMessageHandler, IProviderRuntimeProfileSource, IProviderDriverCredentialResolver,
+        ILogger<ProviderBackedDecisionInvocationAdapter>, IAsyncDisposable {
         private readonly ProviderRuntimePool pool;
         private readonly ProviderBackedDecisionInvocationAdapter adapter;
 
@@ -244,14 +288,25 @@ public sealed class DecisionInvocationTests {
                 .AddOpenAiProviderDriver(Client, this).Build();
             var store = new ProviderProfileRuntimeDescriptorStore();
             pool = new(store, new ProviderRuntimeHandleFactory(registry));
-            adapter = new(this, store, pool, new ProviderBackedLlmInvocationAdapter(store, pool));
+            adapter = new(this, store, pool, new ProviderBackedLlmInvocationAdapter(store, pool), this);
         }
 
         public HttpClient Client { get; }
         public ProviderProfile Profile { get; set; }
         public DecisionRequest Request { get; }
         public Func<string, string> Reply { get; set; } = _ => NativeAnswer;
+        public HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
+        public List<Dictionary<string, object?>> Warnings { get; } = [];
         public List<(string Path, string Body)> Calls { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) {
+            Assert.Null(exception);
+            var fields = Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(state);
+            Warnings.Add(fields.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
+        }
 
         public Task<DecisionResult> InvokeAsync(DecisionRequest? request = null, CancellationToken token = default) =>
             adapter.InvokeAsync(request ?? Request, token);
@@ -266,7 +321,7 @@ public sealed class DecisionInvocationTests {
             var path = request.RequestUri!.AbsolutePath;
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
             Calls.Add((path, body));
-            return new(HttpStatusCode.OK) { Content = new StringContent(Reply(path), Encoding.UTF8, "application/json") };
+            return new(Status) { Content = new StringContent(Reply(path), Encoding.UTF8, "application/json") };
         }
 
         public async ValueTask DisposeAsync() {
