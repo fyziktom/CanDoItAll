@@ -47,6 +47,7 @@ public sealed record ProviderChatCompletionRequest(
     public HistoryInvocationContext History { get; init; } = HistoryInvocationContext.Create(currentTurn: new(Prompt, 0));
     [JsonIgnore] public bool MetadataOnly { get; init; }
     [JsonIgnore] internal ProviderSharedDispatchLease? SharedLease { get; init; }
+    [JsonIgnore] internal Action<HistoryUsage>? ConfirmUsage { get; init; }
     [JsonIgnore] public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
     [JsonIgnore] public bool RequireCompleteResponse { get; init; }
     [JsonIgnore] public int? MaxOutputTokens { get; init; }

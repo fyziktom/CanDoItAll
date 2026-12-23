@@ -14,6 +14,7 @@ internal sealed class HistoryDecisionDriver(IProviderDecisionDriver inner, IProv
         request.SharedLease?.Preparing();
         var observation = await ProviderHistoryObservation.BeginAsync(recorder, clock, request.Provider, request.Target.Model,
             HistoryOperation.Decide, request.History with { CurrentTurn = null }, cancellationToken);
+        request = request with { ConfirmUsage = request.ConfirmUsage + observation.ConfirmUsage };
         return await observation.ExecuteAsync(() => {
                 cancellationToken.ThrowIfCancellationRequested();
                 request.SharedLease?.Started();

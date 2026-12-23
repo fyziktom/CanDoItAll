@@ -28,6 +28,7 @@ internal sealed class HistoryStreamingChatDriver(IProviderStreamingChatCompletio
             IAsyncEnumerator<ProviderChatStreamingUpdate> enumerator;
             try {
                 var authorized = await request.PrepareDispatchAsync(inner, cancellationToken);
+                authorized = authorized with { ConfirmUsage = request.ConfirmUsage + observation.ConfirmUsage };
                 cancellationToken.ThrowIfCancellationRequested();
                 request.SharedLease?.Started();
                 enumerator = inner.StreamChatAsync(authorized, cancellationToken).GetAsyncEnumerator(cancellationToken);
@@ -68,6 +69,9 @@ internal sealed class HistoryStreamingChatDriver(IProviderStreamingChatCompletio
                 yield return stream.Current;
             }
         } finally {
+            if (!terminalObserved && usage.State == HistoryUsageState.Complete) {
+                usage = usage with { State = HistoryUsageState.Partial };
+            }
             await observation.CompleteAsync(outcome, new(usage, response?.GetText(), RemoteRequest: remote, ResponseOriginalBytes: response?.OriginalBytes));
         }
     }

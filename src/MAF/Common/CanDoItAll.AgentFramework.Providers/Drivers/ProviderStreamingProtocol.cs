@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using CanDoItAll.AgentFramework.ProviderHistory;
 
 namespace CanDoItAll.AgentFramework.Providers;
 
@@ -17,16 +18,17 @@ internal static class ProviderStreamingProtocol
 
     public static async IAsyncEnumerable<ProviderChatStreamingUpdate> ReadOpenAiChatCompletionsAsync(
         Stream stream,
-        string fallbackModel,
-        bool requireComplete,
+        ProviderChatCompletionRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var model = fallbackModel;
+        var model = request.Model;
+        var requireComplete = request.RequireCompleteResponse;
         var finishReason = string.Empty;
         var inputTokens = 0;
         var outputTokens = 0;
         var cachedInputTokens = 0;
-        CanDoItAll.AgentFramework.ProviderHistory.HistoryUsage? observedUsage = null;
+        HistoryUsage? observedUsage = null;
+        var usageOnLastFrame = false;
         var terminalMarkerReceived = false;
         await foreach (var data in ReadSseDataAsync(stream, requireComplete, cancellationToken).ConfigureAwait(false))
         {
@@ -39,6 +41,7 @@ internal static class ProviderStreamingProtocol
             using var document = ParseFrame(data, "OpenAI chat completion");
             var root = document.RootElement;
             ThrowOnError(root, "OpenAI chat completion");
+            usageOnLastFrame = false;
             var reportedModel = ProviderDriverJson.ReadString(root, "model");
             if (!string.IsNullOrWhiteSpace(reportedModel))
             {
@@ -51,6 +54,7 @@ internal static class ProviderStreamingProtocol
                 outputTokens = ProviderDriverJson.ReadInt(usage, "completion_tokens");
                 cachedInputTokens = ProviderDriverProtocol.ReadChatCompletionsCachedTokens(usage);
                 observedUsage = ProviderObservedUsage.ChatCompletions(usage);
+                usageOnLastFrame = true;
                 yield return new ProviderChatUsageObserved(observedUsage);
             }
 
@@ -92,6 +96,11 @@ internal static class ProviderStreamingProtocol
             }
         }
 
+        if (terminalMarkerReceived && usageOnLastFrame && ProviderDriverProtocol.IsChatTerminal(finishReason) && observedUsage is not null) {
+            request.ConfirmUsage?.Invoke(observedUsage);
+        } else if (observedUsage?.State == HistoryUsageState.Complete) {
+            observedUsage = observedUsage with { State = HistoryUsageState.Partial };
+        }
         if (!terminalMarkerReceived || requireComplete && finishReason != "stop")
         {
             throw new InvalidOperationException("OpenAI chat completion stream ended without its terminal marker.");
@@ -110,10 +119,10 @@ internal static class ProviderStreamingProtocol
 
     public static async IAsyncEnumerable<ProviderChatStreamingUpdate> ReadOpenAiResponsesAsync(
         Stream stream,
-        string fallbackModel,
-        bool requireComplete,
+        ProviderChatCompletionRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var requireComplete = request.RequireCompleteResponse;
         await foreach (var data in ReadSseDataAsync(stream, requireComplete, cancellationToken).ConfigureAwait(false))
         {
             if (string.Equals(data, "[DONE]", StringComparison.Ordinal))
@@ -136,12 +145,12 @@ internal static class ProviderStreamingProtocol
                 continue;
             }
 
-            if (type is "response.failed" or "response.incomplete" or "error")
+            if (type == "error")
             {
                 throw new InvalidOperationException("OpenAI response stream reported a terminal failure.");
             }
 
-            if (type != "response.completed")
+            if (type is not ("response.completed" or "response.incomplete" or "response.failed"))
             {
                 continue;
             }
@@ -157,6 +166,12 @@ internal static class ProviderStreamingProtocol
                 ? usageElement
                 : default;
             var observed = ProviderObservedUsage.Responses(usage);
+            if ((type, status) is ("response.completed", "completed") or ("response.incomplete", "incomplete") or ("response.failed", "failed")) {
+                request.ConfirmUsage?.Invoke(observed);
+            }
+            if (type != "response.completed") {
+                throw new InvalidOperationException("OpenAI response stream reported a terminal failure.");
+            }
             if (requireComplete) {
                 yield return new ProviderChatUsageObserved(observed);
                 DecisionTransport.EnsureComplete(response, true);
@@ -171,7 +186,7 @@ internal static class ProviderStreamingProtocol
                 }
             }
             yield return new ProviderChatCompleted(
-                string.IsNullOrWhiteSpace(model) ? fallbackModel : model,
+                string.IsNullOrWhiteSpace(model) ? request.Model : model,
                 usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "input_tokens") : 0,
                 usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "output_tokens") : 0,
                 string.IsNullOrWhiteSpace(status) ? "completed" : status)
@@ -187,15 +202,20 @@ internal static class ProviderStreamingProtocol
 
     public static async IAsyncEnumerable<ProviderChatStreamingUpdate> ReadOllamaAsync(
         Stream stream,
-        string fallbackModel,
-        bool requireComplete,
+        ProviderChatCompletionRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        var requireComplete = request.RequireCompleteResponse;
         await foreach (var data in ReadNdjsonAsync(stream, requireComplete, cancellationToken).ConfigureAwait(false))
         {
             using var document = ParseFrame(data, "Ollama chat completion");
             var root = document.RootElement;
             ThrowOnError(root, "Ollama chat completion");
+            var completed = root.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True;
+            var observed = completed ? ProviderObservedUsage.Ollama(root) : null;
+            if (observed is not null) {
+                request.ConfirmUsage?.Invoke(observed);
+            }
             if (root.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object)
             {
                 if (requireComplete) {
@@ -208,7 +228,7 @@ internal static class ProviderStreamingProtocol
                 }
             }
 
-            if (!root.TryGetProperty("done", out var done) || done.ValueKind != JsonValueKind.True)
+            if (observed is null)
             {
                 continue;
             }
@@ -216,15 +236,15 @@ internal static class ProviderStreamingProtocol
             var model = ProviderDriverJson.ReadString(root, "model");
             var finishReason = ProviderDriverJson.ReadString(root, "done_reason");
             if (requireComplete && finishReason != "stop") {
-                yield return new ProviderChatUsageObserved(ProviderObservedUsage.Ollama(root));
+                yield return new ProviderChatUsageObserved(observed);
                 throw new InvalidOperationException("Ollama did not confirm a complete response.");
             }
             yield return new ProviderChatCompleted(
-                string.IsNullOrWhiteSpace(model) ? fallbackModel : model,
+                string.IsNullOrWhiteSpace(model) ? request.Model : model,
                 ProviderDriverJson.ReadInt(root, "prompt_eval_count"),
                 ProviderDriverJson.ReadInt(root, "eval_count"),
                 string.IsNullOrWhiteSpace(finishReason) ? "completed" : finishReason) {
-                ObservedUsage = ProviderObservedUsage.Ollama(root)
+                ObservedUsage = observed
             };
             yield break;
         }

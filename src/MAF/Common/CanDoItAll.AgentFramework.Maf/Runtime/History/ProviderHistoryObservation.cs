@@ -7,6 +7,9 @@ internal sealed class ProviderHistoryObservation(
     IProviderHistoryRecorder recorder, TimeProvider clock, HistoryAttemptStart start, ProviderExecutionTariff tariff,
     HistoryAttemptCollection attempts) {
     public HistoryAttemptStart Start { get; } = start;
+    private HistoryUsage? finalUsage;
+
+    public void ConfirmUsage(HistoryUsage usage) => finalUsage = usage;
 
     public static async Task<ProviderHistoryObservation> BeginAsync(IProviderHistoryRecorder recorder, TimeProvider clock,
         ProviderProfile provider, string? model, HistoryOperation operation, HistoryInvocationContext context,
@@ -36,9 +39,10 @@ internal sealed class ProviderHistoryObservation(
     }
 
     public async Task CompleteAsync(HistoryOutcome outcome, ProviderHistoryResult? evidence) {
-        var usage = evidence?.Usage ?? new(HistoryUsageState.Unavailable);
-        var price = ProviderExecutionPricing.Evaluate(tariff, usage.InputTokens, usage.CachedInputTokens,
-            usage.CacheWriteTokens, usage.OutputTokens,
+        var usage = finalUsage ?? evidence?.Usage ?? new(HistoryUsageState.Unavailable);
+        var complete = usage.State == HistoryUsageState.Complete ? usage : null;
+        var price = ProviderExecutionPricing.Evaluate(tariff, complete?.InputTokens, complete?.CachedInputTokens,
+            complete?.CacheWriteTokens, complete?.OutputTokens,
             Start.Operation is HistoryOperation.CompleteChat or HistoryOperation.AnalyzeImage or HistoryOperation.Decide,
             evidence?.ReportedAmount, evidence?.ReportedCurrency);
         var completion = new HistoryAttemptCompletion(outcome, clock.GetUtcNow(), usage,

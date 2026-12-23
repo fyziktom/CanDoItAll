@@ -22,7 +22,7 @@ internal sealed class RecordingProviderHistory : IProviderHistoryRecorder {
         var owner = context.Owner is { } source
             ? new CanonicalEvidenceReference(partition, source.Kind, source.OwnerId, source.EvidenceId) : null;
         var start = new HistoryAttemptStart(HistoryEntryId.New(), partition, new(0, 0), context.RequestId,
-            ProviderAttemptId.New(), DateTimeOffset.UtcNow, invocation.Provider, invocation.Operation, context.Workload,
+            context.DispatchAttemptId ?? ProviderAttemptId.New(), DateTimeOffset.UtcNow, invocation.Provider, invocation.Operation, context.Workload,
             context.Caller, new(new() { CaptureMode = Mode }, 0), owner, context.CorrelationId);
         Starts.Enqueue(start);
         context.Attempts.Add(start);

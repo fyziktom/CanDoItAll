@@ -5,7 +5,7 @@ using CanDoItAll.AgentFramework.Providers;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework.Providers;
 
-public sealed class ProviderSharedDispatchTests {
+public sealed partial class ProviderSharedDispatchTests {
     private static readonly TimeSpan Guard = TimeSpan.FromSeconds(10);
     private static readonly AgentProviderDriverRegistry Drivers = new([new ProviderHistoryTestDriver()]);
     private const string Model = "history-model";

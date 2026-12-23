@@ -111,11 +111,13 @@ internal sealed class ProviderSharedDispatchLease(
         object? payload = context.Payload switch {
             ProviderChatCompletionRequest chat => chat with {
                 SharedLease = this,
+                ConfirmUsage = ObserveUsage,
                 History = Link(chat.History),
                 RevalidateAsync = Guard(chat.RevalidateAsync)
             },
             ProviderDecisionRequest decision => decision with {
                 SharedLease = this,
+                ConfirmUsage = ObserveUsage,
                 History = Link(decision.History),
                 AuthorizeProbeAsync = Guard(decision.AuthorizeProbeAsync),
                 RevalidateAsync = Guard(decision.RevalidateAsync)

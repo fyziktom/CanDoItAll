@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 
 namespace CanDoItAll.AgentFramework.Providers;
 
@@ -87,14 +88,6 @@ internal static class DecisionProtocolCodec {
             using var document = JsonDocument.Parse(json, new() { AllowDuplicateProperties = false, MaxDepth = 16 });
             var root = document.RootElement;
             var ollama = request.Target.Protocol == DecisionProtocol.Ollama;
-            var answers = root.GetProperty("answers");
-            var byId = ollama
-                ? answers.EnumerateObject().ToDictionary(item => item.Name, item => item.Value, StringComparer.Ordinal)
-                : answers.EnumerateArray().ToDictionary(item => item.GetProperty("name").GetString()!, StringComparer.Ordinal);
-            if (byId.Count != request.Questions.Count) {
-                throw new ProviderDecisionResponseException();
-            }
-            var decoded = request.Questions.Select(question => DecodeAnswer(question, byId[question.Id], ollama)).ToArray();
             var usage = root.GetProperty("usage");
             var input = usage.GetProperty("input_tokens").GetInt32();
             var output = usage.GetProperty("output_tokens").GetInt32();
@@ -107,6 +100,15 @@ internal static class DecisionProtocolCodec {
             if (input < 0 || output < 0 || cached < 0 || written < 0 || (long)cached + written > input) {
                 throw new ProviderDecisionResponseException();
             }
+            request.ConfirmUsage?.Invoke(new(HistoryUsageState.Complete, input, output, cached, written));
+            var answers = root.GetProperty("answers");
+            var byId = ollama
+                ? answers.EnumerateObject().ToDictionary(item => item.Name, item => item.Value, StringComparer.Ordinal)
+                : answers.EnumerateArray().ToDictionary(item => item.GetProperty("name").GetString()!, StringComparer.Ordinal);
+            if (byId.Count != request.Questions.Count) {
+                throw new ProviderDecisionResponseException();
+            }
+            var decoded = request.Questions.Select(question => DecodeAnswer(question, byId[question.Id], ollama)).ToArray();
             return new(decoded, input, output, cached, written);
         } catch (Exception failure) when (failure is JsonException or KeyNotFoundException or ArgumentException or
             InvalidOperationException or FormatException or OverflowException) {

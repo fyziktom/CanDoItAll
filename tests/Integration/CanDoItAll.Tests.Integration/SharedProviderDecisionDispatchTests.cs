@@ -35,7 +35,7 @@ public sealed class SharedProviderDecisionDispatchTests {
                 ["ProviderDispatch:Resources:0:MaximumBillableTokens"] = "1000",
                 ["ProviderDispatch:Resources:0:Budget:Id"] = budget.ToString(),
                 ["ProviderDispatch:Resources:0:Budget:Currency"] = "USD",
-                ["ProviderDispatch:Resources:0:Budget:Limit"] = "0.004"
+                ["ProviderDispatch:Resources:0:Budget:Limit"] = "0.008"
             }
         });
         var reservations = application.Services.GetRequiredService<SharedProviderDispatchReservations>();
@@ -87,13 +87,24 @@ public sealed class SharedProviderDecisionDispatchTests {
         await AssertReleaseAsync(ProviderChargeState.Uncertain, .004m);
         Assert.Equal(["/api/show", "/v1/systemone"], transport.Requests);
 
+        transport.WithheldResponse = true;
+        var attemptHistory = HistoryInvocationContext.Create(caller: new(HistoryAuthenticationKind.ManagedCredential, actor));
+        var refusal = await Assert.ThrowsAsync<ProviderDecisionResponseException>(() =>
+            DispatchAsync(request with { History = attemptHistory }));
+        Assert.True(refusal.Refused);
+        await AssertReleaseAsync(ProviderChargeState.Settled, .004m, .000025m);
+        Assert.Equal(["/api/show", "/v1/systemone", "/api/show", "/v1/systemone"], transport.Requests);
+        var evidence = Assert.Single(attemptHistory.Attempts.EvidenceSnapshot());
+        Assert.Equal(HistoryOutcome.Failed, evidence.Outcome);
+        Assert.Equal(.000025m, evidence.Price.Amount);
+
         Task<ProviderDecisionResult> DispatchAsync(ProviderDecisionRequest payload, CancellationToken caller = default) =>
             runtime.DispatchAsync(new ProviderRuntimeDispatchRequest<ProviderDecisionRequest>(query, payload), (context, token) => {
                 transfer = context.TransferId.Value;
                 return driver.DecideAsync(context.Payload, token);
             }, caller);
 
-        async Task AssertReleaseAsync(ProviderChargeState state, decimal reserved) {
+        async Task AssertReleaseAsync(ProviderChargeState state, decimal reserved, decimal spent = 0m) {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             while (gate.GetSnapshot().Active > 0) {
                 await Task.Delay(10, timeout.Token);
@@ -103,7 +114,7 @@ public sealed class SharedProviderDecisionDispatchTests {
                 SELECT "State" AS "Value" FROM "ProviderHistory_DispatchTransfers" WHERE "Id" = {transfer}
                 """).SingleAsync(timeout.Token);
             Assert.Equal((int)state, stored);
-            Assert.Equal(new ProviderBudgetBalance(0m, reserved, .004m - reserved, false, "USD"),
+            Assert.Equal(new ProviderBudgetBalance(spent, reserved, .008m - reserved - spent, false, "USD"),
                 await reservations.ReadBudgetAsync(budget, timeout.Token));
         }
     }
@@ -124,6 +135,7 @@ public sealed class SharedProviderDecisionDispatchTests {
 
     private sealed class DecisionTransportStub : HttpMessageHandler {
         public List<string> Requests { get; } = [];
+        public bool WithheldResponse { get; set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
             var path = request.RequestUri!.AbsolutePath;
@@ -133,7 +145,14 @@ public sealed class SharedProviderDecisionDispatchTests {
                     Content = new StringContent("""{"capabilities":["decision"]}""")
                 });
             }
-            throw new TimeoutException("No decision response.");
+            if (!WithheldResponse) {
+                throw new TimeoutException("No decision response.");
+            }
+            return Task.FromResult(new HttpResponseMessage {
+                Content = new StringContent("""
+                    {"answers":{"green":{"type":"refusal"}},"usage":{"input_tokens":10,"output_tokens":5}}
+                    """)
+            });
         }
     }
 }

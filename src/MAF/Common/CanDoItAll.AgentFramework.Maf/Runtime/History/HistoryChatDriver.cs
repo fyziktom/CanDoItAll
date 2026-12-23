@@ -17,6 +17,7 @@ internal sealed class HistoryChatDriver(IProviderChatCompletionDriver inner, IPr
             request.MetadataOnly ? request.History with { CurrentTurn = null } : request.History, cancellationToken);
         return await observation.ExecuteAsync(async () => {
                 var authorized = await request.PrepareDispatchAsync(inner, cancellationToken);
+                authorized = authorized with { ConfirmUsage = request.ConfirmUsage + observation.ConfirmUsage };
                 cancellationToken.ThrowIfCancellationRequested();
                 request.SharedLease?.Started();
                 return await inner.CompleteChatAsync(authorized, cancellationToken);

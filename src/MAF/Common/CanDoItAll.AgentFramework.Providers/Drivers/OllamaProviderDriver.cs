@@ -148,7 +148,12 @@ public sealed class OllamaProviderDriver(
         await ProviderDriverProtocol.EnsureSuccessAsync(response, "Ollama chat completion", cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (request.RequireCompleteResponse && (!document.RootElement.GetProperty("done").GetBoolean() ||
+        var observed = ProviderObservedUsage.Ollama(document.RootElement);
+        var completed = document.RootElement.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True;
+        if (completed) {
+            request.ConfirmUsage?.Invoke(observed);
+        }
+        if (request.RequireCompleteResponse && (!completed ||
             document.RootElement.GetProperty("done_reason").GetString() != "stop")) {
             throw new ProviderDecisionResponseException();
         }
@@ -160,7 +165,7 @@ public sealed class OllamaProviderDriver(
             ReadMessageText(message),
             ProviderDriverJson.ReadInt(document.RootElement, "prompt_eval_count"),
             ProviderDriverJson.ReadInt(document.RootElement, "eval_count")) {
-            ObservedUsage = ProviderObservedUsage.Ollama(document.RootElement)
+            ObservedUsage = observed
         };
     }
 
@@ -239,8 +244,7 @@ public sealed class OllamaProviderDriver(
         await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await foreach (var update in ProviderStreamingProtocol.ReadOllamaAsync(
             responseStream,
-            request.Model,
-            request.RequireCompleteResponse,
+            request,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;

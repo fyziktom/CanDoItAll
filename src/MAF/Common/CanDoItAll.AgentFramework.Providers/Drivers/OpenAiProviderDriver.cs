@@ -272,23 +272,9 @@ public sealed class OpenAiProviderDriver(
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (request.RequireCompleteResponse) {
-            DecisionTransport.EnsureComplete(document.RootElement, false);
-        }
         EnsureBoundedResponseModel(request, document.RootElement);
-        var choice = document.RootElement.GetProperty("choices")[0].GetProperty("message");
-        var usage = document.RootElement.TryGetProperty("usage", out var usageElement)
-            ? usageElement
-            : default;
-        return new ProviderChatCompletionResult(
-            request.Model,
-            ProviderDriverJson.ReadString(choice, "content"),
-            usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "prompt_tokens") : 0,
-            usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "completion_tokens") : 0)
-        {
-            ObservedUsage = ProviderObservedUsage.ChatCompletions(usage),
-            RemoteRequest = ProviderResponseCorrelation.Read(request.Provider, response),
-            CachedInputTokens = ProviderDriverProtocol.ReadChatCompletionsCachedTokens(usage)
+        return ProviderDriverProtocol.ReadOpenAiChatResult(request, document.RootElement) with {
+            RemoteRequest = ProviderResponseCorrelation.Read(request.Provider, response)
         };
     }
 
@@ -403,8 +389,7 @@ public sealed class OpenAiProviderDriver(
         }
         await foreach (var update in ProviderStreamingProtocol.ReadOpenAiChatCompletionsAsync(
             stream,
-            request.Model,
-            request.RequireCompleteResponse,
+            request,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;
@@ -442,8 +427,7 @@ public sealed class OpenAiProviderDriver(
         }
         await foreach (var update in ProviderStreamingProtocol.ReadOpenAiResponsesAsync(
             stream,
-            request.Model,
-            request.RequireCompleteResponse,
+            request,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;
@@ -478,11 +462,8 @@ public sealed class OpenAiProviderDriver(
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (request.RequireCompleteResponse) {
-            DecisionTransport.EnsureComplete(document.RootElement, true);
-        }
         EnsureBoundedResponseModel(request, document.RootElement);
-        return ProviderDriverProtocol.ReadOpenAiResponsesResult(request.Model, document.RootElement) with {
+        return ProviderDriverProtocol.ReadOpenAiResponsesResult(request, document.RootElement) with {
             RemoteRequest = ProviderResponseCorrelation.Read(request.Provider, response)
         };
     }
