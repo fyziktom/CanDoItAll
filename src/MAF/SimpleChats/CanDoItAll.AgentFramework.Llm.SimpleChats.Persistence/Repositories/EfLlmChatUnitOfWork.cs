@@ -3,6 +3,7 @@ using CanDoItAll.AgentFramework.Llm.SimpleChats.Persistence.Entities;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Persistence.Repositories;
 
@@ -26,7 +27,7 @@ public sealed class EfLlmChatUnitOfWork(
             _executionDepth++;
             try {
                 var nestedResult = await operation(cancellationToken).ConfigureAwait(false);
-                await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await SaveChangesAsync(cancellationToken, acceptChanges: true).ConfigureAwait(false);
                 return nestedResult;
             } catch (Exception exception) {
                 _nestedFailure ??= exception;
@@ -40,6 +41,13 @@ public sealed class EfLlmChatUnitOfWork(
         _nestedFailure = null;
         var committed = false;
         T? accepted = default;
+        List<EntityEntry>? attached = null;
+        void RecordAttachment(object? sender, EntityTrackedEventArgs args) {
+            if (!args.FromQuery) {
+                (attached ??= []).Add(args.Entry);
+            }
+        }
+        dbContext.ChangeTracker.Tracked += RecordAttachment;
         try {
             var result = await commitFence.ExecuteAsync(async fenceCancellationToken => {
                 await using var transaction = dbContext.Database.IsRelational()
@@ -53,13 +61,14 @@ public sealed class EfLlmChatUnitOfWork(
                         throw new InvalidOperationException("An LLM Chat transaction cannot commit after nested work failed.", nestedFailure);
                     }
 
-                    await SaveChangesAsync(fenceCancellationToken).ConfigureAwait(false);
+                    await SaveChangesAsync(fenceCancellationToken, acceptChanges: false).ConfigureAwait(false);
                     await LlmChatWriteAdmission.RequireCommitAsync(fenceCancellationToken).ConfigureAwait(false);
                     if (transaction is not null) {
                         await transaction.CommitAsync(fenceCancellationToken).ConfigureAwait(false);
                     }
                     accepted = transactionResult;
                     committed = true;
+                    dbContext.ChangeTracker.AcceptAllChanges();
                     return transactionResult;
                 } finally {
                     _executionDepth--;
@@ -77,9 +86,14 @@ public sealed class EfLlmChatUnitOfWork(
             throw new LlmChatCommittedException<T>(accepted!, exception);
         } catch {
             _postCommitCallbacks.Clear();
-            dbContext.ChangeTracker.Clear();
+            if (attached is not null) {
+                foreach (var entry in attached) {
+                    entry.State = EntityState.Detached;
+                }
+            }
             throw;
         } finally {
+            dbContext.ChangeTracker.Tracked -= RecordAttachment;
             _nestedFailure = null;
         }
     }
@@ -109,7 +123,7 @@ public sealed class EfLlmChatUnitOfWork(
         _postCommitCallbacks.Add(callback);
     }
 
-    private Task<int> SaveChangesAsync(CancellationToken cancellationToken) {
+    private Task<int> SaveChangesAsync(CancellationToken cancellationToken, bool acceptChanges) {
         var invalidReceiptWrite = dbContext.ChangeTracker.Entries<LlmChatDefinitionCreateReceiptRow>()
             .FirstOrDefault(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         if (invalidReceiptWrite is not null) {
@@ -134,6 +148,6 @@ public sealed class EfLlmChatUnitOfWork(
             throw new InvalidOperationException("LLM Chat operation events cannot be modified after append.");
         }
 
-        return dbContext.SaveChangesAsync(cancellationToken);
+        return dbContext.SaveChangesAsync(acceptChanges, cancellationToken);
     }
 }

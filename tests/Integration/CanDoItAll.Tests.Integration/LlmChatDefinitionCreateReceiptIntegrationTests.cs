@@ -368,11 +368,13 @@ public sealed partial class LlmChatDefinitionCreateReceiptIntegrationTests {
         await AssertCountsAsync(application, 1, 1);
     }
 
-    [Fact]
-    public async Task Failed_attempt_cleanup_preserves_unrelated_tracking_and_cannot_flush_an_abandoned_definition() {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_attempt_cleanup_preserves_unrelated_tracking_and_cannot_flush_an_abandoned_definition(bool afterFlush) {
         await using var database = ReceiptDatabase.Create("simple-chat-create-cleanup");
         var commands = new ClaimCommands();
-        var failure = new FlushFailure(commands, afterFlush: false) { Armed = false };
+        var failure = new FlushFailure(commands, afterFlush) { Armed = false };
         await using var application = await database.OpenAsync(new Resolver(), commands, failure);
         await using var scope = application.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
