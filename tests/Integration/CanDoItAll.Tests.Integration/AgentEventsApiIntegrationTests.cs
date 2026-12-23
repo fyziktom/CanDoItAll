@@ -151,14 +151,30 @@ public sealed class AgentEventsApiIntegrationTests
                     .Claims.Single(claim => claim.Type == ApiManagedTokenClaims.TokenId).Value, "N");
             }
             var endpoint = stream ? "chat-completions/stream" : "test-chat";
+            using var malformed = await host.Client.PostAsJsonAsync(
+                $"/api/agents/providers/{provider.Id:D}/{endpoint}", new {
+                    model = provider.DefaultModel, systemPrompt = "", messages = new object?[] { null }, prompt = "current turn"
+                });
+            Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
+            var time = DateTimeOffset.UtcNow;
+            ProviderTestChatMessage[] unordered = [
+                new(ChatMessageRole.Assistant, " last ", time.AddSeconds(1)),
+                new(ChatMessageRole.User, " first ", time),
+                new(ChatMessageRole.User, "   ", time),
+                new(ChatMessageRole.Assistant, " second ", time)
+            ];
             using var response = await host.Client.PostAsJsonAsync(
                 $"/api/agents/providers/{provider.Id:D}/{endpoint}", new {
                     model = provider.DefaultModel, systemPrompt = "do not copy prior system text",
-                    messages = Array.Empty<object>(), prompt = "current turn",
+                    messages = unordered, prompt = "current turn",
                     history = new { caller = new { credentialId = Guid.NewGuid() }, owner = new { ownerId = Guid.NewGuid() } }
                 });
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            var history = Assert.IsType<ProviderTestChatRequest>(proxy.Request).History;
+            var forwarded = Assert.IsType<ProviderTestChatRequest>(proxy.Request);
+            Assert.Equal(["first", "second", "last"], forwarded.Messages.Select(message => message.Content));
+            Assert.Equal("do not copy prior system text\nUser: first\nAssistant: second\nAssistant: last\nUser: current turn",
+                CanDoItAll.Web.Api.PromptProtectionApi.ProviderInput(forwarded));
+            var history = forwarded.History;
             Assert.Null(history.Owner);
             Assert.Equal("current turn", history.CurrentTurn?.Input);
             Assert.Equal(authenticated ? HistoryAuthenticationKind.ManagedCredential : HistoryAuthenticationKind.AuthenticationDisabled,
