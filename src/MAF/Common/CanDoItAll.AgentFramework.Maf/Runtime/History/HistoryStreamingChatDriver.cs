@@ -15,6 +15,7 @@ internal sealed class HistoryStreamingChatDriver(IProviderStreamingChatCompletio
 
     public async IAsyncEnumerable<ProviderChatStreamingUpdate> StreamChatAsync(ProviderChatCompletionRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default) {
+        request.SharedLease?.Preparing();
         var observation = await ProviderHistoryObservation.BeginAsync(recorder, clock, request.Provider, request.Model,
             request.Attachments is { Count: > 0 } ? HistoryOperation.AnalyzeImage : HistoryOperation.CompleteChat,
             request.MetadataOnly ? request.History with { CurrentTurn = null } : request.History, cancellationToken);
@@ -27,6 +28,8 @@ internal sealed class HistoryStreamingChatDriver(IProviderStreamingChatCompletio
             IAsyncEnumerator<ProviderChatStreamingUpdate> enumerator;
             try {
                 var authorized = await request.PrepareDispatchAsync(inner, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                request.SharedLease?.Started();
                 enumerator = inner.StreamChatAsync(authorized, cancellationToken).GetAsyncEnumerator(cancellationToken);
             } catch (Exception exception) {
                 outcome = ProviderHistoryFailureOutcome.Classify(exception, cancellationToken);

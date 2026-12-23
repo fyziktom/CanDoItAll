@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.Maf;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.ProviderHistory.Persistence;
@@ -40,8 +41,11 @@ public sealed class SharedProviderDecisionDispatchTests {
         var reservations = application.Services.GetRequiredService<SharedProviderDispatchReservations>();
         using var transport = new DecisionTransportStub();
         using var client = new HttpClient(transport, disposeHandler: false);
-        var driver = new OllamaProviderDriver(client, localDecisionClient: client);
-        var registry = new AgentProviderDriverRegistry([driver]);
+        var history = new ControlledHistory(application.Services.GetRequiredService<IProviderHistoryRecorder>());
+        var registry = new HistoryProviderDriverFactory(
+            new AgentProviderDriverRegistry([new OllamaProviderDriver(client, localDecisionClient: client)]),
+            history, TimeProvider.System);
+        var driver = registry.Resolve<IProviderDecisionDriver>(provider.Kind);
         var gate = new ProviderDispatchLaneGate(registry, reservations);
         await using var runtime = new ProviderRuntimeHandle(ProviderRuntimeDescriptor.FromProfile(provider), registry, gate);
         await using var db = await application.Services.GetRequiredService<IDbContextFactory<ProviderHistoryDbContext>>().CreateDbContextAsync();
@@ -52,6 +56,22 @@ public sealed class SharedProviderDecisionDispatchTests {
             HistoryInvocationContext.Create(caller: new(HistoryAuthenticationKind.ManagedCredential, actor)));
         var transfer = Guid.Empty;
         var rejected = 0;
+
+        using var cancellation = new CancellationTokenSource();
+        history.BeforeStart = async token => {
+            Assert.Equal(.004m, (await reservations.ReadBudgetAsync(budget, token)).Reserved);
+            await cancellation.CancelAsync();
+            token.ThrowIfCancellationRequested();
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DispatchAsync(request, cancellation.Token));
+        await AssertReleaseAsync(ProviderChargeState.NotSent, 0m);
+        Assert.Empty(transport.Requests);
+
+        history.BeforeStart = _ => Task.FromException(new IOException("History unavailable."));
+        await Assert.ThrowsAsync<IOException>(() => DispatchAsync(request));
+        await AssertReleaseAsync(ProviderChargeState.NotSent, 0m);
+        Assert.Empty(transport.Requests);
+        history.BeforeStart = null;
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => DispatchAsync(request with {
             AuthorizeProbeAsync = _ => {
@@ -67,11 +87,11 @@ public sealed class SharedProviderDecisionDispatchTests {
         await AssertReleaseAsync(ProviderChargeState.Uncertain, .004m);
         Assert.Equal(["/api/show", "/v1/systemone"], transport.Requests);
 
-        Task<ProviderDecisionResult> DispatchAsync(ProviderDecisionRequest payload) =>
+        Task<ProviderDecisionResult> DispatchAsync(ProviderDecisionRequest payload, CancellationToken caller = default) =>
             runtime.DispatchAsync(new ProviderRuntimeDispatchRequest<ProviderDecisionRequest>(query, payload), (context, token) => {
                 transfer = context.TransferId.Value;
                 return driver.DecideAsync(context.Payload, token);
-            });
+            }, caller);
 
         async Task AssertReleaseAsync(ProviderChargeState state, decimal reserved) {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -86,6 +106,20 @@ public sealed class SharedProviderDecisionDispatchTests {
             Assert.Equal(new ProviderBudgetBalance(0m, reserved, .004m - reserved, false, "USD"),
                 await reservations.ReadBudgetAsync(budget, timeout.Token));
         }
+    }
+
+    private sealed class ControlledHistory(IProviderHistoryRecorder inner) : IProviderHistoryRecorder {
+        public Func<CancellationToken, Task>? BeforeStart { get; set; }
+
+        public async Task<HistoryAttemptStart> BeginAsync(HistoryInvocation invocation, CancellationToken cancellationToken) {
+            if (BeforeStart is { } before) {
+                await before(cancellationToken);
+            }
+            return await inner.BeginAsync(invocation, cancellationToken);
+        }
+
+        public Task CompleteAsync(HistoryAttemptStart start, HistoryAttemptCompletion completion, string? response,
+            CancellationToken cancellationToken) => inner.CompleteAsync(start, completion, response, cancellationToken);
     }
 
     private sealed class DecisionTransportStub : HttpMessageHandler {

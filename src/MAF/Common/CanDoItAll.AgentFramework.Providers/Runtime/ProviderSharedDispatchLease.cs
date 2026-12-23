@@ -92,7 +92,11 @@ internal sealed class ProviderSharedDispatchLease(
         }
     }
 
-    internal void Started() => delivery = Delivery.Unverified;
+    internal void Started() {
+        if (delivery == Delivery.NotSent) {
+            delivery = Delivery.Unverified;
+        }
+    }
 
     internal void Preparing() {
         if (delivery == Delivery.Unverified) {

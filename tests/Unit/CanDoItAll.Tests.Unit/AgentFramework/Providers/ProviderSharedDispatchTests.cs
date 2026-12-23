@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.Maf;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Providers;
@@ -208,6 +209,40 @@ public sealed class ProviderSharedDispatchTests {
         var release = await store.Completion.Task.WaitAsync(Guard);
         Assert.True(release.Sent);
         Assert.Equal(receipt ? .0021m : (decimal?)null, release.Charge?.Total);
+        Assert.Equal(1, store.Released);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task History_failure_is_distinct_from_a_synchronous_failure_inside_an_opaque_driver(bool streaming, bool failHistory) {
+        var history = new RecordingProviderHistory { FailBegin = failHistory };
+        var driver = new ProviderHistoryTestDriver { OnInvoke = () => throw new IOException("Unknown delivery.") };
+        var factory = new HistoryProviderDriverFactory(new AgentProviderDriverRegistry([driver]), history, TimeProvider.System);
+        await using var handle = new ProviderRuntimeHandle(ProviderRuntimeDescriptor.FromProfile(profile), factory,
+            new ProviderDispatchLaneGate(factory, store));
+        var operation = handle.DispatchAsync(Request(profile), async (context, token) => {
+            if (streaming) {
+                var stream = factory.Resolve<IProviderStreamingChatCompletionDriver>(profile.Kind);
+                await foreach (var update in stream.StreamChatAsync(context.Payload, token)) {
+                    Assert.Fail("No output was expected.");
+                }
+            } else {
+                await factory.Resolve<IProviderChatCompletionDriver>(profile.Kind).CompleteChatAsync(context.Payload, token);
+            }
+            return true;
+        });
+        if (failHistory) {
+            await Assert.ThrowsAsync<ProviderHistoryException>(() => operation);
+        } else {
+            await Assert.ThrowsAsync<IOException>(() => operation);
+        }
+        var release = await store.Completion.Task.WaitAsync(Guard);
+        Assert.Equal(!failHistory, release.Sent);
+        Assert.Equal(failHistory ? 0 : 1, driver.Calls);
+        Assert.Null(release.Charge);
         Assert.Equal(1, store.Released);
     }
 
