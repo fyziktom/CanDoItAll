@@ -188,20 +188,20 @@ test("disposing one owner does not stop another owner's recording", async () => 
     assert.equal(harness.timers.size, 0);
 });
 
-test("12 chunks totaling 25 MiB are converted in recording order", async () => {
+test("12 fragments totaling 25 MiB are encoded as a single complete recording", async () => {
     const harness = createHarness();
     await harness.api.startRecordingForOwner("exact");
     const recorder = harness.recorders[0];
     const sizes = [...Array(11).fill(1), 25 * 1024 * 1024 - 11];
     for (const size of sizes) {
-        recorder.ondataavailable({ data: { size } });
+        recorder.ondataavailable({ data: new Blob([new Uint8Array(size)]) });
     }
     const stop = harness.api.stopRecordingForOwner("exact");
     await recorder.onstop();
     const result = await stop;
-    assert.equal(result.chunks.length, 12);
-    assert.equal(result.base64, "");
-    assert.deepEqual(harness.reads, sizes);
+    assert.equal(result.chunks.length, 0);
+    assert.equal(result.base64, "AQ==");
+    assert.deepEqual(harness.reads, [25 * 1024 * 1024]);
     assert.equal(harness.streams[0].track.stopCount, 1);
     assert.equal(harness.timers.size, 0);
 });
@@ -210,7 +210,7 @@ test("single audio is transferred once and disposed after conversion", async () 
     const harness = createHarness();
     await harness.api.startRecordingForOwner("single");
     const recorder = harness.recorders[0];
-    recorder.ondataavailable({ data: { size: 1 } });
+    recorder.ondataavailable({ data: new Blob([new Uint8Array(1)]) });
     const stop = harness.api.stopRecordingForOwner("single");
     await recorder.onstop();
     const result = await stop;
@@ -226,7 +226,7 @@ test("an oversized final chunk rejects a pending stop before base64 conversion",
     const recorder = harness.recorders[0];
     recorder.ondataavailable({ data: { size: 25 * 1024 * 1024 } });
     const stop = harness.api.stopRecordingForOwner("size");
-    recorder.ondataavailable({ data: { size: 1 } });
+    recorder.ondataavailable({ data: new Blob([new Uint8Array(1)]) });
     await assert.rejects(stop, /size or chunk limit/);
     assert.equal(harness.streams[0].track.stopCount, 1);
     assert.equal(harness.reads.length, 0);

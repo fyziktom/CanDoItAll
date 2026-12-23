@@ -6,6 +6,58 @@ namespace CanDoItAll.Tests.Playwright;
 [Trait("Category", "Playwright")]
 [Trait("Category", "HostPlatform")]
 public sealed class ProcessVoiceBrowserTests {
+    [Fact]
+    public async Task Recorder_fragments_are_delivered_as_one_decodable_audio_file() {
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync();
+        await page.AddScriptTagAsync(new() {
+            Path = Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "src", "MAF", "Common",
+                "CanDoItAll.AgentFramework.Components", "wwwroot", "js", "agent-framework-voice.js")
+        });
+        var duration = await page.EvaluateAsync<double>("""
+            async () => {
+                const audio = new AudioContext();
+                const source = audio.createOscillator();
+                const destination = audio.createMediaStreamDestination();
+                source.connect(destination);
+                source.start();
+                await audio.resume();
+                Object.defineProperty(navigator, "mediaDevices", {
+                    value: { getUserMedia: async () => destination.stream }
+                });
+                let recorder;
+                let parts = 0;
+                window.MediaRecorder = class extends MediaRecorder {
+                    constructor(stream) {
+                        super(stream);
+                        recorder = this;
+                        this.addEventListener("dataavailable", e => parts += Number(e.data.size > 0));
+                    }
+                };
+                const voice = window.CanDoItAll.agentFramework.voice;
+                try {
+                    await voice.startRecordingForOwner("tone");
+                    const delay = () => new Promise(resolve => setTimeout(resolve, 500));
+                    await delay();
+                    recorder.requestData();
+                    await delay();
+                    const recording = await voice.stopRecordingForOwner("tone");
+                    if (parts < 2 || recording.chunks.length || !recording.base64) {
+                        throw new Error("Expected several recorder fragments and one complete recording.");
+                    }
+                    const bytes = Uint8Array.from(atob(recording.base64), ch => ch.charCodeAt(0));
+                    return (await audio.decodeAudioData(bytes.buffer)).duration;
+                } finally {
+                    voice.disposeOwner("tone");
+                    source.stop();
+                    await audio.close();
+                }
+            }
+            """);
+        Assert.True(duration > 0.7, $"Decoded only {duration} s of two audio fragments.");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

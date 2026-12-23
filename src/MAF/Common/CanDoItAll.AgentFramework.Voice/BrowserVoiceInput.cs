@@ -20,7 +20,8 @@ public static class BrowserVoiceInput {
     public static async Task<AgentVoiceTranscriptionResult> TranscribeAsync(this BrowserVoiceRecording recording,
         IAgentVoiceService voice, Func<CancellationToken, ValueTask> verify, CancellationToken token) {
         token.ThrowIfCancellationRequested();
-        if (recording.Chunks.Count > AgentVoiceInputCapacity.MaximumChunks) {
+        if (recording?.Chunks is null or { Count: > AgentVoiceInputCapacity.MaximumChunks } ||
+            recording.Base64 is null || recording.Chunks.Any(chunk => string.IsNullOrWhiteSpace(chunk?.Base64))) {
             throw InvalidRecording();
         }
         var characters = recording.Chunks.Count == 0
@@ -28,6 +29,11 @@ public static class BrowserVoiceInput {
         if (characters <= 0 || characters > ((AgentVoiceInputCapacity.MaximumAudioBytes + 2) / 3 + AgentVoiceInputCapacity.MaximumChunks) * 4L ||
             recording.Chunks.Count > 0 && !string.IsNullOrEmpty(recording.Base64) &&
             (recording.Chunks.Count != 1 || recording.Base64 != recording.Chunks[0].Base64)) {
+            throw InvalidRecording();
+        }
+        if (recording.Chunks.Count == 0
+            ? !System.Buffers.Text.Base64.IsValid(recording.Base64)
+            : recording.Chunks.Any(chunk => !System.Buffers.Text.Base64.IsValid(chunk.Base64))) {
             throw InvalidRecording();
         }
         var encoded = checked((int)(recording.Chunks.Count == 0 ? characters : characters + recording.Base64.Length) * sizeof(char));

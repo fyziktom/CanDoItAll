@@ -162,20 +162,16 @@ window.CanDoItAll.agentFramework.voice = (function () {
                 const recordedChunks = state.chunks.slice();
                 releaseRecording(state, recorder);
                 try {
-                    const recordingChunks = await Promise.all(recordedChunks.map(async (chunk, index) => {
-                        const chunkContentType = chunk.type || contentType;
-                        return {
-                            base64: await blobToBase64(chunk),
-                            contentType: chunkContentType,
-                            fileName: resolveChunkFileName(chunkContentType, index)
-                        };
-                    }));
-                    const base64 = recordingChunks.length === 1 ? recordingChunks[0].base64 : "";
+                    const recording = new Blob(recordedChunks, { type: contentType });
+                    if (recording.size > maximumAudioBytes) {
+                        throw new Error("The recording exceeds the audio size limit.");
+                    }
+                    const base64 = recording.size ? await blobToBase64(recording) : "";
                     complete(() => resolve({
                         base64,
                         contentType,
                         fileName: resolveFileName(contentType),
-                        chunks: recordingChunks.length === 1 ? [] : recordingChunks
+                        chunks: []
                     }));
                 } catch (error) {
                     complete(() => reject(error));
@@ -278,17 +274,6 @@ window.CanDoItAll.agentFramework.voice = (function () {
         }
 
         return "voice-input.webm";
-    }
-
-    function resolveChunkFileName(contentType, index) {
-        const fileName = resolveFileName(contentType);
-        const extensionIndex = fileName.lastIndexOf(".");
-        const suffix = `-${index + 1}`;
-        if (extensionIndex < 0) {
-            return `${fileName}${suffix}`;
-        }
-
-        return `${fileName.substring(0, extensionIndex)}${suffix}${fileName.substring(extensionIndex)}`;
     }
 
     function normalizePlaybackContentType(contentType) {

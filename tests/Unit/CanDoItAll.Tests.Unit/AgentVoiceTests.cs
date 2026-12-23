@@ -765,6 +765,23 @@ public sealed class AgentVoiceTests
     }
 
     [Fact]
+    public async Task Malformed_browser_recordings_are_rejected_before_permission_or_transcription() {
+        var (service, driver) = CreateVoiceService(CreateProvider(), results: ["unexpected"]);
+        BrowserVoiceRecording[] recordings = [
+            new() { Chunks = null! },
+            new() { Chunks = [null!] },
+            new() { Base64 = null! },
+            new() { Chunks = [new() { Base64 = null! }] }
+        ];
+        foreach (var recording in recordings) {
+            var error = await Assert.ThrowsAsync<AgentVoiceException>(() => recording.TranscribeAsync(service,
+                _ => throw new InvalidOperationException("Invalid recording reached verification."), default));
+            Assert.Equal(AgentVoiceFailureKind.InvalidInput, error.Kind);
+        }
+        Assert.Empty(driver.TranscriptionRequests);
+    }
+
+    [Fact]
     public async Task Browser_limits_are_applied_before_decoding_or_contacting_the_driver() {
         var (service, driver) = CreateVoiceService(CreateProvider(), results: ["one", "two"]);
         var recording = new BrowserVoiceRecording {
