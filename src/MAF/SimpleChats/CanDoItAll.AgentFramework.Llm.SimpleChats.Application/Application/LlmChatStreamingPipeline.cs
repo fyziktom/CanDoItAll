@@ -3,6 +3,7 @@ using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using CanDoItAll.SharedKernel;
+using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 
@@ -10,7 +11,8 @@ public sealed class LlmChatStreamingPipeline(
     LlmChatOperationEventJournal eventJournal,
     LlmChatStreamingOptions options,
     TimeProvider timeProvider,
-    LlmChatStreamingConsumerState consumerState)
+    LlmChatStreamingConsumerState consumerState,
+    ILogger<LlmChatStreamingPipeline>? logger = null)
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
@@ -37,8 +39,13 @@ public sealed class LlmChatStreamingPipeline(
                 : await ConsumeCoreAsync(operationId, updates, completed => incomplete = !IsComplete(completed),
                     confirmPolicy, cancellationToken);
         } catch {
-            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            await inspectOutput(string.Empty, true, cleanup.Token);
+            try {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3), timeProvider);
+                await inspectOutput(string.Empty, true, cleanup.Token);
+            } catch (Exception error) {
+                logger?.LogWarning("Incomplete Simple Chat output audit could not be confirmed for {OperationId} ({FailureType}).",
+                    operationId.Value, error.GetType().Name);
+            }
             throw;
         }
         incomplete |= result.ResponseText.Length > PromptOutputReservation.MaximumCharacters;
