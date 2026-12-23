@@ -21,7 +21,7 @@ public sealed class HistoryInvocationRecorder(
         var owner = context.Owner is { } source
             ? new CanonicalEvidenceReference(partition, source.Kind, source.OwnerId, source.EvidenceId) : null;
         var start = new HistoryAttemptStart(new(Guid.NewGuid()), partition,
-            new(expected.Generation, 0), context.RequestId, new(Guid.NewGuid()), HistoryStorageTimestamp.Normalize(clock.GetUtcNow()),
+            new(expected.Generation, 0), context.RequestId, context.DispatchAttemptId ?? ProviderAttemptId.New(), HistoryStorageTimestamp.Normalize(clock.GetUtcNow()),
             invocation.Provider, invocation.Operation, context.Workload, context.Caller,
             HistoryPolicyStore.Snapshot(row), owner, context.CorrelationId) {
             ExternalReference = context.ExternalReference

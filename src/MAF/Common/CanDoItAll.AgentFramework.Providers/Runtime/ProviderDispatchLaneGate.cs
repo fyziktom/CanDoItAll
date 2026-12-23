@@ -1,8 +1,12 @@
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 
 namespace CanDoItAll.AgentFramework.Providers;
 
 public interface IProviderDispatchLaneGate {
+    ValueTask<IAsyncDisposable> EnterRuntimeAsync<T>(ProviderRuntimeDispatchContext<T> context, CancellationToken cancellationToken) =>
+        EnterAsync(context.Query, cancellationToken: cancellationToken);
+
     ValueTask<IAsyncDisposable> EnterAsync(
         ProviderDispatchQuery query,
         string? subdriverKind = null,
@@ -15,7 +19,8 @@ public sealed class ProviderDispatchCapacityException()
 public readonly record struct ProviderDispatchSnapshot(int Resources, int Waiting, int Active, int PeakPending,
     long Admitted, long Refused, long CancelledWhileWaiting, long Released);
 
-public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFactory) : IProviderDispatchLaneGate {
+public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFactory,
+    IProviderDispatchReservations? reservations = null) : IProviderDispatchLaneGate {
     internal const int MaximumPending = 64;
     private const int MaximumPendingPerEndpoint = 16;
     private const int RemoteParallelism = 4;
@@ -40,8 +45,33 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
         string? subdriverKind = null, CancellationToken cancellationToken = default) {
         ArgumentNullException.ThrowIfNull(query);
         cancellationToken.ThrowIfCancellationRequested();
+        var shared = reservations?.Resolve(query.Provider.Id);
+        if (shared is null) {
+            return EnterLocal(query, subdriverKind, null, null, cancellationToken);
+        }
+        if (shared.Budget is not null || shared.PerAccount > 0) {
+            throw new ProviderReservationRejectedException();
+        }
+        var lease = new ProviderSharedDispatchLease(reservations!,
+            new(query.Provider.Id, Guid.NewGuid(), null, query.IsBackground, []), null);
+        lease.Started();
+        return lease.AcquireAsync(EnterLocal(query, subdriverKind, shared, null, cancellationToken), cancellationToken);
+    }
+
+    public ValueTask<IAsyncDisposable> EnterRuntimeAsync<T>(ProviderRuntimeDispatchContext<T> context, CancellationToken cancellationToken) {
+        cancellationToken.ThrowIfCancellationRequested();
+        var shared = reservations?.Resolve(context.Query.Provider.Id);
+        if (shared is null) {
+            return EnterLocal(context.Query, null, null, null, cancellationToken);
+        }
+        var lease = ProviderSharedDispatchLease.Prepare(reservations!, shared, context);
+        return lease.AcquireAsync(EnterLocal(context.Query, null, shared, lease.AccountId, cancellationToken), cancellationToken);
+    }
+
+    private ValueTask<IAsyncDisposable> EnterLocal(ProviderDispatchQuery query, string? subdriverKind,
+        ProviderSharedResource? shared, Guid? account, CancellationToken cancellationToken) {
         var limits = providerFactory.GetDispatchLimits(query);
-        var endpoint = Endpoint.For(query.Provider);
+        var endpoint = shared is null ? Endpoint.For(query.Provider) : new Endpoint(shared.Id.ToString("N"), 0, false);
         var key = ProviderDispatchKey.FromQuery(query, subdriverKind ?? query.Capability.ToString());
         var depth = limits.MaxQueueDepth > 0 ? Math.Min(limits.MaxQueueDepth, MaximumPendingPerEndpoint) : MaximumPendingPerEndpoint;
         lock (gate) {
@@ -50,14 +80,16 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
                 throw new ProviderDispatchCapacityException();
             }
             if (!resources.TryGetValue(endpoint, out var resource)) {
-                resource = new(endpoint);
+                resource = new(endpoint, shared);
                 resources.Add(endpoint, resource);
             }
-            if (resource.Active.Count + resource.Waiting.Count >= depth) {
+            if (resource.Active.Count + resource.Waiting.Count >= depth ||
+                shared?.PerAccount > 0 && depth > 1 && resource.Waiting.Count(t => t.AccountId == account)
+                    + resource.Active.Count(t => t.AccountId == account) >= depth - 1) {
                 refused++;
                 throw new ProviderDispatchCapacityException();
             }
-            var ticket = new Ticket(this, resource, key, Math.Max(1, limits.MaxInFlightBatches), query.IsBackground);
+            var ticket = new Ticket(this, resource, key, Math.Max(1, limits.MaxInFlightBatches), query.IsBackground, account);
             pending++;
             admitted++;
             peakPending = Math.Max(peakPending, pending);
@@ -101,6 +133,7 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
         while (resource.Next() is { } next) {
             resource.Waiting.Remove(next);
             resource.Active.Add(next);
+            resource.LastAccount = next.AccountId;
             resource.ConsecutiveInteractive = next.IsBackground ? 0 : Math.Min(InteractiveBurst, resource.ConsecutiveInteractive + 1);
             next.Granted.SetResult(next);
         }
@@ -116,28 +149,35 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
         }
     }
 
-    private sealed class Resource(Endpoint endpoint) {
+    private sealed class Resource(Endpoint endpoint, ProviderSharedResource? shared) {
         public Endpoint Endpoint { get; } = endpoint;
+        public Guid? LastAccount { get; set; }
         public List<Ticket> Waiting { get; } = [];
         public List<Ticket> Active { get; } = [];
         public int ConsecutiveInteractive { get; set; }
 
         public Ticket? Next() {
             var preferBackground = ConsecutiveInteractive >= InteractiveBurst;
-            Ticket? alternative = null;
+            Ticket? selected = null;
             foreach (var ticket in Waiting) {
                 if (!CanRun(ticket)) {
                     continue;
                 }
-                if (ticket.IsBackground == preferBackground) {
-                    return ticket;
+                if (selected is null || ticket.IsBackground != selected.IsBackground && ticket.IsBackground == preferBackground ||
+                    ticket.IsBackground == selected.IsBackground && selected.AccountId == LastAccount && ticket.AccountId != LastAccount) {
+                    selected = ticket;
                 }
-                alternative ??= ticket;
             }
-            return alternative;
+            return selected;
         }
 
         private bool CanRun(Ticket ticket) {
+            if (shared is not null) {
+                return Active.Count < shared.Capacity &&
+                    (shared.PerAccount == 0 || Active.Count(t => t.AccountId == ticket.AccountId) < shared.PerAccount) &&
+                    (!ticket.IsBackground || Active.Count(t => t.IsBackground) < Math.Max(1, shared.Capacity / 2)) &&
+                    Active.Count(t => t.Key == ticket.Key) < ticket.Limit;
+            }
             if (Endpoint.Local) {
                 return Active.Count < ticket.Limit && Active.TrueForAll(item => Active.Count < item.Limit);
             }
@@ -149,11 +189,12 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
     }
 
     private sealed class Ticket(ProviderDispatchLaneGate owner, Resource resource, ProviderDispatchKey key, int limit,
-        bool background) : IAsyncDisposable {
+        bool background, Guid? accountId) : IAsyncDisposable {
         public Resource Resource { get; } = resource;
         public ProviderDispatchKey Key { get; } = key;
         public int Limit { get; } = limit;
         public bool IsBackground { get; } = background;
+        public Guid? AccountId { get; } = accountId;
         public TaskCompletionSource<IAsyncDisposable> Granted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void Cancel(CancellationToken token) => owner.Release(this, token);

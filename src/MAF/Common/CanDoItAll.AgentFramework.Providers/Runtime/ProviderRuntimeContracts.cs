@@ -165,6 +165,9 @@ public sealed record ProviderRuntimeDispatchContext<TPayload>(
     Guid CorrelationId) {
     public ProviderAttemptId AttemptId { get; init; }
     public ProviderTransferId TransferId { get; } = ProviderTransferId.New();
+    internal ProviderSharedDispatchLease? SharedLease { get; init; }
+    public void ReportCompletion(ProviderChatCompleted completion) => SharedLease?.Observe(completion);
+    public void ReportCompletion(ProviderChatCompletionResult completion) => SharedLease?.Observe(completion);
 }
 
 public interface IProviderRuntimeDescriptorSource
@@ -435,17 +438,24 @@ public sealed class ProviderRuntimeHandle : IProviderRuntimeHandle
         try {
             await using var registration = token.Register(Cancel);
             token.ThrowIfCancellationRequested();
-            lease.Lane = await dispatchLaneGate.EnterAsync(request.Query, cancellationToken: token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            ObjectDisposedException.ThrowIf(IsDisposed, this);
-            Descriptor.EnsureCurrent();
             var context = new ProviderRuntimeDispatchContext<TPayload>(Descriptor, request.Query, request.Payload, attempt.Key) {
                 AttemptId = attempt.Value
             };
+            lease.Lane = await dispatchLaneGate.EnterRuntimeAsync(context, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            Descriptor.EnsureCurrent();
+            var shared = lease.Lane as ProviderSharedDispatchLease;
+            if (shared is not null) {
+                context = shared.Start(context);
+            }
             var result = await sendAsync(context, token).ConfigureAwait(false);
             if (result is ProviderInferenceRelayTransportResponse body) {
                 body.BindDispatch(lease, token, lease.Shutdown, context.AttemptId, context.TransferId);
                 bodyOwnsLease = true;
+            } else if (shared is not null) {
+                shared.Observe(result);
+                await shared.DisposeAsync().ConfigureAwait(false);
             }
             if (token.IsCancellationRequested) {
                 Cancel();
@@ -459,7 +469,7 @@ public sealed class ProviderRuntimeHandle : IProviderRuntimeHandle
             Cancel();
         } catch (Exception exception) {
             if (pendingRequests.TryRemove(attempt)) {
-                completion.SetException(exception is not ProviderDispatchCapacityException &&
+                completion.SetException(exception is not (ProviderDispatchCapacityException or ProviderReservationRejectedException) &&
                     ProviderFailureDisclosurePolicy.RequiresSanitization(request.Query.Provider)
                     ? ProviderFailureDisclosurePolicy.CreateBoundaryException(
                         request.Query.Provider, ProviderFailureOperation.RuntimeRequest, exception)

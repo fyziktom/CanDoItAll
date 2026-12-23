@@ -217,7 +217,7 @@ public sealed class ProviderDispatchLaneGateTests(ITestOutputHelper output)
         Assert.Equal(0, handle.InFlightRequestCount);
     }
 
-    private static ProviderProfile CreateProvider(Guid providerId)
+    internal static ProviderProfile CreateProvider(Guid providerId)
     {
         return new ProviderProfile(
             providerId,
@@ -251,7 +251,7 @@ public sealed class ProviderDispatchLaneGateTests(ITestOutputHelper output)
             model);
     }
 
-    private sealed class FakeProviderFactory(ProviderDispatchLimits limits) : IAgentProviderFactory
+    internal sealed class FakeProviderFactory(ProviderDispatchLimits limits) : IAgentProviderFactory
     {
         public IReadOnlyList<ProviderCapabilityDescriptor> ListCapabilities(ProviderKind providerKind)
         {

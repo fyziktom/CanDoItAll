@@ -12,6 +12,9 @@ public static class ProviderHistoryPersistenceServiceCollectionExtensions {
             AppDbContextOptionsConfigurator.Configure(optionsBuilder, database.Profile);
         });
         services.AddSingleton<HistoryPartitionStore>();
+        services.TryAddSingleton<SharedProviderDispatchReservations>();
+        services.TryAddSingleton<IProviderDispatchReservations>(provider => provider.GetRequiredService<SharedProviderDispatchReservations>());
+        services.TryAddSingleton<IProviderDispatchReports>(provider => provider.GetRequiredService<SharedProviderDispatchReservations>());
         services.AddSingleton<IProviderHistoryPartition>(serviceProvider => serviceProvider.GetRequiredService<HistoryPartitionStore>());
         services.AddSingleton<HistoryHostLeaseStore>();
         services.AddSingleton<HistoryTextProtector>();

@@ -300,6 +300,9 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapter(
                             authorized,
                             token).ConfigureAwait(false))
                         {
+                            if (update is ProviderChatCompleted completed) {
+                                context.ReportCompletion(completed);
+                            }
                             await writer.WriteAsync(update, token).ConfigureAwait(false);
                         }
 
@@ -309,6 +312,7 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapter(
                     var result = await dispatchPlan.CompletedDriver!.CompleteChatAsync(
                         authorized,
                         token).ConfigureAwait(false);
+                    context.ReportCompletion(result);
                     if (!string.IsNullOrWhiteSpace(result.ResponseText))
                     {
                         await writer.WriteAsync(
