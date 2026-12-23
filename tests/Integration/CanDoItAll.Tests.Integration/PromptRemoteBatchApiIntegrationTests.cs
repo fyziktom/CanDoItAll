@@ -152,6 +152,66 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
     }
 
     [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public async Task Durable_cancellation_blocks_only_unsent_transfers_and_preserves_unknown_charges(
+        bool submitting, bool sent, bool loseAcknowledgement) {
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var phase = submitting ? Call.Submit : Call.Upload;
+        var probe = new Probe {
+            LoseSubmission = loseAcknowledgement,
+            TransferBarrier = async (call, transferred, token) => {
+                if (call == phase && transferred == sent) {
+                    reached.TrySetResult();
+                    await resume.Task.WaitAsync(token);
+                }
+            }
+        };
+        await using var host = await HostAsync(probe);
+        var plan = await PrepareAsync(host);
+        var client = host.Client;
+        await PostAsync<PromptExperimentReport>(client, Runs, plan);
+        var advance = SendAsync(client, plan);
+        try {
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            var pending = await CancelAsync(client, plan);
+            Assert.False(advance.IsCompleted);
+            Assert.Equal(submitting ? PromptRemotePhase.Submitting : PromptRemotePhase.Uploading, pending.Remote?.Phase);
+            Assert.Equal(3 * Ceiling, pending.Budget?.ReservedUsd);
+            Assert.Equal(sent, probe.Calls.Contains(phase));
+        } finally {
+            resume.TrySetResult();
+        }
+        var report = await advance.WaitAsync(TimeSpan.FromSeconds(20));
+        if (loseAcknowledgement) {
+            Assert.Equal(PromptRemotePhase.Uncertain, report.Remote?.Phase);
+            Assert.Equal(new PromptExperimentBudget(plan.BudgetUsd, plan.BudgetUsd, 0, 3 * Ceiling, 3), report.Budget);
+            Assert.Equal(report.Remote, (await CancelAsync(client, plan)).Remote);
+            Assert.Equal(report.Remote, (await SendAsync(client, plan)).Remote);
+            Assert.Equal([Call.Upload, Call.Submit], probe.Calls);
+            return;
+        }
+        if (submitting && sent) {
+            Assert.Equal(PromptRemotePhase.Cancelling, report.Remote?.Phase);
+            Assert.Equal(3 * Ceiling, report.Budget?.ReservedUsd);
+            Assert.Equal([Call.Upload, Call.Submit, Call.Cancel], probe.Calls);
+            report = await PollAsync(client, plan);
+            Assert.Equal([Call.Upload, Call.Submit, Call.Cancel, Call.Poll, Call.Results, Call.Cleanup], probe.Calls);
+        } else if (submitting || sent) {
+            Assert.Equal([Call.Upload, Call.Discard], probe.Calls);
+        } else {
+            Assert.Empty(probe.Calls);
+        }
+        Assert.Equal(new PromptRemoteBatch(PromptRemotePhase.Cancelled, 0, 0, true, true), report.Remote);
+        Assert.All(report.Positions, item => Assert.Equal(PromptAttemptState.Cancelled, item.State));
+        Assert.Equal(new PromptExperimentBudget(plan.BudgetUsd, plan.BudgetUsd, 0, 0, 0), report.Budget);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -199,15 +259,17 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
     }
 
     [Theory]
-    [InlineData(PromptExperimentMode.LocalBatch)]
-    [InlineData(PromptExperimentMode.Managed)]
-    public async Task Independent_detector_rows_are_revalidated_while_one_inspection_is_still_waiting(PromptExperimentMode mode) {
+    [InlineData(PromptExperimentMode.LocalBatch, PromptExperimentMethod.Pattern)]
+    [InlineData(PromptExperimentMode.LocalBatch, PromptExperimentMethod.Similarity)]
+    [InlineData(PromptExperimentMode.Managed, PromptExperimentMethod.Pattern)]
+    public async Task Independent_detector_rows_are_revalidated_while_one_inspection_is_still_waiting(
+        PromptExperimentMode mode, PromptExperimentMethod method) {
         var firewall = new InspectionProbe(true) { HoldMiddle = true };
         var remote = new Probe();
         await using var host = await HostAsync(remote, firewall: firewall);
         var remotePlan = await PrepareAsync(host);
         var targets = await host.Client.GetFromJsonAsync<PromptExperimentTarget[]>(Runs + "/targets");
-        var detector = Assert.Single(targets!, target => target.Method == PromptExperimentMethod.Pattern);
+        var detector = Assert.Single(targets!, target => target.Method == method);
         var plan = remotePlan with { Mode = mode, Candidates = [new(detector)], BudgetUsd = 0m, Parallelism = 2 };
         var queued = await PostAsync<PromptExperimentReport>(host.Client, Runs, plan);
         var advance = SendAsync(host.Client, plan);
@@ -277,13 +339,15 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
         Assert.Single(remote.Calls, call => call == Call.Submit);
     }
 
-    [Fact]
-    public async Task Local_rows_approved_before_a_policy_change_are_suppressed_at_settlement() {
+    [Theory]
+    [InlineData(PromptExperimentMethod.Pattern)]
+    [InlineData(PromptExperimentMethod.Similarity)]
+    public async Task Local_rows_approved_before_a_policy_change_are_suppressed_at_settlement(PromptExperimentMethod method) {
         var firewall = new InspectionProbe(true) { Output = PromptOutputMode.Enforce, ExpireAfterOutputs = 3 };
         await using var host = await HostAsync(new Probe(), firewall: firewall);
         var source = await PrepareAsync(host);
         var targets = await host.Client.GetFromJsonAsync<PromptExperimentTarget[]>(Runs + "/targets");
-        var detector = Assert.Single(targets!, target => target.Method == PromptExperimentMethod.Pattern);
+        var detector = Assert.Single(targets!, target => target.Method == method);
         var plan = source with { Mode = PromptExperimentMode.LocalBatch, Candidates = [new(detector)], BudgetUsd = 0m };
         await PostAsync<PromptExperimentReport>(host.Client, Runs, plan);
         var report = await SendAsync(host.Client, plan);
@@ -463,6 +527,7 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
         private static readonly RemoteBatchJob Job = new("batch-lifecycle", Upload);
         public Action? AfterUpload { get; init; }
         public Action? BeforeSubmit { get; init; }
+        public Func<Call, bool, CancellationToken, Task>? TransferBarrier { get; init; }
         public bool FailFirstCleanup { get; init; }
         public string ResultText { get; init; } = "no";
         public bool RejectSubmission { get; init; }
@@ -472,8 +537,14 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
         public IReadOnlyList<RemoteBatchInput> Inputs { get; private set; } = [];
 
         public async Task<RemoteBatchUpload> UploadAsync(RemoteBatchContext context, IReadOnlyList<RemoteBatchInput> inputs, CancellationToken token) {
-            Calls.Add(Call.Upload);
+            if (TransferBarrier is not null) {
+                await TransferBarrier(Call.Upload, false, token);
+            }
             await context.RevalidateAsync(token);
+            Calls.Add(Call.Upload);
+            if (TransferBarrier is not null) {
+                await TransferBarrier(Call.Upload, true, token);
+            }
             Context = context;
             Inputs = inputs;
             AfterUpload?.Invoke();
@@ -482,8 +553,14 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
 
         public async Task<RemoteBatchStatus> SubmitAsync(RemoteBatchContext context, RemoteBatchUpload upload, CancellationToken token) {
             BeforeSubmit?.Invoke();
+            if (TransferBarrier is not null) {
+                await TransferBarrier(Call.Submit, false, token);
+            }
             await context.RevalidateAsync(token);
             Calls.Add(Call.Submit);
+            if (TransferBarrier is not null) {
+                await TransferBarrier(Call.Submit, true, token);
+            }
             Assert.Equal(Upload, upload);
             if (RejectSubmission) {
                 throw new RemoteBatchException(RemoteBatchFailure.Rejected);

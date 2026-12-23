@@ -12,6 +12,18 @@ public sealed partial class PromptExperiments {
     private static Checkpoint ReadCheckpoint(PromptExperimentRecord run) =>
         JsonSerializer.Deserialize<Checkpoint>(run.RemoteJson!) ?? throw new InvalidDataException("Invalid batch checkpoint.");
 
+    private PromptBatchContext RemoteContext(PromptExperimentPlan plan, PromptTestSuiteOwner owner) =>
+        Context(plan, owner) with {
+            CancellationRequestedAsync = async (phase, token) => {
+                await using var db = await factory.CreateDbContextAsync(token);
+                var checkpoint = ReadCheckpoint(await ReadAsync(db, owner, plan.RunId, token));
+                if (checkpoint.Preparing || checkpoint.Status.Terminal || checkpoint.Status.Phase != phase) {
+                    throw Conflict();
+                }
+                return checkpoint.CancelRequested;
+            }
+        };
+
     private PromptRemoteBatch? RemoteStatus(PromptExperimentRecord run) {
         if (run.RemoteJson is null) {
             return null;
@@ -54,7 +66,7 @@ public sealed partial class PromptExperiments {
         foreach (var slot in slots) {
             Claim(db, slot, clock.GetUtcNow());
         }
-        var context = Context(plan, owner);
+        var context = RemoteContext(plan, owner);
         var status = new PromptRemoteBatch(PromptRemotePhase.Uploading, 0, 0, false, false);
         await SaveCheckpointAsync(db, run, status, null, preparing: true);
         PromptRemotePreparation prepared;
@@ -73,6 +85,9 @@ public sealed partial class PromptExperiments {
         PromptRemoteHandle upload;
         try {
             upload = await prepared.UploadAsync(token);
+        } catch (PromptBatchCancelledBeforeSendException) {
+            await StopBeforeSubmitAsync(db, run, context, slots, status, null, true, token);
+            return;
         } catch (PromptBatchRejectedException) {
             await RejectAsync(db, run, context, slots, status, null, token);
             return;
@@ -166,6 +181,9 @@ public sealed partial class PromptExperiments {
         PromptRemoteProgress progress;
         try {
             progress = await prepared.SubmitAsync(upload, token);
+        } catch (PromptBatchCancelledBeforeSendException) {
+            await StopBeforeSubmitAsync(db, run, context, slots, status, upload, true, token);
+            return;
         } catch (PromptBatchRejectedException) {
             await RejectAsync(db, run, context, slots, status, upload, token);
             return;
@@ -197,7 +215,7 @@ public sealed partial class PromptExperiments {
         if (plan.Mode != PromptExperimentMode.OpenAiBatch) {
             throw new InvalidDataException("Incomplete batch state.");
         }
-        var context = Context(plan, owner);
+        var context = RemoteContext(plan, owner);
         db.Attach(run);
         if (request is null && !status.Terminal && !checkpoint.CancelRequested) {
             await CheckAsync(owner, true, token);

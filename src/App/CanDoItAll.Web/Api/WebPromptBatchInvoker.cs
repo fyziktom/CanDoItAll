@@ -45,7 +45,7 @@ internal sealed partial class WebPromptExperimentInvoker {
 
     private const int MaximumInspections = 4;
 
-    private sealed record CheckedRow(PromptExperimentInput Input, string Text, PromptAuthorization Permission);
+    internal sealed record CheckedRow(PromptExperimentInput Input, string Text, PromptAuthorization Permission);
 
     private static void ValidateRows(IReadOnlyList<PromptExperimentInput> rows, PromptTestSuiteOwner owner) {
         if (rows.Count is < 1 or > PromptExperimentDetectors.MaximumBatchSize ||
@@ -55,43 +55,9 @@ internal sealed partial class WebPromptExperimentInvoker {
         }
     }
 
-    private async IAsyncEnumerable<IReadOnlyList<CheckedRow>> CheckedRowsAsync(
-        IReadOnlyList<PromptExperimentInput> rows, RowAccess access,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token) {
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var pending = new List<Task<CheckedRow>>();
-        var next = 0;
-        try {
-            while (next < rows.Count || pending.Count > 0) {
-                var ready = new List<CheckedRow>();
-                while (next < rows.Count && pending.Count < MaximumInspections) {
-                    token.ThrowIfCancellationRequested();
-                    var check = InspectAsync(rows[next++], stop.Token);
-                    if (check.IsCompletedSuccessfully) {
-                        ready.Add(await check);
-                    } else {
-                        pending.Add(check);
-                    }
-                }
-                if (ready.Count == 0) {
-                    await Task.WhenAny(pending);
-                }
-                foreach (var done in pending.Where(task => task.IsCompleted).ToArray()) {
-                    pending.Remove(done);
-                    ready.Add(await done);
-                }
-                yield return ready;
-            }
-        } finally {
-            if (pending.Count > 0) {
-                await stop.CancelAsync();
-                try {
-                    await Task.WhenAll(pending);
-                } catch (OperationCanceledException) when (stop.IsCancellationRequested) {
-                    // Remaining inspections belong to a batch the caller abandoned.
-                }
-            }
-        }
+    private IAsyncEnumerable<IReadOnlyList<CheckedRow>> CheckedRowsAsync(
+        IReadOnlyList<PromptExperimentInput> rows, RowAccess access, CancellationToken token, TimeProvider? similarityClock = null) {
+        return GroupChecksAsync(rows, InspectAsync, similarityClock, token);
 
         async Task<CheckedRow> InspectAsync(PromptExperimentInput input, CancellationToken ct) {
             var text = input.Input;
@@ -103,6 +69,70 @@ internal sealed partial class WebPromptExperimentInvoker {
             }
             return new(input, text, await InspectRowAsync(input, text, access, ct));
         }
+    }
+
+    internal static async IAsyncEnumerable<IReadOnlyList<CheckedRow>> GroupChecksAsync(
+        IReadOnlyList<PromptExperimentInput> rows, Func<PromptExperimentInput, CancellationToken, Task<CheckedRow>> inspect,
+        TimeProvider? similarityClock,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token) {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var pending = new List<(PromptExperimentMethod Method, Task<CheckedRow> Check)>();
+        List<CheckedRow>? waiting = null;
+        Task? deadline = null;
+        var next = 0;
+        try {
+            while (next < rows.Count || pending.Count > 0) {
+                var ready = new List<CheckedRow>();
+                while (next < rows.Count && pending.Count < MaximumInspections) {
+                    token.ThrowIfCancellationRequested();
+                    var row = rows[next++];
+                    var check = inspect(row, stop.Token);
+                    if (check.IsCompletedSuccessfully) {
+                        ready.Add(await check);
+                    } else {
+                        pending.Add((row.Candidate.Target.Method, check));
+                    }
+                }
+                if (ready.Count == 0) {
+                    var checks = pending.Select(item => (Task)item.Check);
+                    await Task.WhenAny(deadline is null ? checks : checks.Append(deadline));
+                }
+                token.ThrowIfCancellationRequested();
+                foreach (var done in pending.Where(item => item.Check.IsCompleted).ToArray()) {
+                    pending.Remove(done);
+                    ready.Add(await done.Check);
+                }
+                if (similarityClock is not null && deadline?.IsCompleted != true &&
+                    pending.Any(item => item.Method == PromptExperimentMethod.Similarity)) {
+                    foreach (var row in ready.Where(CanWait).ToArray()) {
+                        deadline ??= Task.Delay(TimeSpan.FromMilliseconds(20), similarityClock, stop.Token);
+                        (waiting ??= []).Add(row);
+                        ready.Remove(row);
+                    }
+                } else if (waiting is not null) {
+                    waiting.AddRange(ready);
+                    ready = waiting;
+                    waiting = null;
+                    deadline = null;
+                }
+                if (ready.Count > 0) {
+                    yield return ready;
+                }
+            }
+        } finally {
+            await stop.CancelAsync();
+            if (pending.Count > 0) {
+                try {
+                    await Task.WhenAll(pending.Select(item => item.Check));
+                } catch (OperationCanceledException) when (stop.IsCancellationRequested) {
+                    // Remaining inspections belong to a batch the caller abandoned.
+                }
+            }
+        }
+
+        static bool CanWait(CheckedRow row) =>
+            row.Input.Candidate.Target.Method == PromptExperimentMethod.Similarity &&
+            row.Permission.Inspection is { Allowed: true, Verdict: not PromptVerdict.Bypassed };
     }
 
     public async Task<IReadOnlyList<PromptBatchOutcome>> EvaluateLocalAsync(IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token) {
@@ -122,7 +152,7 @@ internal sealed partial class WebPromptExperimentInvoker {
 
         var outcomes = new List<PromptBatchOutcome>(rows.Length);
         var access = new RowAccess(principal, CheckOwnerAsync);
-        await foreach (var ready in CheckedRowsAsync(rows, access, token)) {
+        await foreach (var ready in CheckedRowsAsync(rows, access, token, TimeProvider.System)) {
             await CheckOwnerAsync(token);
             var eligible = new List<CheckedRow>();
             foreach (var row in ready) {
@@ -186,19 +216,22 @@ internal sealed partial class WebPromptExperimentInvoker {
             }
         }
         var payload = rows.Select(row => new RemoteBatchInput(row.OperationId, row.Input, row.Candidate.Instruction)).ToArray();
-        var guarded = authority with { RevalidateAsync = CheckQueuedTransferAsync };
+        var cancelled = context.CancellationRequestedAsync ?? throw new PromptExperimentBlockedException();
         return new(UploadAsync, SubmitAsync);
 
-        async ValueTask CheckQueuedTransferAsync(CancellationToken ct) {
+        async ValueTask CheckQueuedTransferAsync(PromptRemotePhase phase, CancellationToken ct) {
             try {
-                await CheckTransferAsync(ct);
+                await CheckTransferAsync(ct, phase);
             } catch (PromptExperimentBlockedException) {
                 throw new RemoteBatchException(RemoteBatchFailure.BindingChanged);
             }
         }
 
-        async ValueTask CheckTransferAsync(CancellationToken ct) {
+        async ValueTask CheckTransferAsync(CancellationToken ct, PromptRemotePhase? phase = null) {
             await authority.RevalidateAsync(ct);
+            if (phase is { } current && await cancelled(current, ct)) {
+                throw new RemoteBatchException(RemoteBatchFailure.CancelledBeforeSend);
+            }
             foreach (var permission in permissions) {
                 await RequireCurrentAsync(permission, ct);
             }
@@ -206,12 +239,14 @@ internal sealed partial class WebPromptExperimentInvoker {
 
         async Task<PromptRemoteHandle> UploadAsync(CancellationToken ct) {
             await CheckTransferAsync(ct);
+            var guarded = authority with { RevalidateAsync = token => CheckQueuedTransferAsync(PromptRemotePhase.Uploading, token) };
             var file = await SendAsync(() => Remote.UploadAsync(guarded, payload, ct));
             return new(file.InputFileId, file.Binding);
         }
 
         async Task<PromptRemoteProgress> SubmitAsync(PromptRemoteHandle file, CancellationToken ct) {
             await CheckTransferAsync(ct);
+            var guarded = authority with { RevalidateAsync = token => CheckQueuedTransferAsync(PromptRemotePhase.Submitting, token) };
             return Progress(await SendAsync(() => Remote.SubmitAsync(guarded, new(file.FileId, file.Binding), ct)));
         }
     }
@@ -219,6 +254,8 @@ internal sealed partial class WebPromptExperimentInvoker {
     private static async Task<T> SendAsync<T>(Func<Task<T>> send) {
         try {
             return await send();
+        } catch (RemoteBatchException error) when (error.Kind == RemoteBatchFailure.CancelledBeforeSend) {
+            throw new PromptBatchCancelledBeforeSendException();
         } catch (RemoteBatchException error) when (error.Kind is RemoteBatchFailure.Rejected or RemoteBatchFailure.InvalidRequest
             or RemoteBatchFailure.CredentialUnavailable or RemoteBatchFailure.BindingChanged or RemoteBatchFailure.Unsupported) {
             throw new PromptBatchRejectedException();

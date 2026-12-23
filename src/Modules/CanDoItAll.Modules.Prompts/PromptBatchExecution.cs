@@ -6,7 +6,10 @@ using Microsoft.Extensions.Logging;
 namespace CanDoItAll.Modules.Prompts;
 
 public sealed record PromptBatchContext(Guid RunId, PromptTestSuiteOwner Owner, PromptExperimentCandidate Candidate,
-    int MaxOutputTokens);
+    int MaxOutputTokens) {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<PromptRemotePhase, CancellationToken, ValueTask<bool>>? CancellationRequestedAsync { get; init; }
+}
 
 public sealed record PromptRemoteHandle(string FileId, string Binding, string? JobId = null,
     string? OutputFileId = null, string? ErrorFileId = null);
@@ -18,6 +21,7 @@ public sealed record PromptBatchOutcome(Guid OperationId, PromptAttemptState Sta
 }
 
 public sealed class PromptBatchRejectedException : Exception;
+public sealed class PromptBatchCancelledBeforeSendException : Exception;
 
 public sealed record PromptRemotePreparation(
     Func<CancellationToken, Task<PromptRemoteHandle>> UploadAsync,
