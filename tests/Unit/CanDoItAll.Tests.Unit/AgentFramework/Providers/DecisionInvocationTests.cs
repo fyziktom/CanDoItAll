@@ -195,6 +195,20 @@ public sealed class DecisionInvocationTests {
     }
 
     [Fact]
+    public async Task Predicate_instructions_define_both_endpoints_and_omit_unrelated_answer_formats() {
+        await using var test = new Fixture(DecisionProtocol.StructuredChat);
+        test.Reply = _ => Chat("""{"green":0}""");
+        await test.InvokeAsync();
+        using var document = JsonDocument.Parse(Assert.Single(test.Calls).Body);
+        var instructions = document.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
+        Assert.Contains("1 for clearly true", instructions, StringComparison.Ordinal);
+        Assert.Contains("0 for clearly false", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("Choice", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("Score", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain(":null", instructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Structured_chat_uses_a_strict_schema_separate_user_content_and_one_validated_answer_per_question() {
         await using var test = new Fixture(DecisionProtocol.StructuredChat);
         test.Reply = _ => Chat("""{"color":"green","green":1,"level":0.8}""");
