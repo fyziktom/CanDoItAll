@@ -17,15 +17,18 @@ public sealed class PromptsDbContextTests {
             typeof(PromptTestSuiteRecord), typeof(PromptTestSuiteVersionRecord), typeof(PromptChangeRecord),
             typeof(PromptExperimentRecord), typeof(PromptExperimentSlotRecord),
             typeof(PromptPolicyRecord), typeof(PromptInspectionRecord), typeof(PromptClassifierRecord),
-            typeof(PromptPolicyAuthority), typeof(PromptPolicyHostRecord), typeof(PromptEffectRecord)
+            typeof(PromptPolicyAuthority), typeof(PromptPolicyHostRecord), typeof(PromptEffectRecord),
+            typeof(InferenceAdmission)
         }.OrderBy(type => type.Name), context.Model.GetEntityTypes().Select(entity => entity.ClrType).OrderBy(type => type.Name));
         var tokens = context.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties())
-            .Where(property => property.IsConcurrencyToken).ToDictionary(property => property.DeclaringType.ClrType);
-        Assert.Equal(4, tokens.Count);
-        Assert.Equal(nameof(PromptExperimentRecord.RemoteJson), tokens[typeof(PromptExperimentRecord)].Name);
-        Assert.Equal(nameof(PromptExperimentSlotRecord.Revision), tokens[typeof(PromptExperimentSlotRecord)].Name);
-        Assert.Equal(nameof(PromptTestSuiteRecord.Revision), tokens[typeof(PromptTestSuiteRecord)].Name);
-        var token = tokens[typeof(PromptArtifact)];
+            .Where(property => property.IsConcurrencyToken).ToLookup(property => property.DeclaringType.ClrType);
+        Assert.Equal(5, tokens.Count);
+        Assert.Equal(new[] { nameof(InferenceAdmission.OperationId), nameof(InferenceAdmission.Status) },
+            tokens[typeof(InferenceAdmission)].Select(property => property.Name).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(nameof(PromptExperimentRecord.RemoteJson), Assert.Single(tokens[typeof(PromptExperimentRecord)]).Name);
+        Assert.Equal(nameof(PromptExperimentSlotRecord.Revision), Assert.Single(tokens[typeof(PromptExperimentSlotRecord)]).Name);
+        Assert.Equal(nameof(PromptTestSuiteRecord.Revision), Assert.Single(tokens[typeof(PromptTestSuiteRecord)]).Name);
+        var token = Assert.Single(tokens[typeof(PromptArtifact)]);
         Assert.Equal(nameof(PromptArtifact.UpdatedAtUtc), token.Name);
         Assert.Equal(typeof(DateTimeOffset), token.ClrType);
         Assert.Throws<InvalidOperationException>(() => context.Set<SearchDocument>().ToList());
