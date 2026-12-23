@@ -6789,7 +6789,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
-      "sha256_lf": "498bb6c599cf767c3f9814b71bcf8d4696de8ef81c17d5ea5ccbfc6df78aa1a4",
+      "sha256_lf": "803d77c0e183b2646cfbf620222b28199f31378bf124f640e8f5a267b6654dd5",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -9187,7 +9187,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/wwwroot/js/agent-framework-voice.js",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/wwwroot/js/agent-framework-voice.js",
-      "sha256_lf": "b9050c761744469dfedc7795312558e84575252e4e86838ff70a7d791685136d",
+      "sha256_lf": "50561905b5ff4ae733f61f12e2219c9ece18539559922f1fbddd82d1fe3f7efc",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
