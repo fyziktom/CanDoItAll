@@ -1,5 +1,6 @@
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.Conversations.Components;
 using Microsoft.AspNetCore.Components;
@@ -16,6 +17,7 @@ public partial class SharedAgentWindowContent {
     private bool canUseVoice;
     private bool voiceEnabled;
     private bool recording;
+    private HistoryCaller? voiceCaller;
     private VoiceDraft voiceDraft;
     private long draftRevision;
     private bool transcribing;
@@ -101,16 +103,17 @@ public partial class SharedAgentWindowContent {
         if (!VoiceCurrent(owner)) {
             return null;
         }
-        var access = await Assistant.VoiceAccessAsync(Agent.Id, lifetime.Token);
+        var (access, caller) = await Assistant.VoiceAccessAsync(Agent.Id, lifetime.Token);
         if (!VoiceCurrent(owner)) {
             return null;
         }
-        if (!access.CanUseVoiceMode) {
+        if (!access.CanUseVoiceMode || voiceCaller is not null && voiceCaller != caller) {
             canUseVoice = false;
             await StopVoiceAsync();
             error = "Voice access for this agent has changed.";
             return null;
         }
+        voiceCaller = caller;
         return access;
     }
 
@@ -151,7 +154,7 @@ public partial class SharedAgentWindowContent {
                     if (await CheckVoiceAsync(owner) is null) {
                         throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
                     }
-                }, lifetime.Token);
+                }, lifetime.Token, voiceCaller ?? throw new UnauthorizedAccessException());
                 if (!VoiceCurrent(owner)) {
                     return;
                 }
@@ -199,6 +202,7 @@ public partial class SharedAgentWindowContent {
         try {
             await Js.InvokeVoidAsync(VoiceJs + "clearAudioQueueForOwner", lifetime.Token, owner);
             var request = new AgentVoiceSynthesisRequest(turn.Answer, access) {
+                Caller = voiceCaller ?? throw new UnauthorizedAccessException(),
                 RevalidateAsync = async token => {
                     if (!speaking || await CheckVoiceAsync(owner) is null || !await History.IsFileCurrentAsync(thread, token) || !VoiceCurrent(owner)) {
                         throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
@@ -231,6 +235,7 @@ public partial class SharedAgentWindowContent {
     private async Task StopVoiceAsync() {
         var owner = voiceOwner;
         voiceOwner = Guid.NewGuid().ToString("N");
+        voiceCaller = null;
         voiceEnabled = false;
         recording = false;
         speaking = false;

@@ -3,6 +3,7 @@ using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.SharedKernel;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.UI.Capabilities;
@@ -467,10 +468,10 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
             }
         }
         messages.Add(new(LlmMessageRole.User, question.Trim()));
-        var access = await resources.ReadAsync(AccountResourceKind.Agent, token, directOnly: true);
+        var access = await resources.RequireAgentExecutionAsync(agent.Id, token);
         var host = hosting.Value;
         if (host.Mode != WorkspaceHostingMode.Shared || !host.IsValid() || host.ProfileId != resources.ProfileId ||
-            !access.Has(agent.Id, AccountResourceRights.Read | AccountResourceRights.Execute)) {
+            interactive && (access.AccountId != viewer.AccountId || access.Caller.CredentialId?.Value != viewer.SessionId)) {
             throw new UnauthorizedAccessException();
         }
         await revalidate();
@@ -480,7 +481,7 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
             authorization = await firewall.AuthorizeAsync(channel, () => new(channel,
                 string.Join("\n\n", messages.Select(message => message.Text)), agent.Id,
                 target.Activity == AccountAgentActivity.Project ? target.ResourceId : null, HasAttachments: images is { Count: > 0 }) {
-                OperationId = operationId, RevalidateAsync = CheckAccessAsync
+                OperationId = operationId, Credential = access.Caller.ToPromptCredential(), RevalidateAsync = CheckAccessAsync
             }, token);
             if (!authorization.Inspection.Allowed) {
                 throw new PromptRejectedException(authorization.Inspection.Message);
@@ -489,14 +490,14 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         var request = new LlmInvocationRequest(provider, agent.Model, messages, attachments: images,
             responseFormat: interactive ? SharedActionRequest.Format : output.Schema,
             timeout: format.HasValue ? TimeSpan.FromMinutes(3) : TimeSpan.FromSeconds(60), correlationId: operationId.ToString("N")) {
+            History = new(new(operationId), HistoryWorkload.Agent, access.Caller),
             RevalidateAsync = VerifyAsync
         };
         async ValueTask CheckAccessAsync(CancellationToken ct) {
             ct.ThrowIfCancellationRequested();
             await revalidate();
-            var current = await resources.ReadAsync(AccountResourceKind.Agent, ct, directOnly: true);
-            if (!current.Has(agent.Id, AccountResourceRights.Read | AccountResourceRights.Execute) ||
-                resources.ProfileId != host.ProfileId) {
+            var current = await resources.RequireAgentExecutionAsync(agent.Id, ct);
+            if (current != access || resources.ProfileId != host.ProfileId) {
                 throw new UnauthorizedAccessException();
             }
         }
@@ -627,15 +628,20 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
             context, question, thread, RevalidateAsync, token, new(review, definition, run, null))).Answer;
     }
 
-    internal async Task<AgentVoiceAccessSettings> VoiceAccessAsync(Guid agentId, CancellationToken token) =>
-        AgentVoiceAccessMetadata.Read((await RequireAgentAsync(agentId, token)).ConfigurationJson);
+    internal async Task<(AgentVoiceAccessSettings Settings, HistoryCaller Caller)> VoiceAccessAsync(Guid agentId, CancellationToken token) {
+        var access = await resources.RequireAgentExecutionAsync(agentId, token);
+        var agent = await ReadActiveAgentAsync(agentId, token);
+        return (AgentVoiceAccessMetadata.Read(agent.ConfigurationJson), access.Caller);
+    }
 
     internal async Task<AgentDefinition> RequireAgentAsync(Guid id, CancellationToken token) {
-        var access = await resources.ReadAsync(AccountResourceKind.Agent, token);
-        if (!access.Has(id, AccountResourceRights.Read | AccountResourceRights.Execute)) { throw new UnauthorizedAccessException(); }
-        return (await catalog.ListAgentsAsync(includeTemplates: false, token)).SingleOrDefault(agent =>
-            agent.Id == id && !agent.IsTemplate && agent.Status == AgentLifecycleStatus.Active) ?? throw new UnauthorizedAccessException();
+        await resources.RequireAgentExecutionAsync(id, token);
+        return await ReadActiveAgentAsync(id, token);
     }
+
+    private async Task<AgentDefinition> ReadActiveAgentAsync(Guid id, CancellationToken token) =>
+        (await catalog.ListAgentsAsync(includeTemplates: false, token)).SingleOrDefault(agent =>
+            agent.Id == id && !agent.IsTemplate && agent.Status == AgentLifecycleStatus.Active) ?? throw new UnauthorizedAccessException();
 
     internal static bool Permits(AgentDefinition agent, AgentProjectStructureAccessSettings policy, Guid project, Guid lifetime, Guid profile) =>
         agent.Permissions.CanUseTools && policy.CanRead && (policy.AllowAllProjects || policy.AllowedProjectIds.Contains(project) &&

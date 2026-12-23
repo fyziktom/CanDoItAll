@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.Voice;
@@ -829,6 +830,28 @@ public sealed class AgentVoiceTests
     }
 
     [Fact]
+    public async Task Shared_voice_preserves_the_verified_caller_in_each_recording_speech_part_and_policy_check() {
+        var firewall = new SpeechFirewall(PromptOutputMode.Observe);
+        var (service, driver) = CreateVoiceService(CreateProvider(), results: ["one", "two"], firewall: firewall);
+        var recording = new BrowserVoiceRecording { Base64 = "AQID" };
+        var text = string.Join(" ", Enumerable.Repeat(new string('a', 399) + ".", 3));
+        foreach (var id in new[] { Guid.NewGuid(), Guid.NewGuid() }) {
+            var caller = new HistoryCaller(HistoryAuthenticationKind.ManagedCredential, new ManagedCredentialId(id),
+                DisplayName: "Shared operator");
+            await recording.TranscribeAsync(service, _ => ValueTask.CompletedTask, default, caller);
+            Assert.Equal(caller, driver.TranscriptionRequests[^1].Caller);
+            driver.SynthesisRequests.Clear();
+            await foreach (var part in service.SynthesizeChunksAsync(new(text) { Caller = caller })) {
+                Assert.NotEmpty(part.AudioBytes);
+            }
+            Assert.Equal(3, driver.SynthesisRequests.Count);
+            Assert.All(driver.SynthesisRequests, request => Assert.Equal(caller, request.Caller));
+            Assert.Equal(new PromptCredential(id), firewall.InputCredential);
+            Assert.Equal(new PromptCredential(id), firewall.OutputCredential);
+        }
+    }
+
+    [Fact]
     public async Task Browser_limits_are_applied_before_decoding_or_contacting_the_driver() {
         var (service, driver) = CreateVoiceService(CreateProvider(), results: ["one", "two"]);
         var recording = new BrowserVoiceRecording {
@@ -931,6 +954,8 @@ public sealed class AgentVoiceTests
 
     private sealed class SpeechFirewall(PromptOutputMode mode = PromptOutputMode.None) : IPromptFirewall {
         public int Outputs { get; private set; }
+        public PromptCredential? InputCredential { get; private set; }
+        public PromptCredential? OutputCredential { get; private set; }
         public Func<bool> Revoked { get; set; } = () => false;
 
         public ValueTask<PromptInspection> InspectAsync(PromptInput input, CancellationToken cancellationToken = default) =>
@@ -939,6 +964,9 @@ public sealed class AgentVoiceTests
         public ValueTask<PromptAuthorization> AuthorizeAsync(PromptChannel channel, Func<PromptInput> createInput,
             CancellationToken cancellationToken = default) {
             Assert.Equal(PromptChannel.SpeechSynthesis, channel);
+            if (mode != PromptOutputMode.None) {
+                InputCredential = createInput().Credential;
+            }
             return ValueTask.FromResult(new PromptAuthorization(PromptInspection.Bypassed) { OutputMode = mode, Revision = 7 });
         }
 
@@ -947,6 +975,7 @@ public sealed class AgentVoiceTests
             Assert.Equal(7, revision);
             Assert.Equal(PromptOutputKind.SpeechText, kind);
             Assert.Equal(PromptChannel.SpeechSynthesis, output.Channel);
+            OutputCredential = output.Credential;
             Assert.True(output.Text.Length > 1000);
             Outputs++;
             var risk = output.Text.Contains("withheld", StringComparison.Ordinal);

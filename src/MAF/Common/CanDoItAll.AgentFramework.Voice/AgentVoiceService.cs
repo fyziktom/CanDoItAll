@@ -260,7 +260,7 @@ public sealed class AgentVoiceService(
         }
         const PromptChannel channel = PromptChannel.SpeechSynthesis;
         var permission = await firewall.AuthorizeAsync(channel, () => new(channel, spokenText) {
-            RevalidateAsync = request.RevalidateAsync
+            Credential = request.Caller.ToPromptCredential(), RevalidateAsync = request.RevalidateAsync
         }, token);
         if (!permission.Inspection.Allowed) {
             throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech could not be authorized.");
@@ -273,7 +273,7 @@ public sealed class AgentVoiceService(
         }
         var output = await firewall.AuthorizeOutputAsync(new(channel, spokenText) {
             OperationId = Guid.CreateVersion7(), ParentInspectionId = permission.InspectionId,
-            RevalidateAsync = request.RevalidateAsync
+            Credential = request.Caller.ToPromptCredential(), RevalidateAsync = request.RevalidateAsync
         }, PromptOutputKind.SpeechText, permission.Revision, token);
         return output.Inspection.Allowed
             ? output

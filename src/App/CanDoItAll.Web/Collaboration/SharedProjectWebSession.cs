@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
@@ -64,19 +65,33 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
             issuerId is { } manager ? Active(manager, ApiAccessScopeNames.ManageTransfers).AuthenticationRevision : null, recipient.UserName);
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0013", Justification = "Reads the current principal per operation. No identity is retained between calls.")]
-    internal async Task<ApiSessionIdentity> RequireAccountAsync(CancellationToken cancellationToken) {
-        if (http.HttpContext?.Features.Get<SharedWebEndpoints.FileDownloadSession>() is { } file) {
-            return (await resolver.ResolveAsync(file.Principal, cancellationToken))?.Account ?? throw new UnauthorizedAccessException();
+    internal async Task<ApiSessionIdentity> RequireAccountAsync(CancellationToken cancellationToken) =>
+        (await RequireSessionAsync(cancellationToken)).Account;
+
+    internal async Task<(ApiSessionIdentity Account, HistoryCaller Caller)> RequireAgentSessionAsync(CancellationToken token) {
+        var (record, account) = await RequireSessionAsync(token);
+        if (record.Id == Guid.Empty || record.Kind != ApiCredentialKind.UserSession || account.UserId is null ||
+            record.UserId != account.UserId || account.IsAdministrator) {
+            throw new UnauthorizedAccessException();
         }
-        if (http.HttpContext?.Features.Get<ValidatedApiCredential>() is { Session: not null } credential) {
+        return (account, new(HistoryAuthenticationKind.ManagedCredential, new ManagedCredentialId(record.Id),
+            http.HttpContext?.Features.Get<ValidatedApiCredential>()?.Issuer, record.Subject, record.DisplayName));
+    }
+
+    private async Task<(ApiTokenRecord Credential, ApiSessionIdentity Account)> RequireSessionAsync(CancellationToken cancellationToken) {
+        if (http.HttpContext?.Features.Get<SharedWebEndpoints.FileDownloadSession>() is { } file) {
+            return await resolver.ResolveAsync(file.Principal, cancellationToken) ?? throw new UnauthorizedAccessException();
+        }
+        if (http.HttpContext?.Features.Get<ValidatedApiCredential>() is { } credential) {
             var record = await registry.FindAsync(credential.Id, cancellationToken);
             var account = record is null ? null : await sessions.ResolveIdentityAsync(record, cancellationToken);
-            return account ?? throw new UnauthorizedAccessException();
+            if (record is null || account is null || credential.Session is null || credential.Kind != record.Kind ||
+                credential.Session.UserId != account.UserId || credential.Session.IsAdministrator != account.IsAdministrator) {
+                throw new UnauthorizedAccessException();
+            }
+            return (record, account);
         }
-        var state = await authentication.GetAuthenticationStateAsync();
-        var current = await resolver.ResolveAsync(state.User, cancellationToken) ?? throw new UnauthorizedAccessException();
-        return current.Account;
+        return await RequireBrowserSessionAsync(cancellationToken);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0013", Justification = "Reads the current principal per operation. No identity is retained between calls.")]
