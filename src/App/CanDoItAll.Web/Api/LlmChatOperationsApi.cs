@@ -137,7 +137,8 @@ internal static class LlmChatOperationsApi
     /// request).
     /// </response>
     /// <response code="422">
-    /// The provider selection of the pinned definition revision is no longer usable, nothing was admitted:
+    /// The input policy blocked the turn (<c>prompts.firewall.blocked</c> or <c>prompts.firewall.uncertain</c>)
+    /// or the provider selection of the pinned definition revision is no longer usable:
     /// <c>llm-chat.provider-not-found</c>, <c>llm-chat.provider-kind-mismatch</c> (the profile now has another provider
     /// kind), <c>llm-chat.model-not-supported</c>, <c>llm-chat.thinking-effort-not-supported</c> or
     /// <c>llm-chat.model-settings-invalid</c>. The conversation stays pinned to its revision, so updating the

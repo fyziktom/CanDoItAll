@@ -60,6 +60,8 @@ internal static class LlmChatApiResults
             LlmChatErrorCodes.OutputCapacity => StatusCodes.Status429TooManyRequests,
             _ when code == new PromptInspection(false, PromptVerdict.Capacity).Code => StatusCodes.Status429TooManyRequests,
             _ when code == new PromptInspection(false, PromptVerdict.Unavailable).Code => StatusCodes.Status503ServiceUnavailable,
+            _ when code == new PromptInspection(false, PromptVerdict.Risk).Code ||
+                code == new PromptInspection(false, PromptVerdict.Uncertain).Code => StatusCodes.Status422UnprocessableEntity,
             LlmChatErrorCodes.OutputWithheld => StatusCodes.Status409Conflict,
             LlmChatErrorCodes.DefinitionNotFound or
             LlmChatErrorCodes.ConversationNotFound or

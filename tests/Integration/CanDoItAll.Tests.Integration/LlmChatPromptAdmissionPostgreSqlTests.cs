@@ -142,12 +142,13 @@ public sealed class LlmChatPromptAdmissionPostgreSqlTests {
         Assert.Equal(1, provider.StreamInvocationCount);
     }
 
-    public enum Scenario { Success, LostInspection, Rollback, Capacity, Unavailable }
+    public enum Scenario { Success, LostInspection, Rollback, Capacity, Unavailable, Risk }
 
     [Theory]
     [InlineData(Scenario.LostInspection, HttpStatusCode.Conflict)]
     [InlineData(Scenario.Capacity, HttpStatusCode.TooManyRequests)]
     [InlineData(Scenario.Unavailable, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(Scenario.Risk, HttpStatusCode.UnprocessableEntity)]
     public async Task Http_admission_separates_waiting_content_conflict_and_inspection_outcomes(
         Scenario scenario, HttpStatusCode expectedStatus) {
         var effects = new Effects();
@@ -178,6 +179,7 @@ public sealed class LlmChatPromptAdmissionPostgreSqlTests {
         var code = scenario switch {
             Scenario.Capacity => new PromptInspection(false, PromptVerdict.Capacity).Code,
             Scenario.Unavailable => new PromptInspection(false, PromptVerdict.Unavailable).Code,
+            Scenario.Risk => new PromptInspection(false, PromptVerdict.Risk).Code,
             _ => LlmChatErrorCodes.PromptReconciliationRequired
         };
         await AssertFailureAsync(await first, expectedStatus, code);
@@ -313,6 +315,9 @@ public sealed class LlmChatPromptAdmissionPostgreSqlTests {
             }
             if (scenario is Scenario.Capacity or Scenario.Unavailable) {
                 return new(new(false, scenario == Scenario.Capacity ? PromptVerdict.Capacity : PromptVerdict.Unavailable));
+            }
+            if (scenario == Scenario.Risk) {
+                return new(new(false, PromptVerdict.Risk));
             }
             var checks = 0;
             return new(new(true, PromptVerdict.Clear), token => scenario == Scenario.Rollback && ++checks == 2
