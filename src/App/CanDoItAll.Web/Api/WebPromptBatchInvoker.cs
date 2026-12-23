@@ -60,11 +60,8 @@ internal sealed partial class WebPromptExperimentInvoker {
         return GroupChecksAsync(rows, InspectAsync, similarityClock, token);
 
         async Task<CheckedRow> InspectAsync(PromptExperimentInput input, CancellationToken ct) {
-            var text = input.Input;
-            if (input.Attachment is { MediaType: "text/plain" } file) {
-                text += "\n\n" + new UTF8Encoding(false, true).GetString(file.Data);
-            }
-            if (input.Attachment is { MediaType: not "text/plain" } || text.Length > input.Candidate.Target.MaximumTextLength) {
+            var text = PromptExperimentInspection.Text(input);
+            if (input.Attachment is { MediaType: not "text/plain" }) {
                 throw new PromptExperimentBlockedException();
             }
             return new(input, text, await InspectRowAsync(input, text, access, ct));

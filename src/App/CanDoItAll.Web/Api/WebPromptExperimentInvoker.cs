@@ -48,21 +48,15 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
         if (route.Method.IsDetector() && !PromptExperimentDetectors.Targets.Contains(route)) {
             throw new PromptExperimentBlockedException();
         }
-        var text = input.Input;
+        var text = PromptExperimentInspection.Text(input);
         List<LlmAttachment> images = [];
-        if (input.Attachment is { } file) {
-            if (file.MediaType == "text/plain") {
-                text += "\n\n" + new UTF8Encoding(false, true).GetString(file.Data);
-            } else if (route.Images && file.MediaType is "image/png" or "image/jpeg") {
-                images.Add(new(file.MediaType == "image/png" ? "case.png" : "case.jpg", file.MediaType, file.Data));
-            } else {
+        if (input.Attachment is { MediaType: not "text/plain" } file) {
+            if (!route.Images || file.MediaType is not ("image/png" or "image/jpeg")) {
                 throw new PromptExperimentBlockedException();
             }
+            images.Add(new(file.MediaType == "image/png" ? "case.png" : "case.jpg", file.MediaType, file.Data));
         }
         var instruction = input.Candidate.Instruction;
-        if (text.Length > route.MaximumTextLength) {
-            throw new PromptExperimentBlockedException();
-        }
         var access = new RowAccess(principal, CheckOwnerAsync);
         var permission = await InspectRowAsync(input, text, access, token);
         using var hold = ReserveOutput(permission);
@@ -147,44 +141,14 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
             : null;
     }
 
-    private async Task<PromptExperimentResponse> ReleaseOutputAsync(Guid operationId, PromptExperimentResponse response,
-        PromptAuthorization permission, RowAccess access, CancellationToken token) {
-        try {
-            await access.Verify(token);
-            await permission.RequireCurrentAsync(token);
-            if (permission.OutputMode == PromptOutputMode.None) {
-                return response;
-            }
-            var numeric = response.Probability.HasValue || response.RiskScore.HasValue;
-            var text = numeric ? JsonSerializer.Serialize(new { response.Text, response.Probability, response.RiskScore }) : response.Text;
-            var release = await firewall.AuthorizeOutputAsync(new(PromptChannel.Experiment, text) {
-                OperationId = operationId, ParentInspectionId = permission.InspectionId, IsBackground = true,
-                RevalidateAsync = access.Verify, Credential = access.Credential
-            }, numeric ? PromptOutputKind.Decision : PromptOutputKind.Text, permission.Revision, token);
-            if (!release.Inspection.Allowed) {
-                throw new PromptExperimentBlockedException(response);
-            }
-            await access.Verify(token);
-            await release.RequireCurrentAsync(token);
-            return response;
-        } catch (Exception error) when (error is PromptPolicyUnavailableException or UnauthorizedAccessException
-            or PromptExperimentBlockedException { Billing: null }) {
-            throw new PromptExperimentBlockedException(response);
-        }
-    }
+    private Task<PromptExperimentResponse> ReleaseOutputAsync(Guid operationId, PromptExperimentResponse response,
+        PromptAuthorization permission, RowAccess access, CancellationToken token) =>
+        PromptExperimentInspection.ReleaseAsync(firewall, operationId, response, permission, access.Verify, access.Credential, token);
 
     private ValueTask<PromptAuthorization> InspectRowAsync(PromptExperimentInput input, string text,
-        RowAccess access, CancellationToken token) {
-        return firewall.AuthorizeAsync(PromptChannel.Experiment, () => {
-            var instruction = input.Candidate.Instruction;
-            var content = string.IsNullOrWhiteSpace(instruction) ? text : instruction + "\n\n" + text;
-            return new PromptInput(PromptChannel.Experiment, content, HasAttachments: input.Attachment is not null) {
-                OperationId = input.OperationId,
-                IsBackground = true,
-                RevalidateAsync = access.Verify, Credential = access.Credential
-            };
-        }, token);
-    }
+        RowAccess access, CancellationToken token) =>
+        firewall.AuthorizeAsync(PromptChannel.Experiment,
+            () => PromptExperimentInspection.Project(input, text, access.Verify, access.Credential), token);
 
     private static async ValueTask RequireCurrentAsync(PromptAuthorization permission, CancellationToken token) {
         try {
