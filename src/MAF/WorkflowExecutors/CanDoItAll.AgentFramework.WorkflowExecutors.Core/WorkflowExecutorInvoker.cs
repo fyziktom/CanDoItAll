@@ -100,19 +100,26 @@ public sealed class WorkflowExecutorInvoker(
             invocationContext.ExecutionOccurrence, invocationContext.CompilerContractVersion ??
                 WorkflowExecutorExecutionAuditScope.CurrentInvocation?.CompilerVersion ?? WorkflowProviderDisclosureProtocol.Current);
 
-        if (firewall is not null && await firewall.AppliesAsync(PromptChannel.WorkflowNode, cancellationToken)) {
-            var admission = inputAdmission ?? throw new InvalidOperationException("Executor inspection requires Workflow input admission.");
-            await admission.RequireExecutorInspectionAsync(definition, node, input, cancellationToken);
+        ValueTask RequireSourceAsync(CancellationToken token) =>
+            (inputAdmission ?? throw new InvalidOperationException("Executor inspection requires Workflow input admission."))
+                .RequireExecutorInspectionAsync(definition, node, input, token);
+
+        async ValueTask<PromptInput> PrepareAsync(CancellationToken token) {
+            await RequireSourceAsync(token);
             var origin = WorkflowExecutorExecutionAuditScope.CurrentOrigin;
-            var inspection = await firewall.InspectAsync(new(PromptChannel.WorkflowNode, input.PayloadJson,
+            return new(PromptChannel.WorkflowNode, input.PayloadJson,
                 ProjectId: (origin as WorkflowLaunchOrigin.ProjectStructureNode)?.ProjectId, WorkflowId: definition.Id.Value,
-                ProcessId: origin?.AccountAuthority?.ProcessDefinitionId), cancellationToken);
-            if (!inspection.Allowed) {
-                throw new InvalidOperationException($"{inspection.Code}: {inspection.Message}");
-            }
-            if (inspection.Verdict != PromptVerdict.Bypassed) {
-                await admission.RequireExecutorInspectionAsync(definition, node, input, cancellationToken);
-            }
+                ProcessId: origin?.AccountAuthority?.ProcessDefinitionId) {
+                OperationId = Guid.CreateVersion7(),
+                Credential = origin?.HistoryCaller.ToPromptCredential(),
+                RevalidateAsync = RequireSourceAsync
+            };
+        }
+
+        var authorization = firewall is null ? new PromptAuthorization(PromptInspection.Bypassed)
+            : await firewall.AuthorizeAsync(PromptChannel.WorkflowNode, PrepareAsync, cancellationToken);
+        if (!authorization.Inspection.Allowed) {
+            throw new InvalidOperationException($"{authorization.Inspection.Code}: {authorization.Inspection.Message}");
         }
 
         Exception? lastException = null;
@@ -129,6 +136,20 @@ public sealed class WorkflowExecutorInvoker(
                 "Workflow executor invocation started.",
                 payloadCharacters: null,
                 cancellationToken);
+
+            try {
+                if (authorization.Inspection.Verdict != PromptVerdict.Bypassed) {
+                    await RequireSourceAsync(timeoutSource.Token);
+                }
+                await authorization.RequireCurrentAsync(timeoutSource.Token);
+                if (invocationContext.ApprovalAuthorization is not null) {
+                    ValidateApprovalAuthorization(definition, node, descriptor, input, invocationContext, clock.GetUtcNow());
+                }
+            } catch (Exception) when (!cancellationToken.IsCancellationRequested) {
+                await RecordExecutionAuditAsync(context, WorkflowExecutorExecutionAuditStatus.Failed, attemptIndex,
+                    "Workflow executor authorization could not be confirmed.", payloadCharacters: null, cancellationToken);
+                throw;
+            }
 
             try
             {
