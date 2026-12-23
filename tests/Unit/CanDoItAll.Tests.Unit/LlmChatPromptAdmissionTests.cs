@@ -23,7 +23,7 @@ public sealed class LlmChatPromptAdmissionTests {
             Assert.DoesNotContain(request.Message, JsonSerializer.Serialize(claims.Current), StringComparison.Ordinal);
             Assert.Equal(LlmChatPromptClaimStatus.Inspecting, claims.Current.Status);
             var same = await host.Service.SendAsync(request);
-            Assert.Equal(LlmChatErrorCodes.StorageConflict, Assert.Single(same.Errors).Code);
+            Assert.Equal(LlmChatErrorCodes.PromptAdmissionPending, Assert.Single(same.Errors).Code);
             var changed = await host.Service.SendAsync(request with { Message = "changed" });
             Assert.Equal(LlmChatErrorCodes.OperationIdConflict, Assert.Single(changed.Errors).Code);
             var foreign = await host.Service.SendAsync(request with {
@@ -60,8 +60,19 @@ public sealed class LlmChatPromptAdmissionTests {
             } else {
                 Assert.True((await pending).IsFailure);
             }
-            Assert.True((await host.Service.SendAsync(request)).IsFailure);
+            var repeated = await host.Service.SendAsync(request);
             Assert.Equal(interrupt ? LlmChatPromptClaimStatus.Uncertain : LlmChatPromptClaimStatus.Denied, claims.Current.Status);
+            Assert.Equal(interrupt ? LlmChatErrorCodes.PromptReconciliationRequired :
+                new PromptInspection(false, PromptVerdict.Risk).Code, Assert.Single(repeated.Errors).Code);
+            if (interrupt) {
+                claims.Items[request.OperationId] = claims.Current with {
+                    Status = LlmChatPromptClaimStatus.Inspecting,
+                    CreatedAtUtc = claims.Current.CreatedAtUtc.AddMinutes(-35)
+                };
+                var stale = await host.Service.SendAsync(request);
+                Assert.Equal(LlmChatErrorCodes.PromptReconciliationRequired, Assert.Single(stale.Errors).Code);
+                Assert.Equal(LlmChatPromptClaimStatus.Inspecting, claims.Current.Status);
+            }
             Assert.Null(await host.Operations.TryGetAsync(request.OperationId));
             Assert.Equal(1, firewall.Probes);
             Assert.Equal(0, host.Engine.SendCount);

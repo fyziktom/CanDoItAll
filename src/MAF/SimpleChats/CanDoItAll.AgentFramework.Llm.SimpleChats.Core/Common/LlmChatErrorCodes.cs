@@ -5,6 +5,8 @@ public static class LlmChatErrorCodes
     public const string Prefix = "llm-chat.";
     public const string InvalidRequest = Prefix + "invalid-request";
     public const string AuthorizationChanged = Prefix + "authorization-changed";
+    public const string PromptAdmissionPending = Prefix + "prompt-admission-pending";
+    public const string PromptReconciliationRequired = Prefix + "prompt-reconciliation-required";
     public const string OutputWithheld = Prefix + "output-withheld";
     public const string OutputCapacity = Prefix + "output-capacity";
     public const string DefinitionNotFound = Prefix + "definition-not-found";

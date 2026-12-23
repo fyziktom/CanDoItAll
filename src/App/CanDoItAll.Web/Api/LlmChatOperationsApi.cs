@@ -26,6 +26,7 @@ internal static class LlmChatOperationsApi
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status500InternalServerError)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .ApplyApiAuthorization(api, ApiAuthorizationPolicies.ExecuteLlmChats);
@@ -81,8 +82,8 @@ internal static class LlmChatOperationsApi
     /// Admit one user message as a new conversation turn; the model's reply is produced asynchronously.
     /// </summary>
     /// <remarks>
-    /// Records the user message in the transcript, queues the turn as a durable operation and returns HTTP 202 at once.
-    /// The provider is called later by a background dispatcher, never by this request: HTTP 202 means the turn was
+    /// An active input policy can perform paid inspections before admission. The admitted message is recorded and
+    /// queued for model inference by a background dispatcher. HTTP 202 means the turn was
     /// admitted, not that a reply exists. Follow the operation with <c>GET /api/llm-chat-operations/{operationId}</c>
     /// (the <c>Location</c> header) or its event stream (<c>eventsUrl</c>) until <c>status</c> is <c>succeeded</c>,
     /// <c>failed</c>, <c>cancelled</c> or <c>recoveryRequired</c>. On success the reply is in <c>assistantMessage</c>
@@ -95,11 +96,10 @@ internal static class LlmChatOperationsApi
     /// conversation is pinned to.
     ///
     /// Idempotency: <c>operationId</c> is a GUID you generate, and it identifies both the operation and the turn.
-    /// Repeating the request with the same <c>operationId</c> and an identical body never calls the provider again; it
-    /// returns the recorded operation with <c>replayed</c> true, whatever its status. Reusing an <c>operationId</c>
-    /// with a different body is rejected with 409 <c>llm-chat.operation-id-conflict</c>. After a lost or ambiguous
-    /// response, resend the identical request. To try again after a failed or cancelled turn, read the conversation for
-    /// its current <c>transcriptRevision</c> and send a new turn with a new <c>operationId</c>.
+    /// Repeating an admitted request with the same <c>operationId</c> and identical body returns its recorded
+    /// operation with <c>replayed</c> true. A matching pending or uncertain inspection is never repeated.
+    /// After losing a response use the same request and identifier to learn its status. A new identifier means a
+    /// separate, potentially billable request. Never create one automatically after a timeout or unknown outcome.
     ///
     /// Authority: when API authorization is enabled, a bearer token with the exact scope <c>api.llm-chats.execute</c>;
     /// the broad <c>api</c> scope is not accepted. With authorization disabled (the development default) the route is
@@ -126,7 +126,10 @@ internal static class LlmChatOperationsApi
     /// </response>
     /// <response code="404"><c>llm-chat.conversation-not-found</c>: no conversation has this identifier.</response>
     /// <response code="409">
-    /// The turn was not admitted: <c>llm-chat.operation-id-conflict</c> (the <c>operationId</c> belongs to a different
+    /// <c>llm-chat.prompt-admission-pending</c> means wait and check the identical request again. After 35 minutes
+    /// or a lost inspection result, <c>llm-chat.prompt-reconciliation-required</c> requires manual reconciliation.
+    /// <c>llm-chat.authorization-changed</c> means the previous permission no longer allows admission.
+    /// Other conflicts include <c>llm-chat.operation-id-conflict</c> (the <c>operationId</c> belongs to a different
     /// request), <c>llm-chat.transcript-revision-conflict</c> (read the conversation for its current revision),
     /// <c>llm-chat.active-turn-conflict</c> (another turn is active or unfinished; follow it first),
     /// <c>llm-chat.conversation-archived</c>, <c>llm-chat.definition-not-active</c>, <c>llm-chat.storage-conflict</c>
@@ -141,15 +144,16 @@ internal static class LlmChatOperationsApi
     /// definition does not repair it: restore the provider configuration, or update the definition and start a new
     /// conversation.
     /// </response>
+    /// <response code="429">Inspection capacity was exhausted. Earlier inspection steps can incur cost.</response>
     /// <response code="500">
     /// <c>llm-chat.storage-corrupted</c>: stored conversation, definition or transcript state is missing or
     /// inconsistent, or admission failed unexpectedly. Read <c>GET /api/llm-chat-operations/{operationId}</c> before
     /// resending: HTTP 404 there means the turn was not admitted.
     /// </response>
     /// <response code="503">
-    /// Nothing was admitted and <c>retryable</c> is true: <c>llm-chat.dispatcher-unavailable</c> (this host runs no LLM
-    /// Chat dispatcher) or <c>llm-chat.provider-unavailable</c> (the definition's provider profile is disabled or no
-    /// longer serves chat). Resend the identical request later.
+    /// <c>llm-chat.dispatcher-unavailable</c> or <c>llm-chat.provider-unavailable</c> can be transient. Check
+    /// <c>retryable</c>. A required inspection can also fail with <c>prompts.firewall.unavailable</c>, which
+    /// does not establish that the inspection was free or undelivered.
     /// </response>
     internal static async Task<IResult> SendTurnAsync(
         Guid conversationId,

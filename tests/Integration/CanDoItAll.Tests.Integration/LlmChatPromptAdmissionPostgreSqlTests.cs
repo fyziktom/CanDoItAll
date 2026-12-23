@@ -142,7 +142,60 @@ public sealed class LlmChatPromptAdmissionPostgreSqlTests {
         Assert.Equal(1, provider.StreamInvocationCount);
     }
 
-    public enum Scenario { Success, LostInspection, Rollback }
+    public enum Scenario { Success, LostInspection, Rollback, Capacity, Unavailable }
+
+    [Theory]
+    [InlineData(Scenario.LostInspection, HttpStatusCode.Conflict)]
+    [InlineData(Scenario.Capacity, HttpStatusCode.TooManyRequests)]
+    [InlineData(Scenario.Unavailable, HttpStatusCode.ServiceUnavailable)]
+    public async Task Http_admission_separates_waiting_content_conflict_and_inspection_outcomes(
+        Scenario scenario, HttpStatusCode expectedStatus) {
+        var effects = new Effects();
+        var provider = new ControllableLlmChatInvocationPort();
+        await using var host = await ApiTestHost.CreateAsync(jwtEnabled: false, configureServices: services => {
+            ConfigureProviderBoundary(services, CreateProvider(), provider);
+            services.RemoveAll<IPromptFirewall>();
+            services.AddSingleton<IPromptFirewall>(new Firewall(effects, scenario));
+        });
+        var definition = await CreateActiveDefinitionAsync(host.Client);
+        var conversation = await CreateConversationAsync(host.Client, definition.GetProperty("id").GetGuid(), "Claim status");
+        var route = $"/api/llm-conversations/{conversation.GetProperty("id").GetGuid():D}/turns";
+        var request = new {
+            operationId = Guid.NewGuid(),
+            expectedTranscriptRevision = conversation.GetProperty("transcriptRevision").GetInt64(),
+            message = "private test input"
+        };
+        var first = host.Client.PostAsJsonAsync(route, request);
+        try {
+            await effects.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await AssertFailureAsync(await host.Client.PostAsJsonAsync(route, request),
+                HttpStatusCode.Conflict, LlmChatErrorCodes.PromptAdmissionPending);
+            await AssertFailureAsync(await host.Client.PostAsJsonAsync(route, request with { message = "different" }),
+                HttpStatusCode.Conflict, LlmChatErrorCodes.OperationIdConflict);
+        } finally {
+            effects.Release.TrySetResult();
+        }
+        var code = scenario switch {
+            Scenario.Capacity => new PromptInspection(false, PromptVerdict.Capacity).Code,
+            Scenario.Unavailable => new PromptInspection(false, PromptVerdict.Unavailable).Code,
+            _ => LlmChatErrorCodes.PromptReconciliationRequired
+        };
+        await AssertFailureAsync(await first, expectedStatus, code);
+        await AssertFailureAsync(await host.Client.PostAsJsonAsync(route, request), expectedStatus, code);
+        Assert.Equal(1, effects.Inspections);
+        Assert.Equal(0, provider.StreamInvocationCount);
+
+        async Task AssertFailureAsync(HttpResponseMessage response, HttpStatusCode status, string expectedCode) {
+            using (response) {
+                Assert.Equal(status, response.StatusCode);
+                var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.Equal(expectedCode, body.GetProperty("code").GetString());
+                Assert.Equal(request.operationId, body.GetProperty("operationId").GetGuid());
+                Assert.False(body.GetProperty("retryable").GetBoolean());
+                Assert.DoesNotContain(request.message, body.GetRawText(), StringComparison.Ordinal);
+            }
+        }
+    }
 
     [Theory]
     [InlineData(Scenario.Success)]
@@ -179,7 +232,7 @@ public sealed class LlmChatPromptAdmissionPostgreSqlTests {
                 Assert.Null(await db.Set<LlmChatTranscriptRow>().Where(row => row.ConversationId == request.ConversationId.Value)
                     .Select(row => row.ActiveTurnId).SingleAsync());
                 var duplicate = await second.SendAsync(request).WaitAsync(TimeSpan.FromSeconds(5));
-                Assert.Equal(LlmChatErrorCodes.StorageConflict, Assert.Single(duplicate.Errors).Code);
+                Assert.Equal(LlmChatErrorCodes.PromptAdmissionPending, Assert.Single(duplicate.Errors).Code);
                 var changed = await second.SendAsync(request with { Message = "different" }).WaitAsync(TimeSpan.FromSeconds(5));
                 Assert.Equal(LlmChatErrorCodes.OperationIdConflict, Assert.Single(changed.Errors).Code);
                 Assert.Equal(1, effects.Inspections);
@@ -205,7 +258,7 @@ public sealed class LlmChatPromptAdmissionPostgreSqlTests {
         Assert.Equal(1, effects.Inspections);
         if (scenario != Scenario.Success) {
             var rollback = scenario == Scenario.Rollback;
-            Assert.Equal(rollback ? LlmChatErrorCodes.AuthorizationChanged : LlmChatErrorCodes.StorageConflict, Assert.Single(replay.Errors).Code);
+            Assert.Equal(rollback ? LlmChatErrorCodes.AuthorizationChanged : LlmChatErrorCodes.PromptReconciliationRequired, Assert.Single(replay.Errors).Code);
             Assert.Equal(rollback ? LlmChatPromptClaimStatus.NotAdmitted : LlmChatPromptClaimStatus.Uncertain, saved.Status);
             Assert.Equal(rollback ? effects.InspectionId : (Guid?)null, saved.InspectionId);
             Assert.False(await verified.Set<LlmChatOperationRow>().AnyAsync(item => item.Id == operation));
@@ -250,11 +303,16 @@ public sealed class LlmChatPromptAdmissionPostgreSqlTests {
                 return new(PromptInspection.Bypassed);
             }
             await input.RevalidateAsync!(cancellationToken);
-            Interlocked.Increment(ref effects.Inspections);
+            if (Interlocked.Increment(ref effects.Inspections) != 1) {
+                throw new InvalidOperationException("Duplicate inspection.");
+            }
             effects.Started.TrySetResult();
             await effects.Release.Task.WaitAsync(cancellationToken);
             if (scenario == Scenario.LostInspection) {
                 throw new IOException("Inspection confirmation lost.");
+            }
+            if (scenario is Scenario.Capacity or Scenario.Unavailable) {
+                return new(new(false, scenario == Scenario.Capacity ? PromptVerdict.Capacity : PromptVerdict.Unavailable));
             }
             var checks = 0;
             return new(new(true, PromptVerdict.Clear), token => scenario == Scenario.Rollback && ++checks == 2

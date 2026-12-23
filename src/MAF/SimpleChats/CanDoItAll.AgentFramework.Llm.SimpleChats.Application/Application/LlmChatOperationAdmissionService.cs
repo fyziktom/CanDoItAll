@@ -8,6 +8,7 @@ using CanDoItAll.AgentFramework.Llm.SimpleChats.Operations;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.SharedKernel;
+using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 
@@ -25,8 +26,11 @@ public sealed class LlmChatOperationAdmissionService(
     IPromptFirewall? firewall = null,
     ILlmChatPromptClaimRepository? claims = null,
     ILlmChatProviderResolver? providers = null,
-    ILlmChatExecutionAuthority? authority = null)
+    ILlmChatExecutionAuthority? authority = null,
+    ILogger<LlmChatOperationAdmissionService>? logger = null)
 {
+    private static readonly TimeSpan PendingInspectionWindow = TimeSpan.FromMinutes(35);
+
     internal async Task<Result<LlmChatSendAdmission>> AdmitAsync(
         SendLlmChatTurnCommand command, CancellationToken cancellationToken) {
         LlmChatPromptClaim? claim = null;
@@ -37,9 +41,15 @@ public sealed class LlmChatOperationAdmissionService(
                 : await firewall.AuthorizeAsync(PromptChannel.SimpleChat, PrepareAsync, cancellationToken);
         } catch (AdmissionResolved resolved) {
             return resolved.Result;
-        } catch {
+        } catch (Exception failure) {
             if (claim is not null) {
                 await CloseClaimAsync(claim with { Status = LlmChatPromptClaimStatus.Uncertain });
+                if (failure is not UnauthorizedAccessException &&
+                    !(failure is OperationCanceledException && cancellationToken.IsCancellationRequested)) {
+                    logger?.LogWarning("Inspection for Simple Chat operation {OperationId} requires reconciliation after {FailureType}.",
+                        claim.OperationId.Value, failure.GetType().Name);
+                    return ReconciliationRequired();
+                }
             }
             throw;
         }
@@ -191,7 +201,7 @@ public sealed class LlmChatOperationAdmissionService(
         })));
     }
 
-    private static Result<LlmChatSendAdmission> ExistingClaim(LlmChatPromptClaim prior, LlmChatOperation proposed) {
+    private Result<LlmChatSendAdmission> ExistingClaim(LlmChatPromptClaim prior, LlmChatOperation proposed) {
         if (prior.AuthorityFingerprint != AuthorityFingerprint(proposed) || prior.ConversationId != proposed.ConversationId) {
             return Result<LlmChatSendAdmission>.Failure(LlmChatErrors.ConversationNotFound());
         }
@@ -204,10 +214,21 @@ public sealed class LlmChatOperationAdmissionService(
         if (prior.Status == LlmChatPromptClaimStatus.NotAdmitted) {
             return Result<LlmChatSendAdmission>.Failure(LlmChatErrors.OperationFailure(LlmChatErrorCodes.AuthorizationChanged));
         }
-        return Result<LlmChatSendAdmission>.Failure(Error.Failure(
-            "The prompt admission is pending or its outcome is unknown. No new inspection was started.",
-            LlmChatErrorCodes.StorageConflict));
+        if (prior.Status == LlmChatPromptClaimStatus.Inspecting &&
+            timeProvider.GetUtcNow() - prior.CreatedAtUtc < PendingInspectionWindow) {
+            return Result<LlmChatSendAdmission>.Failure(Error.Failure(
+                "Prompt inspection is pending. Check again with the same operation identifier and message.",
+                LlmChatErrorCodes.PromptAdmissionPending));
+        }
+        return prior.Status is LlmChatPromptClaimStatus.Inspecting or LlmChatPromptClaimStatus.Uncertain
+            ? ReconciliationRequired()
+            : Result<LlmChatSendAdmission>.Failure(LlmChatErrors.StorageCorrupted());
     }
+
+    private static Result<LlmChatSendAdmission> ReconciliationRequired() =>
+        Result<LlmChatSendAdmission>.Failure(Error.Failure(
+            "The prompt inspection outcome is unknown. Reconcile the original operation before starting another.",
+            LlmChatErrorCodes.PromptReconciliationRequired));
 
     private static Result<LlmChatSendAdmission> Denied(PromptInspection result) =>
         Result<LlmChatSendAdmission>.Failure(Error.Validation(result.Message, result.Code));
