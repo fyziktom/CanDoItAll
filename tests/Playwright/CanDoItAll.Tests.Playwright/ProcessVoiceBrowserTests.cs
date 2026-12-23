@@ -67,7 +67,9 @@ public sealed class ProcessVoiceBrowserTests {
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
         await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 1920, Height = 1080 } });
-        await context.AddInitScriptAsync("""
+        await context.Tracing.StartAsync(new() { Screenshots = true, Snapshots = true, Sources = true });
+        var page = await context.NewPageAsync();
+        await page.AddInitScriptAsync("""
             window.pc1Media = { mode: 'deny', requests: 0, stopped: 0, started: 0, release: null };
             Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
                 const fixture = window.pc1Media;
@@ -98,8 +100,6 @@ public sealed class ProcessVoiceBrowserTests {
                 }
             };
             """);
-        await context.Tracing.StartAsync(new() { Screenshots = true, Snapshots = true, Sources = true });
-        var page = await context.NewPageAsync();
         var errors = new List<string>();
         page.PageError += (_, error) => errors.Add(error);
         try {
@@ -114,8 +114,12 @@ public sealed class ProcessVoiceBrowserTests {
             var agent = page.GetByTestId("processes-manager-chat-agent-select");
             var record = chat.GetByTestId("chat-voice-record-button");
             await SelectAgent();
+            Assert.True(await page.EvaluateAsync<bool>(
+                "() => typeof window.CanDoItAll?.agentFramework?.voice?.startRecordingForOwner === 'function'"),
+                "The host did not load the manager voice recording script.");
             await record.ClickAsync();
             await Assertions.Expect(chat).ToContainTextAsync("PC1 controlled permission denial");
+            Assert.Equal(new MediaCounts { Requests = 1 }, await page.EvaluateAsync<MediaCounts>("() => window.pc1Media"));
             await Assertions.Expect(record).ToBeEnabledAsync();
             await page.EvaluateAsync("() => window.pc1Media.mode = 'permit'");
             await record.ClickAsync();
