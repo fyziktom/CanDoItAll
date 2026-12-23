@@ -53,12 +53,17 @@ public sealed class PromptQualificationLiveTests(ITestOutputHelper output) {
         Assert.Equal(96, Paired.Length);
         await using var host = await CreateHostAsync(Password(), useInMemoryDatabase: false);
         var target = await ConfigureAsync(host, variable, protocol);
-        var client = host.Client;
         var trace = new QualificationTrace(output);
         trace.Start(method, target.Model, Paired.Length);
         var operations = new HashSet<Guid>();
-        var failures = 0;
-        foreach (var item in Paired) {
+        var failures = await MeasureAsync(host.Client, target, trace, Question, Paired, operations);
+        Assert.Equal(0, failures);
+        Assert.Equal(Paired.Length, operations.Count);
+    }
+
+    internal static async Task<int> MeasureAsync(HttpClient client, DecisionTarget target, QualificationTrace trace,
+        DecisionQuestion question, QualificationCase[] cases, HashSet<Guid> operations, int failures = 0) {
+        foreach (var item in cases) {
             if (failures >= 3) {
                 trace.Write(item, new(PromptEvidenceKind.Unavailable), TimeSpan.Zero, attempted: false);
                 continue;
@@ -66,7 +71,7 @@ public sealed class PromptQualificationLiveTests(ITestOutputHelper output) {
             var start = Stopwatch.GetTimestamp();
             try {
                 using var response = await client.PostAsJsonAsync("/api/decisions", new {
-                    Target = target, item.Input, Questions = new[] { Question }, AllowExternal = protocol == DecisionProtocol.OpenAI
+                    Target = target, item.Input, Questions = new[] { question }, AllowExternal = target.Protocol == DecisionProtocol.OpenAI
                 });
                 var status = (int)response.StatusCode;
                 if (response.StatusCode != HttpStatusCode.OK) {
@@ -86,7 +91,7 @@ public sealed class PromptQualificationLiveTests(ITestOutputHelper output) {
                 Assert.True(operations.Add(result.OperationId));
                 Assert.InRange(result.Usage.CachedInputTokens, 0, result.Usage.InputTokens);
                 var answer = Assert.Single(result.Answers);
-                Assert.Equal(Question.Id, answer.Id);
+                Assert.Equal(question.Id, answer.Id);
                 Assert.Equal(DecisionQuestionKind.Predicate, answer.Kind);
                 Assert.Null(answer.Choice);
                 Assert.Null(answer.Score);
@@ -101,7 +106,6 @@ public sealed class PromptQualificationLiveTests(ITestOutputHelper output) {
                 failures++;
             }
         }
-        Assert.Equal(0, failures);
-        Assert.Equal(Paired.Length, operations.Count);
+        return failures;
     }
 }

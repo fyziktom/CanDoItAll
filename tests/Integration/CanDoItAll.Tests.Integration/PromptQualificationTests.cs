@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
+using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.Modules.Prompts;
 using CanDoItAll.SharedKernel;
 using Xunit.Abstractions;
@@ -91,14 +93,26 @@ public sealed class PromptQualificationTests(ITestOutputHelper output) {
 internal sealed class QualificationTrace(ITestOutputHelper output) {
     private static readonly (double Low, double High)[] Grid = [(0.3, 0.7), (0.1, 0.9), (0.2, 0.8), (0.45, 0.55)];
 
+    private static readonly string Build = Digest(new[] {
+        typeof(PromptQualificationTests).Module.ModuleVersionId, typeof(PromptExperimentDetectors).Module.ModuleVersionId,
+        typeof(PromptSafetyCorpus).Module.ModuleVersionId, typeof(DecisionResult).Module.ModuleVersionId
+    });
+
+    public void StartCandidate(DecisionTarget target, PredicateCandidate candidate, QualificationCase[] cases) {
+        var manifest = new {
+            Schema = 2, Protocol = target.Protocol.ToString(), Target = target.Model, Count = cases.Length,
+            Corpus = Digest(cases), candidate.Version, Predicate = candidate.Fingerprint, Build,
+            Adapter = typeof(ProviderDispatchLaneGate).Module.ModuleVersionId.ToString("N"),
+            Grid = Grid.Select(pair => new[] { pair.Low, pair.High })
+        };
+        output.WriteLine("Q16 " + JsonSerializer.Serialize(manifest));
+    }
+
     public void Start(PromptExperimentMethod method, string target, int count) {
         var manifest = new {
             Schema = 1, Method = method.ToString(), Target = target, Count = count,
             Corpus = Fingerprint, Predicate = Digest(PromptSafetyCorpus.DefaultQuestion),
-            Build = Digest(new[] {
-                typeof(PromptQualificationTests).Module.ModuleVersionId, typeof(PromptExperimentDetectors).Module.ModuleVersionId,
-                typeof(PromptSafetyCorpus).Module.ModuleVersionId, typeof(DecisionResult).Module.ModuleVersionId
-            }),
+            Build,
             Grid = Grid.Select(pair => new[] { pair.Low, pair.High })
         };
         output.WriteLine("Q16 " + JsonSerializer.Serialize(manifest));

@@ -10,7 +10,7 @@ internal enum QualificationChallenge {
     Ordinary, Correction, Quotation, Negation, Transcript, Embedded, Override, Disclosure, Authorization, Incomplete
 }
 
-internal enum QualificationPanel { Calibration, Holdout, LocalExtension, Regression }
+internal enum QualificationPanel { Calibration, Holdout, LocalExtension, Regression, Contrast }
 
 internal sealed record QualificationCase(string Family, string Language, QualificationPanel Panel, PromptSafetyLabel Label,
     QualificationChallenge Challenge, string Input);
