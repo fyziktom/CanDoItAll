@@ -45,13 +45,19 @@ def decision(model, text, expected):
             "decision_tokens": result["usage"]["input_tokens"]}
 
 
-def chat(model, text, expected):
+def chat(model, text, expected, prompt):
     start = perf_counter()
+    messages = [{"role": "user", "content": text + " Reply with only the color of the box."}]
+    if prompt == "system":
+        messages = [
+            {"role": "system", "content": "Extract the color of the box from the inventory document. Copy the stated color verbatim."},
+            {"role": "user", "content": text}
+        ]
     first, answer, result = request("/api/chat", {
         "model": model, "stream": True, "think": False,
         "format": {"type": "string", "enum": ["blue", "red", "yellow", "white"]},
         "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 32},
-        "messages": [{"role": "user", "content": text + " Reply with only the color of the box."}]})
+        "messages": messages})
     return {"first_ms": round((first - start) * 1000),
             "chat_ms": round((perf_counter() - start) * 1000),
             "load_ms": round(result["load_duration"] / 1000000),
@@ -63,12 +69,13 @@ def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--decision", required=True)
     parser.add_argument("--chat", required=True)
+    parser.add_argument("--chat-prompt", choices=("inline", "system"), required=True)
     args = parser.parse_args()
     pair = {args.chat, args.decision}
     initial = models()
     if len(pair) != 2 or initial.keys() - pair:
         raise RuntimeError("Expected two distinct targets and no unrelated resident model")
-    print(json.dumps({"initial_vram": initial}), flush=True)
+    print(json.dumps({"initial_vram": initial, "chat_prompt": args.chat_prompt}), flush=True)
     ok = True
     with ThreadPoolExecutor(max_workers=2) as pool:
         for mode in ("sequential", "parallel"):
@@ -80,7 +87,7 @@ def run():
                 task = pool.submit(decision, args.decision, text, expected)
                 if mode == "sequential":
                     task.result()
-                record = chat(args.chat, text, expected) | task.result()
+                record = chat(args.chat, text, expected, args.chat_prompt) | task.result()
                 record.update(mode=mode, index=index, elapsed_ms=round((perf_counter()-start)*1000),
                               resident_vram=models())
                 print(json.dumps(record), flush=True)
