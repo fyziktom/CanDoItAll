@@ -19,6 +19,7 @@ using CanDoItAll.SharedKernel.Streaming;
 using CanDoItAll.Web.Api;
 using CanDoItAll.Web.Api.Streaming;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -745,6 +746,101 @@ public sealed class AgentEventsApiIntegrationTests
         }
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task Explicit_activity_id_reserves_one_inspection_across_sse_json_and_agent_channels(bool chat, bool lost) {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var probe = new AgentInspection(_ => lost
+            ? throw new IOException("lost secret response")
+            : new(new(false, PromptVerdict.Risk))) {
+            Before = async token => {
+                if (started.TrySetResult()) {
+                    await release.Task.WaitAsync(token);
+                }
+            }
+        };
+        await using var host = await AgentHostAsync(probe);
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var (agentId, chatSessionId) = await GetAvailableAgentSessionAsync(scope.ServiceProvider);
+        var operationId = Guid.NewGuid();
+        var chatRoute = $"/api/agents/{agentId:D}/chat";
+        var runRoute = $"/api/agents/{agentId:D}/execution-runs";
+        var route = chat ? chatRoute : runRoute;
+        var request = new { agentId, chatSessionId, activityOperationId = operationId, prompt = "private prompt" };
+        var first = host.Client.PostAsJsonAsync(chat ? route + "/stream" : "/api/agents/execution-runs/stream", request);
+        try {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await AssertConflictAsync(await host.Client.PostAsJsonAsync(route, request), AgentPromptAdmission.PendingCode);
+            await AssertConflictAsync(await host.Client.PostAsJsonAsync(route, request with { prompt = request.prompt + " " }),
+                AgentPromptAdmission.ConflictCode);
+            await AssertConflictAsync(await host.Client.PostAsJsonAsync(chat ? runRoute : chatRoute, request),
+                AgentPromptAdmission.ConflictCode);
+            Assert.Single(probe.Inputs);
+        } finally {
+            release.TrySetResult();
+        }
+        using var original = await first;
+        if (lost) {
+            await AssertConflictAsync(original, AgentPromptAdmission.UncertainCode);
+        } else {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, original.StatusCode);
+            Assert.False(original.Headers.Contains(AgentApiHeaderNames.ActivityOperationId));
+        }
+        await AssertConflictAsync(await host.Client.PostAsJsonAsync(route, request), lost
+            ? AgentPromptAdmission.UncertainCode : AgentActivityApiResults.DuplicateOperationCode);
+        Assert.Single(probe.Inputs);
+        using var events = await host.Client.GetAsync($"/api/agents/execution-operations/{operationId:D}/events/stream");
+        Assert.Equal(HttpStatusCode.NotFound, events.StatusCode);
+        await using var db = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<PromptsDbContext>>()
+            .CreateDbContextAsync();
+        var claim = await db.Set<InferenceAdmission>().AsNoTracking().SingleAsync(row => row.RequestKey == operationId);
+        Assert.Equal(lost ? InferenceAdmissionStatus.Uncertain : InferenceAdmissionStatus.Denied, claim.Status);
+        Assert.DoesNotContain(request.prompt, claim.Fingerprint, StringComparison.Ordinal);
+
+        async Task AssertConflictAsync(HttpResponseMessage response, string code) {
+            using (response) {
+                Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+                Assert.Equal(operationId.ToString("D"), Assert.Single(response.Headers.GetValues(AgentApiHeaderNames.ActivityOperationId)));
+                var body = await response.Content.ReadAsStringAsync();
+                Assert.Contains(code, body, StringComparison.Ordinal);
+                Assert.DoesNotContain(request.prompt, body, StringComparison.Ordinal);
+                Assert.DoesNotContain("lost secret", body, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Failing_admission_store_prevents_inspection_and_unkeyed_calls_remain_independent() {
+        var probe = new AgentInspection(_ => new(new(false, PromptVerdict.Risk)));
+        await using var host = await ApiTestHost.CreateAsync(jwtEnabled: false, services => {
+            services.RemoveAll<IPromptFirewall>();
+            services.AddSingleton<IPromptFirewall>(probe);
+            services.AddSingleton(new InferenceAdmissions(new UnavailableAdmissionStore(), TimeProvider.System));
+        }, useInMemoryDatabase: true);
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var (agent, session) = await GetAvailableAgentSessionAsync(scope.ServiceProvider);
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        var workspace = scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>();
+        var id = AgentExecutionOperationId.New();
+        await Assert.ThrowsAsync<IOException>(() => AgentPromptAdmission.ChatAsync(context, workspace, agent,
+            new(session, "same", ActivityOperationId: id), id, null).AsTask());
+        Assert.Empty(probe.Inputs);
+        for (var index = 0; index < 2; index++) {
+            var result = await AgentPromptAdmission.ChatAsync(context, workspace, agent,
+                new(session, "same"), AgentExecutionOperationId.New(), null);
+            Assert.False(result.Authorization.Inspection.Allowed);
+        }
+        Assert.Equal(2, probe.Inputs.Count);
+        Assert.NotEqual(probe.Inputs[0].OperationId, probe.Inputs[1].OperationId);
+    }
+
+    private sealed class UnavailableAdmissionStore : IDbContextFactory<PromptsDbContext> {
+        public PromptsDbContext CreateDbContext() => throw new IOException("No storage.");
+    }
+
     private static Task<ApiTestHost> AgentHostAsync(AgentInspection probe, bool authenticated = false) =>
         ApiTestHost.CreateAsync(jwtEnabled: authenticated, services => {
             services.PostConfigure<ProcessMockAgentOptions>(options => options.Enabled = true);
@@ -754,10 +850,14 @@ public sealed class AgentEventsApiIntegrationTests
 
     private sealed class AgentInspection(Func<PromptInput, PromptAuthorization> decide) : IPromptFirewall {
         public List<PromptInput> Inputs { get; } = [];
+        public Func<CancellationToken, Task>? Before { get; init; }
 
-        public ValueTask<PromptAuthorization> AuthorizeAsync(PromptInput input, CancellationToken cancellationToken = default) {
+        public async ValueTask<PromptAuthorization> AuthorizeAsync(PromptInput input, CancellationToken cancellationToken = default) {
             Inputs.Add(input);
-            return ValueTask.FromResult(decide(input));
+            if (Before is not null) {
+                await Before(cancellationToken);
+            }
+            return decide(input);
         }
 
         public ValueTask<PromptInspection> InspectAsync(PromptInput input, CancellationToken cancellationToken = default) =>
