@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-23T14:02:40.975411+00:00",
+  "generated_utc": "2026-12-23T22:59:10.815218+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16513,
+  "allowance_count": 16520,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -6605,6 +6605,12 @@
       "path": "src/App/CanDoItAll.Web/Api/ApiServiceCollectionExtensions.cs",
       "category": "external-tool",
       "source_fingerprint": "a2730fb0cda561f3986caadad9deeaea429cdcf4d40490fd1f6ccde8c9cce7ba",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Api/InferenceFingerprint.cs",
+      "category": "dataprotection",
+      "source_fingerprint": "15c3ba0de82501309d9a36bb65862d1fb5911542098d4069d25646003f121713",
       "count": 1
     },
     {
@@ -14909,6 +14915,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "f6841e915c7fce0f9d6d26c6aedd63ebd47901f9df5be369746cac54ea06e786",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "c1b092a190d0c3962995781a59f5bb411756cfb43ee5aac0817471ab6cf79f0d",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "c27c322abf1f2b05f016d9f5d2ae465ccdba304b0fee97a81f9e9100deb585a7",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "d2d3a22b1bd8105586e10239f37c89a3c008bcead43dbac0e7392c38b5621964",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "f314b579b65c1790b44c8ec1914899d24f69d3a3f9648fe6c6c7b5b3da6b4316",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "18da2f580d9df1735ff592037c85181efd7267ca1c586b6ace38bc2f9c3575b0",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "4a35cce2b45640933c27a8581183f1d134f1a83f407c965b069b2eb6e2135742",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "7606d3199ae787ff2bd6b10e0ae3cf964a8916bfae2b2e854d4f7b0fa9056072",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "eaa187f5f954561cce361602796f6e2ec2d6d7406b53744135e24d804fb125bb",
       "count": 1
     },
     {
@@ -39868,19 +39922,7 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/OpenAiProviderDriver.cs",
       "category": "case-policy",
-      "source_fingerprint": "c99a14e881140826f276e679170ed9641881683d533196585464280b6bdf3da1",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/OpenAiProviderDriver.cs",
-      "category": "case-policy",
       "source_fingerprint": "ec9e92b293c880ab8a5f22ad3fb5159a13818385c0a7397f74bacd043a4e5871",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/OpenAiProviderDriver.cs",
-      "category": "case-policy",
-      "source_fingerprint": "efed55df5a10f677425fbadd9eda84d605a3e988d128931f557b6fbe5cb5962c",
       "count": 1
     },
     {
