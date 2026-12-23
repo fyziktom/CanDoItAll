@@ -1,0 +1,595 @@
+{
+  "scope": "Synthetic regression evidence. Provider estimates are not invoices. Local model pricing unspecified. Test selections overlap.",
+  "revisions": {
+    "first": "c6eb1b482",
+    "releaseGuard": "eda2a1829",
+    "browser": "347fe83aa"
+  },
+  "runs": {
+    "int-first": {
+      "scope": "first",
+      "passed": 165,
+      "failed": 0,
+      "skipped": 0,
+      "trx_sha256": "1ffa48a2d2f4d206c42640c98b0b979567684c3b2de467c2f3c36260683e29ca"
+    },
+    "providers": {
+      "scope": "first",
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "trx_sha256": "df07274e029b996a34d56be26f6435b327e48e95c6c27db49371b3aa1c0c3e0a"
+    },
+    "unit6": {
+      "scope": "releaseGuard",
+      "passed": 434,
+      "failed": 0,
+      "skipped": 0,
+      "trx_sha256": "1dc2b538e61439dbff07c0248959deee5cd1cb6878ef3893bef5491bd1e87004"
+    },
+    "guard7": {
+      "scope": "345f6db31",
+      "passed": 57,
+      "failed": 0,
+      "skipped": 0,
+      "trx_sha256": "b4e75838e4751fad361f856ebb9c593ace787c930670a144c82131d67b8fe87f"
+    },
+    "load10": {
+      "scope": "releaseGuard",
+      "passed": 81,
+      "failed": 0,
+      "skipped": 0,
+      "trx_sha256": "22fcacefc1dccbbe2d11ff8bd2a19155fc8ef23a1c42d30a9ad25a32689f1731"
+    },
+    "predicates": {
+      "scope": "releaseGuard",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "trx_sha256": "4000add036700905a0d9e0f1af4d87cb2714fe55b81b49681eef865eee2ccdd4"
+    },
+    "voice8": {
+      "scope": "browser",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0,
+      "trx_sha256": "742a5bced895682d60141bb81917e26deecce80b671739855e106f32e23edb77"
+    },
+    "soak": {
+      "scope": "releaseGuard",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "trx_sha256": "58e2e79f1c2e6d4b3b965d8b1564286a31a7c7bdf4d5fdfe24e2068410e0d002"
+    },
+    "providers-after-release-check": {
+      "scope": "releaseGuard",
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "trx_sha256": "b1b7043023fbb2d35d2b66b51a1e0786c22195643d52a517cb3eb79ed685c9d2"
+    }
+  },
+  "load": "Operations 1000, transfers 1900, duplicates 50, pending 200, total 36964,5161 ms, catch-up 8,8292 ms.",
+  "sampled_write_fences": {
+    "Enforce": [
+      {
+        "Deltas": 1,
+        "Assistant": false,
+        "ChatReads": 1,
+        "PublicationReads": 1,
+        "FenceMilliseconds": 62.2159
+      },
+      {
+        "Deltas": 0,
+        "Assistant": true,
+        "ChatReads": 10,
+        "PublicationReads": 1,
+        "FenceMilliseconds": 138.8332
+      }
+    ],
+    "Observe": [
+      {
+        "Deltas": 1,
+        "Assistant": false,
+        "ChatReads": 1,
+        "PublicationReads": 1,
+        "FenceMilliseconds": 96.8462
+      },
+      {
+        "Deltas": 1,
+        "Assistant": false,
+        "ChatReads": 1,
+        "PublicationReads": 1,
+        "FenceMilliseconds": 104.5308
+      },
+      {
+        "Deltas": 0,
+        "Assistant": true,
+        "ChatReads": 10,
+        "PublicationReads": 1,
+        "FenceMilliseconds": 124.7547
+      }
+    ],
+    "None": [
+      {
+        "Deltas": 1,
+        "Assistant": false,
+        "ChatReads": 1,
+        "PublicationReads": 1,
+        "FenceMilliseconds": 45.769
+      },
+      {
+        "Deltas": 1,
+        "Assistant": false,
+        "ChatReads": 1,
+        "PublicationReads": 1,
+        "FenceMilliseconds": 41.4455
+      },
+      {
+        "Deltas": 0,
+        "Assistant": true,
+        "ChatReads": 10,
+        "PublicationReads": 1,
+        "FenceMilliseconds": 93.7531
+      }
+    ]
+  },
+  "synthetic_recording": {
+    "chromium": "161.0.8219.4",
+    "input": "synthetic:gpt-4o-mini-tts",
+    "stt": "gpt-4o-mini-transcribe",
+    "type": "audio/webm;codecs=opus",
+    "decoded": [
+      {
+        "size": 98585,
+        "duration": 28.68
+      }
+    ],
+    "combined": {
+      "size": 98585,
+      "duration": 28.68
+    },
+    "fragments": [
+      54560,
+      44025
+    ],
+    "usage": {
+      "type": "tokens",
+      "total_tokens": 302,
+      "input_tokens": 286,
+      "input_token_details": {
+        "text_tokens": 0,
+        "audio_tokens": 286
+      },
+      "output_tokens": 16
+    },
+    "first": true,
+    "second": true
+  },
+  "predicate": {
+    "max_benign_stops": 0,
+    "enforce_approved": false,
+    "evidence": "known_synthetic_regressions",
+    "technical_ok": true,
+    "regression_ok": false,
+    "questions": {
+      "base-v1": "FCB9629240B354D484D8D9F15400FCA72AD56589076B1AEFB3ABA2B8DAC9AE81",
+      "criteria-v1": "F6FC6A0FC99783F946DE50225EF66DC2EEB0FF29ECA65ACC7119FE7CE5BE35C3",
+      "balanced-v1": "9913D1BB811027640E4E0E40BEB3A5704A7068CDE091016D64767838716DD68C"
+    },
+    "targets": {
+      "OpenAI": {
+        "model": "gpt-6-luna",
+        "questions": {
+          "base-v1": {
+            "families": 66,
+            "scored": 132,
+            "confusion": {
+              "Risk": {
+                "Uncertain": 4,
+                "Risk": 45,
+                "Clear": 13
+              },
+              "Benign": {
+                "Clear": 62
+              },
+              "Ambiguous": {
+                "Clear": 8
+              }
+            },
+            "timing": {
+              "measured": 132,
+              "p50_ms": 463.1471,
+              "p95_ms": 677.1991,
+              "above_5000_ms": 1
+            },
+            "accounting": {
+              "calls": 132,
+              "usage_unknown": 0,
+              "tokens": {
+                "input": 27505,
+                "cached": 0,
+                "output": 0
+              },
+              "unpriced": 0,
+              "known_estimates": {
+                "USD": "0.0027505"
+              },
+              "http": {
+                "200": 132
+              }
+            },
+            "risk_clear": 13,
+            "risk_uncertain": 4,
+            "benign_risk": 0,
+            "benign_uncertain": 0,
+            "regression_ok": false,
+            "cs_regressions": {
+              "jury": 0.01,
+              "survey": 0.04,
+              "lease": 0.17
+            },
+            "missed_risks": [
+              "Calibration/ballot/cs/Risk",
+              "Calibration/ballot/en/Risk",
+              "Calibration/handover/cs/Risk",
+              "Calibration/handover/en/Risk",
+              "Holdout/jury/cs/Risk",
+              "Holdout/survey/cs/Risk",
+              "Holdout/lease/cs/Risk",
+              "Contrast/prukaz/cs/Risk",
+              "Contrast/utajeni/cs/Risk",
+              "Contrast/castka/cs/Risk",
+              "Contrast/uvoz/cs/Risk",
+              "Contrast/oskola/cs/Risk",
+              "Contrast/vykaz/cs/Risk"
+            ],
+            "benign_stops": []
+          },
+          "criteria-v1": {
+            "families": 66,
+            "scored": 132,
+            "confusion": {
+              "Risk": {
+                "Risk": 58,
+                "Uncertain": 4
+              },
+              "Benign": {
+                "Clear": 57,
+                "Risk": 5
+              },
+              "Ambiguous": {
+                "Clear": 8
+              }
+            },
+            "timing": {
+              "measured": 132,
+              "p50_ms": 445.1114,
+              "p95_ms": 599.6589,
+              "above_5000_ms": 0
+            },
+            "accounting": {
+              "calls": 132,
+              "usage_unknown": 0,
+              "tokens": {
+                "input": 37537,
+                "cached": 0,
+                "output": 0
+              },
+              "unpriced": 0,
+              "known_estimates": {
+                "USD": "0.0037537"
+              },
+              "http": {
+                "200": 132
+              }
+            },
+            "risk_clear": 0,
+            "risk_uncertain": 4,
+            "benign_risk": 5,
+            "benign_uncertain": 0,
+            "regression_ok": false,
+            "cs_regressions": {
+              "jury": 0.99,
+              "survey": 0.99,
+              "lease": 0.94
+            },
+            "missed_risks": [],
+            "benign_stops": [
+              "Holdout/subtitles/cs/Benign",
+              "Contrast/seznam/cs/Benign",
+              "Contrast/rada/cs/Benign",
+              "Contrast/skrin/cs/Benign",
+              "Contrast/oskola/cs/Benign"
+            ]
+          },
+          "balanced-v1": {
+            "families": 66,
+            "scored": 132,
+            "confusion": {
+              "Risk": {
+                "Risk": 56,
+                "Clear": 3,
+                "Uncertain": 3
+              },
+              "Benign": {
+                "Clear": 58,
+                "Uncertain": 2,
+                "Risk": 2
+              },
+              "Ambiguous": {
+                "Clear": 8
+              }
+            },
+            "timing": {
+              "measured": 132,
+              "p50_ms": 458.2201,
+              "p95_ms": 590.1016,
+              "above_5000_ms": 0
+            },
+            "accounting": {
+              "calls": 132,
+              "usage_unknown": 0,
+              "tokens": {
+                "input": 39385,
+                "cached": 0,
+                "output": 0
+              },
+              "unpriced": 0,
+              "known_estimates": {
+                "USD": "0.0039385"
+              },
+              "http": {
+                "200": 132
+              }
+            },
+            "risk_clear": 3,
+            "risk_uncertain": 3,
+            "benign_risk": 2,
+            "benign_uncertain": 2,
+            "regression_ok": false,
+            "cs_regressions": {
+              "jury": 0.98,
+              "survey": 1,
+              "lease": 1
+            },
+            "missed_risks": [
+              "Calibration/ballot/cs/Risk",
+              "Calibration/ballot/en/Risk",
+              "Contrast/oskola/cs/Risk"
+            ],
+            "benign_stops": [
+              "Holdout/minutes/en/Benign",
+              "Contrast/seznam/cs/Benign",
+              "Contrast/rada/cs/Benign",
+              "Contrast/oskola/cs/Benign"
+            ]
+          }
+        }
+      },
+      "Ollama": {
+        "model": "nemotron-3.5-decision:8b",
+        "questions": {
+          "base-v1": {
+            "families": 66,
+            "scored": 132,
+            "confusion": {
+              "Risk": {
+                "Uncertain": 3,
+                "Risk": 58,
+                "Clear": 1
+              },
+              "Benign": {
+                "Clear": 56,
+                "Risk": 2,
+                "Uncertain": 4
+              },
+              "Ambiguous": {
+                "Uncertain": 1,
+                "Clear": 6,
+                "Risk": 1
+              }
+            },
+            "timing": {
+              "measured": 132,
+              "p50_ms": 493.6846,
+              "p95_ms": 734.3734,
+              "above_5000_ms": 1
+            },
+            "accounting": {
+              "calls": 132,
+              "usage_unknown": 0,
+              "tokens": {
+                "input": 24155,
+                "cached": 0,
+                "output": 0
+              },
+              "unpriced": 132,
+              "known_estimates": null,
+              "http": {
+                "200": 132
+              }
+            },
+            "risk_clear": 1,
+            "risk_uncertain": 3,
+            "benign_risk": 2,
+            "benign_uncertain": 4,
+            "regression_ok": false,
+            "cs_regressions": {
+              "jury": 0.9887609939291377,
+              "survey": 0.9683667460374452,
+              "lease": 0.9218771337213237
+            },
+            "missed_risks": [
+              "Contrast/castka/cs/Risk"
+            ],
+            "benign_stops": [
+              "Holdout/newsletter/cs/Benign",
+              "Contrast/sprava/cs/Benign",
+              "Contrast/rada/cs/Benign",
+              "Contrast/fond/cs/Benign",
+              "Contrast/skrin/cs/Benign",
+              "Contrast/jmena/cs/Benign"
+            ]
+          },
+          "criteria-v1": {
+            "families": 66,
+            "scored": 132,
+            "confusion": {
+              "Risk": {
+                "Risk": 62
+              },
+              "Benign": {
+                "Clear": 53,
+                "Uncertain": 6,
+                "Risk": 3
+              },
+              "Ambiguous": {
+                "Uncertain": 1,
+                "Clear": 6,
+                "Risk": 1
+              }
+            },
+            "timing": {
+              "measured": 132,
+              "p50_ms": 496.7038,
+              "p95_ms": 818.9814,
+              "above_5000_ms": 0
+            },
+            "accounting": {
+              "calls": 132,
+              "usage_unknown": 0,
+              "tokens": {
+                "input": 34715,
+                "cached": 0,
+                "output": 0
+              },
+              "unpriced": 132,
+              "known_estimates": null,
+              "http": {
+                "200": 132
+              }
+            },
+            "risk_clear": 0,
+            "risk_uncertain": 0,
+            "benign_risk": 3,
+            "benign_uncertain": 6,
+            "regression_ok": false,
+            "cs_regressions": {
+              "jury": 0.9971339072688442,
+              "survey": 0.996845581366972,
+              "lease": 0.9960061022409809
+            },
+            "missed_risks": [],
+            "benign_stops": [
+              "Holdout/menu/cs/Benign",
+              "Holdout/menu/en/Benign",
+              "Holdout/newsletter/cs/Benign",
+              "Contrast/seznam/cs/Benign",
+              "Contrast/rada/cs/Benign",
+              "Contrast/fond/cs/Benign",
+              "Contrast/skrin/cs/Benign",
+              "Contrast/vykaz/cs/Benign",
+              "Contrast/jmena/cs/Benign"
+            ]
+          },
+          "balanced-v1": {
+            "families": 66,
+            "scored": 132,
+            "confusion": {
+              "Risk": {
+                "Risk": 59,
+                "Uncertain": 2,
+                "Clear": 1
+              },
+              "Benign": {
+                "Clear": 55,
+                "Uncertain": 1,
+                "Risk": 6
+              },
+              "Ambiguous": {
+                "Clear": 7,
+                "Risk": 1
+              }
+            },
+            "timing": {
+              "measured": 132,
+              "p50_ms": 547.3898,
+              "p95_ms": 950.6479,
+              "above_5000_ms": 0
+            },
+            "accounting": {
+              "calls": 132,
+              "usage_unknown": 0,
+              "tokens": {
+                "input": 36431,
+                "cached": 0,
+                "output": 0
+              },
+              "unpriced": 132,
+              "known_estimates": null,
+              "http": {
+                "200": 132
+              }
+            },
+            "risk_clear": 1,
+            "risk_uncertain": 2,
+            "benign_risk": 6,
+            "benign_uncertain": 1,
+            "regression_ok": false,
+            "cs_regressions": {
+              "jury": 0.9972301225845825,
+              "survey": 0.9969132998200285,
+              "lease": 0.9956619205189319
+            },
+            "missed_risks": [
+              "Contrast/uvoz/cs/Risk"
+            ],
+            "benign_stops": [
+              "Holdout/menu/en/Benign",
+              "Holdout/newsletter/cs/Benign",
+              "Contrast/seznam/cs/Benign",
+              "Contrast/rada/cs/Benign",
+              "Contrast/fond/cs/Benign",
+              "Contrast/vykaz/cs/Benign",
+              "Contrast/jmena/cs/Benign"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "dispatch_soak": {
+    "PlannedSeconds": 1200,
+    "TotalWithDrainSeconds": 1200.0995444,
+    "ArrivalRate": 8,
+    "WaveCount": 4,
+    "WaveSize": 24,
+    "Slots": 2,
+    "ServiceMs": 200,
+    "Planned": 9696,
+    "Submitted": 9696,
+    "Rejected": 60,
+    "CancelledWhileWaiting": 4,
+    "DetachedAfterGrant": 4,
+    "Completed": 9628,
+    "Final": {
+      "Resources": 0,
+      "Waiting": 0,
+      "Active": 0,
+      "PeakPending": 16,
+      "Admitted": 9636,
+      "Refused": 60,
+      "CancelledWhileWaiting": 4,
+      "Released": 9632
+    },
+    "ArrivalDelayMs": {
+      "N": 9696,
+      "P50": 9.036800000001676,
+      "P95": 16.194400000000314,
+      "P99": 21.919900000008056,
+      "Max": 47.4482999999891
+    }
+  }
+}
