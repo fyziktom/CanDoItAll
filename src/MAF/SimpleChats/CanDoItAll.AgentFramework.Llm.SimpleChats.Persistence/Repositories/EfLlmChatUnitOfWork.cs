@@ -14,6 +14,7 @@ public sealed class EfLlmChatUnitOfWork(
     private readonly List<Action> _postCommitCallbacks = [];
     private int _executionDepth;
     private Exception? _nestedFailure;
+    private Func<CancellationToken, ValueTask>? _confirmRelease;
 
     public async Task<T> ExecuteAsync<T>(
         Func<CancellationToken, Task<T>> operation,
@@ -63,6 +64,9 @@ public sealed class EfLlmChatUnitOfWork(
 
                     await SaveChangesAsync(fenceCancellationToken, acceptChanges: false).ConfigureAwait(false);
                     await LlmChatWriteAdmission.RequireCommitAsync(fenceCancellationToken).ConfigureAwait(false);
+                    if (_confirmRelease is { } confirm) {
+                        await confirm(fenceCancellationToken).ConfigureAwait(false);
+                    }
                     if (transaction is not null) {
                         await transaction.CommitAsync(fenceCancellationToken).ConfigureAwait(false);
                     }
@@ -95,6 +99,7 @@ public sealed class EfLlmChatUnitOfWork(
         } finally {
             dbContext.ChangeTracker.Tracked -= RecordAttachment;
             _nestedFailure = null;
+            _confirmRelease = null;
         }
     }
 
@@ -112,6 +117,19 @@ public sealed class EfLlmChatUnitOfWork(
         if (failures is not null) {
             throw new AggregateException("Simple Chat commit notifications require reconciliation.", failures);
         }
+    }
+
+    public ValueTask ConfirmReleaseBeforeCommitAsync(Func<CancellationToken, ValueTask> confirm, CancellationToken token) {
+        ArgumentNullException.ThrowIfNull(confirm);
+        token.ThrowIfCancellationRequested();
+        if (_executionDepth == 0 || _confirmRelease is not null) {
+            throw new InvalidOperationException("A Simple Chat release requires its own active transaction.");
+        }
+        if (!dbContext.Database.IsRelational()) {
+            return confirm(token);
+        }
+        _confirmRelease = confirm;
+        return ValueTask.CompletedTask;
     }
 
     public void RegisterPostCommit(Action callback) {

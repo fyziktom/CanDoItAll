@@ -262,17 +262,11 @@ public sealed class LlmChatOperationExecutor(
                 }, revision.Decision is null ? PromptOutputKind.Text : PromptOutputKind.Decision,
                     operation.PromptPolicyRevision!.Value, token);
 
-            async ValueTask ConfirmPolicyAsync(CancellationToken token) {
+            async ValueTask ConfirmReleaseAsync(CancellationToken token) {
                 registration.CancellationToken.ThrowIfCancellationRequested();
-                try {
-                    await firewall!.RequireCurrentAsync(operation.PromptPolicyRevision!.Value, token);
-                } catch (Exception error) when (error is not OperationCanceledException) {
-                    authorityLost = true;
-                    logger.LogWarning("Simple Chat operation {OperationId} lost its release policy ({FailureType}).",
-                        operation.Id.Value, error.GetType().Name);
-                    throw new LlmChatConversationEngineException(LlmChatErrorCodes.AuthorizationChanged,
-                        "The output policy changed during delivery.");
-                }
+                // The transaction holds the operation row. Never re-enter the heartbeat store here.
+                await VerifyAsync(token);
+                registration.CancellationToken.ThrowIfCancellationRequested();
             }
             using var handoff = operationScope.Push(operationScope.Current! with {
                 FirstDispatchRefused = operation.ProviderDispatchStartedAtUtc is null ? () => refused = lease : null
@@ -280,25 +274,24 @@ public sealed class LlmChatOperationExecutor(
             var updates = revision.Decision is null
                 ? conversationEngine.StreamTurnAsync(admission, registration.CancellationToken)
                 : conversationEngine.StreamDecisionTurnAsync(admission, revision, registration.CancellationToken);
-            Func<CancellationToken, ValueTask>? confirm = operation.PromptPolicyRevision.HasValue ? ConfirmPolicyAsync : null;
             var invocationResult = outputMode == PromptOutputMode.None
-                ? await streamingPipeline.ConsumeAsync(operation.Id, updates, registration.CancellationToken, confirm)
+                ? await streamingPipeline.ConsumeAsync(operation.Id, updates, registration.CancellationToken, ConfirmReleaseAsync)
                 : await streamingPipeline.ConsumeGuardedAsync(operation.Id, updates, outputMode, InspectOutputAsync,
-                    ConfirmPolicyAsync, registration.CancellationToken);
+                    ConfirmReleaseAsync, registration.CancellationToken);
             await stateMachine.FinalizeSuccessAsync(
                 admission,
                 invocationResult,
-                CancellationToken.None, confirm).ConfigureAwait(false);
+                CancellationToken.None, ConfirmReleaseAsync).ConfigureAwait(false);
+            return LlmChatProviderExecutionExit.Completed;
+        }
+        catch (Exception) when (authorityLost) {
+            await stateMachine.ApplyReducerAsync(operation.Id, LlmChatErrorCodes.AuthorizationChanged, CancellationToken.None,
+                refusedFirstDispatch: refused, withheld: lease);
             return LlmChatProviderExecutionExit.Completed;
         }
         catch (LlmChatConversationEngineException error) when (outputMode == PromptOutputMode.Enforce &&
             error.Code is LlmChatErrorCodes.OutputWithheld or LlmChatErrorCodes.StreamLimitExceeded) {
             await stateMachine.ApplyReducerAsync(operation.Id, error.Code, CancellationToken.None, withheld: lease);
-            return LlmChatProviderExecutionExit.Completed;
-        }
-        catch (Exception) when (authorityLost) {
-            await stateMachine.ApplyReducerAsync(operation.Id, LlmChatErrorCodes.AuthorizationChanged, CancellationToken.None,
-                refusedFirstDispatch: refused);
             return LlmChatProviderExecutionExit.Completed;
         }
         catch (LlmChatRuntimeProfileChangedException)

@@ -89,7 +89,10 @@ public sealed class LlmChatOperationEventJournal(
                 ?? throw new InvalidOperationException("The LLM Chat operation event target does not exist.");
             EnsureDeltaCanBeAppended(operation, occurredAtUtc);
             if (confirmPolicy is not null) {
-                await confirmPolicy(token);
+                await unitOfWork.ConfirmReleaseBeforeCommitAsync(async ct => {
+                    await confirmPolicy(ct);
+                    EnsureDeltaCanBeAppended(operation, timeProvider.GetUtcNow());
+                }, token);
             }
             return await AppendCoreAsync(
                 operationId,

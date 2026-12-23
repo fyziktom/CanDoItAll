@@ -39,7 +39,7 @@ public sealed class LlmChatOperationStateMachine(
                 }
 
                 if (confirmPolicy is not null) {
-                    await confirmPolicy(token);
+                    await unitOfWork.ConfirmReleaseBeforeCommitAsync(confirmPolicy, token);
                 }
                 var turn = await conversationEngine.CompleteTurnAsync(admission, invocationResult, token)
                     .ConfigureAwait(false);
@@ -53,6 +53,9 @@ public sealed class LlmChatOperationStateMachine(
                     token).ConfigureAwait(false);
             }, cancellationToken).ConfigureAwait(false);
             return await detailsReader.BuildAsync(operation, cancellationToken).ConfigureAwait(false);
+        }
+        catch (LlmChatConversationEngineException error) when (error.Code == LlmChatErrorCodes.AuthorizationChanged) {
+            throw;
         }
         catch (Exception exception)
         {

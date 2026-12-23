@@ -211,6 +211,9 @@ public interface ILlmChatUnitOfWork
         CancellationToken cancellationToken = default);
 
     void RegisterPostCommit(Action callback);
+
+    ValueTask ConfirmReleaseBeforeCommitAsync(Func<CancellationToken, ValueTask> confirm, CancellationToken token) =>
+        confirm(token);
 }
 
 public sealed record LlmChatOperationEventPage(
