@@ -33,16 +33,15 @@ public sealed class Maf122ProcessExecutionIntegrationTests(ITestOutputHelper out
     private const string StepKey = "write-note";
     private const string RoleKey = "delivery-manager";
     private const string Model = "maf122-fixture-model";
-    private const int NativeRequestAttempts = 4;
 
-    public enum ProviderScenario { Complete, Unauthorized, TransientBeforeEffect, RepairFinalizer, ExhaustNativeRetryBudget, CancelWhileWaiting }
+    public enum ProviderScenario { Complete, Unauthorized, FirstRequestUnavailable, RepairFinalizer, PersistentServiceUnavailable, CancelWhileWaiting }
 
     [Theory]
     [InlineData(ProviderScenario.Complete)]
     [InlineData(ProviderScenario.Unauthorized)]
-    [InlineData(ProviderScenario.TransientBeforeEffect)]
+    [InlineData(ProviderScenario.FirstRequestUnavailable)]
     [InlineData(ProviderScenario.RepairFinalizer)]
-    [InlineData(ProviderScenario.ExhaustNativeRetryBudget)]
+    [InlineData(ProviderScenario.PersistentServiceUnavailable)]
     [InlineData(ProviderScenario.CancelWhileWaiting)]
     public async Task Real_MAF_process_dispatch_preserves_failure_recovery_and_artifact_identity(ProviderScenario scenario) {
         await using var environment = CanDoItAllTestEnvironment.Create("maf122-process-provider");
@@ -161,19 +160,22 @@ public sealed class Maf122ProcessExecutionIntegrationTests(ITestOutputHelper out
             Assert.Equal(1, wire.Requests);
             return;
         }
-        if (scenario == ProviderScenario.ExhaustNativeRetryBudget) {
-            Assert.NotEqual(ProcessRuntimeStatus.Completed, state.Status);
-            Assert.All(details, detail => Assert.Empty(detail.ToolReceipts));
+        if (scenario is ProviderScenario.FirstRequestUnavailable or ProviderScenario.PersistentServiceUnavailable) {
+            var failed = Assert.Single(details);
+            Assert.Equal(RunOutcome.Failed, failed.Run.Outcome);
+            Assert.Empty(failed.ToolReceipts);
             Assert.Empty(state.AvailableArtifactSlots);
-            var exhausted = Assert.Single(state.AppliedResults);
-            Assert.Equal(ProcessRecoveryDecisionKind.ManagerRequired, exhausted.RecoveryDecision!.DecisionKind);
+            var blocked = Assert.Single(state.AppliedResults);
+            Assert.Equal(ProcessRecoveryDecisionKind.ManagerRequired, blocked.RecoveryDecision!.DecisionKind);
             Assert.Equal(ProcessRuntimeStatus.Blocked, state.Status);
-            Assert.Equal(NativeRequestAttempts, wire.Requests);
+            Assert.Equal(1, wire.Requests);
             Assert.Equal(1, Assert.Single(state.Steps).AttemptNumber);
-            Assert.Contains(exhausted.Diagnostics, diagnostic => diagnostic.ExecutionSafetyAttestation is not null);
+            Assert.Contains(blocked.Diagnostics, diagnostic => diagnostic.ExecutionSafetyAttestation is not null);
             await dispatcher.ExecuteReadyAsync(launched.RunId.Value, "maf122-acceptance");
-            Assert.Equal(NativeRequestAttempts, wire.Requests);
-            output.WriteLine($"Native retry budget exhausted; process remains {state.Status}. Requests={wire.Requests}");
+            Assert.Equal(1, wire.Requests);
+            Assert.Equal(0, wire.WriteProposals);
+            Assert.Equal(0, wire.FinalizerProposals);
+            output.WriteLine($"HTTP 503 after handoff. Status={state.Status} Requests={wire.Requests}");
             return;
         }
         if (scenario == ProviderScenario.Unauthorized) {
@@ -204,15 +206,7 @@ public sealed class Maf122ProcessExecutionIntegrationTests(ITestOutputHelper out
         foreach (var receipt in state.AppliedResults) {
             output.WriteLine($"Execution={receipt.ExecutionRunId} Recovery={receipt.RecoveryDecision?.DecisionKind} Codes={string.Join(',', receipt.Diagnostics.Select(item => item.Code))}");
         }
-        if (scenario == ProviderScenario.TransientBeforeEffect) {
-            Assert.Equal(1, Assert.Single(state.Steps).AttemptNumber);
-            Assert.Single(details);
-            Assert.Equal(3, wire.Requests);
-            Assert.Empty(state.BlockedRecoveryActions);
-            output.WriteLine("One pre-effect provider retry recovered within the original durable execution; no process rework or human decision.");
-        } else {
-            Assert.Equal(1, Assert.Single(state.Steps).AttemptNumber);
-        }
+        Assert.Equal(1, Assert.Single(state.Steps).AttemptNumber);
         Assert.Equal(scenario == ProviderScenario.RepairFinalizer ? 2 : 1, wire.FinalizerProposals);
     }
 
@@ -292,8 +286,8 @@ public sealed class Maf122ProcessExecutionIntegrationTests(ITestOutputHelper out
                 Entered.TrySetResult();
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             }
-            if (scenario is ProviderScenario.Unauthorized or ProviderScenario.ExhaustNativeRetryBudget ||
-                scenario == ProviderScenario.TransientBeforeEffect && Requests == 1) {
+            if (scenario is ProviderScenario.Unauthorized or ProviderScenario.PersistentServiceUnavailable ||
+                scenario == ProviderScenario.FirstRequestUnavailable && Requests == 1) {
                 var status = scenario == ProviderScenario.Unauthorized ? HttpStatusCode.Unauthorized : HttpStatusCode.ServiceUnavailable;
                 return Response(status, JsonSerializer.Serialize(new { error = new {
                     message = "Service request failed", type = "api_error",
