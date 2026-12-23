@@ -3034,9 +3034,11 @@ internal static class AgentsApi
         {
             return validation;
         }
-        var attachments = request.InputAttachmentPaths?.ToArray();
-        var authorization = await PromptProtectionApi.AuthorizeAgentAsync(context, workspaceService,
-            PromptChannel.AgentRunApi, request.AgentId, request.InitialActivityOperationId, request.Prompt, attachments);
+        request = request with { InputAttachmentPaths = request.InputAttachmentPaths?.ToArray() };
+        var (authorization, failure) = await PromptProtectionApi.AuthorizeAgentRunAsync(context, workspaceService, request);
+        if (failure is not null) {
+            return failure;
+        }
         if (await PromptProtectionApi.CheckAgentAsync(context, request.AgentId, authorization) is { } denied) {
             return denied;
         }
@@ -3047,8 +3049,7 @@ internal static class AgentsApi
         try
         {
             var result = await workspaceService.ExecuteRunAsync(request with {
-                Context = ProviderHistoryRequestContext.ForExecution(request.Context, context),
-                InputAttachmentPaths = attachments
+                Context = ProviderHistoryRequestContext.ForExecution(request.Context, context)
             }, cancellationToken);
             return await PromptProtectionApi.CheckAgentAsync(context, request.AgentId, authorization) is null
                 ? Results.Ok(AgentApiResponseMapper.ToExecutionRunResult(result))
@@ -3056,12 +3057,7 @@ internal static class AgentsApi
         }
         catch (AgentJsonSchemaOutputContractException exception)
         {
-            return ApiEndpointResults.AgentValidationFailure(
-                context,
-                exception.Message,
-                exception.Code,
-                request.AgentId,
-                chatSessionId: request.ChatSessionId);
+            return PromptProtectionApi.AgentSchemaFailure(context, exception, request.AgentId, request.ChatSessionId);
         }
         catch (AgentExecutionActivityAdmissionException exception)
         {

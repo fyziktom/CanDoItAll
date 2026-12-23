@@ -501,9 +501,6 @@ internal static class AgentEventsApi
             return validation;
         }
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
-        var attachments = request.InputAttachmentPaths?.ToArray();
-        var authorization = await PromptProtectionApi.AuthorizeAgentAsync(context, workspaceService,
-            PromptChannel.AgentRunApi, request.AgentId, operationId, request.Prompt, attachments);
         var executionRequest = new ExecutionRunRequest(
             request.AgentId,
             request.Prompt,
@@ -511,8 +508,12 @@ internal static class AgentEventsApi
             request.ChatSessionId,
             ProviderHistoryRequestContext.ForExecution(request.Context, context),
             request.AutoApprovePendingToolCalls,
-            InputAttachmentPaths: attachments,
+            InputAttachmentPaths: request.InputAttachmentPaths?.ToArray(),
             JsonSchemaOutput: request.StructuredOutput);
+        var (authorization, failure) = await PromptProtectionApi.AuthorizeAgentRunAsync(context, workspaceService, executionRequest);
+        if (failure is not null) {
+            return failure;
+        }
         return await StreamCommandAsync(
             context,
             operationId,
@@ -651,9 +652,6 @@ internal static class AgentEventsApi
             return validation;
         }
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
-        var attachments = request.InputAttachmentPaths?.ToArray();
-        var authorization = await PromptProtectionApi.AuthorizeAgentAsync(context, workspaceService,
-            PromptChannel.AgentRunApi, agentId, operationId, request.Prompt, attachments);
         var executionRequest = new ExecutionRunRequest(
             agentId,
             request.Prompt,
@@ -661,8 +659,12 @@ internal static class AgentEventsApi
             request.ChatSessionId,
             ProviderHistoryRequestContext.ForExecution(request.Context, context),
             request.AutoApprovePendingToolCalls,
-            InputAttachmentPaths: attachments,
+            InputAttachmentPaths: request.InputAttachmentPaths?.ToArray(),
             JsonSchemaOutput: request.StructuredOutput);
+        var (authorization, failure) = await PromptProtectionApi.AuthorizeAgentRunAsync(context, workspaceService, executionRequest);
+        if (failure is not null) {
+            return failure;
+        }
         return await StreamCommandAsync(
             context,
             operationId,
@@ -878,13 +880,7 @@ internal static class AgentEventsApi
         }
         catch (AgentJsonSchemaOutputContractException exception)
         {
-            return ApiEndpointResults.AgentValidationFailure(
-                context,
-                exception.Message,
-                exception.Code,
-                agentId,
-                knownExecutionRunId,
-                chatSessionId);
+            return PromptProtectionApi.AgentSchemaFailure(context, exception, agentId, chatSessionId, knownExecutionRunId);
         }
         catch (ArgumentException)
         {

@@ -5,6 +5,11 @@ namespace CanDoItAll.AgentFramework.Core;
 
 public static class AgentJsonSchemaOutputValidator
 {
+    public static void ValidateContract(AgentJsonSchemaOutputContract contract) {
+        ArgumentNullException.ThrowIfNull(contract);
+        _ = AgentJsonSchemaOutputContractProcessor.Prepare(contract);
+    }
+
     public static AgentJsonSchemaOutputResult Validate(
         string schemaJson,
         string? rawOutput,

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text;
+using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
@@ -239,9 +240,59 @@ internal static class PromptProtectionApi {
     internal static IResult Failure(int status, string code, string message) =>
         Results.Json(new ApiErrorResponse([new ApiErrorItem(code, message, ErrorSeverity.Error)]), statusCode: status);
 
+    internal static async ValueTask<(PromptAuthorization Authorization, IResult? Failure)> AuthorizeAgentRunAsync(
+        HttpContext context, IAgentFrameworkWorkspaceService workspace, ExecutionRunRequest request) {
+        try {
+            var authorization = await AuthorizeAgentAsync(context, workspace, PromptChannel.AgentRunApi, request.AgentId,
+                request.InitialActivityOperationId, request.Prompt, request.InputAttachmentPaths, request.JsonSchemaOutput);
+            return (authorization, null);
+        } catch (AgentJsonSchemaOutputContractException exception) {
+            return (default, AgentSchemaFailure(context, exception, request.AgentId, request.ChatSessionId));
+        }
+    }
+
+    internal static IResult AgentSchemaFailure(HttpContext context, AgentJsonSchemaOutputContractException exception,
+        Guid? agentId, Guid? chatSessionId, Guid? executionRunId = null) =>
+        ApiEndpointResults.AgentValidationFailure(context, "The structured output contract is invalid or unsupported.",
+            exception.Code, agentId, executionRunId, chatSessionId);
+
+    private static string AgentInput(string prompt, AgentJsonSchemaOutputContract? contract) {
+        if (contract is null) {
+            return prompt.Trim();
+        }
+        try {
+            AgentJsonSchemaOutputValidator.ValidateContract(contract);
+            var text = new StringBuilder(prompt.Trim()).Append('\n').Append(contract.Name.Trim());
+            AppendSchemaText(text, contract.Schema);
+            return text.ToString();
+        } catch (InvalidOperationException exception) when (exception is not AgentJsonSchemaOutputContractException) {
+            throw new AgentJsonSchemaOutputContractException("agents.structured-output-schema-invalid",
+                "Structured output schema contains invalid JSON text.");
+        }
+    }
+
+    private static void AppendSchemaText(StringBuilder text, JsonElement value) {
+        switch (value.ValueKind) {
+            case JsonValueKind.Object:
+                foreach (var property in value.EnumerateObject()) {
+                    text.Append('\n').Append(property.Name);
+                    AppendSchemaText(text, property.Value);
+                }
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in value.EnumerateArray()) {
+                    AppendSchemaText(text, item);
+                }
+                break;
+            case JsonValueKind.String:
+                text.Append('\n').Append(value.GetString());
+                break;
+        }
+    }
+
     internal static async ValueTask<PromptAuthorization> AuthorizeAgentAsync(HttpContext context,
         IAgentFrameworkWorkspaceService workspace, PromptChannel channel, Guid agentId, AgentExecutionOperationId operationId,
-        string prompt, IReadOnlyList<string>? attachments) {
+        string prompt, IReadOnlyList<string>? attachments, AgentJsonSchemaOutputContract? contract = null) {
         async ValueTask VerifyAccessAsync(CancellationToken token) {
             token.ThrowIfCancellationRequested();
             if (await workspace.FindAgentApiAvailabilityAsync(agentId, token) != true) {
@@ -252,7 +303,7 @@ internal static class PromptProtectionApi {
         }
 
         var authorization = await context.RequestServices.GetRequiredService<IPromptFirewall>().AuthorizeAsync(channel,
-            () => new(channel, prompt.Trim(), agentId, HasAttachments: attachments is { Count: > 0 }) {
+            () => new(channel, AgentInput(prompt, contract), agentId, HasAttachments: attachments is { Count: > 0 }) {
                 OperationId = operationId.Value, RevalidateAsync = VerifyAccessAsync,
                 Credential = ProviderHistoryRequestContext.Caller(context).ToPromptCredential()
             }, context.RequestAborted);

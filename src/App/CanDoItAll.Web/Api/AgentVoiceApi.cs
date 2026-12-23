@@ -141,21 +141,24 @@ internal static class AgentVoiceApi {
         }
 
         try {
+            async Task<AgentVoiceAccessSettings?> ReadAccessAsync(Guid id, CancellationToken token) {
+                var agent = (await workspaceService.ListAgentsAsync(includeTemplates: false, token))
+                    .FirstOrDefault(candidate => candidate.Id == id && candidate.ApiAvailable);
+                return agent is null ? null : AgentVoiceAccessMetadata.Read(agent.ConfigurationJson);
+            }
+
             AgentVoiceAccessSettings? access = null;
             if (request.AgentId is { } agentId) {
-                var agent = (await workspaceService.ListAgentsAsync(includeTemplates: false, cancellationToken))
-                    .FirstOrDefault(candidate => candidate.Id == agentId);
-                if (agent is null) {
+                access = await ReadAccessAsync(agentId, cancellationToken);
+                if (access is null) {
                     return ApiEndpointResults.NotFound("The requested agent was not found.", "agents.voice-agent-not-found");
                 }
-                access = AgentVoiceAccessMetadata.Read(agent.ConfigurationJson);
             }
 
             async ValueTask VerifySpeechAsync(CancellationToken token) {
                 await ApiStreamAuthorization.EnsureActiveAsync(context, token);
                 if (request.AgentId is { } id) {
-                    var agent = (await workspaceService.ListAgentsAsync(includeTemplates: false, token)).FirstOrDefault(item => item.Id == id);
-                    var current = agent is null ? null : AgentVoiceAccessMetadata.Read(agent.ConfigurationJson);
+                    var current = await ReadAccessAsync(id, token);
                     if (current is not { CanUseVoiceMode: true } || current.PreferredVoiceId != access?.PreferredVoiceId) {
                         throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "The voice authorization has changed.");
                     }

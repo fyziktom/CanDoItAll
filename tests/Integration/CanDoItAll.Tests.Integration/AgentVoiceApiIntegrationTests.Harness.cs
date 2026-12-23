@@ -36,6 +36,8 @@ public sealed partial class AgentVoiceApiIntegrationTests {
         public AgentVoiceDriverKind DriverKind => AgentVoiceDriverKind.OpenAi;
         public List<SpeechToTextDriverRequest> Transcriptions { get; } = [];
         public List<TextToSpeechDriverRequest> Syntheses { get; } = [];
+        public Func<CancellationToken, Task>? BeforeSpeechDispatchAsync { get; set; }
+        public Func<CancellationToken, Task>? BeforeSpeechResponseAsync { get; set; }
         public int CallCount => Transcriptions.Count + Syntheses.Count;
         public bool WaitForCancellation { get; init; }
         public string? Transcript { get; init; }
@@ -65,8 +67,15 @@ public sealed partial class AgentVoiceApiIntegrationTests {
         }
 
         public async Task<AgentVoiceSynthesisResult> SynthesizeAsync(TextToSpeechDriverRequest request, CancellationToken cancellationToken = default) {
+            if (BeforeSpeechDispatchAsync is { } beforeDispatch) {
+                await beforeDispatch(cancellationToken);
+                await request.RevalidateAsync!(cancellationToken);
+            }
             Syntheses.Add(request);
             await BeforeResultAsync(cancellationToken);
+            if (BeforeSpeechResponseAsync is { } beforeResponse) {
+                await beforeResponse(cancellationToken);
+            }
             return new AgentVoiceSynthesisResult(failure == VoiceFailure.EmptyResult ? [] : Encoding.UTF8.GetBytes(request.Text),
                 "audio/mpeg", request.Settings.Model, request.VoiceId, request.Settings.ResponseFormat);
         }

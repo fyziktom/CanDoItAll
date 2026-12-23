@@ -255,6 +255,49 @@ public sealed partial class AgentVoiceApiIntegrationTests {
     }
 
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Speech_rechecks_agent_api_availability_before_dispatch_and_before_releasing_audio(
+        bool authenticated, bool revokeBeforeDispatch) {
+        var voice = new VoiceHarness();
+        await using var host = await CreateHostAsync(voice, jwtEnabled: authenticated);
+        if (authenticated) {
+            SetScope(host, ApiAccessScopeNames.ExecuteAgents);
+        }
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var workspace = scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>();
+        var agentId = await workspace.SaveAgentAsync(new AgentEditorModel {
+            Name = "Voice availability check", Instructions = "Test speech only.", ApiAvailable = true,
+            VoiceAccess = new AgentVoiceAccessSettings { CanUseVoiceMode = true, PreferredVoiceId = "cedar" }
+        });
+        var editor = await workspace.GetAgentEditorAsync(agentId);
+        async Task HideAgentAsync(CancellationToken token) {
+            editor.ApiAvailable = false;
+            await workspace.SaveAgentAsync(editor, token);
+        }
+        if (revokeBeforeDispatch) {
+            voice.BeforeSpeechDispatchAsync = HideAgentAsync;
+        } else {
+            voice.BeforeSpeechResponseAsync = HideAgentAsync;
+        }
+        var request = new { text = "Private speech must not be released", agentId };
+        using var response = await host.Client.PostAsJsonAsync(SpeechPath, request);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var error = await response.Content.ReadAsStringAsync();
+        Assert.Contains("agents.voice-access-denied", error);
+        Assert.DoesNotContain(request.text, error);
+        var hidden = await workspace.GetAgentEditorAsync(agentId);
+        Assert.False(hidden.ApiAvailable);
+        Assert.True(hidden.VoiceAccess.CanUseVoiceMode);
+        Assert.Equal("cedar", hidden.VoiceAccess.PreferredVoiceId);
+        using var retry = await host.Client.PostAsJsonAsync(SpeechPath, request);
+        Assert.Equal(HttpStatusCode.NotFound, retry.StatusCode);
+        Assert.Equal(revokeBeforeDispatch ? 0 : 1, voice.CallCount);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Voice_request_body_limits_apply_before_provider_dispatch(bool transcribe) {
