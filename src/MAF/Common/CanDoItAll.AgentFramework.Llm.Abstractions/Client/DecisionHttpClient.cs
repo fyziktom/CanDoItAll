@@ -90,7 +90,12 @@ public sealed class DecisionHttpClient {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
             response = await SendAsync(key, snapshot.Target, null, linked.Token).ConfigureAwait(false);
         }
-        var result = JsonSerializer.Deserialize<DecisionResult>(response, JsonSerializerOptions.Web);
+        DecisionResult? result;
+        try {
+            result = JsonSerializer.Deserialize<DecisionResult>(response, JsonSerializerOptions.Web);
+        } catch (Exception error) when (error is JsonException or ArgumentException) {
+            throw new DecisionInvocationException(DecisionFailureKind.InvalidResponse, DecisionDelivery.ResponseReceived);
+        }
         if (result is null || result.OperationId == Guid.Empty || result.Target != snapshot.Target ||
             result.Answers is null || result.Answers.Count != snapshot.Questions.Count ||
             !result.Answers.Zip(snapshot.Questions, ValidAnswer).All(valid => valid)) {
@@ -160,13 +165,18 @@ public sealed class DecisionHttpClient {
                 }
             }
         }
-        using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-        await response.Content.LoadIntoBufferAsync(MaximumBodyBytes, token).ConfigureAwait(false);
-        var payload = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
-        if (response.StatusCode != HttpStatusCode.OK) {
-            throw new DecisionClientException(Classify(response.StatusCode, payload), response.StatusCode);
+        try {
+            using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            await response.Content.LoadIntoBufferAsync(MaximumBodyBytes, token).ConfigureAwait(false);
+            var payload = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.OK) {
+                throw new DecisionClientException(Classify(response.StatusCode, payload), response.StatusCode);
+            }
+            return payload;
+        } catch (Exception error) when (error is HttpRequestException or IOException ||
+            error is OperationCanceledException && !token.IsCancellationRequested) {
+            throw new DecisionClientException(DecisionClientFailure.ReconciliationRequired);
         }
-        return payload;
     }
 
     private async ValueTask RequireCurrentAsync(DecisionTarget target, DecisionClientAuthority expected, CancellationToken token) {
@@ -178,7 +188,7 @@ public sealed class DecisionHttpClient {
     }
 
     private static DecisionClientFailure Classify(HttpStatusCode status, byte[] body) {
-        var unknown = (int)status >= 500 || status == HttpStatusCode.Conflict
+        var unknown = (int)status is < 400 or >= 500 || status is HttpStatusCode.Conflict or HttpStatusCode.RequestTimeout
             ? DecisionClientFailure.ReconciliationRequired : DecisionClientFailure.Rejected;
         try {
             using var document = JsonDocument.Parse(body);

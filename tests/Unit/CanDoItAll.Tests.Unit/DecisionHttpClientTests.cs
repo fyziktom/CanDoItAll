@@ -166,6 +166,31 @@ public sealed class DecisionHttpClientTests {
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Lost_and_malformed_responses_are_never_retransmitted_or_disclosed(bool lost) {
+        var transport = new Transport { FailAfterSend = lost };
+        using var http = transport.Connect();
+        var client = new DecisionHttpClient(http, Current);
+        var key = Guid.NewGuid();
+        var calls = new[] { client.InvokeAsync(Request, true, key), client.InvokeAsync(Request, true, key) };
+        transport.Release.TrySetResult();
+        foreach (var call in calls) {
+            if (lost) {
+                var failure = await Assert.ThrowsAsync<DecisionClientException>(() => call);
+                Assert.Equal(DecisionClientFailure.ReconciliationRequired, failure.Failure);
+                Assert.DoesNotContain("private", failure.Message, StringComparison.Ordinal);
+            } else {
+                var failure = await Assert.ThrowsAsync<DecisionInvocationException>(() => call);
+                Assert.Equal(DecisionDelivery.ResponseReceived, failure.Delivery);
+                Assert.Equal(DecisionFailureKind.InvalidResponse, failure.Kind);
+                Assert.DoesNotContain("private", failure.Message, StringComparison.Ordinal);
+            }
+        }
+        Assert.Equal(key.ToString("D"), Assert.Single(transport.Calls).Key);
+    }
+
+    [Theory]
     [InlineData("decisions.in-progress", DecisionClientFailure.InProgress)]
     [InlineData("decisions.idempotency-conflict", DecisionClientFailure.IdempotencyConflict)]
     [InlineData("decisions.result-withheld", DecisionClientFailure.Withheld)]
@@ -205,6 +230,7 @@ public sealed class DecisionHttpClientTests {
         public ConcurrentQueue<(string? Key, CancellationToken Token)> Calls { get; } = new();
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string? Error { get; set; }
+        public bool? FailAfterSend { get; init; }
 
         public HttpClient Connect() => new(this) { BaseAddress = new Uri("https://local.invalid/") };
 
@@ -213,6 +239,10 @@ public sealed class DecisionHttpClientTests {
             Assert.Equal("/api/decisions", request.RequestUri!.AbsolutePath);
             Calls.Enqueue((request.Headers.TryGetValues("Idempotency-Key", out var keys) ? Assert.Single(keys) : null, token));
             await Release.Task.WaitAsync(token);
+            if (FailAfterSend is { } lost) {
+                return lost ? throw new HttpRequestException("private transport failure") :
+                    new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("private invalid body") };
+            }
             if (Error is { } code) {
                 return new(code == "decisions.reconciliation-required" ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.Conflict) {
                     Content = JsonContent.Create(new { errors = new[] { new { code, message = "private" } } })
