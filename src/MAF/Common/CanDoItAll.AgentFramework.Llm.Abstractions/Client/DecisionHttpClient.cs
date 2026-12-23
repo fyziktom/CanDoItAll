@@ -27,6 +27,9 @@ public sealed class DecisionHttpClient {
     private const int MaximumInputCharacters = 32768;
     private const int MaximumBodyBytes = 1024 * 1024;
     private const string KeyHeader = "Idempotency-Key";
+    private static readonly JsonSerializerOptions ResponseJson = new(JsonSerializerDefaults.Web) {
+        RespectRequiredConstructorParameters = true
+    };
     private readonly HttpClient http;
     private readonly Uri endpoint;
     private readonly Func<DecisionTarget, CancellationToken, ValueTask<DecisionClientAuthority>> resolve;
@@ -92,13 +95,12 @@ public sealed class DecisionHttpClient {
         }
         DecisionResult? result;
         try {
-            result = JsonSerializer.Deserialize<DecisionResult>(response, JsonSerializerOptions.Web);
+            result = JsonSerializer.Deserialize<DecisionResult>(response, ResponseJson);
         } catch (Exception error) when (error is JsonException or ArgumentException) {
             throw new DecisionInvocationException(DecisionFailureKind.InvalidResponse, DecisionDelivery.ResponseReceived);
         }
         if (result is null || result.OperationId == Guid.Empty || result.Target != snapshot.Target ||
-            result.Answers is null || result.Answers.Count != snapshot.Questions.Count ||
-            !result.Answers.Zip(snapshot.Questions, ValidAnswer).All(valid => valid)) {
+            !result.HasValidUsage() || !result.HasValidAnswers(snapshot.Questions)) {
             throw new DecisionInvocationException(DecisionFailureKind.InvalidResponse, DecisionDelivery.ResponseReceived);
         }
         await RequireCurrentAsync(snapshot.Target, authority, cancellationToken).ConfigureAwait(false);
@@ -211,17 +213,6 @@ public sealed class DecisionHttpClient {
             return unknown;
         }
     }
-
-    private static bool ValidAnswer(DecisionAnswer answer, DecisionQuestion question) =>
-        answer is not null && answer.Id == question.Id && answer.Kind == question.Kind &&
-        (answer.Kind switch {
-            DecisionQuestionKind.Predicate => answer is { Probability: >= 0 and <= 1, Choice: null, Score: null },
-            DecisionQuestionKind.Choice => answer is { Probability: null, Score: null } &&
-                question.Options!.Any(option => option.Id == answer.Choice),
-            DecisionQuestionKind.Score => answer is { Probability: null, Choice: null, Score: >= 0 } &&
-                answer.Score <= question.Options!.Count - 1,
-            _ => false
-        });
 
     private readonly record struct Key(DecisionClientAuthority Authority, Guid? IdempotencyKey, string Body);
     private sealed record Transfer(byte[]? Payload, ExceptionDispatchInfo? Failure);

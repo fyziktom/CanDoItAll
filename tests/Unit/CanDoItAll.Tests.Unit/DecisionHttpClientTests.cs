@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Llm.Client;
 using CanDoItAll.AgentFramework.Models;
@@ -191,6 +193,54 @@ public sealed class DecisionHttpClientTests {
     }
 
     [Theory]
+    [InlineData("usage", false)]
+    [InlineData("usage", true)]
+    [InlineData("kind", false)]
+    [InlineData("probability", true)]
+    [InlineData("inputTokens", false)]
+    [InlineData("duration", false)]
+    public async Task Required_values_are_not_synthesized_from_null_or_missing_fields(string field, bool explicitNull) {
+        var transport = new Transport {
+            Change = body => {
+                var parent = field switch {
+                    "kind" or "probability" => body["answers"]![0]!.AsObject(),
+                    "inputTokens" => body["usage"]!.AsObject(),
+                    _ => body
+                };
+                if (explicitNull) {
+                    parent[field] = null;
+                } else {
+                    Assert.True(parent.Remove(field));
+                }
+            }
+        };
+        using var http = transport.Connect();
+        var client = new DecisionHttpClient(http, Current);
+        transport.Release.TrySetResult();
+        var failure = await Assert.ThrowsAsync<DecisionInvocationException>(() => client.InvokeAsync(Request, true));
+        Assert.Equal(DecisionFailureKind.InvalidResponse, failure.Kind);
+        Assert.Equal(DecisionDelivery.ResponseReceived, failure.Delivery);
+        Assert.Single(transport.Calls);
+    }
+
+    [Fact]
+    public void Structured_answers_allow_zero_scores_and_probabilities_without_a_native_distribution() {
+        DecisionOption[] options = [new("a", "first"), new("b", "second")];
+        DecisionQuestion[] questions = [
+            new("predicate", "classify"),
+            new("choice", "choose", DecisionQuestionKind.Choice, options),
+            new("score", "rate", DecisionQuestionKind.Score, options)
+        ];
+        var result = new DecisionResult(Guid.NewGuid(), Request.Target with { Protocol = DecisionProtocol.StructuredChat },
+            [new("predicate", DecisionQuestionKind.Predicate, 0), new("choice", DecisionQuestionKind.Choice, Choice: "a"),
+             new("score", DecisionQuestionKind.Score, Score: 0)], LlmUsage.Zero, TimeSpan.Zero);
+        Assert.True(result.HasValidUsage());
+        Assert.True(result.HasValidAnswers(questions));
+        Assert.False((result with { Answers = [result.Answers[0], result.Answers[1],
+            result.Answers[2] with { Distribution = [1.5, -0.5] }] }).HasValidAnswers(questions));
+    }
+
+    [Theory]
     [InlineData("decisions.in-progress", DecisionClientFailure.InProgress)]
     [InlineData("decisions.idempotency-conflict", DecisionClientFailure.IdempotencyConflict)]
     [InlineData("decisions.result-withheld", DecisionClientFailure.Withheld)]
@@ -231,6 +281,7 @@ public sealed class DecisionHttpClientTests {
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public string? Error { get; set; }
         public bool? FailAfterSend { get; init; }
+        public Action<JsonObject>? Change { get; init; }
 
         public HttpClient Connect() => new(this) { BaseAddress = new Uri("https://local.invalid/") };
 
@@ -254,9 +305,13 @@ public sealed class DecisionHttpClientTests {
                 DecisionQuestionKind.Choice => new DecisionAnswer(question.Id, question.Kind, Choice: question.Options![0].Id),
                 _ => new DecisionAnswer(question.Id, question.Kind, Score: 0)
             }).ToArray();
-            return new(HttpStatusCode.OK) {
-                Content = JsonContent.Create(new DecisionResult(Guid.NewGuid(), body.Target, answers, new(10, 1), TimeSpan.Zero))
-            };
+            var result = new DecisionResult(Guid.NewGuid(), body.Target, answers, new(10, 1), TimeSpan.Zero);
+            if (Change is null) {
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(result) };
+            }
+            var json = JsonSerializer.SerializeToNode(result, JsonSerializerOptions.Web)!.AsObject();
+            Change(json);
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(json) };
         }
     }
 }

@@ -79,13 +79,19 @@ internal static class DecisionHttpExecution {
                     RequireLocal = !request.AllowExternal, Caller = caller,
                     RevalidateAsync = VerifyDispatchAsync, ConfirmPolicyAsync = VerifyDispatchAsync
                 };
-                var result = await InvokeAuthorizedAsync(context, port, authorization, call, token);
-                var success = result is AuditedDecisionResponse || result is IStatusCodeHttpResult { StatusCode: 200 };
-                completion?.Record(success ? InferenceAdmissionStatus.Completed : InferenceAdmissionStatus.Denied, authorization.Revision);
-                return result;
+                try {
+                    var result = await InvokeAuthorizedAsync(context, port, authorization, call, token);
+                    completion?.Record(result is GuardedDecisionResponse
+                        ? InferenceAdmissionStatus.Completed : InferenceAdmissionStatus.Denied, authorization.Revision);
+                    return result;
+                } catch (DecisionInvocationException failure) when (
+                    failure.Delivery is DecisionDelivery.NotSent or DecisionDelivery.ResponseReceived) {
+                    completion?.Record(InferenceAdmissionStatus.Denied, authorization.Revision);
+                    throw;
+                }
             }
         } catch (PromptAuditIncompleteException error) {
-            context.RequestServices.GetRequiredService<ILogger<AuditedDecisionResponse>>().LogError(
+            context.RequestServices.GetRequiredService<ILogger<GuardedDecisionResponse>>().LogError(
                 "Decision audit requires reconciliation for trace {TraceId}. Recording failed with {FailureType}.",
                 context.TraceIdentifier, error.InnerException?.GetType().Name);
             return Failure(StatusCodes.Status409Conflict, "decisions.reconciliation-required",

@@ -64,20 +64,22 @@ internal sealed class WebPromptDecisionProbe(IDecisionInvocationPort port) : IPr
     public async Task<PromptProbeResult> InspectAsync(PromptProbeRequest request, CancellationToken token) {
         var rule = request.Rule;
         var target = new DecisionTarget(rule.ProviderId!.Value, rule.Model!, DecisionProtocol.Ollama);
+        DecisionQuestion[] questions = [new("risk", request.Question)];
         try {
-            var result = await port.InvokeAsync(new(request.OperationId, target, request.Input, [new("risk", request.Question)]) {
+            var result = await port.InvokeAsync(new(request.OperationId, target, request.Input, questions) {
                 RequireLocal = true, RevalidateAsync = request.RevalidateAsync, ConfirmPolicyAsync = request.RevalidateAsync,
                 Caller = request.Credential is { } credential && credential.Value != Guid.Empty
                     ? new HistoryCaller(HistoryAuthenticationKind.ManagedCredential, new(credential.Value))
                     : null,
                 Workload = request.IsBackground ? HistoryWorkload.Batch : HistoryWorkload.Direct
             }, token);
-            if (result.OperationId != request.OperationId || result.Target != target ||
-                result.Answers is not [{ Id: "risk", Kind: DecisionQuestionKind.Predicate, Probability: { } risk }] ||
-                !double.IsFinite(risk) || risk is < 0 or > 1) {
+            if (result is null || result.OperationId != request.OperationId || result.Target != target || !result.HasValidUsage()) {
                 return new(null, new(request.OperationId, PromptProbeOutcome.InvalidResponse));
             }
-            return new(risk, Usage(result));
+            var usage = Usage(result);
+            return result.HasValidAnswers(questions)
+                ? new(result.Answers[0].Probability, usage)
+                : new(null, usage with { Outcome = PromptProbeOutcome.InvalidResponse });
         } catch (DecisionInvocationException failure) {
             return new(null, Failure(request.OperationId, failure));
         }
@@ -331,20 +333,20 @@ internal static class PromptProtectionApi {
         var usage = new PromptProbeEvidence(call.OperationId, PromptProbeOutcome.DeliveryUnknown);
         try {
             var result = await port.InvokeAsync(call, token);
-            if (result.OperationId != call.OperationId || result.Target != call.Target ||
-                !result.Answers.Select(answer => (answer.Id, answer.Kind)).SequenceEqual(call.Questions.Select(q => (q.Id, q.Kind)))) {
+            if (result is null || result.OperationId != call.OperationId || result.Target != call.Target || !result.HasValidUsage()) {
                 throw new DecisionInvocationException(DecisionFailureKind.InvalidResponse, DecisionDelivery.ResponseReceived);
             }
             usage = WebPromptDecisionProbe.Usage(result);
+            if (!result.HasValidAnswers(call.Questions)) {
+                usage = usage with { Outcome = PromptProbeOutcome.InvalidResponse };
+                return Withheld();
+            }
+            result = result with {
+                Answers = result.Answers.Select(answer => answer with { Distribution = answer.Distribution?.ToArray() }).ToArray()
+            };
             try {
                 await call.RevalidateAsync!(token);
                 if (authorization.OutputMode != PromptOutputMode.None) {
-                    if (!ValidAnswers(call.Questions, result.Answers)) {
-                        return Withheld();
-                    }
-                    result = result with {
-                        Answers = result.Answers.Select(answer => answer with { Distribution = answer.Distribution?.ToArray() }).ToArray()
-                    };
                     var output = new PromptInput(PromptChannel.Decision, System.Text.Json.JsonSerializer.Serialize(result.Answers)) {
                         OperationId = call.OperationId, ParentInspectionId = authorization.InspectionId,
                         Credential = call.Caller.ToPromptCredential(),
@@ -361,7 +363,7 @@ internal static class PromptProtectionApi {
                 return Withheld();
             }
             stage = PromptEffectStage.ReleaseAuthorized;
-            return audit is null ? Results.Ok(result) : new AuditedDecisionResponse(result, effect, audit, call.RevalidateAsync!);
+            return new GuardedDecisionResponse(result, effect, audit, call.RevalidateAsync!);
         } catch (DecisionInvocationException failure) {
             usage = WebPromptDecisionProbe.Failure(call.OperationId, failure);
             throw;
@@ -377,35 +379,9 @@ internal static class PromptProtectionApi {
         }
     }
 
-    private static bool ValidAnswers(IReadOnlyList<DecisionQuestion> questions, IReadOnlyList<DecisionAnswer> answers) {
-        if (questions.Count is < 1 or > DecisionQuestionPolicy.MaximumQuestions || answers.Count != questions.Count) {
-            return false;
-        }
-        for (var index = 0; index < answers.Count; index++) {
-            var answer = answers[index];
-            var options = questions[index].Options;
-            if (answer.Distribution is { } probabilities && (probabilities.Count != options?.Count ||
-                probabilities.Any(value => value is not (>= 0 and <= 1)))) {
-                return false;
-            }
-            var valid = answer.Kind switch {
-                DecisionQuestionKind.Predicate => answer is { Probability: >= 0 and <= 1, Choice: null, Score: null },
-                DecisionQuestionKind.Choice => answer is { Probability: null, Choice: not null, Score: null } &&
-                    options?.Any(option => option.Id == answer.Choice) == true,
-                DecisionQuestionKind.Score => answer is { Probability: null, Choice: null, Score: >= 0 } &&
-                    answer.Score <= options?.Count - 1,
-                _ => false
-            };
-            if (!valid) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     internal sealed class PromptAuditIncompleteException(Exception cause) : Exception("Could not finalize decision evidence.", cause);
 
-    internal sealed class AuditedDecisionResponse(DecisionResult result, PromptEffect effect, PromptEffectAudit audit,
+    internal sealed class GuardedDecisionResponse(DecisionResult result, PromptEffect effect, PromptEffectAudit? audit,
         Func<CancellationToken, ValueTask> verify) : IResult {
         public async Task ExecuteAsync(HttpContext context) {
             var stage = PromptEffectStage.ReleaseWithdrawn;
@@ -420,13 +396,15 @@ internal static class PromptProtectionApi {
                 await Results.Ok(result).ExecuteAsync(context);
                 stage = PromptEffectStage.ResponseWritten;
             } finally {
-                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                try {
-                    await audit.RecordAsync(effect, stage, null, cleanup.Token);
-                } catch (Exception error) {
-                    context.RequestServices.GetRequiredService<ILogger<AuditedDecisionResponse>>().LogError(
-                        "Decision {OperationId} requires reconciliation after {Stage}. Recording failed with {FailureType}.",
-                        effect.OperationId, stage, error.GetType().Name);
+                if (audit is not null) {
+                    using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    try {
+                        await audit.RecordAsync(effect, stage, null, cleanup.Token);
+                    } catch (Exception error) {
+                        context.RequestServices.GetRequiredService<ILogger<GuardedDecisionResponse>>().LogError(
+                            "Decision {OperationId} requires reconciliation after {Stage}. Recording failed with {FailureType}.",
+                            effect.OperationId, stage, error.GetType().Name);
+                    }
                 }
             }
         }
