@@ -24,7 +24,7 @@ using static CanDoItAll.Tests.Integration.LlmChats.LlmChatsApiPostgreSqlIntegrat
 namespace CanDoItAll.Tests.Integration.LlmChats;
 
 [Trait("Category", "HostPlatform")]
-public sealed class LlmChatReleasePostgreSqlTests {
+public sealed partial class LlmChatReleasePostgreSqlTests {
     [Theory]
     [InlineData(PromptOutputMode.None, false, false)]
     [InlineData(PromptOutputMode.Observe, false, false)]
@@ -43,13 +43,7 @@ public sealed class LlmChatReleasePostgreSqlTests {
                 sp.GetRequiredService<WebLlmChatExecutionAuthority>(), sp.GetRequiredService<SimpleChatsDbContext>(), barrier));
         });
         await using var scope = host.App.Services.CreateAsyncScope();
-        var policies = ActivatorUtilities.CreateInstance<PromptPolicyAdministration>(scope.ServiceProvider, new Operator());
-        if (mode != PromptOutputMode.None) {
-            var protection = mode == PromptOutputMode.Observe ? PromptProtection.Observe : PromptProtection.Enforce;
-            await policies.PublishAsync(new PromptPolicyDraft(0, true, "Test release authority", []) {
-                OutputRules = [new("response", [PromptChannel.SimpleChat], protection)]
-            }, default);
-        }
+        var policies = await PreparePolicyAsync(scope.ServiceProvider, mode);
         var revision = (await policies.CurrentAsync(default)).Revision;
         const string operatorName = "simple-chat-dispatch";
         if (revokeCredential) {
@@ -91,6 +85,17 @@ public sealed class LlmChatReleasePostgreSqlTests {
             Assert.Equal("succeeded", allowed.GetProperty("status").GetString());
             Assert.Equal(2, provider.Calls);
         }
+    }
+
+    private static async Task<PromptPolicyAdministration> PreparePolicyAsync(IServiceProvider services, PromptOutputMode mode) {
+        var policies = ActivatorUtilities.CreateInstance<PromptPolicyAdministration>(services, new Operator());
+        if (mode != PromptOutputMode.None) {
+            var protection = mode == PromptOutputMode.Observe ? PromptProtection.Observe : PromptProtection.Enforce;
+            await policies.PublishAsync(new PromptPolicyDraft(0, true, "Test release authority", []) {
+                OutputRules = [new("response", [PromptChannel.SimpleChat], protection)]
+            }, default);
+        }
+        return policies;
     }
 
     private static void Authenticate(ApiTestHost host, string subject) {
