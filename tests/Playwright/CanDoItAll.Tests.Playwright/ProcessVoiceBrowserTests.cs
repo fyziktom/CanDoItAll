@@ -26,24 +26,25 @@ public sealed class ProcessVoiceBrowserTests {
                 Object.defineProperty(navigator, "mediaDevices", {
                     value: { getUserMedia: async () => destination.stream }
                 });
-                let recorder;
                 let parts = 0;
                 window.MediaRecorder = class extends MediaRecorder {
-                    constructor(stream) {
-                        super(stream);
-                        recorder = this;
+                    start(timeslice) {
                         this.addEventListener("dataavailable", e => parts += Number(e.data.size > 0));
+                        super.start(Math.min(timeslice, 750));
                     }
                 };
                 const voice = window.CanDoItAll.agentFramework.voice;
                 try {
                     await voice.startRecordingForOwner("tone");
-                    const delay = () => new Promise(resolve => setTimeout(resolve, 500));
-                    await delay();
-                    recorder.requestData();
-                    await delay();
+                    const deadline = performance.now() + 15000;
+                    while (parts < 3 && performance.now() < deadline) {
+                        await new Promise(resolve => setTimeout(resolve, 50));
+                    }
+                    if (parts < 3) {
+                        throw new Error(`Only ${parts} nonempty MediaRecorder events before stop.`);
+                    }
                     const recording = await voice.stopRecordingForOwner("tone");
-                    if (parts < 2 || recording.chunks.length || !recording.base64) {
+                    if (recording.chunks.length || !recording.base64) {
                         throw new Error("Expected several recorder fragments and one complete recording.");
                     }
                     const bytes = Uint8Array.from(atob(recording.base64), ch => ch.charCodeAt(0));
@@ -55,7 +56,7 @@ public sealed class ProcessVoiceBrowserTests {
                 }
             }
             """);
-        Assert.True(duration > 0.7, $"Decoded only {duration} s of two audio fragments.");
+        Assert.True(duration > 0.7, $"Decoded only {duration} s from three recorder events.");
     }
 
     [Theory]
