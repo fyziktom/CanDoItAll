@@ -24,6 +24,7 @@ public static class PromptsModuleServiceCollectionExtensions
         services.TryAddSingleton<PromptPolicyCoordinator>();
         services.AddHostedService<PromptPolicyRenewalService>();
         services.TryAddSingleton<PromptEffectAudit>();
+        services.TryAddSingleton<InferenceAdmissions>();
         services.TryAddSingleton<IPromptFirewall>(provider => provider.GetRequiredService<PromptFirewall>());
         services.TryAddScoped<IPromptFirewallApiWindow, UnavailablePromptFirewallApiWindow>();
         services.TryAddScoped<IPromptPolicyAccess, UnavailablePromptPolicyAccess>();
