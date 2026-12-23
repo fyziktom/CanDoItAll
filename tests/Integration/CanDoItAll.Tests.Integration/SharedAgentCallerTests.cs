@@ -38,8 +38,8 @@ public sealed class SharedAgentCallerTests {
         var sessions = services.GetRequiredService<ApiSessionService>();
         var browser = Assert.IsAssignableFrom<IHostEnvironmentAuthenticationStateProvider>(
             services.GetRequiredService<AuthenticationStateProvider>());
-        var first = Assert.IsType<ApiTokenRecord>(await sessions.OpenPasswordSessionAsync(new(user.UserName, password)));
-        var second = Assert.IsType<ApiTokenRecord>(await sessions.OpenPasswordSessionAsync(new(user.UserName, password)));
+        var first = Assert.IsType<ApiTokenRecord>(await sessions.OpenPasswordSessionAsync(new(user.UserName, password), default));
+        var second = Assert.IsType<ApiTokenRecord>(await sessions.OpenPasswordSessionAsync(new(user.UserName, password), default));
         Assert.Equal(first.DisplayName, second.DisplayName);
         Assert.NotEqual(first.Id, second.Id);
         browser.SetAuthenticationState(Task.FromResult(new AuthenticationState(SharedWebAuthentication.SessionTicket(first.Id))));
@@ -89,7 +89,7 @@ public sealed class SharedAgentCallerTests {
         var services = scope.ServiceProvider;
         var session = services.GetRequiredService<SharedProjectWebSession>();
         var admin = Assert.IsType<ApiTokenRecord>(await services.GetRequiredService<ApiSessionService>()
-            .OpenPasswordSessionAsync(new("admin", password)));
+            .OpenPasswordSessionAsync(new("admin", password), default));
         var browser = Assert.IsAssignableFrom<IHostEnvironmentAuthenticationStateProvider>(
             services.GetRequiredService<AuthenticationStateProvider>());
         browser.SetAuthenticationState(Task.FromResult(new AuthenticationState(SharedWebAuthentication.SessionTicket(admin.Id))));
