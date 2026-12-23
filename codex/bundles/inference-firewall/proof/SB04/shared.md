@@ -4,6 +4,8 @@ Tento postup se týká serverů nad **jednou fyzickou databází PostgreSQL**. R
 
 ## Zapnutí
 
+Při inicializaci aktuálního profilu ověří sdílený host otisk nastavení v databázi nebo ho založí ještě před první rezervací. Host bez zapnutého sdílení odmítne profil se sdílenými záznamy. Tato kontrola se v lokálním režimu neopakuje při každé inferenci. Běžící proces s původní konfigurací je při změně režimu nutné předem odstavit. Cílový profil pro import historie se připravuje před spuštěním sdíleného hostu, protože založený otisk už představuje obsah databáze.
+
 1. Zastavit přijímání nové práce na všech replikách. Nechat doběhnout otevřená těla, streamy a ostatní přenosy. Ověřit neprázdné rezervace postupem níže. Připravit zálohu a aplikovat centrální migraci se čtyřmi tabulkami `ProviderHistory_DispatchResources`, `ProviderHistory_DispatchBudgets`, `ProviderHistory_DispatchTransfers` a `ProviderHistory_DispatchAttempts`.
 2. Na **všech** replikách včetně pracovníků na pozadí nastavit stejné hodnoty. Příklad představuje dvě ID profilů sdílejících jednu kapacitu a jeden rozpočet. Ukázkové identifikátory nahradit vlastními a doplnit každý používaný profil.
 3. Ověřit, že všechny repliky načetly shodné nastavení, stejné ceny a stejnou aktivní databázi. Zkusit průchod jednoho kontrolního požadavku a jeho souběh z druhého hosta při vyčerpaném limitu. Teprve potom obnovit provoz.

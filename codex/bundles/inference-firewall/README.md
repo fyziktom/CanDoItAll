@@ -2,6 +2,8 @@
 
 **Na větvi jsou změny runtime, migrace a regresní testy.** [Zpráva o provedení](reviews/01-execution-report.md) odlišuje naměřené chování od předpokladů návrhu. [Bezpečnostní revize](reviews/02-security-check.md) zachycuje nálezy během vývoje a zbylá rizika. Způsobilost sdíleného nasazení zůstává otevřená.
 
+[Druhá revize a živá měření](reviews/03-qualification.md) zahrnují OpenAI, dva lokální modely na stejné GPU, hlas, zadržení odpovědí a sdílené účtování. [Provozní postup](proof/SB04/shared.md) popisuje přechod všech replik a obnovu nejistých přenosů.
+
 - [Mapa dopadů napříč aplikací](inventories/02-effect-inventory.md) a [izolace měřitelných funkcí](architecture/05-isolation-and-measurement.md)
 - [19 · Odpojení a obnova](../../../docs/architecture/decision-models-prompt-firewall/19-failure-lifecycle.md) · [20 · Audit a náklady](../../../docs/architecture/decision-models-prompt-firewall/20-audit-costs.md) · [21 · Kontrola výstupu](../../../docs/architecture/decision-models-prompt-firewall/21-output-control.md) · [22 · Bezpečnostní revize](../../../docs/architecture/decision-models-prompt-firewall/22-security-review.md)
 - [Doplněný výběr testů](architecture/06-regression-impact.md) a [podmínky postupu](plan/01-phase-plan.md)

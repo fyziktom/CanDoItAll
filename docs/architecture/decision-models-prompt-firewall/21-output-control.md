@@ -2,7 +2,7 @@
 
 [Inference](14-inference-design.md) · [Zátěž](15-load-evaluation.md) · [Kvalita modelů](16-model-qualification.md) · [Politika](17-policy-lifecycle.md) · [Hlas a média](18-voice-media.md) · [Poruchy](19-failure-lifecycle.md) · [Audit a cena](20-audit-costs.md) · [Implementační plán](../../../codex/bundles/inference-firewall/README.md)
 
-**Dnešní firewall kontroluje vstup.** Po aktivaci nezískává správce záruku, že byla posouzena také odpověď modelu nebo že se podle ní neprovedla akce. Jsou tu dva různé požadavky.
+**Výchozí implementace kontrolovala vstup.** Zapnutí vstupního pravidla samo o sobě nepokrývá odpověď modelu ani další akce. [Ověření výstupních pravidel](../../../codex/bundles/inference-firewall/reviews/03-qualification.md) uvádí dnes podporované kanály a jejich omezení. Návrh rozlišuje dva požadavky.
 
 1. **Povinná součást návrhu** je doložit výsledek každé vyžádané kontroly, jeho použití a stav navazujícího účinku pomocí bezpečných metadat. Platí i pro instalaci, která má pouze vstupní pravidla. Při potvrzeném vypnutí nevzniká žádná nová evidence firewallu.
 2. **Volitelné rozšíření** je posouzení výstupu před uvolněním. Vyžaduje nové výslovné pravidlo pro daný obsah a účel, ověřenou metodu a podporu konkrétního rozhraní. Upgrade, zapnutí vstupního firewallu ani publikace staršího návrhu tuto funkci nezapnou. Založení výstupní kontroly může přidat přenos dat, náklad a latenci.

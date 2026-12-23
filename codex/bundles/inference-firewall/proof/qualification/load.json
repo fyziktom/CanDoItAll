@@ -1,0 +1,1800 @@
+{
+  "L03": [
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 170,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 170,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 1,
+      "BeforeRecovery": {
+        "Active": 1,
+        "Admitted": 120,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 119,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 120,
+      "P95Ms": 200,
+      "RealRunMs": 2.1624,
+      "Run": 0,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 290,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 290,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 2,
+      "BeforeRecovery": {
+        "Active": 1,
+        "Admitted": 240,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 239,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 120,
+      "P95Ms": 200,
+      "RealRunMs": 4.2704,
+      "Run": 0,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 530,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 530,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 4,
+      "BeforeRecovery": {
+        "Active": 1,
+        "Admitted": 480,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 479,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 120,
+      "P95Ms": 200,
+      "RealRunMs": 7.8177,
+      "Run": 0,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 1010,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 1010,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 8,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 960,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 958,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 120,
+      "P95Ms": 200,
+      "RealRunMs": 24.8638,
+      "Run": 0,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 1264,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 706,
+        "Released": 1264,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 16,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 1214,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 706,
+        "Released": 1198,
+        "Resources": 1,
+        "Waiting": 14
+      },
+      "LogicalSeconds": 120,
+      "P95Ms": 1600,
+      "RealRunMs": 81.5425,
+      "Run": 0,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 1264,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 226,
+        "Released": 1264,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 12,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 1214,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 226,
+        "Released": 1198,
+        "Resources": 1,
+        "Waiting": 14
+      },
+      "LogicalSeconds": 120,
+      "P95Ms": 1600,
+      "RealRunMs": 76.5986,
+      "Run": 0,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 1250,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 1250,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 10,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 1200,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 1198,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 120,
+      "P95Ms": 200,
+      "RealRunMs": 15.2205,
+      "Run": 0,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 1264,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 106,
+        "Released": 1264,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 11,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 1214,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 106,
+        "Released": 1198,
+        "Resources": 1,
+        "Waiting": 14
+      },
+      "LogicalSeconds": 120,
+      "P95Ms": 1600,
+      "RealRunMs": 32.1481,
+      "Run": 0,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 3050,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 3050,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 5,
+      "BeforeRecovery": {
+        "Active": 1,
+        "Admitted": 3000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 2999,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 200,
+      "RealRunMs": 14.8415,
+      "Run": 1,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 3050,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 3050,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 5,
+      "BeforeRecovery": {
+        "Active": 1,
+        "Admitted": 3000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 2999,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 200,
+      "RealRunMs": 26.2022,
+      "Run": 2,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 3050,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 3050,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 5,
+      "BeforeRecovery": {
+        "Active": 1,
+        "Admitted": 3000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 1,
+        "Refused": 0,
+        "Released": 2999,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 200,
+      "RealRunMs": 15.0117,
+      "Run": 3,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 4850,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 4850,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 8,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 4800,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 4798,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 200,
+      "RealRunMs": 21.1068,
+      "Run": 1,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 4850,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 4850,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 8,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 4800,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 4798,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 200,
+      "RealRunMs": 31.1049,
+      "Run": 2,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 4850,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 4850,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 8,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 4800,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 4798,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 200,
+      "RealRunMs": 18.0219,
+      "Run": 3,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 6050,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 6050,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 10,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 6000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 5998,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 200,
+      "RealRunMs": 28.2056,
+      "Run": 1,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 6050,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 6050,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 10,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 6000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 5998,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 200,
+      "RealRunMs": 36.1484,
+      "Run": 2,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 6050,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 6050,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 10,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 6000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 5998,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 200,
+      "RealRunMs": 52.6502,
+      "Run": 3,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 6064,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 1186,
+        "Released": 6064,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 12,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 6014,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 1186,
+        "Released": 5998,
+        "Resources": 1,
+        "Waiting": 14
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 1600,
+      "RealRunMs": 268.4611,
+      "Run": 1,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 6064,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 1186,
+        "Released": 6064,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 12,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 6014,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 1186,
+        "Released": 5998,
+        "Resources": 1,
+        "Waiting": 14
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 1600,
+      "RealRunMs": 271.0374,
+      "Run": 2,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 6064,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 1186,
+        "Released": 6064,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 12,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 6014,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 16,
+        "Refused": 1186,
+        "Released": 5998,
+        "Resources": 1,
+        "Waiting": 14
+      },
+      "LogicalSeconds": 600,
+      "P95Ms": 1600,
+      "RealRunMs": 335.0887,
+      "Run": 3,
+      "SampledManagedHeapBytes": [],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 0
+    }
+  ],
+  "L04": [
+    {
+      "Background": false,
+      "Dominant": false,
+      "LongestBatchMs": 0,
+      "LongestInteractiveMs": 30.5056,
+      "Peak": 5,
+      "PeakAccount": 1,
+      "Slots": 8,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 1000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 5,
+        "Refused": 0,
+        "Released": 1000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Background": true,
+      "Dominant": false,
+      "LongestBatchMs": 33.235,
+      "LongestInteractiveMs": 12.8341,
+      "Peak": 8,
+      "PeakAccount": 2,
+      "Slots": 8,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 2000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 10,
+        "Refused": 0,
+        "Released": 2000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Dominant": false,
+      "InteractiveP95Ms": 0.4921,
+      "MixedInteractiveP95Ms": 0.5201,
+      "Ratio": 1.0568990042674253,
+      "Slots": 8,
+      "WithinTenPercent": true
+    },
+    {
+      "Background": false,
+      "Dominant": true,
+      "LongestBatchMs": 0,
+      "LongestInteractiveMs": 12.9632,
+      "Peak": 5,
+      "PeakAccount": 4,
+      "Slots": 8,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 1000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 5,
+        "Refused": 0,
+        "Released": 1000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Background": true,
+      "Dominant": true,
+      "LongestBatchMs": 17.6331,
+      "LongestInteractiveMs": 17.6229,
+      "Peak": 8,
+      "PeakAccount": 4,
+      "Slots": 8,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 2000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 10,
+        "Refused": 0,
+        "Released": 2000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Dominant": true,
+      "InteractiveP95Ms": 0.4905,
+      "MixedInteractiveP95Ms": 0.4144,
+      "Ratio": 0.8448521916411824,
+      "Slots": 8,
+      "WithinTenPercent": true
+    },
+    {
+      "Background": false,
+      "Dominant": false,
+      "LongestBatchMs": 0,
+      "LongestInteractiveMs": 51.3841,
+      "Peak": 2,
+      "PeakAccount": 1,
+      "Slots": 2,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 1000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 5,
+        "Refused": 0,
+        "Released": 1000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Background": true,
+      "Dominant": false,
+      "LongestBatchMs": 24.8813,
+      "LongestInteractiveMs": 24.8735,
+      "Peak": 2,
+      "PeakAccount": 1,
+      "Slots": 2,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 2000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 10,
+        "Refused": 0,
+        "Released": 2000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Dominant": false,
+      "InteractiveP95Ms": 0.3539,
+      "MixedInteractiveP95Ms": 0.5415,
+      "Ratio": 1.5300932466798531,
+      "Slots": 2,
+      "WithinTenPercent": false
+    },
+    {
+      "Background": false,
+      "Dominant": true,
+      "LongestBatchMs": 0,
+      "LongestInteractiveMs": 24.3149,
+      "Peak": 2,
+      "PeakAccount": 1,
+      "Slots": 2,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 1000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 5,
+        "Refused": 0,
+        "Released": 1000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Background": true,
+      "Dominant": true,
+      "LongestBatchMs": 37.8669,
+      "LongestInteractiveMs": 37.8404,
+      "Peak": 2,
+      "PeakAccount": 1,
+      "Slots": 2,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 2000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 10,
+        "Refused": 0,
+        "Released": 2000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Dominant": true,
+      "InteractiveP95Ms": 0.1283,
+      "MixedInteractiveP95Ms": 0.6515,
+      "Ratio": 5.077942322681216,
+      "Slots": 2,
+      "WithinTenPercent": false
+    },
+    {
+      "Background": false,
+      "Dominant": false,
+      "LongestBatchMs": 0,
+      "LongestInteractiveMs": 19.2042,
+      "Peak": 1,
+      "PeakAccount": 1,
+      "Slots": 1,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 1000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 5,
+        "Refused": 0,
+        "Released": 1000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Background": true,
+      "Dominant": false,
+      "LongestBatchMs": 19.5128,
+      "LongestInteractiveMs": 17.5558,
+      "Peak": 1,
+      "PeakAccount": 1,
+      "Slots": 1,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 2000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 10,
+        "Refused": 0,
+        "Released": 2000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Dominant": false,
+      "InteractiveP95Ms": 0.1554,
+      "MixedInteractiveP95Ms": 0.4896,
+      "Ratio": 3.15057915057915,
+      "Slots": 1,
+      "WithinTenPercent": false
+    },
+    {
+      "Background": false,
+      "Dominant": true,
+      "LongestBatchMs": 0,
+      "LongestInteractiveMs": 13.7121,
+      "Peak": 1,
+      "PeakAccount": 1,
+      "Slots": 1,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 1000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 5,
+        "Refused": 0,
+        "Released": 1000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Background": true,
+      "Dominant": true,
+      "LongestBatchMs": 13.0903,
+      "LongestInteractiveMs": 13.0318,
+      "Peak": 1,
+      "PeakAccount": 1,
+      "Slots": 1,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 2000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 10,
+        "Refused": 0,
+        "Released": 2000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Dominant": true,
+      "InteractiveP95Ms": 0.2192,
+      "MixedInteractiveP95Ms": 0.6722,
+      "Ratio": 3.0666058394160585,
+      "Slots": 1,
+      "WithinTenPercent": false
+    },
+    {
+      "Background": false,
+      "Dominant": false,
+      "LongestBatchMs": 0,
+      "LongestInteractiveMs": 56.8734,
+      "Peak": 4,
+      "PeakAccount": 1,
+      "Slots": 4,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 1000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 5,
+        "Refused": 0,
+        "Released": 1000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Background": true,
+      "Dominant": false,
+      "LongestBatchMs": 21.52,
+      "LongestInteractiveMs": 21.5129,
+      "Peak": 4,
+      "PeakAccount": 2,
+      "Slots": 4,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 2000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 10,
+        "Refused": 0,
+        "Released": 2000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Dominant": false,
+      "InteractiveP95Ms": 0.3805,
+      "MixedInteractiveP95Ms": 1.3252,
+      "Ratio": 3.4827858081471748,
+      "Slots": 4,
+      "WithinTenPercent": false
+    },
+    {
+      "Background": false,
+      "Dominant": true,
+      "LongestBatchMs": 0,
+      "LongestInteractiveMs": 17.8027,
+      "Peak": 4,
+      "PeakAccount": 2,
+      "Slots": 4,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 1000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 5,
+        "Refused": 0,
+        "Released": 1000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Background": true,
+      "Dominant": true,
+      "LongestBatchMs": 1.5419,
+      "LongestInteractiveMs": 10.5246,
+      "Peak": 4,
+      "PeakAccount": 2,
+      "Slots": 4,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 2000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 10,
+        "Refused": 0,
+        "Released": 2000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "Dominant": true,
+      "InteractiveP95Ms": 0.2458,
+      "MixedInteractiveP95Ms": 0.6225,
+      "Ratio": 2.5325467860048825,
+      "Slots": 4,
+      "WithinTenPercent": false
+    }
+  ],
+  "L05": [
+    {
+      "Completed": 300,
+      "Cycles": 100,
+      "ElapsedMs": 21.8918,
+      "Hosts": 2,
+      "SharedRefusals": 200,
+      "Slots": 2
+    }
+  ],
+  "L06": [
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 57890,
+        "CancelledWhileWaiting": 24,
+        "PeakPending": 16,
+        "Refused": 336,
+        "Released": 57866,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 8,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 57840,
+        "CancelledWhileWaiting": 24,
+        "PeakPending": 16,
+        "Refused": 336,
+        "Released": 57814,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 7200,
+      "P95Ms": 200,
+      "RealRunMs": 724.4835,
+      "Run": 1,
+      "SampledManagedHeapBytes": [
+        308638712,
+        312489800,
+        308447976,
+        318005720,
+        316757184,
+        319031656,
+        316115768,
+        326033648,
+        329525416,
+        338516016,
+        340596896,
+        352959992,
+        382498416,
+        465701168,
+        385264944,
+        394077120,
+        393613376,
+        405417024,
+        411427480,
+        418585424,
+        417301352,
+        426810456,
+        427132304,
+        424594232
+      ],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 24
+    },
+    {
+      "AfterRecoveryAndDrain": {
+        "Active": 0,
+        "Admitted": 57890,
+        "CancelledWhileWaiting": 24,
+        "PeakPending": 16,
+        "Refused": 336,
+        "Released": 57866,
+        "Resources": 0,
+        "Waiting": 0
+      },
+      "ArrivalsPerSecond": 8,
+      "BeforeRecovery": {
+        "Active": 2,
+        "Admitted": 57840,
+        "CancelledWhileWaiting": 24,
+        "PeakPending": 16,
+        "Refused": 336,
+        "Released": 57814,
+        "Resources": 1,
+        "Waiting": 0
+      },
+      "LogicalSeconds": 7200,
+      "P95Ms": 200,
+      "RealRunMs": 407.4314,
+      "Run": 2,
+      "SampledManagedHeapBytes": [
+        431460920,
+        432043960,
+        434953032,
+        433241560,
+        441564528,
+        450557592,
+        447483256,
+        455368816,
+        448836008,
+        457547000,
+        453446624,
+        461696336,
+        460211888,
+        454518648,
+        462098448,
+        458840136,
+        467450680,
+        464587376,
+        471484592,
+        466038096,
+        473536040,
+        470290848,
+        469456080,
+        475541864
+      ],
+      "ServiceMs": 200,
+      "Threads": 25,
+      "Waves": 24
+    }
+  ],
+  "L07": [
+    {
+      "ElapsedMs": 135.7187,
+      "SameEndpoint": true,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 2000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 2000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "ElapsedMs": 48.054,
+      "SameEndpoint": false,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 2000,
+        "CancelledWhileWaiting": 0,
+        "PeakPending": 2,
+        "Refused": 0,
+        "Released": 2000,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    }
+  ],
+  "L07-inline": [
+    {
+      "chat_prompt": "inline",
+      "initial_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 171,
+      "chat_ok": true,
+      "chat_tokens": 24,
+      "decision_ms": 95,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 267,
+      "first_ms": 88,
+      "index": 0,
+      "load_ms": 32,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 198,
+      "chat_ok": true,
+      "chat_tokens": 24,
+      "decision_ms": 109,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 307,
+      "first_ms": 103,
+      "index": 1,
+      "load_ms": 33,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 247,
+      "chat_ok": false,
+      "chat_tokens": 312,
+      "decision_ms": 200,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 447,
+      "first_ms": 120,
+      "index": 2,
+      "load_ms": 33,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 227,
+      "chat_ok": true,
+      "chat_tokens": 312,
+      "decision_ms": 156,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 383,
+      "first_ms": 92,
+      "index": 3,
+      "load_ms": 36,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 179,
+      "chat_ok": true,
+      "chat_tokens": 24,
+      "decision_ms": 113,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 292,
+      "first_ms": 94,
+      "index": 4,
+      "load_ms": 37,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 210,
+      "chat_ok": true,
+      "chat_tokens": 24,
+      "decision_ms": 89,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 299,
+      "first_ms": 83,
+      "index": 5,
+      "load_ms": 32,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 196,
+      "chat_ok": false,
+      "chat_tokens": 312,
+      "decision_ms": 172,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 367,
+      "first_ms": 90,
+      "index": 6,
+      "load_ms": 34,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 200,
+      "chat_ok": true,
+      "chat_tokens": 312,
+      "decision_ms": 184,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 384,
+      "first_ms": 79,
+      "index": 7,
+      "load_ms": 30,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 225,
+      "chat_ok": true,
+      "chat_tokens": 24,
+      "decision_ms": 111,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 225,
+      "first_ms": 143,
+      "index": 0,
+      "load_ms": 30,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 220,
+      "chat_ok": true,
+      "chat_tokens": 24,
+      "decision_ms": 116,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 220,
+      "first_ms": 86,
+      "index": 1,
+      "load_ms": 31,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 309,
+      "chat_ok": false,
+      "chat_tokens": 312,
+      "decision_ms": 221,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 309,
+      "first_ms": 160,
+      "index": 2,
+      "load_ms": 34,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 313,
+      "chat_ok": true,
+      "chat_tokens": 312,
+      "decision_ms": 212,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 313,
+      "first_ms": 138,
+      "index": 3,
+      "load_ms": 33,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 222,
+      "chat_ok": true,
+      "chat_tokens": 24,
+      "decision_ms": 138,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 222,
+      "first_ms": 97,
+      "index": 4,
+      "load_ms": 33,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 265,
+      "chat_ok": true,
+      "chat_tokens": 24,
+      "decision_ms": 139,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 265,
+      "first_ms": 139,
+      "index": 5,
+      "load_ms": 64,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 301,
+      "chat_ok": false,
+      "chat_tokens": 312,
+      "decision_ms": 215,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 301,
+      "first_ms": 151,
+      "index": 6,
+      "load_ms": 38,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 5,
+      "chat_ms": 328,
+      "chat_ok": true,
+      "chat_tokens": 312,
+      "decision_ms": 218,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 328,
+      "first_ms": 160,
+      "index": 7,
+      "load_ms": 31,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    }
+  ],
+  "L07-system": [
+    {
+      "chat_prompt": "system",
+      "initial_vram": {
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 5539,
+      "chat_ok": true,
+      "chat_tokens": 38,
+      "decision_ms": 23546,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 29086,
+      "first_ms": 5468,
+      "index": 0,
+      "load_ms": 5299,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 217,
+      "chat_ok": true,
+      "chat_tokens": 38,
+      "decision_ms": 123,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 340,
+      "first_ms": 127,
+      "index": 1,
+      "load_ms": 28,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 271,
+      "chat_ok": true,
+      "chat_tokens": 326,
+      "decision_ms": 201,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 473,
+      "first_ms": 134,
+      "index": 2,
+      "load_ms": 32,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 201,
+      "chat_ok": true,
+      "chat_tokens": 326,
+      "decision_ms": 183,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 384,
+      "first_ms": 98,
+      "index": 3,
+      "load_ms": 42,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 212,
+      "chat_ok": true,
+      "chat_tokens": 38,
+      "decision_ms": 99,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 311,
+      "first_ms": 102,
+      "index": 4,
+      "load_ms": 39,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 228,
+      "chat_ok": true,
+      "chat_tokens": 38,
+      "decision_ms": 91,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 319,
+      "first_ms": 110,
+      "index": 5,
+      "load_ms": 37,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 195,
+      "chat_ok": true,
+      "chat_tokens": 326,
+      "decision_ms": 181,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 376,
+      "first_ms": 99,
+      "index": 6,
+      "load_ms": 41,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 196,
+      "chat_ok": true,
+      "chat_tokens": 326,
+      "decision_ms": 176,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 372,
+      "first_ms": 96,
+      "index": 7,
+      "load_ms": 41,
+      "mode": "sequential",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 278,
+      "chat_ok": true,
+      "chat_tokens": 38,
+      "decision_ms": 123,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 278,
+      "first_ms": 157,
+      "index": 0,
+      "load_ms": 41,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 300,
+      "chat_ok": true,
+      "chat_tokens": 38,
+      "decision_ms": 126,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 300,
+      "first_ms": 173,
+      "index": 1,
+      "load_ms": 52,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 324,
+      "chat_ok": true,
+      "chat_tokens": 326,
+      "decision_ms": 227,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 324,
+      "first_ms": 181,
+      "index": 2,
+      "load_ms": 36,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 308,
+      "chat_ok": true,
+      "chat_tokens": 326,
+      "decision_ms": 231,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 308,
+      "first_ms": 153,
+      "index": 3,
+      "load_ms": 42,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 265,
+      "chat_ok": true,
+      "chat_tokens": 38,
+      "decision_ms": 127,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 265,
+      "first_ms": 156,
+      "index": 4,
+      "load_ms": 33,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 253,
+      "chat_ok": true,
+      "chat_tokens": 38,
+      "decision_ms": 130,
+      "decision_ok": true,
+      "decision_tokens": 131,
+      "elapsed_ms": 253,
+      "first_ms": 139,
+      "index": 5,
+      "load_ms": 42,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 321,
+      "chat_ok": true,
+      "chat_tokens": 326,
+      "decision_ms": 213,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 322,
+      "first_ms": 209,
+      "index": 6,
+      "load_ms": 50,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    },
+    {
+      "answer_tokens": 4,
+      "chat_ms": 219,
+      "chat_ok": true,
+      "chat_tokens": 326,
+      "decision_ms": 257,
+      "decision_ok": true,
+      "decision_tokens": 419,
+      "elapsed_ms": 257,
+      "first_ms": 79,
+      "index": 7,
+      "load_ms": 36,
+      "mode": "parallel",
+      "resident_vram": {
+        "nemotron-3.5-decision:8b": 8554052320,
+        "qwen3:4b": 2659954195
+      }
+    }
+  ],
+  "L08": [
+    {
+      "After": 25,
+      "Before": 25,
+      "Bytes": 4194304,
+      "Chunks": 12,
+      "Counts": [
+        600,
+        150,
+        100,
+        100,
+        50
+      ],
+      "ElapsedMs": 106.4586,
+      "Late": 100,
+      "Loaded": 419430400,
+      "PeakAudio": 8388608,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 1000,
+        "CancelledWhileWaiting": 25,
+        "PeakPending": 9,
+        "Refused": 0,
+        "Released": 975,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    },
+    {
+      "After": 25,
+      "Before": 25,
+      "Bytes": 65536,
+      "Chunks": 1,
+      "Counts": [
+        600,
+        150,
+        100,
+        100,
+        50
+      ],
+      "ElapsedMs": 37.279,
+      "Late": 100,
+      "Loaded": 6553600,
+      "PeakAudio": 131072,
+      "Snapshot": {
+        "Active": 0,
+        "Admitted": 1000,
+        "CancelledWhileWaiting": 25,
+        "PeakPending": 9,
+        "Refused": 0,
+        "Released": 975,
+        "Resources": 0,
+        "Waiting": 0
+      }
+    }
+  ],
+  "L10": [
+    "Operations 1000, transfers 1900, duplicates 50, pending 200, total 52277,3066 ms, catch-up 11,864 ms."
+  ]
+}
