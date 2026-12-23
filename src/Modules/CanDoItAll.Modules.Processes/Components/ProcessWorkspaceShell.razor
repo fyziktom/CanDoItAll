@@ -1936,7 +1936,9 @@
                 if (!IsCurrentManagerChatContext(operationContext)) {
                     return;
                 }
-                SetManagerChatVoiceStatus("Record failed", "danger", exception.Message);
+                Logger.LogWarning("Manager chat microphone startup failed. OwnerId={OwnerId}; FailureType={FailureType}.",
+                    operationContext.VoiceOwnerId, exception.GetType().Name);
+                SetManagerChatVoiceStatus("Record failed", "danger", "The microphone could not be started. Check browser permissions and try again.");
             } finally {
                 if (OwnsManagerChatOperation(operationContext)) {
                     managerChatVoiceStarting = false;

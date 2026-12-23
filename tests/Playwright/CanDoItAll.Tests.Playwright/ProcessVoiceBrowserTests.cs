@@ -118,7 +118,8 @@ public sealed class ProcessVoiceBrowserTests {
                 "() => typeof window.CanDoItAll?.agentFramework?.voice?.startRecordingForOwner === 'function'"),
                 "The host did not load the manager voice recording script.");
             await record.ClickAsync();
-            await Assertions.Expect(chat).ToContainTextAsync("PC1 controlled permission denial");
+            await Assertions.Expect(chat).ToContainTextAsync("The microphone could not be started. Check browser permissions and try again.");
+            await Assertions.Expect(chat).Not.ToContainTextAsync("PC1 controlled permission denial");
             Assert.Equal(new MediaCounts { Requests = 1 }, await page.EvaluateAsync<MediaCounts>("() => window.pc1Media"));
             await Assertions.Expect(record).ToBeEnabledAsync();
             await page.EvaluateAsync("() => window.pc1Media.mode = 'permit'");
