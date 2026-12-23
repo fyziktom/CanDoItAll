@@ -35,7 +35,7 @@ Při inicializaci aktuálního profilu ověří sdílený host otisk nastavení 
 }
 ```
 
-Bez sekce `ProviderDispatch` se používá lokální řízení kapacity bez databázových operací pro rezervace. **Replika bez této sekce nečte příznak z databáze.** V prostředí se sdílenými limity musí nasazení vyloučit takovou repliku ještě před přijetím provozu. První sdílená rezervace připne otisk celé mapy profilů v řádku s prázdným GUID. Nepřiřazený profil, konfliktní mapa, neznámé klíče nebo různé měny či limity téhož rozpočtu zablokují přijetí. Změna mapy, přesun databáze nebo změna limitu vyžadují odstavení všech hostů, kontrolu neuzavřených přenosů, řízený převod dat včetně otisku a kontrolu součtů před znovuspuštěním. Samotný restart nezahajuje další období a nevynuluje čerpání. Automatická rotace období zde není k dispozici.
+Bez sekce `ProviderDispatch` se používá lokální řízení kapacity. Stav sdílení se kontroluje při startu profilu. Jednotlivá lokální volání nečtou databázi rezervací. Při přechodu na sdílení musí správce odstavit dříve spuštěné procesy. Sdílený host připne otisk celé mapy profilů při otevření profilu v řádku s prázdným GUID. Nepřiřazený profil, konfliktní mapa, neznámé klíče nebo různé měny či limity téhož rozpočtu zablokují přijetí. Změna mapy, přesun databáze nebo změna limitu vyžadují odstavení všech hostů, kontrolu neuzavřených přenosů, řízený převod dat včetně otisku a kontrolu součtů před znovuspuštěním. Samotný restart nezahajuje další období a nevynuluje čerpání. Automatická rotace období zde není k dispozici.
 
 ## Příjem a ceny
 
@@ -44,6 +44,10 @@ Bez sekce `ProviderDispatch` se používá lokální řízení kapacity bez data
 - Při aktivním rozpočtu je povolen účtovatelný textový chat nebo textová otázka Decision. Přílohy, obraz, hlas, neprůhledná data relay a vzdálená dávka bez doložených sazeb a rozdělení se odmítnou před voláním. Částky podle profilových sazeb jsou v USD. Nepřevádějí se mezi měnami. Doklad v jiné měně vyvolá spor. Samostatný rozpočet může mít jinou měnu pro odpovídající externí doklady. Textovou sazbu v USD proti takovému rozpočtu nelze použít.
 - `MaximumBillableTokens` musí být správcem ověřená tvrdá horní mez zvlášť pro vstup i pro výstup každého povoleného modelu včetně uvažování. Tento parametr nenastavuje limit vzdálenému modelu. Bez garantované meze placený profil nezapínat. Rezervace používá nejvyšší vstupní sazbu včetně cache, zápisu a dlouhého kontextu a nejvyšší výstupní sazbu. Chybějící tarif nebo neúplná horní mez znamená odmítnutí. Nulová cena vyžaduje explicitně bezplatný tarif.
 - PostgreSQL zamyká rozpočet a prostředek ve stejném pořadí při rezervaci i vypořádání. Čekání na model nedrží transakci. Cena pro skutečnou spotřebu vychází ze zmrazeného tarifu. U dávky odpovídají položky identifikátorům pokusů. Souhrn se účtuje jednou, nerozpočítává se odhadem. Více oddělených rozpočtů nelze spojit do jedné rezervace. Skutečná vyšší částka se uloží v plné výši. Překročení limitu či rozporný doklad pozastaví další čerpání.
+
+## Sporný doklad
+
+Migrace `20261223135407_PreserveDisputedProviderReceipt` přidává do tabulky přenosů volitelný sloupec `ConflictingReceipt`. Starší spory zůstanou bez dodatečného dokladu. Při prvním novém rozporu zůstanou přijatá částka, případný souhrn a rozpis pokusů zachovány. Do stejné transakce patří pozastavení rozpočtu a zápis protidokladu s časem, měnou, souhrnem, počtem a částkami podle ID pokusů. Rozpis nad podporovaných 128 položek se odmítne a zapíše se pouze počet místo podrobností. Neplatný kód měny se neukládá. Další oznámení nepřepíše původní důkaz ani nezvýší čerpání. Při rozporu už v prvním dokladu zůstane rezervace nevyrovnaná. Správce musí porovnat doklady s vyúčtováním poskytovatele.
 
 ## Odpojení a obnova
 

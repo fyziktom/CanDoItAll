@@ -61,7 +61,8 @@ public sealed class SharedProviderDispatchReservationTests {
     [Fact]
     public async Task One_batch_debits_once_and_pairs_reversed_receipts_by_attempt_without_inventing_a_split() {
         await using var environment = CanDoItAllTestEnvironment.Create("shared-provider-batch");
-        await using var host = await TestApplication.CreateAsync(Options(environment));
+        var options = Options(environment);
+        await using var host = await TestApplication.CreateAsync(options);
         var store = Reservations(host);
         var batch = Request(.06m, .06m, .06m);
         var id = batch.TransferId;
@@ -69,6 +70,7 @@ public sealed class SharedProviderDispatchReservationTests {
         await Assert.ThrowsAsync<ProviderReservationRejectedException>(() => store.TryReserveAsync(mixed, default));
         var duplicate = batch with { Attempts = [batch.Attempts[0], batch.Attempts[0]] };
         await Assert.ThrowsAsync<ProviderReservationRejectedException>(() => store.TryReserveAsync(duplicate, default));
+        await Assert.ThrowsAsync<ProviderReservationRejectedException>(() => store.TryReserveAsync(Request(decimal.MaxValue, 1m), default));
         Assert.True(await store.TryReserveAsync(batch, default));
         await store.ReleaseAsync(id, true, Summary(.12m), default);
         await using var db = await host.Services.GetRequiredService<IDbContextFactory<ProviderHistoryDbContext>>().CreateDbContextAsync();
@@ -90,7 +92,37 @@ public sealed class SharedProviderDispatchReservationTests {
         }
         Assert.Equal(new ProviderBudgetBalance(.12m, 0, .88m, false, "USD"), await store.ReadBudgetAsync(budget, default));
         Assert.Equal(ProviderChargeState.Disputed, await store.ReconcileAsync(id, Summary(.13m), default));
-        Assert.Equal(new ProviderBudgetBalance(.12m, 0, .88m, true, "USD"), await store.ReadBudgetAsync(budget, default));
+        await using var second = await TestApplication.CreateAsync(options);
+        var verifier = Reservations(second);
+        Assert.Equal(ProviderChargeState.Disputed, await verifier.ReconcileAsync(id, Summary(.14m), default));
+        Assert.Equal(new ProviderBudgetBalance(.12m, 0, .88m, true, "USD"), await verifier.ReadBudgetAsync(budget, default));
+        await using var audit = await second.Services.GetRequiredService<IDbContextFactory<ProviderHistoryDbContext>>().CreateDbContextAsync();
+        Assert.True(await audit.Database.SqlQuery<bool>($"""
+            SELECT "ReportedTotal" = 0.12 AND "Amount" = 0.12 AND "ConflictingReceipt"->>'Currency' = 'USD'
+                AND ("ConflictingReceipt"->>'Total')::numeric = 0.13 AND "ConflictingReceipt"->>'ReceivedAtUtc' IS NOT NULL AS "Value"
+            FROM "ProviderHistory_DispatchTransfers" WHERE "Id" = {id}
+            """).SingleAsync());
+    }
+
+    [Fact]
+    public async Task Contradictory_itemized_receipt_preserves_both_amounts_and_does_not_release_the_reservation() {
+        await using var environment = CanDoItAllTestEnvironment.Create("shared-provider-item-dispute");
+        await using var host = await TestApplication.CreateAsync(Options(environment));
+        var store = Reservations(host);
+        var batch = Request(.15m, .15m);
+        Assert.True(await store.TryReserveAsync(batch, default));
+        var items = batch.Attempts.ToDictionary(attempt => attempt.Id, _ => .10m);
+        var receipt = new ProviderTransferCharge("USD", .15m, items);
+        await store.ReleaseAsync(batch.TransferId, true, receipt, default);
+        Assert.Equal(new ProviderBudgetBalance(0m, .30m, .70m, true, "USD"), await store.ReadBudgetAsync(budget, default));
+        await using var db = await host.Services.GetRequiredService<IDbContextFactory<ProviderHistoryDbContext>>().CreateDbContextAsync();
+        foreach (var attempt in batch.Attempts) {
+            Assert.True(await db.Database.SqlQuery<bool>($"""
+                SELECT "Amount" IS NULL AND ("ConflictingReceipt"->>'Total')::numeric = 0.15
+                    AND ("ConflictingReceipt"->'Items'->>{attempt.Id.Value.ToString()})::numeric = 0.10 AS "Value"
+                FROM "ProviderHistory_DispatchTransfers" WHERE "Id" = {batch.TransferId}
+                """).SingleAsync());
+        }
     }
 
     [Fact]

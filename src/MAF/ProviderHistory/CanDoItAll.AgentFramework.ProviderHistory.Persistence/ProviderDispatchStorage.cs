@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -33,6 +34,37 @@ internal sealed class DispatchTransferRow {
     public decimal? Amount { get; set; }
     public string? Currency { get; set; }
     public decimal? ReportedTotal { get; set; }
+    public DispatchReceipt? ConflictingReceipt { get; set; }
+}
+
+internal sealed record DispatchReceipt(DateTimeOffset ReceivedAtUtc, string? Currency, decimal? Total,
+    int ItemCount, IReadOnlyDictionary<Guid, decimal> Items) {
+    internal const int MaximumItems = 128;
+
+    public static DispatchReceipt Capture(ProviderTransferCharge charge, DateTimeOffset now) {
+        var currency = charge.Currency is { Length: 3 } code && code.All(char.IsAsciiLetterUpper) ? code : null;
+        var count = charge.Items.Count;
+        return new(now, currency, charge.Total, count,
+            count <= MaximumItems ? charge.Items.ToDictionary(pair => pair.Key.Value, pair => pair.Value) : new Dictionary<Guid, decimal>());
+    }
+
+    public decimal? VerifiedAmount(List<DispatchAttemptRow> attempts) {
+        if (ItemCount == 0) {
+            return Total;
+        }
+        if (ItemCount != Items.Count || ItemCount != attempts.Count) {
+            return null;
+        }
+        decimal sum = 0;
+        foreach (var attempt in attempts) {
+            if (!Items.TryGetValue(attempt.Id, out var amount) || amount < 0 || amount > decimal.MaxValue - sum ||
+                attempt.Amount.HasValue && attempt.Amount != amount) {
+                return null;
+            }
+            sum += amount;
+        }
+        return Total is null || Total == sum ? sum : null;
+    }
 }
 
 internal sealed class DispatchAttemptRow {
@@ -76,6 +108,9 @@ internal sealed class DispatchTransferConfiguration : IEntityTypeConfiguration<D
         b.Property(x => x.Reserved).HasColumnType("numeric");
         b.Property(x => x.Amount).HasColumnType("numeric");
         b.Property(x => x.ReportedTotal).HasColumnType("numeric");
+        b.Property(x => x.ConflictingReceipt).HasColumnType("jsonb").HasConversion(
+            value => JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
+            value => JsonSerializer.Deserialize<DispatchReceipt>(value, (JsonSerializerOptions?)null)!);
         b.Property(x => x.Currency).HasMaxLength(3);
         b.HasOne<DispatchResourceRow>().WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.ResourceId, x.AccountId }).HasFilter("\"ReleasedAtUtc\" IS NULL");

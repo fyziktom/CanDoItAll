@@ -859,6 +859,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<bool>("Background")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("ConflictingReceipt")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 

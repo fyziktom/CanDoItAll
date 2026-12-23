@@ -78,7 +78,7 @@ public sealed class SharedProviderDispatchReservations(
                     VALUES ({limit.Id},{limit.Currency},{limit.Limit},0,0,false) ON CONFLICT ("Id") DO NOTHING
                     """, token);
                 var budget = await LockBudgetAsync(db, limit, token);
-                if (budget.Suspended || budget.Reserved + budget.Spent + maximum > budget.Limit) {
+                if (budget.Suspended || maximum > budget.Limit - budget.Reserved - budget.Spent) {
                     throw new ProviderReservationRejectedException();
                 }
                 budget.Reserved += maximum;
@@ -131,7 +131,7 @@ public sealed class SharedProviderDispatchReservations(
 
     private Task<ProviderChargeState> CompleteAsync(Guid id, bool sent, ProviderTransferCharge? charge,
         bool release, CancellationToken cancellationToken, ActiveProviderTransfer? stopped = null) {
-        var receipt = charge is null ? null : charge with { Items = charge.Items.ToDictionary() };
+        var receipt = charge is null ? null : DispatchReceipt.Capture(charge, clock.GetUtcNow());
         return WriteAsync(async (db, token) => {
             var owner = await (from transfer in db.Set<DispatchTransferRow>()
                                join resource in db.Set<DispatchResourceRow>() on transfer.ResourceId equals resource.Id
@@ -170,16 +170,12 @@ public sealed class SharedProviderDispatchReservations(
     }
 
     private static void ApplyReceipt(DispatchBudgetRow budget, DispatchTransferRow transfer,
-        List<DispatchAttemptRow> attempts, ProviderTransferCharge receipt) {
-        var total = receipt.Total;
-        var details = receipt.Items;
-        var amount = total ?? details.Values.Sum();
-        if (transfer.State == ProviderChargeState.NotSent || receipt.Currency != budget.Currency || amount < 0 ||
+        List<DispatchAttemptRow> attempts, DispatchReceipt receipt) {
+        if (transfer.State == ProviderChargeState.NotSent || receipt.Currency != budget.Currency ||
+            receipt.VerifiedAmount(attempts) is not { } amount || amount < 0 ||
             transfer.Amount is { } previous && amount != previous ||
-            (details.Count == 0 ? total is null :
-                details.Count != attempts.Count || details.Values.Sum() != amount ||
-                attempts.Any(item => !details.TryGetValue(new(item.Id), out var value) || value < 0 ||
-                    item.Amount.HasValue && item.Amount != value))) {
+            transfer.Amount is null && amount > decimal.MaxValue - budget.Spent) {
+            transfer.ConflictingReceipt = receipt;
             transfer.State = ProviderChargeState.Disputed;
             budget.Suspended = true;
             return;
@@ -187,14 +183,14 @@ public sealed class SharedProviderDispatchReservations(
         if (transfer.Amount is null) {
             budget.Reserved -= transfer.Reserved;
             budget.Spent += amount;
-            budget.Suspended |= budget.Spent + budget.Reserved > budget.Limit;
+            budget.Suspended |= budget.Spent > budget.Limit - budget.Reserved;
             transfer.Amount = amount;
             transfer.State = ProviderChargeState.Settled;
         }
-        transfer.ReportedTotal ??= total;
-        if (details.Count > 0) {
+        transfer.ReportedTotal ??= receipt.Total;
+        if (receipt.Items.Count > 0) {
             foreach (var attempt in attempts) {
-                attempt.Amount = details[new(attempt.Id)];
+                attempt.Amount = receipt.Items[attempt.Id];
             }
         }
     }
@@ -202,14 +198,21 @@ public sealed class SharedProviderDispatchReservations(
     private static decimal Validate(ProviderTransferReservation reservation, ProviderAttemptCeiling[] attempts, ProviderSharedResource resource) {
         if (reservation.TransferId == Guid.Empty || reservation.AccountId == Guid.Empty ||
             (resource.PerAccount > 0 || resource.Budget is not null) && reservation.AccountId is null ||
-            (resource.Budget is not null ? attempts.Length is < 1 or > 128 : attempts.Length != 0) ||
+            (resource.Budget is not null ? attempts.Length is < 1 or > DispatchReceipt.MaximumItems : attempts.Length != 0) ||
             attempts.Any(item => item.Id.Value == Guid.Empty || item.BudgetId != resource.Budget?.Id ||
                 item.Currency != resource.Budget.Currency || item.Maximum < 0 ||
                 item.TariffHash is not { Length: 64 } || !item.TariffHash.All(char.IsAsciiHexDigit)) ||
             attempts.Select(item => item.Id).Distinct().Count() != attempts.Length) {
             throw new ProviderReservationRejectedException();
         }
-        return attempts.Sum(item => item.Maximum);
+        decimal maximum = 0;
+        foreach (var attempt in attempts) {
+            if (attempt.Maximum > decimal.MaxValue - maximum) {
+                throw new ProviderReservationRejectedException();
+            }
+            maximum += attempt.Maximum;
+        }
+        return maximum;
     }
 
     private async Task VerifyConfigurationAsync(ProviderHistoryDbContext db, CancellationToken token) {

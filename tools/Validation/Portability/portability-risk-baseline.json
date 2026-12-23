@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-23T13:14:02.735530+00:00",
+  "generated_utc": "2026-12-23T14:02:40.975411+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16505,
+  "allowance_count": 16513,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -14861,6 +14861,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "b9a8dcf57dea8de3d1ae0445bff937212f59efc6434cadddb92cd24795b17cd5",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "a69524f0e3c07b3148e782b36b552e946ec8bbebced3bc34ba3b122c49ff5935",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "af65c5c6d83a22a37b0bfdbbb88691c12efa2166d7c77e4ec7ed158bae69b625",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "e8ee1128368f2331c74912ffd4cee38a575b04f5ac490da86c20778c190ca1fa",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "fa42172aafb7107515c23cb2ec4d0bb45afaf6143d6dfc569bb1504291e2e387",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "290944896d8118256bc5203a772c5ecf68aa7be1fb6d39176b6826f73b0b8811",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "45e5ff046526dafa15c119ebfcb128e8bc26f42aed3824c5377e7876396ea80c",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "4c5fb4c294fc7b313f2e657286b51349fe3394fec40f472bd6a323dc04fba164",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "f6841e915c7fce0f9d6d26c6aedd63ebd47901f9df5be369746cac54ea06e786",
       "count": 1
     },
     {
