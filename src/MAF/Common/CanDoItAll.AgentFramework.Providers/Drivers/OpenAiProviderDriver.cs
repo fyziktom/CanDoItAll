@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -585,6 +584,7 @@ public sealed class OpenAiProviderDriver(
             throw new InvalidOperationException("OpenAI text-to-speech input text is required.");
         }
 
+        var responseFormat = OpenAiSpeechAudio.RequestFormat(request.ResponseFormat);
         var credential = ResolveCredential(request.Provider);
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "audio/speech"));
         httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.ApiKey);
@@ -593,7 +593,7 @@ public sealed class OpenAiProviderDriver(
             ["model"] = request.Model,
             ["input"] = request.Text,
             ["voice"] = request.VoiceId,
-            ["response_format"] = request.ResponseFormat
+            ["response_format"] = responseFormat
         };
         if (!string.IsNullOrWhiteSpace(request.Instructions))
         {
@@ -615,17 +615,7 @@ public sealed class OpenAiProviderDriver(
             request.Provider,
             cancellationToken).ConfigureAwait(false);
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        if (bytes.Length == 0)
-        {
-            throw new InvalidOperationException("OpenAI text-to-speech returned an empty audio payload.");
-        }
-
-        var responseFormat = NormalizeResponseFormat(request.ResponseFormat);
-        var contentType = ResolveSpeechContentType(responseFormat, response.Content.Headers.ContentType?.MediaType);
-        var playbackBytes = string.Equals(responseFormat, "pcm", StringComparison.OrdinalIgnoreCase)
-            ? WrapPcmAsWav(bytes)
-            : bytes;
-        return new ProviderTextToSpeechResult(request.Model, request.VoiceId, responseFormat, contentType, playbackBytes);
+        return OpenAiSpeechAudio.ForPlayback(request, responseFormat, response.Content.Headers, bytes);
     }
 
     private static HttpRequestMessage CreateImageGenerationRequest(
@@ -845,64 +835,5 @@ public sealed class OpenAiProviderDriver(
             throw new InvalidOperationException(
                 $"OpenAI image generation requires an enabled OpenAI image-generation provider profile. Provider '{provider.Name}' is '{provider.Kind}' with purpose '{provider.Purpose}'.");
         }
-    }
-
-    private static string NormalizeResponseFormat(string responseFormat)
-    {
-        return string.IsNullOrWhiteSpace(responseFormat)
-            ? "mp3"
-            : responseFormat.Trim();
-    }
-
-    private static string ResolveSpeechContentType(
-        string responseFormat,
-        string? responseContentType)
-    {
-        if (!string.IsNullOrWhiteSpace(responseContentType) &&
-            !string.Equals(responseContentType, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
-        {
-            return responseContentType.Trim();
-        }
-
-        return responseFormat.ToLowerInvariant() switch
-        {
-            "wav" => "audio/wav",
-            "opus" => "audio/ogg; codecs=opus",
-            "aac" => "audio/aac",
-            "flac" => "audio/flac",
-            "pcm" => "audio/wav",
-            _ => "audio/mpeg"
-        };
-    }
-
-    private static byte[] WrapPcmAsWav(byte[] pcmBytes)
-    {
-        const short channelCount = 1;
-        const int sampleRate = 24000;
-        const short bitsPerSample = 16;
-        const short audioFormatPcm = 1;
-        const int headerLength = 44;
-
-        var wavBytes = new byte[headerLength + pcmBytes.Length];
-        WriteAscii(wavBytes, 0, "RIFF");
-        BinaryPrimitives.WriteInt32LittleEndian(wavBytes.AsSpan(4, 4), 36 + pcmBytes.Length);
-        WriteAscii(wavBytes, 8, "WAVE");
-        WriteAscii(wavBytes, 12, "fmt ");
-        BinaryPrimitives.WriteInt32LittleEndian(wavBytes.AsSpan(16, 4), 16);
-        BinaryPrimitives.WriteInt16LittleEndian(wavBytes.AsSpan(20, 2), audioFormatPcm);
-        BinaryPrimitives.WriteInt16LittleEndian(wavBytes.AsSpan(22, 2), channelCount);
-        BinaryPrimitives.WriteInt32LittleEndian(wavBytes.AsSpan(24, 4), sampleRate);
-        BinaryPrimitives.WriteInt32LittleEndian(wavBytes.AsSpan(28, 4), sampleRate * channelCount * bitsPerSample / 8);
-        BinaryPrimitives.WriteInt16LittleEndian(wavBytes.AsSpan(32, 2), (short)(channelCount * bitsPerSample / 8));
-        BinaryPrimitives.WriteInt16LittleEndian(wavBytes.AsSpan(34, 2), bitsPerSample);
-        WriteAscii(wavBytes, 36, "data");
-        BinaryPrimitives.WriteInt32LittleEndian(wavBytes.AsSpan(40, 4), pcmBytes.Length);
-        Buffer.BlockCopy(pcmBytes, 0, wavBytes, headerLength, pcmBytes.Length);
-        return wavBytes;
-    }
-
-    private static void WriteAscii(byte[] target, int offset, string value)
-    {
-        Encoding.ASCII.GetBytes(value, target.AsSpan(offset, value.Length));
     }
 }

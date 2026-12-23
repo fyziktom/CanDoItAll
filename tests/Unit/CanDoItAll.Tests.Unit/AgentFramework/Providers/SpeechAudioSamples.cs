@@ -1,0 +1,13 @@
+namespace CanDoItAll.Tests.Unit.AgentFramework.Providers;
+
+internal static class SpeechAudioSamples {
+    // One millisecond of synthetic 24 kHz mono silence, encoded with FFmpeg and piped without seeking.
+    internal static byte[] Silence(string format) => Convert.FromBase64String(format switch {
+        "mp3" => "//MkxAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//MkxCMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//MkxEYAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
+        "opus" => "T2dnUwACAAAAAAAAAAAAAAAAAAAAAENewaEBE09wdXNIZWFkAQE4AcBdAAAAAABPZ2dTAAAAAAAAAAAAAAAAAAABAAAASZW+VAEuT3B1c1RhZ3MGAAAAZmZtcGVnAQAAABQAAABlbmNvZGVyPUxhdmMgbGlib3B1c09nZ1MABGgBAAAAAAAAAAAAAAIAAAAfWWHfAQ5oC+TBNuzFjYxJSEJs0A==",
+        "aac" => "//FYQAF//AEYIAf/8VhAAX/8ARggBw==",
+        "flac" => "ZkxhQwAAACIJAAkAAAAAABIVBdwA8AAAAAAAAAAAAAAAAAAAAAAAAAAAhAAADgYAAABmZm1wZWcAAAAA//hnCAAXvAAAANLb",
+        "wav" => "UklGRv////9XQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0Yf////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        _ => throw new ArgumentOutOfRangeException(nameof(format))
+    });
+}

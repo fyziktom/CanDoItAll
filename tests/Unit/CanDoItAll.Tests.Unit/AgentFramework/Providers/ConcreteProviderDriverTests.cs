@@ -43,6 +43,7 @@ public sealed class ConcreteProviderDriverTests
     public async Task OpenAiProviderDriver_BuildsModelChatImageAndVoiceRequests()
     {
         var imageBytes = new byte[] { 1, 2, 3 };
+        var speechBytes = SpeechAudioSamples.Silence("mp3");
         var handler = new CapturingHandler((request, body) =>
         {
             return request.RequestUri!.AbsolutePath switch
@@ -50,7 +51,7 @@ public sealed class ConcreteProviderDriverTests
                 "/v1/models" => JsonResponse("""{"data":[{"id":"gpt-test"}]}"""),
                 "/v1/chat/completions" => JsonResponse("""{"choices":[{"message":{"content":"chat response"}}],"usage":{"prompt_tokens":3,"completion_tokens":4}}"""),
                 "/v1/images/generations" => JsonResponse($$"""{"data":[{"b64_json":"{{Convert.ToBase64String(imageBytes)}}","revised_prompt":"revised"}]}"""),
-                "/v1/audio/speech" => BinaryResponse(new byte[] { 9, 8, 7 }, "audio/mpeg"),
+                "/v1/audio/speech" => BinaryResponse(speechBytes, "audio/mpeg"),
                 _ => JsonResponse("""{"error":{"message":"unexpected endpoint"}}""", HttpStatusCode.NotFound)
             };
         });
@@ -88,7 +89,7 @@ public sealed class ConcreteProviderDriverTests
         Assert.Equal(imageBytes, Assert.Single(image.Images).Bytes);
         Assert.Null(image.Usage);
         Assert.Equal("revised", Assert.Single(image.Images).RevisedPrompt);
-        Assert.Equal(new byte[] { 9, 8, 7 }, speech.AudioBytes);
+        Assert.Equal(speechBytes, speech.AudioBytes);
         Assert.All(handler.Requests, request => Assert.Equal("Bearer openai-key", request.Authorization));
         Assert.Contains(handler.Requests, request => request.PathAndQuery == "/v1/images/generations" && request.Body.Contains("\"output_format\":\"png\"", StringComparison.Ordinal));
         Assert.Contains(handler.Requests, request => request.PathAndQuery == "/v1/audio/speech" && request.Body.Contains("\"voice\":\"alloy\"", StringComparison.Ordinal));

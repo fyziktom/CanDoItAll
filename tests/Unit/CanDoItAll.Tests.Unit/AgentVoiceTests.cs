@@ -7,6 +7,7 @@ using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.SharedKernel;
+using CanDoItAll.Tests.Unit.AgentFramework.Providers;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework;
 
@@ -223,7 +224,7 @@ public sealed class AgentVoiceTests
     {
         var handler = new CapturingHandler(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new ByteArrayContent([1, 2, 3, 4])
+            Content = new ByteArrayContent(SpeechAudioSamples.Silence("mp3"))
         });
         var driver = new OpenAiProviderDriver(new HttpClient(handler), new FixedProviderDriverCredentialResolver("test-key"));
 
@@ -255,9 +256,10 @@ public sealed class AgentVoiceTests
         string responseFormat,
         string expectedContentType)
     {
+        var audio = SpeechAudioSamples.Silence(responseFormat);
         var handler = new CapturingHandler(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new ByteArrayContent([1, 2, 3, 4])
+            Content = new ByteArrayContent(audio) { Headers = { ContentType = new("application/octet-stream") } }
         });
         var driver = new OpenAiProviderDriver(new HttpClient(handler), new FixedProviderDriverCredentialResolver("test-key"));
 
@@ -274,7 +276,7 @@ public sealed class AgentVoiceTests
         Assert.Equal(expectedContentType, result.ContentType);
         Assert.Equal(responseFormat, result.ResponseFormat);
         Assert.Equal(responseFormat, json.RootElement.GetProperty("response_format").GetString());
-        Assert.Equal(new byte[] { 1, 2, 3, 4 }, result.AudioBytes);
+        Assert.Equal(audio, result.AudioBytes);
     }
 
     [Fact]
@@ -282,7 +284,7 @@ public sealed class AgentVoiceTests
     {
         var handler = new CapturingHandler(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new ByteArrayContent([1, 0, 2, 0])
+            Content = new ByteArrayContent([1, 0, 2, 0]) { Headers = { ContentType = new("audio/pcm") } }
         });
         var driver = new OpenAiProviderDriver(new HttpClient(handler), new FixedProviderDriverCredentialResolver("test-key"));
 
@@ -302,6 +304,51 @@ public sealed class AgentVoiceTests
         Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(result.AudioBytes, 0, 4));
         Assert.Equal("WAVE", System.Text.Encoding.ASCII.GetString(result.AudioBytes, 8, 4));
         Assert.Equal(48, result.AudioBytes.Length);
+        Assert.Equal(new byte[] { 1, 0, 2, 0 }, result.AudioBytes[44..]);
+    }
+
+    [Theory]
+    [InlineData("mp3", "text/html", "mp3")]
+    [InlineData("wav", "application/json", "wav")]
+    [InlineData("wav", "audio/mpeg", "wav")]
+    [InlineData("mp3", "audio/mpeg", "wav")]
+    [InlineData("wav", "audio/wav", "truncated")]
+    [InlineData("opus", "audio/ogg", "json")]
+    [InlineData("aac", "audio/aac", "mp3")]
+    [InlineData("flac", "application/octet-stream", "html")]
+    [InlineData("pcm", "audio/pcm", "odd")]
+    [InlineData("pcm", "audio/pcm", "wav")]
+    [InlineData("pcm", "application/octet-stream", "json")]
+    [InlineData("pcm", "audio/pcm", "html")]
+    public async Task Synthesis_rejects_mismatched_types_and_non_audio_even_on_http_success(
+        string requested, string declared, string body) {
+        var bytes = body switch {
+            "html" => "<html>private</html>"u8.ToArray(),
+            "json" => "  { \"private\": 1 }"u8.ToArray(),
+            "odd" => new byte[] { 1, 2, 3 },
+            "truncated" => SpeechAudioSamples.Silence("wav")[..44],
+            _ => SpeechAudioSamples.Silence(body)
+        };
+        var handler = new CapturingHandler(new HttpResponseMessage(HttpStatusCode.OK) {
+            Content = new ByteArrayContent(bytes) { Headers = { ContentType = new(declared) } }
+        });
+        using var client = new HttpClient(handler);
+        var driver = new OpenAiProviderDriver(client, new FixedProviderDriverCredentialResolver("test-key"));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            driver.SynthesizeSpeechAsync(new(CreateProvider(), "gpt-4o-mini-tts", "hello", "cedar", requested, "")));
+        Assert.NotNull(handler.Request);
+        Assert.DoesNotContain("private", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Synthesis_rejects_an_unknown_format_before_http_dispatch() {
+        using var response = new HttpResponseMessage(HttpStatusCode.OK);
+        var handler = new CapturingHandler(response);
+        using var client = new HttpClient(handler);
+        var driver = new OpenAiProviderDriver(client, new FixedProviderDriverCredentialResolver("test-key"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            driver.SynthesizeSpeechAsync(new(CreateProvider(), "gpt-4o-mini-tts", "hello", "cedar", "invalid", "")));
+        Assert.Null(handler.Request);
     }
 
     [Fact]
@@ -400,7 +447,7 @@ public sealed class AgentVoiceTests
         var provider = CreateProvider();
         var handler = new CapturingHandler(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new ByteArrayContent([1, 2, 3, 4])
+            Content = new ByteArrayContent(SpeechAudioSamples.Silence("opus"))
         });
         await using var harness = CreateRuntimeVoiceDriverFactory(new OpenAiProviderDriver(
             new HttpClient(handler),
