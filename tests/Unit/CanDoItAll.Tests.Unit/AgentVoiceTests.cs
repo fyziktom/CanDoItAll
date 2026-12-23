@@ -809,6 +809,20 @@ public sealed class AgentVoiceTests
         Assert.Throws<AgentVoiceException>(() => Reserve());
     }
 
+    [Fact]
+    public async Task Standalone_host_can_transcribe_but_cannot_send_speech_without_a_policy_authority() {
+        var provider = CreateProvider();
+        var driver = new CapturingVoiceDriver(["transcribed"]);
+        var service = new AgentVoiceService(new InMemoryWorkflowSettingsService(VoiceSettings(provider.Id)),
+            new InMemoryProviderRegistry([provider]), new StaticVoiceDriverFactory(driver, driver),
+            new AgentVoiceSpeechTextPreprocessor());
+        await InvokeVoiceAsync(service, true);
+        Assert.Single(driver.TranscriptionRequests);
+        var error = await Assert.ThrowsAsync<AgentVoiceException>(() => InvokeVoiceAsync(service, false));
+        Assert.Equal(AgentVoiceFailureKind.AccessDenied, error.Kind);
+        Assert.Empty(driver.SynthesisRequests);
+    }
+
     [Theory]
     [InlineData(PromptOutputMode.None, 3)]
     [InlineData(PromptOutputMode.Observe, 3)]
@@ -878,6 +892,11 @@ public sealed class AgentVoiceTests
         }
     }
 
+    private static AgentVoiceSettings VoiceSettings(Guid providerId, bool enabled = true) => new() {
+        SpeechToText = new AgentSpeechToTextSettings { IsEnabled = enabled, ProviderProfileId = providerId },
+        TextToSpeech = new AgentTextToSpeechSettings { IsEnabled = enabled, ProviderProfileId = providerId }
+    };
+
     private static Task InvokeVoiceAsync(IAgentVoiceService service, bool transcribe) => transcribe
         ? service.TranscribeAsync(new AgentVoiceTranscriptionRequest([1], "voice.webm", "audio/webm"))
         : service.SynthesizeAsync(new AgentVoiceSynthesisRequest("Synthetic speech"));
@@ -885,10 +904,7 @@ public sealed class AgentVoiceTests
     private static (AgentVoiceService Service, CapturingVoiceDriver Driver) CreateVoiceService(ProviderProfile? provider,
         bool enabled = true, IEnumerable<string>? results = null, IPromptFirewall? firewall = null) {
         var driver = new CapturingVoiceDriver(results ?? []);
-        var settings = new AgentVoiceSettings {
-            SpeechToText = new AgentSpeechToTextSettings { IsEnabled = enabled, ProviderProfileId = provider?.Id ?? Guid.NewGuid() },
-            TextToSpeech = new AgentTextToSpeechSettings { IsEnabled = enabled, ProviderProfileId = provider?.Id ?? Guid.NewGuid() }
-        };
+        var settings = VoiceSettings(provider?.Id ?? Guid.NewGuid(), enabled);
         return (new AgentVoiceService(new InMemoryWorkflowSettingsService(settings),
             new InMemoryProviderRegistry(provider is null ? [] : [provider]), new StaticVoiceDriverFactory(driver, driver),
             new AgentVoiceSpeechTextPreprocessor(), firewall ?? new SpeechFirewall()), driver);

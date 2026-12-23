@@ -12,7 +12,7 @@ public sealed class AgentVoiceService(
     IProviderRuntimeProfileSource providerSource,
     IAgentVoiceDriverFactory driverFactory,
     IAgentVoiceSpeechTextPreprocessor speechTextPreprocessor,
-    IPromptFirewall firewall) : IAgentVoiceService
+    IPromptFirewall? firewall = null) : IAgentVoiceService
 {
     public async Task<AgentVoiceSettings> GetSettingsAsync(CancellationToken cancellationToken = default) {
         var workflowSettings = await workflowSettingsService.GetSettingsAsync(cancellationToken);
@@ -255,6 +255,9 @@ public sealed class AgentVoiceService(
 
     private async ValueTask<PromptAuthorization> AuthorizeSpeechAsync(AgentVoiceSynthesisRequest request, string spokenText,
         CancellationToken token) {
+        if (firewall is null) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech policy verification is unavailable.");
+        }
         const PromptChannel channel = PromptChannel.SpeechSynthesis;
         var permission = await firewall.AuthorizeAsync(channel, () => new(channel, spokenText) {
             RevalidateAsync = request.RevalidateAsync
