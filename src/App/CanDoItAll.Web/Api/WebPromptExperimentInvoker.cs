@@ -59,16 +59,16 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
             throw new PromptExperimentBlockedException();
         }
         var permission = await InspectRowAsync(input, text, CheckOwnerAsync, token);
-        if (!permission.Inspection.Allowed) {
-            throw new PromptExperimentBlockedException();
-        }
+        using var hold = ReserveOutput(permission);
         async ValueTask RevalidateAsync(CancellationToken ct) {
             await CheckOwnerAsync(ct);
             await RequireCurrentAsync(permission, ct);
         }
+        Task<PromptExperimentResponse> ReleaseAsync(PromptExperimentResponse response) =>
+            ReleaseOutputAsync(input.OperationId, response, permission, CheckOwnerAsync, token);
         if (route.Method.IsDetector()) {
             await RevalidateAsync(token);
-            return await PromptExperimentDetectors.EvaluateAsync(input.Candidate, text, token);
+            return await ReleaseAsync(await PromptExperimentDetectors.EvaluateAsync(input.Candidate, text, token));
         }
         var profile = await ProfileAsync(route, token);
         if (input.MaxOutputTokens.HasValue && !route.SupportsBudget) {
@@ -98,14 +98,14 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
             if (input.MaxOutputTokens.HasValue) {
                 var actual = usage == LlmUsage.Zero ? null : RemoteBatchPolicy.ActualSynchronousCostUsd(profile,
                     route.Model, usage.InputTokens, usage.CachedInputTokens, usage.OutputTokens);
-                return Response(result.ResponseText, null, usage, actual);
+                return await ReleaseAsync(Response(result.ResponseText, null, usage, actual));
             }
             var tariff = ProviderExecutionPricing.Freeze(profile.Id, route.Model, profile.ModelPrices,
                 profile.PricingSourceRevision ?? "unversioned-runtime-profile");
             var price = ProviderExecutionPricing.Evaluate(tariff,
                 usage == LlmUsage.Zero ? null : usage.InputTokens, usage.CachedInputTokens, null,
                 usage == LlmUsage.Zero ? null : usage.OutputTokens, true);
-            return Response(result.ResponseText, null, usage, price.Currency == "USD" ? price.Amount : null);
+            return await ReleaseAsync(Response(result.ResponseText, null, usage, price.Currency == "USD" ? price.Amount : null));
         }
         var protocol = route.Method switch {
             PromptExperimentMethod.Ollama => DecisionProtocol.Ollama,
@@ -128,8 +128,43 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
             decision.Answers is not [{ Id: "predicate", Kind: DecisionQuestionKind.Predicate, Probability: { } probability }]) {
             throw new InvalidDataException("Unmatched decision result.");
         }
-        return Response(probability >= input.Candidate.Threshold ? "yes" : "no", probability, decision.Usage,
-            decision.Currency == "USD" ? decision.Cost : null);
+        return await ReleaseAsync(Response(probability >= input.Candidate.Threshold ? "yes" : "no", probability, decision.Usage,
+            decision.Currency == "USD" ? decision.Cost : null));
+    }
+
+    private static PromptOutputReservation? ReserveOutput(PromptAuthorization permission) {
+        if (!permission.Inspection.Allowed) {
+            throw new PromptExperimentBlockedException();
+        }
+        return permission.OutputMode == PromptOutputMode.Enforce
+            ? PromptOutputReservation.TryAcquire() ?? throw new PromptExperimentBlockedException()
+            : null;
+    }
+
+    private async Task<PromptExperimentResponse> ReleaseOutputAsync(Guid operationId, PromptExperimentResponse response,
+        PromptAuthorization permission, Func<CancellationToken, ValueTask> verify, CancellationToken token) {
+        try {
+            await verify(token);
+            await permission.RequireCurrentAsync(token);
+            if (permission.OutputMode == PromptOutputMode.None) {
+                return response;
+            }
+            var numeric = response.Probability.HasValue || response.RiskScore.HasValue;
+            var text = numeric ? JsonSerializer.Serialize(new { response.Text, response.Probability, response.RiskScore }) : response.Text;
+            var release = await firewall.AuthorizeOutputAsync(new(PromptChannel.Experiment, text) {
+                OperationId = operationId, ParentInspectionId = permission.InspectionId, IsBackground = true,
+                RevalidateAsync = verify
+            }, numeric ? PromptOutputKind.Decision : PromptOutputKind.Text, permission.Revision, token);
+            if (!release.Inspection.Allowed) {
+                throw new PromptExperimentBlockedException(response);
+            }
+            await verify(token);
+            await release.RequireCurrentAsync(token);
+            return response;
+        } catch (Exception error) when (error is PromptPolicyUnavailableException or UnauthorizedAccessException
+            or PromptExperimentBlockedException { Billing: null }) {
+            throw new PromptExperimentBlockedException(response);
+        }
     }
 
     private ValueTask<PromptAuthorization> InspectRowAsync(PromptExperimentInput input, string text,

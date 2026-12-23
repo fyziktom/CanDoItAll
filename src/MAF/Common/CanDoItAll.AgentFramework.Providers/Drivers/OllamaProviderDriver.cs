@@ -237,6 +237,7 @@ public sealed class OllamaProviderDriver(
         await foreach (var update in ProviderStreamingProtocol.ReadOllamaAsync(
             responseStream,
             request.Model,
+            request.RequireCompleteResponse,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;

@@ -30,7 +30,8 @@ public sealed record LlmChatOperationDecision(
 public static class LlmChatOperationReducer
 {
     public static LlmChatOperationDecision Reduce(LlmChatOperationDurableEvidence evidence,
-        LlmChatExecutionLeaseIdentity? refusedFirstDispatch = null)
+        LlmChatExecutionLeaseIdentity? refusedFirstDispatch = null,
+        LlmChatExecutionLeaseIdentity? withheld = null)
     {
         ArgumentNullException.ThrowIfNull(evidence);
         var operation = evidence.Operation;
@@ -68,6 +69,9 @@ public static class LlmChatOperationReducer
             {
                 LlmChatInvocationOutcome.Succeeded when evidence.HasPendingAssistantResult =>
                     new(LlmChatOperationDecisionKind.CommitSucceeded),
+                LlmChatInvocationOutcome.Succeeded when withheld is { } owner && owner.OperationId == operation.Id &&
+                    owner.OwnerId == operation.ExecutionOwnerId && owner.Epoch == operation.ExecutionEpoch =>
+                    new(LlmChatOperationDecisionKind.CompensateAndFail, LlmChatErrorCodes.OutputWithheld),
                 LlmChatInvocationOutcome.Succeeded => Recovery(),
                 LlmChatInvocationOutcome.Failed => new(
                     LlmChatOperationDecisionKind.CompensateAndFail,

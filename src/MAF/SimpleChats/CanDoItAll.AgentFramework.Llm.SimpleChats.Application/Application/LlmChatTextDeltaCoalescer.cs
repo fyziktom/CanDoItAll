@@ -65,7 +65,7 @@ public sealed class LlmChatTextDeltaCoalescer
     private static bool EndsAtNaturalBoundary(StringBuilder buffer)
         => buffer[^1] is '\n' or '\r' or '.' or '!' or '?';
 
-    private static IReadOnlyList<string> SplitUtf8Bounded(string text, int maximumBytes)
+    internal static IReadOnlyList<string> SplitUtf8Bounded(string text, int maximumBytes)
     {
         var chunks = new List<string>();
         var chunk = new StringBuilder();

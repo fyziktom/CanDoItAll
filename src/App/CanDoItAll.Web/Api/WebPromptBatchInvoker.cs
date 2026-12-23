@@ -141,8 +141,9 @@ internal sealed partial class WebPromptExperimentInvoker {
             }
             var responses = await PromptExperimentDetectors.EvaluateBatchAsync(
                 eligible.Select(row => (row.Input.Candidate, row.Text)).ToArray(), token);
-            for (var i = 0; i < eligible.Count; i++) {
-                outcomes.Add(new(eligible[i].Input.OperationId, PromptAttemptState.Completed, responses[i]));
+            foreach (var group in eligible.Select((row, index) => (row, index)).Chunk(MaximumInspections)) {
+                outcomes.AddRange(await Task.WhenAll(group.Select(pair => ReleaseRowAsync(pair.row.Input.OperationId,
+                    responses[pair.index], pair.row.Permission, CheckOwnerAsync, token))));
             }
         }
         return outcomes;
@@ -231,14 +232,40 @@ internal sealed partial class WebPromptExperimentInvoker {
 
     public async Task<IReadOnlyList<PromptBatchOutcome>> ResultsAsync(PromptBatchContext context, PromptRemoteProgress progress,
         IReadOnlyList<Guid> ids, CancellationToken token) {
-        var result = await Remote.ResultsAsync(await AuthorizeAsync(context, token), Status(progress), ids, token);
-        return result.Select(item => new PromptBatchOutcome(item.Id, item.Error switch {
-            null when item.Text is not null => PromptAttemptState.Completed,
-            RemoteBatchError.Missing or RemoteBatchError.InvalidResponse => PromptAttemptState.Uncertain,
-            RemoteBatchError.Cancelled => PromptAttemptState.Cancelled,
-            _ => PromptAttemptState.Failed
-        }, new(item.Text ?? string.Empty, InputTokens: item.Usage?.InputTokens, OutputTokens: item.Usage?.OutputTokens,
-            CostUsd: item.CostUsd, ProviderRequestId: item.RequestId))).ToArray();
+        var authority = await AuthorizeAsync(context, token);
+        var permission = await firewall.BeginOutputAsync(PromptChannel.Experiment, token);
+        using var hold = ReserveOutput(permission);
+        var result = await Remote.ResultsAsync(authority, Status(progress), ids, token);
+        if (result.Count != ids.Count || !ids.Order().SequenceEqual(result.Select(item => item.Id).Order()) ||
+            ids.Distinct().Count() != ids.Count) {
+            throw new InvalidDataException("Remote batch item identifiers do not match the submitted set.");
+        }
+        var outcomes = new List<PromptBatchOutcome>(ids.Count);
+        foreach (var group in result.Chunk(MaximumInspections)) {
+            outcomes.AddRange(await Task.WhenAll(group.Select(item => {
+                var response = new PromptExperimentResponse(item.Text ?? string.Empty, InputTokens: item.Usage?.InputTokens,
+                    OutputTokens: item.Usage?.OutputTokens, CostUsd: item.CostUsd, ProviderRequestId: item.RequestId);
+                if (item.Error is null && item.Text is not null) {
+                    return ReleaseRowAsync(item.Id, response, permission, authority.RevalidateAsync, token);
+                }
+                var state = item.Error switch {
+                    RemoteBatchError.Missing or RemoteBatchError.InvalidResponse => PromptAttemptState.Uncertain,
+                    RemoteBatchError.Cancelled => PromptAttemptState.Cancelled,
+                    _ => PromptAttemptState.Failed
+                };
+                return Task.FromResult(new PromptBatchOutcome(item.Id, state, response with { Text = string.Empty }));
+            })));
+        }
+        return outcomes;
+    }
+
+    private async Task<PromptBatchOutcome> ReleaseRowAsync(Guid operation, PromptExperimentResponse response,
+        PromptAuthorization permission, Func<CancellationToken, ValueTask> verify, CancellationToken token) {
+        try {
+            return new(operation, PromptAttemptState.Completed, await ReleaseOutputAsync(operation, response, permission, verify, token));
+        } catch (PromptExperimentBlockedException denied) {
+            return new(operation, PromptAttemptState.Blocked, denied.Billing);
+        }
     }
 
     public async Task CleanupAsync(PromptBatchContext context, PromptRemoteProgress progress, CancellationToken token) {

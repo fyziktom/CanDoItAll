@@ -52,7 +52,8 @@ internal static class PromptExperimentScoring {
             maximum += ceiling;
             if (row.Response?.CostUsd is { } amount) {
                 spent += amount;
-            } else if (row.State is not (PromptAttemptState.Cancelled or PromptAttemptState.Blocked)) {
+            } else if (row.State != PromptAttemptState.Cancelled &&
+                (row.State != PromptAttemptState.Blocked || row.Response is not null)) {
                 reserved += ceiling ?? 0;
                 if (row.State is not (PromptAttemptState.Queued or PromptAttemptState.InFlight)) {
                     unknown++;

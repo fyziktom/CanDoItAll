@@ -6,6 +6,26 @@ namespace CanDoItAll.Prompts.UI.Gallery;
 public sealed class PromptPolicyEditor(PromptPolicy current) {
     public PromptPolicy Active { get; } = current;
     public List<PromptRule> Rules { get; } = [.. current.Rules];
+    public List<PromptRule> OutputRules { get; } = [.. current.OutputRules ?? []];
+    public bool InspectOutput {
+        get;
+        set {
+            field = value;
+            if (!ChannelAvailable(Channel)) {
+                Channel = value ? PromptChannel.SimpleChat : PromptChannel.AgentChatApi;
+            }
+            if (value && !PromptOutputSupport.Supports(Detector)) {
+                Detector = PromptDetector.Pattern;
+            }
+            Preview = null;
+        }
+    }
+    public bool ChannelAvailable(PromptChannel channel) => InspectOutput
+        ? PromptOutputSupport.DefaultKind(channel).HasValue : channel != PromptChannel.SpeechSynthesis;
+    public PromptOutputKind? SimulationKind => InspectOutput ? PromptOutputSupport.DefaultKind(Channel) : null;
+    public bool RemovingOutput => Active.OutputRules?.Any(rule => !OutputRules.Contains(rule)) == true;
+    public bool ConfirmRemoval { get; set; }
+    public bool ReadyToPublish => Confirm && (!RemovingOutput || ConfirmRemoval) && !string.IsNullOrWhiteSpace(Reason);
     public bool Enabled { get; set; } = current.Enabled;
     public string Reason { get; set; } = "";
     public string Sample { get; set; } = "";
@@ -37,40 +57,50 @@ public sealed class PromptPolicyEditor(PromptPolicy current) {
     public IReadOnlyList<PromptObservation> Recent { get; set; } = [];
     public IReadOnlyList<PromptObservation>? Preview { get; set; }
 
-    public PromptPolicyDraft Draft() => new(Active.Revision, Enabled, Reason.Trim(), Rules.ToArray());
+    public PromptPolicyDraft Draft() => new(Active.Revision, Enabled, Reason.Trim(), Rules.ToArray()) {
+        OutputRules = OutputRules.Count == 0 && Active.OutputRules is null ? null : OutputRules.ToArray()
+    };
 
     public void Restore(PromptPolicy revision) {
         Enabled = revision.Enabled;
         Reason = "";
         Rules.Clear();
         Rules.AddRange(revision.Rules);
+        OutputRules.Clear();
+        OutputRules.AddRange(revision.OutputRules ?? []);
         ResetReview();
     }
 
-    public void Add(Action<IReadOnlyList<PromptRule>> validate) {
+    public void Add(Action<PromptPolicyDraft> validate) {
         var target = RequiresModel ? Targets.ElementAtOrDefault(Target) ??
             throw new PromptPolicyInvalid("Choose a configured local decision model.") : null;
+        var input = Input();
         var rule = new PromptRule(Name.Trim(), [Channel], Mode, Detector, Low, High,
-            Id(Agent), Id(Project), Id(Workflow), Id(Process), QuestionVersionId: RequiresModel ? Question : null,
+            input.AgentId, input.ProjectId, input.WorkflowId, input.ProcessId, QuestionVersionId: RequiresModel ? Question : null,
             ProviderId: target?.ProviderId, Model: target?.Model, TimeoutMs: Timeout,
             ClassifierId: Detector is PromptDetector.Cascade or PromptDetector.Classifier ? Classifier : null);
-        validate([.. Rules, rule]);
-        Rules.Add(rule);
+        var draft = Draft() with { Enabled = true, Reason = "Validation" };
+        validate(InspectOutput ? draft with { OutputRules = [.. OutputRules, rule] } : draft with { Rules = [.. Rules, rule] });
+        (InspectOutput ? OutputRules : Rules).Add(rule);
         Name = "";
         ResetReview();
     }
 
     public void Remove(PromptRule rule) {
-        Rules.Remove(rule);
+        Rules.RemoveAll(item => ReferenceEquals(item, rule));
+        OutputRules.RemoveAll(item => ReferenceEquals(item, rule));
         ResetReview();
     }
 
     private void ResetReview() {
         Confirm = false;
+        ConfirmRemoval = false;
         Preview = null;
     }
 
-    public PromptInput Input() => new(Channel, Sample, Id(Agent), Id(Project), Id(Workflow), Id(Process), HasAttachments);
+    public PromptInput Input() => InspectOutput
+        ? new(Channel, Sample)
+        : new(Channel, Sample, Id(Agent), Id(Project), Id(Workflow), Id(Process), HasAttachments);
 
     private static Guid? Id(string? value) {
         if (string.IsNullOrWhiteSpace(value)) {

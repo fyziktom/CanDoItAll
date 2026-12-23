@@ -91,7 +91,7 @@ public sealed class LlmChatOperationAdmissionService(
             if (input.Existing is not null) {
                 return Result<LlmChatSendAdmission>.Success(new(input.Existing, false));
             }
-            await RequireAuthorityAsync(input, claim is not null, token);
+            await RequireAuthorityAsync(input, claim is not null || permission.OutputMode != PromptOutputMode.None, token);
             if (approved is null && claims is not null && await claims.TryGetAsync(command.OperationId, token) is { } prior) {
                 return ExistingClaim(prior, input.Operation);
             }

@@ -14,7 +14,10 @@ public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContex
     public async Task<PromptPolicy> CurrentAsync(CancellationToken token) {
         await access.RequireAdministratorAsync(token);
         var item = await firewall.CurrentAsync(token);
-        return item with { Rules = Copy(item.Rules), Isolations = item.Isolations.ToArray() };
+        return item with {
+            Rules = Copy(item.Rules), Isolations = item.Isolations.ToArray(),
+            OutputRules = item.OutputRules is null ? null : Copy(item.OutputRules)
+        };
     }
 
     private static PromptRule[] Copy(IReadOnlyList<PromptRule> rules) =>
@@ -54,12 +57,16 @@ public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContex
         return PromptEffectAudit.Summarize(events);
     }
 
-    public async Task<IReadOnlyList<PromptObservation>> SimulateAsync(PromptPolicyDraft draft, PromptInput input, CancellationToken token) {
+    public async Task<IReadOnlyList<PromptObservation>> SimulateAsync(PromptPolicyDraft draft, PromptInput input,
+        CancellationToken token, PromptOutputKind? outputKind = null) {
         var plan = await PrepareAsync(draft, token);
         if (string.IsNullOrWhiteSpace(input.Text) || input.Text.Length > 65536 || !Enum.IsDefined(input.Channel)) {
             throw new PromptPolicyInvalid("Supply a sample input and an actual channel.");
         }
-        var results = await firewall.EvaluateAsync(plan, input, token, () => VerifyPublisherAsync(plan, token));
+        if (outputKind.HasValue && !PromptOutputSupport.Supports(input.Channel, outputKind.Value)) {
+            throw new PromptPolicyInvalid("Select an output kind supported by the chosen channel.");
+        }
+        var results = await firewall.EvaluateAsync(plan, input, token, () => VerifyPublisherAsync(plan, token), outputKind);
         await VerifyPublisherAsync(plan, token);
         return results;
     }
@@ -83,10 +90,11 @@ public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContex
         }
         PromptFirewall.Validate(draft);
         var rules = Copy(draft.Rules);
+        var outputs = draft.OutputRules is null ? null : Copy(draft.OutputRules);
         if (!publishing && draft.ExpectedRevision != (await firewall.CurrentAsync(token)).Revision) {
             throw new PromptPolicyConflict();
         }
-        foreach (var rule in rules) {
+        foreach (var rule in rules.Concat(outputs ?? [])) {
             if (draft.Enabled && rule.QuestionVersionId.HasValue) {
                 await firewall.QuestionAsync(rule.QuestionVersionId, token);
             }
@@ -96,7 +104,7 @@ public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContex
         }
         return new(draft.ExpectedRevision + 1, draft.Enabled, draft.Reason.Trim(), rules, actor, clock.GetUtcNow()) {
             PublicationId = publishing ? draft.PublicationId ?? Guid.CreateVersion7() : null,
-            Isolations = isolations
+            Isolations = isolations, OutputRules = outputs
         };
     }
 }

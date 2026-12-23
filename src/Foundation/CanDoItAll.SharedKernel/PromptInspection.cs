@@ -6,8 +6,29 @@ namespace CanDoItAll.SharedKernel;
 public enum PromptChannel {
     AgentChatApi, AgentRunApi, AgentChat, SharedAgent, SharedProjectAgent, SharedAgentApi,
     SimpleChat, Workflow, WorkflowExternalResponse, WorkflowNode, Process, ProcessNode, ProviderRelay,
-    ProviderTest, Decision, Experiment, WorkbenchTranscript
+    ProviderTest, Decision, Experiment, WorkbenchTranscript, SpeechSynthesis
 }
+
+public enum PromptOutputMode { None, Observe, Enforce }
+
+public sealed class PromptOutputReservation : IDisposable {
+    public const int MaximumCharacters = 65536;
+    private static readonly SemaphoreSlim Slots = new(32, 32);
+    private int disposed;
+
+    private PromptOutputReservation() { }
+
+    public static PromptOutputReservation? TryAcquire() => Slots.Wait(0) ? new() : null;
+
+    public void Dispose() {
+        if (Interlocked.Exchange(ref disposed, 1) == 0) {
+            Slots.Release();
+        }
+    }
+}
+
+[Description("The completed projection inspected before further use, or observed after streaming.")]
+public enum PromptOutputKind { Text, Decision, SpeechText }
 
 [Description("Text and context to inspect. Simulation accepts explicit scope IDs. Live requests use the host's actual context.")]
 public sealed record PromptInput(
@@ -19,6 +40,8 @@ public sealed record PromptInput(
     [property: Description("Process whose rules should be matched.")] Guid? ProcessId = null,
     [property: Description("Indicates the presence of attachments, without sending their content.")] bool HasAttachments = false) {
     [System.Text.Json.Serialization.JsonIgnore] public Guid? OperationId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public Guid? ParentInspectionId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool Incomplete { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public bool IsBackground { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
 }
@@ -27,6 +50,7 @@ public readonly record struct PromptAuthorization(PromptInspection Inspection,
     Func<CancellationToken, ValueTask>? VerifyRevisionAsync = null) {
     public Guid? InspectionId { get; init; }
     public int Revision { get; init; }
+    public PromptOutputMode OutputMode { get; init; }
 
     public ValueTask RequireCurrentAsync(CancellationToken token) {
         token.ThrowIfCancellationRequested();
@@ -69,6 +93,15 @@ public readonly record struct PromptInspection(bool Allowed, PromptVerdict Verdi
 }
 
 public interface IPromptFirewall {
+    ValueTask<PromptAuthorization> BeginOutputAsync(PromptChannel channel, CancellationToken token = default) =>
+        ValueTask.FromResult(new PromptAuthorization(PromptInspection.Bypassed));
+
+    ValueTask<PromptOutputMode> OutputModeAsync(PromptChannel channel, int revision, CancellationToken token = default) =>
+        ValueTask.FromResult(PromptOutputMode.None);
+
+    ValueTask<PromptAuthorization> AuthorizeOutputAsync(PromptInput output, PromptOutputKind kind, int revision,
+        CancellationToken token = default) => throw new NotSupportedException("The firewall cannot authorize output.");
+
     ValueTask RequireCurrentAsync(int revision, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("This firewall cannot verify a persisted authorization.");
 

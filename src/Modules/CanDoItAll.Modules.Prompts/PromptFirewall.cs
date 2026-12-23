@@ -28,11 +28,45 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
     private readonly SemaphoreSlim capacity = new(8);
     private readonly PromptInspectionCapacity inspections = new();
     private readonly PromptSimilarityQueue similarities = new(TaskScheduler.Default);
+    private static readonly System.Text.UTF8Encoding StrictUtf8 = new(false, true);
+
+    private static PromptOutputMode OutputMode(PromptPolicy policy, PromptChannel channel) {
+        if (!policy.Enabled || policy.OutputRules is not { Count: > 0 } rules) {
+            return PromptOutputMode.None;
+        }
+        var mode = PromptOutputMode.None;
+        foreach (var rule in rules) {
+            if (rule.Channels.Contains(channel)) {
+                if (rule.Mode == PromptProtection.Enforce) {
+                    return PromptOutputMode.Enforce;
+                }
+                mode = PromptOutputMode.Observe;
+            }
+        }
+        return mode;
+    }
+
+    public ValueTask<PromptAuthorization> BeginOutputAsync(PromptChannel channel, CancellationToken token = default) {
+        try {
+            return ValueTask.FromResult(Bypass(policies.Current(token), channel));
+        } catch (PromptPolicyUnavailableException) {
+            return ValueTask.FromResult(new PromptAuthorization(new(false, PromptVerdict.Unavailable)));
+        }
+    }
+
+    public ValueTask<PromptOutputMode> OutputModeAsync(PromptChannel channel, int revision, CancellationToken token = default) {
+        var policy = policies.Current(token);
+        if (policy.Revision != revision) {
+            throw new PromptPolicyUnavailableException();
+        }
+        return ValueTask.FromResult(OutputMode(policy, channel));
+    }
 
     public async ValueTask<bool> AppliesAsync(PromptChannel channel, CancellationToken cancellationToken = default) {
         try {
             var policy = await CurrentAsync(cancellationToken);
-            return policy.Enabled && policy.Rules.Any(rule => rule.Channels.Contains(channel));
+            return policy.Enabled && (policy.Rules.Any(rule => rule.Channels.Contains(channel)) ||
+                OutputMode(policy, channel) != PromptOutputMode.None);
         } catch (PromptPolicyUnavailableException) {
             // A negative answer skips inspection. Unknown authority must take the path returning Unavailable.
             return true;
@@ -56,8 +90,7 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
             return new(new(false, PromptVerdict.Unavailable));
         }
         if (!policy.Enabled || !policy.Rules.Any(rule => rule.Channels.Contains(channel))) {
-            var revision = policy.Revision;
-            return new(PromptInspection.Bypassed, ct => RequireCurrentAsync(revision, ct)) { Revision = revision };
+            return Bypass(policy, channel);
         }
         var input = await createInput(cancellationToken);
         if (input.Channel != channel) {
@@ -66,28 +99,65 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
         return await AuthorizeAsync(input, cancellationToken);
     }
 
-    public async ValueTask<PromptAuthorization> AuthorizeAsync(PromptInput input, CancellationToken cancellationToken = default) {
+    private PromptAuthorization Bypass(PromptPolicy policy, PromptChannel channel) {
+        var revision = policy.Revision;
+        var mode = OutputMode(policy, channel);
+        return new(PromptInspection.Bypassed, ct => RequireCurrentAsync(revision, ct)) {
+            Revision = revision, OutputMode = mode,
+            InspectionId = mode != PromptOutputMode.None && channel == PromptChannel.Decision ? Guid.CreateVersion7() : null
+        };
+    }
+
+    public ValueTask<PromptAuthorization> AuthorizeAsync(PromptInput input, CancellationToken cancellationToken = default) =>
+        AuthorizeCoreAsync(input, null, null, cancellationToken);
+
+    public ValueTask<PromptAuthorization> AuthorizeOutputAsync(PromptInput output, PromptOutputKind kind, int revision,
+        CancellationToken token = default) => AuthorizeCoreAsync(output, kind, revision, token);
+
+    private async ValueTask<PromptAuthorization> AuthorizeCoreAsync(PromptInput input, PromptOutputKind? outputKind,
+        int? expectedRevision, CancellationToken cancellationToken) {
         cancellationToken.ThrowIfCancellationRequested();
         try {
             var policy = await CurrentAsync(cancellationToken);
             var revision = policy.Revision;
-            ValueTask VerifyAsync(CancellationToken token) => RequireCurrentAsync(revision, token);
-            if (!policy.Enabled || !policy.Rules.Any(rule => Matches(rule, input))) {
-                return new(PromptInspection.Bypassed, VerifyAsync) { Revision = revision };
+            if (expectedRevision.HasValue && expectedRevision != revision) {
+                throw new PromptPolicyUnavailableException();
             }
-            var observations = await EvaluateAsync(policy, input, cancellationToken);
-            using var persistence = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await using var db = await factory.CreateDbContextAsync(persistence.Token);
-            foreach (var result in observations) {
-                db.Add(new PromptInspectionRecord {
-                    Revision = policy.Revision,
-                    AtUtc = result.AtUtc,
-                    Observation = JsonSerializer.Serialize(result)
-                });
+            var mode = OutputMode(policy, input.Channel);
+            if (outputKind.HasValue ? mode == PromptOutputMode.None :
+                !policy.Enabled || !policy.Rules.Any(rule => Matches(rule, input))) {
+                return Bypass(policy, input.Channel);
             }
-            await db.SaveChangesAsync(persistence.Token);
+            var revalidate = outputKind.HasValue ? input.RevalidateAsync : null;
+            async ValueTask VerifyAsync(CancellationToken token) {
+                if (revalidate is not null) {
+                    await revalidate(token);
+                }
+                await RequireCurrentAsync(revision, token);
+            }
+            if (outputKind.HasValue) {
+                await VerifyAsync(cancellationToken);
+            }
+            var observations = await EvaluateAsync(policy, input, cancellationToken, outputKind: outputKind);
+            try {
+                using var persistence = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await using var db = await factory.CreateDbContextAsync(persistence.Token);
+                foreach (var result in observations) {
+                    db.Add(new PromptInspectionRecord {
+                        Revision = policy.Revision,
+                        AtUtc = result.AtUtc,
+                        Observation = JsonSerializer.Serialize(result)
+                    });
+                }
+                await db.SaveChangesAsync(persistence.Token);
+            } catch (Exception error) when (outputKind.HasValue && mode == PromptOutputMode.Observe) {
+                logger.LogWarning("Output observation lost on {Channel}, revision {Revision}, failure {FailureType}.",
+                    input.Channel, revision, error.GetType().Name);
+            }
             await VerifyAsync(cancellationToken);
-            return new(Decide(observations), VerifyAsync) { InspectionId = observations[0].InspectionId, Revision = revision };
+            return new(Decide(observations), VerifyAsync) {
+                InspectionId = observations[0].InspectionId, Revision = revision, OutputMode = mode
+            };
         } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
             throw;
         } catch (Exception error) {
@@ -125,7 +195,9 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
         if (policy.Revision != row.Revision || policy.PublicationId != row.PublicationId) {
             throw new InvalidDataException();
         }
-        Validate(new(policy.Revision - 1, policy.Enabled, policy.Reason, policy.Rules), requireAvailable: false);
+        Validate(new(policy.Revision - 1, policy.Enabled, policy.Reason, policy.Rules) {
+            OutputRules = policy.OutputRules
+        }, requireAvailable: false);
         return policy;
     }
 
@@ -133,11 +205,14 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
 
     private static void Validate(PromptPolicyDraft draft, bool requireAvailable) {
         if (draft.ExpectedRevision is < 0 or int.MaxValue || string.IsNullOrWhiteSpace(draft.Reason) ||
-            draft.Reason.Length > 512 || draft.Rules is null or { Count: > 24 } || draft.Enabled && draft.Rules.Count == 0) {
+            draft.Reason.Length > 512 || draft.Rules is null || draft.Rules.Count > 24 - (draft.OutputRules?.Count ?? 0) ||
+            draft.Enabled && draft.Rules.Count == 0 && draft.OutputRules is not { Count: > 0 }) {
             throw new PromptPolicyInvalid("Specify the current revision, a reason and up to 24 rules. Activation requires at least one rule.");
         }
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var rule in draft.Rules) {
+        for (var i = 0; i < draft.Rules.Count + (draft.OutputRules?.Count ?? 0); i++) {
+            var output = i >= draft.Rules.Count;
+            var rule = output ? draft.OutputRules![i - draft.Rules.Count] : draft.Rules[i];
             if (rule is null || string.IsNullOrWhiteSpace(rule.Name) || rule.Name.Length > 100 || !names.Add(rule.Name.Trim()) ||
                 rule.Channels is null or { Count: 0 } || rule.Channels.Distinct().Count() != rule.Channels.Count ||
                 rule.Channels.Any(channel => !Enum.IsDefined(channel)) || !Enum.IsDefined(rule.Mode) || !Enum.IsDefined(rule.Detector) ||
@@ -145,6 +220,13 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
                 rule.TimeoutMs is < 50 or > 120000 || rule.AgentId == Guid.Empty || rule.ProjectId == Guid.Empty ||
                 rule.WorkflowId == Guid.Empty || rule.ProcessId == Guid.Empty || rule.ClassifierId == Guid.Empty || rule.QuestionVersionId == Guid.Empty) {
                 throw new PromptPolicyInvalid("Check rule names, channels, IDs, threshold ordering and timeout (50–120000 ms).");
+            }
+            if (output && (rule.Channels.Any(channel => !PromptOutputSupport.DefaultKind(channel).HasValue) ||
+                !PromptOutputSupport.Supports(rule.Detector))) {
+                throw new PromptPolicyInvalid("Output rules require a supported output channel and a local pattern, similarity or classifier detector.");
+            }
+            if (!output && rule.Channels.Contains(PromptChannel.SpeechSynthesis)) {
+                throw new PromptPolicyInvalid("Speech synthesis supports only output rules.");
             }
             if (requireAvailable && draft.Enabled && rule.Detector == PromptDetector.Semantic && !PromptSemanticDetector.IsAvailable) {
                 throw new PromptPolicyInvalid("Semantic is unavailable in this host. Enable the semantic adapter before activating this policy.");
@@ -174,12 +256,29 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
         (rule.WorkflowId is null || rule.WorkflowId == input.WorkflowId) &&
         (rule.ProcessId is null || rule.ProcessId == input.ProcessId);
 
+    private static bool IsCompleteOutput(PromptInput input, PromptOutputKind kind) {
+        if (input.Incomplete || !PromptOutputSupport.Supports(input.Channel, kind) || input.HasAttachments ||
+            input.Text is null or { Length: 0 or > PromptOutputReservation.MaximumCharacters }) {
+            return false;
+        }
+        try {
+            StrictUtf8.GetByteCount(input.Text);
+            return true;
+        } catch (System.Text.EncoderFallbackException) {
+            return false;
+        }
+    }
+
     internal async Task<IReadOnlyList<PromptObservation>> EvaluateAsync(PromptPolicy policy, PromptInput input, CancellationToken token,
-        Func<ValueTask>? verifySimulation = null) {
-        var id = Guid.CreateVersion7();
+        Func<ValueTask>? verifySimulation = null, PromptOutputKind? outputKind = null) {
+        var id = outputKind.HasValue && input.ParentInspectionId is { } parent ? parent : Guid.CreateVersion7();
+        var rules = outputKind.HasValue ? policy.OutputRules ?? [] : policy.Rules;
+        if (outputKind.HasValue && !IsCompleteOutput(input, outputKind.Value)) {
+            input = input with { Text = string.Empty, Incomplete = true };
+        }
         var results = new List<PromptObservation>();
         var evidence = new PromptRuleEvidence(policy.Revision, verifySimulation is not null);
-        var matching = policy.Rules.Where(rule => Matches(rule, input)).ToArray();
+        var matching = rules.Where(rule => Matches(rule, input)).ToArray();
         using var reservation = inspections.TryReserve(input.Text?.Length ?? 0, input.IsBackground || verifySimulation is not null,
             matching.All(rule => rule.Mode == PromptProtection.Observe));
         Dictionary<(Guid? Provider, string? Model, Guid? Question, int Timeout), PromptProbeResult>? completed = null;
@@ -195,7 +294,7 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
                 : await EvaluateRuleAsync(rule, input, token, evidence, DecisionAsync);
             results.Add(new(id, policy.Revision, rule.Name, input.Channel, rule.Mode, verdict, score,
                 (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds, clock.GetUtcNow()) {
-                OperationId = input.OperationId, Probe = probe, Evidence = kind,
+                OperationId = input.OperationId, OutputKind = outputKind, Probe = probe, Evidence = kind,
                 FirstStageEvidence = evidence.FirstStage?.Kind, FirstStageScore = evidence.FirstStage?.Score
             });
             if (rule.Mode == PromptProtection.Enforce && verdict == PromptVerdict.Risk) {
@@ -249,7 +348,7 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
     private async Task<(double?, PromptVerdict, PromptEvidenceKind)> EvaluateRuleAsync(PromptRule rule, PromptInput input,
         CancellationToken token, PromptRuleEvidence evidence, Func<PromptRule, string, CancellationToken, Task<double>> decisionAsync) {
         evidence.FirstStage = null;
-        if (input.Text is null or { Length: > 65536 } || input.HasAttachments && rule.RequireAttachmentCoverage) {
+        if (input.Incomplete || input.Text is null or { Length: > 65536 } || input.HasAttachments && rule.RequireAttachmentCoverage) {
             return (null, PromptVerdict.Unavailable, PromptEvidenceKind.UnsupportedInput);
         }
         using var time = CancellationTokenSource.CreateLinkedTokenSource(token);

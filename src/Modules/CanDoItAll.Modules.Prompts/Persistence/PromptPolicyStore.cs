@@ -35,7 +35,8 @@ internal sealed record PromptPolicyStore(PromptsDbContext Db, PromptPolicyAuthor
     private static async Task<T> ApplyAsync<T>(PromptPolicyStore store, Func<PromptPolicyStore, Task<T>> action,
         CancellationToken token) {
         var authority = store.Authority;
-        if (authority.Id != PromptPolicyAuthority.Singleton || authority.Protocol != PromptPolicyAuthority.ProtocolVersion ||
+        if (authority.Id != PromptPolicyAuthority.Singleton ||
+            authority.Protocol is not (PromptPolicyAuthority.ProtocolVersion or PromptPolicyAuthority.OutputProtocolVersion) ||
             authority.DatasetId == Guid.Empty || authority.TransitionId.HasValue != authority.OwnerId.HasValue ||
             authority.TransitionId.HasValue != authority.DeadlineUtc.HasValue ||
             authority.TransitionId.HasValue != (authority.DraftDigest is not null) ||

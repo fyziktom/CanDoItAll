@@ -3,6 +3,7 @@ using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.AgentFramework.Voice;
 
@@ -10,7 +11,8 @@ public sealed class AgentVoiceService(
     IWorkflowSettingsService workflowSettingsService,
     IProviderRuntimeProfileSource providerSource,
     IAgentVoiceDriverFactory driverFactory,
-    IAgentVoiceSpeechTextPreprocessor speechTextPreprocessor) : IAgentVoiceService
+    IAgentVoiceSpeechTextPreprocessor speechTextPreprocessor,
+    IPromptFirewall firewall) : IAgentVoiceService
 {
     public async Task<AgentVoiceSettings> GetSettingsAsync(CancellationToken cancellationToken = default) {
         var workflowSettings = await workflowSettingsService.GetSettingsAsync(cancellationToken);
@@ -232,6 +234,7 @@ public sealed class AgentVoiceService(
             throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Text-to-speech prepared speech text is empty.");
         }
 
+        var permission = await AuthorizeSpeechAsync(request, preparedText.SpokenText, cancellationToken);
         async ValueTask RevalidateAsync(CancellationToken token) {
             var current = (await GetSettingsAsync(token)).TextToSpeech;
             if (!current.IsEnabled || current.ProviderProfileId != settings.ProviderProfileId ||
@@ -241,8 +244,37 @@ public sealed class AgentVoiceService(
                 throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech settings have changed.");
             }
             await VerifyProviderAsync(provider, AgentProviderOperationKind.SynthesizeSpeech, request.RevalidateAsync, token);
+            try {
+                await permission.RequireCurrentAsync(token);
+            } catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException) {
+                throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech authorization expired.");
+            }
         }
         return new AgentVoiceSynthesisContext(provider, settings, driver, voiceId, preparedText, RevalidateAsync, request.Caller);
+    }
+
+    private async ValueTask<PromptAuthorization> AuthorizeSpeechAsync(AgentVoiceSynthesisRequest request, string spokenText,
+        CancellationToken token) {
+        const PromptChannel channel = PromptChannel.SpeechSynthesis;
+        var permission = await firewall.AuthorizeAsync(channel, () => new(channel, spokenText) {
+            RevalidateAsync = request.RevalidateAsync
+        }, token);
+        if (!permission.Inspection.Allowed) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech could not be authorized.");
+        }
+        if (permission.OutputMode == PromptOutputMode.None) {
+            return permission;
+        }
+        if (request.RevalidateAsync is not null) {
+            await request.RevalidateAsync(token);
+        }
+        var output = await firewall.AuthorizeOutputAsync(new(channel, spokenText) {
+            OperationId = Guid.CreateVersion7(), ParentInspectionId = permission.InspectionId,
+            RevalidateAsync = request.RevalidateAsync
+        }, PromptOutputKind.SpeechText, permission.Revision, token);
+        return output.Inspection.Allowed
+            ? output
+            : throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech was withheld by policy.");
     }
 
     private async ValueTask VerifyProviderAsync(ProviderProfile expected, AgentProviderOperationKind operation,

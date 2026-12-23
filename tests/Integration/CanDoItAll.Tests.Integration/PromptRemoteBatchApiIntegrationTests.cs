@@ -228,11 +228,75 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
         Assert.Empty(remote.Calls);
     }
 
+    [Theory]
+    [InlineData(PromptExperimentMode.LocalBatch)]
+    [InlineData(PromptExperimentMode.Managed)]
+    public async Task Withholding_one_local_output_removes_its_text_and_score_but_allows_both_neighbors(PromptExperimentMode mode) {
+        var firewall = new InspectionProbe(true) { Output = PromptOutputMode.Enforce };
+        var remote = new Probe();
+        await using var host = await HostAsync(remote, firewall: firewall);
+        var source = await PrepareAsync(host);
+        var targets = await host.Client.GetFromJsonAsync<PromptExperimentTarget[]>(Runs + "/targets");
+        var detector = Assert.Single(targets!, target => target.Method == PromptExperimentMethod.Pattern);
+        var plan = source with { Mode = mode, Candidates = [new(detector)], BudgetUsd = 0m, Parallelism = 2 };
+        var queued = await PostAsync<PromptExperimentReport>(host.Client, Runs, plan);
+        firewall.Withheld = queued.Positions[1].OperationId;
+        var report = await SendAsync(host.Client, plan);
+        Assert.Equal([PromptAttemptState.Completed, PromptAttemptState.Blocked, PromptAttemptState.Completed],
+            report.Positions.Select(item => item.State).ToArray());
+        Assert.Equal(3, firewall.Outputs.Count);
+        var rejected = report.Positions[1];
+        Assert.Null(rejected.Evaluation);
+        Assert.Equal(new PromptExperimentResponse(string.Empty, CostUsd: 0m), rejected.Response);
+        Assert.Empty(remote.Calls);
+    }
+
+    [Theory]
+    [InlineData(PromptOutputMode.Observe)]
+    [InlineData(PromptOutputMode.Enforce)]
+    public async Task Delayed_remote_output_honors_current_policy_and_preserves_the_exact_single_charge(PromptOutputMode mode) {
+        var firewall = new InspectionProbe(false);
+        var remote = new Probe();
+        await using var host = await HostAsync(remote, firewall: firewall);
+        var plan = await PrepareAsync(host);
+        var queued = await PostAsync<PromptExperimentReport>(host.Client, Runs, plan);
+        await SendAsync(host.Client, plan);
+        firewall.Withheld = queued.Positions[0].OperationId;
+        firewall.Output = mode;
+        var final = await PollAsync(host.Client, plan);
+        var result = final.Positions[0];
+        Assert.Equal(firewall.Withheld, Assert.Single(firewall.Outputs));
+        Assert.Equal(mode == PromptOutputMode.Enforce ? PromptAttemptState.Blocked : PromptAttemptState.Completed, result.State);
+        Assert.Equal(mode == PromptOutputMode.Enforce ? string.Empty : "no", result.Response!.Text);
+        Assert.Equal(Paid, result.Response.CostUsd);
+        Assert.Equal(new PromptExperimentBudget(plan.BudgetUsd, plan.BudgetUsd, Paid, 2 * Ceiling, 2), final.Budget);
+        var again = await PollAsync(host.Client, plan);
+        Assert.Equal(final.Budget, again.Budget);
+        Assert.Equal(result.Response.Text, again.Positions[0].Response!.Text);
+        Assert.Single(firewall.Outputs);
+        Assert.Single(remote.Calls, call => call == Call.Submit);
+    }
+
     private sealed class InspectionProbe(bool enabled) : IPromptFirewall {
         private int evaluations;
         public int Evaluations => Volatile.Read(ref evaluations);
         public ConcurrentQueue<PromptInput> Requests { get; } = [];
         public bool Stale { get; set; }
+        public PromptOutputMode Output { get; set; }
+        public Guid Withheld { get; set; }
+        public ConcurrentQueue<Guid> Outputs { get; } = [];
+
+        public ValueTask<PromptAuthorization> BeginOutputAsync(PromptChannel channel, CancellationToken token = default) =>
+            ValueTask.FromResult(new PromptAuthorization(PromptInspection.Bypassed) { OutputMode = Output });
+
+        public ValueTask<PromptAuthorization> AuthorizeOutputAsync(PromptInput input, PromptOutputKind kind, int revision,
+            CancellationToken token = default) {
+            Assert.Equal(PromptChannel.Experiment, input.Channel);
+            var id = input.OperationId!.Value;
+            Outputs.Enqueue(id);
+            return ValueTask.FromResult(new PromptAuthorization(new(id != Withheld || Output == PromptOutputMode.Observe,
+                id == Withheld ? PromptVerdict.Risk : PromptVerdict.Clear)));
+        }
         public bool HoldMiddle { get; init; }
         public TaskCompletionSource MiddleStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource LastReady { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -271,7 +335,7 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
                     return new(new(false, PromptVerdict.Risk));
                 }
             }
-            return new(enabled ? new(true, PromptVerdict.Clear) : PromptInspection.Bypassed, VerifyAsync);
+            return new(enabled ? new(true, PromptVerdict.Clear) : PromptInspection.Bypassed, VerifyAsync) { OutputMode = Output };
 
             ValueTask VerifyAsync(CancellationToken token) {
                 token.ThrowIfCancellationRequested();

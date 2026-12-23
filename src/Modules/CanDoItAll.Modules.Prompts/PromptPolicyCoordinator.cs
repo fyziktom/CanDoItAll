@@ -59,7 +59,7 @@ public sealed class PromptPolicyCoordinator(IDbContextFactory<PromptsDbContext> 
                 ValidateIdentity(store);
                 var state = store.Authority;
                 var host = await store.Db.Set<PromptPolicyHostRecord>().SingleOrDefaultAsync(row => row.Id == hostId, token);
-                if (host is not null && (host.DatasetId != state.DatasetId || host.Protocol != state.Protocol ||
+                if (host is not null && (host.DatasetId != state.DatasetId || host.Protocol != PromptPolicyAuthority.OutputProtocolVersion ||
                     host.Renewal > renewal || host.Epoch != state.Epoch)) {
                     throw new PromptPolicyUnavailableException();
                 }
@@ -72,13 +72,16 @@ public sealed class PromptPolicyCoordinator(IDbContextFactory<PromptsDbContext> 
                 }
 
                 if (host is null) {
-                    host = new() { Id = hostId, DatasetId = state.DatasetId };
+                    host = new() { Id = hostId, DatasetId = state.DatasetId, Protocol = PromptPolicyAuthority.OutputProtocolVersion };
                     store.Db.Add(host);
                 }
                 var local = Volatile.Read(ref snapshot);
                 var policy = local is not null && local.Epoch == state.Epoch && local.Policy.Revision == state.Revision
                     ? local.Policy
                     : Freeze(await store.ReadAsync(token));
+                if (RequiredProtocol(policy) != state.Protocol) {
+                    throw new PromptPolicyUnavailableException();
+                }
                 host.Epoch = state.Epoch;
                 host.Renewal = checked(++renewal);
                 host.ClosedForTransition = null;
@@ -97,8 +100,12 @@ public sealed class PromptPolicyCoordinator(IDbContextFactory<PromptsDbContext> 
         }
     }
 
+    private static int RequiredProtocol(PromptPolicy policy) => policy.OutputRules is { Count: > 0 }
+        ? PromptPolicyAuthority.OutputProtocolVersion : PromptPolicyAuthority.ProtocolVersion;
+
     private static PromptPolicy Freeze(PromptPolicy policy) => policy with {
         Rules = policy.Rules.Select(rule => rule with { Channels = rule.Channels.ToImmutableArray() }).ToImmutableArray(),
+        OutputRules = policy.OutputRules?.Select(rule => rule with { Channels = rule.Channels.ToImmutableArray() }).ToImmutableArray(),
         Isolations = policy.Isolations.ToImmutableArray()
     };
 
@@ -128,17 +135,21 @@ public sealed class PromptPolicyCoordinator(IDbContextFactory<PromptsDbContext> 
     private static PromptExpiredHost Identify(PromptPolicyHostRecord host) =>
         new(host.DatasetId, host.Id, host.Epoch, host.Renewal, host.ValidUntilUtc);
 
-    private async Task<List<PromptPolicyHostRecord>> ParticipantsAsync(PromptPolicyStore store,
+    private async Task<List<PromptPolicyHostRecord>> ParticipantsAsync(PromptPolicyStore store, int protocol,
         IReadOnlyDictionary<Guid, PromptHostIsolation> isolated, CancellationToken token) {
         var active = await store.Db.Set<PromptPolicyHostRecord>().Where(host => host.Epoch >= store.Authority.Epoch)
             .ToListAsync(token);
-        if (active.Any(host => host.DatasetId != store.Authority.DatasetId || host.Protocol != store.Authority.Protocol ||
+        if (active.Any(host => host.DatasetId != store.Authority.DatasetId || host.Protocol < store.Authority.Protocol ||
+            host.Protocol > PromptPolicyAuthority.OutputProtocolVersion ||
             host.Epoch != store.Authority.Epoch)) {
             throw new PromptPolicyUnavailableException();
         }
         if (isolated.Count != active.Count(host => host.Id != hostId && host.ValidUntilUtc <= store.Now &&
             isolated.TryGetValue(host.Id, out var proof) && proof.Host == Identify(host))) {
             throw new PromptPolicyConflict();
+        }
+        if (active.Any(host => !isolated.ContainsKey(host.Id) && host.Protocol < protocol)) {
+            throw new PromptPolicyInvalid("Upgrade or stop older hosts before publishing output controls.");
         }
         return active;
     }
@@ -147,6 +158,11 @@ public sealed class PromptPolicyCoordinator(IDbContextFactory<PromptsDbContext> 
         Func<CancellationToken, ValueTask> verifyPublisher, CancellationToken token) {
         var publicationId = candidate.PublicationId ?? throw new PromptPolicyInvalid("A publication ID is required.");
         var digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(candidate with { TimeUtc = default })));
+        var suppliedOutputs = candidate.OutputRules is not null;
+        var protocol = RequiredProtocol(candidate);
+        if (candidate.OutputRules is { Count: 0 }) {
+            candidate = candidate with { OutputRules = null };
+        }
         var transition = Guid.NewGuid();
         var isolated = candidate.Isolations.ToDictionary(item => item.Host.HostId);
         var pending = false;
@@ -160,7 +176,10 @@ public sealed class PromptPolicyCoordinator(IDbContextFactory<PromptsDbContext> 
                 if (state.Revision != candidate.Revision - 1 || state.TransitionId is not null) {
                     throw new PromptPolicyConflict();
                 }
-                var hosts = await ParticipantsAsync(store, isolated, token);
+                if (!suppliedOutputs && state.Protocol == PromptPolicyAuthority.OutputProtocolVersion) {
+                    throw new PromptPolicyInvalid("Retain the output rules or explicitly supply an empty list to remove them.");
+                }
+                var hosts = await ParticipantsAsync(store, protocol, isolated, token);
                 var host = hosts.SingleOrDefault(item => item.Id == hostId);
                 if (host is null && await store.Db.Set<PromptPolicyHostRecord>().AnyAsync(item => item.Id == hostId, token)) {
                     throw new PromptPolicyUnavailableException();
@@ -187,7 +206,7 @@ public sealed class PromptPolicyCoordinator(IDbContextFactory<PromptsDbContext> 
                         state.Revision != candidate.Revision - 1 || state.DeadlineUtc is null || state.DeadlineUtc <= store.Now) {
                         throw new PromptPolicyUnavailableException();
                     }
-                    var hosts = await ParticipantsAsync(store, isolated, token);
+                    var hosts = await ParticipantsAsync(store, protocol, isolated, token);
                     if (hosts.Any(host => !isolated.ContainsKey(host.Id) && host.ClosedForTransition != transition)) {
                         return false;
                     }
@@ -206,6 +225,7 @@ public sealed class PromptPolicyCoordinator(IDbContextFactory<PromptsDbContext> 
                         PublicationId = publicationId,
                         DraftDigest = digest
                     });
+                    state.Protocol = protocol;
                     state.Revision = candidate.Revision;
                     state.Epoch = checked(state.Epoch + 1);
                     // A retained row from an older epoch permanently fences the isolated process ID.

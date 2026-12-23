@@ -9,6 +9,7 @@ using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.Tests.Integration.Api;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -323,8 +324,9 @@ public sealed partial class AgentVoiceApiIntegrationTests {
     }
 
     private static Task<ApiTestHost> CreateHostAsync(VoiceHarness voice, bool jwtEnabled = false) =>
-        ApiTestHost.CreateAsync(jwtEnabled, services => services.AddSingleton<IAgentVoiceService>(
-            new AgentVoiceService(voice, voice, voice, new AgentVoiceSpeechTextPreprocessor())), useInMemoryDatabase: true);
+        ApiTestHost.CreateAsync(jwtEnabled, services => services.AddSingleton<IAgentVoiceService>(provider =>
+            new AgentVoiceService(voice, voice, voice, new AgentVoiceSpeechTextPreprocessor(),
+                provider.GetRequiredService<IPromptFirewall>())), useInMemoryDatabase: true);
 
     private static void SetScope(ApiTestHost host, string scope) {
         var issued = host.App.Services.GetRequiredService<IApiTokenService>().IssueToken(new ApiTokenIssueRequest {

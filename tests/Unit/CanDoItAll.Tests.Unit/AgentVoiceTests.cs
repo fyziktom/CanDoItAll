@@ -6,6 +6,7 @@ using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.Voice;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework;
 
@@ -19,7 +20,7 @@ public sealed class AgentVoiceTests
         var original = await catalog.SaveSettingsAsync(WorkflowSettings.Default);
         var driver = new CapturingVoiceDriver([]);
         var service = new AgentVoiceService(catalog, new InMemoryProviderRegistry([]), new StaticVoiceDriverFactory(driver, driver),
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
         var draft = await service.GetSettingsAsync();
         Assert.Equal(original.UpdatedAtUtc, draft.UpdatedAtUtc);
         draft.SampleText = "Unsaved local voice sample";
@@ -42,7 +43,7 @@ public sealed class AgentVoiceTests
         });
         var driver = new CapturingVoiceDriver([]);
         var service = new AgentVoiceService(catalog, new InMemoryProviderRegistry([]), new StaticVoiceDriverFactory(driver, driver),
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
         var draft = await service.GetSettingsAsync();
         draft.SampleText = "First voice sample";
         var accepted = await service.SaveSettingsAsync(draft);
@@ -317,7 +318,7 @@ public sealed class AgentVoiceTests
             }),
             new EmptyProviderRegistry(),
             new StaticVoiceDriverFactory(new CapturingVoiceDriver([]), new CapturingVoiceDriver([])),
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
 
         var exception = await Assert.ThrowsAsync<AgentVoiceException>(() =>
             service.TranscribeAsync(new AgentVoiceTranscriptionRequest([1], "voice.webm", "audio/webm")));
@@ -351,7 +352,7 @@ public sealed class AgentVoiceTests
             }),
             new InMemoryProviderRegistry([provider]),
             harness,
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
 
         var result = await service.TranscribeAsync(new AgentVoiceTranscriptionRequest(
             [1, 2, 3],
@@ -385,7 +386,7 @@ public sealed class AgentVoiceTests
             }),
             new InMemoryProviderRegistry([provider]),
             harness,
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
 
         var exception = await Assert.ThrowsAsync<AgentVoiceException>(() =>
             service.SynthesizeSampleAsync("hello"));
@@ -418,7 +419,7 @@ public sealed class AgentVoiceTests
             }),
             new InMemoryProviderRegistry([provider]),
             harness,
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
 
         var result = await service.SynthesizeAsync(new AgentVoiceSynthesisRequest(
             "Project 5128a19c-2c76-4ea6-9458-349616e2c383 and project bf8ba85a... are active.",
@@ -455,7 +456,7 @@ public sealed class AgentVoiceTests
             }),
             new InMemoryProviderRegistry([provider]),
             harness,
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
 
         var exception = await Assert.ThrowsAsync<AgentVoiceException>(() =>
             service.SynthesizeSampleAsync("hello"));
@@ -483,7 +484,7 @@ public sealed class AgentVoiceTests
             }),
             new InMemoryProviderRegistry([provider]),
             harness,
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
 
         var tasks = Enumerable.Range(0, 8)
             .Select(index => service.SynthesizeAsync(new AgentVoiceSynthesisRequest($"voice request {index}")))
@@ -514,7 +515,7 @@ public sealed class AgentVoiceTests
             }),
             new InMemoryProviderRegistry([provider]),
             new StaticVoiceDriverFactory(driver, driver),
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
         var text = string.Join(
             ' ',
             Enumerable.Range(1, 10)
@@ -560,7 +561,7 @@ public sealed class AgentVoiceTests
             }),
             new InMemoryProviderRegistry([provider]),
             new StaticVoiceDriverFactory(driver, driver),
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
 
         var result = await service.TranscribeAsync(new AgentVoiceTranscriptionRequest([], "voice.webm", "audio/webm")
         {
@@ -596,7 +597,7 @@ public sealed class AgentVoiceTests
             }),
             new InMemoryProviderRegistry([provider]),
             new StaticVoiceDriverFactory(driver, driver),
-            new AgentVoiceSpeechTextPreprocessor());
+            new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
 
         var exception = await Assert.ThrowsAsync<AgentVoiceException>(() =>
             service.TranscribeAsync(new AgentVoiceTranscriptionRequest([], "voice.webm", "audio/webm")
@@ -808,12 +809,81 @@ public sealed class AgentVoiceTests
         Assert.Throws<AgentVoiceException>(() => Reserve());
     }
 
+    [Theory]
+    [InlineData(PromptOutputMode.None, 3)]
+    [InlineData(PromptOutputMode.Observe, 3)]
+    [InlineData(PromptOutputMode.Enforce, 0)]
+    public async Task Speech_output_checks_the_complete_spoken_text_before_sending_the_first_part(PromptOutputMode mode, int transfers) {
+        var firewall = new SpeechFirewall(mode);
+        var (service, driver) = CreateVoiceService(CreateProvider(), firewall: firewall);
+        var text = string.Join(" ", Enumerable.Repeat(new string('a', 399) + ".", 3)) + " withheld";
+        var played = 0;
+        async Task SpeakAsync() {
+            await foreach (var part in service.SynthesizeChunksAsync(new(text))) {
+                played++;
+            }
+        }
+        if (mode == PromptOutputMode.Enforce) {
+            var error = await Assert.ThrowsAsync<AgentVoiceException>(SpeakAsync);
+            Assert.Equal(AgentVoiceFailureKind.AccessDenied, error.Kind);
+        } else {
+            await SpeakAsync();
+        }
+        Assert.Equal(transfers, driver.SynthesisRequests.Count);
+        Assert.Equal(transfers, played);
+        Assert.Equal(mode == PromptOutputMode.None ? 0 : 1, firewall.Outputs);
+    }
+
+    [Fact]
+    public async Task Speech_policy_change_after_the_second_transfer_withholds_its_audio_and_stops_the_third() {
+        var firewall = new SpeechFirewall(PromptOutputMode.Enforce);
+        var (service, driver) = CreateVoiceService(CreateProvider(), firewall: firewall);
+        firewall.Revoked = () => driver.SynthesisRequests.Count == 2;
+        var text = string.Join(" ", Enumerable.Repeat(new string('a', 399) + ".", 3));
+        var played = 0;
+        await Assert.ThrowsAsync<AgentVoiceException>(async () => {
+            await foreach (var part in service.SynthesizeChunksAsync(new(text))) {
+                played++;
+            }
+        });
+        Assert.Equal(1, played);
+        Assert.Equal(2, driver.SynthesisRequests.Count);
+        Assert.Equal(1, firewall.Outputs);
+    }
+
+    private sealed class SpeechFirewall(PromptOutputMode mode = PromptOutputMode.None) : IPromptFirewall {
+        public int Outputs { get; private set; }
+        public Func<bool> Revoked { get; set; } = () => false;
+
+        public ValueTask<PromptInspection> InspectAsync(PromptInput input, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException();
+
+        public ValueTask<PromptAuthorization> AuthorizeAsync(PromptChannel channel, Func<PromptInput> createInput,
+            CancellationToken cancellationToken = default) {
+            Assert.Equal(PromptChannel.SpeechSynthesis, channel);
+            return ValueTask.FromResult(new PromptAuthorization(PromptInspection.Bypassed) { OutputMode = mode, Revision = 7 });
+        }
+
+        public ValueTask<PromptAuthorization> AuthorizeOutputAsync(PromptInput output, PromptOutputKind kind, int revision,
+            CancellationToken token = default) {
+            Assert.Equal(7, revision);
+            Assert.Equal(PromptOutputKind.SpeechText, kind);
+            Assert.Equal(PromptChannel.SpeechSynthesis, output.Channel);
+            Assert.True(output.Text.Length > 1000);
+            Outputs++;
+            var risk = output.Text.Contains("withheld", StringComparison.Ordinal);
+            return ValueTask.FromResult(new PromptAuthorization(new(!risk || mode != PromptOutputMode.Enforce,
+                risk ? PromptVerdict.Risk : PromptVerdict.Clear), _ =>
+                    Revoked() ? ValueTask.FromException(new InvalidOperationException()) : ValueTask.CompletedTask));
+        }
+    }
+
     private static Task InvokeVoiceAsync(IAgentVoiceService service, bool transcribe) => transcribe
         ? service.TranscribeAsync(new AgentVoiceTranscriptionRequest([1], "voice.webm", "audio/webm"))
         : service.SynthesizeAsync(new AgentVoiceSynthesisRequest("Synthetic speech"));
 
     private static (AgentVoiceService Service, CapturingVoiceDriver Driver) CreateVoiceService(ProviderProfile? provider,
-        bool enabled = true, IEnumerable<string>? results = null) {
+        bool enabled = true, IEnumerable<string>? results = null, IPromptFirewall? firewall = null) {
         var driver = new CapturingVoiceDriver(results ?? []);
         var settings = new AgentVoiceSettings {
             SpeechToText = new AgentSpeechToTextSettings { IsEnabled = enabled, ProviderProfileId = provider?.Id ?? Guid.NewGuid() },
@@ -821,7 +891,7 @@ public sealed class AgentVoiceTests
         };
         return (new AgentVoiceService(new InMemoryWorkflowSettingsService(settings),
             new InMemoryProviderRegistry(provider is null ? [] : [provider]), new StaticVoiceDriverFactory(driver, driver),
-            new AgentVoiceSpeechTextPreprocessor()), driver);
+            new AgentVoiceSpeechTextPreprocessor(), firewall ?? new SpeechFirewall()), driver);
     }
 
     private static ProviderProfile CreateProvider(

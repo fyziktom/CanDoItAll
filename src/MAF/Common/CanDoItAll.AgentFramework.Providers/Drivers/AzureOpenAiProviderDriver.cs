@@ -161,6 +161,7 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         await foreach (var update in ProviderStreamingProtocol.ReadOpenAiChatCompletionsAsync(
             stream,
             request.Model,
+            request.RequireCompleteResponse,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;
@@ -196,6 +197,7 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         await foreach (var update in ProviderStreamingProtocol.ReadOpenAiResponsesAsync(
             stream,
             request.Model,
+            request.RequireCompleteResponse,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;
@@ -237,6 +239,9 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (request.RequireCompleteResponse) {
+            DecisionTransport.EnsureComplete(document.RootElement, false);
+        }
         var choice = document.RootElement.GetProperty("choices")[0].GetProperty("message");
         var usage = document.RootElement.TryGetProperty("usage", out var usageElement)
             ? usageElement
@@ -285,6 +290,9 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (request.RequireCompleteResponse) {
+            DecisionTransport.EnsureComplete(document.RootElement, true);
+        }
         return ProviderDriverProtocol.ReadOpenAiResponsesResult(request.Model, document.RootElement);
     }
 

@@ -13,10 +13,11 @@ public sealed class PromptPolicyRecord {
 
 public sealed class PromptPolicyAuthority {
     public const int ProtocolVersion = 1;
+    public const int OutputProtocolVersion = 2;
     public const int Singleton = 1;
     public int Id { get; init; } = Singleton;
     public Guid DatasetId { get; init; } = Guid.NewGuid();
-    public int Protocol { get; init; } = ProtocolVersion;
+    public int Protocol { get; set; } = ProtocolVersion;
     public long Epoch { get; set; }
     public int Revision { get; set; }
     public Guid? TransitionId { get; set; }

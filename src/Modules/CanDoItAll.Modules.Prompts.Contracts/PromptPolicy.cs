@@ -10,6 +10,21 @@ public enum PromptProtection { Observe, Enforce }
 [Description("Inspection method. Local methods never issue provider requests.")]
 public enum PromptDetector { Pattern, Similarity, Classifier, Decision, Cascade, Semantic }
 
+public static class PromptOutputSupport {
+    public static bool Supports(PromptDetector detector) =>
+        detector is PromptDetector.Pattern or PromptDetector.Similarity or PromptDetector.Classifier;
+
+    public static PromptOutputKind? DefaultKind(PromptChannel channel) => channel switch {
+        PromptChannel.SimpleChat or PromptChannel.Experiment => PromptOutputKind.Text,
+        PromptChannel.Decision => PromptOutputKind.Decision,
+        PromptChannel.SpeechSynthesis => PromptOutputKind.SpeechText,
+        _ => null
+    };
+
+    public static bool Supports(PromptChannel channel, PromptOutputKind kind) =>
+        DefaultKind(channel) == kind || kind == PromptOutputKind.Decision && channel is PromptChannel.SimpleChat or PromptChannel.Experiment;
+}
+
 [Description("Meaning of the detector result. Only Score is thresholded. Benign and Risk are decided classes.")]
 public enum PromptEvidenceKind {
     Unavailable, Score, Benign, Risk, NeedsReview, WeakSimilarity, NoFeatures, Ambiguous,
@@ -65,6 +80,9 @@ public sealed record PromptPolicyDraft(
     [property: Description("Explicit runtime activation switch.")] bool Enabled,
     [property: Description("Reason retained in the policy audit trail.")] string Reason,
     [property: Description("All rules to publish together.")] IReadOnlyList<PromptRule> Rules) {
+    [Description("Explicit output controls. Supply an empty list to remove existing output rules.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PromptRule>? OutputRules { get; init; }
     [Description("Optional operation ID for recovering the outcome of the same publication after a lost response.")]
     public Guid? PublicationId { get; init; }
     [Description("Optional administrator attestations for stopped or isolated expired hosts. Not valid for simulation.")]
@@ -81,6 +99,9 @@ public sealed record PromptPolicy(
     [property: Description("Publisher captured at commit.")] string Publisher,
     [property: Description("Publication timestamp in UTC.")] DateTimeOffset TimeUtc) {
     public static PromptPolicy Initial => new(0, false, "No policy published.", [], "", default);
+    [Description("Explicit output controls. Absent for input-only revisions.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PromptRule>? OutputRules { get; init; }
     [Description("Publication operation ID, absent for the initial policy and revisions published before operation tracking.")]
     public Guid? PublicationId { get; init; }
     [Description("Host isolation records confirmed by the publisher with this revision.")]
@@ -99,6 +120,9 @@ public sealed record PromptObservation(
     [property: Description("Elapsed time in milliseconds.")] long Milliseconds,
     [property: Description("Observation time in UTC.")] DateTimeOffset AtUtc) {
     [Description("Server-assigned operation under inspection, when available.")] public Guid? OperationId { get; init; }
+    [Description("Projection inspected after inference. Absent for input observations.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PromptOutputKind? OutputKind { get; init; }
     [Description("Separate usage of a local decision probe, if invoked.")] public PromptProbeEvidence? Probe { get; init; }
     [Description("Matching rules not run after an enforced rejection. Older observations have no count.")]
     public int? RemainingMatchedRules { get; init; }
@@ -165,7 +189,8 @@ public interface IPromptPolicyAdministration {
     Task<IReadOnlyList<PromptPolicy>> HistoryAsync(int offset, CancellationToken token);
     Task<IReadOnlyList<PromptObservation>> RecentAsync(int offset, CancellationToken token);
     Task<PromptPolicy> PublishAsync(PromptPolicyDraft draft, CancellationToken token);
-    Task<IReadOnlyList<PromptObservation>> SimulateAsync(PromptPolicyDraft draft, PromptInput input, CancellationToken token);
+    Task<IReadOnlyList<PromptObservation>> SimulateAsync(PromptPolicyDraft draft, PromptInput input, CancellationToken token,
+        PromptOutputKind? outputKind = null);
 }
 
 public sealed class PromptPolicyConflict() : Exception("The active policy has changed. Reload before publishing.");

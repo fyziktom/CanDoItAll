@@ -16,7 +16,16 @@ public interface IPromptExperimentInvoker {
     Task<PromptExperimentResponse> InvokeAsync(PromptExperimentInput input, CancellationToken token);
 }
 
-public sealed class PromptExperimentBlockedException : Exception;
+public sealed class PromptExperimentBlockedException : Exception {
+    public PromptExperimentResponse? Billing { get; }
+
+    public PromptExperimentBlockedException() { }
+
+    public PromptExperimentBlockedException(PromptExperimentResponse withheld) {
+        Billing = new(string.Empty, InputTokens: withheld.InputTokens, OutputTokens: withheld.OutputTokens,
+            CostUsd: withheld.CostUsd, ProviderRequestId: withheld.ProviderRequestId);
+    }
+}
 public sealed class PromptExperimentNotSentException : Exception;
 
 public sealed partial class PromptExperiments(IDbContextFactory<PromptsDbContext> factory, IPromptTestSuiteAccess access,
@@ -215,8 +224,11 @@ public sealed partial class PromptExperiments(IDbContextFactory<PromptsDbContext
         var timer = Stopwatch.StartNew();
         try {
             Complete(slot, await Invoker.InvokeAsync(input, token));
-        } catch (PromptExperimentBlockedException) {
+        } catch (PromptExperimentBlockedException denied) {
             slot.State = PromptAttemptState.Blocked;
+            if (denied.Billing is { } billing) {
+                slot.ResponseJson = JsonSerializer.Serialize(billing);
+            }
         } catch (PromptExperimentNotSentException) {
             slot.State = PromptAttemptState.Failed;
             slot.ResponseJson = JsonSerializer.Serialize(new PromptExperimentResponse(string.Empty, CostUsd: 0));

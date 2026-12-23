@@ -104,7 +104,8 @@ internal sealed record DecisionApiRequest(
 [Description("An unpublished policy and a synthetic request to evaluate against it.")]
 internal sealed record PromptSimulationRequest(
     [property: Description("Complete candidate policy using the current revision.")] PromptPolicyDraft Draft,
-    [property: Description("Synthetic input with channel and optional scope identifiers.")] PromptInput Input);
+    [property: Description("Synthetic input with channel and optional scope identifiers.")] PromptInput Input,
+    [property: Description("Select an output projection to simulate output rules instead of input rules.")] PromptOutputKind? OutputKind = null);
 
 [Description("Predicted outcome for the supplied rules. No policy or inspection history is saved.")]
 internal sealed record PromptSimulationResult(
@@ -173,7 +174,7 @@ internal static class PromptProtectionApi {
             if (request.Draft is null || request.Input is null) {
                 throw new PromptPolicyInvalid("Supply a draft and a sample input.");
             }
-            var observations = await service.SimulateAsync(request.Draft, request.Input, token);
+            var observations = await service.SimulateAsync(request.Draft, request.Input, token, request.OutputKind);
             var decision = PromptFirewall.Decide(observations);
             return new PromptSimulationResult(decision.Allowed, decision.Verdict, observations);
         }).WithName("SimulatePromptPolicy").Produces<PromptSimulationResult>().ProducesApiErrors(400, 401, 403, 409, 413, 415, 503)
@@ -339,6 +340,11 @@ internal static class PromptProtectionApi {
 
     internal static async Task<IResult> InvokeAuthorizedAsync(HttpContext context, IDecisionInvocationPort port,
         PromptAuthorization authorization, DecisionRequest call, CancellationToken token) {
+        var enforce = authorization.OutputMode == PromptOutputMode.Enforce;
+        using var reservation = enforce ? PromptOutputReservation.TryAcquire() : null;
+        if (enforce && reservation is null) {
+            return Failure(429, "prompts.firewall.busy", "Output inspection capacity is exhausted.");
+        }
         var audit = authorization.InspectionId.HasValue ? context.RequestServices.GetRequiredService<PromptEffectAudit>() : null;
         var effect = new PromptEffect(authorization.InspectionId.GetValueOrDefault(), call.OperationId, authorization.Revision,
             PromptChannel.Decision, PromptEffectKind.DecisionTarget);
@@ -356,6 +362,24 @@ internal static class PromptProtectionApi {
             usage = WebPromptDecisionProbe.Usage(result);
             try {
                 await call.RevalidateAsync!(token);
+                if (authorization.OutputMode != PromptOutputMode.None) {
+                    if (!ValidAnswers(call.Questions, result.Answers)) {
+                        return Withheld();
+                    }
+                    result = result with {
+                        Answers = result.Answers.Select(answer => answer with { Distribution = answer.Distribution?.ToArray() }).ToArray()
+                    };
+                    var output = new PromptInput(PromptChannel.Decision, System.Text.Json.JsonSerializer.Serialize(result.Answers)) {
+                        OperationId = call.OperationId, ParentInspectionId = authorization.InspectionId,
+                        RevalidateAsync = call.RevalidateAsync
+                    };
+                    var release = await context.RequestServices.GetRequiredService<IPromptFirewall>()
+                        .AuthorizeOutputAsync(output, PromptOutputKind.Decision, authorization.Revision, token);
+                    if (!release.Inspection.Allowed || release.OutputMode != authorization.OutputMode) {
+                        return Withheld();
+                    }
+                    await release.RequireCurrentAsync(token);
+                }
             } catch (Exception error) when (error is PromptPolicyUnavailableException or WebCurrentPrincipalDeniedException or UnauthorizedAccessException) {
                 return Withheld();
             }
@@ -374,6 +398,32 @@ internal static class PromptProtectionApi {
                 }
             }
         }
+    }
+
+    private static bool ValidAnswers(IReadOnlyList<DecisionQuestion> questions, IReadOnlyList<DecisionAnswer> answers) {
+        if (questions.Count is < 1 or > DecisionQuestionPolicy.MaximumQuestions || answers.Count != questions.Count) {
+            return false;
+        }
+        for (var index = 0; index < answers.Count; index++) {
+            var answer = answers[index];
+            var options = questions[index].Options;
+            if (answer.Distribution is { } probabilities && (probabilities.Count != options?.Count ||
+                probabilities.Any(value => value is not (>= 0 and <= 1)))) {
+                return false;
+            }
+            var valid = answer.Kind switch {
+                DecisionQuestionKind.Predicate => answer is { Probability: >= 0 and <= 1, Choice: null, Score: null },
+                DecisionQuestionKind.Choice => answer is { Probability: null, Choice: not null, Score: null } &&
+                    options?.Any(option => option.Id == answer.Choice) == true,
+                DecisionQuestionKind.Score => answer is { Probability: null, Choice: null, Score: >= 0 } &&
+                    answer.Score <= options?.Count - 1,
+                _ => false
+            };
+            if (!valid) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private sealed class PromptAuditIncompleteException(Exception cause) : Exception("Could not finalize decision evidence.", cause);

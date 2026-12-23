@@ -45,6 +45,7 @@ internal static class LlmChatApiResults
 
     public static bool IsRetryable(string code)
         => code is
+            LlmChatErrorCodes.OutputCapacity or
             LlmChatErrorCodes.ProviderUnavailable or
             LlmChatErrorCodes.DispatcherUnavailable or
             LlmChatErrorCodes.DeadlineExceeded or
@@ -54,6 +55,8 @@ internal static class LlmChatApiResults
     private static int StatusCodeFor(string code)
         => code switch
         {
+            LlmChatErrorCodes.OutputCapacity => StatusCodes.Status429TooManyRequests,
+            LlmChatErrorCodes.OutputWithheld => StatusCodes.Status409Conflict,
             LlmChatErrorCodes.DefinitionNotFound or
             LlmChatErrorCodes.ConversationNotFound or
             LlmChatErrorCodes.OperationNotFound => StatusCodes.Status404NotFound,

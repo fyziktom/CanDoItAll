@@ -8,6 +8,64 @@ namespace CanDoItAll.Tests.Unit.AgentFramework.Providers;
 
 public sealed class ProviderStreamingDriverTests
 {
+    [Theory]
+    [InlineData(ProviderKind.OpenAi, false)]
+    [InlineData(ProviderKind.OpenAi, true)]
+    [InlineData(ProviderKind.AzureOpenAi, true)]
+    [InlineData(ProviderKind.Ollama, false)]
+    [InlineData(ProviderKind.Ollama, true)]
+    public async Task Only_a_protected_stream_requires_a_confirmed_stop(ProviderKind kind, bool requireComplete) {
+        var ollama = kind == ProviderKind.Ollama;
+        var data = ollama
+            ? """{"message":{"content":"answer"},"done":true}"""
+            : """
+              data: {"choices":[{"index":0,"delta":{"content":"answer"}}]}
+
+              data: [DONE]
+
+              """;
+        var handler = new StreamingHandler(data, ollama ? "application/x-ndjson" : "text/event-stream");
+        using var client = new HttpClient(handler);
+        var resolver = new FixedCredentialResolver("test-key");
+        IProviderStreamingChatCompletionDriver driver = kind switch {
+            ProviderKind.OpenAi => new OpenAiProviderDriver(client, resolver),
+            ProviderKind.AzureOpenAi => new AzureOpenAiProviderDriver(client, resolver),
+            _ => new OllamaProviderDriver(client)
+        };
+        var url = kind switch {
+            ProviderKind.OpenAi => "https://api.openai.test/v1",
+            ProviderKind.AzureOpenAi => "https://azure-openai.test",
+            _ => "http://ollama.test"
+        };
+        var profile = CreateProvider(kind, url, "stream");
+        var request = CreateRequest(profile) with { RequireCompleteResponse = requireComplete };
+        if (requireComplete) {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => CollectAsync(driver.StreamChatAsync(request)));
+        } else {
+            var updates = await CollectAsync(driver.StreamChatAsync(request));
+            Assert.Equal("answer", Assert.Single(updates.OfType<ProviderChatTextDelta>()).Text);
+            Assert.Single(updates.OfType<ProviderChatCompleted>());
+        }
+    }
+
+    [Fact]
+    public async Task Protected_responses_only_release_the_single_complete_terminal_message() {
+        var handler = new StreamingHandler(
+            """
+            data: {"type":"response.output_text.delta","delta":"unconfirmed"}
+
+            data: {"type":"response.completed","response":{"model":"gpt-responses","status":"completed","output":[{"type":"message","status":"completed","content":[{"type":"output_text","text":"confirmed"}]}]}}
+
+            """, "text/event-stream");
+        using var client = new HttpClient(handler);
+        var driver = new OpenAiProviderDriver(client, new FixedCredentialResolver("test-key"));
+        var provider = CreateProvider(ProviderKind.OpenAi, "https://api.openai.test/v1", "gpt-responses",
+            ProviderTransportKind.Responses);
+        var updates = await CollectAsync(driver.StreamChatAsync(CreateRequest(provider) with { RequireCompleteResponse = true }));
+        Assert.Equal("confirmed", Assert.Single(updates.OfType<ProviderChatTextDelta>()).Text);
+        Assert.Single(updates.OfType<ProviderChatCompleted>());
+    }
+
     [Fact]
     public async Task OpenAi_chat_completions_preserves_utf8_across_fragmented_sse_and_reports_usage()
     {

@@ -148,7 +148,7 @@
 
     private Task AddAsync(CancellationToken token) {
         var draft = editor!;
-        draft.Add(rules => PromptFirewall.Validate(new(draft.Active.Revision, true, "Validation", rules)));
+        draft.Add(PromptFirewall.Validate);
         return Task.CompletedTask;
     }
 
@@ -164,11 +164,12 @@
     private async Task SimulateAsync(CancellationToken token) {
         var draft = editor!;
         draft.Preview = null;
-        draft.Preview = await Admin.SimulateAsync(draft.Draft() with { Enabled = true, Reason = "Simulation" }, draft.Input(), token);
+        draft.Preview = await Admin.SimulateAsync(draft.Draft() with { Enabled = true, Reason = "Simulation" },
+            draft.Input(), token, draft.SimulationKind);
     }
 
     private async Task PublishAsync(CancellationToken token) {
-        if (editor?.Confirm != true) {
+        if (editor?.ReadyToPublish != true) {
             return;
         }
         editor = new(await Admin.PublishAsync(editor.Draft(), token));

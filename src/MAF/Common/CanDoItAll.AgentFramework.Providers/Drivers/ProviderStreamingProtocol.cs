@@ -8,10 +8,12 @@ internal static class ProviderStreamingProtocol
 {
     private const int MaximumFrameCharacters = 1_048_576;
     private const int MaximumProviderEvents = 100_000;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     public static async IAsyncEnumerable<ProviderChatStreamingUpdate> ReadOpenAiChatCompletionsAsync(
         Stream stream,
         string fallbackModel,
+        bool requireComplete,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var model = fallbackModel;
@@ -21,7 +23,7 @@ internal static class ProviderStreamingProtocol
         var cachedInputTokens = 0;
         CanDoItAll.AgentFramework.ProviderHistory.HistoryUsage? observedUsage = null;
         var terminalMarkerReceived = false;
-        await foreach (var data in ReadSseDataAsync(stream, cancellationToken).ConfigureAwait(false))
+        await foreach (var data in ReadSseDataAsync(stream, requireComplete, cancellationToken).ConfigureAwait(false))
         {
             if (string.Equals(data, "[DONE]", StringComparison.Ordinal))
             {
@@ -54,6 +56,10 @@ internal static class ProviderStreamingProtocol
 
             foreach (var choice in choices.EnumerateArray())
             {
+                if (requireComplete && (finishReason.Length != 0 || choices.GetArrayLength() != 1 ||
+                    !choice.TryGetProperty("index", out var position) || position.GetInt32() != 0)) {
+                    throw new InvalidOperationException("The streamed choice could not be identified.");
+                }
                 if (choice.TryGetProperty("index", out var index) && index.TryGetInt32(out var indexValue) && indexValue != 0)
                 {
                     continue;
@@ -70,6 +76,9 @@ internal static class ProviderStreamingProtocol
                     continue;
                 }
 
+                if (requireComplete) {
+                    RequireText(delta);
+                }
                 var text = ProviderDriverJson.ReadString(delta, "content");
                 if (!string.IsNullOrEmpty(text))
                 {
@@ -78,7 +87,7 @@ internal static class ProviderStreamingProtocol
             }
         }
 
-        if (!terminalMarkerReceived)
+        if (!terminalMarkerReceived || requireComplete && finishReason != "stop")
         {
             throw new InvalidOperationException("OpenAI chat completion stream ended without its terminal marker.");
         }
@@ -97,9 +106,10 @@ internal static class ProviderStreamingProtocol
     public static async IAsyncEnumerable<ProviderChatStreamingUpdate> ReadOpenAiResponsesAsync(
         Stream stream,
         string fallbackModel,
+        bool requireComplete,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await foreach (var data in ReadSseDataAsync(stream, cancellationToken).ConfigureAwait(false))
+        await foreach (var data in ReadSseDataAsync(stream, requireComplete, cancellationToken).ConfigureAwait(false))
         {
             if (string.Equals(data, "[DONE]", StringComparison.Ordinal))
             {
@@ -113,7 +123,7 @@ internal static class ProviderStreamingProtocol
             if (type is "response.output_text.delta" or "response.refusal.delta")
             {
                 var text = ProviderDriverJson.ReadString(root, "delta");
-                if (!string.IsNullOrEmpty(text))
+                if (!requireComplete && !string.IsNullOrEmpty(text))
                 {
                     yield return new ProviderChatTextDelta(text);
                 }
@@ -141,13 +151,27 @@ internal static class ProviderStreamingProtocol
                         usageElement.ValueKind == JsonValueKind.Object
                 ? usageElement
                 : default;
+            var observed = ProviderObservedUsage.Responses(usage);
+            if (requireComplete) {
+                yield return new ProviderChatUsageObserved(observed);
+                DecisionTransport.EnsureComplete(response, true);
+                var output = response.GetProperty("output").EnumerateArray();
+                if (output.Any(item => item.GetProperty("type").GetString() is not ("message" or "reasoning"))) {
+                    throw new InvalidOperationException("The protected response contains an unsupported item.");
+                }
+                var message = output.Single(item => item.GetProperty("type").GetString() == "message");
+                var text = message.GetProperty("content")[0].GetProperty("text").GetString();
+                if (!string.IsNullOrEmpty(text)) {
+                    yield return new ProviderChatTextDelta(text);
+                }
+            }
             yield return new ProviderChatCompleted(
                 string.IsNullOrWhiteSpace(model) ? fallbackModel : model,
                 usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "input_tokens") : 0,
                 usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "output_tokens") : 0,
                 string.IsNullOrWhiteSpace(status) ? "completed" : status)
             {
-                ObservedUsage = ProviderObservedUsage.Responses(usage),
+                ObservedUsage = observed,
                 CachedInputTokens = ReadResponsesCachedTokens(usage)
             };
             yield break;
@@ -159,15 +183,19 @@ internal static class ProviderStreamingProtocol
     public static async IAsyncEnumerable<ProviderChatStreamingUpdate> ReadOllamaAsync(
         Stream stream,
         string fallbackModel,
+        bool requireComplete,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await foreach (var data in ReadNdjsonAsync(stream, cancellationToken).ConfigureAwait(false))
+        await foreach (var data in ReadNdjsonAsync(stream, requireComplete, cancellationToken).ConfigureAwait(false))
         {
             using var document = ParseFrame(data, "Ollama chat completion");
             var root = document.RootElement;
             ThrowOnError(root, "Ollama chat completion");
             if (root.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.Object)
             {
+                if (requireComplete) {
+                    RequireText(message);
+                }
                 var text = ProviderDriverJson.ReadString(message, "content");
                 if (!string.IsNullOrEmpty(text))
                 {
@@ -182,6 +210,10 @@ internal static class ProviderStreamingProtocol
 
             var model = ProviderDriverJson.ReadString(root, "model");
             var finishReason = ProviderDriverJson.ReadString(root, "done_reason");
+            if (requireComplete && finishReason != "stop") {
+                yield return new ProviderChatUsageObserved(ProviderObservedUsage.Ollama(root));
+                throw new InvalidOperationException("Ollama did not confirm a complete response.");
+            }
             yield return new ProviderChatCompleted(
                 string.IsNullOrWhiteSpace(model) ? fallbackModel : model,
                 ProviderDriverJson.ReadInt(root, "prompt_eval_count"),
@@ -195,11 +227,21 @@ internal static class ProviderStreamingProtocol
         throw new InvalidOperationException("Ollama chat completion stream ended without a completed frame.");
     }
 
+    private static void RequireText(JsonElement message) {
+        if (message.TryGetProperty("tool_calls", out var tools) && tools.ValueKind != JsonValueKind.Null &&
+                (tools.ValueKind != JsonValueKind.Array || tools.GetArrayLength() != 0) ||
+            message.TryGetProperty("function_call", out var function) && function.ValueKind != JsonValueKind.Null ||
+            message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind != JsonValueKind.Null) {
+            throw new InvalidOperationException("The protected response contains an unsupported item.");
+        }
+    }
+
     private static async IAsyncEnumerable<string> ReadSseDataAsync(
         Stream stream,
+        bool requireComplete,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(stream, Encoding.UTF8, true, 1024, leaveOpen: true);
+        using var reader = new StreamReader(stream, requireComplete ? StrictUtf8 : Encoding.UTF8, !requireComplete, 1024, leaveOpen: true);
         StringBuilder? data = null;
         var eventCount = 0;
         while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
@@ -247,9 +289,10 @@ internal static class ProviderStreamingProtocol
 
     private static async IAsyncEnumerable<string> ReadNdjsonAsync(
         Stream stream,
+        bool requireComplete,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(stream, Encoding.UTF8, true, 1024, leaveOpen: true);
+        using var reader = new StreamReader(stream, requireComplete ? StrictUtf8 : Encoding.UTF8, !requireComplete, 1024, leaveOpen: true);
         var eventCount = 0;
         while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
         {

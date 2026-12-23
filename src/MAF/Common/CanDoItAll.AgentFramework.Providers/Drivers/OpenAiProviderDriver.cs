@@ -400,6 +400,7 @@ public sealed class OpenAiProviderDriver(
         await foreach (var update in ProviderStreamingProtocol.ReadOpenAiChatCompletionsAsync(
             stream,
             request.Model,
+            request.RequireCompleteResponse,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;
@@ -438,6 +439,7 @@ public sealed class OpenAiProviderDriver(
         await foreach (var update in ProviderStreamingProtocol.ReadOpenAiResponsesAsync(
             stream,
             request.Model,
+            request.RequireCompleteResponse,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;

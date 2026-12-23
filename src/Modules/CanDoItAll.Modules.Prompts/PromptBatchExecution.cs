@@ -109,7 +109,8 @@ public sealed partial class PromptExperiments {
             if (outcome is { State: PromptAttemptState.Completed, Response: { } response }) {
                 Complete(slot, response);
             } else {
-                if (outcome.Response is { } billing && (billing.CostUsd >= 0 || billing.ProviderRequestId is not null)) {
+                if (outcome.Response is { } billing &&
+                    (outcome.State == PromptAttemptState.Blocked || billing.CostUsd >= 0 || billing.ProviderRequestId is not null)) {
                     slot.ResponseJson = JsonSerializer.Serialize(new PromptExperimentResponse(string.Empty,
                         InputTokens: billing.InputTokens, OutputTokens: billing.OutputTokens, CostUsd: billing.CostUsd,
                         ProviderRequestId: billing.ProviderRequestId));

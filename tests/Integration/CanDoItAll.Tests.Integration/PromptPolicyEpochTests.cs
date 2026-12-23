@@ -23,11 +23,16 @@ public sealed class PromptPolicyEpochTests {
         using var firewall = ActivatorUtilities.CreateInstance<PromptFirewall>(services, node, factory);
         Assert.True(await firewall.AppliesAsync(Input.Channel));
         Assert.Equal(new PromptInspection(false, PromptVerdict.Unavailable), await firewall.InspectAsync(Input));
+        Assert.False((await firewall.BeginOutputAsync(PromptChannel.SpeechSynthesis)).Inspection.Allowed);
         await node.SynchronizeAsync(default);
         var reads = factory.Reads;
         Assert.True(reads > 0);
         var approval = await firewall.AuthorizeAsync(Input);
         for (var i = 0; i < 1000; i++) {
+            var output = await firewall.BeginOutputAsync(PromptChannel.SpeechSynthesis);
+            Assert.True(output.Inspection.Allowed);
+            Assert.Equal(PromptOutputMode.None, output.OutputMode);
+            Assert.Equal(PromptOutputMode.None, await firewall.OutputModeAsync(PromptChannel.SimpleChat, output.Revision));
             Assert.False(await firewall.AppliesAsync(Input.Channel));
             Assert.Equal(PromptInspection.Bypassed, await firewall.InspectAsync(Input));
             await approval.RequireCurrentAsync(default);
@@ -79,9 +84,10 @@ public sealed class PromptPolicyEpochTests {
         var approved = await firewall.AuthorizeAsync(Input);
         Assert.Equal(PromptInspection.Bypassed, approved.Inspection);
         const int current = PromptPolicyAuthority.ProtocolVersion;
+        const int unsupported = PromptPolicyAuthority.OutputProtocolVersion + 1;
         var authority = db.Set<PromptPolicyAuthority>();
         Assert.Equal(1, await authority.Where(row => row.Protocol == current)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Protocol, current + 1)));
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Protocol, unsupported)));
         try {
             await Assert.ThrowsAsync<PromptPolicyUnavailableException>(() => worker.SynchronizeAsync(default));
             await Assert.ThrowsAsync<PromptPolicyUnavailableException>(() => joining.SynchronizeAsync(default));
@@ -90,10 +96,60 @@ public sealed class PromptPolicyEpochTests {
             Assert.Equal(2, await db.Set<PromptPolicyHostRecord>().CountAsync());
             Assert.False(await db.Set<PromptPolicyRecord>().AnyAsync());
         } finally {
-            await authority.Where(row => row.Protocol == current + 1)
+            await authority.Where(row => row.Protocol == unsupported)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Protocol, current));
             await worker.StopAsync(default);
         }
+    }
+
+    [Fact]
+    public async Task PostgreSql_output_activation_fences_older_hosts_and_requires_explicit_rollback() {
+        var password = Password();
+        await using var host = await CreateHostAsync(password, useInMemoryDatabase: false,
+            firewallUntil: DateTimeOffset.UtcNow.AddMinutes(10));
+        SetToken(host.Client, (await LoginAsync(host.Client, "admin", password)).Token);
+        var services = host.App.Services;
+        var firewall = services.GetRequiredService<IPromptFirewall>();
+        var before = await firewall.BeginOutputAsync(PromptChannel.SpeechSynthesis);
+        await using var db = await services.GetRequiredService<IDbContextFactory<PromptsDbContext>>().CreateDbContextAsync();
+        var state = await db.Set<PromptPolicyAuthority>().AsNoTracking().SingleAsync();
+        var previous = new PromptPolicyHostRecord {
+            Id = Guid.NewGuid(), DatasetId = state.DatasetId, Epoch = state.Epoch, Renewal = 1,
+            Protocol = PromptPolicyAuthority.ProtocolVersion, ValidUntilUtc = DateTimeOffset.UtcNow.AddMinutes(1)
+        };
+        db.Add(previous);
+        await db.SaveChangesAsync();
+        var policy = new PromptPolicyDraft(0, true, "Protect speech", []) {
+            OutputRules = [new("speech", [PromptChannel.SpeechSynthesis], PromptProtection.Enforce)]
+        };
+        try {
+            using var rejected = await host.Client.PostAsJsonAsync(Path, policy);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.Equal(0, await db.Set<PromptPolicyRecord>().CountAsync());
+            await before.RequireCurrentAsync(default);
+        } finally {
+            db.Remove(previous);
+            await db.SaveChangesAsync();
+        }
+        using var approved = await host.Client.PostAsJsonAsync(Path, policy);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        Assert.Equal(PromptPolicyAuthority.OutputProtocolVersion, (await db.Set<PromptPolicyAuthority>().AsNoTracking().SingleAsync()).Protocol);
+        await Assert.ThrowsAsync<PromptPolicyUnavailableException>(() => before.RequireCurrentAsync(default).AsTask());
+        var during = await firewall.BeginOutputAsync(PromptChannel.SpeechSynthesis);
+        Assert.Equal(PromptOutputMode.Enforce, during.OutputMode);
+        var legacy = new PromptPolicyDraft(1, false, "Input-only editor", []);
+        using var implicitReset = await host.Client.PostAsJsonAsync(Path, legacy);
+        Assert.Equal(HttpStatusCode.BadRequest, implicitReset.StatusCode);
+        await during.RequireCurrentAsync(default);
+        using var explicitReset = await host.Client.PostAsJsonAsync(Path, legacy with { OutputRules = [] });
+        Assert.Equal(HttpStatusCode.OK, explicitReset.StatusCode);
+        Assert.Null((await explicitReset.Content.ReadFromJsonAsync<PromptPolicy>())!.OutputRules);
+        Assert.Equal(PromptPolicyAuthority.ProtocolVersion, (await db.Set<PromptPolicyAuthority>().AsNoTracking().SingleAsync()).Protocol);
+        await Assert.ThrowsAsync<PromptPolicyUnavailableException>(() => during.RequireCurrentAsync(default).AsTask());
+        var stale = await firewall.AuthorizeOutputAsync(new(PromptChannel.SpeechSynthesis, "Hello."),
+            PromptOutputKind.SpeechText, during.Revision);
+        Assert.False(stale.Inspection.Allowed);
+        Assert.Equal(PromptOutputMode.None, (await firewall.BeginOutputAsync(PromptChannel.SpeechSynthesis)).OutputMode);
     }
 
     [Fact]

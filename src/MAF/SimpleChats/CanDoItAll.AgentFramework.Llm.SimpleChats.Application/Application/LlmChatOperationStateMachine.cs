@@ -20,7 +20,8 @@ public sealed class LlmChatOperationStateMachine(
     internal async Task<Result<LlmChatOperationDetails>> FinalizeSuccessAsync(
         LlmConversationTurnAdmission admission,
         LlmInvocationResult invocationResult,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CancellationToken, ValueTask>? confirmPolicy = null)
     {
         var operationId = new LlmChatOperationId(admission.UserEntry.TurnId);
         try
@@ -37,6 +38,9 @@ public sealed class LlmChatOperationStateMachine(
                     return await ApplyDecisionAsync(current, decision, token).ConfigureAwait(false);
                 }
 
+                if (confirmPolicy is not null) {
+                    await confirmPolicy(token);
+                }
                 var turn = await conversationEngine.CompleteTurnAsync(admission, invocationResult, token)
                     .ConfigureAwait(false);
                 return await evidenceSink.CompleteTranscriptAsync(
@@ -109,7 +113,8 @@ public sealed class LlmChatOperationStateMachine(
         string? fallbackFailureCode,
         CancellationToken cancellationToken,
         bool preservePostDispatchRecovery = false,
-        LlmChatExecutionLeaseIdentity? refusedFirstDispatch = null)
+        LlmChatExecutionLeaseIdentity? refusedFirstDispatch = null,
+        LlmChatExecutionLeaseIdentity? withheld = null)
     {
         try
         {
@@ -120,7 +125,7 @@ public sealed class LlmChatOperationStateMachine(
                     ? new LlmChatOperationDecision(
                         LlmChatOperationDecisionKind.RequireRecovery,
                         fallbackFailureCode ?? LlmChatErrorCodes.OperationRecoveryRequired)
-                    : await ReduceAsync(current, false, token, refusedFirstDispatch).ConfigureAwait(false);
+                    : await ReduceAsync(current, false, token, refusedFirstDispatch, withheld).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(fallbackFailureCode) &&
                     decision.Kind is LlmChatOperationDecisionKind.CompensateAndFail or
                         LlmChatOperationDecisionKind.MarkFailed)
@@ -253,7 +258,8 @@ public sealed class LlmChatOperationStateMachine(
         LlmChatOperation operation,
         bool hasPendingAssistantResult,
         CancellationToken cancellationToken,
-        LlmChatExecutionLeaseIdentity? refusedFirstDispatch = null)
+        LlmChatExecutionLeaseIdentity? refusedFirstDispatch = null,
+        LlmChatExecutionLeaseIdentity? withheld = null)
     {
         var evidence = await conversationEngine.InspectTurnAsync(
             operation.ConversationId,
@@ -268,7 +274,7 @@ public sealed class LlmChatOperationStateMachine(
             evidence?.Assistant?.CreatedAtUtc,
             lastInvocation?.Outcome,
             lastInvocation?.FailureCode ?? string.Empty,
-            hasPendingAssistantResult), refusedFirstDispatch);
+            hasPendingAssistantResult), refusedFirstDispatch, withheld);
     }
 
     private async Task<LlmChatOperation> ApplyDecisionAsync(
