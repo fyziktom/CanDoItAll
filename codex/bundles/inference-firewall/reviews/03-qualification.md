@@ -60,3 +60,19 @@ Při ověření obnovy se v oddělené kopii PostgreSQL zvýšil počet migrací
 - Ověření agenta při generování řeči zahrnuje dostupnost přes API při odeslání a vydání. Čtyři varianty spuštění agenta s výstupním schématem kontrolují při aktivní politice také dekódovaný text schématu. Neplatné schéma je odmítnuto před placenou kontrolou. Součet délek vstupu a schématu podléhá společné mezi.
 
 V sestavení Debug prošlo 1 480 jednotkových a 54 cílených integračních případů. Záloha se 17 migracemi se obnovila v oddělené databázi a přešla až na 21 migrací včetně `PreserveDisputedProviderReceipt`. Počet devíti profilů, nulový počet publikovaných revizí i prázdná tabulka přenosů odpovídaly očekávání. EF potvrdil shodu aktuálního návrhového modelu s migracemi a zkušební kopie byla odstraněna.
+
+## Dlouhodobý provoz a doplnění po CI
+
+[Oba dvouhodinové běhy](../proof/qualification/soak.json) použily skutečný čas, řízenou obsluhu 200 ms ve dvou slotech a osm pravidelných příchodů za sekundu. Každých pět minut přibyla vlna 24 požadavků. Druhý běh zahrnuje úpravu společného limitu zařízení. Běhy se časově překrývají a používají různé konfigurace. Rozdíl nelze vykládat jako zrychlení nebo zpomalení dané změnou kódu.
+
+| Sestavení | Zadáno | Dokončeno s klientem | Odmítnuto při tlaku | Odpojení ve frontě / po přidělení | p95 / p99 od přijetí |
+|---|---:|---:|---:|---:|---:|
+| Release | 58 176 | 57 766 | 362 | 24 / 24 | 218 / 1 408 ms |
+| Debug | 58 176 | 57 767 | 361 | 24 / 24 | 219 / 1 418 ms |
+
+Obě fronty se vyprázdnily a uvolnily všechna přidělená místa. Špička čekajících a aktivních dohromady byla 16. Latence se vztahují na dokončené požadavky s klientem. Odmítnutí a odpojení jsou samostatné výsledky. Vlny jsou patrné hlavně v p99. Tato měření neodhadují propustnost serveru s modelem ani síťovou latenci.
+
+- Samostatný host bez služby pravidel spustí hlasové služby a přepis. Syntéza bez ověření oprávnění skončí před předáním textu. Skutečný poskytovatel politiky s potvrzeným vypnutím nadále umožňuje syntézu.
+- Komponentový host teď udržuje platnost politiky stejným mechanismem jako integrační testy. Při simulaci pádu workflow má posun času ovlivnit zámek workflow. Autorita firewallu používá čas odpovídající běžícímu PostgreSQL. Změna času v tomto testu nesmí nahradit cílené testy vypršení autority.
+- Při selhání vytváření chatu před zápisem i po zápisu zůstane rozpracovaná nesouvisející editace sledovaná. Zrušený pokus se neuloží s dalším příkazem. Schéma historie se porovnává se všemi čtyřmi tabulkami sdílené kapacity a účtování.
+- Jednorázová i trvající HTTP 503 po přečtení placeného požadavku vedou k jednomu přenosu a pozastavení kroku pro rozhodnutí správce. Neúspěch před prvním nástrojem nedokládá bezplatný pokus. Při dalším spuštění dispečeru se požadavek automaticky neopakuje. [Pravidla opakování](../../../../docs/architecture/decision-models-prompt-firewall/19-failure-lifecycle.md) se vztahují i na vnitřní přenosy SDK.

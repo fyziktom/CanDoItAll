@@ -1,0 +1,121 @@
+{
+  "controlled_transport": true,
+  "runs": [
+    {
+      "run": "soak",
+      "source": "cf667e660e695e5bad6794d4e154008cf1e23ca5",
+      "PlannedSeconds": 7200,
+      "TotalWithDrainSeconds": 7200.0857194,
+      "ArrivalRate": 8,
+      "WaveCount": 24,
+      "WaveSize": 24,
+      "Slots": 2,
+      "ServiceMs": 200,
+      "Planned": 58176,
+      "Submitted": 58176,
+      "Rejected": 362,
+      "CancelledWhileWaiting": 24,
+      "DetachedAfterGrant": 24,
+      "Completed": 57766,
+      "Final": {
+        "Resources": 0,
+        "Waiting": 0,
+        "Active": 0,
+        "PeakPending": 16,
+        "Admitted": 57814,
+        "Refused": 362,
+        "CancelledWhileWaiting": 24,
+        "Released": 57790
+      },
+      "ArrivalDelayMs": {
+        "N": 58176,
+        "P50": 8.320199999958277,
+        "P95": 15.606900000013411,
+        "P99": 22.151599999982864,
+        "Max": 128.41290000011213
+      },
+      "ScheduledToCompletionMs": {
+        "N": 57766,
+        "P50": 214.00600000005215,
+        "P95": 234.41399999987334,
+        "P99": 1415.2932000001892,
+        "Max": 2660.645399999805
+      },
+      "ActualToCompletionMs": {
+        "N": 57766,
+        "P50": 203.24850000068545,
+        "P95": 218.4525999999605,
+        "P99": 1408.1175000006333,
+        "Max": 2652.2178999995813
+      },
+      "CompletedQueueWaitMs": {
+        "N": 57766,
+        "P50": 0.007000000216066837,
+        "P95": 0.030299999751150608,
+        "P99": 1200.6598999998532,
+        "Max": 2436.085499999579
+      },
+      "SampleCount": 241,
+      "configuration": "Release",
+      "sha256_trx": "01b9baa9a1e786261ac1f60f3a5cb84ca11738d1d42f6abc1fef910febb56614"
+    },
+    {
+      "run": "soak8",
+      "source": "d090fb7a3a3c938a957f02979de6a1dfa338c02f",
+      "PlannedSeconds": 7200,
+      "TotalWithDrainSeconds": 7200.1528636,
+      "ArrivalRate": 8,
+      "WaveCount": 24,
+      "WaveSize": 24,
+      "Slots": 2,
+      "ServiceMs": 200,
+      "Planned": 58176,
+      "Submitted": 58176,
+      "Rejected": 361,
+      "CancelledWhileWaiting": 24,
+      "DetachedAfterGrant": 24,
+      "Completed": 57767,
+      "Final": {
+        "Resources": 0,
+        "Waiting": 0,
+        "Active": 0,
+        "PeakPending": 16,
+        "Admitted": 57815,
+        "Refused": 361,
+        "CancelledWhileWaiting": 24,
+        "Released": 57791
+      },
+      "ArrivalDelayMs": {
+        "N": 58176,
+        "P50": 8.451099999947473,
+        "P95": 15.60840000002645,
+        "P99": 22.573600000003353,
+        "Max": 97.13120000000345
+      },
+      "ScheduledToCompletionMs": {
+        "N": 57767,
+        "P50": 213.65929999994114,
+        "P95": 235.43859999999404,
+        "P99": 1427.388500000001,
+        "Max": 2558.552000000025
+      },
+      "ActualToCompletionMs": {
+        "N": 57767,
+        "P50": 203.15820000041276,
+        "P95": 218.87129999999888,
+        "P99": 1418.032300000079,
+        "Max": 2557.943100000033
+      },
+      "CompletedQueueWaitMs": {
+        "N": 57767,
+        "P50": 0.016800000332295895,
+        "P95": 0.05759999994188547,
+        "P99": 1213.8541000001132,
+        "Max": 2357.002199999988
+      },
+      "SampleCount": 241,
+      "configuration": "Debug",
+      "sha256_trx": "ee8a2e542b2efcee4155e93be16024bb045aee4d85bf057dfb910f3e574bebb5"
+    }
+  ]
+}
