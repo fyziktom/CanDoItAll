@@ -17,18 +17,21 @@ namespace CanDoItAll.Tests.Components;
 internal sealed class ComponentTestHarness : IAsyncDisposable
 {
     private readonly bool _ownsTestEnvironment;
+    private readonly TestPromptPolicy? policy;
 
     private ComponentTestHarness(
         CanDoItAllTestEnvironment testEnvironment,
         bool ownsTestEnvironment,
         TestDatabaseProfile activeProfile,
-        BunitContext context)
+        BunitContext context,
+        TestPromptPolicy? policy)
     {
         TestEnvironment = testEnvironment;
         _ownsTestEnvironment = ownsTestEnvironment;
         ActiveProfile = activeProfile;
         RootPath = testEnvironment.RootPath;
         Context = context;
+        this.policy = policy;
     }
 
     public string RootPath { get; }
@@ -53,6 +56,7 @@ internal sealed class ComponentTestHarness : IAsyncDisposable
         var ownsTestEnvironment = options?.TestEnvironment is null;
         var testEnvironment = options?.TestEnvironment ?? CanDoItAllTestEnvironment.Create("candoitall-component-tests");
         BunitContext? context = null;
+        TestPromptPolicy? policy = null;
         try {
             var activeProfile = options?.ActiveProfile ?? testEnvironment.CreatePostgreSqlProfile("primary");
             context = new BunitContext();
@@ -109,12 +113,14 @@ internal sealed class ComponentTestHarness : IAsyncDisposable
             await TestApplicationBootstrap.InitializeSchemaAsync(
                 context.Services,
                 options?.SchemaModules ?? TestSchemaBootstrapModules.Default);
+            policy = await TestPromptPolicy.StartAsync(context.Services);
 
             context.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
-            return new ComponentTestHarness(testEnvironment, ownsTestEnvironment, activeProfile, context);
+            return new ComponentTestHarness(testEnvironment, ownsTestEnvironment, activeProfile, context, policy);
         } catch (Exception failure) {
             await TestFixtureCleanup.DisposeAfterFailureAsync(
                 failure,
+                policy,
                 context,
                 ownsTestEnvironment ? testEnvironment : null);
             throw;
@@ -122,6 +128,6 @@ internal sealed class ComponentTestHarness : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() {
-        return TestFixtureCleanup.DisposeAsync(Context, _ownsTestEnvironment ? TestEnvironment : null);
+        return TestFixtureCleanup.DisposeAsync(policy, Context, _ownsTestEnvironment ? TestEnvironment : null);
     }
 }

@@ -1,5 +1,3 @@
-using CanDoItAll.Modules.Prompts;
-using CanDoItAll.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
 using CanDoItAll.Tests.Support;
 
@@ -41,6 +39,7 @@ internal sealed class TestApplication : IAsyncDisposable
         var ownsTestEnvironment = options?.TestEnvironment is null;
         var testEnvironment = options?.TestEnvironment ?? CanDoItAllTestEnvironment.Create("candoitall-tests");
         ServiceProvider? provider = null;
+        TestPromptPolicy? policy = null;
         try {
             var activeProfile = options?.ActiveProfile ?? testEnvironment.CreatePostgreSqlProfile("primary");
             provider = await TestApplicationBootstrap.BuildServiceProviderAsync(
@@ -50,11 +49,12 @@ internal sealed class TestApplication : IAsyncDisposable
                 options?.ConfigurationOverrides,
                 options?.ConfigureServices);
 
-            var policy = await TestPromptPolicy.StartAsync(provider);
+            policy = await TestPromptPolicy.StartAsync(provider);
             return new TestApplication(testEnvironment, ownsTestEnvironment, activeProfile, provider, policy);
         } catch (Exception failure) {
             await TestFixtureCleanup.DisposeAfterFailureAsync(
                 failure,
+                policy,
                 provider,
                 ownsTestEnvironment ? testEnvironment : null);
             throw;
@@ -63,29 +63,5 @@ internal sealed class TestApplication : IAsyncDisposable
 
     public ValueTask DisposeAsync() {
         return TestFixtureCleanup.DisposeAsync(policy, Services, _ownsTestEnvironment ? TestEnvironment : null);
-    }
-}
-
-internal sealed class TestPromptPolicy(PromptPolicyRenewalService renewal) : IAsyncDisposable {
-    public static async Task<TestPromptPolicy?> StartAsync(IServiceProvider services) {
-        await using var scope = services.CreateAsyncScope();
-        if (scope.ServiceProvider.GetService<IPromptFirewall>() is not PromptFirewall) {
-            return null;
-        }
-        var worker = ActivatorUtilities.CreateInstance<PromptPolicyRenewalService>(services);
-        try {
-            await worker.StartAsync(CancellationToken.None);
-            return new(worker);
-        } catch {
-            worker.Dispose();
-            throw;
-        }
-    }
-
-    public async ValueTask DisposeAsync() {
-        using (renewal) {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            await renewal.StopAsync(timeout.Token);
-        }
     }
 }

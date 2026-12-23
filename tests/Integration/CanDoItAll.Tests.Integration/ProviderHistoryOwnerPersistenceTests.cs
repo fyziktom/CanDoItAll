@@ -27,15 +27,25 @@ public sealed class ProviderHistoryOwnerPersistenceTests {
         Type[] ownedTypes = [typeof(HistoryPartitionRow), typeof(HistoryStorageIdentity), typeof(HistoryPolicyRow),
             typeof(HistoryPolicyAuditRow), typeof(HistoryCheckpointRow), typeof(HistoryEntryRow),
             typeof(HistoryDetailRow), typeof(HistoryHostLeaseRow), typeof(HistorySourceRow),
-            typeof(HistoryOwnerRow), typeof(HistoryOutboxRow)];
-        Assert.Equal(ownedTypes.OrderBy(type => type.Name), ownerModel.GetEntityTypes()
-            .Select(entity => entity.ClrType).OrderBy(type => type.Name));
+            typeof(HistoryOwnerRow), typeof(HistoryOutboxRow), DispatchType("ProviderHistory_DispatchBudgets"),
+            DispatchType("ProviderHistory_DispatchResources"), DispatchType("ProviderHistory_DispatchTransfers"),
+            DispatchType("ProviderHistory_DispatchAttempts")];
+        var expected = ownedTypes.OrderBy(type => type.Name, StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected, ownerModel.GetEntityTypes()
+            .Select(entity => entity.ClrType).OrderBy(type => type.Name, StringComparer.Ordinal));
+        Assert.Equal(expected, HistoryTransferTargetPlan.EntityTypes.OrderBy(type => type.Name, StringComparer.Ordinal));
         foreach (var entity in ownerModel.GetEntityTypes()) {
             var completeEntity = Assert.IsAssignableFrom<IEntityType>(schemaModel.FindEntityType(entity.ClrType));
             Assert.Equal(completeEntity.ToDebugString(MetadataDebugStringOptions.LongDefault),
                 entity.ToDebugString(MetadataDebugStringOptions.LongDefault));
         }
         Assert.Throws<InvalidOperationException>(() => owner.Set<Project>().ToQueryString());
+
+        Type DispatchType(string table) {
+            var entity = Assert.Single(schemaModel.GetEntityTypes(), item => item.GetTableName() == table);
+            Assert.Equal(typeof(ProviderHistoryDbContext).Assembly, entity.ClrType.Assembly);
+            return entity.ClrType;
+        }
     }
 
     [Theory]
