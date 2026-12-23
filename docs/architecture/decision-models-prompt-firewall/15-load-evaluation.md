@@ -4,6 +4,8 @@
 
 **Ověřovací plán, bez výsledků měření.** Nejprve prokázat správnost pořadí a počtu skutečných účinků. Potom měřit cenu a propustnost stejného provozu. Rychlejší odeslání nesprávného obsahu ani rychlejší odmítání práce není zlepšení.
 
+[Řízené zkoušky L03 až L08](../../../tools/Validation/Prompts/prompt-qualification.md) popisují reprodukovatelné dílčí testy plánovače. U každého rozlišují řízený čas přenosu, skutečné měření a chybějící důkazy z cílového prostředí.
+
 ## Tři prostředí a srovnávací základ
 
 1. **Deterministická smyčka v CI.** Skutečná kompozice služeb včetně adaptérů, historie, firewallu, plánování a ovladače. Řídit čas, příchody a uvolnění odpovědí. Zastavit běh na pojmenovaném přechodu, třeba před přidělením místa, uvnitř posledního ověření, po hlavičkách a před potvrzením do DB. Nahradit až fyzický přenos nebo konkrétní výpočet. Žádné čekání odhadnutým počtem milisekund. Pojistka na skutečném čase jen odhalí uváznutí.

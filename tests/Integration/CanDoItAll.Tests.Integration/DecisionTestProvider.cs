@@ -41,6 +41,8 @@ internal static class DecisionTestProvider {
             Name = "Decision validation", Kind = local ? ProviderKind.Ollama : ProviderKind.OpenAi,
             Transport = local ? ProviderTransportKind.ChatCompletions : ProviderTransportKind.Responses,
             ApiKeyEnvironmentVariable = reference, BaseUrl = endpoint, DefaultModel = model, SuggestedModels = [model],
+            ModelPrices = local ? [] : ProviderPricingDefaults.CreateDefaultEditorModels(ProviderKind.OpenAi, model)
+                .Where(price => string.Equals(price.Model, model, StringComparison.OrdinalIgnoreCase)).ToList(),
             SupportsStreaming = false, SupportsTools = false, IsEnabled = true,
             ConfigurationJson = DecisionModelPolicy.Write("{}", [new(model, protocol, endpoint, LocalOnly: local, DecisionOnly: protocol != DecisionProtocol.StructuredChat)])
         });

@@ -39,7 +39,10 @@ Spouštějte z kořene repozitáře s Pythonem 3.10 nebo novějším. Stačí st
 python -B -m unittest discover -s tools/Validation/Prompts -v
 python -B tools/Validation/Prompts/qualify_prompts.py local.trx --output local-report.json
 python -B tools/Validation/Prompts/qualify_prompts.py local.trx live.trx --require-live --output paired-report.json
+python -B tools/Validation/Prompts/compare_qualifications.py --first local.trx live.trx --second local2.trx live2.trx --output stability.json
 ~~~
+
+[Srovnání opakování](compare_qualifications.py) vyžaduje dvě dokončené série se stejnou sadou, předpisem otázky a označením společných metod. Otisk sestavení se mezi sériemi může změnit, v každé sérii musí být jednotný. Nově dostupná metoda zůstane mimo páry. Pro každou shodnou rodinu a jazyk se při výchozích mezích sledují zvlášť rozdíly důkazu, skóre, verdiktu a výsledného povolení. Opakování nezvyšuje počet rodin. Změnu nelze bez kontroly dalších proměnných připsat změně jediné komponenty.
 
 [Vyhodnocení](qualify_prompts.py) přijímá jen příslušné řádky `Q16` z vlastních TRX. Odmítá duplicitní či chybějící pozice, záměnu klíčů, neplatná čísla, rozdílné otisky dat, výchozí otázky nebo sestavení a odlišné verdikty proti nezávislé kontrole mezí. Kód 2 znamená nepoužitelný vstup nebo chybu zápisu, 1 znamená výstup s technickým selháním a 0 dokončené měření. [Kontrolní výpočty](test_qualify_prompts.py) zahrnují i příklad 300 případů z kapitoly 16.
 

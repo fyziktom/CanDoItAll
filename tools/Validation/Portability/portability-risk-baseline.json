@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-22T23:40:43.969616+00:00",
+  "generated_utc": "2026-12-23T13:14:02.735530+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16493,
+  "allowance_count": 16505,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -14813,6 +14813,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222231505_AddSimpleChatPromptClaims.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "f4075e508ff4e29f42e7676b71aedb02f6fb135ff59f1970172dad48943c8f9e",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "1925c5d71425bbff62aefd873d1a1cafca2ac0968ac01d4d37053463ad9196db",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "1dc0309b2cf40aeafa3725c76067dcd5d362a936626c1acd6386b0f56304c17a",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "4c9533c85f5de00bd8099fe29f97890845900aafa404660b2b2261eeb60c8ee8",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "a6d335023b63265a9984a7f912f683a64d6eef8abf5a0bfe912afb9ed74b1858",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "12c7d28210f685f8b2e84acc92a37ed2fcc95910d0884bb2061dc83486d02fdb",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "1601710985c766885727ce99c9511bd20d3c91cb144e0968c43807e804e33cd4",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "ac8c88e72f73f706afbf2371d1a80aeab133fae24468f5cd54904ed9ceb20a36",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "b9a8dcf57dea8de3d1ae0445bff937212f59efc6434cadddb92cd24795b17cd5",
       "count": 1
     },
     {
@@ -87143,6 +87191,30 @@
       "path": "tools/Validation/Portability/scan_portability.py",
       "category": "windows-path",
       "source_fingerprint": "c66d0f4788c2268f40dc842fdb8282d1661a15951a24adf86bb3092b1f1511fb",
+      "count": 1
+    },
+    {
+      "path": "tools/Validation/Prompts/qualify_prompts.py",
+      "category": "process-domain",
+      "source_fingerprint": "045571e7684fefd279014bf0ca51a6c67c342c0e8c4fd6777283f06986145022",
+      "count": 1
+    },
+    {
+      "path": "tools/Validation/Prompts/qualify_prompts.py",
+      "category": "process-domain",
+      "source_fingerprint": "3a5a1d71cf6406739b6b4493b97b6630ec4025071b5267a09cf3385f96fb835f",
+      "count": 1
+    },
+    {
+      "path": "tools/Validation/Prompts/qualify_prompts.py",
+      "category": "process-domain",
+      "source_fingerprint": "e58710d3e4be851230379a6109a3f10f40d709810e9a4a032054e0d5de7ec6a9",
+      "count": 1
+    },
+    {
+      "path": "tools/Validation/Prompts/test_qualify_prompts.py",
+      "category": "process-domain",
+      "source_fingerprint": "9bb558e8c5f935f38759c8e2ae9cdb0ec5d5366a2230e7562fc4f1d60f636a06",
       "count": 1
     },
     {

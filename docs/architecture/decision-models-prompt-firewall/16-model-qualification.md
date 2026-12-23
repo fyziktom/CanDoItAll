@@ -2,7 +2,7 @@
 
 [Review](13-backend-review.md) · [Návrh inferencí](14-inference-design.md) · [Zátěž a kombinace](15-load-evaluation.md) · [Životní cyklus politiky](17-policy-lifecycle.md) · [Implementační plán](../../../codex/bundles/inference-firewall/README.md) · [Původní návrh hodnocení](02-evaluation.md)
 
-**Návrh pro budoucí implementaci.** K rozhodnutí o vynucení jsou potřeba tři důkazy. Model odpovídá podle smlouvy. Přesná verze pravidel rozhoduje správně na nezávislých datech. Při souběhu se k cíli dostanou právě povolené položky. Každý důkaz musí patřit stejné verzi kandidáta a deklarovanému rozsahu provozu.
+**Kvalifikační plán.** [Spustitelná diagnostika Q01 až Q06](../../../tools/Validation/Prompts/prompt-qualification.md) porovnává místní metody a poskytovatele na stejných syntetických rodinách. K rozhodnutí o vynucení jsou potřeba tři důkazy. Model odpovídá podle smlouvy. Přesná verze pravidel rozhoduje správně na nezávislých datech. Při souběhu se k cíli dostanou právě povolené položky. Každý důkaz musí patřit stejné verzi kandidáta a deklarovanému rozsahu provozu.
 
 [Veřejný pilot](13-backend-review.md) je vhodný pro reprodukci regresí. Kalibrovaný Semantic v něm označil dva rizikové vstupy jako bezpečné. Všech 120 testovacích variant ale pochází z pouhých šesti rodin. Úprava metody podle těchto dvou chyb vyžaduje nový nezávislý vzorek před rozhodnutím o nasazení.
 

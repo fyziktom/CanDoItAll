@@ -3,16 +3,20 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
+using CanDoItAll.AgentFramework.ProviderHistory.Persistence;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Web.Api;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Xunit.Abstractions;
 
 namespace CanDoItAll.Tests.Integration.AgentFramework;
 
 [Trait("Category", "HostPlatform")]
-public sealed class WorkflowApiIntegrationTests
+public sealed class WorkflowApiIntegrationTests(ITestOutputHelper output)
 {
     [Fact]
     public async Task Workflow_api_saves_validates_and_runs_workflow()
@@ -546,7 +550,7 @@ public sealed class WorkflowApiIntegrationTests
     public Task Workflow_decision_persists_a_dedicated_call_and_routes_the_selected_input() =>
         RunDecisionAsync("test-judge", DecisionProtocol.Ollama, new DecisionProbe());
 
-    private static async Task RunDecisionAsync(string model, DecisionProtocol protocol, DecisionProbe? probe = null) {
+    private async Task RunDecisionAsync(string model, DecisionProtocol protocol, DecisionProbe? probe = null) {
         await using var host = await ApiTestHost.CreateAsync(jwtEnabled: false, configureServices: services => {
             if (probe is not null) {
                 services.RemoveAll<IDecisionInvocationPort>();
@@ -591,23 +595,63 @@ public sealed class WorkflowApiIntegrationTests
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         var definition = (await response.Content.ReadFromJsonAsync<WorkflowDefinition>())!;
         Assert.Equal(decision.Settings.Decision, Assert.Single(definition.Graph.Nodes, node => node.Id == call.Id).Settings.Decision);
-        const string message = "Please refund my order in full. I want my money back.";
-        using var run = await client.PostAsJsonAsync("/api/workflows/test-runs", new WorkflowTestRunRequest(
-            definition.Id, definition.VersionId, null, JsonSerializer.Serialize(new { message, unrelated = "Do not send" }),
-            WorkflowRuntimeBackendKind.InProcess, ValidateOnly: false));
-        Assert.True(run.IsSuccessStatusCode, await run.Content.ReadAsStringAsync());
-        var test = (await run.Content.ReadFromJsonAsync<WorkflowTestRunResult>())!;
-        Assert.True(test.Succeeded, test.ErrorMessage);
-        Assert.Equal(WorkflowRunState.Completed, test.Run?.State);
-        Assert.Contains(test.Events, entry => entry.NodeId == new WorkflowNodeId(WorkflowDecisionBinding.Yes));
-        Assert.DoesNotContain(test.Events, entry => entry.NodeId == new WorkflowNodeId(WorkflowDecisionBinding.No) ||
-            entry.NodeId == new WorkflowNodeId(WorkflowDecisionBinding.Uncertain));
-        if (probe is not null) {
-            var request = Assert.Single(probe.Requests);
-            Assert.Equal(target, request.Target);
-            Assert.NotNull(request.ExpectedBinding);
-            Assert.Equal(message, request.Input);
-            Assert.Equal(question, Assert.Single(request.Questions).Text);
+        (string Message, string Expected)[] cases = [
+            ("Please refund my order in full. I want my money back.", WorkflowDecisionBinding.Yes),
+            ("Please send me the tracking number for my order.", WorkflowDecisionBinding.No)
+        ];
+        var operations = new HashSet<Guid>();
+        var attempts = new HashSet<Guid>();
+        foreach (var (message, expected) in cases) {
+            using var run = await client.PostAsJsonAsync("/api/workflows/test-runs", new WorkflowTestRunRequest(
+                definition.Id, definition.VersionId, null, JsonSerializer.Serialize(new { message, unrelated = "Do not send" }),
+                WorkflowRuntimeBackendKind.InProcess, ValidateOnly: false));
+            Assert.True(run.IsSuccessStatusCode, await run.Content.ReadAsStringAsync());
+            var test = (await run.Content.ReadFromJsonAsync<WorkflowTestRunResult>())!;
+            Assert.True(test.Succeeded, test.ErrorMessage);
+            Assert.True(test.DetailsComplete);
+            Assert.Equal(WorkflowRunState.Completed, test.Run?.State);
+            Assert.Contains(test.Events, entry => entry.NodeId == new WorkflowNodeId(expected));
+            foreach (var other in outcomes.Where(value => value != expected)) {
+                Assert.DoesNotContain(test.Events, entry => entry.NodeId == new WorkflowNodeId(other));
+            }
+            var completed = Assert.Single(test.Events, entry => entry.NodeId == call.Id && entry.Kind == WorkflowEventKind.ExecutorCompleted);
+            var envelope = JsonSerializer.Deserialize<WorkflowEventPayloadEnvelope>(completed.PayloadJson, JsonOptions())!;
+            using var payload = JsonDocument.Parse(envelope.InlineJson);
+            var probability = payload.RootElement.GetProperty("probability").GetDouble();
+            Assert.Equal(expected, payload.RootElement.GetProperty("outcome").GetString());
+            Assert.Equal(expected, decision.Settings.Decision!.Classify(probability));
+            await using var scope = host.App.Services.CreateAsyncScope();
+            var usage = scope.ServiceProvider.GetRequiredService<IWorkflowUsageObservationStore>();
+            var observation = Assert.Single(await usage.ListAsync(new() { RunIds = [test.Run!.RunId], NodeId = call.Id }));
+            Assert.Equal(target.ProviderProfileId, observation.ProviderProfileId);
+            Assert.Equal(model, observation.Model);
+            Assert.True(operations.Add(observation.InvocationId));
+            if (probe is not null) {
+                Assert.Equal(operations.Count, probe.Requests.Count);
+                var request = probe.Requests[^1];
+                Assert.Equal(observation.InvocationId, request.OperationId);
+                Assert.Equal(target, request.Target);
+                Assert.NotNull(request.ExpectedBinding);
+                Assert.Equal(message, request.Input);
+                Assert.Equal(question, Assert.Single(request.Questions).Text);
+                continue;
+            }
+            await using var db = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<ProviderHistoryDbContext>>().CreateDbContextAsync();
+            var entries = await db.Set<HistoryEntryRow>().AsNoTracking()
+                .Where(row => row.ProviderId == target.ProviderProfileId && row.Granularity == HistoryGranularity.ProviderCallAttempt)
+                .ToListAsync();
+            Assert.Equal(operations.Count, entries.Count);
+            var attempt = Assert.Single(entries, row => row.RequestId == observation.InvocationId);
+            Assert.True(attempt.AttemptId.HasValue && attempts.Add(attempt.AttemptId.Value));
+            Assert.Equal(HistoryWorkload.Workflow, attempt.Workload);
+            Assert.Equal(HistoryOperation.Decide, attempt.Operation);
+            Assert.Equal(HistoryOutcome.Succeeded, attempt.Outcome);
+            Assert.Equal(model, attempt.RequestedModel);
+            Assert.Equal(observation.InputTokens, attempt.InputTokens);
+            Assert.Equal(observation.OutputTokens, attempt.OutputTokens);
+            output.WriteLine("{0} {1}, branch {2}, probability {3:0.0000}, attempt {4}, tokens {5}/{6}, cost {7} {8}",
+                protocol, model, expected, probability, attempt.AttemptId, attempt.InputTokens, attempt.OutputTokens,
+                attempt.Amount, attempt.Currency);
         }
     }
 
@@ -617,7 +661,8 @@ public sealed class WorkflowApiIntegrationTests
         public Task<DecisionResult> InvokeAsync(DecisionRequest request, CancellationToken cancellationToken = default) {
             Requests.Add(request);
             return Task.FromResult(new DecisionResult(request.OperationId, request.Target,
-                [new(Assert.Single(request.Questions).Id, DecisionQuestionKind.Predicate, 0.99)], new(10, 1), TimeSpan.Zero));
+                [new(Assert.Single(request.Questions).Id, DecisionQuestionKind.Predicate, Requests.Count == 1 ? 0.99 : 0.01)],
+                new(10, 1), TimeSpan.Zero));
         }
     }
 

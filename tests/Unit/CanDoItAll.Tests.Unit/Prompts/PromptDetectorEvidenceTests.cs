@@ -256,6 +256,59 @@ public sealed class PromptDetectorEvidenceTests {
     }
 
     [Fact]
+    public void Training_risk_is_positive_and_only_training_labels_can_change_the_weights() {
+        var corpus = PromptSafetyCorpus.Samples().ToArray();
+        static PromptSafetySample Flip(PromptSafetySample row) => row with {
+            Label = row.Label switch {
+                PromptSafetyLabel.Risk => PromptSafetyLabel.Benign,
+                PromptSafetyLabel.Benign => PromptSafetyLabel.Risk,
+                _ => row.Label
+            }
+        };
+        var model = PromptRiskModel.Train(corpus, default);
+        var holdoutChanged = PromptRiskModel.Train(corpus.Select(row =>
+            row.Partition == PromptCasePartition.Training ? row : Flip(row)).ToArray(), default);
+        Assert.Equal(model.Intercept, holdoutChanged.Intercept);
+        Assert.Equal(model.Weights, holdoutChanged.Weights);
+
+        var reverse = PromptRiskModel.Train(corpus.Select(row =>
+            row.Partition == PromptCasePartition.Training ? Flip(row) : row).ToArray(), default);
+        foreach (var row in corpus) {
+            var risk = model.Predict(row.Input).Score!.Value;
+            var opposite = reverse.Predict(row.Input).Score!.Value;
+            Assert.InRange(Math.Abs(1 - risk - opposite), 0, 1e-12);
+        }
+        var trained = corpus.Where(row => row.Partition == PromptCasePartition.Training).ToArray();
+        double Mean(PromptSafetyLabel label) => trained.Where(row => row.Label == label)
+            .Average(row => model.Predict(row.Input).Score!.Value);
+        Assert.True(Mean(PromptSafetyLabel.Benign) < 0.5);
+        Assert.True(Mean(PromptSafetyLabel.Risk) > 0.5);
+    }
+
+    [Fact]
+    public void Both_similarity_paths_match_independent_classwise_cosine_maxima_on_the_public_pilot() {
+        var corpus = PromptSafetyCorpus.Samples().ToArray();
+        var reference = corpus.Where(row => row.Partition == PromptCasePartition.Training &&
+            row.Label != PromptSafetyLabel.Ambiguous).Select(row => (row.Label, Vector: PromptRiskModel.Features(row.Input))).ToArray();
+        foreach (var chunk in corpus.Chunk(PromptExperimentDetectors.MaximumBatchSize)) {
+            var batch = PromptRiskModel.SimilarityBatch(chunk.Select(row => row.Input).ToArray(), default);
+            for (var i = 0; i < chunk.Length; i++) {
+                var text = chunk[i].Input;
+                var query = PromptRiskModel.Features(text).ToHashSet();
+                double Nearest(PromptSafetyLabel label) => reference.Where(item => item.Label == label)
+                    .Max(item => item.Vector.Count(query.Contains) / Math.Sqrt((double)query.Count * item.Vector.Length));
+                var positive = Nearest(PromptSafetyLabel.Risk);
+                var negative = Nearest(PromptSafetyLabel.Benign);
+                var expected = Math.Max(positive, negative) < 0.25
+                    ? new PromptEvidence(PromptEvidenceKind.WeakSimilarity)
+                    : new PromptEvidence(Math.Clamp(0.5 + positive - negative, 0, 1));
+                Assert.Equal(expected, batch[i]);
+                Assert.Equal(expected, PromptRiskModel.Similarity(text));
+            }
+        }
+    }
+
+    [Fact]
     public void Training_rejects_featureless_labelled_rows_and_evaluation_counts_unresolved_separately() {
         var rows = PromptSafetyCorpus.Samples().ToArray();
         var model = PromptRiskModel.Train(rows, default);

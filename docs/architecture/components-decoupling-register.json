@@ -10759,7 +10759,7 @@
     {
       "identity": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.Templates/CanDoItAll.AgentFramework.Workflows.Templates.csproj",
       "path": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.Templates/CanDoItAll.AgentFramework.Workflows.Templates.csproj",
-      "sha256_lf": "4af883fbd56d9744a90f8496e8e827a81913a839615563f70cc65da500d4aa6f",
+      "sha256_lf": "8f53a211263cd8c66f72654db621522d7561987950eb43072242ce1a815f4c1d",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -15074,7 +15074,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.Prompts/Components/PromptPolicyHost.razor",
-      "sha256_lf": "370fc2aea5eb6b7f5ead51f3b1fbfff2837ca413505a41562b9df87b37343e19",
+      "sha256_lf": "3d5ad64b61185247068db72a6603a83a9a082adcbd1a20f895385d28a72155a1",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Prompts.Components.PromptPolicyHost",
@@ -36879,7 +36879,7 @@
     {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptPolicySurface.razor",
       "path": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptPolicySurface.razor",
-      "sha256_lf": "1c2a92b1e3c441421d1166ea2f9fdbf36c8adcdc9dd17a909a596dbf4f35686d",
+      "sha256_lf": "b058096e44387be9c62936db7c7d9b347d1d2cb2426f9489abcdc8bfa561cce6",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Prompts.UI.Gallery.PromptPolicySurface",
@@ -36901,7 +36901,7 @@
       "assets": "CanDoItAll.Prompts.UI",
       "scenario": "CanDoItAll.Prompts.UI",
       "evidence": "CanDoItAll.Prompts.UI",
-      "rationale": "The renderer exposes a scoped rule draft, simulation results and the administrative history to its host."
+      "rationale": "The renderer edits scoped input and output rules, confirms removal and displays simulation and audit results. The host validates, simulates and publishes the draft."
     },
     {
       "identity": "src/UI/CanDoItAll.Prompts.UI/Gallery/PromptSuiteRunSurface.razor",
