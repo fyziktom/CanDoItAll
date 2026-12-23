@@ -1379,16 +1379,19 @@ internal static class AgentsApi
         IProviderRuntimeAdministrationService providerAdministration,
         CancellationToken cancellationToken)
     {
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.ProviderTest,
-            PromptProtectionApi.ProviderInput(request.SystemPrompt, request.Messages, request.Prompt))) is { } denied) {
-            return denied;
-        }
         try
         {
-            return Results.Ok(await providerAdministration.RunProviderTestChatAsync(
-                providerId,
-                ProviderHistoryRequestContext.WithCaller(request, context),
-                cancellationToken));
+            var (approved, denied) = await PromptProtectionApi.AuthorizeProviderAsync(context, request, Guid.CreateVersion7());
+            if (denied is not null) {
+                return denied;
+            }
+            var result = await providerAdministration.RunProviderTestChatAsync(providerId, approved!, cancellationToken);
+            await approved!.RevalidateAsync!(cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (CanDoItAll.Modules.Prompts.PromptPolicyUnavailableException) {
+            var inspection = new PromptInspection(false, PromptVerdict.Unavailable);
+            return PromptProtectionApi.Failure(inspection.StatusCode, inspection.Code, inspection.Message);
         }
         catch (ProviderFailureBoundaryException exception) when (exception.IsPromptRejection) {
             var verdict = exception.DiagnosticStatusCode switch {
@@ -1999,12 +2002,14 @@ internal static class AgentsApi
         {
             return validation;
         }
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentChatApi, request.Prompt, agentId,
-            HasAttachments: request.AttachmentPaths is { Count: > 0 })) is { } denied) {
+        var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
+        var attachments = request.AttachmentPaths?.ToArray();
+        var authorization = await PromptProtectionApi.AuthorizeAgentAsync(context, workspaceService,
+            PromptChannel.AgentChatApi, agentId, operationId, request.Prompt, attachments);
+        if (await PromptProtectionApi.CheckAgentAsync(context, agentId, authorization) is { } denied) {
             return denied;
         }
-
-        var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
+        cancellationToken.ThrowIfCancellationRequested();
         AgentActivityApiResults.SetOperationIdHeader(context.Response, operationId);
         try
         {
@@ -2017,8 +2022,10 @@ internal static class AgentsApi
                     Context = ProviderHistoryRequestContext.ForExecution(null, context)
                 },
                 cancellationToken,
-                request.AttachmentPaths);
-            return Results.Ok(AgentApiResponseMapper.ToChatRunResult(result));
+                attachments);
+            return await PromptProtectionApi.CheckAgentAsync(context, agentId, authorization) is null
+                ? Results.Ok(AgentApiResponseMapper.ToChatRunResult(result))
+                : Results.Conflict(AgentActivityApiResults.WithheldResult(context));
         }
         catch (AgentExecutionActivityAdmissionException exception)
         {
@@ -3027,20 +3034,25 @@ internal static class AgentsApi
         {
             return validation;
         }
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentRunApi, request.Prompt, request.AgentId,
-            HasAttachments: request.InputAttachmentPaths is { Count: > 0 })) is { } denied) {
+        var attachments = request.InputAttachmentPaths?.ToArray();
+        var authorization = await PromptProtectionApi.AuthorizeAgentAsync(context, workspaceService,
+            PromptChannel.AgentRunApi, request.AgentId, request.InitialActivityOperationId, request.Prompt, attachments);
+        if (await PromptProtectionApi.CheckAgentAsync(context, request.AgentId, authorization) is { } denied) {
             return denied;
         }
-
+        cancellationToken.ThrowIfCancellationRequested();
         AgentActivityApiResults.SetOperationIdHeader(
             context.Response,
             request.InitialActivityOperationId);
         try
         {
             var result = await workspaceService.ExecuteRunAsync(request with {
-                Context = ProviderHistoryRequestContext.ForExecution(request.Context, context)
+                Context = ProviderHistoryRequestContext.ForExecution(request.Context, context),
+                InputAttachmentPaths = attachments
             }, cancellationToken);
-            return Results.Ok(AgentApiResponseMapper.ToExecutionRunResult(result));
+            return await PromptProtectionApi.CheckAgentAsync(context, request.AgentId, authorization) is null
+                ? Results.Ok(AgentApiResponseMapper.ToExecutionRunResult(result))
+                : Results.Conflict(AgentActivityApiResults.WithheldResult(context));
         }
         catch (AgentJsonSchemaOutputContractException exception)
         {

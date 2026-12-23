@@ -179,6 +179,9 @@
     private string managerChatPendingPrompt = string.Empty;
     private IReadOnlyList<string> managerChatDraftAttachmentPaths = [];
     private int managerChatComposerKey;
+    private VoiceDraft managerVoiceDraft;
+    private long managerDraftRevision;
+    private CancellationTokenSource managerVoiceLifetime = new();
     private bool managerChatIsLoading;
     private long managerChatLoadGeneration;
     private Guid managerChatVoiceOwnerId = Guid.NewGuid();
@@ -1581,6 +1584,7 @@
     }
 
     private Task HandleManagerChatDraftPromptChangedAsync(string value) {
+        managerDraftRevision++;
         managerChatDraftPrompt = value;
         return Task.CompletedTask;
     }
@@ -1618,7 +1622,7 @@
                             RuntimeToolProvidersEnabled: false,
                             WorkspaceToolsEnabled: false)
                         : AgentChatExecutionBehavior.Default
-                });
+                }, managerVoiceLifetime.Token);
             managerChatActivityStreamId = operation.StreamId;
             await InvokeAsync(StateHasChanged);
             var result = await operation.Completion;
@@ -1643,6 +1647,7 @@
             if (managerChatVoiceModeEnabled && result.AssistantMessage is { Content: var spokenContent } && !string.IsNullOrWhiteSpace(spokenContent)) {
                 await SpeakManagerChatTextAsync(spokenContent);
             }
+        } catch (OperationCanceledException) when (!IsCurrentManagerChatContext(operationContext)) {
         } catch (Exception exception) when (exception is not OperationCanceledException) {
             if (!IsCurrentManagerChatContext(operationContext)) {
                 return;
@@ -1918,13 +1923,15 @@
             managerChatVoiceStarting = true;
             SetManagerChatVoiceStatus("Requesting microphone", "info");
             try {
-                await JsRuntime.InvokeVoidAsync("CanDoItAll.agentFramework.voice.startRecordingForOwner", operationContext.VoiceOwnerId.ToString("N"));
+                managerVoiceDraft = VoiceDraft.Capture(managerChatDraftPrompt, managerChatDraftAttachmentPaths.Count, managerDraftRevision);
+                await JsRuntime.InvokeVoidAsync("CanDoItAll.agentFramework.voice.startRecordingForOwner", managerVoiceLifetime.Token, operationContext.VoiceOwnerId.ToString("N"));
                 if (!IsCurrentManagerChatContext(operationContext)) {
                     return;
                 }
                 managerChatVoiceModeEnabled = true;
                 managerChatVoiceRecording = true;
                 SetManagerChatVoiceStatus("Recording", "danger");
+            } catch (OperationCanceledException) when (!IsCurrentManagerChatContext(operationContext)) {
             } catch (Exception exception) when (exception is not OperationCanceledException) {
                 if (!IsCurrentManagerChatContext(operationContext)) {
                     return;
@@ -1956,30 +1963,45 @@
                 return;
             }
 
+            var token = managerVoiceLifetime.Token;
             var recording = await JsRuntime.InvokeAsync<BrowserVoiceRecording>(
-                "CanDoItAll.agentFramework.voice.stopRecordingForOwner", operationContext.VoiceOwnerId.ToString("N"));
+                "CanDoItAll.agentFramework.voice.stopRecordingForOwner", token, operationContext.VoiceOwnerId.ToString("N"));
             if (!IsCurrentManagerChatContext(operationContext)) {
                 return;
             }
-            var transcription = await voiceService.TranscribeAsync(recording.ToTranscriptionRequest());
+            var transcription = await recording.TranscribeAsync(voiceService, _ => VerifyManagerVoiceAsync(operationContext), token);
             if (!IsCurrentManagerChatContext(operationContext)) {
                 return;
             }
 
-            managerChatDraftPrompt = transcription.Text;
+            var merged = managerVoiceDraft.Append(managerChatDraftPrompt, managerChatDraftAttachmentPaths.Count, managerDraftRevision, transcription.Text);
+            managerChatDraftPrompt = merged.Text;
+            managerDraftRevision++;
             managerChatComposerKey++;
+            if (!merged.Send) {
+                SetManagerChatVoiceStatus("Review draft", "info");
+                return;
+            }
             SetManagerChatVoiceStatus("Sending", "info");
             await SendManagerChatMessageAsync();
+        } catch (OperationCanceledException) when (!IsCurrentManagerChatContext(operationContext)) {
         } catch (Exception exception) when (exception is not OperationCanceledException) {
             if (!IsCurrentManagerChatContext(operationContext)) {
                 return;
             }
-            SetManagerChatVoiceStatus("Voice failed", "danger", exception.Message);
+            SetManagerChatVoiceStatus("Voice failed", "danger", "The recording could not be transcribed.");
         } finally {
             if (OwnsManagerChatOperation(operationContext)) {
                 managerChatVoiceTranscribing = false;
             }
         }
+    }
+
+    private ValueTask VerifyManagerVoiceAsync(ManagerChatOperationContext context) {
+        if (!IsCurrentManagerChatContext(context) || !CanUseManagerChatVoiceMode) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
+        }
+        return ValueTask.CompletedTask;
     }
 
     private Task SpeakLatestManagerChatAssistantMessageAsync() {
@@ -2023,7 +2045,9 @@
             await foreach (var synthesis in voiceService.SynthesizeChunksAsync(new AgentVoiceSynthesisRequest(
                                text,
                                voiceAccess,
-                               SuppressIdentifierOmissionNotice: suppressIdentifierNotice))) {
+                               SuppressIdentifierOmissionNotice: suppressIdentifierNotice) {
+                                   RevalidateAsync = _ => VerifyManagerVoiceAsync(operationContext)
+                               }, managerVoiceLifetime.Token)) {
                 if (!IsCurrentManagerChatContext(operationContext)) {
                     return;
                 }
@@ -2045,11 +2069,12 @@
             if (IsCurrentManagerChatContext(operationContext)) {
                 SetManagerChatVoiceStatus(queuedChunks == 1 ? "Audio ready" : $"Audio ready ({queuedChunks} chunks)", "success");
             }
+        } catch (OperationCanceledException) when (!IsCurrentManagerChatContext(operationContext)) {
         } catch (Exception exception) when (exception is not OperationCanceledException) {
             if (!IsCurrentManagerChatContext(operationContext)) {
                 return;
             }
-            SetManagerChatVoiceStatus("Speak failed", "danger", exception.Message);
+            SetManagerChatVoiceStatus("Speak failed", "danger", "The response could not be played.");
         } finally {
             if (OwnsManagerChatOperation(operationContext)) {
                 managerChatVoiceSpeaking = false;
@@ -2089,6 +2114,10 @@
     private void ResetManagerChatVoiceState() {
         var previousOwnerId = managerChatVoiceOwnerId;
         managerChatVoiceOwnerId = Guid.NewGuid();
+        var previousLifetime = managerVoiceLifetime;
+        managerVoiceLifetime = new();
+        previousLifetime.Cancel();
+        previousLifetime.Dispose();
         managerChatVoiceModeEnabled = false;
         managerChatVoiceRecording = false;
         managerChatVoiceStarting = false;
@@ -2661,6 +2690,8 @@
         }
 
         isDisposed = true;
+        await managerVoiceLifetime.CancelAsync();
+        managerVoiceLifetime.Dispose();
         if (boundDraftSlot?.Read<TabDrafts>() is { } saved && ReferenceEquals(saved.Definition, definitionDraft)) {
             boundDraftSlot.Store(saved with {
                 OutcomeUnknown = definitionOutcomeUnknown || definitionOperation is not null && !definitionOutcomeKnown,

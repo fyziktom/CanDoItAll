@@ -174,6 +174,9 @@ public sealed class SharedProviderRelayTarget
 
     public SharedProviderThinkingCapability? Thinking { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<CancellationToken, ValueTask<bool>>? IsTargetCurrentAsync { get; init; }
+
     public bool Supports(SharedProviderRelayOperation operation)
         => Enum.IsDefined(operation) && Support.Operations.Contains(operation);
 
@@ -433,6 +436,9 @@ public sealed class SharedProviderRelayApplicationRequest
     public ReadOnlyMemory<byte> PayloadUtf8 => payloadUtf8;
 
     public SharedProviderRelayRequestContext Context { get; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
 }
 
 public sealed record SharedProviderRelayDispatchRequest

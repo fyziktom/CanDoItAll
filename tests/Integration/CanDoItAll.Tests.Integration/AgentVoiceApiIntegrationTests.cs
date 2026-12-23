@@ -103,6 +103,74 @@ public sealed partial class AgentVoiceApiIntegrationTests {
     }
 
     [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    public async Task Audio_payload_limit_uses_the_received_bytes_even_without_a_content_length(bool chunked, int extra) {
+        var voice = new VoiceHarness { Transcript = "ok" };
+        await using var host = await CreateHostAsync(voice);
+        using var content = new MultipartFormDataContent();
+        const int limit = 25 * 1024 * 1024;
+        AddAudio(content, "file", "sound.wav", "audio/wav", new byte[limit + extra]);
+        using var request = new HttpRequestMessage(HttpMethod.Post, TranscriptionsPath) { Content = content };
+        request.Headers.TransferEncodingChunked = chunked;
+        using var result = await host.Client.SendAsync(request);
+        if (extra == 0) {
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            Assert.Equal(limit, Assert.Single(voice.Transcriptions).AudioBytes.Length);
+        } else {
+            Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+            Assert.Empty(voice.Transcriptions);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Invalid_final_chunk_rejects_the_whole_recording_without_a_partial_transcript(bool chunked) {
+        var voice = new VoiceHarness();
+        await using var host = await CreateHostAsync(voice);
+        using var form = new MultipartFormDataContent();
+        for (var index = 0; index < 12; index++) {
+            AddAudio(form, "chunks", $"chunk-{index}.wav", "audio/wav", index == 11 ? [] : [1]);
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Post, TranscriptionsPath) { Content = form };
+        request.Headers.TransferEncodingChunked = chunked;
+        using var result = await host.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+        Assert.Empty(voice.Transcriptions);
+    }
+
+    [Fact]
+    public async Task Input_capacity_rejects_before_transcription_and_is_reusable_after_release() {
+        var voice = new VoiceHarness();
+        await using var host = await CreateHostAsync(voice);
+        var capacity = host.App.Services.GetRequiredService<AgentVoiceInputCapacity>();
+        using var first = capacity.Reserve("one", 25 * 1024 * 1024, AgentVoiceInputCapacity.MaximumRequestBytes);
+        using var second = capacity.Reserve("two", 25 * 1024 * 1024, AgentVoiceInputCapacity.MaximumRequestBytes);
+        using var refused = await SendVoiceAsync(host.Client, true);
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Empty(voice.Transcriptions);
+        first.Dispose();
+        using var accepted = await SendVoiceAsync(host.Client, true);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Single(voice.Transcriptions);
+    }
+
+    [Theory]
+    [InlineData(4096, HttpStatusCode.OK)]
+    [InlineData(4097, HttpStatusCode.BadRequest)]
+    public async Task Speech_limits_utf16_input_before_synthesis(int units, HttpStatusCode expected) {
+        var voice = new VoiceHarness();
+        await using var host = await CreateHostAsync(voice);
+        var text = new string('x', units - 2) + "🎵";
+        using var response = await host.Client.PostAsJsonAsync(SpeechPath, new { text });
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Equal(expected == HttpStatusCode.OK ? 1 : 0, voice.CallCount);
+    }
+
+    [Theory]
     [InlineData(InvalidSpeech.Blank)]
     [InlineData(InvalidSpeech.Null)]
     [InlineData(InvalidSpeech.TooLong)]

@@ -10,6 +10,8 @@ public sealed record DecisionRequest(Guid OperationId, DecisionTarget Target, st
     [JsonIgnore] public bool RequireLocal { get; init; }
     [JsonIgnore] public DecisionModelBinding? ExpectedBinding { get; init; }
     [JsonIgnore] public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
+    [JsonIgnore] public Func<CancellationToken, ValueTask>? AuthorizeProbeAsync { get; init; }
+    [JsonIgnore] public Func<CancellationToken, ValueTask>? ConfirmPolicyAsync { get; init; }
     [JsonIgnore] public HistoryInvocationContext? History { get; init; }
     [JsonIgnore] public HistoryCaller? Caller { get; init; }
     [JsonIgnore] public HistoryWorkload Workload { get; init; } = HistoryWorkload.Direct;
@@ -32,7 +34,10 @@ public interface IDecisionInvocationPort {
 
 public enum DecisionFailureKind { InvalidRequest, Unsupported, Busy, InvalidResponse, Refused, ProviderFailure, TimedOut }
 
-public sealed class DecisionInvocationException(DecisionFailureKind kind)
+public enum DecisionDelivery { DeliveryUnknown, NotSent, ResponseReceived }
+
+public sealed class DecisionInvocationException(DecisionFailureKind kind, DecisionDelivery delivery = DecisionDelivery.DeliveryUnknown)
     : Exception($"Decision invocation failed ({kind}).") {
     public DecisionFailureKind Kind { get; } = kind;
+    public DecisionDelivery Delivery { get; } = delivery;
 }

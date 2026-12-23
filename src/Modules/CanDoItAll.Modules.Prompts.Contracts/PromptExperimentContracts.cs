@@ -64,7 +64,10 @@ public sealed record PromptExperimentResponse(
     [property: Description("Calculated USD amount. Null when pricing or usage is unavailable.")] decimal? CostUsd = null,
     [property: Description("Private review history. Only the service may append entries.")] IReadOnlyList<PromptGradeChange>? Reviews = null,
     [property: Description("Local detector risk score. Not a calibrated probability.")] double? RiskScore = null,
-    [property: Description("Provider request identifier for private billing reconciliation, if reported.")] string? ProviderRequestId = null);
+    [property: Description("Provider request identifier for private billing reconciliation, if reported.")] string? ProviderRequestId = null) {
+    [Description("Meaning of a local detector result. Decided classes retain the original 0 or 1 for compatibility.")]
+    public PromptEvidenceKind? Evidence { get; init; }
+}
 
 [Description("Manual grading event stored atomically with the revised grade.")]
 public sealed record PromptGradeChange(

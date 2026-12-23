@@ -12,12 +12,15 @@ namespace CanDoItAll.Tests.Integration;
 internal static class CurrentDatabaseModelAssertions {
     internal const int WorkflowEntityCount = 18;
     internal const int ProjectsEntityCount = 11;
-    internal const int PromptsEntityCount = 18;
+    internal const int PromptsEntityCount = 21;
     internal const int WorkbenchEntityCount = 18;
     internal const int CrmHrEntityCount = 31;
 
     internal static void Canonical(IModel model) {
-        Assert.Equal(204, model.GetEntityTypes().Count());
+        Assert.Equal(208, model.GetEntityTypes().Count());
+        Assert.Equal("Prompts_PolicyAuthority", model.FindEntityType(typeof(PromptPolicyAuthority))?.GetTableName());
+        Assert.Equal("Prompts_PolicyHosts", model.FindEntityType(typeof(PromptPolicyHostRecord))?.GetTableName());
+        Assert.Equal("Prompts_Effects", model.FindEntityType(typeof(PromptEffectRecord))?.GetTableName());
         Assert.Equal("Prompts_Changes", model.FindEntityType(typeof(PromptChangeRecord))?.GetTableName());
         Assert.Equal("Prompts_TestSuites", model.FindEntityType(typeof(PromptTestSuiteRecord))?.GetTableName());
         Assert.Equal("Prompts_TestSuiteVersions", model.FindEntityType(typeof(PromptTestSuiteVersionRecord))?.GetTableName());

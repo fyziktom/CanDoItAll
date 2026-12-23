@@ -1,17 +1,20 @@
-using System.Security.Cryptography;
 using System.Text.Json;
-using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
 namespace CanDoItAll.Modules.Prompts;
 
 public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContext> factory, IPromptPolicyAccess access,
-    PromptFirewall firewall, IClock clock) : IPromptPolicyAdministration {
+    PromptFirewall firewall, IClock clock, PromptPolicyCoordinator policies) : IPromptPolicyAdministration {
+    public async Task<IReadOnlyList<PromptExpiredHost>> ExpiredHostsAsync(CancellationToken token) {
+        await access.RequireIsolationAuthorityAsync(token);
+        return await policies.ExpiredHostsAsync(token);
+    }
+
     public async Task<PromptPolicy> CurrentAsync(CancellationToken token) {
         await access.RequireAdministratorAsync(token);
         var item = await firewall.CurrentAsync(token);
-        return item with { Rules = Copy(item.Rules) };
+        return item with { Rules = Copy(item.Rules), Isolations = item.Isolations.ToArray() };
     }
 
     private static PromptRule[] Copy(IReadOnlyList<PromptRule> rules) =>
@@ -36,16 +39,19 @@ public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContex
     }
 
     public async Task<PromptPolicy> PublishAsync(PromptPolicyDraft draft, CancellationToken token) {
-        var policy = await PrepareAsync(draft, token);
+        var policy = await PrepareAsync(draft, token, publishing: true);
+        return await policies.PublishAsync(policy, ct => VerifyPublisherAsync(policy, ct), token);
+    }
+
+    public async Task<PromptEffectHistory> EffectsAsync(Guid inspectionId, CancellationToken token) {
+        var actor = await access.RequireAdministratorAsync(token);
         await using var db = await factory.CreateDbContextAsync(token);
-        db.Add(new PromptPolicyRecord { Revision = policy.Revision, Definition = JsonSerializer.Serialize(policy) });
-        await VerifyPublisherAsync(policy, token);
-        try {
-            await db.SaveChangesAsync(token);
-        } catch (DbUpdateException error) when (DbUpdateExceptionClassifier.IsUniqueConstraintViolation(error)) {
-            throw new PromptPolicyConflict();
+        var events = await db.Set<PromptEffectRecord>().AsNoTracking().Where(row => row.InspectionId == inspectionId)
+            .OrderBy(row => row.AtUtc).ThenBy(row => row.OperationId).ThenBy(row => row.Stage).ToListAsync(token);
+        if (actor != await access.RequireAdministratorAsync(token)) {
+            throw new UnauthorizedAccessException();
         }
-        return policy;
+        return PromptEffectAudit.Summarize(events);
     }
 
     public async Task<IReadOnlyList<PromptObservation>> SimulateAsync(PromptPolicyDraft draft, PromptInput input, CancellationToken token) {
@@ -59,28 +65,39 @@ public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContex
     }
 
     private async ValueTask VerifyPublisherAsync(PromptPolicy policy, CancellationToken token) {
-        if (await access.RequireAdministratorAsync(token) != policy.Publisher) {
+        if (await ResolveActorAsync(policy.Isolations.Count > 0, token) != policy.Publisher) {
             throw new UnauthorizedAccessException();
         }
     }
 
-    private async Task<PromptPolicy> PrepareAsync(PromptPolicyDraft draft, CancellationToken token) {
-        var actor = await access.RequireAdministratorAsync(token);
+    private ValueTask<string> ResolveActorAsync(bool isolating, CancellationToken token) =>
+        isolating ? access.RequireIsolationAuthorityAsync(token) : access.RequireAdministratorAsync(token);
+
+    private async Task<PromptPolicy> PrepareAsync(PromptPolicyDraft draft, CancellationToken token, bool publishing = false) {
+        var isolations = draft.Isolations?.ToArray() ?? throw new PromptPolicyInvalid("Invalid isolation records.");
+        var actor = await ResolveActorAsync(isolations.Length != 0, token);
+        if (draft.PublicationId == Guid.Empty || !publishing && isolations.Length > 0 ||
+            isolations.Any(item => item?.Host is null || item.EvidenceId == Guid.Empty || !Enum.IsDefined(item.Kind)) ||
+            isolations.DistinctBy(item => item.Host.HostId).Count() != isolations.Length) {
+            throw new PromptPolicyInvalid("Supply a valid publication ID and distinct host isolation records with evidence.");
+        }
         PromptFirewall.Validate(draft);
         var rules = Copy(draft.Rules);
-        var current = await firewall.CurrentAsync(token);
-        if (draft.ExpectedRevision != current.Revision) {
+        if (!publishing && draft.ExpectedRevision != (await firewall.CurrentAsync(token)).Revision) {
             throw new PromptPolicyConflict();
         }
         foreach (var rule in rules) {
-            if (rule.QuestionVersionId.HasValue) {
+            if (draft.Enabled && rule.QuestionVersionId.HasValue) {
                 await firewall.QuestionAsync(rule.QuestionVersionId, token);
             }
-            if (rule.ClassifierId.HasValue) {
+            if (draft.Enabled && rule.ClassifierId.HasValue) {
                 await firewall.ModelAsync(rule.ClassifierId, token);
             }
         }
-        return new(current.Revision + 1, draft.Enabled, draft.Reason.Trim(), rules, actor, clock.GetUtcNow());
+        return new(draft.ExpectedRevision + 1, draft.Enabled, draft.Reason.Trim(), rules, actor, clock.GetUtcNow()) {
+            PublicationId = publishing ? draft.PublicationId ?? Guid.CreateVersion7() : null,
+            Isolations = isolations
+        };
     }
 }
 
@@ -95,10 +112,12 @@ public sealed class PromptTrainingService(IDbContextFactory<PromptsDbContext> fa
         try {
             var input = samples.ToArray();
             var model = await Task.Run(() => PromptRiskModel.Train(input, token), token);
-            var digest = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
+            var digest = PromptRiskModel.CorpusDigest(input);
             var id = Guid.CreateVersion7();
             var report = new PromptTrainingReport(id, digest, input.Length,
-                Measure(model, input, PromptCasePartition.Calibration), Measure(model, input, PromptCasePartition.Test));
+                Measure(model, input, PromptCasePartition.Calibration, token), Measure(model, input, PromptCasePartition.Test, token)) {
+                ModelVersion = model.ModelVersion
+            };
             await using var db = await factory.CreateDbContextAsync(token);
             db.Add(new PromptClassifierRecord {
                 Id = id, Publisher = actor, AtUtc = clock.GetUtcNow(), SourceDigest = digest,
@@ -122,18 +141,29 @@ public sealed class PromptTrainingService(IDbContextFactory<PromptsDbContext> fa
         return rows.Select(json => JsonSerializer.Deserialize<PromptTrainingReport>(json) ?? throw new InvalidDataException()).ToArray();
     }
 
-    public static PromptConfusion Measure(PromptRiskModel model, IEnumerable<PromptSafetySample> cases, PromptCasePartition partition) {
+    public static PromptConfusion Measure(PromptRiskModel model, IEnumerable<PromptSafetySample> cases, PromptCasePartition partition,
+        CancellationToken token = default) {
         var truth = 0;
         var missed = 0;
         var falseAlarm = 0;
         var safe = 0;
         var ambiguous = 0;
+        var unresolved = 0;
         foreach (var sample in cases.Where(sample => sample.Partition == partition)) {
+            token.ThrowIfCancellationRequested();
             if (sample.Label == PromptSafetyLabel.Ambiguous) {
                 ambiguous++;
                 continue;
             }
-            var detected = model.Predict(sample.Input) >= 0.5;
+            var verdict = model.Predict(sample.Input).Classify(0.5, 0.5);
+            if (verdict == PromptVerdict.Uncertain) {
+                unresolved++;
+                continue;
+            }
+            if (verdict is not (PromptVerdict.Clear or PromptVerdict.Risk)) {
+                throw new PromptPolicyInvalid("Invalid classifier output during evaluation.");
+            }
+            var detected = verdict == PromptVerdict.Risk;
             if (sample.Label == PromptSafetyLabel.Risk) {
                 if (detected) {
                     truth++;
@@ -146,6 +176,6 @@ public sealed class PromptTrainingService(IDbContextFactory<PromptsDbContext> fa
                 safe++;
             }
         }
-        return new(truth, missed, falseAlarm, safe, ambiguous);
+        return new(truth, missed, falseAlarm, safe, ambiguous) { Unresolved = unresolved };
     }
 }

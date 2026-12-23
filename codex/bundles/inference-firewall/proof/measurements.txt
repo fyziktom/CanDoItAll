@@ -1,0 +1,60 @@
+iref L01 initial-off inspections=1000 sqlCommands=1000 p95_ms=32.792
+iref L01 other-agent inspections=1000 sqlCommands=1000 p95_ms=16.700
+iref L01 other-channel inspections=1000 sqlCommands=1000 p95_ms=17.151
+iref L01 published-off inspections=1000 sqlCommands=1000 p95_ms=13.187
+iref L02 arrivals=10 held=8 detections=8 capacity=2 drained=10
+iref L02 arrivals=100 held=8 detections=8 capacity=92 drained=100
+iref T01 mode=Enforce B=200 inspections=3 observations=3 targets=3
+iref T01 mode=Enforce B=422 inspections=3 observations=3 targets=2
+iref T01 mode=Observe B=200 inspections=3 observations=3 targets=3
+j1 A07 requests=1000 transfers=1900 held=200 restored_ms=1,75
+j1 L01 initial-off inspections=1000 sqlCommands=0 p95_ms=0.000
+j1 L01 other-agent inspections=1000 sqlCommands=0 p95_ms=0.000
+j1 L01 other-channel inspections=1000 sqlCommands=0 p95_ms=0.000
+j1 L01 published-off inspections=1000 sqlCommands=0 p95_ms=0.000
+j1 L01 unmatched=False chars=24 series=1 n=1000 p95_ms=0.00080 delta_ms=0.00070
+j1 L01 unmatched=False chars=24 series=2 n=1000 p95_ms=0.00080 delta_ms=0.00070
+j1 L01 unmatched=False chars=24 series=3 n=1000 p95_ms=0.00080 delta_ms=0.00070
+j1 L01 unmatched=False chars=4096 series=1 n=1000 p95_ms=0.00080 delta_ms=0.00070
+j1 L01 unmatched=False chars=4096 series=2 n=1000 p95_ms=0.00080 delta_ms=0.00070
+j1 L01 unmatched=False chars=4096 series=3 n=1000 p95_ms=0.00080 delta_ms=0.00070
+j1 L01 unmatched=False chars=65535 series=1 n=1000 p95_ms=0.00070 delta_ms=0.00060
+j1 L01 unmatched=False chars=65535 series=2 n=1000 p95_ms=0.00070 delta_ms=0.00060
+j1 L01 unmatched=False chars=65535 series=3 n=1000 p95_ms=0.00070 delta_ms=0.00060
+j1 L01 unmatched=True chars=24 series=1 n=1000 p95_ms=0.00190 delta_ms=0.00180
+j1 L01 unmatched=True chars=24 series=2 n=1000 p95_ms=0.00180 delta_ms=0.00170
+j1 L01 unmatched=True chars=24 series=3 n=1000 p95_ms=0.00190 delta_ms=0.00180
+j1 L01 unmatched=True chars=4096 series=1 n=1000 p95_ms=0.00190 delta_ms=0.00180
+j1 L01 unmatched=True chars=4096 series=2 n=1000 p95_ms=0.00210 delta_ms=0.00200
+j1 L01 unmatched=True chars=4096 series=3 n=1000 p95_ms=0.00200 delta_ms=0.00190
+j1 L01 unmatched=True chars=65535 series=1 n=1000 p95_ms=0.00200 delta_ms=0.00190
+j1 L01 unmatched=True chars=65535 series=2 n=1000 p95_ms=0.00210 delta_ms=0.00200
+j1 L01 unmatched=True chars=65535 series=3 n=1000 p95_ms=0.00190 delta_ms=0.00180
+j1 L02 arrivals=10 held=10 detections=10 capacity=0 drained=10
+j1 L02 arrivals=100 held=64 detections=64 capacity=36 drained=100
+j1 L02 arrivals=1000 held=64 detections=64 capacity=936 drained=1000
+j1 L02 local_only=true unmatched=False arrivals=10 waves=30 completed=300 body_builds=0
+j1 L02 local_only=true unmatched=False arrivals=100 waves=30 completed=3000 body_builds=0
+j1 L02 local_only=true unmatched=False arrivals=1000 waves=30 completed=30000 body_builds=0
+j1 L02 local_only=true unmatched=True arrivals=10 waves=30 completed=300 body_builds=0
+j1 L02 local_only=true unmatched=True arrivals=100 waves=30 completed=3000 body_builds=0
+j1 L02 local_only=true unmatched=True arrivals=1000 waves=30 completed=30000 body_builds=0
+j1 L10 requests=1000 transfers=1900 held=200 restored_ms=5,43
+j1 Q01/Q02/Q04/Q06 corpus=synthetic-meetings-v1 artifact=safety-cz-en-v1/Pattern/2 families=8 rows=16 languages=cs,en
+j1 Q03/Q05 scripted_matrix=300 risk_detected=94/100 risk_allowed=4/100 benign_risk=3/200 benign_denied=5/200 coverage=296/300
+j1 Q05 errors=0 families=48 upper=7.410 % eligible=False
+j1 Q05 errors=2 families=400 upper=1.804 % eligible=True
+j1 Q05 errors=3 families=200 upper=4.317 % eligible=True
+j1 Q05 errors=3 families=400 upper=2.182 % eligible=False
+j1 Q05 errors=4 families=200 upper=5.029 % eligible=False
+j1 T01 mode=Enforce B=200 inspections=3 observations=3 targets=3
+j1 T01 mode=Enforce B=422 inspections=3 observations=3 targets=2
+j1 T01 mode=Observe B=200 inspections=3 observations=3 targets=3
+unit12 L02 size=10 spread=False admitted=316 refused=184 drained=316 peak=16 active=1 expired=0 maxArrivalLagMs=17,20
+unit12 L02 size=10 spread=True admitted=316 refused=184 drained=316 peak=16 active=1 expired=0 maxArrivalLagMs=125,94
+unit12 L02 size=100 spread=False admitted=496 refused=4504 drained=496 peak=16 active=1 expired=0 maxArrivalLagMs=50,94
+unit12 L02 size=100 spread=True admitted=496 refused=4504 drained=496 peak=16 active=1 expired=0 maxArrivalLagMs=53,67
+unit12 L02 size=1000 spread=False admitted=496 refused=49504 drained=496 peak=16 active=1 expired=0 maxArrivalLagMs=90,47
+unit12 L02 size=1000 spread=True admitted=496 refused=49504 drained=496 peak=16 active=1 expired=0 maxArrivalLagMs=85,56
+unit12 L09 submitted=1000 queuedCancelled=200 late=200 partial=200 followerResumes=200 completedNeighbors=200 transfers=800
+unit12 L09 submitted=20 refused=4 queuedCancelled=2 transfers=14

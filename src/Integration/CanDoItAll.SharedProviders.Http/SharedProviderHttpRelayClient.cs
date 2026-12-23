@@ -35,6 +35,10 @@ internal sealed class SharedProviderHttpRelayClient(
             transportResponse = await inferenceRelayRuntime.SendAsync(
                 CreateRuntimeRequest(request, thinking.Payload),
                 timeoutSource.Token).ConfigureAwait(false);
+            var bodyToken = transportResponse.DispatchCancellation.CanBeCanceled
+                ? transportResponse.DispatchCancellation
+                : timeoutSource.Token;
+            bodyToken.ThrowIfCancellationRequested();
             var response = transportResponse.Response;
             var headers = SharedProviderRelayResponseHeaderPolicy.Project(response);
             logger.LogInformation(
@@ -47,7 +51,7 @@ internal sealed class SharedProviderHttpRelayClient(
                 headers.UpstreamRequestId);
             if (!response.IsSuccessStatusCode)
             {
-                var errorBody = await ReadDiagnosticPrefixAsync(response.Content, timeoutSource.Token, cancellationToken)
+                var errorBody = await ReadDiagnosticPrefixAsync(response.Content, bodyToken, cancellationToken)
                     .ConfigureAwait(false);
                 var diagnostic = SharedProviderRelayFailureMapper.DescribeUpstreamFailure(errorBody);
                 var failure = SharedProviderRelayFailureMapper.FromUpstream(
@@ -76,8 +80,9 @@ internal sealed class SharedProviderHttpRelayClient(
                 }
 
                 var responseStream = await response.Content
-                    .ReadAsStreamAsync(timeoutSource.Token)
+                    .ReadAsStreamAsync(bodyToken)
                     .ConfigureAwait(false);
+                bodyToken.ThrowIfCancellationRequested();
                 var relayStream = new SharedProviderSseRelayStream(
                     transportResponse,
                     responseStream,
@@ -100,7 +105,8 @@ internal sealed class SharedProviderHttpRelayClient(
             var payload = await ReadBoundedAsync(
                 response.Content,
                 MaximumBufferedResponseBytes,
-                timeoutSource.Token).ConfigureAwait(false);
+                bodyToken).ConfigureAwait(false);
+            bodyToken.ThrowIfCancellationRequested();
             var rewritten = SharedProviderRelayResponsePolicy.RewriteBuffered(
                 payload,
                 request.Request.RoutingModelId,
@@ -114,7 +120,7 @@ internal sealed class SharedProviderHttpRelayClient(
                 headers,
                 usage);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || transportResponse?.IsRuntimeStopping == true)
         {
             return Failed(
                 SharedProviderFailureCategory.Cancelled,
@@ -149,8 +155,11 @@ internal sealed class SharedProviderHttpRelayClient(
         }
         finally
         {
-            transportResponse?.Dispose();
-            timeoutSource?.Dispose();
+            using (timeoutSource) {
+                if (transportResponse is not null) {
+                    await transportResponse.DisposeAsync().ConfigureAwait(false);
+                }
+            }
         }
     }
 
@@ -280,7 +289,9 @@ internal sealed class SharedProviderHttpRelayClient(
             operation,
             payload.Span,
             dispatch.Request.Stream,
-            credential);
+            credential) {
+            IsTargetCurrentAsync = dispatch.Target.IsTargetCurrentAsync
+        };
     }
 
     private static bool IsContentType(MediaTypeHeaderValue? contentType, string expected)

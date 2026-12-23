@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.SharedProviders.Abstractions;
 
@@ -138,11 +139,27 @@ public sealed class SharedProviderPublicationEligibilityPolicy(
                 $"The shared-provider relay does not support the profile's exact '{PurposeName(purpose)}' operation.");
         }
 
+        IReadOnlyList<DecisionModelBinding> bindings;
+        try {
+            bindings = purpose == SharedProviderPurpose.Chat ? DecisionModelPolicy.Read(profile.ExtraSettingsJson) : [];
+        } catch (JsonException) {
+            return Failure(
+                SharedProviderPublicationEligibilityCode.MetadataInvalid,
+                "The provider profile has invalid decision model restrictions.");
+        }
+
         var models = metadata.Models
+            .Where(model => DecisionModelPolicy.SupportsChat(bindings, model))
             .Select(model => new SharedProviderEligibleModel(
                 model,
                 Array.AsReadOnly(capabilities.ToArray())))
             .ToArray();
+        if (models.Length == 0) {
+            return Failure(
+                SharedProviderPublicationEligibilityCode.RelayUnsupported,
+                "The provider has no publishable models for this operation.");
+        }
+
         return new SharedProviderPublicationEligibility(
             SharedProviderPublicationEligibilityCode.Eligible,
             "The provider profile is eligible for publication.",

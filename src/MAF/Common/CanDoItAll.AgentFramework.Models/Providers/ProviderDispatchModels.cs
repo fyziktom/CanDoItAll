@@ -54,6 +54,7 @@ public sealed record ProviderDispatchQuery
     public AgentProviderOperationKind Operation { get; }
 
     public string Model { get; }
+    public bool IsBackground { get; init; }
 }
 
 public sealed record ProviderDispatchKey(

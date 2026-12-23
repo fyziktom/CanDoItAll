@@ -389,6 +389,8 @@
     private bool isVoiceTranscribing;
     private bool isVoiceSpeaking;
     private int composerKey;
+    private VoiceDraft voiceDraft;
+    private long draftRevision;
     private string lastContextKey = string.Empty;
     private string voiceStatusText = string.Empty;
     private string voiceStatusTone = "neutral";
@@ -676,6 +678,7 @@
 
     private Task HandleDraftPromptChangedAsync(string value)
     {
+        draftRevision++;
         draftPrompt = value;
         return Task.CompletedTask;
     }
@@ -722,7 +725,7 @@
                     ChatSessionId: executionSessionId,
                     Context: BuildInvocationContext(),
                     AutoApprovePendingToolCalls: ShouldAutoApproveContextualRun(),
-                    InputAttachmentPaths: draftAttachmentPaths));
+                    InputAttachmentPaths: draftAttachmentPaths.ToArray()), targetCancellation.Token);
             executionCompleted = true;
             if (!IsWorkspaceSelectionCurrent(
                     executionAgentId,
@@ -1654,6 +1657,7 @@ Use these workspace artifacts as input:
         var voiceOwner = browserVoiceOwnerId;
         using var request = CancellationTokenSource.CreateLinkedTokenSource(targetCancellation.Token);
         try {
+            voiceDraft = VoiceDraft.Capture(draftPrompt, draftAttachmentPaths.Count, draftRevision);
             await JsRuntime.InvokeVoidAsync("CanDoItAll.agentFramework.voice.startRecordingForOwner", request.Token, voiceOwner);
             if (!IsCurrentTarget(generation)) {
                 return;
@@ -1683,12 +1687,18 @@ Use these workspace artifacts as input:
             if (!IsCurrentTarget(generation)) {
                 return;
             }
-            var transcription = await VoiceService.TranscribeAsync(recording.ToTranscriptionRequest(), request.Token);
+            var transcription = await recording.TranscribeAsync(VoiceService, _ => VerifyVoiceAsync(generation), request.Token);
             if (!IsCurrentTarget(generation)) {
                 return;
             }
-            draftPrompt = transcription.Text;
+            var merged = voiceDraft.Append(draftPrompt, draftAttachmentPaths.Count, draftRevision, transcription.Text);
+            draftPrompt = merged.Text;
+            draftRevision++;
             composerKey++;
+            if (!merged.Send) {
+                SetVoiceStatus("Review draft", "info");
+                return;
+            }
             SetVoiceStatus("Sending", "info");
             await SendMessageAsync();
         } catch (Exception) when (!IsCurrentTarget(generation)) {
@@ -1699,6 +1709,13 @@ Use these workspace artifacts as input:
                 isVoiceTranscribing = false;
             }
         }
+    }
+
+    private ValueTask VerifyVoiceAsync(long generation) {
+        if (!IsCurrentTarget(generation) || !CanUseSelectedAgentVoiceMode) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
+        }
+        return ValueTask.CompletedTask;
     }
 
     private Task SpeakLatestAssistantMessageAsync()
@@ -1739,7 +1756,9 @@ Use these workspace artifacts as input:
             await foreach (var synthesis in VoiceService.SynthesizeChunksAsync(new AgentVoiceSynthesisRequest(
                                text,
                                SelectedAgentVoiceAccess,
-                               SuppressIdentifierOmissionNotice: ShouldSuppressIdentifierOmissionNotice()), request.Token))
+                               SuppressIdentifierOmissionNotice: ShouldSuppressIdentifierOmissionNotice()) {
+                                   RevalidateAsync = _ => VerifyVoiceAsync(generation)
+                               }, request.Token))
             {
                 if (!IsCurrentTarget(generation)) {
                     return;

@@ -204,7 +204,8 @@ public sealed class PromptTestSuiteService(
                 throw Invalid($"Check partition, family, language and positive weight in case {i + 1}.");
             }
             var family = item.Family?.Trim();
-            if (!string.IsNullOrEmpty(family) && !families.TryAdd(family, item.Partition) && families[family] != item.Partition) {
+            var key = family is null ? null : PromptRiskModel.Normalize(family).Trim();
+            if (!string.IsNullOrEmpty(key) && !families.TryAdd(key, item.Partition) && families[key] != item.Partition) {
                 throw Invalid($"Case {i + 1} belongs to a family used in a different partition.");
             }
             var attachment = item.Attachment is null ? null : PromptCaseFiles.Prepare(item.Attachment);
@@ -212,7 +213,7 @@ public sealed class PromptTestSuiteService(
             if (fileBytes > MaximumSuiteBytes) {
                 throw Invalid("Combined attachments exceed 3 MiB.");
             }
-            var identity = (item.Input, attachment?.Sha256);
+            var identity = (PromptRiskModel.InputIdentity(item.Input), attachment?.Sha256);
             if (!inputs.TryAdd(identity, item.Partition) && inputs[identity] != item.Partition) {
                 throw Invalid($"Case {i + 1} repeats an input in a different partition.");
             }

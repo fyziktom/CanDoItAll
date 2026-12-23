@@ -177,6 +177,75 @@ public sealed class PromptBatchExecutionTests {
         Assert.Equal((1, 0), (invoker.LocalCalls, invoker.Uploads));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Durable_cancellation_during_transfer_prevents_a_new_submission_and_reconciles_existing_work(bool submitting) {
+        var plan = await PlanAsync();
+        await Runs.PlanAsync(plan, default);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (submitting) {
+            invoker.SubmissionGate = release;
+        } else {
+            invoker.Gate = release;
+        }
+        var advance = Runs.AdvanceAsync(new(plan.RunId, true, 2), default);
+        try {
+            var started = submitting ? invoker.SubmissionStarted : invoker.UploadStarted;
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Runs.CancelAsync(plan.RunId, default);
+        } finally {
+            release.TrySetResult();
+        }
+        var report = await advance;
+        Assert.True(report.Remote is { Phase: PromptRemotePhase.Cancelled, Terminal: true, CleanedUp: true });
+        Assert.Equal(0m, report.Budget?.ReservedUsd);
+        Assert.Equal(submitting ? 0.1m : 0m, report.Budget?.SpentUsd);
+        await Runs.AdvanceAsync(new(plan.RunId, true, 2), default);
+        Assert.Equal(1, invoker.Uploads);
+        Assert.Equal(submitting ? 1 : 0, invoker.Submissions);
+        Assert.Equal(submitting ? 1 : 0, invoker.Downloads);
+        Assert.Equal(1, invoker.Cleanups);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pricing_change_after_upload_requires_reconfirmation_and_fresh_authorization_without_reupload(bool blocked) {
+        var plan = await PlanAsync();
+        await Runs.PlanAsync(plan, default);
+        invoker.AfterUpload = () => invoker.Price = 0.4m;
+        await Assert.ThrowsAsync<PromptTestSuiteException>(() => Runs.AdvanceAsync(new(plan.RunId, true, 2), default));
+        Assert.Equal(PromptRemotePhase.Uploaded, (await Runs.GetAsync(plan.RunId, null, default)).Remote?.Phase);
+        Assert.Equal((1, 1, 0), (invoker.Preparations, invoker.Uploads, invoker.Submissions));
+        invoker.Price = 0.5m;
+        invoker.Block = blocked;
+        await Assert.ThrowsAsync<PromptTestSuiteException>(() => Runs.AdvanceAsync(new(plan.RunId, false, 2), default));
+        var report = await Runs.AdvanceAsync(new(plan.RunId, true, 2), default);
+        Assert.Equal(blocked ? PromptRemotePhase.Failed : PromptRemotePhase.Running, report.Remote?.Phase);
+        Assert.Equal((2, 1, blocked ? 0 : 1), (invoker.Preparations, invoker.Uploads, invoker.Submissions));
+        Assert.Equal(blocked ? 1 : 0, invoker.Cleanups);
+        if (blocked) {
+            Assert.All(report.Positions, row => Assert.Equal(PromptAttemptState.Blocked, row.State));
+            Assert.Equal(0m, report.Budget?.ReservedUsd);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Managed_reservation_is_released_only_for_confirmed_non_delivery(bool notSent) {
+        var plan = (await PlanAsync()) with { Mode = PromptExperimentMode.Managed };
+        await Runs.PlanAsync(plan, default);
+        invoker.ManagedFailure = notSent ? new PromptExperimentNotSentException() : new IOException();
+        var report = await Runs.AdvanceAsync(new(plan.RunId, true, 2), default);
+        Assert.All(report.Positions, row => Assert.Equal(notSent ? PromptAttemptState.Failed : PromptAttemptState.Uncertain, row.State));
+        Assert.Equal(notSent ? 0m : 1m, report.Budget?.ReservedUsd);
+        Assert.Equal(notSent ? 0 : 2, report.Budget?.UnknownCosts);
+        await Runs.AdvanceAsync(new(plan.RunId, true, 2), default);
+        Assert.Equal(2, invoker.ManagedCalls);
+    }
+
     private sealed class Access : IPromptTestSuiteAccess {
         public string Owner { get; set; } = "owner";
         public ValueTask<PromptTestSuiteOwner> RequireAsync(bool write, CancellationToken cancellationToken)
@@ -198,6 +267,13 @@ public sealed class PromptBatchExecutionTests {
         public TaskCompletionSource UploadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource? Gate { get; set; }
         public Exception? SubmissionFailure { get; set; }
+        public TaskCompletionSource SubmissionStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource? SubmissionGate { get; set; }
+        public Action? AfterUpload { get; set; }
+        public int Preparations { get; private set; }
+        public Exception? ManagedFailure { get; set; }
+        public int ManagedCalls => managedCalls;
+        private int managedCalls;
         public bool Block { get; set; }
         public bool Mismatch { get; set; }
         public bool FailCleanup { get; set; }
@@ -206,6 +282,10 @@ public sealed class PromptBatchExecutionTests {
             => Task.FromResult<IReadOnlyList<PromptExperimentTarget>>([Chat, Local]);
 
         public Task<PromptExperimentResponse> InvokeAsync(PromptExperimentInput input, CancellationToken token) {
+            Interlocked.Increment(ref managedCalls);
+            if (ManagedFailure is not null) {
+                throw ManagedFailure;
+            }
             ReceivedLimit = input.MaxOutputTokens;
             return Task.FromResult(new PromptExperimentResponse("yes", CostUsd: 0.1m));
         }
@@ -220,26 +300,33 @@ public sealed class PromptBatchExecutionTests {
                 new PromptBatchOutcome(item.OperationId, PromptAttemptState.Completed, new(item.Input, CostUsd: 0))).ToArray());
         }
 
-        public Task RecheckAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token)
-            => Block ? throw new PromptExperimentBlockedException() : Task.CompletedTask;
-
-        public async Task<PromptRemoteHandle> UploadAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs,
+        public Task<PromptRemotePreparation> PrepareAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs,
             CancellationToken token) {
-            await RecheckAsync(context, inputs, token);
+            Preparations++;
+            return Block ? throw new PromptExperimentBlockedException()
+                : Task.FromResult(new PromptRemotePreparation(UploadAsync, SubmitAsync));
+        }
+
+        private async Task<PromptRemoteHandle> UploadAsync(CancellationToken token) {
             Uploads++;
             UploadStarted.SetResult();
             if (Gate is not null) {
                 await Gate.Task.WaitAsync(token);
             }
+            AfterUpload?.Invoke();
             return new("file", "binding");
         }
 
-        public Task<PromptRemoteProgress> SubmitAsync(PromptBatchContext context, PromptRemoteHandle upload, CancellationToken token) {
+        private async Task<PromptRemoteProgress> SubmitAsync(PromptRemoteHandle upload, CancellationToken token) {
             Submissions++;
+            SubmissionStarted.SetResult();
+            if (SubmissionGate is not null) {
+                await SubmissionGate.Task.WaitAsync(token);
+            }
             if (SubmissionFailure is not null) {
                 throw SubmissionFailure;
             }
-            return Task.FromResult(new PromptRemoteProgress(PromptRemotePhase.Running, upload with { JobId = "job" }));
+            return new(PromptRemotePhase.Running, upload with { JobId = "job" });
         }
 
         public Task<PromptRemoteProgress> RefreshAsync(PromptBatchContext context, PromptRemoteHandle job, bool cancel, CancellationToken token)

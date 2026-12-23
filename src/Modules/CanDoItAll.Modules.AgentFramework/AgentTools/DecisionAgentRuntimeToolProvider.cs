@@ -96,31 +96,43 @@ public sealed class DecisionAgentRuntimeToolProvider(
         }
         var operation = Guid.NewGuid();
         var target = access.Target!;
-        var sent = false;
+        var delivery = DecisionDelivery.NotSent;
         try {
             if (context.ToolInventoryOnly) {
                 throw Denied();
             }
             var (provider, binding) = await RequireBindingAsync(access, token);
             await RevalidateAsync(token);
-            var inspection = await firewall.InspectAsync(new(PromptChannel.Decision, question + "\n\n" + prompt,
-                AgentId: context.Agent.Id, ProjectId: context.Governance?.SourceProjectLifetime?.ProjectId), token);
+            var authorization = await firewall.AuthorizeAsync(PromptChannel.Decision, () => new(PromptChannel.Decision, question + "\n\n" + prompt,
+                AgentId: context.Agent.Id, ProjectId: context.Governance?.SourceProjectLifetime?.ProjectId) {
+                OperationId = operation, RevalidateAsync = RevalidateAsync
+            }, token);
+            var inspection = authorization.Inspection;
             if (!inspection.Allowed) {
                 throw new ToolFailure(inspection.Code, inspection.Message, AgentToolEffectState.NotCommitted);
+            }
+            async ValueTask VerifyAsync(CancellationToken ct) {
+                await RevalidateAsync(ct);
+                await authorization.RequireCurrentAsync(ct);
             }
             var request = new DecisionRequest(operation, target, prompt, [new(QuestionId, question)]) {
                 Workload = HistoryWorkload.Agent,
                 RequireLocal = !access.AllowExternal,
                 ExpectedBinding = binding,
-                RevalidateAsync = RevalidateAsync
+                ConfirmPolicyAsync = VerifyAsync, RevalidateAsync = VerifyAsync
             };
             DecisionResult result;
             using (var preparation = credentials is IAgentProviderCredentialDispatchScopeFactory factory
                 ? await factory.PrepareAsync([provider], token)
                 : null) {
                 using var scope = preparation?.BeginScope();
-                sent = true;
-                result = await decisions.InvokeAsync(request, token);
+                try {
+                    result = await decisions.InvokeAsync(request, token);
+                    delivery = DecisionDelivery.ResponseReceived;
+                } catch (Exception error) {
+                    delivery = error is DecisionInvocationException failure ? failure.Delivery : DecisionDelivery.DeliveryUnknown;
+                    throw;
+                }
             }
             if (result.OperationId != operation || result.Target != target ||
                 result.Answers is not [{ Id: QuestionId, Kind: DecisionQuestionKind.Predicate, Probability: { } probability }] ||
@@ -129,6 +141,7 @@ public sealed class DecisionAgentRuntimeToolProvider(
             }
             await RequireBindingAsync(access, token);
             await RevalidateAsync(token);
+            await authorization.RequireCurrentAsync(token);
             logger.LogInformation("Decision {OperationId} completed for agent {AgentId} using provider {ProviderId} ({Protocol}).",
                 operation, context.Agent.Id, target.ProviderProfileId, target.Protocol);
             return new(operation, target, probability >= 0.5, probability, result.Cost, result.Currency);
@@ -140,7 +153,7 @@ public sealed class DecisionAgentRuntimeToolProvider(
             logger.LogWarning("Decision {OperationId} for agent {AgentId} and provider {ProviderId} stopped ({Reason}).",
                 operation, context.Agent.Id, target.ProviderProfileId, error is DecisionInvocationException rejected
                     ? rejected.Kind.ToString() : error.GetType().Name);
-            throw sent
+            throw delivery != DecisionDelivery.NotSent
                 ? new ToolFailure("DecisionUnconfirmed", "No authorized answer was confirmed. Check usage before retrying.", AgentToolEffectState.Unknown)
                 : new ToolFailure("DecisionUnavailable", "Check the agent's decision model and current permissions.", AgentToolEffectState.NotCommitted);
         }

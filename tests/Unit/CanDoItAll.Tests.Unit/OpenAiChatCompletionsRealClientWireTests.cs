@@ -26,6 +26,53 @@ public sealed class OpenAiChatCompletionsRealClientWireTests
     private const string FunctionName = "record_value";
     private const string FunctionCallId = "call-001";
 
+    [Theory]
+    [InlineData(ProviderKind.OpenAi, false)]
+    [InlineData(ProviderKind.OpenAi, true)]
+    [InlineData(ProviderKind.AzureOpenAi, false)]
+    [InlineData(ProviderKind.AzureOpenAi, true)]
+    public async Task Sdk_does_not_repeat_a_failed_transport_below_history(ProviderKind kind, bool streaming) {
+        var provider = CreateProvider(OpenAiModelIds.Gpt54Mini) with {
+            Kind = kind,
+            BaseUrl = "https://example.invalid"
+        };
+        var transport = new ServiceUnavailableHandler();
+        using var http = new HttpClient(transport);
+        var history = new RecordingProviderHistory();
+        var resolver = new ProfileCredentialResolver(new Dictionary<Guid, string> { [provider.Id] = "test-credential" });
+        var factory = new MafProviderAgentFactory(new MafProviderCredentialService(resolver),
+            NoOpMafProviderStreamingDispatchGate.Instance, history, httpClientSelector: new FixedProviderHttpClientSelector(http));
+        var agent = CreateFrameworkAgent(factory, provider);
+        try {
+            var client = Assert.IsType<EmptyCompletionRetryChatClient>(agent.GetService<EmptyCompletionRetryChatClient>());
+            await Assert.ThrowsAsync<MafProviderTransportException>(async () => {
+                Microsoft.Extensions.AI.ChatMessage[] input = [new(ChatRole.User, "test")];
+                if (streaming) {
+                    await foreach (var update in client.GetStreamingResponseAsync(input)) {
+                        Assert.Fail("A failed request produced a visible update.");
+                    }
+                } else {
+                    await client.GetResponseAsync(input);
+                }
+            });
+            Assert.Equal(1, transport.Sends);
+            Assert.Single(history.Completions);
+        } finally {
+            await DisposeAgentAsync(agent);
+        }
+    }
+
+    private sealed class ServiceUnavailableHandler : HttpMessageHandler {
+        public int Sends { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
+            Sends++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) {
+                Content = new StringContent("""{"error":{"message":"Service unavailable"}}""", Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
     [Fact]
     public async Task Maf_streaming_agent_request_is_accepted_by_shared_provider_policy()
     {

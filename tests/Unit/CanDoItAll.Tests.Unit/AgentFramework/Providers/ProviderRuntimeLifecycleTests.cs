@@ -59,27 +59,35 @@ public sealed class ProviderRuntimeLifecycleTests
     public async Task RuntimeHandle_ConcurrentDispatchCorrelatesResponses()
     {
         var provider = CreateProvider(Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd"));
+        var factory = new AgentProviderDriverRegistryBuilder()
+            .AddDriver(new RuntimeLifecycleProviderDriver(maxInFlightRequests: 2))
+            .Build();
         await using var handle = new ProviderRuntimeHandle(
             ProviderRuntimeDescriptor.FromProfile(provider),
-            TestProviderFactory);
-
-        var tasks = Enumerable.Range(0, 50)
-            .Select(index => handle.DispatchAsync(
-                new ProviderRuntimeDispatchRequest<int>(
-                    CreateDispatchQuery(provider, "batch-model"),
-                    index,
-                    Guid.NewGuid()),
-                async (context, cancellationToken) =>
-                {
-                    await Task.Delay(25 - index % 10, cancellationToken);
+            factory);
+        var query = CreateDispatchQuery(provider, "batch-model");
+        var inputs = Enumerable.Range(0, 50).Select(index => (Id: Guid.NewGuid(), Index: index)).ToArray();
+        var results = new List<(Guid CorrelationId, int Value)>();
+        foreach (var group in inputs.Chunk(8)) {
+            var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var tasks = group.Select(input => handle.DispatchAsync(
+                new ProviderRuntimeDispatchRequest<int>(query, input.Index, input.Id),
+                async (context, token) => {
+                    if (context.Payload == group[0].Index) {
+                        await releaseFirst.Task.WaitAsync(token);
+                    }
                     return (context.CorrelationId, Value: context.Payload * 2);
-                }))
-            .ToList();
+                })).ToArray();
+            try {
+                await Task.WhenAll(tasks.Skip(1)).WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.False(tasks[0].IsCompleted);
+            } finally {
+                releaseFirst.TrySetResult();
+            }
+            results.AddRange(await Task.WhenAll(tasks));
+        }
 
-        var results = await Task.WhenAll(tasks);
-
-        Assert.Equal(50, results.Length);
-        Assert.Equal(Enumerable.Range(0, 50).Select(value => value * 2).Order(), results.Select(result => result.Value).Order());
+        Assert.Equal(inputs.Select(input => (input.Id, input.Index * 2)), results);
         Assert.Equal(50, results.Select(result => result.CorrelationId).Distinct().Count());
         Assert.Equal(0, handle.InFlightRequestCount);
     }
@@ -346,7 +354,7 @@ public sealed class ProviderRuntimeLifecycleTests
         }
     }
 
-    private sealed class RuntimeLifecycleProviderDriver : IProviderChatCompletionDriver
+    private sealed class RuntimeLifecycleProviderDriver(int maxInFlightRequests = 1) : IProviderChatCompletionDriver
     {
         public ProviderKind ProviderKind => ProviderKind.OpenAi;
 
@@ -355,7 +363,7 @@ public sealed class ProviderRuntimeLifecycleTests
 
         public ProviderDispatchLimits GetDispatchLimits(ProviderDispatchQuery query)
         {
-            return ProviderDispatchLimits.Unbatched(TimeSpan.FromSeconds(30));
+            return ProviderDispatchLimits.Unbatched(TimeSpan.FromSeconds(30), maxInFlightRequests);
         }
 
         public Task<ProviderChatCompletionResult> CompleteChatAsync(

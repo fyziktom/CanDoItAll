@@ -13,6 +13,7 @@ public sealed class SimpleChatsDbContext(DbContextOptions<SimpleChatsDbContext> 
         modelBuilder.ApplyConfiguration(new LlmChatTranscriptConfiguration());
         modelBuilder.ApplyConfiguration(new LlmChatMessageConfiguration());
         modelBuilder.ApplyConfiguration(new LlmChatOperationConfiguration());
+        modelBuilder.ApplyConfiguration(new LlmChatPromptClaimConfiguration());
         modelBuilder.ApplyConfiguration(new LlmChatInvocationRecordConfiguration());
         modelBuilder.ApplyConfiguration(new LlmChatOperationEventConfiguration());
         base.OnModelCreating(modelBuilder);

@@ -11,13 +11,8 @@ namespace CanDoItAll.AgentFramework.Llm.ProviderRuntime;
 
 public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProfileSource source,
     IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, ILlmInvocationPort chat,
-    ILogger<ProviderBackedDecisionInvocationAdapter> logger, DecisionDispatchCapacity capacity) : IDecisionInvocationPort {
+    ILogger<ProviderBackedDecisionInvocationAdapter> logger) : IDecisionInvocationPort {
     private enum Phase { Preparation, Revalidation, Dispatch }
-
-    public ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProfileSource source,
-        IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, ILlmInvocationPort chat,
-        ILogger<ProviderBackedDecisionInvocationAdapter> logger)
-        : this(source, descriptors, pool, chat, logger, new()) { }
 
     public ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProfileSource source,
         IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, ILlmInvocationPort chat)
@@ -32,37 +27,52 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
         var token = timeout.Token;
         ExceptionDispatchInfo? admissionFailure = null;
         var phase = Phase.Preparation;
+        var delivery = DecisionDelivery.NotSent;
         try {
             var provider = await RequiredProfileAsync(request, token).ConfigureAwait(false);
             var history = (request.History ?? HistoryInvocationContext.Create(request.Workload, request.Caller,
                 correlationId: request.OperationId.ToString("N"))) with { CurrentTurn = null };
-            async ValueTask RevalidateAsync(CancellationToken ct) {
+            async ValueTask ValidateAsync(CancellationToken ct, bool probe) {
                 phase = Phase.Revalidation;
-                if (request.RevalidateAsync is not null) {
-                    try {
-                        await request.RevalidateAsync(ct).ConfigureAwait(false);
-                    } catch (Exception error) when (error is not OperationCanceledException) {
-                        admissionFailure = ExceptionDispatchInfo.Capture(error);
-                        throw;
-                    }
-                }
+                await VerifyAsync(probe ? request.AuthorizeProbeAsync ?? request.RevalidateAsync : request.RevalidateAsync, ct);
                 var current = await RequiredProfileAsync(request, ct).ConfigureAwait(false);
                 if (current.Kind != provider.Kind || current.BaseUrl != provider.BaseUrl || current.Transport != provider.Transport ||
                     current.ConfigurationJson != provider.ConfigurationJson || current.ApiKeyEnvironmentVariable != provider.ApiKeyEnvironmentVariable) {
-                    throw new DecisionInvocationException(DecisionFailureKind.Unsupported);
+                    throw new DecisionInvocationException(DecisionFailureKind.Unsupported, DecisionDelivery.NotSent);
                 }
+                await VerifyAsync(request.ConfirmPolicyAsync, ct);
                 ct.ThrowIfCancellationRequested();
+                if (probe) {
+                    phase = Phase.Preparation;
+                    return;
+                }
                 phase = Phase.Dispatch;
+                delivery = DecisionDelivery.DeliveryUnknown;
             }
-            var guarded = request with { RevalidateAsync = RevalidateAsync };
-            return await capacity.RunAsync(provider, history.Workload,
-                () => DispatchAsync(provider, guarded, history, started, token), token).ConfigureAwait(false);
+            async ValueTask VerifyAsync(Func<CancellationToken, ValueTask>? validate, CancellationToken ct) {
+                if (validate is null) {
+                    return;
+                }
+                try {
+                    await validate(ct).ConfigureAwait(false);
+                } catch (Exception error) when (error is not OperationCanceledException) {
+                    admissionFailure = ExceptionDispatchInfo.Capture(error);
+                    throw;
+                }
+            }
+            var guarded = request with {
+                RevalidateAsync = ct => ValidateAsync(ct, probe: false),
+                AuthorizeProbeAsync = ct => ValidateAsync(ct, probe: true)
+            };
+            return await DispatchAsync(provider, guarded, history, started,
+                () => delivery = DecisionDelivery.ResponseReceived, token).ConfigureAwait(false);
         } catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
             throw;
         } catch (Exception failure) {
             var error = failure is LlmInvocationException { InnerException: { } cause } ? cause : failure;
             var kind = error switch {
                 DecisionInvocationException decision => decision.Kind,
+                ProviderDispatchCapacityException => DecisionFailureKind.Busy,
                 OperationCanceledException or TimeoutException or ProviderFailureBoundaryException { IsTimeout: true } => DecisionFailureKind.TimedOut,
                 ProviderDecisionResponseException { Refused: true } => DecisionFailureKind.Refused,
                 ProviderDecisionResponseException or LlmInvocationException { Kind: LlmInvocationFailureKind.EmptyResponse }
@@ -82,7 +92,7 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
                 throw;
             }
             admissionFailure?.Throw();
-            throw new DecisionInvocationException(kind);
+            throw new DecisionInvocationException(kind, delivery);
         }
     }
 
@@ -91,13 +101,13 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
         if (profile is null || DecisionModelPolicy.Resolve(profile, request.Target) is not { } binding ||
             request.ExpectedBinding is not null && request.ExpectedBinding != binding ||
             request.RequireLocal && !binding.LocalOnly || request.Attachments is { Count: > 0 } && !binding.SupportsImages) {
-            throw new DecisionInvocationException(DecisionFailureKind.Unsupported);
+            throw new DecisionInvocationException(DecisionFailureKind.Unsupported, DecisionDelivery.NotSent);
         }
         return profile;
     }
 
     private async Task<DecisionResult> DispatchAsync(ProviderProfile provider, DecisionRequest request,
-        HistoryInvocationContext history, long started, CancellationToken token) {
+        HistoryInvocationContext history, long started, Action responseReceived, CancellationToken token) {
         var target = request.Target;
         var offset = history.Attempts.Count;
         var tariff = ProviderExecutionPricing.Freeze(provider.Id, target.Model, provider.ModelPrices,
@@ -106,14 +116,18 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
         if (target.Protocol == DecisionProtocol.StructuredChat) {
             var call = StructuredChatDecision.Create(provider, request, history);
             var response = await chat.InvokeAsync(call, token).ConfigureAwait(false);
+            responseReceived();
             result = StructuredChatDecision.Parse(request.Questions, response);
         } else {
-            descriptors.Upsert(provider, secretReferenceIdentity: provider.ApiKeyEnvironmentVariable);
-            var handle = await pool.GetRequiredAsync(provider.Id, token).ConfigureAwait(false);
-            var query = new ProviderDispatchQuery(provider, AgentProviderCapabilityKind.Decision, AgentProviderOperationKind.Decide, target.Model);
+            var handle = await pool.AcquireAsync(descriptors, provider, token).ConfigureAwait(false);
+            var query = new ProviderDispatchQuery(provider, AgentProviderCapabilityKind.Decision, AgentProviderOperationKind.Decide, target.Model) {
+                IsBackground = history.Workload == HistoryWorkload.Batch
+            };
             var payload = new ProviderDecisionRequest(provider, target, request.Input, request.Questions, request.Instructions,
                 (request.Attachments ?? []).Select(a => new ProviderChatAttachment(a.Name, a.ContentType, a.Bytes.ToArray())).ToArray(),
-                history, request.RevalidateAsync);
+                history, request.RevalidateAsync) {
+                AuthorizeProbeAsync = request.AuthorizeProbeAsync, ResponseReceived = responseReceived
+            };
             result = await handle.DispatchAsync(new ProviderRuntimeDispatchRequest<ProviderDecisionRequest>(query, payload, request.OperationId),
                 (context, ct) => {
                     ProviderBackedLlmInvocationAdapter.EnsureProviderKindMatches(context.Descriptor, context.Query.Provider);
@@ -136,12 +150,12 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
             request.Instructions?.Length > DecisionQuestionPolicy.MaximumText || request.Attachments?.Count > 4 ||
             request.Attachments?.Any(image => !ValidImage(image)) == true ||
             request.Attachments?.Sum(image => image.Bytes.Length) > 8 * 1024 * 1024) {
-            throw new DecisionInvocationException(DecisionFailureKind.InvalidRequest);
+            throw new DecisionInvocationException(DecisionFailureKind.InvalidRequest, DecisionDelivery.NotSent);
         }
         try {
             DecisionQuestionPolicy.Validate(request.Questions);
         } catch (ArgumentException) {
-            throw new DecisionInvocationException(DecisionFailureKind.InvalidRequest);
+            throw new DecisionInvocationException(DecisionFailureKind.InvalidRequest, DecisionDelivery.NotSent);
         }
         return request with {
             Questions = request.Questions.Select(q => q with { Options = q.Options?.ToArray() }).ToArray(),

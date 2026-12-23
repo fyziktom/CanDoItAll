@@ -398,7 +398,9 @@ internal static class SharedProviderInferenceApi
                 new SharedProviderRelayApplicationRequest(
                     operation,
                     bodyResult.Payload!,
-                    requestContext),
+                    requestContext) {
+                    RevalidateAsync = ct => new(ApiStreamAuthorization.EnsureActiveAsync(httpContext, ct))
+                },
                 httpContext.RequestAborted);
         }
         catch (OperationCanceledException) when (httpContext.RequestAborted.IsCancellationRequested)
@@ -474,6 +476,7 @@ internal static class SharedProviderInferenceApi
         HttpContext httpContext,
         SharedProviderRelayDispatchResult.Buffered buffered)
     {
+        await ApiStreamAuthorization.EnsureActiveAsync(httpContext, httpContext.RequestAborted);
         SharedProviderApiResponseWriter.ApplyInferenceHeaders(httpContext);
         httpContext.Response.StatusCode = StatusCodes.Status200OK;
         httpContext.Response.ContentType = buffered.ContentType;

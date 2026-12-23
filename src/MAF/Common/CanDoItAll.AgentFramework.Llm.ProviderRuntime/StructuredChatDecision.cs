@@ -23,7 +23,7 @@ internal static class StructuredChatDecision {
             """;
         var system = $"{instructions}\n{request.Instructions}\n{JsonSerializer.Serialize(definition)}";
         if (system.Length > LlmMessage.MaximumTextLength) {
-            throw new DecisionInvocationException(DecisionFailureKind.InvalidRequest);
+            throw new DecisionInvocationException(DecisionFailureKind.InvalidRequest, DecisionDelivery.NotSent);
         }
         return new(provider, request.Target.Model, [
             new(LlmMessageRole.System, system), new(LlmMessageRole.User, request.Input)

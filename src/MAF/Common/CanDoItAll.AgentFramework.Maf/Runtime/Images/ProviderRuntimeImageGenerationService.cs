@@ -123,8 +123,7 @@ public sealed class ProviderRuntimeImageGenerationService(
         ProviderProfile provider,
         CancellationToken cancellationToken)
     {
-        descriptorStore.Upsert(provider, secretReferenceIdentity: provider.ApiKeyEnvironmentVariable);
-        return await runtimePool.GetRequiredAsync(provider.Id, cancellationToken).ConfigureAwait(false);
+        return await runtimePool.AcquireAsync(descriptorStore, provider, cancellationToken).ConfigureAwait(false);
     }
 
     private static void EnsureImageRequest(AgentImageGenerationRequest request)

@@ -41,6 +41,7 @@ public sealed class OpenAiProviderDriver(
     };
 
     public ProviderKind ProviderKind => ProviderKind.OpenAi;
+    public bool RevalidatesBeforeSend => true;
 
     public Task<ProviderRemoteBatchReply> ExecuteBatchAsync(ProviderRemoteBatchRequest request, CancellationToken token) =>
         OpenAiBatchTransport.ExecuteAsync(decisionClient ?? httpClient, credentialResolver, request, token);
@@ -259,9 +260,8 @@ public sealed class OpenAiProviderDriver(
             payload,
             options: ProviderDriverJson.Options);
 
-        using var response = await ResolveChatClient(request)
-            .SendAsync(httpRequest, cancellationToken)
-            .ConfigureAwait(false);
+        using var response = await request.SendChatAsync(ResolveChatClient(request), httpRequest,
+            HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI chat completion",
@@ -386,10 +386,8 @@ public sealed class OpenAiProviderDriver(
         ProviderDriverProtocol.AddTemperature(payload, request.Temperature);
         ProviderDriverProtocol.AddOpenAiChatCompletionResponseFormat(payload, request);
         httpRequest.Content = JsonContent.Create(payload, options: ProviderDriverJson.Options);
-        using var response = await ResolveHttpClient(request.Provider).SendAsync(
-            httpRequest,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken).ConfigureAwait(false);
+        using var response = await request.SendChatAsync(ResolveHttpClient(request.Provider), httpRequest,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI chat completion",
@@ -426,10 +424,8 @@ public sealed class OpenAiProviderDriver(
         ProviderDriverProtocol.AddTemperature(payload, request.Temperature);
         ProviderDriverProtocol.AddOpenAiResponsesResponseFormat(payload, request);
         httpRequest.Content = JsonContent.Create(payload, options: ProviderDriverJson.Options);
-        using var response = await ResolveHttpClient(request.Provider).SendAsync(
-            httpRequest,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken).ConfigureAwait(false);
+        using var response = await request.SendChatAsync(ResolveHttpClient(request.Provider), httpRequest,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI response",
@@ -467,9 +463,8 @@ public sealed class OpenAiProviderDriver(
         ProviderDriverProtocol.AddOpenAiResponsesResponseFormat(payload, request);
         httpRequest.Content = JsonContent.Create(payload, options: ProviderDriverJson.Options);
 
-        using var response = await ResolveChatClient(request)
-            .SendAsync(httpRequest, cancellationToken)
-            .ConfigureAwait(false);
+        using var response = await request.SendChatAsync(ResolveChatClient(request), httpRequest,
+            HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI response",
@@ -534,9 +529,8 @@ public sealed class OpenAiProviderDriver(
         ProviderAudioCapabilityPolicy.EnsureAvailable(
             request.Provider,
             AgentProviderOperationKind.TranscribeSpeech);
-        if (request.Audio.Count == 0)
-        {
-            throw new InvalidOperationException("At least one audio item is required for speech transcription.");
+        if (request.Audio.Count != 1) {
+            throw new InvalidOperationException("A transcription attempt requires exactly one audio item.");
         }
 
         var firstAudio = request.Audio[0];
@@ -572,9 +566,14 @@ public sealed class OpenAiProviderDriver(
         form.Add(content, "file", firstAudio.FileName);
         httpRequest.Content = form;
 
+        if (request.RevalidateAsync is not null) {
+            await request.RevalidateAsync(cancellationToken).ConfigureAwait(false);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
         using var response = await ResolveHttpClient(request.Provider)
-            .SendAsync(httpRequest, cancellationToken)
+            .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
+        await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI speech transcription",
@@ -615,9 +614,14 @@ public sealed class OpenAiProviderDriver(
         }
 
         httpRequest.Content = JsonContent.Create(body, options: ProviderDriverJson.Options);
+        if (request.RevalidateAsync is not null) {
+            await request.RevalidateAsync(cancellationToken).ConfigureAwait(false);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
         using var response = await ResolveHttpClient(request.Provider)
-            .SendAsync(httpRequest, cancellationToken)
+            .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
+        await response.Content.LoadIntoBufferAsync(MaxAudioBytes, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI speech synthesis",

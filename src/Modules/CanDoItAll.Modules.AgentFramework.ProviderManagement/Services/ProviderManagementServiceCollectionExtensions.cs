@@ -59,6 +59,8 @@ public static class ProviderManagementServiceCollectionExtensions
         services.TryAddScoped<SharedProviderProfileMapper>();
         services.TryAddScoped<IProviderRuntimeProfileSnapshotLoader, DatabaseProviderRuntimeProfileSnapshotLoader>();
         services.AddSingleton<CanonicalProviderRuntimeProfileSnapshotService>();
+        services.AddSingleton<IProviderRuntimeGenerationSource>(serviceProvider =>
+            serviceProvider.GetRequiredService<CanonicalProviderRuntimeProfileSnapshotService>());
         services.AddSingleton<IProviderRuntimeProfileSource>(serviceProvider =>
             serviceProvider.GetRequiredService<CanonicalProviderRuntimeProfileSnapshotService>());
         services.AddSingleton<IProviderRuntimeProfileSnapshotSource>(serviceProvider =>

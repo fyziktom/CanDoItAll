@@ -37,6 +37,14 @@ public sealed record ProviderTestChatRequest(
     IReadOnlyList<ProviderTestChatMessage> Messages,
     string Prompt) {
     [JsonIgnore]
+    public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
+
+    [JsonIgnore]
+    public string EffectiveSystemPrompt => string.IsNullOrWhiteSpace(SystemPrompt)
+        ? "You are validating a provider profile. Reply clearly and directly to the user's request."
+        : SystemPrompt.Trim();
+
+    [JsonIgnore]
     public HistoryInvocationContext History { get; init; } =
         HistoryInvocationContext.Create(currentTurn: new(Prompt, 0));
 }

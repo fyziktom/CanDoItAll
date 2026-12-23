@@ -34,10 +34,8 @@ public sealed class EfLlmChatConversationReadStore(SimpleChatsDbContext dbContex
         IReadOnlySet<Guid>? unavailableDefinitionIds = null, Guid? ownerAccountId = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
-        var query = dbContext.Set<LlmChatConversationRow>().AsNoTracking();
-        if (ownerAccountId is { } account) {
-            query = query.Where(item => item.OwnerAccountId == account);
-        }
+        var query = dbContext.Set<LlmChatConversationRow>().AsNoTracking()
+            .Where(item => item.OwnerAccountId == ownerAccountId);
         if (unavailableDefinitionIds is { Count: > 0 }) {
             var excluded = unavailableDefinitionIds.ToArray();
             query = query.Where(item => item.Status == LlmChatConversationStatus.Archived || !excluded.Contains(item.DefinitionId));

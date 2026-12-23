@@ -1,431 +1,305 @@
-using System.Collections.Concurrent;
-using System.Threading.Channels;
 using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.AgentFramework.ProviderPipelines;
 
-public sealed class ProviderLocalBatchDispatcherHub<TPayload, TResult> : IAsyncDisposable
-{
-    private readonly ConcurrentDictionary<ProviderDispatchKey, ProviderLocalBatchDispatcher<TPayload, TResult>> dispatchers = new();
+public sealed class ProviderLocalBatchDispatcherHub<TPayload, TResult>(TimeProvider? clock = null, int maximumKeys = 64) : IAsyncDisposable {
+    private readonly Lock gate = new();
+    private readonly int keyLimit = maximumKeys > 0 ? maximumKeys : throw new ArgumentOutOfRangeException(nameof(maximumKeys));
+    private readonly List<Task> retiring = [];
+    private readonly Dictionary<ProviderDispatchKey, ProviderLocalBatchDispatcher<TPayload, TResult>> dispatchers = [];
+    private Task? shutdown;
 
-    public int DispatcherCount => dispatchers.Count;
+    public int DispatcherCount {
+        get {
+            lock (gate) {
+                return dispatchers.Count;
+            }
+        }
+    }
 
-    public Task<TResult> DispatchAsync(
-        ProviderBatchEnvelope<TPayload> envelope,
-        ProviderBatchPolicy policy,
+    public Task<TResult> DispatchAsync(ProviderBatchEnvelope<TPayload> envelope, ProviderBatchPolicy policy,
         Func<IReadOnlyList<ProviderBatchExecutionItem<TPayload>>, CancellationToken, Task<IReadOnlyList<ProviderBatchItemResult<TResult>>>> executeBatchAsync,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         ArgumentNullException.ThrowIfNull(envelope);
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(executeBatchAsync);
-
-        if (envelope.DispatchKey != policy.DispatchKey)
-        {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (envelope.DispatchKey != policy.DispatchKey) {
             throw new InvalidOperationException("Batch envelope key must match the policy dispatch key.");
         }
-
-        if (!policy.Limits.SupportsBatching)
-        {
-            return DispatchDirectAsync(envelope, executeBatchAsync, cancellationToken);
+        lock (gate) {
+            ObjectDisposedException.ThrowIf(shutdown is not null, this);
+            if (policy.Limits.SupportsBatching) {
+                if (!dispatchers.TryGetValue(policy.DispatchKey, out var dispatcher)) {
+                    if (dispatchers.Count == keyLimit) {
+                        var idle = dispatchers.Values.FirstOrDefault(d => d.IsIdle);
+                        retiring.RemoveAll(task => task.IsCompletedSuccessfully);
+                        if (idle is null || retiring.Count >= keyLimit) {
+                            throw new ProviderBatchQueueCapacityExceededException(policy.DispatchKey, keyLimit);
+                        }
+                        dispatchers.Remove(idle.Policy.DispatchKey);
+                        retiring.Add(idle.DisposeAsync().AsTask());
+                    }
+                    dispatcher = new(policy, clock ?? TimeProvider.System);
+                    dispatchers.Add(policy.DispatchKey, dispatcher);
+                } else if (policy != dispatcher.Policy) {
+                    throw new InvalidOperationException("The dispatch policy changed without a new dispatch key.");
+                }
+                return dispatcher.EnqueueAsync(envelope, executeBatchAsync, cancellationToken);
+            }
         }
-
-        var dispatcher = dispatchers.GetOrAdd(
-            envelope.DispatchKey,
-            _ => new ProviderLocalBatchDispatcher<TPayload, TResult>(policy, executeBatchAsync));
-        return dispatcher.EnqueueAsync(envelope, cancellationToken);
+        return DirectAsync(envelope, executeBatchAsync, cancellationToken);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        foreach (var dispatcher in dispatchers.Values)
-        {
-            await dispatcher.DisposeAsync().ConfigureAwait(false);
+    public ValueTask DisposeAsync() {
+        lock (gate) {
+            shutdown ??= Task.WhenAll(dispatchers.Values.Select(d => d.DisposeAsync().AsTask()).Concat(retiring));
+            dispatchers.Clear();
+            retiring.Clear();
+            return new(shutdown);
         }
-
-        dispatchers.Clear();
     }
 
-    private static async Task<TResult> DispatchDirectAsync(
-        ProviderBatchEnvelope<TPayload> envelope,
-        Func<IReadOnlyList<ProviderBatchExecutionItem<TPayload>>, CancellationToken, Task<IReadOnlyList<ProviderBatchItemResult<TResult>>>> executeBatchAsync,
-        CancellationToken cancellationToken)
-    {
-        var correlationId = ResolveCorrelationId(envelope.CorrelationId);
-        var item = new ProviderBatchExecutionItem<TPayload>(
-            correlationId,
-            envelope.DispatchKey,
-            envelope.Payload);
-        var results = await executeBatchAsync([item], cancellationToken).ConfigureAwait(false);
-        var mapped = results.FirstOrDefault(result => result.CorrelationId == correlationId);
-        if (mapped is null)
-        {
-            throw new InvalidOperationException($"Provider batch result did not include correlation id '{correlationId}'.");
+    private static async Task<TResult> DirectAsync(ProviderBatchEnvelope<TPayload> envelope,
+        Func<IReadOnlyList<ProviderBatchExecutionItem<TPayload>>, CancellationToken, Task<IReadOnlyList<ProviderBatchItemResult<TResult>>>> execute,
+        CancellationToken token) {
+        var item = CreateItem(envelope);
+        var results = await execute([item], token).ConfigureAwait(false);
+        if (results is not [var result] || result.CorrelationId != item.CorrelationId) {
+            throw new InvalidOperationException("Expected exactly one response matching the request.");
         }
-
-        if (!mapped.Success)
-        {
-            throw mapped.Exception ?? new InvalidOperationException("Provider batch item failed without exception details.");
-        }
-
-        return mapped.Result!;
+        return result.Success ? result.Result! : throw result.Exception ?? new InvalidOperationException("Batch item failed.");
     }
 
-    internal static Guid ResolveCorrelationId(Guid? correlationId)
-    {
-        return correlationId is { } value && value != Guid.Empty
-            ? value
-            : Guid.NewGuid();
-    }
+    internal static ProviderBatchExecutionItem<TPayload> CreateItem(ProviderBatchEnvelope<TPayload> envelope) =>
+        new(envelope.CorrelationId is { } id && id != Guid.Empty ? id : Guid.NewGuid(), envelope.DispatchKey, envelope.Payload);
 }
 
-public sealed class ProviderLocalBatchDispatcher<TPayload, TResult> : IAsyncDisposable
-{
-    private readonly ProviderBatchPolicy policy;
-    private readonly Func<IReadOnlyList<ProviderBatchExecutionItem<TPayload>>, CancellationToken, Task<IReadOnlyList<ProviderBatchItemResult<TResult>>>> executeBatchAsync;
-    private readonly Channel<QueuedBatchRequest> channel;
-    private readonly ConcurrentDictionary<Guid, QueuedBatchRequest> pendingRequests = new();
-    private readonly CancellationTokenSource shutdown = new();
-    private readonly SemaphoreSlim inFlightBatches;
-    private readonly Task workerTask;
-    private bool isDisposed;
+public sealed class ProviderLocalBatchDispatcher<TPayload, TResult> : IAsyncDisposable {
+    private readonly Lock gate = new();
+    private readonly TimeProvider clock;
+    private readonly CancellationTokenSource stopping = new();
+    private readonly Dictionary<Guid, Entry> pending = [];
+    private readonly List<Entry> ready = [];
+    private readonly Task[] workers;
+    private readonly Func<IReadOnlyList<ProviderBatchExecutionItem<TPayload>>, CancellationToken, Task<IReadOnlyList<ProviderBatchItemResult<TResult>>>>? executor;
+    private TaskCompletionSource changed = NewSignal();
+    private Task? shutdown;
+    private int waiting;
 
-    public ProviderLocalBatchDispatcher(
-        ProviderBatchPolicy policy,
+    public ProviderLocalBatchDispatcher(ProviderBatchPolicy policy,
         Func<IReadOnlyList<ProviderBatchExecutionItem<TPayload>>, CancellationToken, Task<IReadOnlyList<ProviderBatchItemResult<TResult>>>> executeBatchAsync)
-    {
-        this.policy = ValidatePolicy(policy);
-        this.executeBatchAsync = executeBatchAsync ?? throw new ArgumentNullException(nameof(executeBatchAsync));
-        channel = Channel.CreateBounded<QueuedBatchRequest>(new BoundedChannelOptions(policy.Limits.MaxQueueDepth)
-        {
-            FullMode = BoundedChannelFullMode.Wait,
-            SingleReader = true,
-            SingleWriter = false
-        });
-        inFlightBatches = new SemaphoreSlim(policy.Limits.MaxInFlightBatches, policy.Limits.MaxInFlightBatches);
-        workerTask = Task.Run(ProcessQueueAsync);
+        : this(ValidateExecutor(policy, executeBatchAsync), TimeProvider.System) {
+        executor = executeBatchAsync;
     }
 
-    public Task<TResult> EnqueueAsync(
-        ProviderBatchEnvelope<TPayload> envelope,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(envelope);
-        ThrowIfDisposed();
-
-        if (envelope.DispatchKey != policy.DispatchKey)
-        {
-            throw new InvalidOperationException("Batch envelope key does not match this dispatcher policy.");
-        }
-
-        if (pendingRequests.Count >= policy.Limits.MaxQueueDepth)
-        {
-            return policy.QueueFullBehavior == ProviderBatchQueueFullBehavior.FailFast
-                ? Task.FromException<TResult>(new ProviderBatchQueueCapacityExceededException(policy.DispatchKey, policy.Limits.MaxQueueDepth))
-                : EnqueueWithWaitAsync(envelope, cancellationToken);
-        }
-
-        var queued = CreateQueuedRequest(envelope, cancellationToken);
-        if (!channel.Writer.TryWrite(queued))
-        {
-            pendingRequests.TryRemove(queued.CorrelationId, out _);
-            return policy.QueueFullBehavior == ProviderBatchQueueFullBehavior.FailFast
-                ? Task.FromException<TResult>(new ProviderBatchQueueCapacityExceededException(policy.DispatchKey, policy.Limits.MaxQueueDepth))
-                : EnqueueWithWaitAsync(envelope, cancellationToken);
-        }
-
-        return queued.Task;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (isDisposed)
-        {
-            return;
-        }
-
-        isDisposed = true;
-        channel.Writer.TryComplete();
-        await shutdown.CancelAsync().ConfigureAwait(false);
-
-        foreach (var pending in pendingRequests.Values)
-        {
-            pending.TrySetCanceled();
-        }
-
-        pendingRequests.Clear();
-
-        try
-        {
-            await workerTask.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-
-        inFlightBatches.Dispose();
-        shutdown.Dispose();
-    }
-
-    private async Task<TResult> EnqueueWithWaitAsync(
-        ProviderBatchEnvelope<TPayload> envelope,
-        CancellationToken cancellationToken)
-    {
-        var queued = CreateQueuedRequest(envelope, cancellationToken);
-        await channel.Writer.WriteAsync(queued, cancellationToken).ConfigureAwait(false);
-        return await queued.Task.ConfigureAwait(false);
-    }
-
-    private QueuedBatchRequest CreateQueuedRequest(
-        ProviderBatchEnvelope<TPayload> envelope,
-        CancellationToken cancellationToken)
-    {
-        var correlationId = ProviderLocalBatchDispatcherHub<TPayload, TResult>.ResolveCorrelationId(envelope.CorrelationId);
-        var queued = new QueuedBatchRequest(
-            correlationId,
-            envelope.DispatchKey,
-            envelope.Payload,
-            DateTimeOffset.UtcNow.Add(policy.Limits.RequestTimeout));
-        if (!pendingRequests.TryAdd(correlationId, queued))
-        {
-            throw new InvalidOperationException($"A provider batch request with correlation id '{correlationId}' is already queued.");
-        }
-
-        queued.RegisterCancellation(
-            cancellationToken,
-            policy.Limits.RequestTimeout,
-            () => pendingRequests.TryRemove(correlationId, out _));
-        return queued;
-    }
-
-    private async Task ProcessQueueAsync()
-    {
-        await foreach (var first in channel.Reader.ReadAllAsync(shutdown.Token).ConfigureAwait(false))
-        {
-            var batch = await BuildBatchAsync(first, shutdown.Token).ConfigureAwait(false);
-            if (batch.Count == 0)
-            {
-                continue;
-            }
-
-            await inFlightBatches.WaitAsync(shutdown.Token).ConfigureAwait(false);
-            _ = ExecuteAndReleaseAsync(batch, shutdown.Token);
-        }
-    }
-
-    private async Task<IReadOnlyList<QueuedBatchRequest>> BuildBatchAsync(
-        QueuedBatchRequest first,
-        CancellationToken cancellationToken)
-    {
-        var batch = new List<QueuedBatchRequest>(policy.Limits.MaxBatchSize);
-        AddIfActive(batch, first);
-        var flushAt = DateTimeOffset.UtcNow.Add(policy.Limits.MaxQueueDelay);
-
-        while (batch.Count < policy.Limits.MaxBatchSize)
-        {
-            while (batch.Count < policy.Limits.MaxBatchSize && channel.Reader.TryRead(out var queued))
-            {
-                AddIfActive(batch, queued);
-            }
-
-            if (batch.Count >= policy.Limits.MaxBatchSize)
-            {
-                break;
-            }
-
-            var remaining = flushAt - DateTimeOffset.UtcNow;
-            if (remaining <= TimeSpan.Zero)
-            {
-                break;
-            }
-
-            bool hasMore;
-            try
-            {
-                hasMore = await channel.Reader.WaitToReadAsync(cancellationToken).AsTask().WaitAsync(remaining, cancellationToken).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-                break;
-            }
-
-            if (!hasMore)
-            {
-                break;
-            }
-        }
-
-        return batch;
-    }
-
-    private async Task ExecuteAndReleaseAsync(
-        IReadOnlyList<QueuedBatchRequest> batch,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var activeBatch = batch
-                .Where(request => request.TryMarkDispatching())
-                .ToList();
-            if (activeBatch.Count == 0)
-            {
-                return;
-            }
-
-            var items = activeBatch
-                .Select(request => new ProviderBatchExecutionItem<TPayload>(
-                    request.CorrelationId,
-                    request.DispatchKey,
-                    request.Payload))
-                .ToList();
-            var results = await executeBatchAsync(items, cancellationToken).ConfigureAwait(false);
-            var resultsByCorrelationId = results.ToDictionary(result => result.CorrelationId);
-
-            foreach (var request in activeBatch)
-            {
-                if (!resultsByCorrelationId.TryGetValue(request.CorrelationId, out var result))
-                {
-                    request.TrySetException(new InvalidOperationException($"Provider batch result did not include correlation id '{request.CorrelationId}'."));
-                }
-                else if (result.Success)
-                {
-                    request.TrySetResult(result.Result!);
-                }
-                else
-                {
-                    request.TrySetException(result.Exception ?? new InvalidOperationException("Provider batch item failed without exception details."));
-                }
-
-                pendingRequests.TryRemove(request.CorrelationId, out _);
-            }
-        }
-        catch (Exception exception)
-        {
-            foreach (var request in batch)
-            {
-                request.TrySetException(exception);
-                pendingRequests.TryRemove(request.CorrelationId, out _);
-            }
-        }
-        finally
-        {
-            inFlightBatches.Release();
-        }
-    }
-
-    private static void AddIfActive(
-        ICollection<QueuedBatchRequest> batch,
-        QueuedBatchRequest request)
-    {
-        if (!request.IsCompleted && request.DeadlineUtc > DateTimeOffset.UtcNow)
-        {
-            batch.Add(request);
-        }
-        else if (!request.IsCompleted && request.DeadlineUtc <= DateTimeOffset.UtcNow)
-        {
-            request.TrySetException(new TimeoutException("Provider batch request timed out before dispatch."));
-        }
-    }
-
-    private static ProviderBatchPolicy ValidatePolicy(ProviderBatchPolicy policy)
-    {
-        ArgumentNullException.ThrowIfNull(policy);
-
-        if (!policy.Limits.SupportsBatching)
-        {
-            throw new InvalidOperationException("ProviderLocalBatchDispatcher requires batching-enabled dispatch limits.");
-        }
-
+    private static ProviderBatchPolicy ValidateExecutor(ProviderBatchPolicy policy, Delegate execute) {
+        ArgumentNullException.ThrowIfNull(execute);
         return policy;
     }
 
-    private void ThrowIfDisposed()
-    {
-        if (isDisposed)
-        {
-            throw new ObjectDisposedException(nameof(ProviderLocalBatchDispatcher<TPayload, TResult>));
+    internal ProviderLocalBatchDispatcher(ProviderBatchPolicy policy, TimeProvider clock) {
+        ArgumentNullException.ThrowIfNull(policy);
+        if (policy.Limits is not { SupportsBatching: true, MaxBatchSize: >= 2, MaxInFlightBatches: >= 1 } limits ||
+            limits.MaxQueueDepth < limits.MaxBatchSize || limits.MaxQueueDelay < TimeSpan.Zero || limits.RequestTimeout <= TimeSpan.Zero) {
+            throw new ArgumentException("Invalid batch limits.", nameof(policy));
+        }
+        Policy = policy;
+        this.clock = clock;
+        using var suppression = ExecutionContext.IsFlowSuppressed() ? default : ExecutionContext.SuppressFlow();
+        workers = Enumerable.Range(0, Math.Min(limits.MaxInFlightBatches, limits.MaxQueueDepth))
+            .Select(_ => Task.Run(RunAsync)).ToArray();
+    }
+
+    internal ProviderBatchPolicy Policy { get; }
+
+    internal bool IsIdle {
+        get {
+            lock (gate) {
+                return pending.Count == 0 && waiting == 0;
+            }
         }
     }
 
-    private sealed class QueuedBatchRequest(
-        Guid correlationId,
-        ProviderDispatchKey dispatchKey,
-        TPayload payload,
-        DateTimeOffset deadlineUtc)
-    {
-        private readonly TaskCompletionSource<TResult> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int dispatchState;
+    public Task<TResult> EnqueueAsync(ProviderBatchEnvelope<TPayload> envelope, CancellationToken cancellationToken = default) =>
+        EnqueueAsync(envelope, executor ?? throw new InvalidOperationException("No executor was registered."), cancellationToken);
 
-        public Guid CorrelationId { get; } = correlationId;
-
-        public ProviderDispatchKey DispatchKey { get; } = dispatchKey;
-
-        public TPayload Payload { get; } = payload;
-
-        public DateTimeOffset DeadlineUtc { get; } = deadlineUtc;
-
-        public Task<TResult> Task => completion.Task;
-
-        public bool IsCompleted => completion.Task.IsCompleted;
-
-        public void RegisterCancellation(
-            CancellationToken cancellationToken,
-            TimeSpan timeout,
-            Action onCompleted)
-        {
-            var cancellationRegistration = cancellationToken.Register(
-                static state =>
-                {
-                    var tuple = (Tuple<QueuedBatchRequest, Action>)state!;
-                    if (tuple.Item1.TrySetCanceled())
-                    {
-                        tuple.Item2();
-                    }
-                },
-                Tuple.Create(this, onCompleted));
-            var timeoutCancellation = new CancellationTokenSource(timeout);
-            var timeoutRegistration = timeoutCancellation.Token.Register(
-                static state =>
-                {
-                    var tuple = (Tuple<QueuedBatchRequest, Action>)state!;
-                    if (tuple.Item1.TrySetException(new TimeoutException("Provider batch request timed out.")))
-                    {
-                        tuple.Item2();
-                    }
-                },
-                Tuple.Create(this, onCompleted));
-
-            completion.Task.ContinueWith(
-                _ =>
-                {
-                    cancellationRegistration.Dispose();
-                    timeoutRegistration.Dispose();
-                    timeoutCancellation.Dispose();
-                },
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
+    internal async Task<TResult> EnqueueAsync(ProviderBatchEnvelope<TPayload> envelope,
+        Func<IReadOnlyList<ProviderBatchExecutionItem<TPayload>>, CancellationToken, Task<IReadOnlyList<ProviderBatchItemResult<TResult>>>> execute,
+        CancellationToken token) {
+        ArgumentNullException.ThrowIfNull(envelope);
+        if (envelope.DispatchKey != Policy.DispatchKey) {
+            throw new InvalidOperationException("Batch envelope key does not match this dispatcher policy.");
         }
-
-        public bool TryMarkDispatching()
-        {
-            return Interlocked.CompareExchange(ref dispatchState, 1, 0) == 0 &&
-                   !IsCompleted;
+        var entry = new Entry(ProviderLocalBatchDispatcherHub<TPayload, TResult>.CreateItem(envelope), execute, clock.GetTimestamp(), token);
+        var limits = Policy.Limits;
+        while (true) {
+            Task signal;
+            lock (gate) {
+                token.ThrowIfCancellationRequested();
+                ObjectDisposedException.ThrowIf(shutdown is not null, this);
+                if (pending.ContainsKey(entry.Item.CorrelationId)) {
+                    throw new InvalidOperationException("Duplicate active batch correlation.");
+                }
+                if (pending.Count < limits.MaxQueueDepth) {
+                    pending.Add(entry.Item.CorrelationId, entry);
+                    ready.Add(entry);
+                    Notify();
+                    break;
+                }
+                if (Policy.QueueFullBehavior != ProviderBatchQueueFullBehavior.Wait || waiting >= limits.MaxQueueDepth) {
+                    throw new ProviderBatchQueueCapacityExceededException(Policy.DispatchKey, limits.MaxQueueDepth);
+                }
+                waiting++;
+                signal = changed.Task;
+            }
+            try {
+                await signal.WaitAsync(Remaining(entry), clock, token).ConfigureAwait(false);
+            } finally {
+                lock (gate) {
+                    waiting--;
+                }
+            }
         }
-
-        public bool TrySetResult(TResult result)
-        {
-            return completion.TrySetResult(result);
+        try {
+            return await entry.Completion.Task.WaitAsync(Remaining(entry), clock, token).ConfigureAwait(false);
+        } finally {
+            lock (gate) {
+                if (ready.Remove(entry)) {
+                    pending.Remove(entry.Item.CorrelationId);
+                    Notify();
+                }
+            }
         }
+    }
 
-        public bool TrySetCanceled()
-        {
-            return completion.TrySetCanceled();
+    public ValueTask DisposeAsync() {
+        lock (gate) {
+            shutdown ??= StopAsync();
+            return new(shutdown);
         }
+    }
 
-        public bool TrySetException(Exception exception)
-        {
-            return completion.TrySetException(exception);
+    private async Task StopAsync() {
+        foreach (var entry in pending.Values) {
+            entry.Completion.TrySetCanceled();
         }
+        ready.Clear();
+        pending.Clear();
+        Notify();
+        await stopping.CancelAsync().ConfigureAwait(false);
+        await Task.WhenAll(workers).ConfigureAwait(false);
+        stopping.Dispose();
+    }
+
+    private async Task RunAsync() {
+        while (true) {
+            Task signal;
+            List<Entry> batch;
+            TimeSpan delay;
+            lock (gate) {
+                if (shutdown is not null || stopping.IsCancellationRequested) {
+                    return;
+                }
+                batch = SelectBatch(out delay);
+                signal = changed.Task;
+            }
+            if (batch.Count == 0) {
+                try {
+                    await signal.WaitAsync(delay, clock).ConfigureAwait(false);
+                } catch (TimeoutException) {
+                    continue;
+                }
+                continue;
+            }
+            await ExecuteAsync(batch).ConfigureAwait(false);
+        }
+    }
+
+    private List<Entry> SelectBatch(out TimeSpan delay) {
+        delay = Timeout.InfiniteTimeSpan;
+        var limits = Policy.Limits;
+        for (var index = ready.Count - 1; index >= 0; index--) {
+            var entry = ready[index];
+            if (!entry.Token.IsCancellationRequested && Remaining(entry) > TimeSpan.Zero) {
+                continue;
+            }
+            ready.RemoveAt(index);
+            pending.Remove(entry.Item.CorrelationId);
+            if (entry.Token.IsCancellationRequested) {
+                entry.Completion.TrySetCanceled(entry.Token);
+            } else {
+                entry.Completion.TrySetException(new TimeoutException("Batch request expired before dispatch."));
+            }
+            Notify();
+        }
+        if (ready.Count == 0) {
+            return [];
+        }
+        var first = ready[0];
+        var batch = ready.Where(entry => entry.Execute == first.Execute).Take(limits.MaxBatchSize).ToList();
+        var window = limits.MaxQueueDelay - clock.GetElapsedTime(first.Arrived);
+        if (batch.Count < limits.MaxBatchSize && window > TimeSpan.Zero) {
+            delay = window;
+            return [];
+        }
+        foreach (var entry in batch) {
+            ready.Remove(entry);
+        }
+        return batch;
+    }
+
+    private async Task ExecuteAsync(List<Entry> batch) {
+        Dictionary<Guid, ProviderBatchItemResult<TResult>>? mapped = null;
+        Exception? batchFailure = null;
+        try {
+            var items = batch.Select(entry => entry.Item).ToArray();
+            var results = await batch[0].Execute(items, stopping.Token).ConfigureAwait(false);
+            mapped = results.ToDictionary(result => result.CorrelationId);
+            if (mapped.Count != items.Length || items.Any(item => !mapped.ContainsKey(item.CorrelationId))) {
+                throw new InvalidOperationException("The batch response does not match the submitted items.");
+            }
+        } catch (Exception failure) {
+            batchFailure = failure;
+        }
+        lock (gate) {
+            foreach (var entry in batch) {
+                pending.Remove(entry.Item.CorrelationId);
+                if (batchFailure is not null) {
+                    entry.Completion.TrySetException(batchFailure);
+                    continue;
+                }
+                var result = mapped![entry.Item.CorrelationId];
+                if (result.Success) {
+                    entry.Completion.TrySetResult(result.Result!);
+                } else {
+                    entry.Completion.TrySetException(result.Exception ?? new InvalidOperationException("Batch item failed."));
+                }
+            }
+            Notify();
+        }
+    }
+
+    private TimeSpan Remaining(Entry entry) {
+        var duration = Policy.Limits.RequestTimeout - clock.GetElapsedTime(entry.Arrived);
+        return duration > TimeSpan.Zero ? duration : TimeSpan.Zero;
+    }
+
+    private void Notify() {
+        var previous = changed;
+        changed = NewSignal();
+        previous.SetResult();
+    }
+
+    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private sealed class Entry(ProviderBatchExecutionItem<TPayload> item,
+        Func<IReadOnlyList<ProviderBatchExecutionItem<TPayload>>, CancellationToken, Task<IReadOnlyList<ProviderBatchItemResult<TResult>>>> execute,
+        long arrived, CancellationToken token) {
+        public ProviderBatchExecutionItem<TPayload> Item { get; } = item;
+        public Func<IReadOnlyList<ProviderBatchExecutionItem<TPayload>>, CancellationToken, Task<IReadOnlyList<ProviderBatchItemResult<TResult>>>> Execute { get; } = execute;
+        public long Arrived { get; } = arrived;
+        public CancellationToken Token { get; } = token;
+        public TaskCompletionSource<TResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

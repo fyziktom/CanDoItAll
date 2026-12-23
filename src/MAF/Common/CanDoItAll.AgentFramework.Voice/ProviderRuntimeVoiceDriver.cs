@@ -1,4 +1,5 @@
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Providers;
 
 namespace CanDoItAll.AgentFramework.Voice;
@@ -28,7 +29,10 @@ public sealed class ProviderRuntimeVoiceDriver(
             model,
             [new ProviderSpeechToTextAudio(request.FileName, request.ContentType, request.AudioBytes)],
             settings.Language,
-            settings.Prompt);
+            settings.Prompt) {
+            History = HistoryInvocationContext.Create(caller: request.Caller),
+            RevalidateAsync = request.RevalidateAsync
+        };
         var result = await handle.DispatchAsync(
             new ProviderRuntimeDispatchRequest<ProviderSpeechToTextRequest>(query, payload),
             async (context, token) =>
@@ -62,7 +66,10 @@ public sealed class ProviderRuntimeVoiceDriver(
             request.Text,
             request.VoiceId,
             settings.ResponseFormat,
-            settings.Instructions);
+            settings.Instructions) {
+            History = HistoryInvocationContext.Create(caller: request.Caller, currentTurn: new(request.Text, 0)),
+            RevalidateAsync = request.RevalidateAsync
+        };
         var result = await handle.DispatchAsync(
             new ProviderRuntimeDispatchRequest<ProviderTextToSpeechRequest>(query, payload),
             async (context, token) =>
@@ -85,8 +92,7 @@ public sealed class ProviderRuntimeVoiceDriver(
         ProviderProfile provider,
         CancellationToken cancellationToken)
     {
-        descriptorStore.Upsert(provider, secretReferenceIdentity: provider.ApiKeyEnvironmentVariable);
-        return await runtimePool.GetRequiredAsync(provider.Id, cancellationToken).ConfigureAwait(false);
+        return await runtimePool.AcquireAsync(descriptorStore, provider, cancellationToken).ConfigureAwait(false);
     }
 
     private static void EnsureProviderKindMatches(

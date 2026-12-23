@@ -358,12 +358,10 @@ internal static class AgentEventsApi
         {
             return validation;
         }
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentChatApi, request.Prompt, agentId,
-            HasAttachments: request.AttachmentPaths is { Count: > 0 })) is { } denied) {
-            return denied;
-        }
-
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
+        var attachments = request.AttachmentPaths?.ToArray();
+        var authorization = await PromptProtectionApi.AuthorizeAgentAsync(context, workspaceService,
+            PromptChannel.AgentChatApi, agentId, operationId, request.Prompt, attachments);
         return await StreamCommandAsync(
             context,
             operationId,
@@ -376,13 +374,13 @@ internal static class AgentEventsApi
                 request.Prompt,
                 new AgentChatRunOptions(operationId) { Context = ProviderHistoryRequestContext.ForExecution(null, context) },
                 cancellationToken,
-                request.AttachmentPaths),
+                attachments),
             static result => result.ExecutionRunId,
             AgentApiResponseMapper.ToChatRunResult,
             workspaceService,
             activityReader,
             apiOptions.Value.ServerSentEvents.HeartbeatInterval,
-            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentChatStream"));
+            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentChatStream"), authorization);
     }
 
     /// <summary>
@@ -502,12 +500,10 @@ internal static class AgentEventsApi
         {
             return validation;
         }
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentRunApi, request.Prompt, request.AgentId,
-            HasAttachments: request.InputAttachmentPaths is { Count: > 0 })) is { } denied) {
-            return denied;
-        }
-
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
+        var attachments = request.InputAttachmentPaths?.ToArray();
+        var authorization = await PromptProtectionApi.AuthorizeAgentAsync(context, workspaceService,
+            PromptChannel.AgentRunApi, request.AgentId, operationId, request.Prompt, attachments);
         var executionRequest = new ExecutionRunRequest(
             request.AgentId,
             request.Prompt,
@@ -515,7 +511,7 @@ internal static class AgentEventsApi
             request.ChatSessionId,
             ProviderHistoryRequestContext.ForExecution(request.Context, context),
             request.AutoApprovePendingToolCalls,
-            InputAttachmentPaths: request.InputAttachmentPaths,
+            InputAttachmentPaths: attachments,
             JsonSchemaOutput: request.StructuredOutput);
         return await StreamCommandAsync(
             context,
@@ -531,7 +527,7 @@ internal static class AgentEventsApi
             workspaceService,
             activityReader,
             apiOptions.Value.ServerSentEvents.HeartbeatInterval,
-            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentExecutionStream"));
+            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentExecutionStream"), authorization);
     }
 
     /// <summary>
@@ -654,12 +650,10 @@ internal static class AgentEventsApi
         {
             return validation;
         }
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentRunApi, request.Prompt, agentId,
-            HasAttachments: request.InputAttachmentPaths is { Count: > 0 })) is { } denied) {
-            return denied;
-        }
-
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
+        var attachments = request.InputAttachmentPaths?.ToArray();
+        var authorization = await PromptProtectionApi.AuthorizeAgentAsync(context, workspaceService,
+            PromptChannel.AgentRunApi, agentId, operationId, request.Prompt, attachments);
         var executionRequest = new ExecutionRunRequest(
             agentId,
             request.Prompt,
@@ -667,7 +661,7 @@ internal static class AgentEventsApi
             request.ChatSessionId,
             ProviderHistoryRequestContext.ForExecution(request.Context, context),
             request.AutoApprovePendingToolCalls,
-            InputAttachmentPaths: request.InputAttachmentPaths,
+            InputAttachmentPaths: attachments,
             JsonSchemaOutput: request.StructuredOutput);
         return await StreamCommandAsync(
             context,
@@ -683,7 +677,7 @@ internal static class AgentEventsApi
             workspaceService,
             activityReader,
             apiOptions.Value.ServerSentEvents.HeartbeatInterval,
-            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentExecutionStream"));
+            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentExecutionStream"), authorization);
     }
 
     /// <summary>
@@ -853,8 +847,16 @@ internal static class AgentEventsApi
         IAgentFrameworkWorkspaceService workspaceService,
         ICurrentProfileAgentExecutionActivityReader activityReader,
         TimeSpan heartbeatInterval,
-        ILogger logger)
+        ILogger logger, PromptAuthorization? authorization = null)
     {
+        if (authorization is { } permission) {
+            if (await PromptProtectionApi.CheckAgentAsync(context, agentId, permission) is { } denied) {
+                return denied;
+            }
+        } else {
+            await ApiStreamAuthorization.EnsureActiveAsync(context, context.RequestAborted);
+        }
+        context.RequestAborted.ThrowIfCancellationRequested();
         AgentActivityApiResults.SetOperationIdHeader(
             context.Response,
             operationId);
@@ -1019,11 +1021,17 @@ internal static class AgentEventsApi
                 var detail = await workspaceService.GetExecutionRunDetailAsync(runId, context.RequestAborted);
                 var pendingApprovals = AgentActivityServerSentEventWriter.CreatePendingApprovals(detail.Approvals);
                 if (pendingApprovals.Count > 0) {
+                    if (!await CanReleaseAsync()) {
+                        return Results.Empty;
+                    }
                     await ServerSentEventResponseWriter.WriteEventAsync(context.Response, AgentServerEventNames.ApprovalRequired,
                         new AgentApprovalRequired(operationId, runId, pendingApprovals), context.RequestAborted);
                 }
             }
 
+            if (!await CanReleaseAsync()) {
+                return Results.Empty;
+            }
             await ServerSentEventResponseWriter.WriteEventAsync(
                 context.Response,
                 AgentServerEventNames.CommandCompleted,
@@ -1043,6 +1051,16 @@ internal static class AgentEventsApi
                     logger,
                     operationId);
             }
+        }
+
+        async Task<bool> CanReleaseAsync() {
+            if (authorization is not { } current ||
+                await PromptProtectionApi.CheckAgentAsync(context, agentId, current) is null) {
+                return true;
+            }
+            await ServerSentEventResponseWriter.WriteEventAsync(context.Response, AgentServerEventNames.CommandFailed,
+                CreateCommandFailed(operationId, AgentActivityApiResults.WithheldResult(context)), context.RequestAborted);
+            return false;
         }
     }
 

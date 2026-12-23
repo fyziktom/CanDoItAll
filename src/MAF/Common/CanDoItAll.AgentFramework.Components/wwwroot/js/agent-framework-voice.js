@@ -6,6 +6,10 @@ window.CanDoItAll.agentFramework.voice = (function () {
     const ownerStates = new Map();
     const recordingChunkMilliseconds = 25000;
     const maximumRecordingMilliseconds = 5 * 60 * 1000;
+    const maximumAudioBytes = 25 * 1024 * 1024;
+    const maximumRecordingChunks = 12;
+    const maximumPlaybackBytes = maximumAudioBytes + 44;
+    const maximumQueuedParts = 2;
 
     function normalizeOwnerId(ownerId) {
         if (typeof ownerId !== "string" || !ownerId.trim()) {
@@ -94,6 +98,17 @@ window.CanDoItAll.agentFramework.voice = (function () {
         state.mediaRecorder = recorder;
         recorder.ondataavailable = event => {
             if (state.mediaRecorder === recorder && event.data && event.data.size > 0) {
+                const total = state.chunks.reduce((sum, chunk) => sum + chunk.size, event.data.size);
+                if (state.chunks.length >= maximumRecordingChunks || total > maximumAudioBytes) {
+                    const error = new Error("The recording exceeds the audio size or chunk limit.");
+                    if (state.pendingRecordingStop?.recorder === recorder) {
+                        state.pendingRecordingStop.cancel(error);
+                    } else {
+                        state.recordingFailure = error;
+                        releaseRecording(state, recorder);
+                    }
+                    return;
+                }
                 state.chunks.push(event.data);
             }
         };
@@ -160,7 +175,7 @@ window.CanDoItAll.agentFramework.voice = (function () {
                         base64,
                         contentType,
                         fileName: resolveFileName(contentType),
-                        chunks: recordingChunks
+                        chunks: recordingChunks.length === 1 ? [] : recordingChunks
                     }));
                 } catch (error) {
                     complete(() => reject(error));
@@ -299,15 +314,13 @@ window.CanDoItAll.agentFramework.voice = (function () {
         return bytes;
     }
 
-    function timeoutAfter(milliseconds) {
-        return new Promise((_, reject) => {
-            window.setTimeout(() => reject(new Error("Audio playback did not start in time.")), milliseconds);
-        });
-    }
-
     function createAudioPayload(state, base64, contentType) {
         if (!base64) {
             throw new Error("Audio payload is empty.");
+        }
+        if (base64.length > 4 * Math.ceil(maximumPlaybackBytes / 3) ||
+            state.queuedAudioPayloads.size >= maximumQueuedParts) {
+            throw new Error("Audio playback capacity exceeded.");
         }
 
         const playbackContentType = normalizePlaybackContentType(contentType);
@@ -316,7 +329,11 @@ window.CanDoItAll.agentFramework.voice = (function () {
             throw new Error(`Browser audio playback does not support ${playbackContentType}.`);
         }
 
-        const blob = new Blob([base64ToBytes(base64)], { type: playbackContentType });
+        const bytes = base64ToBytes(base64);
+        if (bytes.length === 0 || bytes.length > maximumPlaybackBytes) {
+            throw new Error("Invalid playback size.");
+        }
+        const blob = new Blob([bytes], { type: playbackContentType });
         const payload = {
             contentType: playbackContentType,
             url: URL.createObjectURL(blob),
@@ -355,12 +372,14 @@ window.CanDoItAll.agentFramework.voice = (function () {
 
         return new Promise((resolve, reject) => {
             let completed = false;
+            let startup;
             const cleanup = () => {
                 if (completed) {
                     return;
                 }
 
                 completed = true;
+                window.clearTimeout(startup);
                 audio.onended = null;
                 audio.onerror = null;
                 if (state.currentAudio === audio) {
@@ -393,11 +412,16 @@ window.CanDoItAll.agentFramework.voice = (function () {
             };
 
             const rejectPlayback = error => {
+                if (completed) {
+                    return;
+                }
+                audio.pause();
                 cleanup();
                 reject(new Error(`Audio playback failed for ${payload.contentType}: ${error?.message || error}`));
             };
             try {
-                Promise.race([audio.play(), timeoutAfter(5000)]).catch(rejectPlayback);
+                startup = window.setTimeout(() => rejectPlayback(new Error("Audio playback did not start in time.")), 5000);
+                Promise.resolve(audio.play()).then(() => window.clearTimeout(startup), rejectPlayback);
             } catch (error) {
                 rejectPlayback(error);
             }
@@ -434,9 +458,9 @@ window.CanDoItAll.agentFramework.voice = (function () {
         const state = getOrCreateOwnerState(ownerId);
         const payload = createAudioPayload(state, base64, contentType);
         const generation = state.playbackGeneration;
-        state.playbackQueue = state.playbackQueue.then(
-            () => playAudioPayload(state, payload, generation).catch(error => console.error(error)),
-            () => playAudioPayload(state, payload, generation).catch(error => console.error(error)));
+        const play = () => playAudioPayload(state, payload, generation);
+        state.playbackQueue = state.playbackQueue.then(play, play);
+        await state.playbackQueue;
     }
 
     async function playAudioForOwner(ownerId, base64, contentType) {

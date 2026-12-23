@@ -532,6 +532,148 @@ public sealed class AgentEventsApiIntegrationTests
         Assert.Equal(2, evidence.Count(row => row.Channel == PromptChannel.AgentRunApi));
     }
 
+    [Fact]
+    public async Task Agent_chat_inspects_the_captured_invocation_and_context_before_adoption() {
+        var probe = new AgentInspection(input => new(new(false, PromptVerdict.Risk)));
+        await using var host = await AgentHostAsync(probe);
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var (agentId, sessionId) = await GetAvailableAgentSessionAsync(services);
+        var profile = services.GetRequiredService<IDatabaseProfileRuntimeAccessor>().ResolveCurrentProfile().Profile.Id;
+        var operationId = AgentExecutionOperationId.New();
+        var stream = new AgentExecutionActivityStreamId(profile, WorkspaceScopeDescriptor.Organization(profile.ToString("N")),
+            services.GetRequiredService<IAgentExecutionProfileGenerationSource>().GetGeneration(), operationId);
+        var operation = Assert.IsType<AgentExecutionActivityAdmitted>(services.GetRequiredService<IAgentExecutionActivityCoordinator>()
+            .AdmitOperation(stream, agentId, sessionId, "Accepted")).Operation;
+        var executor = new AgentChatOperationExecutor(services.GetRequiredService<IAgentFrameworkWorkspaceActivityExecutionService>(),
+            new ExpandedContext(), services.GetRequiredService<IAgentChatExecutionNotificationHub>(), firewall: probe);
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => executor.SendAsync(operation,
+            new(agentId, sessionId, "original") { AttachmentPaths = ["local-path"] }, null, default));
+        Assert.Equal(new PromptInspection(false, PromptVerdict.Risk).Message, failure.Message);
+        var inspected = Assert.Single(probe.Inputs);
+        Assert.Equal(PromptChannel.AgentChat, inspected.Channel);
+        Assert.Equal("workspace contribution\nexpanded original", inspected.Text);
+        Assert.True(inspected.HasAttachments);
+        Assert.Equal(operationId.Value, inspected.OperationId);
+        Assert.Null(executor.LastCapture);
+        Assert.Null(operation.ExecutionRunId);
+    }
+
+    [Fact]
+    public async Task Stale_permission_stops_all_six_agent_routes_before_admission() {
+        var probe = new AgentInspection(_ => new(PromptInspection.Bypassed,
+            _ => ValueTask.FromException(new PromptPolicyUnavailableException())));
+        await using var host = await AgentHostAsync(probe);
+        var agentId = await ResolveProcessMockAgentIdAsync(host, ProcessMockAgentRoleKeys.ProductOwner);
+        foreach (var suffix in new[] { "", "/stream" }) {
+            foreach (var path in new[] { $"{agentId:D}/chat", $"{agentId:D}/execution-runs", "execution-runs" }) {
+                var activityOperationId = Guid.NewGuid();
+                using var response = await host.Client.PostAsJsonAsync($"/api/agents/{path}{suffix}",
+                    new { agentId, activityOperationId, prompt = "  private request  " });
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+                Assert.False(response.Headers.Contains(AgentApiHeaderNames.ActivityOperationId));
+                Assert.DoesNotContain("private request", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+                var inspected = Assert.Single(probe.Inputs, row => row.OperationId == activityOperationId);
+                Assert.Equal("private request", inspected.Text);
+                Assert.Equal(agentId, inspected.AgentId);
+                Assert.NotNull(inspected.RevalidateAsync);
+                using var events = await host.Client.GetAsync($"/api/agents/execution-operations/{activityOperationId:D}/events/stream");
+                Assert.Equal(HttpStatusCode.NotFound, events.StatusCode);
+            }
+        }
+        Assert.Equal(6, probe.Inputs.Count);
+    }
+
+    [Fact]
+    public async Task Disconnect_after_inspection_prevents_stream_admission_even_if_the_inspector_returns_allow() {
+        using var disconnect = new CancellationTokenSource();
+        var probe = new AgentInspection(_ => {
+            disconnect.Cancel();
+            return new(PromptInspection.Bypassed);
+        });
+        await using var host = await AgentHostAsync(probe);
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var (agentId, sessionId) = await GetAvailableAgentSessionAsync(services);
+        var context = new DefaultHttpContext { RequestServices = services, RequestAborted = disconnect.Token };
+        var operation = AgentExecutionOperationId.New();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AgentEventsApi.StreamChatAsync(agentId,
+            new(sessionId, "pending", ActivityOperationId: operation), context,
+            services.GetRequiredService<IAgentFrameworkWorkspaceService>(),
+            services.GetRequiredService<ICurrentProfileAgentExecutionActivityReader>(),
+            services.GetRequiredService<IOptions<ApiAccessOptions>>(), NullLoggerFactory.Instance));
+        Assert.Single(probe.Inputs);
+        Assert.False(context.Response.HasStarted);
+        Assert.False(context.Response.Headers.ContainsKey(AgentApiHeaderNames.ActivityOperationId));
+        using var events = await host.Client.GetAsync($"/api/agents/execution-operations/{operation.Value:D}/events/stream");
+        Assert.Equal(HttpStatusCode.NotFound, events.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Agent_command_with_revoked_release_permission_suppresses_the_completed_result(bool stream) {
+        var checks = 0;
+        var probe = new AgentInspection(_ => new(PromptInspection.Bypassed, _ => ++checks == 1
+            ? ValueTask.CompletedTask : ValueTask.FromException(new PromptPolicyUnavailableException())));
+        await using var host = await AgentHostAsync(probe);
+        var agentId = await ResolveProcessMockAgentIdAsync(host, ProcessMockAgentRoleKeys.ProductOwner);
+        var activityOperationId = Guid.NewGuid();
+        var suffix = stream ? "/stream" : "";
+        using var response = await host.Client.PostAsJsonAsync($"/api/agents/{agentId:D}/execution-runs{suffix}",
+            new { activityOperationId, prompt = "Prepare a deterministic API streaming test scope." });
+        Assert.Equal(activityOperationId.ToString("D"), Assert.Single(response.Headers.GetValues(AgentApiHeaderNames.ActivityOperationId)));
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Single(probe.Inputs);
+        Assert.Equal(2, checks);
+        Assert.Contains("agents.result-withheld", body, StringComparison.Ordinal);
+        Assert.Contains("Check the original operation before resubmitting.", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Prepare a deterministic API streaming test scope.", body, StringComparison.Ordinal);
+        if (stream) {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Contains($"event: {AgentServerEventNames.ActivityCompleted}", body, StringComparison.Ordinal);
+            var failed = Assert.Single(SplitFrames(body), frame =>
+                frame.Contains($"event: {AgentServerEventNames.CommandFailed}", StringComparison.Ordinal));
+            Assert.DoesNotContain("id: ", failed, StringComparison.Ordinal);
+            Assert.DoesNotContain($"event: {AgentServerEventNames.CommandCompleted}", body, StringComparison.Ordinal);
+        } else {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var error = Assert.IsType<ApiErrorResponse>(await response.Content.ReadFromJsonAsync<ApiErrorResponse>());
+            Assert.Equal("agents.result-withheld", Assert.Single(error.Errors).Code);
+            Assert.False(string.IsNullOrWhiteSpace(error.CorrelationId));
+            Assert.Null(error.ExecutionRunId);
+            Assert.Null(error.ChatSessionId);
+        }
+    }
+
+    private static Task<ApiTestHost> AgentHostAsync(AgentInspection probe) =>
+        ApiTestHost.CreateAsync(jwtEnabled: false, services => {
+            services.PostConfigure<ProcessMockAgentOptions>(options => options.Enabled = true);
+            services.RemoveAll<IPromptFirewall>();
+            services.AddSingleton<IPromptFirewall>(probe);
+        }, useInMemoryDatabase: true);
+
+    private sealed class AgentInspection(Func<PromptInput, PromptAuthorization> decide) : IPromptFirewall {
+        public List<PromptInput> Inputs { get; } = [];
+
+        public ValueTask<PromptAuthorization> AuthorizeAsync(PromptInput input, CancellationToken cancellationToken = default) {
+            Inputs.Add(input);
+            return ValueTask.FromResult(decide(input));
+        }
+
+        public ValueTask<PromptInspection> InspectAsync(PromptInput input, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Agent commands require an authorization tied to the current policy.");
+    }
+
+    private sealed class ExpandedContext : IAgentTurnContextCaptureService {
+        public Task<AgentTurnContextCaptureResult> CaptureAsync(AgentTurnContextCaptureCommand command,
+            CancellationToken cancellationToken = default) {
+            var invocation = new AgentChatContextInvocation($"expanded {command.Prompt}",
+                new(command.ActivityOperationId) { TransientContext = new("workspace contribution") });
+            return Task.FromResult(new AgentTurnContextCaptureResult(invocation, null, null, null));
+        }
+    }
+
     private sealed class TestPolicyOwner : IPromptPolicyAccess {
         public ValueTask<string> RequireAdministratorAsync(CancellationToken token) => ValueTask.FromResult(nameof(TestPolicyOwner));
     }

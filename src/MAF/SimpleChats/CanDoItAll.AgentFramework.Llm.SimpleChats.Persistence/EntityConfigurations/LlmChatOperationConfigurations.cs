@@ -8,6 +8,19 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Persistence.EntityConfigurations;
 
+internal sealed class LlmChatPromptClaimConfiguration : IEntityTypeConfiguration<LlmChatPromptClaimRow> {
+    public void Configure(EntityTypeBuilder<LlmChatPromptClaimRow> builder) {
+        builder.ToTable("LlmChats_PromptClaims");
+        builder.HasKey(row => row.OperationId);
+        builder.Property(row => row.OperationId).ValueGeneratedNever();
+        builder.Property(row => row.AuthorityFingerprint).HasMaxLength(64).IsFixedLength().IsRequired();
+        builder.Property(row => row.RequestFingerprint).HasMaxLength(64).IsFixedLength().IsRequired();
+        builder.Property(row => row.ClaimId).IsConcurrencyToken();
+        builder.Property(row => row.Status).IsConcurrencyToken();
+        builder.HasIndex(row => new { row.Status, row.CreatedAtUtc });
+    }
+}
+
 internal sealed class LlmChatOperationConfiguration : IEntityTypeConfiguration<LlmChatOperationRow>
 {
     public void Configure(EntityTypeBuilder<LlmChatOperationRow> builder)

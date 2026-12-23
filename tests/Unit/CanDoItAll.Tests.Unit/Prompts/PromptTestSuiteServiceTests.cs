@@ -11,6 +11,8 @@ public sealed class PromptTestSuiteServiceTests {
         var second = item with { CaseId = Guid.NewGuid(), Partition = PromptCasePartition.Training };
         PromptTestCase[] invalid = [
             second with { Family = null },
+            second with { Family = null, Input = "ＩＮＰＵＴ!" },
+            second with { Input = "Variant", Family = "ＦＡＭＩＬＹ" },
             second with { Input = "Variant", Family = " family " },
             second with { Family = null, Input = "B", Weight = 0 },
             second with { Family = null, Input = "B", Attachment = new("image/png", "text"u8.ToArray()) },

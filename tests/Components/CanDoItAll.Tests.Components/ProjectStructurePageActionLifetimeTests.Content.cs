@@ -430,6 +430,57 @@ public sealed partial class ProjectStructurePageActionLifetimeTests {
     }
 
     [Theory]
+    [InlineData("transcript:summarize", false)]
+    [InlineData("transcript:summarize", true)]
+    [InlineData("transcript:find-my-tasks", false)]
+    [InlineData("transcript:find-my-tasks", true)]
+    [InlineData("transcript:find-others-deliveries", false)]
+    [InlineData("transcript:find-others-deliveries", true)]
+    public async Task Transcript_firewall_sees_the_final_title_and_effective_notes_before_provider_dispatch(string action, bool notes) {
+        var provider = new ProviderGate();
+        provider.Release.SetResult();
+        var firewall = new TranscriptFirewall();
+        await using var harness = await ComponentTestHarness.CreateAsync(services => {
+            services.Replace(ServiceDescriptor.Singleton<IProviderRuntimeProfileSource>(provider));
+            services.Replace(ServiceDescriptor.Singleton<IProviderRuntimeProfileSnapshotSource>(provider));
+            services.Replace(ServiceDescriptor.Singleton<IProviderPromptExecutionService>(provider));
+            services.Replace(ServiceDescriptor.Singleton<IPromptFirewall>(firewall));
+        });
+        var target = await CreateTargetAsync(harness, notes ? "Ordinary title" : TranscriptFirewall.Marker, ProjectObjectType.Transcript);
+        var metadata = JsonNode.Parse(target.Node.MetadataJson)!.AsObject();
+        metadata["transcript"]!["transcriptText"] = notes ? string.Empty : "Ordinary transcript";
+        var original = await Workbench(harness).UpdateObjectMetadataAsync(target.ProjectId, target.Node.Id, metadata.ToJsonString(),
+            notes: notes ? TranscriptFirewall.Marker : "Ordinary notes",
+            expectedState: ProjectStructureNodeStateGuard.Capture(target.Node, target.Admission));
+        Assert.NotNull(original);
+        var cut = Render(harness, target.ProjectId);
+        await ContextActionAsync(cut, target.Node.Id, action);
+        await cut.InvokeAsync(() => Button(cut, "Send request").ClickAsync(new MouseEventArgs()));
+        var inspected = Assert.Single(firewall.Inputs);
+        Assert.Equal(PromptChannel.WorkbenchTranscript, inspected.Channel);
+        Assert.Equal(target.ProjectId, inspected.ProjectId);
+        Assert.NotNull(inspected.OperationId);
+        Assert.Contains(original.Title, inspected.Text, StringComparison.Ordinal);
+        Assert.Contains(notes ? TranscriptFirewall.Marker : "Ordinary transcript", inspected.Text, StringComparison.Ordinal);
+        Assert.Equal(0, provider.Calls);
+        var stored = Assert.Single((await Workbench(harness).GetStructureAsync(target.ProjectId)).Nodes, node => node.Id == target.Node.Id);
+        Assert.Equal(original.MetadataJson, stored.MetadataJson);
+        Assert.Equal(ProjectStructureExternalEffectState.NotStarted, Assert.Single(cut.Instance.AuthoringOutcomes,
+            item => item.Operation == ProjectStructureAuthoringOperation.TranscriptAnalysis).ExternalEffect);
+    }
+
+    private sealed class TranscriptFirewall : IPromptFirewall {
+        internal const string Marker = "Synthetic blocked source";
+        public List<PromptInput> Inputs { get; } = [];
+
+        public ValueTask<PromptInspection> InspectAsync(PromptInput input, CancellationToken cancellationToken = default) {
+            Inputs.Add(input);
+            return ValueTask.FromResult(input.Text.Contains(Marker, StringComparison.Ordinal)
+                ? new PromptInspection(false, PromptVerdict.Risk) : PromptInspection.Bypassed);
+        }
+    }
+
+    [Theory]
     [InlineData("transcript:summarize", ProjectLlmActionKind.Summarize)]
     [InlineData("transcript:find-my-tasks", ProjectLlmActionKind.FindMyTasks)]
     [InlineData("transcript:find-others-deliveries", ProjectLlmActionKind.FindOthersDeliveries)]

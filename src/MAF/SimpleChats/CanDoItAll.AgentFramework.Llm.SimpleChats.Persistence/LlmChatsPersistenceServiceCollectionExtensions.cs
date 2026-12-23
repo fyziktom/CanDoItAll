@@ -40,6 +40,7 @@ public static class LlmChatsPersistenceServiceCollectionExtensions
         services.AddScoped<ILlmChatUsage, SimpleChatProviderUsageProjectionSource>();
         services.AddScoped<ILlmChatConversationOwnership, LlmChatConversationOwnership>();
         services.AddScoped<ILlmChatOperationRepository, EfLlmChatOperationRepository>();
+        services.AddScoped<ILlmChatPromptClaimRepository, EfLlmChatPromptClaimRepository>();
         services.AddScoped<ILlmChatOperationReadStore, EfLlmChatOperationReadStore>();
         services.AddScoped<ILlmChatProjectStructureReportStore, EfLlmChatProjectStructureReportStore>();
         services.AddScoped<ILlmChatTurnStateRepository, EfLlmChatTurnStateRepository>();

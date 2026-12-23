@@ -2,8 +2,9 @@
 
 ## Status
 
-- Status: `Not started`
-- Jde o zadání budoucí práce. Zahájení vyžaduje samostatný pokyn k implementaci.
+- Status: `In progress`
+- [Manifest etapy](../../proof/SB04/manifest.md) · [Ověřované chování](../../proof/SB04/semantic-invariants.md)
+- Výsledky a dosud neprokázané podmínky uvádí [zpráva o provedení](../../reviews/01-execution-report.md).
 
 ## Objective
 
@@ -21,7 +22,7 @@ Odstranit vnořené čekání. Všechny aktivní cesty musí mít jeden měřite
 
 ## Exact Source References
 
-- `repo://src/MAF/Common/CanDoItAll.AgentFramework.Llm.ProviderRuntime/DecisionDispatchCapacity.cs`
+- `repo://src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/DecisionTransport.cs`
 - `repo://src/MAF/Common/CanDoItAll.AgentFramework.Providers/Runtime/ProviderDispatchLaneGate.cs`
 - `repo://src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderDispatchModels.cs`
 - `repo://src/MAF/Common/CanDoItAll.AgentFramework.ProviderPipelines/ProviderLocalBatchDispatcher.cs`

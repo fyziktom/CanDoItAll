@@ -390,6 +390,8 @@ public sealed record ProviderProfile(
     /// profiles).
     /// </summary>
     public string ConnectorPluginKey { get; init; } = string.Empty;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid? RuntimeGeneration { get; init; }
     public const string OpenAiConnectorKey = "provider.openai";
 
     /// <summary>

@@ -31,11 +31,32 @@ public sealed class AuditedLlmChatStreamingInvocationPort(
             capabilityResolver.ResolveProviderDefaultThinkingEffort(request.Provider, request.Model);
         consumerState.Reset();
         LlmStreamingAttemptStarted? activeAttempt = null;
+        var dispatched = false;
+        var verify = request.RevalidateAsync;
+        var refused = operationScope.Current?.FirstDispatchRefused;
+        if (verify is not null) {
+            request = request with { RevalidateAsync = MarkDispatchAsync };
+        }
+        async ValueTask MarkDispatchAsync(CancellationToken token) {
+            if (verify is not null) {
+                await verify(token).ConfigureAwait(false);
+            }
+            token.ThrowIfCancellationRequested();
+            if (!dispatched) {
+                var attempt = activeAttempt ?? throw new InvalidOperationException("The provider attempt has not started.");
+                await evidenceSink.MarkProviderDispatchStartedAsync(operationId, attempt, token).ConfigureAwait(false);
+                await AuditedLlmChatInvocationPort.VerifyHandoffAsync(verify,
+                    attempt.AttemptOrdinal == 1 ? refused : null, token).ConfigureAwait(false);
+                dispatched = true;
+            }
+        }
         Exception? streamFailure = null;
         try
         {
-            await using (var enumerator = inner.StreamAsync(request, cancellationToken)
-                .GetAsyncEnumerator(cancellationToken))
+            var updates = inner is LlmChatDecisionStream decision
+                ? decision.StreamAsync(request, verify, cancellationToken)
+                : inner.StreamAsync(request, cancellationToken);
+            await using (var enumerator = updates.GetAsyncEnumerator(cancellationToken))
             {
                 while (true)
                 {
@@ -60,12 +81,17 @@ public sealed class AuditedLlmChatStreamingInvocationPort(
                     {
                         case LlmStreamingAttemptStarted started:
                             activeAttempt = started;
+                            dispatched = false;
                             firstHistoryAttempt = request.History.Attempts.Count;
-                            await evidenceSink.MarkProviderDispatchStartedAsync(
-                                operationId,
-                                started,
-                                cancellationToken).ConfigureAwait(false);
+                            if (verify is null) {
+                                await MarkDispatchAsync(cancellationToken).ConfigureAwait(false);
+                            }
                             break;
+                        case LlmStreamingFailed when !dispatched:
+                            activeAttempt = null;
+                            break;
+                        case LlmStreamingCompleted or LlmStreamingTextDelta when !dispatched:
+                            throw new InvalidOperationException("The provider bypassed the Simple Chat dispatch guard.");
                         case LlmStreamingCompleted completed:
                             await RecordAsync(
                                 request,
@@ -112,7 +138,7 @@ public sealed class AuditedLlmChatStreamingInvocationPort(
 
             if (streamFailure is OperationCanceledException)
             {
-                if (activeAttempt is not null)
+                if (activeAttempt is not null && dispatched)
                 {
                     await RecordAsync(
                         request,
@@ -136,7 +162,10 @@ public sealed class AuditedLlmChatStreamingInvocationPort(
                 throw streamFailure;
             }
 
-            if (activeAttempt is not null)
+            if (activeAttempt is not null && !dispatched && streamFailure is not null) {
+                throw streamFailure;
+            }
+            if (activeAttempt is not null && dispatched)
             {
                 var completedAtUtc = timeProvider.GetUtcNow();
                 await RecordAsync(
@@ -167,7 +196,7 @@ public sealed class AuditedLlmChatStreamingInvocationPort(
         }
         finally
         {
-            if (activeAttempt is not null)
+            if (activeAttempt is not null && dispatched)
             {
                 await RecordAsync(
                     request,

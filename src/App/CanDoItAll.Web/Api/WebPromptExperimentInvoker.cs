@@ -29,7 +29,7 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
     public async Task<PromptExperimentResponse> InvokeAsync(PromptExperimentInput input, CancellationToken token) {
         var principal = await RequireAsync(token);
         var route = input.Candidate.Target;
-        async ValueTask RevalidateAsync(CancellationToken ct) {
+        async ValueTask CheckOwnerAsync(CancellationToken ct) {
             if (await owners.RequireAsync(true, ct) != input.Owner || (await RequireAsync(ct)).Stamp != principal.Stamp) {
                 throw new UnauthorizedAccessException();
             }
@@ -58,11 +58,13 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
         if (text.Length > route.MaximumTextLength) {
             throw new PromptExperimentBlockedException();
         }
-        var inspection = await firewall.InspectAsync(new(PromptChannel.Experiment,
-            string.IsNullOrWhiteSpace(instruction) ? text : instruction + "\n\n" + text,
-            HasAttachments: input.Attachment is not null), token);
-        if (!inspection.Allowed) {
+        var permission = await InspectRowAsync(input, text, CheckOwnerAsync, token);
+        if (!permission.Inspection.Allowed) {
             throw new PromptExperimentBlockedException();
+        }
+        async ValueTask RevalidateAsync(CancellationToken ct) {
+            await CheckOwnerAsync(ct);
+            await RequireCurrentAsync(permission, ct);
         }
         if (route.Method.IsDetector()) {
             await RevalidateAsync(token);
@@ -112,16 +114,43 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
             _ => throw new PromptExperimentBlockedException()
         };
         var target = new DecisionTarget(profile.Id, route.Model, protocol);
-        var decision = await decisions.InvokeAsync(new(input.OperationId, target,
-            text, [new("predicate", instruction!)], Attachments: images) {
-            Caller = caller, Workload = HistoryWorkload.Batch, RevalidateAsync = RevalidateAsync
-        }, token);
+        DecisionResult decision;
+        try {
+            decision = await decisions.InvokeAsync(new(input.OperationId, target,
+                text, [new("predicate", instruction!)], Attachments: images) {
+                Caller = caller, Workload = HistoryWorkload.Batch, RevalidateAsync = RevalidateAsync,
+                ConfirmPolicyAsync = RevalidateAsync
+            }, token);
+        } catch (DecisionInvocationException failure) when (failure.Delivery == DecisionDelivery.NotSent) {
+            throw new PromptExperimentNotSentException();
+        }
         if (decision.OperationId != input.OperationId || decision.Target != target ||
             decision.Answers is not [{ Id: "predicate", Kind: DecisionQuestionKind.Predicate, Probability: { } probability }]) {
             throw new InvalidDataException("Unmatched decision result.");
         }
         return Response(probability >= input.Candidate.Threshold ? "yes" : "no", probability, decision.Usage,
             decision.Currency == "USD" ? decision.Cost : null);
+    }
+
+    private ValueTask<PromptAuthorization> InspectRowAsync(PromptExperimentInput input, string text,
+        Func<CancellationToken, ValueTask> checkOwner, CancellationToken token) {
+        return firewall.AuthorizeAsync(PromptChannel.Experiment, () => {
+            var instruction = input.Candidate.Instruction;
+            var content = string.IsNullOrWhiteSpace(instruction) ? text : instruction + "\n\n" + text;
+            return new PromptInput(PromptChannel.Experiment, content, HasAttachments: input.Attachment is not null) {
+                OperationId = input.OperationId,
+                IsBackground = true,
+                RevalidateAsync = checkOwner
+            };
+        }, token);
+    }
+
+    private static async ValueTask RequireCurrentAsync(PromptAuthorization permission, CancellationToken token) {
+        try {
+            await permission.RequireCurrentAsync(token);
+        } catch (PromptPolicyUnavailableException) {
+            throw new PromptExperimentBlockedException();
+        }
     }
 
     private static PromptExperimentResponse Response(string text, double? probability, LlmUsage usage, decimal? cost) =>

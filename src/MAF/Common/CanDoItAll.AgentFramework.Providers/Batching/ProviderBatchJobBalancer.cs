@@ -36,21 +36,21 @@ public sealed class ProviderBatchPlanningException(
 
 public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
 {
-    private static readonly IProviderBatchJobCheckpointStore NoCheckpointStore = new NullProviderBatchJobCheckpointStore();
+    private static readonly TimeSpan CheckpointTimeout = TimeSpan.FromSeconds(10);
+    private const string CancelledMessage = "The provider batch item was cancelled.";
 
     private readonly IProviderRuntimePool runtimePool;
-    private readonly IProviderBatchJobCheckpointStore checkpointStore;
+    private readonly IProviderBatchJobCheckpointStore? checkpointStore;
 
     public ProviderBatchJobBalancer(IProviderRuntimePool runtimePool)
-        : this(runtimePool, NoCheckpointStore)
     {
+        this.runtimePool = runtimePool ?? throw new ArgumentNullException(nameof(runtimePool));
     }
 
     public ProviderBatchJobBalancer(
         IProviderRuntimePool runtimePool,
-        IProviderBatchJobCheckpointStore checkpointStore)
+        IProviderBatchJobCheckpointStore checkpointStore) : this(runtimePool)
     {
-        this.runtimePool = runtimePool ?? throw new ArgumentNullException(nameof(runtimePool));
         this.checkpointStore = checkpointStore ?? throw new ArgumentNullException(nameof(checkpointStore));
     }
 
@@ -61,7 +61,7 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
         var normalizedRequest = ValidateRequest(request);
         var policy = ValidatePolicy(normalizedRequest.Policy);
 
-        return await CreatePlanAsync(normalizedRequest, policy, new HashSet<Guid>(), cancellationToken).ConfigureAwait(false);
+        return await CreatePlanAsync(normalizedRequest, policy, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<ProviderBatchJobResult<TResult>> ExecuteAsync<TPayload, TResult>(
@@ -71,82 +71,62 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
     {
         ArgumentNullException.ThrowIfNull(dispatchAsync);
 
-        var normalizedRequest = ValidateRequest(request);
-        var policy = ValidatePolicy(normalizedRequest.Policy);
-        var checkpoints = await LoadCheckpointsAsync(normalizedRequest.JobId, policy, cancellationToken).ConfigureAwait(false);
-        var completedByInputId = checkpoints
-            .Where(checkpoint => checkpoint.Status == ProviderBatchItemStatus.Succeeded)
-            .ToDictionary(checkpoint => checkpoint.InputId);
-        var completedIds = completedByInputId.Keys.ToHashSet();
-        var pendingInputs = normalizedRequest.Inputs
-            .Where(input => !completedIds.Contains(input.InputId))
-            .ToList();
-        var pendingRequest = normalizedRequest with { Inputs = pendingInputs };
-        var plan = await CreatePlanAsync(pendingRequest, policy, completedIds, cancellationToken).ConfigureAwait(false);
-        var recoveredResults = normalizedRequest.Inputs
-            .Where(input => completedByInputId.ContainsKey(input.InputId))
-            .Select(input => ProviderBatchJobItemResult<TResult>.Recovered(
-                BoxInput(input),
-                completedByInputId[input.InputId]))
-            .ToList();
-
-        if (pendingInputs.Count == 0)
-        {
-            return new ProviderBatchJobResult<TResult>(
-                normalizedRequest.JobId,
-                plan,
-                recoveredResults.OrderBy(item => item.Sequence).ToList(),
-                plan.Rejections);
-        }
-
-        using var failFastCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        using var totalGate = new SemaphoreSlim(policy.MaxTotalParallelism, policy.MaxTotalParallelism);
-        var laneGates = plan.Lanes.ToDictionary(
-            lane => lane.LaneKey,
-            lane => new SemaphoreSlim(lane.PlannedParallelism, lane.PlannedParallelism));
-
-        try
-        {
-            var selectionsByProviderId = normalizedRequest.Providers.ToDictionary(selection => selection.Provider.Id);
-            var inputsById = pendingInputs.ToDictionary(input => input.InputId);
-            var executionTasks = plan.Assignments
-                .Select(assignment => ExecuteAssignmentAsync(
-                    normalizedRequest,
-                    policy,
-                    plan,
-                    assignment,
-                    inputsById[assignment.InputId],
-                    selectionsByProviderId[assignment.ProviderProfileId],
-                    totalGate,
-                    laneGates[assignment.LaneKey],
-                    dispatchAsync,
-                    failFastCancellation))
-                .ToArray();
-            var executedResults = await Task.WhenAll(executionTasks).ConfigureAwait(false);
-            var allResults = recoveredResults
-                .Concat(executedResults)
-                .OrderBy(item => item.Sequence)
-                .ToList();
-
-            return new ProviderBatchJobResult<TResult>(
-                normalizedRequest.JobId,
-                plan,
-                allResults,
-                plan.Rejections);
-        }
-        finally
-        {
-            foreach (var gate in laneGates.Values)
-            {
-                gate.Dispose();
+        var normalized = ValidateRequest(request);
+        var policy = ValidatePolicy(normalized.Policy);
+        var plan = await CreatePlanAsync(normalized, policy, cancellationToken).ConfigureAwait(false);
+        var recovery = policy.PersistenceMode == ProviderBatchPersistenceMode.Checkpointed
+            ? await ProviderBatchRecovery.LoadCheckpointAsync<TPayload, TResult>(
+                checkpointStore ?? throw new InvalidOperationException("Checkpointed jobs require a checkpoint store."),
+                normalized, policy, plan, cancellationToken).ConfigureAwait(false)
+            : null;
+        var inputs = normalized.Inputs.ToDictionary(input => input.InputId);
+        var profiles = normalized.Providers.ToDictionary(selection => selection.Provider.Id, selection => selection.Provider);
+        var lanes = plan.Lanes.ToDictionary(lane => lane.LaneKey);
+        var results = new Dictionary<Guid, ProviderBatchJobItemResult<TResult>>();
+        if (recovery is not null) {
+            foreach (var item in recovery.Previous.Values.Where(item => item.Status == ProviderBatchItemStatus.Succeeded)) {
+                results.Add(item.InputId, ProviderBatchJobItemResult<TResult>.Recovered(BoxInput(inputs[item.InputId]), item));
             }
         }
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var work = new ProviderBatchWorkQueue(plan, results.Keys.ToHashSet());
+        var limit = Math.Min(policy.MaxTotalParallelism, ProviderDispatchLaneGate.MaximumPending);
+        var active = new Dictionary<Task<ProviderBatchJobItemResult<TResult>>, ProviderBatchDispatchAssignment>();
+        try {
+            while (true) {
+                while (!stop.IsCancellationRequested && active.Count < limit && work.TryTake(out var item)) {
+                    var task = ExecuteAssignmentAsync(plan, item, lanes[item.LaneKey], inputs[item.InputId],
+                        profiles[item.ProviderProfileId], policy, recovery, dispatchAsync, stop);
+                    active.Add(task, item);
+                    if (task.IsFaulted) {
+                        break;
+                    }
+                }
+                if (active.Count == 0) {
+                    break;
+                }
+                var finished = await Task.WhenAny(active.Keys).ConfigureAwait(false);
+                active.Remove(finished, out var assignment);
+                work.Release(assignment!);
+                var result = await finished.ConfigureAwait(false);
+                results.Add(result.InputId, result);
+            }
+        } catch {
+            await stop.CancelAsync().ConfigureAwait(false);
+            await Task.WhenAll(active.Keys).ConfigureAwait(false);
+            throw;
+        }
+
+        var ordered = plan.Assignments.Select(item => results.TryGetValue(item.InputId, out var result)
+            ? result
+            : ProviderBatchJobItemResult<TResult>.Cancelled(BoxInput(inputs[item.InputId]), item, 0, CancelledMessage));
+        return new(normalized.JobId, plan, ordered.ToArray(), plan.Rejections);
     }
 
     private async Task<ProviderBatchDispatchPlan> CreatePlanAsync<TPayload>(
         ProviderBatchJobRequest<TPayload> request,
         ProviderBatchExecutionPolicy policy,
-        IReadOnlySet<Guid> completedInputIds,
         CancellationToken cancellationToken)
     {
         var lanes = new List<ProviderBatchDispatchLane>();
@@ -156,19 +136,22 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!TryCreateStaticLane(selection, request, policy, out var laneInput, out var rejection))
+            if (!TryCreateStaticLane(selection, request, out var laneInput, out var rejection))
             {
                 rejections.Add(rejection);
                 continue;
             }
 
             var handle = await runtimePool.GetRequiredAsync(selection.Provider.Id, cancellationToken).ConfigureAwait(false);
-            if (handle.Descriptor.ProviderKind != selection.Provider.Kind)
+            var descriptor = handle.Descriptor;
+            var selected = ProviderRuntimeDescriptor.FromProfile(selection.Provider, descriptor.ConnectorPluginKey,
+                descriptor.SecretReferenceIdentity, descriptor.TimeoutSeconds, descriptor.ConfigSchemaVersion);
+            if (descriptor.Key != selected.Key || !descriptor.IsEnabled)
             {
                 rejections.Add(CreateRejection(
                     selection.Provider,
                     ProviderBatchRejectionCodes.RuntimeMismatch,
-                    "Provider runtime descriptor kind does not match the selected provider kind."));
+                    "Provider runtime descriptor does not match the selected provider profile."));
                 continue;
             }
 
@@ -185,9 +168,11 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
                 selection.Provider,
                 request.Capability,
                 request.Operation,
-                laneInput.Model);
+                laneInput.Model) { IsBackground = true };
             var limits = handle.ProviderFactory.GetDispatchLimits(query);
-            lanes.Add(CreateLane(selection.Provider, laneInput.Model, limits, policy, selection.MaxParallelism));
+            lanes.Add(CreateLane(selection.Provider, laneInput.Model, limits, policy, selection.MaxParallelism) with {
+                RuntimeFingerprint = handle.Key.ConfigFingerprint
+            });
         }
 
         if (request.Inputs.Count > 0 && lanes.Count == 0)
@@ -197,7 +182,7 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
                 rejections);
         }
 
-        var assignments = AssignInputs(request, lanes, completedInputIds);
+        var assignments = AssignInputs(request, lanes);
         return new ProviderBatchDispatchPlan(
             request.JobId,
             request.Capability,
@@ -209,204 +194,73 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
     }
 
     private async Task<ProviderBatchJobItemResult<TResult>> ExecuteAssignmentAsync<TPayload, TResult>(
-        ProviderBatchJobRequest<TPayload> request,
-        ProviderBatchExecutionPolicy policy,
         ProviderBatchDispatchPlan plan,
         ProviderBatchDispatchAssignment assignment,
+        ProviderBatchDispatchLane lane,
         ProviderBatchInput<TPayload> input,
-        ProviderBatchProviderSelection selection,
-        SemaphoreSlim totalGate,
-        SemaphoreSlim laneGate,
-        ProviderBatchItemDispatcher<TPayload, TResult> dispatchAsync,
-        CancellationTokenSource failFastCancellation)
-    {
-        var cancellationToken = failFastCancellation.Token;
-        var boxedInput = BoxInput(input);
-
-        try
-        {
-            await totalGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            await laneGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException exception)
-        {
-            return await RecordCancelledAsync<TResult>(request.JobId, assignment, boxedInput, 0, exception.Message, CancellationToken.None)
-                .ConfigureAwait(false);
-        }
-
-        try
-        {
-            return await ExecuteWithRetryAsync(
-                request,
-                policy,
-                plan,
-                assignment,
-                input,
-                boxedInput,
-                selection,
-                dispatchAsync,
-                failFastCancellation).ConfigureAwait(false);
-        }
-        finally
-        {
-            laneGate.Release();
-            totalGate.Release();
-        }
-    }
-
-    private async Task<ProviderBatchJobItemResult<TResult>> ExecuteWithRetryAsync<TPayload, TResult>(
-        ProviderBatchJobRequest<TPayload> request,
+        ProviderProfile provider,
         ProviderBatchExecutionPolicy policy,
-        ProviderBatchDispatchPlan plan,
-        ProviderBatchDispatchAssignment assignment,
-        ProviderBatchInput<TPayload> input,
-        ProviderBatchInput<object?> boxedInput,
-        ProviderBatchProviderSelection selection,
+        ProviderBatchRecovery? recovery,
         ProviderBatchItemDispatcher<TPayload, TResult> dispatchAsync,
-        CancellationTokenSource failFastCancellation)
-    {
-        var attempt = 0;
-        Exception? lastException = null;
-        var history = ProviderBatchHistoryContext.Create(request.JobId, input.InputId);
-
-        while (attempt < policy.MaxAttempts)
-        {
+        CancellationTokenSource stop) {
+        var boxed = BoxInput(input);
+        var token = stop.Token;
+        var history = ProviderBatchHistoryContext.Create(plan.JobId, input.InputId);
+        var attempt = recovery?.Previous.GetValueOrDefault(input.InputId)?.AttemptCount ?? 0;
+        while (!token.IsCancellationRequested) {
             attempt++;
-            var cancellationToken = failFastCancellation.Token;
-            await RecordCheckpointAsync(
-                CreateCheckpoint(
-                    request.JobId,
-                    assignment,
-                    ProviderBatchItemStatus.Running,
-                    attempt,
-                    string.Empty,
-                    string.Empty,
-                    string.Empty),
-                cancellationToken).ConfigureAwait(false);
-
-            try
-            {
-                var handle = await runtimePool.GetRequiredAsync(assignment.ProviderProfileId, cancellationToken).ConfigureAwait(false);
-                var query = new ProviderDispatchQuery(
-                    selection.Provider,
-                    request.Capability,
-                    request.Operation,
-                    assignment.Model);
+            ProviderBatchItemCheckpoint? claim = null;
+            if (recovery is not null) {
+                claim = new(plan.JobId, input.InputId, input.Sequence, ProviderBatchItemStatus.Running, provider.Id,
+                    provider.Kind, provider.Name, assignment.Model, attempt, string.Empty, string.Empty, string.Empty,
+                    DateTimeOffset.UtcNow) { ClaimId = Guid.NewGuid() };
+                try {
+                    await recovery.WriteAsync(claim, token).ConfigureAwait(false);
+                } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+                    return ProviderBatchJobItemResult<TResult>.Cancelled(boxed, assignment, attempt - 1, CancelledMessage);
+                }
+            }
+            ProviderBatchJobItemResult<TResult> result;
+            try {
+                var handle = await runtimePool.GetRequiredAsync(provider.Id, token).ConfigureAwait(false);
+                if (handle.Key.ConfigFingerprint != lane.RuntimeFingerprint) {
+                    throw new ProviderBatchCheckpointConflictException();
+                }
+                var query = new ProviderDispatchQuery(provider, plan.Capability, plan.Operation, assignment.Model) {
+                    IsBackground = true
+                };
                 var outcome = await handle.DispatchAsync(
                     new ProviderRuntimeDispatchRequest<TPayload>(query, input.Payload, input.InputId),
-                    (runtimeContext, token) =>
-                    {
-                        var context = new ProviderBatchItemDispatchContext<TPayload>(
-                            plan,
-                            assignment,
-                            input,
-                            runtimeContext) { History = history };
-                        return dispatchAsync(context, token);
-                    },
-                    cancellationToken).ConfigureAwait(false);
-                await RecordCheckpointAsync(
-                    CreateCheckpoint(
-                        request.JobId,
-                        assignment,
-                        ProviderBatchItemStatus.Succeeded,
-                        attempt,
-                        outcome.ResultReference,
-                        string.Empty,
-                        string.Empty),
-                    cancellationToken).ConfigureAwait(false);
-
-                return ProviderBatchJobItemResult<TResult>.Succeeded(boxedInput, assignment, attempt, outcome);
+                    (context, ct) => dispatchAsync(new(plan, assignment, input, context) { History = history }, ct),
+                    token).ConfigureAwait(false);
+                result = ProviderBatchJobItemResult<TResult>.Succeeded(boxed, assignment, attempt, outcome);
+            } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+                result = ProviderBatchJobItemResult<TResult>.Cancelled(boxed, assignment, attempt, CancelledMessage);
+            } catch (Exception exception) {
+                var failure = ProviderBatchRetryPolicy.Classify(exception);
+                result = ProviderBatchJobItemResult<TResult>.Failed(boxed, assignment, attempt, failure.Code, failure.Message);
             }
-            catch (OperationCanceledException exception)
-            {
-                return await RecordCancelledAsync<TResult>(request.JobId, assignment, boxedInput, attempt, exception.Message, CancellationToken.None)
-                    .ConfigureAwait(false);
+
+            if (recovery is not null) {
+                using var cleanup = new CancellationTokenSource(CheckpointTimeout);
+                await recovery.WriteAsync(claim! with {
+                    Status = result.Status, ResultReference = result.ResultReference,
+                    ErrorCode = result.ErrorCode, ErrorMessage = result.ErrorMessage,
+                    UpdatedAtUtc = DateTimeOffset.UtcNow
+                }, cleanup.Token).ConfigureAwait(false);
             }
-            catch (Exception exception)
-            {
-                lastException = exception;
-                await RecordCheckpointAsync(
-                    CreateCheckpoint(
-                        request.JobId,
-                        assignment,
-                        ProviderBatchItemStatus.Failed,
-                        attempt,
-                        string.Empty,
-                        exception.GetType().Name,
-                        exception.Message),
-                    CancellationToken.None).ConfigureAwait(false);
-
-                if (!ProviderBatchRetryPolicy.CanRetry(exception))
-                {
-                    break;
-                }
-                if (attempt < policy.MaxAttempts)
-                {
-                    continue;
-                }
+            if (result.Status != ProviderBatchItemStatus.Failed) {
+                return result;
             }
+            if (result.ErrorCode == ProviderBatchRetryPolicy.NotSent && attempt < policy.MaxAttempts) {
+                continue;
+            }
+            if (policy.FailurePolicy == ProviderBatchFailurePolicy.FailFast) {
+                await stop.CancelAsync().ConfigureAwait(false);
+            }
+            return result;
         }
-
-        var errorCode = lastException?.GetType().Name ?? "ProviderBatch.UnknownFailure";
-        var errorMessage = lastException?.Message ?? "Provider batch item failed.";
-        if (policy.FailurePolicy == ProviderBatchFailurePolicy.FailFast)
-        {
-            await failFastCancellation.CancelAsync().ConfigureAwait(false);
-        }
-
-        return ProviderBatchJobItemResult<TResult>.Failed(boxedInput, assignment, attempt, errorCode, errorMessage);
-    }
-
-    private async Task<ProviderBatchJobItemResult<TResult>> RecordCancelledAsync<TResult>(
-        Guid jobId,
-        ProviderBatchDispatchAssignment assignment,
-        ProviderBatchInput<object?> input,
-        int attempt,
-        string errorMessage,
-        CancellationToken cancellationToken)
-    {
-        await RecordCheckpointAsync(
-            CreateCheckpoint(
-                jobId,
-                assignment,
-                ProviderBatchItemStatus.Cancelled,
-                attempt,
-                string.Empty,
-                "ProviderBatch.Cancelled",
-                errorMessage),
-            cancellationToken).ConfigureAwait(false);
-
-        return ProviderBatchJobItemResult<TResult>.Cancelled(input, assignment, attempt, errorMessage);
-    }
-
-    private async Task<IReadOnlyList<ProviderBatchItemCheckpoint>> LoadCheckpointsAsync(
-        Guid jobId,
-        ProviderBatchExecutionPolicy policy,
-        CancellationToken cancellationToken)
-    {
-        if (policy.PersistenceMode != ProviderBatchPersistenceMode.Checkpointed)
-        {
-            return [];
-        }
-
-        if (ReferenceEquals(checkpointStore, NoCheckpointStore))
-        {
-            throw new InvalidOperationException("Checkpointed provider batch jobs require an IProviderBatchJobCheckpointStore implementation.");
-        }
-
-        return await checkpointStore.GetItemCheckpointsAsync(jobId, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task RecordCheckpointAsync(
-        ProviderBatchItemCheckpoint checkpoint,
-        CancellationToken cancellationToken)
-    {
-        if (ReferenceEquals(checkpointStore, NoCheckpointStore))
-        {
-            return;
-        }
-
-        await checkpointStore.UpsertItemCheckpointAsync(checkpoint, cancellationToken).ConfigureAwait(false);
+        return ProviderBatchJobItemResult<TResult>.Cancelled(boxed, assignment, attempt, CancelledMessage);
     }
 
     private static ProviderBatchJobRequest<TPayload> ValidateRequest<TPayload>(
@@ -445,7 +299,12 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
             throw new ArgumentException("Provider batch inputs require unique sequence values.", nameof(request));
         }
 
-        return request;
+        if (request.Providers.Any(item => item.Provider.Id == Guid.Empty || item.MaxParallelism is <= 0) ||
+            request.Providers.Select(item => item.Provider.Id).Distinct().Count() != request.Providers.Count) {
+            throw new ArgumentException("Provider selections require unique ids and positive limits.", nameof(request));
+        }
+
+        return request with { Inputs = request.Inputs.ToArray(), Providers = request.Providers.ToArray() };
     }
 
     private static ProviderBatchExecutionPolicy ValidatePolicy(
@@ -467,13 +326,16 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
             throw new ArgumentOutOfRangeException(nameof(policy), "Provider batch max attempts must be at least one.");
         }
 
+        if (!Enum.IsDefined(value.PersistenceMode) || !Enum.IsDefined(value.FailurePolicy)) {
+            throw new ArgumentOutOfRangeException(nameof(policy), "Unsupported provider batch policy.");
+        }
+
         return value;
     }
 
     private static bool TryCreateStaticLane<TPayload>(
         ProviderBatchProviderSelection selection,
         ProviderBatchJobRequest<TPayload> request,
-        ProviderBatchExecutionPolicy policy,
         out ProviderBatchLaneInput laneInput,
         out ProviderBatchProviderRejection rejection)
     {
@@ -518,7 +380,7 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
             return false;
         }
 
-        laneInput = new ProviderBatchLaneInput(model, policy.MaxPerProviderParallelism);
+        laneInput = new ProviderBatchLaneInput(model);
         return true;
     }
 
@@ -529,9 +391,7 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
         ProviderBatchExecutionPolicy policy,
         int? selectionMaxParallelism)
     {
-        var limitParallelism = limits.SupportsBatching
-            ? Math.Max(1, limits.MaxBatchSize * limits.MaxInFlightBatches)
-            : Math.Max(1, limits.MaxInFlightBatches);
+        var limitParallelism = Math.Max(1, limits.MaxInFlightBatches);
         var requestedParallelism = selectionMaxParallelism is > 0
             ? Math.Min(policy.MaxPerProviderParallelism, selectionMaxParallelism.Value)
             : policy.MaxPerProviderParallelism;
@@ -555,15 +415,12 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
 
     private static IReadOnlyList<ProviderBatchDispatchAssignment> AssignInputs<TPayload>(
         ProviderBatchJobRequest<TPayload> request,
-        IReadOnlyList<ProviderBatchDispatchLane> lanes,
-        IReadOnlySet<Guid> completedInputIds)
+        IReadOnlyList<ProviderBatchDispatchLane> lanes)
     {
         var assignmentCounts = lanes.ToDictionary(lane => lane.LaneKey, _ => 0);
         var assignments = new List<ProviderBatchDispatchAssignment>();
 
-        foreach (var input in request.Inputs
-                     .Where(input => !completedInputIds.Contains(input.InputId))
-                     .OrderBy(input => input.Sequence))
+        foreach (var input in request.Inputs.OrderBy(input => input.Sequence))
         {
             var lane = lanes
                 .OrderBy(lane => (double)assignmentCounts[lane.LaneKey] / lane.PlannedParallelism)
@@ -584,31 +441,6 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
         }
 
         return assignments;
-    }
-
-    private static ProviderBatchItemCheckpoint CreateCheckpoint(
-        Guid jobId,
-        ProviderBatchDispatchAssignment assignment,
-        ProviderBatchItemStatus status,
-        int attemptCount,
-        string resultReference,
-        string errorCode,
-        string errorMessage)
-    {
-        return new ProviderBatchItemCheckpoint(
-            jobId,
-            assignment.InputId,
-            assignment.Sequence,
-            status,
-            assignment.ProviderProfileId,
-            assignment.ProviderKind,
-            assignment.ProviderName,
-            assignment.Model,
-            attemptCount,
-            resultReference,
-            errorCode,
-            errorMessage,
-            DateTimeOffset.UtcNow);
     }
 
     private static ProviderBatchProviderRejection CreateRejection(
@@ -672,23 +504,6 @@ public sealed class ProviderBatchJobBalancer : IProviderBatchJobBalancer
     }
 
     private readonly record struct ProviderBatchLaneInput(
-        string Model,
-        int MaxPerProviderParallelism);
+        string Model);
 
-    private sealed class NullProviderBatchJobCheckpointStore : IProviderBatchJobCheckpointStore
-    {
-        public Task<IReadOnlyList<ProviderBatchItemCheckpoint>> GetItemCheckpointsAsync(
-            Guid jobId,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult<IReadOnlyList<ProviderBatchItemCheckpoint>>([]);
-        }
-
-        public Task UpsertItemCheckpointAsync(
-            ProviderBatchItemCheckpoint checkpoint,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.CompletedTask;
-        }
-    }
 }

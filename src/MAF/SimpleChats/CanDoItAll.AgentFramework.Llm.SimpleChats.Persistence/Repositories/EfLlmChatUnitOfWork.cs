@@ -77,6 +77,7 @@ public sealed class EfLlmChatUnitOfWork(
             throw new LlmChatCommittedException<T>(accepted!, exception);
         } catch {
             _postCommitCallbacks.Clear();
+            dbContext.ChangeTracker.Clear();
             throw;
         } finally {
             _nestedFailure = null;

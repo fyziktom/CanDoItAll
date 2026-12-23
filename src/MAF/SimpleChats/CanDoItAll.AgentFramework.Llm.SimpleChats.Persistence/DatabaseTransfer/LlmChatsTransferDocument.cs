@@ -23,14 +23,18 @@ internal sealed record LlmChatsTransferDocument(
     IReadOnlyList<LlmChatOperationRow> Operations,
     IReadOnlyList<LlmChatInvocationRecordRow> InvocationRecords,
     IReadOnlyList<LlmChatOperationEventRow> OperationEvents,
-    IReadOnlyList<LlmChatDefinitionCreateReceiptRow> DefinitionCreateReceipts) {
-    public const int CurrentSchemaVersion = 9;
+    IReadOnlyList<LlmChatDefinitionCreateReceiptRow> DefinitionCreateReceipts,
+    IReadOnlyList<LlmChatPromptClaimRow> PromptClaims) {
+    public const int CurrentSchemaVersion = 10;
+    internal const string RetainedPromptClaimReplacementError =
+        "Chat replacement would invalidate retained prompt admissions. Use an empty target database.";
     internal const string RetainedCreationReceiptReplacementError =
         "Chat replacement would invalidate retained creation receipts. Use an empty target database.";
 
     public int RecordCount =>
         Definitions.Count + Revisions.Count + Tags.Count + Conversations.Count + Transcripts.Count +
-        Messages.Count + Operations.Count + InvocationRecords.Count + OperationEvents.Count + DefinitionCreateReceipts.Count;
+        Messages.Count + Operations.Count + InvocationRecords.Count + OperationEvents.Count + DefinitionCreateReceipts.Count +
+        PromptClaims.Count;
 
     public static async Task<LlmChatsTransferDocument> LoadAsync(
         SimpleChatsDbContext dbContext,
@@ -60,7 +64,8 @@ internal sealed record LlmChatsTransferDocument(
             ("operations", await dbContext.Set<LlmChatOperationRow>().LongCountAsync(cancellationToken).ConfigureAwait(false)),
             ("invocation records", await dbContext.Set<LlmChatInvocationRecordRow>().LongCountAsync(cancellationToken).ConfigureAwait(false)),
             ("operation events", await dbContext.Set<LlmChatOperationEventRow>().LongCountAsync(cancellationToken).ConfigureAwait(false)),
-            ("definition create receipts", await dbContext.Set<LlmChatDefinitionCreateReceiptRow>().LongCountAsync(cancellationToken).ConfigureAwait(false))
+            ("definition create receipts", await dbContext.Set<LlmChatDefinitionCreateReceiptRow>().LongCountAsync(cancellationToken).ConfigureAwait(false)),
+            ("prompt claims", await dbContext.Set<LlmChatPromptClaimRow>().LongCountAsync(cancellationToken).ConfigureAwait(false))
         };
         var overBound = counts.FirstOrDefault(item => item.Count > options.MaximumRecordsPerCollection);
         if (overBound.Count > options.MaximumRecordsPerCollection) {
@@ -86,7 +91,8 @@ internal sealed record LlmChatsTransferDocument(
             await LoadBoundedAsync(dbContext.Set<LlmChatOperationRow>(), "operations").ConfigureAwait(false),
             await LoadBoundedAsync(dbContext.Set<LlmChatInvocationRecordRow>(), "invocation records").ConfigureAwait(false),
             await LoadBoundedAsync(dbContext.Set<LlmChatOperationEventRow>(), "operation events").ConfigureAwait(false),
-            await LoadBoundedAsync(dbContext.Set<LlmChatDefinitionCreateReceiptRow>(), "definition create receipts").ConfigureAwait(false));
+            await LoadBoundedAsync(dbContext.Set<LlmChatDefinitionCreateReceiptRow>(), "definition create receipts").ConfigureAwait(false),
+            await LoadBoundedAsync(dbContext.Set<LlmChatPromptClaimRow>(), "prompt claims").ConfigureAwait(false));
         if (snapshot is not null) {
             await snapshot.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -132,6 +138,7 @@ internal sealed record LlmChatsTransferDocument(
         EnsureUnique(Transcripts.Select(row => row.ConversationId), "transcript id");
         EnsureUnique(Messages.Select(row => row.EntryId), "message entry id");
         EnsureUnique(Operations.Select(row => row.Id), "operation id");
+        EnsureUnique(PromptClaims.Select(row => row.OperationId), "prompt admission");
         EnsureUnique(InvocationRecords.Select(row => (row.OperationId, row.Ordinal)), "invocation ordinal");
         EnsureUnique(OperationEvents.Select(row => (row.OperationId, row.Sequence)), "operation event sequence");
         EnsureUnique(DefinitionCreateReceipts.Select(row => (row.Producer, row.Actor, row.HistoryNamespace, row.IntentId)),
@@ -142,6 +149,19 @@ internal sealed record LlmChatsTransferDocument(
         var transcriptIds = Transcripts.Select(row => row.ConversationId).ToHashSet();
         var conversationIds = Conversations.Select(row => row.Id).ToHashSet();
         var operationIds = Operations.Select(row => row.Id).ToHashSet();
+        var admissions = PromptClaims.ToDictionary(row => row.OperationId);
+        if (PromptClaims.Any(row => row.OperationId == Guid.Empty || row.ClaimId == Guid.Empty ||
+            !conversationIds.Contains(row.ConversationId) || !Enum.IsDefined(row.Status) || row.ExpectedTranscriptRevision < 0 ||
+            row.RequestFingerprint.Length != 64 || row.RequestFingerprint.Any(character => !char.IsAsciiHexDigit(character)) ||
+            row.AuthorityFingerprint.Length != 64 || row.AuthorityFingerprint.Any(character => !char.IsAsciiHexDigit(character)) ||
+            row.Status == LlmChatPromptClaimStatus.Admitted && !operationIds.Contains(row.OperationId)) ||
+            Operations.Any(row => row.PromptInspectionId.HasValue &&
+                (!admissions.TryGetValue(row.Id, out var claim) || claim.Status != LlmChatPromptClaimStatus.Admitted ||
+                    claim.ConversationId != row.ConversationId || claim.ExpectedTranscriptRevision != row.ExpectedTranscriptRevision ||
+                    claim.RequestFingerprint != row.RequestFingerprint || claim.PolicyRevision != row.PromptPolicyRevision ||
+                    claim.InspectionId != row.PromptInspectionId))) {
+            throw new InvalidDataException("The LLM Chats transfer contains inconsistent prompt admissions.");
+        }
         if (Revisions.Any(row => !definitionIds.Contains(row.DefinitionId)) ||
             Tags.Any(row => !definitionIds.Contains(row.DefinitionId))) {
             throw new InvalidDataException("An LLM Chat revision or tag references a missing definition.");
@@ -288,10 +308,14 @@ internal sealed record LlmChatsTransferDocument(
         await dbContext.AddRangeAsync(InvocationRecords, cancellationToken).ConfigureAwait(false);
         await dbContext.AddRangeAsync(OperationEvents, cancellationToken).ConfigureAwait(false);
         await dbContext.AddRangeAsync(DefinitionCreateReceipts, cancellationToken).ConfigureAwait(false);
+        await dbContext.AddRangeAsync(PromptClaims, cancellationToken).ConfigureAwait(false);
         await dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public static async Task ClearAsync(SimpleChatsDbContext dbContext, CancellationToken cancellationToken) {
+        if (await dbContext.Set<LlmChatPromptClaimRow>().AnyAsync(cancellationToken).ConfigureAwait(false)) {
+            throw new InvalidOperationException(RetainedPromptClaimReplacementError);
+        }
         if (await dbContext.Set<LlmChatDefinitionCreateReceiptRow>().AnyAsync(cancellationToken).ConfigureAwait(false)) {
             throw new InvalidOperationException(RetainedCreationReceiptReplacementError);
         }

@@ -31,6 +31,7 @@ public sealed class OllamaProviderDriver(
     };
 
     public ProviderKind ProviderKind => ProviderKind.Ollama;
+    public bool RevalidatesBeforeSend => true;
 
     public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) {
         var client = DecisionModelPolicy.IsLocal(request.Provider, request.Target)
@@ -137,11 +138,11 @@ public sealed class OllamaProviderDriver(
     {
         var payload = BuildChatPayload(request, stream: false);
 
-        using var response = await httpClient.PostAsJsonAsync(
-            BuildEndpoint(request.Provider, "api/chat"),
-            payload,
-            ProviderDriverJson.Options,
-            cancellationToken).ConfigureAwait(false);
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "api/chat")) {
+            Content = JsonContent.Create(payload, options: ProviderDriverJson.Options)
+        };
+        using var response = await request.SendChatAsync(httpClient, httpRequest,
+            HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         await ProviderDriverProtocol.EnsureSuccessAsync(response, "Ollama chat completion", cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -226,10 +227,8 @@ public sealed class OllamaProviderDriver(
         {
             Content = JsonContent.Create(payload, options: ProviderDriverJson.Options)
         };
-        using var response = await httpClient.SendAsync(
-            httpRequest,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken).ConfigureAwait(false);
+        using var response = await request.SendChatAsync(httpClient, httpRequest,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         await ProviderDriverProtocol.EnsureSuccessAsync(
             response,
             "Ollama chat completion",

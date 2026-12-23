@@ -1,4 +1,5 @@
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 
 namespace CanDoItAll.AgentFramework.Providers;
 
@@ -85,22 +86,91 @@ public sealed class ProviderInferenceRelayRequest
     public bool Stream { get; }
 
     public ProviderInferenceRelayCredential? Credential { get; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<CancellationToken, ValueTask<bool>>? IsTargetCurrentAsync { get; init; }
 }
 
-public sealed class ProviderInferenceRelayTransportResponse(
-    HttpResponseMessage response,
-    IDisposable transportLifetime) : IDisposable
-{
-    private IDisposable? transportLifetime = transportLifetime ??
-        throw new ArgumentNullException(nameof(transportLifetime));
+public sealed class ProviderInferenceRelayTransportResponse : IDisposable, IAsyncDisposable {
+    private readonly IDisposable transportLifetime;
+    private readonly Lock gate = new();
+    private IAsyncDisposable? dispatchLease;
+    private TaskCompletionSource? closing;
+    private CancellationToken shutdown;
 
-    public HttpResponseMessage Response { get; } = response ??
-        throw new ArgumentNullException(nameof(response));
+    public ProviderInferenceRelayTransportResponse(HttpResponseMessage response, IDisposable transportLifetime) {
+        Response = response ?? throw new ArgumentNullException(nameof(response));
+        this.transportLifetime = transportLifetime ?? throw new ArgumentNullException(nameof(transportLifetime));
+    }
 
-    public void Dispose()
-    {
-        Response.Dispose();
-        Interlocked.Exchange(ref transportLifetime, null)?.Dispose();
+    public HttpResponseMessage Response { get; }
+    public ProviderAttemptId? AttemptId { get; private set; }
+    public ProviderTransferId? TransferId { get; private set; }
+    public CancellationToken DispatchCancellation { get; private set; }
+    public bool IsRuntimeStopping => shutdown.IsCancellationRequested;
+
+    internal void BindDispatch(IAsyncDisposable lease, CancellationToken token, CancellationToken runtimeShutdown,
+        ProviderAttemptId attemptId, ProviderTransferId transferId) {
+        lock (gate) {
+            ObjectDisposedException.ThrowIf(closing is not null, this);
+            if (dispatchLease is not null) {
+                throw new InvalidOperationException("A relay response already belongs to a dispatch.");
+            }
+            dispatchLease = lease;
+            DispatchCancellation = token;
+            shutdown = runtimeShutdown;
+            AttemptId = attemptId;
+            TransferId = transferId;
+        }
+    }
+
+    public void Dispose() {
+        var cleanup = DisposeAsync().AsTask();
+        if (cleanup.IsFaulted) {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(cleanup.Exception!.InnerException!);
+        }
+        if (!cleanup.IsCompletedSuccessfully) {
+            _ = ObserveDeferredReleaseAsync(cleanup);
+        }
+    }
+
+    public ValueTask DisposeAsync() {
+        TaskCompletionSource completion;
+        lock (gate) {
+            if (closing is not null) {
+                return new(closing.Task);
+            }
+            completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            closing = completion;
+        }
+        _ = ReleaseAsync(completion);
+        return new(completion.Task);
+    }
+
+    private async Task ReleaseAsync(TaskCompletionSource completion) {
+        try {
+            try {
+                using (transportLifetime) {
+                    Response.Dispose();
+                }
+            } finally {
+                if (dispatchLease is not null) {
+                    await dispatchLease.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+            completion.SetResult();
+        } catch (Exception exception) {
+            completion.SetException(exception);
+        }
+    }
+
+    private async Task ObserveDeferredReleaseAsync(Task cleanup) {
+        try {
+            await cleanup.ConfigureAwait(false);
+        } catch (Exception exception) {
+            System.Diagnostics.Trace.TraceError("Relay cleanup failed. AttemptId={0} FailureType={1}.",
+                AttemptId?.Value, exception.GetType().Name);
+        }
     }
 }
 

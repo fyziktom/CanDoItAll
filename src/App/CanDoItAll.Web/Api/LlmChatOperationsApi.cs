@@ -16,6 +16,7 @@ internal static class LlmChatOperationsApi
     {
         var conversations = api.MapGroup("/llm-conversations")
             .WithTags("LLM Chat Turns")
+            .AddEndpointFilter(LlmChatApiAvailability.RequireOrdinaryConversationAsync)
             .DisableAntiforgery();
         conversations.MapPost("/{conversationId:guid}/turns", SendTurnAsync)
             .WithName("SendLlmChatTurn")
@@ -40,6 +41,7 @@ internal static class LlmChatOperationsApi
 
         var operations = api.MapGroup("/llm-chat-operations")
             .WithTags("LLM Chat Operations")
+            .AddEndpointFilter(LlmChatApiAvailability.RequireOrdinaryConversationAsync)
             .DisableAntiforgery();
         operations.MapGet("/{operationId:guid}", GetOperationAsync)
             .WithName("GetLlmChatOperation")

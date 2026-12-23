@@ -7,7 +7,11 @@ namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Runtime;
 
 internal sealed class LlmChatDecisionStream(IDecisionInvocationPort decisions, LlmConversationTurnAdmission admission,
     LlmChatDefinitionRevision revision, TimeProvider timeProvider) : ILlmStreamingInvocationPort {
-    public async IAsyncEnumerable<LlmStreamingUpdate> StreamAsync(LlmInvocationRequest request,
+    public IAsyncEnumerable<LlmStreamingUpdate> StreamAsync(LlmInvocationRequest request, CancellationToken cancellationToken = default) =>
+        StreamAsync(request, request.RevalidateAsync, cancellationToken);
+
+    internal async IAsyncEnumerable<LlmStreamingUpdate> StreamAsync(LlmInvocationRequest request,
+        Func<CancellationToken, ValueTask>? authorizeProbeAsync,
         [EnumeratorCancellation] CancellationToken cancellationToken = default) {
         cancellationToken.ThrowIfCancellationRequested();
         var preset = revision.Decision ?? throw new InvalidOperationException("A decision preset is required.");
@@ -23,6 +27,8 @@ internal sealed class LlmChatDecisionStream(IDecisionInvocationPort decisions, L
             [new(LlmChatDecisionPreset.QuestionId, revision.SystemPrompt)]) {
             ExpectedBinding = binding,
             History = request.History,
+            AuthorizeProbeAsync = authorizeProbeAsync,
+            ConfirmPolicyAsync = authorizeProbeAsync,
             RevalidateAsync = request.RevalidateAsync
         };
         const LlmStreamingDeliveryMode delivery = LlmStreamingDeliveryMode.CompletedFallback;

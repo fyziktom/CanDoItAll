@@ -38,6 +38,7 @@ public sealed partial class AgentVoiceApiIntegrationTests {
         public List<TextToSpeechDriverRequest> Syntheses { get; } = [];
         public int CallCount => Transcriptions.Count + Syntheses.Count;
         public bool WaitForCancellation { get; init; }
+        public string? Transcript { get; init; }
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Cancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -60,7 +61,7 @@ public sealed partial class AgentVoiceApiIntegrationTests {
         public async Task<AgentVoiceTranscriptionResult> TranscribeAsync(SpeechToTextDriverRequest request, CancellationToken cancellationToken = default) {
             Transcriptions.Add(request);
             await BeforeResultAsync(cancellationToken);
-            return new AgentVoiceTranscriptionResult(failure == VoiceFailure.EmptyResult ? string.Empty : Encoding.UTF8.GetString(request.AudioBytes), request.Settings.Model);
+            return new AgentVoiceTranscriptionResult(failure == VoiceFailure.EmptyResult ? string.Empty : Transcript ?? Encoding.UTF8.GetString(request.AudioBytes), request.Settings.Model);
         }
 
         public async Task<AgentVoiceSynthesisResult> SynthesizeAsync(TextToSpeechDriverRequest request, CancellationToken cancellationToken = default) {

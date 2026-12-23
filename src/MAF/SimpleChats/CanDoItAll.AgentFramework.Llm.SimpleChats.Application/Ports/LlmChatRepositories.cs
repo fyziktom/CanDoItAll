@@ -105,6 +105,7 @@ public sealed record LlmChatTranscriptReadModel(
 
 public interface ILlmChatConversationOwnership {
     Task<bool> ContainsAsync(Guid accountId, Guid? conversationId, Guid? operationId, CancellationToken token);
+    Task<bool> HasPrivateOwnerAsync(Guid? conversationId, Guid? operationId, CancellationToken token);
 }
 
 public interface ILlmChatConversationReadStore
@@ -182,7 +183,10 @@ public sealed record LlmChatOperationAdmission(
 public sealed record LlmChatConversationTurnState(
     bool Exists,
     bool HasActiveTurn,
-    bool HasNonterminalOperation);
+    bool HasNonterminalOperation) {
+    public long? TranscriptRevision { get; init; }
+    public Guid? OwnerAccountId { get; init; }
+}
 
 public interface ILlmChatTurnStateRepository
 {

@@ -43,39 +43,107 @@ internal sealed partial class WebPromptExperimentInvoker {
         }
     }
 
-    public async Task<IReadOnlyList<PromptBatchOutcome>> EvaluateLocalAsync(IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token) {
-        var principal = await RequireAsync(token);
-        var owner = await owners.RequireAsync(true, token);
-        var eligible = new List<(PromptExperimentCandidate Candidate, string Text)>();
-        var ids = new List<Guid>();
-        var outcomes = new List<PromptBatchOutcome>();
-        var inspect = await firewall.AppliesAsync(PromptChannel.Experiment, token);
-        foreach (var input in inputs) {
-            token.ThrowIfCancellationRequested();
-            if (owner != input.Owner || !PromptExperimentDetectors.Targets.Contains(input.Candidate.Target)) {
-                throw new UnauthorizedAccessException();
+    private const int MaximumInspections = 4;
+
+    private sealed record CheckedRow(PromptExperimentInput Input, string Text, PromptAuthorization Permission);
+
+    private static void ValidateRows(IReadOnlyList<PromptExperimentInput> rows, PromptTestSuiteOwner owner) {
+        if (rows.Count is < 1 or > PromptExperimentDetectors.MaximumBatchSize ||
+            rows.Any(item => item.OperationId == Guid.Empty || item.Owner != owner) ||
+            rows.DistinctBy(item => item.OperationId).Count() != rows.Count) {
+            throw new PromptExperimentBlockedException();
+        }
+    }
+
+    private async IAsyncEnumerable<IReadOnlyList<CheckedRow>> CheckedRowsAsync(
+        IReadOnlyList<PromptExperimentInput> rows, Func<CancellationToken, ValueTask> checkOwner,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token) {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var pending = new List<Task<CheckedRow>>();
+        var next = 0;
+        try {
+            while (next < rows.Count || pending.Count > 0) {
+                var ready = new List<CheckedRow>();
+                while (next < rows.Count && pending.Count < MaximumInspections) {
+                    token.ThrowIfCancellationRequested();
+                    var check = InspectAsync(rows[next++], stop.Token);
+                    if (check.IsCompletedSuccessfully) {
+                        ready.Add(await check);
+                    } else {
+                        pending.Add(check);
+                    }
+                }
+                if (ready.Count == 0) {
+                    await Task.WhenAny(pending);
+                }
+                foreach (var done in pending.Where(task => task.IsCompleted).ToArray()) {
+                    pending.Remove(done);
+                    ready.Add(await done);
+                }
+                yield return ready;
             }
+        } finally {
+            if (pending.Count > 0) {
+                await stop.CancelAsync();
+                try {
+                    await Task.WhenAll(pending);
+                } catch (OperationCanceledException) when (stop.IsCancellationRequested) {
+                    // Remaining inspections belong to a batch the caller abandoned.
+                }
+            }
+        }
+
+        async Task<CheckedRow> InspectAsync(PromptExperimentInput input, CancellationToken ct) {
             var text = input.Input;
             if (input.Attachment is { MediaType: "text/plain" } file) {
                 text += "\n\n" + new UTF8Encoding(false, true).GetString(file.Data);
             }
-            if (input.Attachment is { MediaType: not "text/plain" } ||
-                inspect && !(await firewall.InspectAsync(new(PromptChannel.Experiment, text, HasAttachments: input.Attachment is not null), token)).Allowed) {
-                outcomes.Add(new(input.OperationId, PromptAttemptState.Blocked));
+            if (input.Attachment is { MediaType: not "text/plain" } || text.Length > input.Candidate.Target.MaximumTextLength) {
+                throw new PromptExperimentBlockedException();
+            }
+            return new(input, text, await InspectRowAsync(input, text, checkOwner, ct));
+        }
+    }
+
+    public async Task<IReadOnlyList<PromptBatchOutcome>> EvaluateLocalAsync(IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token) {
+        var principal = await RequireAsync(token);
+        var owner = await owners.RequireAsync(true, token);
+        var rows = inputs.ToArray();
+        ValidateRows(rows, owner);
+        if (rows.Any(input => !PromptExperimentDetectors.Targets.Contains(input.Candidate.Target))) {
+            throw new PromptExperimentBlockedException();
+        }
+
+        async ValueTask CheckOwnerAsync(CancellationToken ct) {
+            if ((await RequireAsync(ct)).Stamp != principal.Stamp || await owners.RequireAsync(true, ct) != owner) {
+                throw new UnauthorizedAccessException();
+            }
+        }
+
+        var outcomes = new List<PromptBatchOutcome>(rows.Length);
+        await foreach (var ready in CheckedRowsAsync(rows, CheckOwnerAsync, token)) {
+            await CheckOwnerAsync(token);
+            var eligible = new List<CheckedRow>();
+            foreach (var row in ready) {
+                if (!row.Permission.Inspection.Allowed) {
+                    outcomes.Add(new(row.Input.OperationId, PromptAttemptState.Blocked));
+                    continue;
+                }
+                try {
+                    await RequireCurrentAsync(row.Permission, token);
+                    eligible.Add(row);
+                } catch (PromptExperimentBlockedException) {
+                    outcomes.Add(new(row.Input.OperationId, PromptAttemptState.Blocked));
+                }
+            }
+            if (eligible.Count == 0) {
                 continue;
             }
-            eligible.Add((input.Candidate, text));
-            ids.Add(input.OperationId);
-        }
-        if (eligible.Count == 0) {
-            return outcomes;
-        }
-        if ((await RequireAsync(token)).Stamp != principal.Stamp || await owners.RequireAsync(true, token) != owner) {
-            throw new UnauthorizedAccessException();
-        }
-        var responses = await PromptExperimentDetectors.EvaluateBatchAsync(eligible, token);
-        for (var i = 0; i < ids.Count; i++) {
-            outcomes.Add(new(ids[i], PromptAttemptState.Completed, responses[i]));
+            var responses = await PromptExperimentDetectors.EvaluateBatchAsync(
+                eligible.Select(row => (row.Input.Candidate, row.Text)).ToArray(), token);
+            for (var i = 0; i < eligible.Count; i++) {
+                outcomes.Add(new(eligible[i].Input.OperationId, PromptAttemptState.Completed, responses[i]));
+            }
         }
         return outcomes;
     }
@@ -96,31 +164,54 @@ internal sealed partial class WebPromptExperimentInvoker {
         return new(context.RunId, route.ProviderId, route.Model, true, RevalidateAsync) { MaxOutputTokens = context.MaxOutputTokens };
     }
 
-    public async Task RecheckAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token) {
-        await AuthorizeAsync(context, token);
-        var inspect = await firewall.AppliesAsync(PromptChannel.Experiment, token);
-        foreach (var input in inputs) {
-            if (context.Owner != input.Owner || context.Candidate != input.Candidate || input.Attachment is not null) {
-                throw new PromptExperimentBlockedException();
-            }
-            var instruction = context.Candidate.Instruction;
-            var text = string.IsNullOrWhiteSpace(instruction) ? input.Input : instruction + "\n\n" + input.Input;
-            if (inspect && !(await firewall.InspectAsync(new(PromptChannel.Experiment, text), token)).Allowed) {
-                throw new PromptExperimentBlockedException();
+    public async Task<PromptRemotePreparation> PrepareAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs,
+        CancellationToken token) {
+        var rows = inputs.ToArray();
+        ValidateRows(rows, context.Owner);
+        if (rows.Any(row => row.Candidate != context.Candidate || row.Attachment is not null ||
+            row.MaxOutputTokens != context.MaxOutputTokens)) {
+            throw new PromptExperimentBlockedException();
+        }
+        var authority = await AuthorizeAsync(context, token);
+        var permissions = new List<PromptAuthorization>(rows.Length);
+        await foreach (var ready in CheckedRowsAsync(rows, authority.RevalidateAsync, token)) {
+            foreach (var row in ready) {
+                if (!row.Permission.Inspection.Allowed) {
+                    throw new PromptExperimentBlockedException();
+                }
+                permissions.Add(row.Permission);
             }
         }
-    }
+        var payload = rows.Select(row => new RemoteBatchInput(row.OperationId, row.Input, row.Candidate.Instruction)).ToArray();
+        var guarded = authority with { RevalidateAsync = CheckQueuedTransferAsync };
+        return new(UploadAsync, SubmitAsync);
 
-    public async Task<PromptRemoteHandle> UploadAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token) {
-        await RecheckAsync(context, inputs, token);
-        var rows = inputs.Select(input => new RemoteBatchInput(input.OperationId, input.Input, input.Candidate.Instruction)).ToArray();
-        var upload = await SendAsync(async () => await Remote.UploadAsync(await AuthorizeAsync(context, token), rows, token));
-        return new(upload.InputFileId, upload.Binding);
-    }
+        async ValueTask CheckQueuedTransferAsync(CancellationToken ct) {
+            try {
+                await CheckTransferAsync(ct);
+            } catch (PromptExperimentBlockedException) {
+                throw new RemoteBatchException(RemoteBatchFailure.BindingChanged);
+            }
+        }
 
-    public async Task<PromptRemoteProgress> SubmitAsync(PromptBatchContext context, PromptRemoteHandle upload, CancellationToken token) =>
-        Progress(await SendAsync(async () => await Remote.SubmitAsync(await AuthorizeAsync(context, token),
-            new(upload.FileId, upload.Binding), token)));
+        async ValueTask CheckTransferAsync(CancellationToken ct) {
+            await authority.RevalidateAsync(ct);
+            foreach (var permission in permissions) {
+                await RequireCurrentAsync(permission, ct);
+            }
+        }
+
+        async Task<PromptRemoteHandle> UploadAsync(CancellationToken ct) {
+            await CheckTransferAsync(ct);
+            var file = await SendAsync(() => Remote.UploadAsync(guarded, payload, ct));
+            return new(file.InputFileId, file.Binding);
+        }
+
+        async Task<PromptRemoteProgress> SubmitAsync(PromptRemoteHandle file, CancellationToken ct) {
+            await CheckTransferAsync(ct);
+            return Progress(await SendAsync(() => Remote.SubmitAsync(guarded, new(file.FileId, file.Binding), ct)));
+        }
+    }
 
     private static async Task<T> SendAsync<T>(Func<Task<T>> send) {
         try {

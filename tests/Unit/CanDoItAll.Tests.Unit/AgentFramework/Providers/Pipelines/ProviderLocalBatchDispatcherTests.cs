@@ -7,6 +7,37 @@ namespace CanDoItAll.Tests.Unit.AgentFramework.Providers.Pipelines;
 public sealed class ProviderLocalBatchDispatcherTests
 {
     [Fact]
+    public async Task Changing_models_evicts_idle_workers_but_never_an_inflight_transfer() {
+        await using var hub = new ProviderLocalBatchDispatcherHub<int, int>(maximumKeys: 2);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task<int> Submit(int value) {
+            var key = CreateKey($"model-{value}", "chat");
+            return hub.DispatchAsync(new(key, value, Guid.NewGuid()), CreatePolicy(key, maxQueueDelay: TimeSpan.Zero), ExecuteAsync);
+        }
+
+        async Task<IReadOnlyList<ProviderBatchItemResult<int>>> ExecuteAsync(
+            IReadOnlyList<ProviderBatchExecutionItem<int>> items, CancellationToken token) {
+            var item = Assert.Single(items);
+            if (item.Payload == 1) {
+                entered.SetResult();
+                await release.Task.WaitAsync(token);
+            }
+            return [ProviderBatchItemResult<int>.Succeeded(item.CorrelationId, item.Payload)];
+        }
+
+        var first = Submit(1);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, await Submit(2));
+        Assert.Equal(3, await Submit(3));
+        Assert.Equal(2, hub.DispatcherCount);
+        Assert.False(first.IsCompleted);
+        release.SetResult();
+        Assert.Equal(1, await first);
+    }
+
+    [Fact]
     public async Task ProviderPipeline_BatchesCompatibleRequestsBySameKey()
     {
         await using var hub = new ProviderLocalBatchDispatcherHub<int, int>();

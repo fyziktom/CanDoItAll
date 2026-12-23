@@ -35,7 +35,8 @@ public static class DecisionModelPolicy {
                 !Uri.TryCreate(binding.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("https" or "http") ||
                 endpoint.UserInfo.Length > 0 || endpoint.Query.Length > 0 || endpoint.Fragment.Length > 0 ||
                 binding.DecisionOnly && (binding.Protocol == DecisionProtocol.StructuredChat ||
-                    bindings.Any(other => other is { Protocol: DecisionProtocol.StructuredChat } && other.Model == binding.Model)) ||
+                    bindings.Any(other => other is { Protocol: DecisionProtocol.StructuredChat } &&
+                        string.Equals(other.Model, binding.Model, StringComparison.OrdinalIgnoreCase))) ||
                 binding.LocalOnly && (binding.Protocol != DecisionProtocol.Ollama || !CanBeLocal(binding.Endpoint, binding.Model))) ||
             bindings.DistinctBy(binding => (binding.Model, binding.Protocol)).Count() != bindings.Length) {
             throw new JsonException("Invalid or duplicate decision model configuration.");
@@ -61,11 +62,22 @@ public static class DecisionModelPolicy {
 
     public static bool Supports(ProviderProfile profile, DecisionTarget target) => Resolve(profile, target) is not null;
 
-    public static bool SupportsChat(ProviderProfile profile, string model) =>
-        string.IsNullOrEmpty(profile.ConfigurationJson) ||
-        !profile.ConfigurationJson.Contains(PropertyName, StringComparison.Ordinal) &&
-            !profile.ConfigurationJson.Contains("\\u", StringComparison.Ordinal) ||
-        !Effective(profile).Any(binding => binding.DecisionOnly && string.Equals(binding.Model, model?.Trim(), StringComparison.OrdinalIgnoreCase));
+    public static bool SupportsChat(ProviderProfile profile, string model) {
+        if (string.IsNullOrEmpty(profile.ConfigurationJson) ||
+            !profile.ConfigurationJson.Contains(PropertyName, StringComparison.Ordinal) &&
+            !profile.ConfigurationJson.Contains("\\u", StringComparison.Ordinal)) {
+            return true;
+        }
+
+        try {
+            return SupportsChat(Read(profile.ConfigurationJson), model);
+        } catch (JsonException) {
+            return false;
+        }
+    }
+
+    public static bool SupportsChat(IReadOnlyList<DecisionModelBinding> bindings, string model) =>
+        !bindings.Any(binding => binding.DecisionOnly && string.Equals(binding.Model, model?.Trim(), StringComparison.OrdinalIgnoreCase));
 
     public static bool IsLocal(ProviderProfile profile, DecisionTarget target) => Resolve(profile, target)?.LocalOnly == true;
 

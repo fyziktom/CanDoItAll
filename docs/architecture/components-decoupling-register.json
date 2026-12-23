@@ -6752,7 +6752,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
-      "sha256_lf": "2a282ff843f7baa1f70ec94a70efd1d7a07788054375802c82346ba6d721dde9",
+      "sha256_lf": "49d14e8f652ac7da92baf016ffcec25b362476662b003c001ffad40f070c3663",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -6784,12 +6784,12 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The host owns thread, progress, attachment choice, proposal confirmation and download links. It delegates authorization, reads and mutations to the application services and renders steps through the common workspace."
+      "rationale": "The host owns thread, progress, attachment choice, proposal confirmation and download links. It delegates authorization, reads and mutations to the application services and renders steps through the common workspace. The host tracks edits while transcription is pending so a changed draft cannot be sent automatically."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
-      "sha256_lf": "82750670ca66c9491d8dda493f6edc6ecdc660a50ba2fbaa05dd9caa132bd53a",
+      "sha256_lf": "498bb6c599cf767c3f9814b71bcf8d4696de8ef81c17d5ea5ccbfc6df78aa1a4",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -6815,7 +6815,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Each retained window releases its own voice resources on hiding, minimizing or disposal. The shared assistant verifies current access before model calls."
+      "rationale": "Each retained window releases its own voice resources on hiding, minimizing or disposal. The shared assistant verifies current access before model calls. The host verifies current access and answer ownership before synthesis and playback and keeps edited drafts for review."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAssignedAgents.razor",
@@ -9034,7 +9034,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ContextualAgentWorkspaceWindows.razor",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ContextualAgentWorkspaceWindows.razor",
-      "sha256_lf": "a736253696333f8383882a69e448b1961ae12da9665d6fd8a5ab8418369a1ed3",
+      "sha256_lf": "6bb702d49698eefe8a02f3770798a142221ff062502138ea291f819b2f22d4e4",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Components.ContextualAgentWorkspaceWindows",
@@ -9051,7 +9051,7 @@
       "assets": "CanDoItAll.AgentFramework.Components",
       "scenario": "CanDoItAll.AgentFramework.Components",
       "evidence": "CanDoItAll.AgentFramework.Components",
-      "rationale": "No current repository product route, symbol caller, component registry or generic/dynamic dialog registration. Test-only consumers do not make it a product surface. Kept intact; no execution claimed. The retained host captures the displayed session title as the rename condition and preserves its existing target-generation checks. No new renderer or product route is introduced.",
+      "rationale": "No current repository product route, symbol caller, component registry or generic/dynamic dialog registration. Test-only consumers do not make it a product surface. No production execution claimed. The retained host captures the displayed session title as the rename condition and preserves its existing target-generation checks. No new renderer or product route is introduced. The retained host sends speech only when the original composer is unchanged and empty. Changing the target cancels pending voice work.",
       "excluded_non_rendering_type_uses": [
         {
           "type": "ContextualAgentWorkspaceWindows",
@@ -9187,7 +9187,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/wwwroot/js/agent-framework-voice.js",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/wwwroot/js/agent-framework-voice.js",
-      "sha256_lf": "94bdbcd6a7b0c7bc48c307dc0a9ab911a8157a291b3926c88621c17e71533e4a",
+      "sha256_lf": "b9050c761744469dfedc7795312558e84575252e4e86838ff70a7d791685136d",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -9202,7 +9202,7 @@
       "assets": "CanDoItAll.AgentFramework.Components",
       "scenario": "CanDoItAll.AgentFramework.Components",
       "evidence": "CanDoItAll.AgentFramework.Components",
-      "rationale": "CSS/JS asset input; host/static-web-asset and browser proof determine consumption."
+      "rationale": "The host serves the voice module as a static web asset. Each browser capture limits bytes and parts before Base64 conversion. Playback waits for the current audio to finish before accepting more from the producer. The lifecycle tests use simulated browser devices."
     },
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Core/CanDoItAll.AgentFramework.Core.csproj",
@@ -11527,7 +11527,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatPanel.razor.cs",
-      "sha256_lf": "c3acc5ae50568805ac792a4bffce5064fbcffef32ce116cd9f20a121901defbf",
+      "sha256_lf": "8e0f28a7b3c265693e7bd8074228c97a9148153dec11692898371d2e2626c03e",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentChatPanel, CanDoItAll.Modules.AgentFramework.Pages.Components.VoiceOperation",
@@ -11542,7 +11542,7 @@
       "assets": "CanDoItAll.Modules.AgentFramework",
       "scenario": "CanDoItAll.Modules.AgentFramework",
       "evidence": "CanDoItAll.Modules.AgentFramework",
-      "rationale": "The circuit host reloads the exact saved approval checkpoint and delegates decisions and cancellation to the execution owner."
+      "rationale": "The circuit host reloads the exact saved approval checkpoint and delegates decisions and cancellation to the execution owner. The host keeps edits and attachments made during transcription and stops voice operations when the owning chat changes."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDecisionPolicyDialog.razor",
@@ -14420,7 +14420,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
-      "sha256_lf": "20073b69598b9b387bf32c358f1aa8310b131a28a8b1e2a5b68c94e9f4fa3cad",
+      "sha256_lf": "1c4ac809a8e37a4a8db4fe5da2b9ba18e2c321068ac810b4e5548cffb131903b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Processes.ProcessWorkspaceShell",
@@ -14442,7 +14442,7 @@
       "assets": "CanDoItAll.Modules.Processes",
       "scenario": "CanDoItAll.Modules.Processes",
       "evidence": "CanDoItAll.Modules.Processes",
-      "rationale": "Coordinates dashboard and catalog navigation, record-specific reads, retained editor state, mutation admission and shell-tab titles after renaming a process.",
+      "rationale": "Coordinates dashboard and catalog navigation, record-specific reads, retained editor state, mutation admission and shell-tab titles after renaming a process. The shell owns the voice lifetime for each manager session and preserves draft edits during transcription.",
       "excluded_non_rendering_type_uses": [
         {
           "type": "ProcessWorkspaceShell",
@@ -16326,7 +16326,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Content.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Content.cs",
-      "sha256_lf": "2b9bdfc2cf395a49091c2f117139a8454ad40883b4dd4432c404c89bc5f1e9c0",
+      "sha256_lf": "ae23c22c82e0b09b0a9aab5ad95360eb0f69a30b9359b801cb31ab79f9eeef06",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -16341,7 +16341,7 @@
       "assets": "CanDoItAll.Modules.Workbench",
       "scenario": "CanDoItAll.Modules.Workbench",
       "evidence": "CanDoItAll.Modules.Workbench",
-      "rationale": "Original content/create/image actions retain exact native content, graph, media and provider receipts while checking current Structure access at physical commit and before private result publication. Native121 and seven actual two-engine checks; no shared renderer/layout/CSS/reference change. Secret edit and remaining native file/operator authority stay separately open.",
+      "rationale": "Original content/create/image actions retain exact native content, graph, media and provider receipts while checking current Structure access at physical commit and before private result publication. Native121 and seven actual two-engine checks; no shared renderer/layout/CSS/reference change. Secret edit and remaining native file/operator authority stay separately open. Transcript actions inspect the composed title and text, bind dispatch to the original project and retain the existing commit receipt.",
       "concurrent_editing_review": ".artifacts/concurrent-editing/proof/r2-workbench/content-manifest.md"
     },
     {

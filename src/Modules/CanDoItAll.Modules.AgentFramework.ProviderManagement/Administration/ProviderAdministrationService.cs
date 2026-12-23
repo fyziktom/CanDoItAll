@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CanDoItAll.Modules.AgentFramework.ProviderManagement;
 
 using AgentFrameworkProviderKind = CanDoItAll.AgentFramework.Models.ProviderKind;
+using DecisionModelPolicy = CanDoItAll.AgentFramework.Models.DecisionModelPolicy;
 using ProviderModelTokenPriceEditorModel = CanDoItAll.AgentFramework.Models.ProviderModelTokenPriceEditorModel;
 using ProviderProfilePurpose = CanDoItAll.AgentFramework.Models.ProviderProfilePurpose;
 using ProviderPricingDefaults = CanDoItAll.AgentFramework.Models.ProviderPricingDefaults;
@@ -298,8 +299,10 @@ internal sealed class ProviderAdministrationService(
         string extraSettingsJson;
         try
         {
+            // The connector editor only carries scalar fields. Model bindings belong to the runtime editor.
+            var bindings = DecisionModelPolicy.Read(entity.ExtraSettingsJson);
             var pricedConfiguration = ProviderPricingMetadata.Write(
-                model.Configuration.ToJson(),
+                DecisionModelPolicy.Write(model.Configuration.ToJson(), bindings),
                 hasPricingKind
                     ? ProviderPricingDefaults.ResolveIsPrivateProvider(
                         pricingKind,
@@ -314,6 +317,8 @@ internal sealed class ProviderAdministrationService(
                     publicationMetadata.Purpose,
                     defaultModel,
                     publicationMetadata.Models);
+        } catch (System.Text.Json.JsonException) {
+            return Result<Guid>.Failure(Error.Validation("Invalid provider configuration or decision model bindings."));
         }
         catch (Exception exception) when (
             exception is ArgumentException or InvalidOperationException)

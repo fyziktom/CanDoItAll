@@ -182,9 +182,26 @@ internal sealed class LlmChatMessageRow
     public int? CachedInputTokens { get; set; }
 }
 
+internal sealed class LlmChatPromptClaimRow {
+    public Guid OperationId { get; set; }
+    public Guid ConversationId { get; set; }
+    public Guid ClaimId { get; set; }
+    public long ExpectedTranscriptRevision { get; set; }
+    public string RequestFingerprint { get; set; } = string.Empty;
+    public string AuthorityFingerprint { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public Ports.LlmChatPromptClaimStatus Status { get; set; }
+    public int? PolicyRevision { get; set; }
+    public Guid? InspectionId { get; set; }
+    public CanDoItAll.SharedKernel.PromptVerdict? Verdict { get; set; }
+}
+
 internal sealed class LlmChatOperationRow
 {
     public CanDoItAll.AgentFramework.ProviderHistory.HistoryCaller? HistoryCaller { get; set; }
+    public int? PromptPolicyRevision { get; set; }
+    public Guid? PromptInspectionId { get; set; }
+    public bool? RequiresPublication { get; set; }
 
     public Guid Id { get; set; }
 

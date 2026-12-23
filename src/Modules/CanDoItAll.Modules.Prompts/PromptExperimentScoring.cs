@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.Modules.Prompts;
 
@@ -74,8 +75,8 @@ internal static class PromptExperimentScoring {
             if (key.Length != 1 || BooleanLabel(key[0].Text) is not { } expected) {
                 continue;
             }
-            var actual = (row.Response?.Probability ?? row.Response?.RiskScore) is { } probability && threshold.HasValue
-                ? probability >= threshold.Value : BooleanLabel(row.Response?.Text);
+            var actual = row.State == PromptAttemptState.Completed && row.Response is { } response
+                ? BooleanLabel(Preview(response, threshold)) : null;
             switch (expected, actual) {
                 case (true, true):
                     truePositive++;
@@ -112,8 +113,7 @@ internal static class PromptExperimentScoring {
         var response = slot.ResponseJson is null ? null : JsonSerializer.Deserialize<PromptExperimentResponse>(slot.ResponseJson);
         PromptAnswerEvaluation? grade = null;
         if (response is not null && state == PromptAttemptState.Completed) {
-            var text = (response.Probability ?? response.RiskScore) is { } probability && threshold.HasValue
-                ? Label(probability, threshold.Value) : response.Text;
+            var text = Preview(response, threshold);
             var automatic = PromptAnswerGrading.Evaluate(item.Answers, item.Match, text);
             grade = automatic.Grade == PromptAnswerGrade.Forbidden || slot.Review is null
                 ? automatic : PromptAnswerGrading.Score(slot.Review.Value);
@@ -122,5 +122,16 @@ internal static class PromptExperimentScoring {
             response, grade, slot.Review, slot.Revision);
     }
 
-    public static string Label(double probability, double threshold) => probability >= threshold ? "yes" : "no";
+    private static string Preview(PromptExperimentResponse response, double? threshold) =>
+        threshold.HasValue && response.Evidence is null or PromptEvidenceKind.Score &&
+        (response.Probability ?? response.RiskScore) is { } score
+            ? Label(new PromptEvidence(score), threshold.Value) : response.Text;
+
+    public static string Label(PromptEvidence evidence, double threshold) =>
+        evidence.Classify(threshold, threshold) switch {
+            PromptVerdict.Risk => "yes",
+            PromptVerdict.Clear => "no",
+            PromptVerdict.Uncertain => "uncertain",
+            _ => throw new InvalidDataException("Invalid local detector result.")
+        };
 }

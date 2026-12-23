@@ -433,7 +433,7 @@ public sealed class WorkflowLlmLightweightPathTests
             Assert.Equal("""{"outcome":"uncertain","probability":0.5}""", result.PayloadJson);
             Assert.Single(result.UsageObservations);
         }
-        Assert.Equal("help", inspector.Input!.Text);
+        Assert.Equal("Is this a support request?\n\nhelp", inspector.Input!.Text);
         Assert.Equal(definition.Id.Value, inspector.Input.WorkflowId);
         Assert.Null(chat.LastRequest);
     }
@@ -458,13 +458,13 @@ public sealed class WorkflowLlmLightweightPathTests
 
         var input = new WorkflowNodeInput("""{"request":{"title":"Shipping","private":"Never include"}}""");
         await invoker.ExecuteAsync(definition, node, component, input);
-        Assert.Equal("Summarize\n\nShipping", inspector.Input!.Text);
+        Assert.Equal("Pinned lightweight path instruction snapshot.\n\nSummarize\n\nShipping", inspector.Input!.Text);
         Assert.Collection(port.LastRequest!.Messages, system => {
             Assert.Equal(LlmMessageRole.System, system.Role);
             Assert.Equal(node.Settings.Instructions, system.Text);
         }, user => {
             Assert.Equal(LlmMessageRole.User, user.Role);
-            Assert.Equal(inspector.Input.Text, user.Text);
+            Assert.Equal("Summarize\n\nShipping", user.Text);
         });
     }
 

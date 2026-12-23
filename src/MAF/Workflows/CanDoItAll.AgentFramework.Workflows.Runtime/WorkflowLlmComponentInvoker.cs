@@ -71,17 +71,29 @@ public sealed class WorkflowLlmComponentInvoker(
             : input.PayloadJson;
         var userPrompt = decision is null && !string.IsNullOrWhiteSpace(settings.UserPrompt)
             ? settings.UserPrompt + "\n\n" + selected : null;
+        var effectivePrompt = decision is null ? userPrompt ?? BuildPrompt(definition, node, effectiveComponent, selected) : selected;
+        var instructions = node.Settings.Instructions.Trim();
+        var authorization = new PromptAuthorization(PromptInspection.Bypassed);
         if (firewall is not null) {
             var origin = WorkflowExecutorExecutionAuditScope.CurrentOrigin;
-            var check = await firewall.InspectAsync(new(PromptChannel.WorkflowNode, userPrompt ?? selected,
+            authorization = await firewall.AuthorizeAsync(PromptChannel.WorkflowNode, () => new(PromptChannel.WorkflowNode,
+                instructions + "\n\n" + effectivePrompt,
                 ProjectId: (origin as WorkflowLaunchOrigin.ProjectStructureNode)?.ProjectId, WorkflowId: definition.Id.Value,
-                ProcessId: origin?.AccountAuthority?.ProcessDefinitionId), cancellationToken);
+                ProcessId: origin?.AccountAuthority?.ProcessDefinitionId) {
+                OperationId = invocationId, RevalidateAsync = token => inputAdmission.RequireAsync(definition, node, input, token)
+            }, cancellationToken);
+            var check = authorization.Inspection;
             if (!check.Allowed) {
                 throw new InvalidOperationException($"{check.Code}: {check.Message}");
             }
             if (check.Verdict != PromptVerdict.Bypassed) {
                 await inputAdmission.RequireAsync(definition, node, input, cancellationToken);
             }
+        }
+
+        async ValueTask VerifyAsync(CancellationToken token) {
+            await inputAdmission.RequireAsync(definition, node, input, token);
+            await authorization.RequireCurrentAsync(token);
         }
 
         LlmInvocationResult response;
@@ -92,13 +104,13 @@ public sealed class WorkflowLlmComponentInvoker(
                 if (DecisionModelPolicy.Resolve(provider, target) is not { } binding) {
                     throw new InvalidOperationException("The selected provider model no longer supports this decision.");
                 }
-                var question = new DecisionQuestion(WorkflowDecisionBinding.QuestionId, node.Settings.Instructions.Trim());
+                var question = new DecisionQuestion(WorkflowDecisionBinding.QuestionId, instructions);
                 var request = new DecisionRequest(invocationId, target, selected, [question]) {
                     ExpectedBinding = binding,
                     History = history,
                     Caller = history.Caller,
                     Workload = HistoryWorkload.Workflow,
-                    RevalidateAsync = token => inputAdmission.RequireAsync(definition, node, input, token)
+                    RevalidateAsync = VerifyAsync, ConfirmPolicyAsync = VerifyAsync
                 };
                 var result = await decisions!.InvokeAsync(request, cancellationToken);
                 if (result.OperationId != invocationId || result.Target != target ||
@@ -109,8 +121,8 @@ public sealed class WorkflowLlmComponentInvoker(
                 response = new(model, output, result.Usage);
             } else {
                 var messages = new[] {
-                    new LlmMessage(LlmMessageRole.System, node.Settings.Instructions.Trim()),
-                    new LlmMessage(LlmMessageRole.User, userPrompt ?? BuildPrompt(definition, node, effectiveComponent, selected))
+                    new LlmMessage(LlmMessageRole.System, instructions),
+                    new LlmMessage(LlmMessageRole.User, effectivePrompt)
                 };
                 var modelParameters = effectiveComponent.ModelSettings.MaxOutputTokens is { } maximum
                     ? JsonSerializer.Serialize(new Dictionary<string, int> {
@@ -128,10 +140,11 @@ public sealed class WorkflowLlmComponentInvoker(
                     settings: new LlmModelSettings(effectiveComponent.ModelSettings.Temperature, modelParameters),
                     correlationId: $"workflow:{definition.Id:N}:{node.Id}") {
                     History = history,
-                    RevalidateAsync = token => inputAdmission.RequireAsync(definition, node, input, token)
+                    RevalidateAsync = VerifyAsync
                 };
                 response = await llmInvocationPort.InvokeAsync(request, cancellationToken);
             }
+            await authorization.RequireCurrentAsync(cancellationToken);
         }
         catch (Exception exception)
         {

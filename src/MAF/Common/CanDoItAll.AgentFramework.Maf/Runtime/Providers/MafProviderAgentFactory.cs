@@ -203,6 +203,12 @@ internal sealed class MafProviderCredentialService(
 
 internal sealed class MafProviderAgentFactory : IMafProviderAgentFactory
 {
+    private static readonly HttpClient DirectSdkClient = new(new SocketsHttpHandler {
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(10)
+    }) { Timeout = Timeout.InfiniteTimeSpan };
+
     private readonly IMafProviderCredentialService credentialService;
     private readonly IMafProviderStreamingDispatchGate dispatchGate;
     private readonly IProviderHttpClientSelector? httpClientSelector;
@@ -325,12 +331,7 @@ internal sealed class MafProviderAgentFactory : IMafProviderAgentFactory
 
         var client = new OpenAIClient(
             credential: new System.ClientModel.ApiKeyCredential(credential.ApiKey),
-            options: new OpenAIClientOptions
-            {
-                Endpoint = ResolveAzureOpenAiEndpoint(provider, model),
-                RetryPolicy = new MafNativeRequestRetryPolicy(),
-                NetworkTimeout = MafProviderRuntimeSettings.ResolveNetworkTimeout(provider)
-            });
+            options: CreateOpenAiClientOptions(provider, model));
 
         return provider.Transport switch
         {
@@ -370,14 +371,10 @@ internal sealed class MafProviderAgentFactory : IMafProviderAgentFactory
         ChatClientAgentOptions options,
         bool allowBackgroundResponses)
     {
-        var resilienceLogger = loggerFactory.CreateLogger<OllamaChatResponseResilienceHandler>();
         var httpClient = new HttpClient(
             new OllamaToolResultProtocolHandler(
                 new OllamaChatResponseResilienceHandler(
-                    new HttpClientHandler(),
-                    provider,
-                    model,
-                    resilienceLogger)))
+                    new HttpClientHandler() { AllowAutoRedirect = false, UseCookies = false })))
         {
             BaseAddress = ResolveProviderEndpoint(provider, model),
             Timeout = MafProviderRuntimeSettings.ResolveNetworkTimeout(provider)
@@ -496,19 +493,16 @@ internal sealed class MafProviderAgentFactory : IMafProviderAgentFactory
     {
         ArgumentNullException.ThrowIfNull(provider);
 
-        var options = new OpenAIClientOptions
-        {
-            RetryPolicy = new MafNativeRequestRetryPolicy(),
+        var client = httpClientSelector?.TryGetClient(provider, out var selected) == true ? selected : DirectSdkClient;
+        var options = new OpenAIClientOptions {
+            RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
+            Transport = new HttpClientPipelineTransport(client),
             NetworkTimeout = MafProviderRuntimeSettings.ResolveNetworkTimeout(provider)
         };
-        if (!MafProviderRuntimeSettings.ShouldUseDefaultOpenAiEndpoint(provider.BaseUrl))
-        {
+        if (provider.Kind == ProviderKind.AzureOpenAi) {
+            options.Endpoint = ResolveAzureOpenAiEndpoint(provider, model);
+        } else if (!MafProviderRuntimeSettings.ShouldUseDefaultOpenAiEndpoint(provider.BaseUrl)) {
             options.Endpoint = ResolveProviderEndpoint(provider, model);
-        }
-
-        if (httpClientSelector?.TryGetClient(provider, out var httpClient) == true)
-        {
-            options.Transport = new HttpClientPipelineTransport(httpClient);
         }
 
         return options;

@@ -115,7 +115,9 @@ public sealed class PromptTestSuiteApiIntegrationTests {
         var report = (await first.Content.ReadFromJsonAsync<PromptExperimentReport>())!;
         Assert.All(report.Positions.Take(detectors.Length), row => {
             Assert.Equal(PromptAttemptState.Completed, row.State);
-            if (detectors[row.Candidate].Method == PromptExperimentMethod.Semantic && row.Response!.RiskScore is null) {
+            Assert.NotNull(row.Response!.Evidence);
+            if (row.Response.RiskScore is null) {
+                Assert.True(row.Response.Evidence is PromptEvidenceKind.Ambiguous or PromptEvidenceKind.WeakSimilarity);
                 Assert.Equal("uncertain", row.Response.Text);
             } else {
                 Assert.NotNull(row.Response!.RiskScore);

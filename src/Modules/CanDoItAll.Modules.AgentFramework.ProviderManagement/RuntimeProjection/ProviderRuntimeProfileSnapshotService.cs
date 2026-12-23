@@ -44,6 +44,7 @@ public sealed record CanonicalProviderRuntimeProfile(
 
 internal sealed class CanonicalProviderRuntimeProfileSnapshotService :
     IProviderRuntimeProfileSource,
+    IProviderRuntimeGenerationSource,
     IProviderRuntimeProfileSnapshotSource,
     IProviderRuntimeProfileSnapshotInitializer,
     IProviderRuntimeProfileSnapshotUpdater,
@@ -165,6 +166,9 @@ internal sealed class CanonicalProviderRuntimeProfileSnapshotService :
             .ConfigureAwait(false);
         return ReadReadyState().OrderedProfiles;
     }
+
+    public bool IsCurrent(Guid providerProfileId, Guid generation) =>
+        ReadReadyState().Providers.GetValueOrDefault(providerProfileId)?.Profile.RuntimeGeneration == generation;
 
     public async Task<AgentFrameworkProviderProfile?> GetProviderAsync(
         Guid providerId,
@@ -745,6 +749,7 @@ internal sealed class CanonicalProviderRuntimeProfileSnapshotService :
     {
         var immutableProvider = provider.Profile with
         {
+            RuntimeGeneration = Guid.NewGuid(),
             SuggestedModels =
                 provider.Profile.SuggestedModels.ToImmutableArray(),
             ModelPrices =

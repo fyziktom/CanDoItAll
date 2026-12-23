@@ -417,6 +417,7 @@ public sealed class PluginCatalogIntegrationTests
             });
 
         await using var services = await BuildServiceProviderAsync(profile, [], packagePaths.ConfigurationOverrides);
+        await using var policy = await TestPromptPolicy.StartAsync(services);
         await using var scope = services.CreateAsyncScope();
         var catalogService = scope.ServiceProvider.GetRequiredService<PluginCatalogService>();
         var executorCatalog = scope.ServiceProvider.GetRequiredService<IWorkflowExecutorCatalog>();

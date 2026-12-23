@@ -398,6 +398,7 @@ internal sealed class StubLlmChatTurnStateRepository(
 
 internal sealed class StubLlmChatProviderResolver : ILlmChatProviderResolver
 {
+    public ProviderKind Kind { get; init; } = ProviderKind.OpenAi;
     public List<(Guid ProviderProfileId, string Model, AgentReasoningEffortLevel? Effort)> Requests { get; } = [];
 
     public Task<Result<LlmChatResolvedProvider>> ResolveAsync(
@@ -415,7 +416,7 @@ internal sealed class StubLlmChatProviderResolver : ILlmChatProviderResolver
         return Task.FromResult(Result<LlmChatResolvedProvider>.Success(new LlmChatResolvedProvider(
             providerProfileId,
             "Primary provider",
-            ProviderKind.OpenAi,
+            Kind,
             model,
             capability,
             AgentReasoningEffortLevel.Medium)));

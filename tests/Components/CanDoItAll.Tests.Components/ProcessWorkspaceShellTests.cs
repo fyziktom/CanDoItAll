@@ -2375,6 +2375,27 @@ public sealed partial class ProcessWorkspaceShellTests
     }
 
     [Fact]
+    public async Task Manager_transcription_preserves_existing_text_and_attachment_for_review() {
+        var workspace = new RecordingManagerChatWorkspaceService(canUseVoiceMode: true);
+        var voice = new RecordingAgentVoiceService();
+        using var context = CreateContext(out _, workspace, voice);
+        context.JSInterop.Setup<BrowserVoiceRecording>("CanDoItAll.agentFramework.voice.stopRecordingForOwner", _ => true)
+            .SetResult(new() { Base64 = Convert.ToBase64String([1, 2, 3]) });
+        var cut = context.Render<ProcessWorkspaceShell>();
+        ActivateProcessDetailTab(cut, "processes-detail-tab-manager-chat", "processes-detail-panel-manager-chat");
+        cut.WaitForAssertion(() => Assert.False(cut.Find("[data-testid='chat-voice-mode-button']").HasAttribute("disabled")));
+        await InvokeManagerChatAsync(cut, "HandleManagerChatDraftPromptChangedAsync", "Typed");
+        SetPrivateField<IReadOnlyList<string>>(cut.Instance, "managerChatDraftAttachmentPaths", ["artifacts/current.md"]);
+        await InvokeManagerChatAsync(cut, "ToggleManagerChatVoiceRecordingAsync");
+        await InvokeManagerChatAsync(cut, "ToggleManagerChatVoiceRecordingAsync");
+        var orchestrator = Assert.IsType<RecordingManagerChatExecutionOrchestrator>(context.Services.GetRequiredService<IAgentChatExecutionOrchestrator>());
+        Assert.Null(orchestrator.LastSendRequest);
+        Assert.Equal("Typed Tell me about the selected run cost and tokens.", ReadManagerChatField<string>(cut, "managerChatDraftPrompt"));
+        Assert.Equal(["artifacts/current.md"], ReadManagerChatField<IReadOnlyList<string>>(cut, "managerChatDraftAttachmentPaths"));
+        Assert.Empty(voice.SynthesisRequests);
+    }
+
+    [Fact]
     public void Manager_chat_auto_speaks_assistant_response_when_voice_mode_is_enabled()
     {
         var workspaceService = new RecordingManagerChatWorkspaceService(canUseVoiceMode: true)

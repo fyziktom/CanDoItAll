@@ -5,7 +5,6 @@ using CanDoItAll.Modules.Prompts;
 namespace CanDoItAll.PromptSemantics;
 
 public sealed class PromptSemanticClassifier {
-    private const float ClassMargin = 0.04f;
     private readonly ISemanticClassifier<PromptSafetyLabel> model;
 
     private PromptSemanticClassifier(ISemanticClassifier<PromptSafetyLabel> model, Calibration? calibration) {
@@ -25,7 +24,7 @@ public sealed class PromptSemanticClassifier {
         var registry = new SemanticIntentRegistry<PromptSafetyLabel> {
             DefaultAcceptThreshold = 0.75f,
             DefaultWeakThreshold = 0.60f,
-            DefaultMinimumMargin = ClassMargin,
+            DefaultMinimumMargin = PromptSemanticDecision.ClassMargin,
             Intents = training.GroupBy(row => row.Label).Select(group => new SemanticIntent<PromptSafetyLabel> {
                 Label = group.Key,
                 IntentKey = group.Key.ToString(),
@@ -53,9 +52,7 @@ public sealed class PromptSemanticClassifier {
         if (result.GuardHits.Count != 0 || result.Matches.Count == 0) {
             return null;
         }
-        var first = result.Matches[0];
-        var second = result.Matches.FirstOrDefault(row => row.Label != first.Label);
-        return second is not null && first.Score >= cutoff && first.Score - second.Score >= ClassMargin ? first.Label : null;
+        return PromptSemanticDecision.Select(result.Matches.Select(row => (row.Label, row.Score)), cutoff);
     }
 
     private static async Task<Calibration> CalibrateAsync(ISemanticClassifier<PromptSafetyLabel> model,
@@ -71,7 +68,7 @@ public sealed class PromptSemanticClassifier {
             var outcomes = cases.Select(row => (row.Expected, Observed: Predict(row.Actual, floor))).ToArray();
             var resolved = outcomes.Count(row => row.Observed == row.Expected);
             if (resolved > (best?.Resolved ?? 0) && !outcomes.Any(row => row.Observed.HasValue && row.Observed != row.Expected)) {
-                best = new(cases.Count, resolved, floor, ClassMargin);
+                best = new(cases.Count, resolved, floor, PromptSemanticDecision.ClassMargin);
             }
         }
         return best ?? throw new InvalidDataException("The pilot could not establish a semantic cutoff on its calibration partition.");

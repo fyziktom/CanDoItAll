@@ -14,14 +14,13 @@ internal sealed class AgentFrameworkProviderRuntimeGateway(
     IProviderRuntimeProfileSource providerSource,
     IProviderRuntimeDescriptorStore descriptorStore,
     IProviderRuntimePool runtimePool,
+    IProviderRuntimeHandleFactory handleFactory,
     IActivityStream activityStream,
     ILogger<AgentFrameworkProviderRuntimeGateway> logger) :
     IProviderHealthCheckService,
     IProviderPromptExecutionService,
     IProviderInferenceRelayRuntime
 {
-    private const string InferenceRelayCredentialIdentity = "shared-provider-relay";
-
     public async Task<ProviderHealthCheckResult> CheckHealthAsync(
         Guid providerProfileId,
         CancellationToken cancellationToken = default)
@@ -108,7 +107,7 @@ internal sealed class AgentFrameworkProviderRuntimeGateway(
                     request.ModelOverride ?? provider.DefaultModel,
                     "You are executing a CanDoItAll provider request. Reply directly with the final content only.",
                     [],
-                    request.Prompt),
+                    request.Prompt) { RevalidateAsync = request.RevalidateAsync },
                 cancellationToken);
 
             await activityStream.RecordAsync(
@@ -165,15 +164,31 @@ internal sealed class AgentFrameworkProviderRuntimeGateway(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        descriptorStore.Upsert(
-            request.Provider,
-            request.Provider.ConnectorPluginKey,
-            request.Credential is null
-                ? string.Empty
-                : InferenceRelayCredentialIdentity);
-        var handle = await runtimePool.GetRequiredAsync(
-            request.Provider.Id,
-            cancellationToken);
+        if (request.IsTargetCurrentAsync is null) {
+            var standalone = handleFactory.Create(ProviderRuntimeDescriptor.FromProfile(request.Provider));
+            try {
+                return await DispatchAsync(standalone, request, cancellationToken);
+            } finally {
+                standalone.Retire();
+            }
+        }
+
+        var canonical = await providerSource.GetProviderAsync(request.Provider.Id, cancellationToken);
+        if (canonical is not { IsEnabled: true } || canonical.Kind != request.Provider.Kind ||
+            canonical.Purpose != request.Provider.Purpose || canonical.ConnectorPluginKey != request.Provider.ConnectorPluginKey ||
+            !Uri.TryCreate(canonical.BaseUrl, UriKind.Absolute, out var endpoint) ||
+            endpoint.AbsoluteUri != request.Provider.BaseUrl ||
+            canonical.Purpose == ProviderProfilePurpose.Chat && !DecisionModelPolicy.SupportsChat(canonical, request.Model)) {
+            throw new InvalidOperationException("The published provider is no longer eligible for the requested operation.");
+        }
+        var handle = await runtimePool.AcquireAsync(descriptorStore, canonical, cancellationToken);
+        return await DispatchAsync(handle, request, cancellationToken);
+    }
+
+    private static Task<ProviderInferenceRelayTransportResponse> DispatchAsync(
+        IProviderRuntimeHandle handle,
+        ProviderInferenceRelayRequest request,
+        CancellationToken cancellationToken) {
         var query = request.Operation == ProviderInferenceRelayOperation.ImageGenerations
             ? new ProviderDispatchQuery(
                 request.Provider,
@@ -185,7 +200,7 @@ internal sealed class AgentFrameworkProviderRuntimeGateway(
                 AgentProviderCapabilityKind.ChatCompletion,
                 AgentProviderOperationKind.CompleteChat,
                 request.Model);
-        return await handle.DispatchAsync(
+        return handle.DispatchAsync(
             new ProviderRuntimeDispatchRequest<ProviderInferenceRelayRequest>(
                 query,
                 request),
@@ -194,6 +209,10 @@ internal sealed class AgentFrameworkProviderRuntimeGateway(
                 EnsureProviderKindMatches(
                     context.Descriptor,
                     context.Query.Provider);
+                if (request.IsTargetCurrentAsync is { } isCurrent && !await isCurrent(token)) {
+                    throw new InvalidOperationException("The published provider changed while awaiting dispatch.");
+                }
+                token.ThrowIfCancellationRequested();
                 var driver = handle.ProviderFactory.Resolve<
                     IProviderInferenceRelayDriver>(
                     context.Query.Provider.Kind);

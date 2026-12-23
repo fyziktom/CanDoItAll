@@ -1,3 +1,5 @@
+using CanDoItAll.Modules.Prompts;
+using CanDoItAll.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
 using CanDoItAll.Tests.Support;
 
@@ -6,18 +8,21 @@ namespace CanDoItAll.Tests.Integration;
 internal sealed class TestApplication : IAsyncDisposable
 {
     private readonly bool _ownsTestEnvironment;
+    private readonly TestPromptPolicy? policy;
 
     private TestApplication(
         CanDoItAllTestEnvironment testEnvironment,
         bool ownsTestEnvironment,
         TestDatabaseProfile activeProfile,
-        ServiceProvider services)
+        ServiceProvider services,
+        TestPromptPolicy? policy)
     {
         TestEnvironment = testEnvironment;
         _ownsTestEnvironment = ownsTestEnvironment;
         ActiveProfile = activeProfile;
         RootPath = testEnvironment.RootPath;
         Services = services;
+        this.policy = policy;
     }
 
     public string RootPath { get; }
@@ -45,7 +50,8 @@ internal sealed class TestApplication : IAsyncDisposable
                 options?.ConfigurationOverrides,
                 options?.ConfigureServices);
 
-            return new TestApplication(testEnvironment, ownsTestEnvironment, activeProfile, provider);
+            var policy = await TestPromptPolicy.StartAsync(provider);
+            return new TestApplication(testEnvironment, ownsTestEnvironment, activeProfile, provider, policy);
         } catch (Exception failure) {
             await TestFixtureCleanup.DisposeAfterFailureAsync(
                 failure,
@@ -56,6 +62,30 @@ internal sealed class TestApplication : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() {
-        return TestFixtureCleanup.DisposeAsync(Services, _ownsTestEnvironment ? TestEnvironment : null);
+        return TestFixtureCleanup.DisposeAsync(policy, Services, _ownsTestEnvironment ? TestEnvironment : null);
+    }
+}
+
+internal sealed class TestPromptPolicy(PromptPolicyRenewalService renewal) : IAsyncDisposable {
+    public static async Task<TestPromptPolicy?> StartAsync(IServiceProvider services) {
+        await using var scope = services.CreateAsyncScope();
+        if (scope.ServiceProvider.GetService<IPromptFirewall>() is not PromptFirewall) {
+            return null;
+        }
+        var worker = ActivatorUtilities.CreateInstance<PromptPolicyRenewalService>(services);
+        try {
+            await worker.StartAsync(CancellationToken.None);
+            return new(worker);
+        } catch {
+            worker.Dispose();
+            throw;
+        }
+    }
+
+    public async ValueTask DisposeAsync() {
+        using (renewal) {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await renewal.StopAsync(timeout.Token);
+        }
     }
 }

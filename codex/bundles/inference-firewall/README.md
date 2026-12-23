@@ -1,12 +1,12 @@
 # Inference, rozhodování a firewall promptů
 
-**Závěr poslední revize.** Po zadání vývoje začít referenčním měřením a opravou pokusu. Podmínkou pro přechod k dávkám je prokázané vlastnictví práce a nákladů i po odpojení. Identitu, poslední kontrolu a evidenci přenosu navrhnout před první změnou runtime. Nespoléhat na pozdější doplnění v Galerii.
+**Na větvi jsou změny runtime, migrace a regresní testy.** [Zpráva o provedení](reviews/01-execution-report.md) odlišuje naměřené chování od předpokladů návrhu. [Bezpečnostní revize](reviews/02-security-check.md) zachycuje nálezy během vývoje a zbylá rizika. Způsobilost sdíleného nasazení zůstává otevřená.
 
 - [Mapa dopadů napříč aplikací](inventories/02-effect-inventory.md) a [izolace měřitelných funkcí](architecture/05-isolation-and-measurement.md)
 - [19 · Odpojení a obnova](../../../docs/architecture/decision-models-prompt-firewall/19-failure-lifecycle.md) · [20 · Audit a náklady](../../../docs/architecture/decision-models-prompt-firewall/20-audit-costs.md) · [21 · Kontrola výstupu](../../../docs/architecture/decision-models-prompt-firewall/21-output-control.md) · [22 · Bezpečnostní revize](../../../docs/architecture/decision-models-prompt-firewall/22-security-review.md)
 - [Doplněný výběr testů](architecture/06-regression-impact.md) a [podmínky postupu](plan/01-phase-plan.md)
 
-**Podklady pro implementaci po review.** Nejprve opravit vlastnictví pokusů a práci se zdroji. Teprve nad ověřeným předáním spojovat připravené vstupy. Stav podkladů neopravňuje k nasazení ani k aktivaci pravidel.
+**Co je ověřeno.** [Dopady na jednotlivé vlastníky](architecture/07-implementation-impact.md) rozlišují podporu skutečného vícevstupového přenosu, lokální dávky a samostatných požadavků na model. [Protokol běhů](proof/runs.md) uvádí také neúspěšné pokusy a podmínky reprodukce. Před nasazením zbývá provozní kvalifikace a doložení uzavření všech požadavků.
 
 ## Jak postupovat
 
@@ -39,8 +39,8 @@
 ## Validation Summary
 
 - Bundle preparation status: `Prepared`
-- Execution status: `Not started`
-- Subbundle gate review: `Not started`
+- Execution status: `In progress`
+- Subbundle gate review: `In progress`
 - Final closure gate: `Not run`
 
-[Revize přípravy](reviews/00-bundle-self-review.md) a [architektonická kontrola](reviews/csharp-architecture-gate.md) hodnotí návrh. Běhové důkazy musí teprve vzniknout.
+[Revize přípravy](reviews/00-bundle-self-review.md) a [architektonická kontrola](reviews/csharp-architecture-gate.md) hodnotí návrh. Skutečné výsledky a omezení jsou vedené samostatně v [záznamu provedení](reviews/01-execution-report.md).

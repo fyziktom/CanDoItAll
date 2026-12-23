@@ -57,6 +57,7 @@ public static class ApiServiceCollectionExtensions
         services.TryAddScoped<ApiTokenAdministrationService>();
         services.TryAddScoped<MemoryProviderApiService>();
         services.TryAddScoped<WebCurrentPrincipalResolver>();
+        services.TryAddScoped<CanDoItAll.AgentFramework.Llm.SimpleChats.Ports.ILlmChatExecutionAuthority, WebLlmChatExecutionAuthority>();
         services.TryAddSingleton<PromptFirewallApiGate>();
         services.Replace(ServiceDescriptor.Scoped<CanDoItAll.Modules.Prompts.IPromptFirewallApiWindow, WebPromptPolicyAccess>());
         services.Replace(ServiceDescriptor.Scoped<CanDoItAll.Modules.Prompts.IPromptTestSuiteAccess, WebPromptTestSuiteAccess>());

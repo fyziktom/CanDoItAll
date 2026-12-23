@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261221200421_AddSimpleChatDecisionSettings";
+        public override string LastMigrationId => "20261222231505_AddSimpleChatPromptClaims";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -565,6 +565,12 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<DateTimeOffset?>("LeaseExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("PromptInspectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("PromptPolicyRevision")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset?>("ProviderDispatchReturnedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -576,6 +582,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character(64)")
                         .IsFixedLength();
+
+                    b.Property<bool?>("RequiresPublication")
+                        .HasColumnType("boolean");
 
                     b.Property<long?>("ResultingTranscriptRevision")
                         .HasColumnType("bigint");
@@ -604,7 +613,57 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
                     b.HasIndex("Status", "LeaseExpiresAtUtc", "StartedAtUtc");
 
-                    b.ToTable("LlmChats_Operations", (string)null);
+                    b.ToTable("LlmChats_Operations");
+                });
+
+            modelBuilder.Entity("CanDoItAll.AgentFramework.Llm.SimpleChats.Persistence.Entities.LlmChatPromptClaimRow", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuthorityFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("ClaimId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ExpectedTranscriptRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("InspectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("PolicyRevision")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<int>("Status")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Verdict")
+                        .HasColumnType("integer");
+
+                    b.HasKey("OperationId");
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("LlmChats_PromptClaims");
                 });
 
             modelBuilder.Entity("CanDoItAll.AgentFramework.Llm.SimpleChats.Persistence.Entities.LlmChatTranscriptRow", b =>
@@ -7045,6 +7104,118 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.ToTable("Prompts_Inspections");
                 });
 
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptEffectRecord", b =>
+                {
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CachedInputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Channel")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<decimal?>("EstimatedCost")
+                        .HasColumnType("numeric");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("InspectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Outcome")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.HasKey("OperationId", "Stage");
+
+                    b.HasIndex("InspectionId", "AtUtc");
+
+                    b.ToTable("Prompts_Effects");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptPolicyAuthority", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("DatasetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DeadlineUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DraftDigest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("Epoch")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Protocol")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("TransitionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Prompts_PolicyAuthority");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptPolicyHostRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ClosedForTransition")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DatasetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Epoch")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Protocol")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Renewal")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ValidUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Prompts_PolicyHosts");
+                });
+
             modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptPolicyRecord", b =>
                 {
                     b.Property<int>("Revision")
@@ -7054,7 +7225,17 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("DraftDigest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("PublicationId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Revision");
+
+                    b.HasIndex("PublicationId")
+                        .IsUnique();
 
                     b.ToTable("Prompts_PolicyRevisions");
                 });

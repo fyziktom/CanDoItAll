@@ -13,6 +13,10 @@ function createHarness({ constructorError = null } = {}) {
     const streams = [];
     const recorders = [];
     const timers = new Map();
+    const reads = [];
+    const audios = [];
+    const released = [];
+    let nextUrl = 0;
     let nextTimerId = 1;
 
     function createStream() {
@@ -68,10 +72,32 @@ function createHarness({ constructorError = null } = {}) {
         }
     };
     const context = {
-        Audio: class {},
+        Audio: class {
+            constructor(url) {
+                if (url) {
+                    this.url = url;
+                    audios.push(this);
+                }
+            }
+            canPlayType() {
+                return "probably";
+            }
+            play() {
+                return Promise.resolve();
+            }
+            pause() {
+                this.paused = true;
+            }
+        },
         Blob,
         console,
-        FileReader: class {},
+        FileReader: class {
+            readAsDataURL(value) {
+                reads.push(value.size);
+                this.result = "data:audio/webm;base64,AQ==";
+                this.onloadend();
+            }
+        },
         Map,
         MediaRecorder: MockMediaRecorder,
         navigator: {
@@ -86,14 +112,13 @@ function createHarness({ constructorError = null } = {}) {
         Uint8Array,
         URL: {
             createObjectURL() {
-                return "blob:mock";
+                return "blob:mock-" + nextUrl++;
             },
-            revokeObjectURL() {
+            revokeObjectURL(url) {
+                released.push(url);
             }
         },
-        atob() {
-            return "";
-        },
+        atob,
         window
     };
     vm.runInNewContext(voiceScript, context, { filename: voiceScriptPath });
@@ -101,6 +126,9 @@ function createHarness({ constructorError = null } = {}) {
     return {
         api: window.CanDoItAll.agentFramework.voice,
         recorders,
+        reads,
+        audios,
+        released,
         streams,
         timers,
         fireTimer(timerId) {
@@ -157,5 +185,97 @@ test("disposing one owner does not stop another owner's recording", async () => 
     harness.api.disposeOwner("owner-b");
 
     assert.equal(harness.streams[1].track.stopCount, 1);
+    assert.equal(harness.timers.size, 0);
+});
+
+test("12 chunks totaling 25 MiB are converted in recording order", async () => {
+    const harness = createHarness();
+    await harness.api.startRecordingForOwner("exact");
+    const recorder = harness.recorders[0];
+    const sizes = [...Array(11).fill(1), 25 * 1024 * 1024 - 11];
+    for (const size of sizes) {
+        recorder.ondataavailable({ data: { size } });
+    }
+    const stop = harness.api.stopRecordingForOwner("exact");
+    await recorder.onstop();
+    const result = await stop;
+    assert.equal(result.chunks.length, 12);
+    assert.equal(result.base64, "");
+    assert.deepEqual(harness.reads, sizes);
+    assert.equal(harness.streams[0].track.stopCount, 1);
+    assert.equal(harness.timers.size, 0);
+});
+
+test("single audio is transferred once and disposed after conversion", async () => {
+    const harness = createHarness();
+    await harness.api.startRecordingForOwner("single");
+    const recorder = harness.recorders[0];
+    recorder.ondataavailable({ data: { size: 1 } });
+    const stop = harness.api.stopRecordingForOwner("single");
+    await recorder.onstop();
+    const result = await stop;
+    assert.equal(result.chunks.length, 0);
+    assert.equal(result.base64, "AQ==");
+    assert.deepEqual(harness.reads, [1]);
+    assert.equal(harness.streams[0].track.stopCount, 1);
+});
+
+test("an oversized final chunk rejects a pending stop before base64 conversion", async () => {
+    const harness = createHarness();
+    await harness.api.startRecordingForOwner("size");
+    const recorder = harness.recorders[0];
+    recorder.ondataavailable({ data: { size: 25 * 1024 * 1024 } });
+    const stop = harness.api.stopRecordingForOwner("size");
+    recorder.ondataavailable({ data: { size: 1 } });
+    await assert.rejects(stop, /size or chunk limit/);
+    assert.equal(harness.streams[0].track.stopCount, 1);
+    assert.equal(harness.reads.length, 0);
+    assert.equal(harness.timers.size, 0);
+});
+
+test("a thirteenth part stops only the affected recording before conversion", async () => {
+    const harness = createHarness();
+    await harness.api.startRecordingForOwner("many");
+    await harness.api.startRecordingForOwner("other");
+    for (let index = 0; index < 13; index++) {
+        harness.recorders[0].ondataavailable({ data: { size: 1 } });
+    }
+    assert.throws(() => harness.api.stopRecordingForOwner("many"), /size or chunk limit/);
+    assert.equal(harness.streams[0].track.stopCount, 1);
+    assert.equal(harness.streams[1].track.stopCount, 0);
+    assert.equal(harness.reads.length, 0);
+    harness.api.disposeOwner("other");
+    assert.equal(harness.timers.size, 0);
+});
+
+test("playback waits for completion, rejects an unbounded queue and releases cancelled parts by owner", async () => {
+    const harness = createHarness();
+    const enqueue = owner => harness.api.enqueueAudioForOwner(owner, "AQ==", "audio/mpeg");
+    let finished = false;
+    const first = enqueue("a").then(() => { finished = true; });
+    const second = enqueue("a");
+    const independent = enqueue("b");
+    await assert.rejects(enqueue("a"), /capacity exceeded/);
+    assert.equal(finished, false);
+    assert.equal(harness.audios.length, 2);
+    harness.api.disposeOwner("a");
+    await Promise.all([first, second]);
+    assert.equal(finished, true);
+    assert.equal(harness.audios[0].paused, true);
+    assert.equal(harness.audios[1].paused, undefined);
+    assert.equal(harness.released.length, 2);
+    harness.audios[1].onended();
+    await independent;
+    assert.equal(new Set(harness.released).size, 3);
+    assert.equal(harness.timers.size, 0);
+});
+
+test("playback failure is reported and releases the failed audio", async () => {
+    const harness = createHarness();
+    const first = harness.api.enqueueAudioForOwner("a", "AQ==", "audio/mpeg");
+    await Promise.resolve();
+    harness.audios[0].onerror();
+    await assert.rejects(first, /playback failed/);
+    assert.equal(harness.released.length, 1);
     assert.equal(harness.timers.size, 0);
 });

@@ -2,8 +2,9 @@
 
 ## Status
 
-- Status: `Not started`
-- Jde o zadání budoucí práce. Zahájení vyžaduje samostatný pokyn k implementaci.
+- Status: `In progress`
+- [Manifest etapy](../../proof/SB07/manifest.md) · [Ověřované chování](../../proof/SB07/semantic-invariants.md)
+- Výsledky a dosud neprokázané podmínky uvádí [zpráva o provedení](../../reviews/01-execution-report.md).
 
 ## Objective
 

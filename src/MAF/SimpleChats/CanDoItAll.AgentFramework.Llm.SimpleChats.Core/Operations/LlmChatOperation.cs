@@ -40,6 +40,9 @@ public sealed record LlmChatOperation
     public const int MaximumAttributionScopeKeyLength = 200;
 
     public CanDoItAll.AgentFramework.ProviderHistory.HistoryCaller? HistoryCaller { get; init; }
+    public int? PromptPolicyRevision { get; init; }
+    public Guid? PromptInspectionId { get; init; }
+    public bool? RequiresPublication { get; init; }
 
     private long lastEventSequence;
 

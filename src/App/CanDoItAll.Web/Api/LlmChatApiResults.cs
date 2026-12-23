@@ -129,6 +129,10 @@ internal static class LlmChatApiResults
 
     public static IResult UnavailableDefinition() => Problem(StatusCodes.Status404NotFound, LlmChatErrorCodes.DefinitionNotFound);
 
+    public static IResult UnavailableConversation(Guid? operationId) => Problem(StatusCodes.Status404NotFound,
+        operationId.HasValue ? LlmChatErrorCodes.OperationNotFound : LlmChatErrorCodes.ConversationNotFound,
+        operationId: operationId, retryable: operationId.HasValue ? false : null);
+
     private static IResult Problem(
         int statusCode,
         string code,

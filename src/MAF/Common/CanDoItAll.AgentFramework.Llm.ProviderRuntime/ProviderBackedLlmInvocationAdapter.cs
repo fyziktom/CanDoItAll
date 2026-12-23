@@ -1,5 +1,6 @@
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Providers;
 
 namespace CanDoItAll.AgentFramework.Llm.ProviderRuntime;
@@ -65,7 +66,7 @@ public sealed class ProviderBackedLlmInvocationAdapter(
                         provider.Name,
                         model,
                         request.CorrelationId,
-                        request.MetadataOnly && exception is not (ProviderDecisionResponseException or DecisionInvocationException)
+                        request.MetadataOnly && exception is not (ProviderDecisionResponseException or DecisionInvocationException or ProviderDispatchCapacityException)
                             ? null : exception,
                         aggregateUsage);
                 }
@@ -101,7 +102,7 @@ public sealed class ProviderBackedLlmInvocationAdapter(
                         aggregateUsage);
                 }
 
-                if (request.SingleAttempt || attempt >= MaximumEmptyResponseAttempts)
+                if (!CanRetryEmptyResponse(request, attempt))
                 {
                     throw new LlmInvocationException(
                         LlmInvocationFailureKind.EmptyResponse,
@@ -125,6 +126,9 @@ public sealed class ProviderBackedLlmInvocationAdapter(
         }
     }
 
+    internal static bool CanRetryEmptyResponse(LlmInvocationRequest request, int attempt) =>
+        !request.SingleAttempt && attempt < MaximumEmptyResponseAttempts;
+
     private async Task<ProviderChatCompletionResult> DispatchAsync(
         LlmInvocationRequest request,
         ProviderProfile provider,
@@ -136,7 +140,7 @@ public sealed class ProviderBackedLlmInvocationAdapter(
             provider,
             AgentProviderCapabilityKind.ChatCompletion,
             AgentProviderOperationKind.CompleteChat,
-            model);
+            model) { IsBackground = request.History.Workload == HistoryWorkload.Batch };
         var payload = CreateProviderRequest(request, provider, model);
         return await handle.DispatchAsync(
             new ProviderRuntimeDispatchRequest<ProviderChatCompletionRequest>(query, payload),
@@ -144,10 +148,8 @@ public sealed class ProviderBackedLlmInvocationAdapter(
             {
                 EnsureProviderKindMatches(context.Descriptor, context.Query.Provider);
                 var driver = handle.ProviderFactory.Resolve<IProviderChatCompletionDriver>(context.Query.Provider.Kind);
-                if (request.RevalidateAsync is not null) {
-                    await request.RevalidateAsync(token).ConfigureAwait(false);
-                }
-                return await driver.CompleteChatAsync(context.Payload, token).ConfigureAwait(false);
+                var authorized = await context.Payload.PrepareDispatchAsync(driver, token).ConfigureAwait(false);
+                return await driver.CompleteChatAsync(authorized, token).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
     }
@@ -168,6 +170,7 @@ public sealed class ProviderBackedLlmInvocationAdapter(
             BuildResponseFormat(request.ResponseFormat)) {
                 History = request.MetadataOnly ? request.History with { CurrentTurn = null } : request.History,
                 MetadataOnly = request.MetadataOnly,
+                RevalidateAsync = request.RevalidateAsync,
                 MaxOutputTokens = request.Settings?.MaxOutputTokens,
                 RequireCompleteResponse = request.RequireCompleteResponse
             };
@@ -176,8 +179,7 @@ public sealed class ProviderBackedLlmInvocationAdapter(
         ProviderProfile provider,
         CancellationToken cancellationToken)
     {
-        descriptorStore.Upsert(provider, secretReferenceIdentity: provider.ApiKeyEnvironmentVariable);
-        return await runtimePool.GetRequiredAsync(provider.Id, cancellationToken).ConfigureAwait(false);
+        return await runtimePool.AcquireAsync(descriptorStore, provider, cancellationToken).ConfigureAwait(false);
     }
 
     internal static void EnsureProviderKindMatches(

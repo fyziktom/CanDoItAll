@@ -166,6 +166,7 @@ public partial class AgentChatPanel : IAsyncDisposable {
     private string runStateTone = "neutral";
     private bool isVoiceModeEnabled;
     private bool isVoiceRecording;
+    private VoiceDraft voiceDraft;
     private bool isVoiceTranscribing;
     private bool isVoiceSpeaking;
     private bool isDisposed;
@@ -1930,6 +1931,7 @@ Use these workspace artifacts as input:
 
             using var request = operation;
             try {
+                voiceDraft = VoiceDraft.Capture(draftPrompt, draftAttachmentPaths.Count, composerGeneration);
                 await JsRuntime.InvokeVoidAsync(
                     "CanDoItAll.agentFramework.voice.startRecordingForOwner",
                     operation.CancellationToken,
@@ -1971,9 +1973,7 @@ Use these workspace artifacts as input:
                 "CanDoItAll.agentFramework.voice.stopRecordingForOwner",
                 operation.CancellationToken,
                 operation.OwnerId);
-            var result = await VoiceService.TranscribeAsync(
-                recording.ToTranscriptionRequest(),
-                operation.CancellationToken);
+            var result = await recording.TranscribeAsync(VoiceService, _ => VerifyVoiceAsync(operation), operation.CancellationToken);
             if (!IsVoiceOperationCurrent(operation)) {
                 return;
             }
@@ -1982,12 +1982,12 @@ Use these workspace artifacts as input:
                 SetVoiceStatus("No speech detected", "warning");
                 return;
             }
-            var review = HasComposerDraft;
-            draftPrompt = string.IsNullOrWhiteSpace(draftPrompt) ? result.Text : $"{draftPrompt.TrimEnd()} {result.Text}";
+            var merged = voiceDraft.Append(draftPrompt, draftAttachmentPaths.Count, composerGeneration, result.Text);
+            draftPrompt = merged.Text;
             composerGeneration++;
             composerKey++;
             ProtectUnsentDraft();
-            if (review) {
+            if (!merged.Send) {
                 SetVoiceStatus("Added to draft", "info");
                 return;
             }
@@ -2006,6 +2006,14 @@ Use these workspace artifacts as input:
                 isVoiceTranscribing = false;
             }
         }
+    }
+
+    private ValueTask VerifyVoiceAsync(VoiceOperation operation) {
+        operation.CancellationToken.ThrowIfCancellationRequested();
+        if (!IsVoiceOperationCurrent(operation) || !CanUseSelectedAgentVoiceMode) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
+        }
+        return ValueTask.CompletedTask;
     }
 
     private Task SpeakLatestAssistantMessageAsync() {
@@ -2058,7 +2066,9 @@ Use these workspace artifacts as input:
             await foreach (var synthesis in VoiceService.SynthesizeChunksAsync(new AgentVoiceSynthesisRequest(
                                text,
                                voiceAccess,
-                               SuppressIdentifierOmissionNotice: suppressIdentifierOmissionNotice),
+                               SuppressIdentifierOmissionNotice: suppressIdentifierOmissionNotice) {
+                                   RevalidateAsync = _ => VerifyVoiceAsync(operation)
+                               },
                                operation.CancellationToken)) {
                 if (!IsVoiceOperationCurrent(operation)) {
                     return;

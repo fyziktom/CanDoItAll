@@ -1,6 +1,7 @@
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Operations;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
+using CanDoItAll.SharedKernel;
 using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
@@ -16,7 +17,9 @@ public sealed class LlmChatOperationExecutor(
     LlmChatOperationStateMachine stateMachine,
     LlmChatExecutionLeaseOptions options,
     TimeProvider timeProvider,
-    ILogger<LlmChatOperationExecutor> logger)
+    ILogger<LlmChatOperationExecutor> logger,
+    IPromptFirewall? firewall = null,
+    ILlmChatExecutionAuthority? authority = null)
 {
     public async Task ExecuteAsync(
         LlmChatExecutionClaimResult claim,
@@ -163,6 +166,8 @@ public sealed class LlmChatOperationExecutor(
         LlmChatRuntimeIdentity runtimeIdentity,
         ILlmChatOperationCancellationRegistration registration)
     {
+        var authorityLost = false;
+        LlmChatExecutionLeaseIdentity? refused = null;
         try
         {
             var conversation = await conversationRepository.TryGetAsync(
@@ -184,12 +189,61 @@ public sealed class LlmChatOperationExecutor(
                 ?? throw new LlmChatConversationEngineException(
                     LlmChatErrorCodes.StorageCorrupted,
                     "The admitted LLM Chat definition revision no longer exists.");
+            async ValueTask VerifyAsync(CancellationToken token) {
+                token.ThrowIfCancellationRequested();
+                try {
+                    var guarded = operation.PromptInspectionId.HasValue;
+                    if (operation.PromptPolicyRevision is null && firewall is not null &&
+                        await firewall.AppliesAsync(PromptChannel.SimpleChat, token)) {
+                        throw new UnauthorizedAccessException();
+                    }
+                    if (authority is not null) {
+                        await authority.RequireAsync(operation, conversation.DefinitionId, guarded, token);
+                    } else if (guarded && operation.RequiresPublication != false) {
+                        throw new UnauthorizedAccessException();
+                    }
+                    if (operation.PromptPolicyRevision is { } approved) {
+                        if (firewall is null) {
+                            throw new UnauthorizedAccessException();
+                        }
+                        await firewall.RequireCurrentAsync(approved, token);
+                    }
+                } catch (Exception error) when (error is not OperationCanceledException) {
+                    authorityLost = true;
+                    logger.LogWarning("Simple Chat operation {OperationId} lost execution authority ({FailureType}).",
+                        operation.Id.Value, error.GetType().Name);
+                    throw new LlmChatConversationEngineException(LlmChatErrorCodes.AuthorizationChanged,
+                        "The admitted authority or input policy is no longer valid.");
+                }
+            }
+            await VerifyAsync(registration.CancellationToken);
             var admission = await conversationEngine.ResumeAdmittedTurnAsync(
                 conversation.Id,
                 operation.Id,
                 definition,
                 revision,
                 registration.CancellationToken).ConfigureAwait(false);
+            if (operation.PromptPolicyRevision is not null && (admission.UserEntry.TurnId != operation.Id.Value ||
+                LlmChatFingerprints.CreateRequest(operation.ConversationId, operation.ExpectedTranscriptRevision,
+                    admission.UserEntry.Text, revision.SettingsFingerprint, operation.AttributionScope) != operation.RequestFingerprint)) {
+                throw new LlmChatConversationEngineException(LlmChatErrorCodes.AuthorizationChanged,
+                    "The admitted user turn differs from its approved input.");
+            }
+            var original = admission.InvocationRequest.RevalidateAsync;
+            async ValueTask RevalidateAsync(CancellationToken token) {
+                if (original is not null) {
+                    await original(token);
+                }
+                var current = await heartbeatStore.ObserveAsync(lease, runtimeIdentity, timeProvider.GetUtcNow(), token);
+                if (!current.IsCurrentOwner || current.CancellationRequested) {
+                    throw new OperationCanceledException(token);
+                }
+                await VerifyAsync(token);
+            }
+            admission = admission with { InvocationRequest = admission.InvocationRequest with { RevalidateAsync = RevalidateAsync } };
+            using var handoff = operationScope.Push(operationScope.Current! with {
+                FirstDispatchRefused = operation.ProviderDispatchStartedAtUtc is null ? () => refused = lease : null
+            });
             var invocationResult = await streamingPipeline.ConsumeAsync(
                 operation.Id,
                 revision.Decision is null
@@ -200,6 +254,11 @@ public sealed class LlmChatOperationExecutor(
                 admission,
                 invocationResult,
                 CancellationToken.None).ConfigureAwait(false);
+            return LlmChatProviderExecutionExit.Completed;
+        }
+        catch (Exception) when (authorityLost) {
+            await stateMachine.ApplyReducerAsync(operation.Id, LlmChatErrorCodes.AuthorizationChanged, CancellationToken.None,
+                refusedFirstDispatch: refused);
             return LlmChatProviderExecutionExit.Completed;
         }
         catch (LlmChatRuntimeProfileChangedException)

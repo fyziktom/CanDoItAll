@@ -2,8 +2,9 @@
 
 ## Status
 
-- Status: `Ready`
-- Jde o zadání budoucí práce. Zahájení vyžaduje samostatný pokyn k implementaci.
+- Status: `In progress`
+- [Manifest etapy](../../proof/SB01/manifest.md) · [Ověřované chování](../../proof/SB01/semantic-invariants.md)
+- Provedení zahájeno na revizi `12d786fc4`.
 
 ## Objective
 

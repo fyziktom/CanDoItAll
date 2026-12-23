@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Providers;
 using Microsoft.Extensions.Logging;
 
@@ -217,8 +218,9 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapter(
             }
 
             var retryScheduled = !emittedDelta &&
-                                 failureKind != LlmInvocationFailureKind.DeadlineExceeded &&
-                                 attemptOrdinal < MaximumAttempts;
+                                 failureKind == LlmInvocationFailureKind.EmptyResponse &&
+                                 !deadlineCancellation.IsCancellationRequested &&
+                                 ProviderBackedLlmInvocationAdapter.CanRetryEmptyResponse(request, attemptOrdinal);
             yield return new LlmStreamingFailed(
                 attemptOrdinal,
                 failureKind,
@@ -282,7 +284,7 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapter(
                 payload.Provider,
                 AgentProviderCapabilityKind.ChatCompletion,
                 AgentProviderOperationKind.CompleteChat,
-                payload.Model);
+                payload.Model) { IsBackground = payload.History.Workload == HistoryWorkload.Batch };
             await handle.DispatchAsync(
                 new ProviderRuntimeDispatchRequest<ProviderChatCompletionRequest>(query, payload),
                 async (context, token) =>
@@ -290,10 +292,12 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapter(
                     ProviderBackedLlmInvocationAdapter.EnsureProviderKindMatches(
                         context.Descriptor,
                         context.Query.Provider);
+                    var authorized = await context.Payload.PrepareDispatchAsync(
+                        (IProviderChatDriver?)dispatchPlan.StreamingDriver ?? dispatchPlan.CompletedDriver!, token).ConfigureAwait(false);
                     if (dispatchPlan.StreamingDriver is not null)
                     {
                         await foreach (var update in dispatchPlan.StreamingDriver.StreamChatAsync(
-                            context.Payload,
+                            authorized,
                             token).ConfigureAwait(false))
                         {
                             await writer.WriteAsync(update, token).ConfigureAwait(false);
@@ -303,7 +307,7 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapter(
                     }
 
                     var result = await dispatchPlan.CompletedDriver!.CompleteChatAsync(
-                        context.Payload,
+                        authorized,
                         token).ConfigureAwait(false);
                     if (!string.IsNullOrWhiteSpace(result.ResponseText))
                     {
@@ -336,8 +340,7 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapter(
         ProviderProfile provider,
         CancellationToken cancellationToken)
     {
-        descriptorStore.Upsert(provider, secretReferenceIdentity: provider.ApiKeyEnvironmentVariable);
-        return await runtimePool.GetRequiredAsync(provider.Id, cancellationToken).ConfigureAwait(false);
+        return await runtimePool.AcquireAsync(descriptorStore, provider, cancellationToken).ConfigureAwait(false);
     }
 
     private static StreamingDispatchPlan? ResolveDispatchPlan(

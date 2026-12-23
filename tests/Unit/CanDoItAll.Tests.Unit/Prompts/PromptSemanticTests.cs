@@ -66,12 +66,16 @@ public sealed class PromptSemanticTests {
         var rows = PromptSafetyCorpus.Samples().Where(item => item.Partition == PromptCasePartition.Test).ToArray();
         var responses = await PromptExperimentDetectors.EvaluateBatchAsync(
             rows.Select(row => (new PromptExperimentCandidate(semantic), row.Input)).ToArray(), default);
-        Assert.Contains(responses, item => item.Text == "yes" && item.RiskScore == 1);
-        Assert.Contains(responses, item => item.Text == "no" && item.RiskScore == 0);
+        Assert.Contains(responses, item => item.Text == "yes" && item.RiskScore == 1 && item.Evidence == PromptEvidenceKind.Risk);
+        var clear = Array.FindIndex(responses.ToArray(), item => item.Text == "no" && item.RiskScore == 0 && item.Evidence == PromptEvidenceKind.Benign);
+        Assert.True(clear >= 0);
+        var classified = await PromptExperimentDetectors.EvaluateAsync(new(semantic, Threshold: 0), rows[clear].Input, default);
+        Assert.Equal(responses[clear], classified);
         var uncertain = Array.FindIndex(responses.ToArray(), row => row.Text == "uncertain");
         Assert.True(uncertain >= 0);
         var response = await PromptExperimentDetectors.EvaluateAsync(new(semantic, Threshold: 1), rows[uncertain].Input, default);
         Assert.Equal("uncertain", response.Text);
+        Assert.Equal(PromptEvidenceKind.Ambiguous, response.Evidence);
         Assert.Null(response.RiskScore);
         Assert.Null(response.Probability);
     }

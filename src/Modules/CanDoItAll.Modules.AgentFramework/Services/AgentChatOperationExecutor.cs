@@ -52,7 +52,7 @@ public sealed class AgentChatOperationExecutor(
     public Task<AgentChatRunResult> SendAsync(IAgentExecutionActivityOperationLease operation, AgentChatSendRequest request,
         AgentTurnContextObservation? observation, CancellationToken cancellationToken)
         => SendMessageCoreAsync(operation, request.AgentId, request.ChatSessionId, request.Prompt,
-            request.AttachmentPaths, request.Behavior, request.ChatSessionId is { } sessionId
+            request.AttachmentPaths?.ToArray(), request.Behavior, request.ChatSessionId is { } sessionId
                 ? AgentConversationKey.ForSession(sessionId)
                 : request.ConversationHandleId is { } handleId ? AgentConversationKey.ForHandle(handleId) : null,
             request.PlanningOwner, cancellationToken, observation);
@@ -126,14 +126,7 @@ public sealed class AgentChatOperationExecutor(
                     CapturingContextMessage);
                 await Task.Yield();
 
-                if (firewall is not null) {
-                    var inspection = await firewall.InspectAsync(new(PromptChannel.AgentChat, prompt, agentId,
-                        HasAttachments: attachmentPaths is { Count: > 0 }), cancellationToken);
-                    if (!inspection.Allowed) {
-                        operation.Fail(inspection.Message, inspection.Code);
-                        throw new InvalidOperationException(inspection.Message);
-                    }
-                }
+                cancellationToken.ThrowIfCancellationRequested();
                 if (observation?.ConversationBinding is { } originalBinding && conversationKey is { } key) {
                     conversationContextService?.RestoreBinding(key, originalBinding);
                 }
@@ -143,9 +136,6 @@ public sealed class AgentChatOperationExecutor(
                 var capture = observation is null
                     ? await turnContextCaptureService.CaptureAsync(command, cancellationToken).ConfigureAwait(false)
                     : await turnContextCaptureService.CaptureAsync(command, observation, cancellationToken).ConfigureAwait(false);
-                LastCapture = capture;
-                captureKey = conversationKey;
-                contextAdopted = false;
                 if (capture.Context is { } context) {
                     operation.BindContext(
                         context.Scope.Source,
@@ -156,6 +146,27 @@ public sealed class AgentChatOperationExecutor(
                     AgentExecutionActivityPhase.PreparingInput,
                     PreparingInputMessage);
                 var invocation = capture.Invocation;
+                if (firewall is not null) {
+                    var authorization = await firewall.AuthorizeAsync(PromptChannel.AgentChat, () => {
+                        var transient = invocation.Options.TransientContext;
+                        var text = transient is { HasContent: true }
+                            ? $"{transient.Content}\n{invocation.Prompt}" : invocation.Prompt;
+                        return new(PromptChannel.AgentChat, text, agentId, HasAttachments:
+                            attachmentPaths is { Count: > 0 } || transient is { Attachments.IsDefaultOrEmpty: false }) {
+                            OperationId = operation.StreamId.OperationId.Value
+                        };
+                    }, cancellationToken);
+                    var inspection = authorization.Inspection;
+                    if (!inspection.Allowed) {
+                        operation.Fail(inspection.Message, inspection.Code);
+                        throw new InvalidOperationException(inspection.Message);
+                    }
+                    await authorization.RequireCurrentAsync(cancellationToken);
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                LastCapture = capture;
+                captureKey = conversationKey;
+                contextAdopted = false;
                 var result = await workspaceExecutionService
                     .SendMessageWithinOperationAsync(
                         operation,

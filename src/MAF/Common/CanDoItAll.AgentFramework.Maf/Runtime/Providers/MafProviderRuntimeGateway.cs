@@ -140,18 +140,17 @@ internal sealed class MafProviderRuntimeGateway(
         var payload = new ProviderChatCompletionRequest(
             provider,
             model,
-            string.IsNullOrWhiteSpace(request.SystemPrompt)
-                ? "You are validating a provider profile. Reply clearly and directly to the user's request."
-                : request.SystemPrompt.Trim(),
+            request.EffectiveSystemPrompt,
             request.Messages ?? [],
-            request.Prompt) { History = request.History };
+            request.Prompt) { History = request.History, RevalidateAsync = request.RevalidateAsync };
         var result = await handle.DispatchAsync(
             new ProviderRuntimeDispatchRequest<ProviderChatCompletionRequest>(query, payload),
             async (context, token) =>
             {
                 EnsureProviderKindMatches(context.Descriptor, context.Query.Provider);
                 var driver = handle.ProviderFactory.Resolve<IProviderChatCompletionDriver>(context.Query.Provider.Kind);
-                return await driver.CompleteChatAsync(context.Payload, token).ConfigureAwait(false);
+                var approved = await context.Payload.PrepareDispatchAsync(driver, token).ConfigureAwait(false);
+                return await driver.CompleteChatAsync(approved, token).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(result.ResponseText))
@@ -200,14 +199,15 @@ internal sealed class MafProviderRuntimeGateway(
             request.Messages ?? [],
             request.Prompt,
             attachments,
-            modelParameterConfigurationJson) { History = request.History };
+            modelParameterConfigurationJson) { History = request.History, RevalidateAsync = request.RevalidateAsync };
         var result = await handle.DispatchAsync(
             new ProviderRuntimeDispatchRequest<ProviderChatCompletionRequest>(query, payload),
             async (context, token) =>
             {
                 EnsureProviderKindMatches(context.Descriptor, context.Query.Provider);
                 var driver = handle.ProviderFactory.Resolve<IProviderChatCompletionDriver>(context.Query.Provider.Kind);
-                return await driver.CompleteChatAsync(context.Payload, token).ConfigureAwait(false);
+                var approved = await context.Payload.PrepareDispatchAsync(driver, token).ConfigureAwait(false);
+                return await driver.CompleteChatAsync(approved, token).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(result.ResponseText))
@@ -269,8 +269,7 @@ internal sealed class MafProviderRuntimeGateway(
         ProviderProfile provider,
         CancellationToken cancellationToken)
     {
-        descriptorStore.Upsert(provider, secretReferenceIdentity: provider.ApiKeyEnvironmentVariable);
-        return await runtimePool.GetRequiredAsync(provider.Id, cancellationToken).ConfigureAwait(false);
+        return await runtimePool.AcquireAsync(descriptorStore, provider, cancellationToken).ConfigureAwait(false);
     }
 
     private static void EnsureProviderKindMatches(
@@ -315,13 +314,13 @@ internal sealed class MafProviderDriverCredentialResolver(IAgentProviderCredenti
 
 internal sealed class MafProviderDriverHttpClientPool : IDisposable
 {
-    public HttpClient OpenAi { get; } = CreateClient();
+    public HttpClient OpenAi { get; } = CreateInferenceClient(true);
 
-    public HttpClient AzureOpenAi { get; } = CreateClient();
+    public HttpClient AzureOpenAi { get; } = CreateInferenceClient(true);
 
-    public HttpClient Ollama { get; } = CreateClient();
-    public HttpClient Decisions { get; } = CreateDecisionClient(true);
-    public HttpClient LocalDecisions { get; } = CreateDecisionClient(false);
+    public HttpClient Ollama { get; } = CreateInferenceClient(true);
+    public HttpClient Decisions { get; } = CreateInferenceClient(true);
+    public HttpClient LocalDecisions { get; } = CreateInferenceClient(false);
 
     public HttpClient ComfyUi { get; } = CreateClient();
 
@@ -335,7 +334,7 @@ internal sealed class MafProviderDriverHttpClientPool : IDisposable
         ComfyUi.Dispose();
     }
 
-    private static HttpClient CreateDecisionClient(bool useProxy) =>
+    private static HttpClient CreateInferenceClient(bool useProxy) =>
         new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = useProxy, UseCookies = false }) {
             Timeout = TimeSpan.FromMinutes(10)
         };

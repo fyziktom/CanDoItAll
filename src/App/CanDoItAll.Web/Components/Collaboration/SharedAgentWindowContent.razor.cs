@@ -16,6 +16,8 @@ public partial class SharedAgentWindowContent {
     private bool canUseVoice;
     private bool voiceEnabled;
     private bool recording;
+    private VoiceDraft voiceDraft;
+    private long draftRevision;
     private bool transcribing;
     private bool speaking;
     private bool voiceStarted;
@@ -129,6 +131,7 @@ public partial class SharedAgentWindowContent {
             }
             try {
                 if (!recording) {
+                    voiceDraft = VoiceDraft.Capture(draft, attachments.Count, draftRevision);
                     voiceStarted = true;
                     await Js.InvokeVoidAsync(VoiceJs + "startRecordingForOwner", lifetime.Token, owner);
                     if (!VoiceCurrent(owner)) {
@@ -144,7 +147,11 @@ public partial class SharedAgentWindowContent {
                 if (await CheckVoiceAsync(owner) is null) {
                     return;
                 }
-                var result = await Voice.TranscribeAsync(captured.ToTranscriptionRequest(), lifetime.Token);
+                var result = await captured.TranscribeAsync(Voice, async _ => {
+                    if (await CheckVoiceAsync(owner) is null) {
+                        throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
+                    }
+                }, lifetime.Token);
                 if (!VoiceCurrent(owner)) {
                     return;
                 }
@@ -152,10 +159,11 @@ public partial class SharedAgentWindowContent {
                     error = "No speech was detected.";
                     return;
                 }
-                var empty = string.IsNullOrWhiteSpace(draft);
-                draft = empty ? result.Text : $"{draft.TrimEnd()} {result.Text}";
+                var merged = voiceDraft.Append(draft, attachments.Count, draftRevision, result.Text);
+                draft = merged.Text;
+                draftRevision++;
                 composerKey++;
-                send = empty && attachments.Count == 0;
+                send = merged.Send;
             } catch (JSException) when (!VoiceCurrent(owner)) {
                 return;
             } catch (Exception failure) when (failure is not UnauthorizedAccessException && !lifetime.IsCancellationRequested) {
@@ -190,7 +198,14 @@ public partial class SharedAgentWindowContent {
         voiceStarted = true;
         try {
             await Js.InvokeVoidAsync(VoiceJs + "clearAudioQueueForOwner", lifetime.Token, owner);
-            await foreach (var part in Voice.SynthesizeChunksAsync(new(turn.Answer, access), lifetime.Token)) {
+            var request = new AgentVoiceSynthesisRequest(turn.Answer, access) {
+                RevalidateAsync = async token => {
+                    if (!speaking || await CheckVoiceAsync(owner) is null || !await History.IsFileCurrentAsync(thread, token) || !VoiceCurrent(owner)) {
+                        throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
+                    }
+                }
+            };
+            await foreach (var part in Voice.SynthesizeChunksAsync(request, lifetime.Token)) {
                 if (!speaking || await CheckVoiceAsync(owner) is null || !await History.IsFileCurrentAsync(thread, lifetime.Token) || !VoiceCurrent(owner)) {
                     await StopVoiceAsync();
                     return;

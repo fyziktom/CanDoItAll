@@ -68,6 +68,33 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
     }
 
     [Fact]
+    public async Task Transcription_appends_to_the_current_draft_and_waits_for_review() {
+        var harness = CreateHarness();
+        var speaking = harness.Agent with { ConfigurationJson = AgentVoiceAccessMetadata.Write(harness.Agent.ConfigurationJson,
+            new AgentVoiceAccessSettings { CanUseVoiceMode = true }) };
+        harness.ReferenceData.Agents.Clear();
+        harness.ReferenceData.Agents.Add(speaking);
+        using var context = harness.Context;
+        var service = DispatchProxy.Create<CanDoItAll.AgentFramework.Voice.IAgentVoiceService, DelayedVoiceProxy>();
+        var voice = (DelayedVoiceProxy)(object)service;
+        context.Services.AddSingleton(service);
+        context.JSInterop.Setup<CanDoItAll.AgentFramework.Voice.BrowserVoiceRecording>("CanDoItAll.agentFramework.voice.stopRecordingForOwner", _ => true)
+            .SetResult(new() { Base64 = "AA==" });
+        var cut = Render(context, harness, []);
+        await OpenChatAsync(cut, speaking);
+        ChatWorkspacePanel Chat() => cut.FindComponent<ChatWorkspacePanel>().Instance;
+        await cut.InvokeAsync(() => Chat().DraftPromptChanged.InvokeAsync("first"));
+        await cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
+        var pending = cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
+        cut.WaitForAssertion(() => Assert.True(voice.Started));
+        await cut.InvokeAsync(() => Chat().DraftPromptChanged.InvokeAsync("edited"));
+        voice.Pending.SetResult(new("spoken", "fixture"));
+        await pending;
+        Assert.Equal("edited spoken", Chat().DraftPrompt);
+        Assert.Null(harness.Workspace.LastRequest);
+    }
+
+    [Fact]
     public async Task Late_voice_transcription_cannot_send_into_a_new_agent_target() {
         var harness = CreateHarness();
         var speaking = harness.Agent with { ConfigurationJson = AgentVoiceAccessMetadata.Write(harness.Agent.ConfigurationJson,

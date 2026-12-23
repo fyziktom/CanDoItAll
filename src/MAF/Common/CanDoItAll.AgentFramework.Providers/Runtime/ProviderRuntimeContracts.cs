@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 
 namespace CanDoItAll.AgentFramework.Providers;
 
@@ -19,6 +20,10 @@ public enum ProviderRuntimeInvalidationReason
 public sealed record ProviderRuntimeKey(
     Guid ProviderProfileId,
     string ConfigFingerprint);
+
+public interface IProviderRuntimeGenerationSource {
+    bool IsCurrent(Guid providerProfileId, Guid generation);
+}
 
 public sealed record ProviderRuntimeDescriptor(
     ProviderRuntimeKey Key,
@@ -39,6 +44,15 @@ public sealed record ProviderRuntimeDescriptor(
     int ConfigSchemaVersion,
     string ConfigurationJson)
 {
+    internal Guid? Generation { get; init; }
+    internal IProviderRuntimeGenerationSource? Generations { get; init; }
+
+    internal void EnsureCurrent() {
+        if (Generation is { } generation && Generations is not null && !Generations.IsCurrent(Key.ProviderProfileId, generation)) {
+            throw new InvalidOperationException($"Provider profile '{Key.ProviderProfileId:D}' is no longer current.");
+        }
+    }
+
     public static ProviderRuntimeDescriptor FromProfile(
         ProviderProfile provider,
         string connectorPluginKey = "",
@@ -48,7 +62,9 @@ public sealed record ProviderRuntimeDescriptor(
     {
         ArgumentNullException.ThrowIfNull(provider);
 
-        var normalizedConnector = NormalizeOptional(connectorPluginKey);
+        var normalizedConnector = NormalizeOptional(string.IsNullOrWhiteSpace(connectorPluginKey)
+            ? provider.ConnectorPluginKey
+            : connectorPluginKey);
         var normalizedSecretReference = NormalizeOptional(secretReferenceIdentity);
         var normalizedConfiguration = NormalizeConfiguration(provider.ConfigurationJson);
         var fingerprint = CreateFingerprint(
@@ -90,6 +106,10 @@ public sealed record ProviderRuntimeDescriptor(
         var fingerprintSource = string.Join(
             "\n",
             provider.Id,
+            provider.RuntimeGeneration,
+            provider.NetworkAccessPolicy,
+            provider.CredentialBinding,
+            provider.FeatureConstraints,
             provider.Kind,
             NormalizeOptional(provider.Name),
             connectorPluginKey,
@@ -134,11 +154,18 @@ public sealed record ProviderRuntimeDispatchRequest<TPayload>(
     TPayload Payload,
     Guid? CorrelationId = null);
 
+public readonly record struct ProviderTransferId(Guid Value) {
+    public static ProviderTransferId New() => new(Guid.NewGuid());
+}
+
 public sealed record ProviderRuntimeDispatchContext<TPayload>(
     ProviderRuntimeDescriptor Descriptor,
     ProviderDispatchQuery Query,
     TPayload Payload,
-    Guid CorrelationId);
+    Guid CorrelationId) {
+    public ProviderAttemptId AttemptId { get; init; }
+    public ProviderTransferId TransferId { get; } = ProviderTransferId.New();
+}
 
 public interface IProviderRuntimeDescriptorSource
 {
@@ -149,7 +176,7 @@ public interface IProviderRuntimeDescriptorSource
 
 public interface IProviderRuntimeDescriptorStore : IProviderRuntimeDescriptorSource
 {
-    void Upsert(
+    ProviderRuntimeDescriptor Upsert(
         ProviderProfile provider,
         string connectorPluginKey = "",
         string secretReferenceIdentity = "",
@@ -159,11 +186,12 @@ public interface IProviderRuntimeDescriptorStore : IProviderRuntimeDescriptorSou
     bool Remove(Guid providerProfileId);
 }
 
-public sealed class ProviderProfileRuntimeDescriptorStore : IProviderRuntimeDescriptorStore
+public sealed class ProviderProfileRuntimeDescriptorStore(IProviderRuntimeGenerationSource? generations = null)
+    : IProviderRuntimeDescriptorStore
 {
     private readonly ConcurrentDictionary<Guid, ProviderRuntimeDescriptor> descriptorsByProviderId = [];
 
-    public void Upsert(
+    public ProviderRuntimeDescriptor Upsert(
         ProviderProfile provider,
         string connectorPluginKey = "",
         string secretReferenceIdentity = "",
@@ -172,12 +200,17 @@ public sealed class ProviderProfileRuntimeDescriptorStore : IProviderRuntimeDesc
     {
         ArgumentNullException.ThrowIfNull(provider);
 
-        descriptorsByProviderId[provider.Id] = ProviderRuntimeDescriptor.FromProfile(
+        var candidate = ProviderRuntimeDescriptor.FromProfile(
             provider,
             connectorPluginKey,
             secretReferenceIdentity,
             timeoutSeconds ?? ResolveTimeoutSeconds(provider),
-            configSchemaVersion);
+            configSchemaVersion) with { Generation = provider.RuntimeGeneration, Generations = generations };
+        candidate.EnsureCurrent();
+        return descriptorsByProviderId.AddOrUpdate(provider.Id, candidate, (_, current) => {
+            candidate.EnsureCurrent();
+            return current.Key == candidate.Key ? current : candidate;
+        });
     }
 
     public bool Remove(Guid providerProfileId)
@@ -191,6 +224,7 @@ public sealed class ProviderProfileRuntimeDescriptorStore : IProviderRuntimeDesc
     {
         if (descriptorsByProviderId.TryGetValue(providerProfileId, out var descriptor))
         {
+            descriptor.EnsureCurrent();
             return Task.FromResult(descriptor);
         }
 
@@ -230,6 +264,8 @@ public interface IProviderRuntimeHandle : IAsyncDisposable
     bool IsDisposed { get; }
 
     int InFlightRequestCount { get; }
+
+    void Retire();
 
     Task<TResult> DispatchAsync<TPayload, TResult>(
         ProviderRuntimeDispatchRequest<TPayload> request,
@@ -282,9 +318,13 @@ public sealed class ProviderRuntimeHandleFactory : IProviderRuntimeHandleFactory
 
 public sealed class ProviderRuntimeHandle : IProviderRuntimeHandle
 {
-    private readonly ConcurrentDictionary<Guid, IProviderRuntimePendingRequest> pendingRequests = new();
+    private readonly ConcurrentDictionary<Guid, ProviderAttemptId> pendingRequests = new();
     private readonly IProviderDispatchLaneGate dispatchLaneGate;
     private readonly CancellationTokenSource disposeCancellation = new();
+    private readonly Lock lifetimeGate = new();
+    private int activeLeases;
+    private bool retired;
+    private Task? shutdown;
 
     public ProviderRuntimeHandle(
         ProviderRuntimeDescriptor descriptor,
@@ -310,235 +350,179 @@ public sealed class ProviderRuntimeHandle : IProviderRuntimeHandle
 
     public IAgentProviderFactory ProviderFactory { get; }
 
-    public bool IsDisposed { get; private set; }
+    public bool IsDisposed => Volatile.Read(ref retired);
 
     public int InFlightRequestCount => pendingRequests.Count;
 
     public Task<TResult> DispatchAsync<TPayload, TResult>(
         ProviderRuntimeDispatchRequest<TPayload> request,
         Func<ProviderRuntimeDispatchContext<TPayload>, CancellationToken, Task<TResult>> sendAsync,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sendAsync);
-
-        ThrowIfDisposed();
-        if (request.Query.Provider.Id != Descriptor.Key.ProviderProfileId)
-        {
+        if (request.Query.Provider.Id != Descriptor.Key.ProviderProfileId) {
             throw new InvalidOperationException("Dispatch request provider id does not match the runtime handle descriptor.");
         }
 
-        var correlationId = request.CorrelationId is { } value && value != Guid.Empty
-            ? value
-            : Guid.NewGuid();
-        var pending = new ProviderRuntimePendingRequest<TResult>();
-        if (!pendingRequests.TryAdd(correlationId, pending))
-        {
-            throw new InvalidOperationException($"A provider runtime request with correlation id '{correlationId}' is already in flight.");
+        var correlation = request.CorrelationId is { } value && value != Guid.Empty ? value : Guid.NewGuid();
+        var attempt = new KeyValuePair<Guid, ProviderAttemptId>(correlation, ProviderAttemptId.New());
+        DispatchLease lease;
+        lock (lifetimeGate) {
+            ObjectDisposedException.ThrowIf(retired, this);
+            if (!pendingRequests.TryAdd(correlation, attempt.Value)) {
+                throw new InvalidOperationException($"A provider runtime request with correlation id '{correlation}' is already in flight.");
+            }
+            lease = new DispatchLease(this, cancellationToken);
+            activeLeases++;
         }
 
-        var context = new ProviderRuntimeDispatchContext<TPayload>(
-            Descriptor,
-            request.Query,
-            request.Payload,
-            correlationId);
-        var timeoutCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Clamp(Descriptor.TimeoutSeconds, 5, 3600)));
-        var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken,
-            disposeCancellation.Token,
-            timeoutCancellation.Token);
-        linkedCancellation.Token.Register(
-            static state =>
-            {
-                var registration = (ProviderRuntimeCancellationRegistration)state!;
-                registration.Handle.CompletePendingRequestOnCancellation(
-                    registration.CorrelationId,
-                    registration.Query,
-                    registration.TimeoutCancellationSource,
-                    registration.CallerCancellationToken);
-            },
-            new ProviderRuntimeCancellationRegistration(
-                this,
-                correlationId,
-                context.Query,
-                timeoutCancellation,
-                cancellationToken));
-        _ = ExecuteDispatchAsync(
-            correlationId,
-            context,
-            sendAsync,
-            linkedCancellation,
-            timeoutCancellation,
-            cancellationToken);
-
-        return pending.Task;
+        var completion = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = ExecuteDispatchAsync(request, attempt, sendAsync, completion, lease);
+        return completion.Task;
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        if (IsDisposed)
-        {
-            return;
+    public void Retire() {
+        lock (lifetimeGate) {
+            if (retired) {
+                return;
+            }
+            retired = true;
+            if (activeLeases == 0) {
+                disposeCancellation.Dispose();
+            }
         }
+    }
 
-        IsDisposed = true;
-        await disposeCancellation.CancelAsync();
-        foreach (var pending in pendingRequests.Values)
-        {
-            pending.TrySetCanceled();
+    public ValueTask DisposeAsync() {
+        lock (lifetimeGate) {
+            retired = true;
+            if (shutdown is not null) {
+                return new(shutdown);
+            }
+            if (activeLeases == 0) {
+                disposeCancellation.Dispose();
+                return ValueTask.CompletedTask;
+            }
+            return new(shutdown = CancelActiveAsync());
         }
+    }
 
-        pendingRequests.Clear();
-        disposeCancellation.Dispose();
+    private async Task CancelActiveAsync() {
+        try {
+            await disposeCancellation.CancelAsync().ConfigureAwait(false);
+        } finally {
+            disposeCancellation.Dispose();
+        }
+    }
+
+    private void ReleaseLease() {
+        lock (lifetimeGate) {
+            activeLeases--;
+            if (retired && activeLeases == 0 && shutdown is null) {
+                disposeCancellation.Dispose();
+            }
+        }
     }
 
     private async Task ExecuteDispatchAsync<TPayload, TResult>(
-        Guid correlationId,
-        ProviderRuntimeDispatchContext<TPayload> context,
+        ProviderRuntimeDispatchRequest<TPayload> request,
+        KeyValuePair<Guid, ProviderAttemptId> attempt,
         Func<ProviderRuntimeDispatchContext<TPayload>, CancellationToken, Task<TResult>> sendAsync,
-        CancellationTokenSource cancellationSource,
-        CancellationTokenSource timeoutCancellationSource,
-        CancellationToken callerCancellationToken)
-    {
-        IAsyncDisposable? dispatchLaneLease = null;
-        try
-        {
-            var cancellationToken = cancellationSource.Token;
-            dispatchLaneLease = await dispatchLaneGate.EnterAsync(
-                context.Query,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            var result = await sendAsync(context, cancellationToken).ConfigureAwait(false);
-            if (pendingRequests.TryRemove(correlationId, out var pending) &&
-                pending is ProviderRuntimePendingRequest<TResult> typedPending)
-            {
-                typedPending.TrySetResult(result);
+        TaskCompletionSource<TResult> completion,
+        DispatchLease lease) {
+        var token = lease.Token;
+        var bodyOwnsLease = false;
+        try {
+            await using var registration = token.Register(Cancel);
+            token.ThrowIfCancellationRequested();
+            lease.Lane = await dispatchLaneGate.EnterAsync(request.Query, cancellationToken: token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+            Descriptor.EnsureCurrent();
+            var context = new ProviderRuntimeDispatchContext<TPayload>(Descriptor, request.Query, request.Payload, attempt.Key) {
+                AttemptId = attempt.Value
+            };
+            var result = await sendAsync(context, token).ConfigureAwait(false);
+            if (result is ProviderInferenceRelayTransportResponse body) {
+                body.BindDispatch(lease, token, lease.Shutdown, context.AttemptId, context.TransferId);
+                bodyOwnsLease = true;
+            }
+            if (token.IsCancellationRequested) {
+                Cancel();
+            }
+            if (pendingRequests.TryRemove(attempt)) {
+                completion.SetResult(result);
+            } else if (result is ProviderInferenceRelayTransportResponse abandoned) {
+                await abandoned.DisposeAsync().ConfigureAwait(false);
+            }
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+            Cancel();
+        } catch (Exception exception) {
+            if (pendingRequests.TryRemove(attempt)) {
+                completion.SetException(exception is not ProviderDispatchCapacityException &&
+                    ProviderFailureDisclosurePolicy.RequiresSanitization(request.Query.Provider)
+                    ? ProviderFailureDisclosurePolicy.CreateBoundaryException(
+                        request.Query.Provider, ProviderFailureOperation.RuntimeRequest, exception)
+                    : exception);
+            } else {
+                ReportLateFailure(attempt.Value, exception);
+            }
+        } finally {
+            if (!bodyOwnsLease) {
+                try {
+                    await lease.DisposeAsync().ConfigureAwait(false);
+                } catch (Exception exception) {
+                    ReportLateFailure(attempt.Value, exception);
+                }
             }
         }
-        catch (OperationCanceledException exception)
-            when (timeoutCancellationSource.IsCancellationRequested &&
-                  !callerCancellationToken.IsCancellationRequested &&
-                  !disposeCancellation.IsCancellationRequested)
-        {
-            CompletePendingRequestAsTimeout(correlationId, context.Query, exception);
-        }
-        catch (OperationCanceledException) when (cancellationSource.Token.IsCancellationRequested)
-        {
-            CancelPendingRequest(correlationId);
-        }
-        catch (Exception exception)
-        {
-            if (pendingRequests.TryRemove(correlationId, out var pending))
-            {
-                var disclosedException =
-                    ProviderFailureDisclosurePolicy.RequiresSanitization(
-                        context.Query.Provider)
-                        ? ProviderFailureDisclosurePolicy.CreateBoundaryException(
-                            context.Query.Provider,
-                            ProviderFailureOperation.RuntimeRequest,
-                            exception)
-                        : exception;
-                pending.TrySetException(disclosedException);
+
+        void Cancel() {
+            if (!pendingRequests.TryRemove(attempt)) {
+                return;
+            }
+            if (lease.TimedOut) {
+                completion.SetException(new TimeoutException(
+                    $"Provider '{Descriptor.ProviderName}' operation '{request.Query.Operation}' for model '{request.Query.Model}' exceeded the configured timeout of {Descriptor.TimeoutSeconds:N0} second(s)."));
+            } else {
+                completion.SetCanceled(token);
             }
         }
-        finally
-        {
-            if (dispatchLaneLease is not null)
-            {
-                await dispatchLaneLease.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private static void ReportLateFailure(ProviderAttemptId attempt, Exception exception) =>
+        System.Diagnostics.Trace.TraceError("Provider attempt {0} failed after caller completion. FailureType={1}.",
+            attempt.Value, exception.GetType().Name);
+
+    private sealed class DispatchLease : IAsyncDisposable {
+        private readonly ProviderRuntimeHandle owner;
+        private readonly CancellationToken caller;
+        private readonly CancellationTokenSource timeout;
+        private readonly CancellationTokenSource linked;
+
+        internal DispatchLease(ProviderRuntimeHandle owner, CancellationToken caller) {
+            this.owner = owner;
+            this.caller = caller;
+            timeout = new(TimeSpan.FromSeconds(Math.Clamp(owner.Descriptor.TimeoutSeconds, 5, 3600)));
+            Shutdown = owner.disposeCancellation.Token;
+            linked = CancellationTokenSource.CreateLinkedTokenSource(caller, Shutdown, timeout.Token);
+        }
+
+        internal IAsyncDisposable? Lane { get; set; }
+        internal CancellationToken Token => linked.Token;
+        internal CancellationToken Shutdown { get; }
+        internal bool TimedOut => timeout.IsCancellationRequested && !caller.IsCancellationRequested && !Shutdown.IsCancellationRequested;
+
+        public async ValueTask DisposeAsync() {
+            try {
+                if (Lane is not null) {
+                    await Lane.DisposeAsync().ConfigureAwait(false);
+                }
+            } finally {
+                linked.Dispose();
+                timeout.Dispose();
+                owner.ReleaseLease();
             }
-
-            cancellationSource.Dispose();
-            timeoutCancellationSource.Dispose();
         }
     }
-
-    private void CancelPendingRequest(Guid correlationId)
-    {
-        if (pendingRequests.TryRemove(correlationId, out var pending))
-        {
-            pending.TrySetCanceled();
-        }
-    }
-
-    private void CompletePendingRequestOnCancellation(
-        Guid correlationId,
-        ProviderDispatchQuery query,
-        CancellationTokenSource timeoutCancellationSource,
-        CancellationToken callerCancellationToken)
-    {
-        if (timeoutCancellationSource.IsCancellationRequested &&
-            !callerCancellationToken.IsCancellationRequested &&
-            !disposeCancellation.IsCancellationRequested)
-        {
-            CompletePendingRequestAsTimeout(correlationId, query);
-            return;
-        }
-
-        CancelPendingRequest(correlationId);
-    }
-
-    private void CompletePendingRequestAsTimeout(
-        Guid correlationId,
-        ProviderDispatchQuery query,
-        Exception? innerException = null)
-    {
-        if (pendingRequests.TryRemove(correlationId, out var pending))
-        {
-            pending.TrySetException(CreateTimeoutException(query, innerException));
-        }
-    }
-
-    private TimeoutException CreateTimeoutException(
-        ProviderDispatchQuery query,
-        Exception? innerException)
-    {
-        return new TimeoutException(
-            $"Provider '{Descriptor.ProviderName}' operation '{query.Operation}' for model '{query.Model}' exceeded the configured timeout of {Descriptor.TimeoutSeconds:N0} second(s).",
-            innerException);
-    }
-
-    private void ThrowIfDisposed()
-    {
-        if (IsDisposed)
-        {
-            throw new ObjectDisposedException(nameof(ProviderRuntimeHandle));
-        }
-    }
-
-    private interface IProviderRuntimePendingRequest
-    {
-        void TrySetCanceled();
-
-        void TrySetException(Exception exception);
-    }
-
-    private sealed class ProviderRuntimePendingRequest<TResult> : IProviderRuntimePendingRequest
-    {
-        private readonly TaskCompletionSource<TResult> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<TResult> Task => completion.Task;
-
-        public void TrySetResult(TResult result)
-        {
-            completion.TrySetResult(result);
-        }
-
-        public void TrySetCanceled()
-        {
-            completion.TrySetCanceled();
-        }
-
-        public void TrySetException(Exception exception)
-        {
-            completion.TrySetException(exception);
-        }
-    }
-
-    private sealed record ProviderRuntimeCancellationRegistration(
-        ProviderRuntimeHandle Handle,
-        Guid CorrelationId,
-        ProviderDispatchQuery Query,
-        CancellationTokenSource TimeoutCancellationSource,
-        CancellationToken CallerCancellationToken);
 }

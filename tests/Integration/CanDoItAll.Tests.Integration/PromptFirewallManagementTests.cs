@@ -22,6 +22,25 @@ public sealed class PromptFirewallManagementTests {
     ]);
 
     [Fact]
+    public async Task Unknown_policy_directions_are_rejected_instead_of_publishing_partial_protection() {
+        var password = Password();
+        await using var host = await CreateHostAsync(password, useInMemoryDatabase: true,
+            firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15));
+        var client = host.Client;
+        SetToken(client, (await LoginAsync(client, "admin", password)).Token);
+        using var draft = await client.PostAsJsonAsync(Path, new {
+            expectedRevision = 0, enabled = false, reason = "Output", rules = Array.Empty<PromptRule>(), outputRules = new[] { "hold" }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, draft.StatusCode);
+        using var rule = await client.PostAsJsonAsync(Path, new {
+            expectedRevision = 0, enabled = true, reason = "Unknown direction",
+            rules = new[] { new { name = "Check", channels = new[] { PromptChannel.AgentChat }, direction = "output" } }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, rule.StatusCode);
+        Assert.Equal(0, (await client.GetFromJsonAsync<PromptPolicy>(Path))!.Revision);
+    }
+
+    [Fact]
     public async Task Local_open_api_does_not_expose_firewall_routes_even_with_a_deadline() {
         await using var host = await ApiTestHost.CreateAsync(false, useInMemoryDatabase: true,
             apiConfiguration: new Dictionary<string, string?> {
@@ -90,6 +109,21 @@ public sealed class PromptFirewallManagementTests {
     }
 
     [Fact]
+    public async Task Machine_authority_cannot_list_host_leases_or_attest_to_isolation() {
+        await using var host = await CreateHostAsync(Password(), firewallUntil: DateTimeOffset.UtcNow.AddMinutes(5));
+        var credential = host.App.Services.GetRequiredService<IApiTokenService>().IssueToken(new() { Scopes = [Scope] });
+        SetToken(host.Client, credential.Token);
+        using var list = await host.Client.GetAsync(Path + "/expired-hosts");
+        Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
+        var lease = new PromptExpiredHost(Guid.NewGuid(), Guid.NewGuid(), 0, 1, DateTimeOffset.UnixEpoch);
+        using var isolation = await host.Client.PostAsJsonAsync(Path, Draft with {
+            Isolations = [new(lease, PromptIsolationKind.AllEffectsIsolated, Guid.NewGuid())]
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, isolation.StatusCode);
+        Assert.Empty((await host.Client.GetFromJsonAsync<PromptPolicy[]>(Path + "/history"))!);
+    }
+
+    [Fact]
     public async Task Expiry_closes_all_http_operations_but_does_not_disable_enforcement() {
         var clock = new Clock();
         var password = Password();
@@ -146,16 +180,16 @@ public sealed class PromptFirewallManagementTests {
         internal TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int Calls { get; private set; }
 
-        public async Task<double> InspectAsync(PromptRule rule, string question, string input, CancellationToken token) {
+        public async Task<PromptProbeResult> InspectAsync(PromptProbeRequest request, CancellationToken token) {
             Calls++;
             Started.TrySetResult();
             await Resume.Task.WaitAsync(token);
-            return 0;
+            return new(0, new(request.OperationId, PromptProbeOutcome.Completed));
         }
     }
 
     private static async Task AssertLockedAsync(HttpClient client, HttpStatusCode status) {
-        foreach (var suffix in new[] { "", "/history", "/observations", "/classifiers" }) {
+        foreach (var suffix in new[] { "", "/history", "/observations", $"/observations/{Guid.NewGuid():D}/effects", "/classifiers" }) {
             using var response = await client.GetAsync(Path + suffix);
             Assert.Equal(status, response.StatusCode);
         }

@@ -197,6 +197,7 @@ public sealed class MigrationBootstrapIntegrationTests
             "LlmChats_Messages",
             "LlmChats_OperationEvents",
             "LlmChats_Operations",
+            "LlmChats_PromptClaims",
             "LlmChats_Transcripts"
         ];
 

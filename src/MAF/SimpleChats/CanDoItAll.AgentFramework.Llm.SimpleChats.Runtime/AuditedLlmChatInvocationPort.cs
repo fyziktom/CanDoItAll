@@ -24,7 +24,23 @@ public sealed class AuditedLlmChatInvocationPort(
         request = LlmChatHistoryContext.Attach(request, operationId, operationScope.Current?.HistoryCaller);
         cancellationToken.ThrowIfCancellationRequested();
         var startedAtUtc = timeProvider.GetUtcNow();
-        await evidenceSink.MarkProviderDispatchStartedAsync(
+        var dispatched = false;
+        var verify = request.RevalidateAsync;
+        var refused = operationScope.Current?.FirstDispatchRefused;
+        if (verify is null) {
+            await MarkDispatchAsync(cancellationToken).ConfigureAwait(false);
+        } else {
+            request = request with { RevalidateAsync = MarkDispatchAsync };
+        }
+        async ValueTask MarkDispatchAsync(CancellationToken token) {
+            if (verify is not null) {
+                await verify(token).ConfigureAwait(false);
+            }
+            token.ThrowIfCancellationRequested();
+            if (dispatched) {
+                return;
+            }
+            await evidenceSink.MarkProviderDispatchStartedAsync(
                 operationId,
                 new LlmStreamingAttemptStarted(
                     1,
@@ -33,14 +49,20 @@ public sealed class AuditedLlmChatInvocationPort(
                     request.Model,
                     LlmStreamingDeliveryMode.CompletedFallback,
                     startedAtUtc),
-                cancellationToken)
+                token)
             .ConfigureAwait(false);
+            await VerifyHandoffAsync(verify, refused, token).ConfigureAwait(false);
+            dispatched = true;
+        }
         var requestedEffort = request.Settings?.ThinkingEffort;
         var effectiveEffort = requestedEffort ??
             capabilityResolver.ResolveProviderDefaultThinkingEffort(request.Provider, request.Model);
         try
         {
             var result = await inner.InvokeAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!dispatched) {
+                throw new InvalidOperationException("The provider bypassed the Simple Chat dispatch guard.");
+            }
             await RecordAsync(
                 request,
                 operationId,
@@ -53,7 +75,7 @@ public sealed class AuditedLlmChatInvocationPort(
                 startedAtUtc).ConfigureAwait(false);
             return result;
         }
-        catch (LlmInvocationException exception)
+        catch (LlmInvocationException exception) when (dispatched)
         {
             await RecordAsync(
                 request,
@@ -69,7 +91,7 @@ public sealed class AuditedLlmChatInvocationPort(
                 startedAtUtc).ConfigureAwait(false);
             throw;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (dispatched)
         {
             await RecordAsync(
                 request,
@@ -81,6 +103,19 @@ public sealed class AuditedLlmChatInvocationPort(
                 LlmChatInvocationOutcome.Cancelled,
                 LlmChatErrorCodes.Cancelled,
                 startedAtUtc).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    internal static async ValueTask VerifyHandoffAsync(Func<CancellationToken, ValueTask>? verify,
+        Action? refused, CancellationToken token) {
+        try {
+            if (verify is not null) {
+                await verify(token).ConfigureAwait(false);
+            }
+            token.ThrowIfCancellationRequested();
+        } catch (LlmChatConversationEngineException error) when (error.Code == LlmChatErrorCodes.AuthorizationChanged) {
+            refused?.Invoke();
             throw;
         }
     }

@@ -61,8 +61,23 @@ internal sealed class ProcessModelDecisionExecutor(
                 return Failed(invalid, "Decision branches do not match the admitted contract.", assignment.StepKey);
             }
             await RevalidateAsync(token);
-            if (await InspectAsync(assignment, input, token) is { } blocked) {
-                return blocked;
+            var operation = Guid.NewGuid();
+            var authorization = new PromptAuthorization(PromptInspection.Bypassed);
+            if (firewall is not null) {
+                authorization = await firewall.AuthorizeAsync(PromptChannel.ProcessNode, async ct => {
+                    var plan = await plans.LoadAsync(assignment.PlanId, ct)
+                        ?? throw new InvalidOperationException("The admitted decision plan is no longer available.");
+                    var state = await stateStore.LoadAsync(assignment.RunId, ct)
+                        ?? throw new InvalidOperationException("The admitted decision run is no longer available.");
+                    return new(PromptChannel.ProcessNode, model.Question + "\n\n" + input,
+                        AgentId: Guid.TryParse(assignment.ExecutorId, out var agentId) ? agentId : null,
+                        ProjectId: state.ProjectAdmission?.ProjectId, ProcessId: plan.Definition.DefinitionId.Value) {
+                        OperationId = operation, RevalidateAsync = RevalidateAsync
+                    };
+                }, token);
+                if (!authorization.Inspection.Allowed) {
+                    return Failed(authorization.Inspection.Code, authorization.Inspection.Message, assignment.StepKey);
+                }
             }
             var target = new DecisionTarget(model.ProviderProfileId, model.Model, model.Protocol switch {
                 ProcessDecisionProtocol.Ollama => DecisionProtocol.Ollama,
@@ -70,12 +85,15 @@ internal sealed class ProcessModelDecisionExecutor(
                 ProcessDecisionProtocol.StructuredChat => DecisionProtocol.StructuredChat,
                 _ => throw new InvalidOperationException("Unsupported process decision protocol.")
             });
-            var operation = Guid.NewGuid();
             var question = new DecisionQuestion(WorkflowDecisionBinding.QuestionId, model.Question);
+            async ValueTask VerifyAsync(CancellationToken ct) {
+                await RevalidateAsync(ct);
+                await authorization.RequireCurrentAsync(ct);
+            }
             var result = await decisions.InvokeAsync(new(operation, target, input, [question]) {
-                Workload = HistoryWorkload.Process, RevalidateAsync = RevalidateAsync
+                Workload = HistoryWorkload.Process, ConfirmPolicyAsync = VerifyAsync, RevalidateAsync = VerifyAsync
             }, token);
-            await RevalidateAsync(token);
+            await VerifyAsync(token);
             if (result.Target != target || result.OperationId != operation ||
                 result.Answers is not [{ Id: WorkflowDecisionBinding.QuestionId, Kind: DecisionQuestionKind.Predicate, Probability: { } probability }]) {
                 return Failed(invalid, "The response does not answer the admitted question.", assignment.StepKey);

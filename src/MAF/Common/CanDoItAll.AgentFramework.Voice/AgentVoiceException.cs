@@ -5,7 +5,8 @@ public enum AgentVoiceFailureKind {
     Disabled,
     ProviderUnavailable,
     AccessDenied,
-    CapabilityUnavailable
+    CapabilityUnavailable,
+    Capacity
 }
 
 public sealed class AgentVoiceException(AgentVoiceFailureKind kind, string message)

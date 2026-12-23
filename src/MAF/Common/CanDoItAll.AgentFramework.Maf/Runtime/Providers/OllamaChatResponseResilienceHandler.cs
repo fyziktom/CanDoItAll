@@ -2,8 +2,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
-using CanDoItAll.AgentFramework.Models;
-using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.AgentFramework.Maf;
 
@@ -37,14 +35,7 @@ internal sealed class OllamaChatResponseException : HttpRequestException
     }
 }
 
-internal sealed class OllamaChatResponseResilienceHandler(
-    HttpMessageHandler innerHandler,
-    ProviderProfile provider,
-    string model,
-    ILogger? logger)
-    : DelegatingHandler(innerHandler)
-{
-    private const int MaximumAttempts = 2;
+internal sealed class OllamaChatResponseResilienceHandler(HttpMessageHandler innerHandler) : DelegatingHandler(innerHandler) {
     private const int MaximumProviderDetailCharacters = 1_200;
 
     private static readonly HashSet<HttpStatusCode> RetryableStatusCodes =
@@ -56,183 +47,17 @@ internal sealed class OllamaChatResponseResilienceHandler(
         HttpStatusCode.GatewayTimeout
     ];
 
-    protected override async Task<HttpResponseMessage> SendAsync(
-        HttpRequestMessage request,
-        CancellationToken cancellationToken)
-    {
-        if (!IsOllamaChatRequest(request))
-        {
-            return await base.SendAsync(request, cancellationToken);
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
+        var response = await base.SendAsync(request, cancellationToken);
+        if (response.IsSuccessStatusCode || request.Method != HttpMethod.Post ||
+            request.RequestUri?.AbsolutePath.EndsWith("/api/chat", StringComparison.OrdinalIgnoreCase) != true) {
+            return response;
         }
 
-        RequestReplayContent? replayContent = null;
-        var retried = false;
-
-        for (var attempt = 1; attempt <= MaximumAttempts; attempt++)
-        {
-            var attemptRequest = attempt == 1
-                ? request
-                : CreateRetryRequest(
-                    request,
-                    replayContent ?? throw new InvalidOperationException(
-                        "Ollama chat retry content was not captured after the first failed attempt."));
-            HttpResponseMessage response;
-            try
-            {
-                response = await base.SendAsync(attemptRequest, cancellationToken);
-            }
-            catch (HttpRequestException exception) when (
-                attempt < MaximumAttempts &&
-                !cancellationToken.IsCancellationRequested)
-            {
-                if (attempt > 1)
-                {
-                    attemptRequest.Dispose();
-                }
-
-                replayContent = await CaptureRequestContentAsync(
-                    request.Content,
-                    cancellationToken);
-                retried = true;
-                logger?.LogWarning(
-                    exception,
-                    "Ollama provider {ProviderName} model {Model} failed before a chat response on attempt {Attempt}/{MaximumAttempts}; retrying the same normalized model turn once.",
-                    provider.Name,
-                    model,
-                    attempt,
-                    MaximumAttempts);
-                continue;
-            }
-            catch
-            {
-                if (attempt > 1)
-                {
-                    attemptRequest.Dispose();
-                }
-
-                throw;
-            }
-
-            if (response.IsSuccessStatusCode)
-            {
-                if (attempt > 1)
-                {
-                    response.RequestMessage = request;
-                    attemptRequest.Dispose();
-                }
-
-                if (retried)
-                {
-                    logger?.LogWarning(
-                        "Ollama provider {ProviderName} model {Model} recovered on chat attempt {Attempt}/{MaximumAttempts}.",
-                        provider.Name,
-                        model,
-                        attempt,
-                        MaximumAttempts);
-                }
-
-                return response;
-            }
-
-            var statusCode = response.StatusCode;
-            string providerDetail;
-            try
-            {
-                providerDetail = await ReadProviderDetailAsync(response, cancellationToken);
-            }
-            finally
-            {
-                response.Dispose();
-                if (attempt > 1)
-                {
-                    attemptRequest.Dispose();
-                }
-            }
-
-            var isTransient = RetryableStatusCodes.Contains(statusCode);
-            if (isTransient && attempt < MaximumAttempts)
-            {
-                replayContent = await CaptureRequestContentAsync(
-                    request.Content,
-                    cancellationToken);
-                retried = true;
-                logger?.LogWarning(
-                    "Ollama provider {ProviderName} model {Model} returned transient HTTP {StatusCode} on chat attempt {Attempt}/{MaximumAttempts}; retrying the same normalized model turn once. Provider detail: {ProviderDetail}",
-                    provider.Name,
-                    model,
-                    (int)statusCode,
-                    attempt,
-                    MaximumAttempts,
-                    providerDetail);
-                continue;
-            }
-
-            throw new OllamaChatResponseException(
-                statusCode,
-                providerDetail,
-                isTransient);
+        using (response) {
+            var detail = await ReadProviderDetailAsync(response, cancellationToken);
+            throw new OllamaChatResponseException(response.StatusCode, detail, RetryableStatusCodes.Contains(response.StatusCode));
         }
-
-        throw new InvalidOperationException("Ollama chat retry policy exited without a response or exception.");
-    }
-
-    private static bool IsOllamaChatRequest(HttpRequestMessage request)
-    {
-        return request.Method == HttpMethod.Post &&
-               request.RequestUri?.AbsolutePath.EndsWith(
-                   "/api/chat",
-                   StringComparison.OrdinalIgnoreCase) == true;
-    }
-
-    private static HttpRequestMessage CreateRetryRequest(
-        HttpRequestMessage request,
-        RequestReplayContent replayContent)
-    {
-        var retryRequest = new HttpRequestMessage(request.Method, request.RequestUri)
-        {
-            Version = request.Version,
-            VersionPolicy = request.VersionPolicy
-        };
-        foreach (var header in request.Headers)
-        {
-            retryRequest.Headers.TryAddWithoutValidation(header.Key, header.Value);
-        }
-
-        foreach (var option in request.Options)
-        {
-            retryRequest.Options.Set(
-                new HttpRequestOptionsKey<object?>(option.Key),
-                option.Value);
-        }
-
-        if (replayContent.ContentBytes is null)
-        {
-            return retryRequest;
-        }
-
-        retryRequest.Content = new ByteArrayContent(replayContent.ContentBytes);
-        foreach (var header in replayContent.ContentHeaders)
-        {
-            retryRequest.Content.Headers.TryAddWithoutValidation(header.Key, header.Values);
-        }
-
-        return retryRequest;
-    }
-
-    private static async Task<RequestReplayContent> CaptureRequestContentAsync(
-        HttpContent? content,
-        CancellationToken cancellationToken)
-    {
-        if (content is null)
-        {
-            return new RequestReplayContent(null, []);
-        }
-
-        var contentBytes = await content.ReadAsByteArrayAsync(cancellationToken);
-        var contentHeaders = content.Headers
-            .Select(header => (header.Key, Values: header.Value.ToArray()))
-            .ToArray();
-        return new RequestReplayContent(contentBytes, contentHeaders);
     }
 
     private static async Task<string> ReadProviderDetailAsync(
@@ -319,8 +144,4 @@ internal sealed class OllamaChatResponseResilienceHandler(
             return string.Empty;
         }
     }
-
-    private sealed record RequestReplayContent(
-        byte[]? ContentBytes,
-        IReadOnlyList<(string Key, string[] Values)> ContentHeaders);
 }

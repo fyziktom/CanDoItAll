@@ -36,7 +36,9 @@ public sealed record ProviderBatchInput<TPayload>(
     Guid InputId,
     int Sequence,
     string SourceReference,
-    TPayload Payload);
+    TPayload Payload) {
+    public Guid? ContentRevision { get; init; }
+}
 
 public sealed record ProviderBatchProviderSelection(
     ProviderProfile Provider,
@@ -51,6 +53,8 @@ public sealed record ProviderBatchExecutionPolicy(
     ProviderBatchFailurePolicy FailurePolicy = ProviderBatchFailurePolicy.Continue,
     ProviderBatchPersistenceMode PersistenceMode = ProviderBatchPersistenceMode.Transient);
 
+public readonly record struct ProviderBatchRecoveryOwner(Guid PartitionId, Guid ActorId);
+
 public sealed record ProviderBatchJobRequest<TPayload>(
     Guid JobId,
     IReadOnlyList<ProviderBatchInput<TPayload>> Inputs,
@@ -58,7 +62,9 @@ public sealed record ProviderBatchJobRequest<TPayload>(
     AgentProviderCapabilityKind Capability,
     AgentProviderOperationKind Operation,
     string Model = "",
-    ProviderBatchExecutionPolicy? Policy = null);
+    ProviderBatchExecutionPolicy? Policy = null) {
+    public ProviderBatchRecoveryOwner? RecoveryOwner { get; init; }
+}
 
 public sealed record ProviderBatchProviderRejection(
     Guid ProviderProfileId,
@@ -74,7 +80,9 @@ public sealed record ProviderBatchDispatchLane(
     string ProviderName,
     string Model,
     ProviderDispatchLimits DispatchLimits,
-    int PlannedParallelism);
+    int PlannedParallelism) {
+    public string RuntimeFingerprint { get; init; } = string.Empty;
+}
 
 public sealed record ProviderBatchDispatchAssignment(
     Guid InputId,
@@ -126,7 +134,10 @@ public sealed record ProviderBatchItemCheckpoint(
     string ResultReference,
     string ErrorCode,
     string ErrorMessage,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc) {
+    public string PlanFingerprint { get; init; } = string.Empty;
+    public Guid ClaimId { get; init; }
+}
 
 public sealed record ProviderBatchJobItemResult<TResult>(
     Guid InputId,

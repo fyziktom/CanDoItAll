@@ -10,6 +10,7 @@ namespace CanDoItAll.Modules.Workbench.Pages;
 
 public partial class ProjectStructurePage {
     [Inject] private CanDoItAll.Infrastructure.ControlPlane.ICanonicalRuntimeDatabase ContentDatabase { get; set; } = default!;
+    [Inject] private IPromptFirewall TranscriptFirewall { get; set; } = default!;
     private ProjectStructureAuthoringOpening? summaryOpening;
     private ProjectStructureAuthoringOpening? transcriptOpening;
     private readonly Dictionary<(ProjectWriteAdmission Project, string Node, ProjectStructureAuthoringOperation Action), ProjectStructureAuthoringOpening> contentActions = [];
@@ -308,6 +309,7 @@ public partial class ProjectStructurePage {
         var context = opening.Context;
         var node = opening.Node;
         var outcome = NewContentOutcome(opening, ProjectStructureAuthoringOperation.TranscriptAnalysis);
+        var dispatched = 0;
         await using var access = ObserveActionAccess();
         try {
             await access.StartAsync(_ => Task.CompletedTask, () => Task.CompletedTask);
@@ -321,16 +323,37 @@ public partial class ProjectStructurePage {
             }
             await ProjectWorkbenchService.RequireContentCurrentAsync(context.Admission, node, deferredCompletionCts.Token);
             await AuthorizeActionAsync(context, access, write: true, deferredCompletionCts.Token);
+            var prompt = BuildTranscriptPrompt(dialog.ActionKind, node.Title, transcriptText);
+            var authorization = await TranscriptFirewall.AuthorizeAsync(PromptChannel.WorkbenchTranscript, () =>
+                new(PromptChannel.WorkbenchTranscript, prompt, ProjectId: context.Admission.ProjectId) {
+                    OperationId = outcome.SubmissionId, RevalidateAsync = VerifySourceAsync
+                }, deferredCompletionCts.Token);
+            if (!authorization.Inspection.Allowed) {
+                throw new UnauthorizedAccessException(authorization.Inspection.Message);
+            }
+
+            async ValueTask VerifySourceAsync(CancellationToken token) {
+                await AuthorizeActionAsync(context, access, write: true, token);
+                await ProjectWorkbenchService.RequireContentCurrentAsync(context.Admission, node, token);
+            }
+
+            async ValueTask VerifyDispatchAsync(CancellationToken token) {
+                await VerifySourceAsync(token);
+                await authorization.RequireCurrentAsync(token);
+                token.ThrowIfCancellationRequested();
+                Interlocked.Exchange(ref dispatched, 1);
+            }
+
             pendingTranscriptAction = dialog with { Phase = ContentConfirmationPhase.Submitting, Error = string.Empty };
-            opening.RequiresObservation = true;
-            outcome = outcome with { ProviderId = provider.Id, ExternalEffect = ProjectStructureExternalEffectState.Dispatched };
-            var result = await ProviderPromptExecutionService.ExecuteAsync(new(provider.Id,
-                BuildTranscriptPrompt(dialog.ActionKind, node.Title, transcriptText), ModelOverride: provider.DefaultModel,
-                OutputFormat: "Markdown"), deferredCompletionCts.Token);
+            outcome = outcome with { ProviderId = provider.Id };
+            var result = await ProviderPromptExecutionService.ExecuteAsync(new(provider.Id, prompt, ModelOverride: provider.DefaultModel,
+                OutputFormat: "Markdown") { RevalidateAsync = VerifyDispatchAsync }, deferredCompletionCts.Token);
             if (result.IsFailure || result.Value is null) {
                 throw new InvalidOperationException("The provider did not return an accepted result. Observe the original request before sending it again.");
             }
+            opening.RequiresObservation = true;
             outcome = outcome with { ExternalEffect = ProjectStructureExternalEffectState.Completed, TranscriptResponse = result.Value };
+            await authorization.RequireCurrentAsync(deferredCompletionCts.Token);
             await AuthorizeActionAsync(context, access, write: true, deferredCompletionCts.Token);
             metadata.Transcript ??= new();
             metadata.Transcript.TranscriptText = transcriptText;
@@ -366,6 +389,9 @@ public partial class ProjectStructurePage {
                 await ApplySurfaceNodeUpdatesAsync([updated]);
             }
         } catch (Exception failure) {
+            if (Volatile.Read(ref dispatched) != 0 && outcome.ExternalEffect == ProjectStructureExternalEffectState.NotStarted) {
+                outcome = outcome with { ExternalEffect = ProjectStructureExternalEffectState.Dispatched };
+            }
             outcome = ContentFailure(opening, outcome, outcome.ExternalEffect != ProjectStructureExternalEffectState.NotStarted, failure);
             RecordCurrentAuthoringOutcome(opening, outcome);
             if (IsCurrentAuthoring(opening, transcriptOpening)) {

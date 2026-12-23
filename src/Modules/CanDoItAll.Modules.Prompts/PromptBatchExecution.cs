@@ -17,12 +17,15 @@ public sealed record PromptBatchOutcome(Guid OperationId, PromptAttemptState Sta
 
 public sealed class PromptBatchRejectedException : Exception;
 
+public sealed record PromptRemotePreparation(
+    Func<CancellationToken, Task<PromptRemoteHandle>> UploadAsync,
+    Func<PromptRemoteHandle, CancellationToken, Task<PromptRemoteProgress>> SubmitAsync);
+
 public interface IPromptBatchInvoker {
     Task<decimal?> EstimateCeilingAsync(PromptBatchContext context, bool remote, IReadOnlyList<string> inputs, CancellationToken token);
     Task<IReadOnlyList<PromptBatchOutcome>> EvaluateLocalAsync(IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token);
-    Task RecheckAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token);
-    Task<PromptRemoteHandle> UploadAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token);
-    Task<PromptRemoteProgress> SubmitAsync(PromptBatchContext context, PromptRemoteHandle upload, CancellationToken token);
+    Task<PromptRemotePreparation> PrepareAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs,
+        CancellationToken token);
     Task<PromptRemoteProgress> RefreshAsync(PromptBatchContext context, PromptRemoteHandle job, bool cancel, CancellationToken token);
     Task<IReadOnlyList<PromptBatchOutcome>> ResultsAsync(PromptBatchContext context, PromptRemoteProgress progress,
         IReadOnlyList<Guid> ids, CancellationToken token);
