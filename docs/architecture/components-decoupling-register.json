@@ -14420,7 +14420,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
-      "sha256_lf": "1c4ac809a8e37a4a8db4fe5da2b9ba18e2c321068ac810b4e5548cffb131903b",
+      "sha256_lf": "a96327fa3dc08006944c000d2f28572dbdcf7ead14d6412296532fd5f84cb158",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Processes.ProcessWorkspaceShell",
