@@ -101,6 +101,61 @@ public sealed class DecisionApiIntegrationTests {
         Assert.Equal(2, probe.Requests.Count);
     }
 
+    [Fact]
+    public async Task Concurrent_retries_share_one_admission_without_replaying_the_response() {
+        var probe = new Probe { Gate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        await using var host = await HostAsync(probe);
+        Authorize(host);
+        var key = Guid.NewGuid().ToString("D");
+        host.Client.DefaultRequestHeaders.Add("Idempotency-Key", key);
+        var first = host.Client.PostAsJsonAsync(Path, Body());
+        try {
+            await probe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            using var duplicate = await host.Client.PostAsJsonAsync(Path, Body());
+            Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+            Assert.Contains("decisions.in-progress", await duplicate.Content.ReadAsStringAsync());
+            using var conflict = await host.Client.PostAsJsonAsync(Path, Body(allowExternal: true));
+            Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+            Assert.Contains("decisions.idempotency-conflict", await conflict.Content.ReadAsStringAsync());
+        } finally {
+            probe.Gate.SetResult();
+        }
+        using var response = await first;
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var finished = await host.Client.PostAsJsonAsync(Path, Body());
+        Assert.Equal(HttpStatusCode.Conflict, finished.StatusCode);
+        var error = await finished.Content.ReadAsStringAsync();
+        Assert.Contains("decisions.already-completed", error);
+        Assert.DoesNotContain(Content, error);
+        Assert.Single(probe.Inspections);
+        Assert.Single(probe.Requests);
+        Authorize(host);
+        using var differentAccount = await host.Client.PostAsJsonAsync(Path, Body());
+        Assert.Equal(HttpStatusCode.OK, differentAccount.StatusCode);
+        Assert.Equal(2, probe.Inspections.Count);
+        Assert.Equal(2, probe.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Invalid_keys_and_unknown_delivery_do_not_repeat_the_paid_step() {
+        var probe = new Probe { Failure = DecisionFailureKind.ProviderFailure };
+        await using var host = await HostAsync(probe);
+        Authorize(host);
+        host.Client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.Empty.ToString("D"));
+        using var invalid = await host.Client.PostAsJsonAsync(Path, Body());
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Empty(probe.Inspections);
+        host.Client.DefaultRequestHeaders.Remove("Idempotency-Key");
+        host.Client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString("D"));
+        using var initial = await host.Client.PostAsJsonAsync(Path, Body());
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, initial.StatusCode);
+        using var replay = await host.Client.PostAsJsonAsync(Path, Body());
+        Assert.Equal(HttpStatusCode.Conflict, replay.StatusCode);
+        Assert.Contains("decisions.reconciliation-required", await replay.Content.ReadAsStringAsync());
+        Assert.Single(probe.Inspections);
+        Assert.Single(probe.Requests);
+    }
+
     private static Task<ApiTestHost> HostAsync(Probe probe, bool enabled = true) =>
         ApiTestHost.CreateAsync(jwtEnabled: enabled, useInMemoryDatabase: true, configureServices: services => {
             services.RemoveAll<IDecisionInvocationPort>();
@@ -126,6 +181,8 @@ public sealed class DecisionApiIntegrationTests {
     }
 
     private sealed class Probe : IDecisionInvocationPort, IPromptFirewall {
+        public TaskCompletionSource? Gate { get; init; }
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public List<DecisionRequest> Requests { get; } = [];
         public List<PromptInput> Inspections { get; } = [];
         public PromptInspection Outcome { get; init; } = new(true, PromptVerdict.Clear);
@@ -138,6 +195,10 @@ public sealed class DecisionApiIntegrationTests {
 
         public async Task<DecisionResult> InvokeAsync(DecisionRequest request, CancellationToken cancellationToken = default) {
             Requests.Add(request);
+            Entered.TrySetResult();
+            if (Gate is not null) {
+                await Gate.Task.WaitAsync(cancellationToken);
+            }
             if (request.RevalidateAsync is not null) {
                 await request.RevalidateAsync(cancellationToken);
             }

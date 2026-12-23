@@ -120,13 +120,16 @@ internal static class PromptProtectionApi {
     private const string Access = $"Requires an open firewall management window and an administrator session or a registered machine token with {ApiAccessScopeNames.ManagePromptFirewall}. ";
 
     internal static void MapPromptProtection(this RouteGroupBuilder api) {
-        api.MapPost("/decisions", DecideAsync).WithName("InvokeDecision")
+        api.MapPost("/decisions", DecisionHttpExecution.DecideAsync).WithName("InvokeDecision")
             .WithApiPermission(ApiAccessScopeNames.ExecuteLlmChats).RequireAuthorization(ApiAuthorizationPolicies.ExecuteLlmChats)
             .Produces<DecisionResult>().ProducesApiErrors(400, 401, 403, 409, 413, 415, 422, 429, 503)
-            .DescribeApiResponse(409, "The model returned a result but release was withheld. Do not retry automatically.")
+            .DescribeApiResponse(409, "Check the error code. Result withheld, reconciliation required, operation in progress, prior completion or conflicting key. Do not automatically retry or change the key.")
             .DescribeApiResponse(422, "The input policy rejected the request or the provider declined the decision.")
             .DescribeApiResponse(429, "The inspection or model queue is full. No additional request was scheduled.")
-            .DescribeApi("Evaluate decision questions", "Requires model execution permission. An external target requires explicit data transfer consent. Each call is a new potentially billable operation.",
+            .DescribeApi("Evaluate decision questions", "Requires model execution permission. An external target requires explicit data transfer consent. Without Idempotency-Key each call is independently billable. " +
+                "A registered credential may send one nonempty UUID (D format) per intended operation. Reuse that key after an uncertain outcome. " +
+                "An existing key returns 409 with a status code and never runs another inspection or replays content. The key is scoped to the credential and dataset. " +
+                "A changed body or authorization context conflicts. A failed provider request may already be billable. Never retry automatically.",
                 "Validated answers in request order, model, usage and estimated charge if known.", "An explicit target, input and typed decision questions.");
         var policies = api.MapGroup("/prompt-firewall").WithTags("Prompt firewall")
             .RequireAuthorization(ApiAccessScopeNames.ManagePromptFirewall)
@@ -233,23 +236,6 @@ internal static class PromptProtectionApi {
         }
     }
 
-    private static string DecisionInput(DecisionApiRequest request) {
-        var text = new StringBuilder(request.Input);
-        if (request.Instructions is { } instructions) {
-            text.Append('\n').Append(instructions);
-        }
-        foreach (var question in request.Questions) {
-            text.Append('\n').Append(question.Id).Append('\n').Append(question.Text);
-            if (question.TrueCriteria is not null) {
-                text.Append('\n').Append(question.TrueCriteria).Append('\n').Append(question.FalseCriteria);
-            }
-            foreach (var option in question.Options ?? []) {
-                text.Append('\n').Append(option.Id).Append('\n').Append(option.Description);
-            }
-        }
-        return text.ToString();
-    }
-
     internal static IResult Failure(int status, string code, string message) =>
         Results.Json(new ApiErrorResponse([new ApiErrorItem(code, message, ErrorSeverity.Error)]), statusCode: status);
 
@@ -323,68 +309,6 @@ internal static class PromptProtectionApi {
             }
         }
         return ApiEndpointResults.AgentFailure(context, result.StatusCode, result.Message, result.Code, agentId);
-    }
-
-    private static async Task<IResult> DecideAsync(DecisionApiRequest request, HttpContext context, WebCurrentPrincipalResolver principals,
-        IDecisionInvocationPort port, CancellationToken token) {
-        context.Response.Headers.CacheControl = "no-store";
-        if (request.Target is null || request.Target.ProviderProfileId == Guid.Empty || !Enum.IsDefined(request.Target.Protocol) ||
-            !DecisionModelPolicy.ValidModel(request.Target.Model) ||
-            string.IsNullOrWhiteSpace(request.Input) || request.Input.Length > PromptTestSuiteLimits.MaximumInputLength ||
-            request.Instructions?.Length > DecisionQuestionPolicy.MaximumText) {
-            return ApiEndpointResults.BadRequest("Specify an enabled target and a bounded input.", "decisions.invalid");
-        }
-        try {
-            DecisionQuestionPolicy.Validate(request.Questions);
-            var principal = await principals.ResolveAsync(token);
-            async ValueTask RevalidateAsync(CancellationToken cancellation) {
-                var current = await principals.ResolveAsync(cancellation);
-                if (current.Stamp != principal.Stamp) {
-                    throw new UnauthorizedAccessException();
-                }
-                await principals.RequireScopeAsync(current, ApiAuthorizationPolicies.ExecuteLlmChats, ApiAccessScopeNames.ExecuteLlmChats, cancellation);
-            }
-            await RevalidateAsync(token);
-            var operationId = Guid.CreateVersion7();
-            var caller = ProviderHistoryRequestContext.Caller(context);
-            var firewall = context.RequestServices.GetRequiredService<IPromptFirewall>();
-            var authorization = await firewall.AuthorizeAsync(PromptChannel.Decision, () => new(PromptChannel.Decision, DecisionInput(request)) {
-                OperationId = operationId, RevalidateAsync = RevalidateAsync, Credential = caller.ToPromptCredential()
-            }, token);
-            if (!authorization.Inspection.Allowed) {
-                var denied = authorization.Inspection;
-                return Failure(denied.StatusCode, denied.Code, denied.Message);
-            }
-            async ValueTask VerifyDispatchAsync(CancellationToken ct) {
-                await RevalidateAsync(ct);
-                await authorization.RequireCurrentAsync(ct);
-            }
-            var call = new DecisionRequest(operationId, request.Target, request.Input, request.Questions, request.Instructions) {
-                RequireLocal = !request.AllowExternal, Caller = caller,
-                RevalidateAsync = VerifyDispatchAsync, ConfirmPolicyAsync = VerifyDispatchAsync
-            };
-            return await InvokeAuthorizedAsync(context, port, authorization, call, token);
-        } catch (PromptAuditIncompleteException error) {
-            context.RequestServices.GetRequiredService<ILogger<AuditedDecisionResponse>>().LogError(
-                "Decision audit requires reconciliation for trace {TraceId}. Recording failed with {FailureType}.",
-                context.TraceIdentifier, error.InnerException?.GetType().Name);
-            return Failure(StatusCodes.Status409Conflict, "decisions.reconciliation-required",
-                "The model may have processed the request. Verify its outcome before retrying.");
-        } catch (PromptPolicyUnavailableException) {
-            return Failure(503, "prompts.firewall.unavailable", "The current prompt policy could not be verified.");
-        } catch (Exception error) when (error is WebCurrentPrincipalDeniedException or UnauthorizedAccessException) {
-            return ApiEndpointResults.Forbidden("Current execution authority is required.", "decisions.denied");
-        } catch (ArgumentException) {
-            return ApiEndpointResults.BadRequest("Check the decision request.", "decisions.invalid");
-        } catch (DecisionInvocationException failure) {
-            var status = failure.Kind switch {
-                DecisionFailureKind.InvalidRequest or DecisionFailureKind.Unsupported => 400,
-                DecisionFailureKind.Busy => 429,
-                DecisionFailureKind.Refused => 422,
-                _ => 503
-            };
-            return Failure(status, "decisions." + failure.Kind, "The decision could not be completed.");
-        }
     }
 
     private static IResult Withheld() => Failure(StatusCodes.Status409Conflict, "decisions.result-withheld",
@@ -479,9 +403,9 @@ internal static class PromptProtectionApi {
         return true;
     }
 
-    private sealed class PromptAuditIncompleteException(Exception cause) : Exception("Could not finalize decision evidence.", cause);
+    internal sealed class PromptAuditIncompleteException(Exception cause) : Exception("Could not finalize decision evidence.", cause);
 
-    private sealed class AuditedDecisionResponse(DecisionResult result, PromptEffect effect, PromptEffectAudit audit,
+    internal sealed class AuditedDecisionResponse(DecisionResult result, PromptEffect effect, PromptEffectAudit audit,
         Func<CancellationToken, ValueTask> verify) : IResult {
         public async Task ExecuteAsync(HttpContext context) {
             var stage = PromptEffectStage.ReleaseWithdrawn;
