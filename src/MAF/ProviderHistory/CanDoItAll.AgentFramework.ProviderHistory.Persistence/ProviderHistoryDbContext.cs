@@ -16,6 +16,10 @@ public sealed class ProviderHistoryDbContext(DbContextOptions<ProviderHistoryDbC
         modelBuilder.ApplyConfiguration(new HistorySourceConfiguration());
         modelBuilder.ApplyConfiguration(new HistoryOwnerConfiguration());
         modelBuilder.ApplyConfiguration(new HistoryOutboxConfiguration());
+        modelBuilder.ApplyConfiguration(new DispatchBudgetConfiguration());
+        modelBuilder.ApplyConfiguration(new DispatchResourceConfiguration());
+        modelBuilder.ApplyConfiguration(new DispatchTransferConfiguration());
+        modelBuilder.ApplyConfiguration(new DispatchAttemptConfiguration());
         base.OnModelCreating(modelBuilder);
     }
 

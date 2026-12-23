@@ -17,7 +17,12 @@ internal static class CurrentDatabaseModelAssertions {
     internal const int CrmHrEntityCount = 31;
 
     internal static void Canonical(IModel model) {
-        Assert.Equal(208, model.GetEntityTypes().Count());
+        Assert.Equal(212, model.GetEntityTypes().Count());
+        var dispatch = model.GetEntityTypes().Where(entity =>
+            entity.GetTableName()?.StartsWith("ProviderHistory_Dispatch", StringComparison.Ordinal) == true);
+        Assert.Equal(["ProviderHistory_DispatchAttempts", "ProviderHistory_DispatchBudgets",
+            "ProviderHistory_DispatchResources", "ProviderHistory_DispatchTransfers"],
+            dispatch.Select(entity => entity.GetTableName()!).Order(StringComparer.Ordinal).ToArray());
         Assert.Equal("Prompts_PolicyAuthority", model.FindEntityType(typeof(PromptPolicyAuthority))?.GetTableName());
         Assert.Equal("Prompts_PolicyHosts", model.FindEntityType(typeof(PromptPolicyHostRecord))?.GetTableName());
         Assert.Equal("Prompts_Effects", model.FindEntityType(typeof(PromptEffectRecord))?.GetTableName());

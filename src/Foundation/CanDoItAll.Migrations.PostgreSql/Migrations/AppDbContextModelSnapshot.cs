@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261222231505_AddSimpleChatPromptClaims";
+        public override string LastMigrationId => "20261223125212_AddSharedProviderDispatch";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -754,6 +754,147 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.HasKey("ConversationId");
 
                     b.ToTable("LlmChats_Transcripts", (string)null);
+                });
+
+            modelBuilder.Entity("CanDoItAll.AgentFramework.ProviderHistory.Persistence.DispatchAttemptRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("Amount")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("Ceiling")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("TariffHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("TransferId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TransferId");
+
+                    b.ToTable("ProviderHistory_DispatchAttempts", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProviderDispatch_Attempt", "(\"Ceiling\" >= 0 AND (\"Amount\" IS NULL OR \"Amount\" >= 0))");
+                        });
+                });
+
+            modelBuilder.Entity("CanDoItAll.AgentFramework.ProviderHistory.Persistence.DispatchBudgetRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<decimal>("Limit")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("Reserved")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("Spent")
+                        .HasColumnType("numeric");
+
+                    b.Property<bool>("Suspended")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ProviderHistory_DispatchBudgets", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProviderDispatch_Budget", "(\"Limit\" >= 0 AND \"Spent\" >= 0 AND \"Reserved\" >= 0)");
+                        });
+                });
+
+            modelBuilder.Entity("CanDoItAll.AgentFramework.ProviderHistory.Persistence.DispatchResourceRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BudgetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ConfigurationHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<int>("PerAccount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BudgetId");
+
+                    b.ToTable("ProviderHistory_DispatchResources", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProviderDispatch_Capacity", "(\"Capacity\" > 0 AND \"PerAccount\" BETWEEN 0 AND \"Capacity\")");
+                        });
+                });
+
+            modelBuilder.Entity("CanDoItAll.AgentFramework.ProviderHistory.Persistence.DispatchTransferRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("Amount")
+                        .HasColumnType("numeric");
+
+                    b.Property<bool>("Background")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid>("HostId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ReleasedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("ReportedTotal")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal>("Reserved")
+                        .HasColumnType("numeric");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResourceId", "AccountId")
+                        .HasFilter("\"ReleasedAtUtc\" IS NULL");
+
+                    b.HasIndex("State", "CreatedAtUtc");
+
+                    b.ToTable("ProviderHistory_DispatchTransfers", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProviderDispatch_Amount", "(\"Reserved\" >= 0 AND (\"Amount\" IS NULL OR \"Amount\" >= 0))");
+                        });
                 });
 
             modelBuilder.Entity("CanDoItAll.AgentFramework.ProviderHistory.Persistence.HistoryCheckpointRow", b =>
@@ -12352,6 +12493,32 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Navigation("ResultReceipts");
 
                     b.Navigation("Steps");
+                });
+
+            modelBuilder.Entity("CanDoItAll.AgentFramework.ProviderHistory.Persistence.DispatchAttemptRow", b =>
+                {
+                    b.HasOne("CanDoItAll.AgentFramework.ProviderHistory.Persistence.DispatchTransferRow", null)
+                        .WithMany()
+                        .HasForeignKey("TransferId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.AgentFramework.ProviderHistory.Persistence.DispatchResourceRow", b =>
+                {
+                    b.HasOne("CanDoItAll.AgentFramework.ProviderHistory.Persistence.DispatchBudgetRow", null)
+                        .WithMany()
+                        .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("CanDoItAll.AgentFramework.ProviderHistory.Persistence.DispatchTransferRow", b =>
+                {
+                    b.HasOne("CanDoItAll.AgentFramework.ProviderHistory.Persistence.DispatchResourceRow", null)
+                        .WithMany()
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }
