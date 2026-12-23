@@ -102,6 +102,38 @@ public sealed class ProviderLocalBatchDispatcherTests
     }
 
     [Fact]
+    public async Task Single_input_transport_starts_each_call_without_an_assembly_window() {
+        await using var hub = new ProviderLocalBatchDispatcherHub<int, int>();
+        var key = CreateKey("single-model", "chat");
+        var policy = new ProviderBatchPolicy(key, ProviderDispatchLimits.Unbatched(maxInFlightRequests: 2));
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new List<int>();
+
+        async Task<IReadOnlyList<ProviderBatchItemResult<int>>> SendAsync(
+            IReadOnlyList<ProviderBatchExecutionItem<int>> items, CancellationToken token) {
+            var item = Assert.Single(items);
+            started.Add(item.Payload);
+            if (item.Payload == 1) {
+                await held.Task.WaitAsync(token);
+            }
+            return [ProviderBatchItemResult<int>.Succeeded(item.CorrelationId, item.Payload)];
+        }
+
+        var first = hub.DispatchAsync(new(key, 1), policy, SendAsync);
+        try {
+            Assert.Equal([1], started);
+            var second = hub.DispatchAsync(new(key, 2), policy, SendAsync);
+            Assert.Equal([1, 2], started);
+            Assert.Equal(2, await second.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.False(first.IsCompleted);
+            Assert.Equal(0, hub.DispatcherCount);
+        } finally {
+            held.TrySetResult();
+        }
+        Assert.Equal(1, await first);
+    }
+
+    [Fact]
     public async Task ProviderPipeline_DisabledBatchingBypassesDispatcherCreation()
     {
         await using var hub = new ProviderLocalBatchDispatcherHub<int, int>();
