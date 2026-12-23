@@ -99,6 +99,8 @@ public sealed record ProviderDispatchLimits(
     TimeSpan MaxQueueDelay,
     TimeSpan RequestTimeout)
 {
+    public bool SharesEndpointCapacity { get; init; }
+
     public static ProviderDispatchLimits Unbatched(
         TimeSpan? requestTimeout = null,
         int maxInFlightRequests = 1)

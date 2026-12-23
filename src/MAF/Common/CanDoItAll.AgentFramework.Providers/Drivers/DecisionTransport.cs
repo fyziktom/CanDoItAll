@@ -32,6 +32,7 @@ internal static class DecisionTransport {
             await request.RevalidateAsync(cancellationToken).ConfigureAwait(false);
         }
         cancellationToken.ThrowIfCancellationRequested();
+        request.SharedLease?.HandOff();
         using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
         request.ResponseReceived?.Invoke();

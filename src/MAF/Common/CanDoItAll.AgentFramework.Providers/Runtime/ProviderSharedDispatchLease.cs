@@ -10,7 +10,8 @@ internal sealed class ProviderSharedDispatchLease(
     private IAsyncDisposable? local;
     private ProviderTransferCharge? charge;
     private HistoryAttemptCollection? historyAttempts;
-    private bool sent;
+    private enum Delivery { NotSent, Unverified, HandedOff }
+    private Delivery delivery;
 
     internal Guid? AccountId => reservation.AccountId;
 
@@ -91,18 +92,29 @@ internal sealed class ProviderSharedDispatchLease(
         }
     }
 
-    internal void Started() => sent = true;
+    internal void Started() => delivery = Delivery.Unverified;
+
+    internal void Preparing() {
+        if (delivery == Delivery.Unverified) {
+            delivery = Delivery.NotSent;
+        }
+    }
+
+    internal void HandOff() => delivery = Delivery.HandedOff;
 
     internal ProviderRuntimeDispatchContext<T> Start<T>(ProviderRuntimeDispatchContext<T> context) {
         Started();
         object? payload = context.Payload switch {
             ProviderChatCompletionRequest chat => chat with {
+                SharedLease = this,
                 History = Link(chat.History),
-                RevalidateAsync = chat.RevalidateAsync is { } check ? token => CheckBeforeSendAsync(check, token) : null
+                RevalidateAsync = Guard(chat.RevalidateAsync)
             },
             ProviderDecisionRequest decision => decision with {
+                SharedLease = this,
                 History = Link(decision.History),
-                RevalidateAsync = decision.RevalidateAsync is { } check ? token => CheckBeforeSendAsync(check, token) : null
+                AuthorizeProbeAsync = Guard(decision.AuthorizeProbeAsync),
+                RevalidateAsync = Guard(decision.RevalidateAsync)
             },
             _ => context.Payload
         };
@@ -114,11 +126,14 @@ internal sealed class ProviderSharedDispatchLease(
         }
     }
 
+    private Func<CancellationToken, ValueTask>? Guard(Func<CancellationToken, ValueTask>? check) =>
+        check is null ? null : token => CheckBeforeSendAsync(check, token);
+
     private async ValueTask CheckBeforeSendAsync(Func<CancellationToken, ValueTask> check, CancellationToken token) {
         try {
             await check(token).ConfigureAwait(false);
         } catch {
-            sent = false;
+            Preparing();
             throw;
         }
     }
@@ -158,6 +173,7 @@ internal sealed class ProviderSharedDispatchLease(
         }
         try {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var sent = delivery != Delivery.NotSent;
             if (sent && tariff is not null &&
                 historyAttempts?.CompletionFor(reservation.Attempts[0].Id) is { } evidence) {
                 if (evidence.Price is { State: HistoryPriceState.ProviderReported, Amount: { } amount, Currency: { } currency }) {

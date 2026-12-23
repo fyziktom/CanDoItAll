@@ -92,6 +92,7 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         ProviderChatCompletionRequest request,
         CancellationToken cancellationToken = default)
     {
+        request.SharedLease?.Preparing();
         return request.Provider.Transport switch
         {
             ProviderTransportKind.ChatCompletions =>
@@ -116,6 +117,7 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.SharedLease?.Preparing();
         var updates = request.Provider.Transport switch
         {
             ProviderTransportKind.ChatCompletions => StreamChatCompletionsAsync(request, cancellationToken),

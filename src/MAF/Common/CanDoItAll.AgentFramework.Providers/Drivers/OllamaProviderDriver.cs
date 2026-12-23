@@ -34,6 +34,7 @@ public sealed class OllamaProviderDriver(
     public bool RevalidatesBeforeSend => true;
 
     public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) {
+        request.SharedLease?.Preparing();
         var client = DecisionModelPolicy.IsLocal(request.Provider, request.Target)
             ? localDecisionClient ?? throw new InvalidOperationException("Local decisions require an isolated transport.")
             : decisionClient ?? httpClient;
@@ -43,10 +44,10 @@ public sealed class OllamaProviderDriver(
 
     public IReadOnlySet<AgentProviderCapabilityKind> Capabilities => SupportedCapabilities;
 
-    public ProviderDispatchLimits GetDispatchLimits(ProviderDispatchQuery query)
-    {
-        return ProviderDispatchLimits.Unbatched(TimeSpan.FromMinutes(5));
-    }
+    private static readonly ProviderDispatchLimits DispatchLimits =
+        ProviderDispatchLimits.Unbatched(TimeSpan.FromMinutes(5)) with { SharesEndpointCapacity = true };
+
+    public ProviderDispatchLimits GetDispatchLimits(ProviderDispatchQuery query) => DispatchLimits;
 
     public async Task<ProviderHealthResult> TestHealthAsync(
         ProviderProfile provider,
@@ -136,6 +137,7 @@ public sealed class OllamaProviderDriver(
         ProviderChatCompletionRequest request,
         CancellationToken cancellationToken = default)
     {
+        request.SharedLease?.Preparing();
         var payload = BuildChatPayload(request, stream: false);
 
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "api/chat")) {
@@ -222,6 +224,7 @@ public sealed class OllamaProviderDriver(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.SharedLease?.Preparing();
         var payload = BuildChatPayload(request, stream: true);
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "api/chat"))
         {
@@ -383,7 +386,7 @@ public sealed class OllamaProviderDriver(
             model,
             model,
             capability,
-            ProviderDispatchLimits.Unbatched(TimeSpan.FromMinutes(5)))
+            DispatchLimits)
         {
             SupportsDecision = decision,
             ThinkingEffortCapability = AgentThinkingEffortPolicy.CreateDiscoveredCapability(

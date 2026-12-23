@@ -89,7 +89,7 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
                 refused++;
                 throw new ProviderDispatchCapacityException();
             }
-            var ticket = new Ticket(this, resource, key, Math.Max(1, limits.MaxInFlightBatches), query.IsBackground, account);
+            var ticket = new Ticket(this, resource, key, limits, query.IsBackground, account);
             pending++;
             admitted++;
             peakPending = Math.Max(peakPending, pending);
@@ -144,8 +144,7 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
             if (!Uri.TryCreate(provider.BaseUrl, UriKind.Absolute, out var uri)) {
                 return new(provider.Id.ToString("N"), 0, false);
             }
-            return new(uri.IsLoopback ? "localhost" : uri.IdnHost.ToLowerInvariant(), uri.Port,
-                uri.IsLoopback || provider.Kind == ProviderKind.Ollama);
+            return new(uri.IsLoopback ? "localhost" : uri.IdnHost.ToLowerInvariant(), uri.Port, uri.IsLoopback);
         }
     }
 
@@ -178,7 +177,7 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
                     (!ticket.IsBackground || Active.Count(t => t.IsBackground) < Math.Max(1, shared.Capacity / 2)) &&
                     Active.Count(t => t.Key == ticket.Key) < ticket.Limit;
             }
-            if (Endpoint.Local) {
+            if (Endpoint.Local || ticket.SharesEndpointCapacity || Active.Exists(item => item.SharesEndpointCapacity)) {
                 return Active.Count < ticket.Limit && Active.TrueForAll(item => Active.Count < item.Limit);
             }
             var parallelism = Math.Max(RemoteParallelism, ticket.Limit);
@@ -188,11 +187,12 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
         }
     }
 
-    private sealed class Ticket(ProviderDispatchLaneGate owner, Resource resource, ProviderDispatchKey key, int limit,
+    private sealed class Ticket(ProviderDispatchLaneGate owner, Resource resource, ProviderDispatchKey key, ProviderDispatchLimits limits,
         bool background, Guid? accountId) : IAsyncDisposable {
         public Resource Resource { get; } = resource;
         public ProviderDispatchKey Key { get; } = key;
-        public int Limit { get; } = limit;
+        public int Limit { get; } = Math.Max(1, limits.MaxInFlightBatches);
+        public bool SharesEndpointCapacity { get; } = limits.SharesEndpointCapacity;
         public bool IsBackground { get; } = background;
         public Guid? AccountId { get; } = accountId;
         public TaskCompletionSource<IAsyncDisposable> Granted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

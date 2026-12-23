@@ -62,6 +62,22 @@ public sealed class ProviderDispatchLaneGateTests(ITestOutputHelper output)
     private static ProviderProfile CreateRemoteProvider(Guid id) =>
         CreateProvider(id) with { Kind = ProviderKind.OpenAi, BaseUrl = "https://provider.example" };
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Native_and_compatible_routes_to_one_remote_device_share_capacity_in_either_order(bool nativeFirst) {
+        using var client = new HttpClient();
+        var native = CreateProvider(Guid.NewGuid()) with { BaseUrl = "https://provider.example" };
+        var compatible = CreateRemoteProvider(Guid.NewGuid()) with { BaseUrl = "https://provider.example/v1" };
+        var limits = new OllamaProviderDriver(client).GetDispatchLimits(CreateQuery(native, "model-a"));
+        var gate = new ProviderDispatchLaneGate(new FakeProviderFactory(limits, native.Id));
+        await using var first = await gate.EnterAsync(CreateQuery(nativeFirst ? native : compatible, "model-a"));
+        var next = gate.EnterAsync(CreateQuery(nativeFirst ? compatible : native, "model-b")).AsTask();
+        Assert.False(next.IsCompleted);
+        await first.DisposeAsync();
+        await using var granted = await next.WaitAsync(TimeSpan.FromSeconds(2));
+    }
+
     [Fact]
     public async Task Aliases_share_one_transfer_slot_even_when_a_batch_can_hold_many_items() {
         var gate = new ProviderDispatchLaneGate(new FakeProviderFactory(
@@ -148,7 +164,7 @@ public sealed class ProviderDispatchLaneGateTests(ITestOutputHelper output)
                 refused += rejected.Count;
                 Assert.Equal(expected, leases.Count);
                 Assert.Equal(Enumerable.Range(expected, size * waves - expected), rejected);
-                Assert.Single(leases, lease => lease.IsCompletedSuccessfully);
+                _ = Assert.Single(leases, lease => lease.IsCompletedSuccessfully);
                 Assert.Equal(new ProviderDispatchSnapshot(1, expected - 1, 1, peak, admitted, refused, 0, drained), gate.GetSnapshot());
                 foreach (var lease in leases) {
                     await (await lease.WaitAsync(TimeSpan.FromSeconds(5))).DisposeAsync();
@@ -251,7 +267,7 @@ public sealed class ProviderDispatchLaneGateTests(ITestOutputHelper output)
             model);
     }
 
-    internal sealed class FakeProviderFactory(ProviderDispatchLimits limits) : IAgentProviderFactory
+    internal sealed class FakeProviderFactory(ProviderDispatchLimits limits, Guid? constrainedProvider = null) : IAgentProviderFactory
     {
         public IReadOnlyList<ProviderCapabilityDescriptor> ListCapabilities(ProviderKind providerKind)
         {
@@ -278,7 +294,9 @@ public sealed class ProviderDispatchLaneGateTests(ITestOutputHelper output)
 
         public ProviderDispatchLimits GetDispatchLimits(ProviderDispatchQuery query)
         {
-            return limits;
+            return constrainedProvider is null || query.Provider.Id == constrainedProvider
+                ? limits
+                : ProviderDispatchLimits.Unbatched();
         }
     }
 

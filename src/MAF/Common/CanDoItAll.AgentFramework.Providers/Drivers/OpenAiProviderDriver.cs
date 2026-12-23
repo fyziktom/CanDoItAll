@@ -46,9 +46,11 @@ public sealed class OpenAiProviderDriver(
     public Task<ProviderRemoteBatchReply> ExecuteBatchAsync(ProviderRemoteBatchRequest request, CancellationToken token) =>
         OpenAiBatchTransport.ExecuteAsync(decisionClient ?? httpClient, credentialResolver, request, token);
 
-    public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) =>
-        DecisionTransport.SendAsync(decisionClient ?? ResolveHttpClient(request.Provider), request, DecisionProtocol.OpenAI,
+    public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) {
+        request.SharedLease?.Preparing();
+        return DecisionTransport.SendAsync(decisionClient ?? ResolveHttpClient(request.Provider), request, DecisionProtocol.OpenAI,
             BuildEndpoint(request.Provider, "decisions"), cancellationToken, () => ResolveCredential(request.Provider));
+    }
 
     public IReadOnlySet<AgentProviderCapabilityKind> Capabilities => SupportedCapabilities;
 
@@ -232,6 +234,7 @@ public sealed class OpenAiProviderDriver(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.SharedLease?.Preparing();
         ProviderModelSelectionPolicy.EnsureAllowed(
             request.Provider,
             request.Model);
@@ -352,6 +355,7 @@ public sealed class OpenAiProviderDriver(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.SharedLease?.Preparing();
         ProviderModelSelectionPolicy.EnsureAllowed(
             request.Provider,
             request.Model);

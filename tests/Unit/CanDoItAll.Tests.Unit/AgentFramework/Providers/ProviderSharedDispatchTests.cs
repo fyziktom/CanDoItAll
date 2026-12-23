@@ -211,6 +211,79 @@ public sealed class ProviderSharedDispatchTests {
         Assert.Equal(1, store.Released);
     }
 
+    public enum DispatchFailure { MissingCredential, DeadlineBeforeSend, TimeoutAfterSend }
+
+    [Theory]
+    [InlineData(false, DispatchFailure.MissingCredential)]
+    [InlineData(true, DispatchFailure.MissingCredential)]
+    [InlineData(false, DispatchFailure.DeadlineBeforeSend)]
+    [InlineData(true, DispatchFailure.DeadlineBeforeSend)]
+    [InlineData(false, DispatchFailure.TimeoutAfterSend)]
+    [InlineData(true, DispatchFailure.TimeoutAfterSend)]
+    public async Task Only_failures_before_the_http_handoff_return_the_budget(bool streaming, DispatchFailure failure) {
+        using var deadline = new CancellationTokenSource();
+        using var transport = new ChatTransport(failure);
+        using var client = new HttpClient(transport, disposeHandler: false);
+        var driver = new OpenAiProviderDriver(client, transport);
+        await using var handle = Handle(profile);
+        var request = Request(profile);
+        var checks = 0;
+        var payload = request.Payload with {
+            RevalidateAsync = _ => {
+                checks++;
+                if (failure == DispatchFailure.DeadlineBeforeSend) {
+                    deadline.Cancel();
+                }
+                return ValueTask.CompletedTask;
+            }
+        };
+        var operation = handle.DispatchAsync(request with { Payload = payload }, async (context, token) => {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
+            if (streaming) {
+                await foreach (var update in driver.StreamChatAsync(context.Payload, timeout.Token)) {
+                    if (update is ProviderChatCompleted completed) {
+                        context.ReportCompletion(completed);
+                    }
+                }
+            } else {
+                context.ReportCompletion(await driver.CompleteChatAsync(context.Payload, timeout.Token));
+            }
+            return true;
+        });
+        switch (failure) {
+            case DispatchFailure.MissingCredential:
+                Assert.Equal("Missing test credential.", (await Assert.ThrowsAsync<InvalidOperationException>(() => operation)).Message);
+                break;
+            case DispatchFailure.DeadlineBeforeSend:
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation);
+                break;
+            case DispatchFailure.TimeoutAfterSend:
+                await Assert.ThrowsAsync<TimeoutException>(() => operation);
+                break;
+        }
+        var sent = failure == DispatchFailure.TimeoutAfterSend;
+        var settled = await store.Completion.Task.WaitAsync(Guard);
+        Assert.Equal(Assert.Single(store.Accepted).TransferId, settled.Id);
+        Assert.Equal(failure == DispatchFailure.MissingCredential ? 0 : 1, checks);
+        Assert.Equal(sent ? 1 : 0, transport.Calls);
+        Assert.Equal(sent, settled.Sent);
+        Assert.Null(settled.Charge);
+        Assert.Equal(1, store.Released);
+    }
+
+    private sealed class ChatTransport(DispatchFailure failure) : HttpMessageHandler, IProviderDriverCredentialResolver {
+        public int Calls { get; private set; }
+
+        public ProviderDriverCredential Resolve(ProviderProfile provider) => failure == DispatchFailure.MissingCredential
+            ? ProviderDriverCredential.Missing("Missing test credential.")
+            : ProviderDriverCredential.Resolved("test-only");
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
+            Calls++;
+            throw new TimeoutException("No chat response.");
+        }
+    }
+
     [Fact]
     public async Task Queue_allows_a_second_account_a_turn_ahead_of_a_dominant_backlog() {
         var gate = new ProviderDispatchLaneGate(Drivers, store);

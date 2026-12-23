@@ -20,6 +20,7 @@ public static class ProviderChatDispatch {
             await request.RevalidateAsync(token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
         }
+        request.SharedLease?.HandOff();
         return await client.SendAsync(message, completion, token).ConfigureAwait(false);
     }
 }
