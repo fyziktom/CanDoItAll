@@ -1,6 +1,7 @@
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Operations;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.SharedKernel;
 using Microsoft.Extensions.Logging;
 
@@ -256,6 +257,7 @@ public sealed class LlmChatOperationExecutor(
             ValueTask<PromptAuthorization> InspectOutputAsync(string text, bool incomplete, CancellationToken token) =>
                 firewall!.AuthorizeOutputAsync(new(PromptChannel.SimpleChat, text) {
                     Incomplete = incomplete, OperationId = operation.Id.Value, ParentInspectionId = operation.PromptInspectionId,
+                    Credential = operation.HistoryCaller.ToPromptCredential(),
                     RevalidateAsync = incomplete ? null : RevalidateAsync
                 }, revision.Decision is null ? PromptOutputKind.Text : PromptOutputKind.Decision,
                     operation.PromptPolicyRevision!.Value, token);

@@ -114,7 +114,7 @@ public sealed partial class PromptExperiments {
         log.LogWarning("Batch {RunId} rejected before acceptance during {Phase}.", run.RunId, status.Phase);
         var outcomes = slots.Select(slot => new PromptBatchOutcome(slot.OperationId, PromptAttemptState.Failed,
             new(string.Empty, CostUsd: 0))).ToArray();
-        Settle(slots, outcomes, clock.GetUtcNow());
+        await SettleAsync(slots, outcomes, clock.GetUtcNow(), token);
         status = status with { Phase = PromptRemotePhase.Failed, Failed = slots.Count, Terminal = true, CleanedUp = upload is null };
         await SaveCheckpointAsync(db, run, status, upload);
         if (upload is not null) {
@@ -237,11 +237,13 @@ public sealed partial class PromptExperiments {
         var terminal = progress.Phase is PromptRemotePhase.Completed or PromptRemotePhase.Cancelled
             or PromptRemotePhase.Failed or PromptRemotePhase.Expired;
         var status = new PromptRemoteBatch(progress.Phase, progress.Completed, progress.Failed, false, terminal);
-        if (terminal) {
-            var results = await Batches.ResultsAsync(context, progress, slots.Select(slot => slot.OperationId).ToArray(), token);
-            Settle(slots, results, clock.GetUtcNow());
-        }
+        var results = terminal
+            ? await Batches.ResultsAsync(context, progress, slots.Select(slot => slot.OperationId).ToArray(), token)
+            : null;
         await CheckAsync(context.Owner, true, token);
+        if (results is not null) {
+            await SettleAsync(slots, results, clock.GetUtcNow(), token);
+        }
         await SaveCheckpointAsync(db, run, status, progress.Handle);
         if (terminal) {
             await CleanupAsync(db, run, context, status, progress.Handle, token);

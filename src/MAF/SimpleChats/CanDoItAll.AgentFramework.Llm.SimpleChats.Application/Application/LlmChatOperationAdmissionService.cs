@@ -6,6 +6,7 @@ using CanDoItAll.AgentFramework.Llm.SimpleChats.Conversations;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Operations;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
@@ -154,6 +155,7 @@ public sealed class LlmChatOperationAdmissionService(
             claim = prepared.acquired;
             return new(PromptChannel.SimpleChat, command.Message) {
                 OperationId = command.OperationId.Value,
+                Credential = prepared.state.Operation.HistoryCaller.ToPromptCredential(),
                 RevalidateAsync = ct => RequireAuthorityAsync(prepared.state, true, ct)
             };
         }

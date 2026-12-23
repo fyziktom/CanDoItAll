@@ -9,6 +9,7 @@ internal sealed class ProviderDispatchPolicy {
     private readonly Dictionary<Guid, ProviderSharedResource> profiles = [];
     private readonly Dictionary<Guid, ProviderSpendingLimit> budgets = [];
     public string Hash { get; }
+    public bool Shared => profiles.Count != 0;
 
     public ProviderDispatchPolicy(IConfiguration? configuration) {
         var settings = configuration?.GetSection(Section).Get<Settings>(options => options.ErrorOnUnknownConfiguration = true);
@@ -44,7 +45,7 @@ internal sealed class ProviderDispatchPolicy {
         Hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(profiles.OrderBy(item => item.Key))));
     }
 
-    public ProviderSharedResource? Resolve(Guid providerId) => profiles.Count == 0 ? null :
+    public ProviderSharedResource? Resolve(Guid providerId) => !Shared ? null :
         profiles.TryGetValue(providerId, out var resource) ? resource : throw new ProviderReservationRejectedException();
 
     public ProviderSpendingLimit Budget(Guid id) =>

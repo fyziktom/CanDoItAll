@@ -80,7 +80,8 @@ public sealed class WorkflowLlmComponentInvoker(
                 instructions + "\n\n" + effectivePrompt,
                 ProjectId: (origin as WorkflowLaunchOrigin.ProjectStructureNode)?.ProjectId, WorkflowId: definition.Id.Value,
                 ProcessId: origin?.AccountAuthority?.ProcessDefinitionId) {
-                OperationId = invocationId, RevalidateAsync = token => inputAdmission.RequireAsync(definition, node, input, token)
+                OperationId = invocationId, Credential = history.Caller.ToPromptCredential(),
+                RevalidateAsync = token => inputAdmission.RequireAsync(definition, node, input, token)
             }, cancellationToken);
             var check = authorization.Inspection;
             if (!check.Allowed) {

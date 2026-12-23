@@ -67,6 +67,11 @@ public sealed record PromptExperimentResponse(
     [property: Description("Provider request identifier for private billing reconciliation, if reported.")] string? ProviderRequestId = null) {
     [Description("Meaning of a local detector result. Decided classes retain the original 0 or 1 for compatibility.")]
     public PromptEvidenceKind? Evidence { get; init; }
+
+    public PromptExperimentResponse BillingOnly() =>
+        new(string.Empty, InputTokens: InputTokens is >= 0 ? InputTokens : null,
+            OutputTokens: OutputTokens is >= 0 ? OutputTokens : null,
+            CostUsd: CostUsd is >= 0 ? CostUsd : null, ProviderRequestId: ProviderRequestId);
 }
 
 [Description("Manual grading event stored atomically with the revised grade.")]

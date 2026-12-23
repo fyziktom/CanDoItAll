@@ -1,7 +1,9 @@
 using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.ProviderHistory.Persistence;
+using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Tests.Support;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CanDoItAll.Tests.Integration;
@@ -147,6 +149,45 @@ public sealed class SharedProviderDispatchReservationTests {
     }
 
     [Fact]
+    public async Task In_memory_profile_without_history_supports_local_dispatch_only() {
+        var database = $"dispatch-{Guid.NewGuid():N}";
+        await using var services = new ServiceCollection()
+            .AddDbContextFactory<ProviderHistoryDbContext>(options => options.UseInMemoryDatabase(database))
+            .BuildServiceProvider();
+        var factory = services.GetRequiredService<IDbContextFactory<ProviderHistoryDbContext>>();
+        var runtime = new DatabaseRuntimeState(new DatabaseSwitchNotificationService());
+        var local = new SharedProviderDispatchReservations(factory, runtime, runtime, TimeProvider.System);
+        await local.VerifyProfileAsync(default);
+        Assert.Null(local.Resolve(profile));
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(Configuration(2, 0)).Build();
+        var shared = new SharedProviderDispatchReservations(factory, runtime, runtime, TimeProvider.System, configuration);
+        await Assert.ThrowsAsync<ProviderReservationRejectedException>(() => shared.VerifyProfileAsync(default));
+    }
+
+    [Fact]
+    public async Task Shared_profile_rejects_unconfigured_and_disabled_replicas_before_the_first_reservation() {
+        await using var environment = CanDoItAllTestEnvironment.Create("shared-provider-startup");
+        var options = Options(environment);
+        var local = new TestHarnessOptions { TestEnvironment = environment, ActiveProfile = options.ActiveProfile };
+        await using (var initial = await TestApplication.CreateAsync(local)) {
+            Assert.Null(Reservations(initial).Resolve(profile));
+        }
+        await using var shared = await TestApplication.CreateAsync(options);
+        await Assert.ThrowsAsync<ProviderReservationRejectedException>(() => TestApplication.CreateAsync(local));
+        await Assert.ThrowsAsync<ProviderReservationRejectedException>(() => TestApplication.CreateAsync(new TestHarnessOptions {
+            TestEnvironment = environment, ActiveProfile = options.ActiveProfile,
+            ConfigurationOverrides = new Dictionary<string, string?> { ["ProviderDispatch:Shared"] = "false" }
+        }));
+        await using var replica = await TestApplication.CreateAsync(options);
+        Assert.Equal(Reservations(shared).Resolve(profile), Reservations(replica).Resolve(profile));
+        await using var db = await replica.Services.GetRequiredService<IDbContextFactory<ProviderHistoryDbContext>>().CreateDbContextAsync();
+        Assert.Equal(Guid.Empty, await db.Database.SqlQuery<Guid>($"""
+            SELECT "Id" AS "Value" FROM "ProviderHistory_DispatchResources"
+            """).SingleAsync());
+        Assert.Empty(await replica.Services.GetRequiredService<SharedProviderDispatchReservations>().ReadActiveAsync(resource, default));
+    }
+
+    [Fact]
     public async Task Different_configuration_identity_currency_or_incomplete_evidence_never_releases_money() {
         await using var environment = CanDoItAllTestEnvironment.Create("shared-provider-invalid");
         var options = Options(environment);
@@ -168,8 +209,10 @@ public sealed class SharedProviderDispatchReservationTests {
             TestEnvironment = environment, ActiveProfile = options.ActiveProfile,
             ConfigurationOverrides = Configuration(3, 0)
         };
-        await using var second = await TestApplication.CreateAsync(changed);
-        await Assert.ThrowsAsync<ProviderReservationRejectedException>(() => Reservations(second).TryReserveAsync(Request(.20m), default));
+        await Assert.ThrowsAsync<ProviderReservationRejectedException>(() => TestApplication.CreateAsync(changed));
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(changed.ConfigurationOverrides).Build();
+        var second = ActivatorUtilities.CreateInstance<SharedProviderDispatchReservations>(host.Services, configuration);
+        await Assert.ThrowsAsync<ProviderReservationRejectedException>(() => second.TryReserveAsync(Request(.20m), default));
         await store.ReleaseAsync(request.TransferId, true, Summary(.03m) with { Currency = "EUR" }, default);
         Assert.Equal(new ProviderBudgetBalance(0, .20m, .80m, true, "USD"), await store.ReadBudgetAsync(budget, default));
     }

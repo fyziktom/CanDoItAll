@@ -30,6 +30,8 @@ public sealed class PromptOutputReservation : IDisposable {
 [Description("The completed projection inspected before further use, or observed after streaming.")]
 public enum PromptOutputKind { Text, Decision, SpeechText }
 
+public readonly record struct PromptCredential(Guid Value);
+
 [Description("Text and context to inspect. Simulation accepts explicit scope IDs. Live requests use the host's actual context.")]
 public sealed record PromptInput(
     [property: Description("Entry point to simulate."), System.Text.Json.Serialization.JsonRequired] PromptChannel Channel,
@@ -40,6 +42,7 @@ public sealed record PromptInput(
     [property: Description("Process whose rules should be matched.")] Guid? ProcessId = null,
     [property: Description("Indicates the presence of attachments, without sending their content.")] bool HasAttachments = false) {
     [System.Text.Json.Serialization.JsonIgnore] public Guid? OperationId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public PromptCredential? Credential { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public Guid? ParentInspectionId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public bool Incomplete { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public bool IsBackground { get; init; }

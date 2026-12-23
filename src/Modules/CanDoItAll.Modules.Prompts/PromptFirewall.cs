@@ -8,7 +8,9 @@ using Microsoft.Extensions.Logging;
 namespace CanDoItAll.Modules.Prompts;
 
 public sealed record PromptProbeRequest(Guid OperationId, PromptRule Rule, string Question, string Input, bool IsBackground,
-    Func<CancellationToken, ValueTask> RevalidateAsync);
+    Func<CancellationToken, ValueTask> RevalidateAsync) {
+    [System.Text.Json.Serialization.JsonIgnore] public PromptCredential? Credential { get; init; }
+}
 
 public sealed record PromptProbeResult(double? Probability, PromptProbeEvidence Evidence);
 
@@ -312,7 +314,7 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
                 var question = await QuestionAsync(selected.QuestionVersionId, ct);
                 var operation = Guid.CreateVersion7();
                 var request = new PromptProbeRequest(operation, selected, question, text,
-                    input.IsBackground || verifySimulation is not null, VerifyProbeAsync);
+                    input.IsBackground || verifySimulation is not null, VerifyProbeAsync) { Credential = input.Credential };
                 var effect = new PromptEffect(id, operation, policy.Revision, input.Channel,
                     verifySimulation is null ? PromptEffectKind.Detector : PromptEffectKind.SimulatedDetector);
                 var result = await InspectDecisionAsync(request, effect, ct);

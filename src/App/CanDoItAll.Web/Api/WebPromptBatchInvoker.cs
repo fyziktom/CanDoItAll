@@ -56,7 +56,7 @@ internal sealed partial class WebPromptExperimentInvoker {
     }
 
     private async IAsyncEnumerable<IReadOnlyList<CheckedRow>> CheckedRowsAsync(
-        IReadOnlyList<PromptExperimentInput> rows, Func<CancellationToken, ValueTask> checkOwner,
+        IReadOnlyList<PromptExperimentInput> rows, RowAccess access,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token) {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var pending = new List<Task<CheckedRow>>();
@@ -101,7 +101,7 @@ internal sealed partial class WebPromptExperimentInvoker {
             if (input.Attachment is { MediaType: not "text/plain" } || text.Length > input.Candidate.Target.MaximumTextLength) {
                 throw new PromptExperimentBlockedException();
             }
-            return new(input, text, await InspectRowAsync(input, text, checkOwner, ct));
+            return new(input, text, await InspectRowAsync(input, text, access, ct));
         }
     }
 
@@ -121,7 +121,8 @@ internal sealed partial class WebPromptExperimentInvoker {
         }
 
         var outcomes = new List<PromptBatchOutcome>(rows.Length);
-        await foreach (var ready in CheckedRowsAsync(rows, CheckOwnerAsync, token)) {
+        var access = new RowAccess(principal, CheckOwnerAsync);
+        await foreach (var ready in CheckedRowsAsync(rows, access, token)) {
             await CheckOwnerAsync(token);
             var eligible = new List<CheckedRow>();
             foreach (var row in ready) {
@@ -143,13 +144,13 @@ internal sealed partial class WebPromptExperimentInvoker {
                 eligible.Select(row => (row.Input.Candidate, row.Text)).ToArray(), token);
             foreach (var group in eligible.Select((row, index) => (row, index)).Chunk(MaximumInspections)) {
                 outcomes.AddRange(await Task.WhenAll(group.Select(pair => ReleaseRowAsync(pair.row.Input.OperationId,
-                    responses[pair.index], pair.row.Permission, CheckOwnerAsync, token))));
+                    responses[pair.index], pair.row.Permission, access, token))));
             }
         }
         return outcomes;
     }
 
-    private async Task<RemoteBatchContext> AuthorizeAsync(PromptBatchContext context, CancellationToken token) {
+    private async Task<(RemoteBatchContext Authority, RowAccess Access)> AuthorizeAsync(PromptBatchContext context, CancellationToken token) {
         var route = context.Candidate.Target;
         if (!route.SupportsOpenAiBatch || route.Method != PromptExperimentMethod.Chat) {
             throw new PromptExperimentBlockedException();
@@ -162,7 +163,8 @@ internal sealed partial class WebPromptExperimentInvoker {
             await ProfileAsync(route, ct);
         }
         await RevalidateAsync(token);
-        return new(context.RunId, route.ProviderId, route.Model, true, RevalidateAsync) { MaxOutputTokens = context.MaxOutputTokens };
+        return (new(context.RunId, route.ProviderId, route.Model, true, RevalidateAsync) { MaxOutputTokens = context.MaxOutputTokens },
+            new(principal, RevalidateAsync));
     }
 
     public async Task<PromptRemotePreparation> PrepareAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs,
@@ -173,9 +175,9 @@ internal sealed partial class WebPromptExperimentInvoker {
             row.MaxOutputTokens != context.MaxOutputTokens)) {
             throw new PromptExperimentBlockedException();
         }
-        var authority = await AuthorizeAsync(context, token);
+        var (authority, access) = await AuthorizeAsync(context, token);
         var permissions = new List<PromptAuthorization>(rows.Length);
-        await foreach (var ready in CheckedRowsAsync(rows, authority.RevalidateAsync, token)) {
+        await foreach (var ready in CheckedRowsAsync(rows, access, token)) {
             foreach (var row in ready) {
                 if (!row.Permission.Inspection.Allowed) {
                     throw new PromptExperimentBlockedException();
@@ -224,7 +226,7 @@ internal sealed partial class WebPromptExperimentInvoker {
     }
 
     public async Task<PromptRemoteProgress> RefreshAsync(PromptBatchContext context, PromptRemoteHandle job, bool cancel, CancellationToken token) {
-        var authorization = await AuthorizeAsync(context, token);
+        var (authorization, _) = await AuthorizeAsync(context, token);
         return Progress(cancel
             ? await Remote.CancelAsync(authorization, Job(job), token)
             : await Remote.PollAsync(authorization, Job(job), token));
@@ -232,7 +234,7 @@ internal sealed partial class WebPromptExperimentInvoker {
 
     public async Task<IReadOnlyList<PromptBatchOutcome>> ResultsAsync(PromptBatchContext context, PromptRemoteProgress progress,
         IReadOnlyList<Guid> ids, CancellationToken token) {
-        var authority = await AuthorizeAsync(context, token);
+        var (authority, access) = await AuthorizeAsync(context, token);
         var permission = await firewall.BeginOutputAsync(PromptChannel.Experiment, token);
         using var hold = ReserveOutput(permission);
         var result = await Remote.ResultsAsync(authority, Status(progress), ids, token);
@@ -246,7 +248,7 @@ internal sealed partial class WebPromptExperimentInvoker {
                 var response = new PromptExperimentResponse(item.Text ?? string.Empty, InputTokens: item.Usage?.InputTokens,
                     OutputTokens: item.Usage?.OutputTokens, CostUsd: item.CostUsd, ProviderRequestId: item.RequestId);
                 if (item.Error is null && item.Text is not null) {
-                    return ReleaseRowAsync(item.Id, response, permission, authority.RevalidateAsync, token);
+                    return ReleaseRowAsync(item.Id, response, permission, access, token);
                 }
                 var state = item.Error switch {
                     RemoteBatchError.Missing or RemoteBatchError.InvalidResponse => PromptAttemptState.Uncertain,
@@ -260,16 +262,18 @@ internal sealed partial class WebPromptExperimentInvoker {
     }
 
     private async Task<PromptBatchOutcome> ReleaseRowAsync(Guid operation, PromptExperimentResponse response,
-        PromptAuthorization permission, Func<CancellationToken, ValueTask> verify, CancellationToken token) {
+        PromptAuthorization permission, RowAccess access, CancellationToken token) {
         try {
-            return new(operation, PromptAttemptState.Completed, await ReleaseOutputAsync(operation, response, permission, verify, token));
+            return new(operation, PromptAttemptState.Completed, await ReleaseOutputAsync(operation, response, permission, access, token)) {
+                Permission = permission
+            };
         } catch (PromptExperimentBlockedException denied) {
             return new(operation, PromptAttemptState.Blocked, denied.Billing);
         }
     }
 
     public async Task CleanupAsync(PromptBatchContext context, PromptRemoteProgress progress, CancellationToken token) {
-        var auth = await AuthorizeAsync(context, token);
+        var (auth, _) = await AuthorizeAsync(context, token);
         if (progress.Handle.JobId is null) {
             await Remote.DiscardAsync(auth, new(progress.Handle.FileId, progress.Handle.Binding), token);
             return;

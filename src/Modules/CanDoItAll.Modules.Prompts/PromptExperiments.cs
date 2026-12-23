@@ -22,8 +22,7 @@ public sealed class PromptExperimentBlockedException : Exception {
     public PromptExperimentBlockedException() { }
 
     public PromptExperimentBlockedException(PromptExperimentResponse withheld) {
-        Billing = new(string.Empty, InputTokens: withheld.InputTokens, OutputTokens: withheld.OutputTokens,
-            CostUsd: withheld.CostUsd, ProviderRequestId: withheld.ProviderRequestId);
+        Billing = withheld.BillingOnly();
     }
 }
 public sealed class PromptExperimentNotSentException : Exception;

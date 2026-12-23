@@ -18,6 +18,20 @@ public sealed class SharedProviderDispatchReservations(
 
     public ProviderSharedResource? Resolve(Guid providerId) => policy.Resolve(providerId);
 
+    public async Task VerifyProfileAsync(CancellationToken cancellationToken) {
+        if (policy.Shared) {
+            await WriteAsync(async (db, token) => {
+                await VerifyConfigurationAsync(db, token);
+                return true;
+            }, cancellationToken);
+            return;
+        }
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        if (db.Database.IsRelational() && await db.Set<DispatchResourceRow>().AnyAsync(cancellationToken)) {
+            throw new ProviderReservationRejectedException();
+        }
+    }
+
     public async Task<IReadOnlyList<ActiveProviderTransfer>> ReadActiveAsync(Guid resourceId, CancellationToken cancellationToken) {
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
         return await db.Set<DispatchTransferRow>()
@@ -235,6 +249,9 @@ public sealed class SharedProviderDispatchReservations(
         CancellationToken cancellationToken, Func<T, bool>? commit = null) =>
         writeFence.ExecuteAsync(partition.Value, async token => {
             await using var db = await factory.CreateDbContextAsync(token);
+            if (!db.Database.IsRelational()) {
+                throw new ProviderReservationRejectedException();
+            }
             await using var transaction = await db.Database.BeginTransactionAsync(token);
             var result = await operation(db, token);
             if (commit is null || commit(result)) {

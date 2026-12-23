@@ -6422,7 +6422,7 @@
     {
       "identity": "src/App/CanDoItAll.Composition/RuntimeHostServiceCollectionExtensions.cs",
       "path": "src/App/CanDoItAll.Composition/RuntimeHostServiceCollectionExtensions.cs",
-      "sha256_lf": "b460354c2712e821d21d7fe7882351a2b65ca6baf12c9a5b8e8686fad81f6636",
+      "sha256_lf": "754b1988a3e6fc44371fb9868aae5f8954b473eb7fc1343e0611d4053919c79a",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Composition.RuntimeHostServiceCollectionExtensions",

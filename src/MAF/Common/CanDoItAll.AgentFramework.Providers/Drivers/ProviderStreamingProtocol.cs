@@ -8,7 +8,12 @@ internal static class ProviderStreamingProtocol
 {
     private const int MaximumFrameCharacters = 1_048_576;
     private const int MaximumProviderEvents = 100_000;
+    private const int ReadBlockSize = 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static readonly Encoding[] DetectedEncodings = [
+        Encoding.UTF32, new UTF32Encoding(bigEndian: true, byteOrderMark: true),
+        Encoding.Unicode, Encoding.BigEndianUnicode, Encoding.UTF8
+    ];
 
     public static async IAsyncEnumerable<ProviderChatStreamingUpdate> ReadOpenAiChatCompletionsAsync(
         Stream stream,
@@ -241,12 +246,10 @@ internal static class ProviderStreamingProtocol
         bool requireComplete,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(stream, requireComplete ? StrictUtf8 : Encoding.UTF8, !requireComplete, 1024, leaveOpen: true);
         StringBuilder? data = null;
         var eventCount = 0;
-        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+        await foreach (var line in ReadLinesAsync(stream, requireComplete, cancellationToken).ConfigureAwait(false))
         {
-            EnsureFrameBound(line.Length);
             if (line.Length == 0)
             {
                 if (data is not null)
@@ -271,13 +274,13 @@ internal static class ProviderStreamingProtocol
             }
 
             data ??= new StringBuilder();
+            EnsureFrameBound(data.Length + (data.Length == 0 ? 0 : 1) + value.Length);
             if (data.Length > 0)
             {
                 data.Append('\n');
             }
 
             data.Append(value);
-            EnsureFrameBound(data.Length);
         }
 
         if (data is not null)
@@ -292,18 +295,83 @@ internal static class ProviderStreamingProtocol
         bool requireComplete,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(stream, requireComplete ? StrictUtf8 : Encoding.UTF8, !requireComplete, 1024, leaveOpen: true);
         var eventCount = 0;
-        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+        await foreach (var line in ReadLinesAsync(stream, requireComplete, cancellationToken).ConfigureAwait(false))
         {
             if (string.IsNullOrWhiteSpace(line))
             {
                 continue;
             }
 
-            EnsureFrameBound(line.Length);
             EnsureEventCount(++eventCount);
             yield return line;
+        }
+    }
+
+    private static async ValueTask<(Decoder Decoder, int Count, int Offset)> DetectEncodingAsync(
+        Stream stream, byte[] bytes, int count, CancellationToken cancellationToken) {
+        // Match StreamReader's BOM detection on unprotected streams, including fragmented preambles.
+        if (count > 0 && bytes[0] is 0x00 or 0xef or 0xfe or 0xff) {
+            while (count < 4) {
+                var more = await stream.ReadAsync(bytes.AsMemory(count), cancellationToken).ConfigureAwait(false);
+                if (more == 0) {
+                    break;
+                }
+                count += more;
+            }
+            foreach (var encoding in DetectedEncodings) {
+                if (bytes.AsSpan(0, count).StartsWith(encoding.Preamble)) {
+                    return (encoding.GetDecoder(), count, encoding.Preamble.Length);
+                }
+            }
+        }
+        return (Encoding.UTF8.GetDecoder(), count, 0);
+    }
+
+    private static async IAsyncEnumerable<string> ReadLinesAsync(Stream stream, bool requireComplete,
+        [EnumeratorCancellation] CancellationToken cancellationToken) {
+        var bytes = new byte[ReadBlockSize];
+        var block = new char[Encoding.UTF8.GetMaxCharCount(ReadBlockSize)];
+        var decoder = requireComplete ? StrictUtf8.GetDecoder() : null;
+        StringBuilder? partial = null;
+        var skipLf = false;
+        var ended = false;
+        while (!ended) {
+            var count = await stream.ReadAsync(bytes.AsMemory(), cancellationToken).ConfigureAwait(false);
+            var offset = 0;
+            if (decoder is null) {
+                (decoder, count, offset) = await DetectEncodingAsync(stream, bytes, count, cancellationToken).ConfigureAwait(false);
+            }
+            ended = count == 0;
+            var read = decoder.GetChars(bytes.AsSpan(offset, count - offset), block, flush: ended);
+            if (read == 0) {
+                continue;
+            }
+            var start = skipLf && block[0] == '\n' ? 1 : 0;
+            skipLf = false;
+            while (start < read) {
+                cancellationToken.ThrowIfCancellationRequested();
+                var length = block.AsSpan(start, read - start).IndexOfAny('\r', '\n');
+                if (length < 0) {
+                    EnsureFrameBound((partial?.Length ?? 0) + read - start);
+                    (partial ??= new StringBuilder()).Append(block, start, read - start);
+                    break;
+                }
+                EnsureFrameBound((partial?.Length ?? 0) + length);
+                var line = partial is null ? new string(block, start, length) : partial.Append(block, start, length).ToString();
+                partial = null;
+                start += length + 1;
+                if (block[start - 1] == '\r') {
+                    skipLf = start == read;
+                    if (!skipLf && block[start] == '\n') {
+                        start++;
+                    }
+                }
+                yield return line;
+            }
+        }
+        if (partial is not null) {
+            yield return partial.ToString();
         }
     }
 

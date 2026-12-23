@@ -67,6 +67,9 @@ internal sealed class WebPromptDecisionProbe(IDecisionInvocationPort port) : IPr
         try {
             var result = await port.InvokeAsync(new(request.OperationId, target, request.Input, [new("risk", request.Question)]) {
                 RequireLocal = true, RevalidateAsync = request.RevalidateAsync, ConfirmPolicyAsync = request.RevalidateAsync,
+                Caller = request.Credential is { } credential && credential.Value != Guid.Empty
+                    ? new HistoryCaller(HistoryAuthenticationKind.ManagedCredential, new(credential.Value))
+                    : null,
                 Workload = request.IsBackground ? HistoryWorkload.Batch : HistoryWorkload.Direct
             }, token);
             if (result.OperationId != request.OperationId || result.Target != target ||
@@ -170,11 +173,12 @@ internal static class PromptProtectionApi {
             .DescribeApiResponse(503, "The policy transition is unconfirmed. Check history or retry with the same publication ID.")
             .DescribeApi("Publish a prompt firewall revision", Access + "Replaces the entire policy. Use the returned revision on the next write.",
                 "The new policy and publisher. A stale revision returns 409.", "Activation switch, reason, expected revision and all rules.");
-        policies.MapPost("/simulate", async (PromptSimulationRequest request, IPromptPolicyAdministration service, CancellationToken token) => {
+        policies.MapPost("/simulate", async (PromptSimulationRequest request, IPromptPolicyAdministration service, HttpContext context, CancellationToken token) => {
             if (request.Draft is null || request.Input is null) {
                 throw new PromptPolicyInvalid("Supply a draft and a sample input.");
             }
-            var observations = await service.SimulateAsync(request.Draft, request.Input, token, request.OutputKind);
+            var input = request.Input with { Credential = ProviderHistoryRequestContext.Caller(context).ToPromptCredential() };
+            var observations = await service.SimulateAsync(request.Draft, input, token, request.OutputKind);
             var decision = PromptFirewall.Decide(observations);
             return new PromptSimulationResult(decision.Allowed, decision.Verdict, observations);
         }).WithName("SimulatePromptPolicy").Produces<PromptSimulationResult>().ProducesApiErrors(400, 401, 403, 409, 413, 415, 503)
@@ -198,7 +202,8 @@ internal static class PromptProtectionApi {
         var firewall = context.RequestServices.GetRequiredService<IPromptFirewall>();
         var authorization = await firewall.AuthorizeAsync(PromptChannel.ProviderTest,
             () => new(PromptChannel.ProviderTest, ProviderInput(snapshot.EffectiveSystemPrompt, snapshot.Messages, snapshot.Prompt)) {
-                OperationId = operationId, RevalidateAsync = VerifyCallerAsync
+                OperationId = operationId, RevalidateAsync = VerifyCallerAsync,
+                Credential = snapshot.History?.Caller.ToPromptCredential()
             }, context.RequestAborted);
         var decision = authorization.Inspection;
         if (!decision.Allowed) {
@@ -248,7 +253,8 @@ internal static class PromptProtectionApi {
 
         var authorization = await context.RequestServices.GetRequiredService<IPromptFirewall>().AuthorizeAsync(channel,
             () => new(channel, prompt.Trim(), agentId, HasAttachments: attachments is { Count: > 0 }) {
-                OperationId = operationId.Value, RevalidateAsync = VerifyAccessAsync
+                OperationId = operationId.Value, RevalidateAsync = VerifyAccessAsync,
+                Credential = ProviderHistoryRequestContext.Caller(context).ToPromptCredential()
             }, context.RequestAborted);
         return authorization with { VerifyRevisionAsync = VerifyAsync };
 
@@ -295,9 +301,10 @@ internal static class PromptProtectionApi {
             }
             await RevalidateAsync(token);
             var operationId = Guid.CreateVersion7();
+            var caller = ProviderHistoryRequestContext.Caller(context);
             var firewall = context.RequestServices.GetRequiredService<IPromptFirewall>();
             var authorization = await firewall.AuthorizeAsync(PromptChannel.Decision, () => new(PromptChannel.Decision, DecisionInput(request)) {
-                OperationId = operationId, RevalidateAsync = RevalidateAsync
+                OperationId = operationId, RevalidateAsync = RevalidateAsync, Credential = caller.ToPromptCredential()
             }, token);
             if (!authorization.Inspection.Allowed) {
                 var denied = authorization.Inspection;
@@ -308,7 +315,7 @@ internal static class PromptProtectionApi {
                 await authorization.RequireCurrentAsync(ct);
             }
             var call = new DecisionRequest(operationId, request.Target, request.Input, request.Questions, request.Instructions) {
-                RequireLocal = !request.AllowExternal, Caller = ProviderHistoryRequestContext.Caller(context),
+                RequireLocal = !request.AllowExternal, Caller = caller,
                 RevalidateAsync = VerifyDispatchAsync, ConfirmPolicyAsync = VerifyDispatchAsync
             };
             return await InvokeAuthorizedAsync(context, port, authorization, call, token);
@@ -371,6 +378,7 @@ internal static class PromptProtectionApi {
                     };
                     var output = new PromptInput(PromptChannel.Decision, System.Text.Json.JsonSerializer.Serialize(result.Answers)) {
                         OperationId = call.OperationId, ParentInspectionId = authorization.InspectionId,
+                        Credential = call.Caller.ToPromptCredential(),
                         RevalidateAsync = call.RevalidateAsync
                     };
                     var release = await context.RequestServices.GetRequiredService<IPromptFirewall>()

@@ -16,6 +16,11 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
     ILlmInvocationPort chat, IDecisionInvocationPort decisions, IRemoteChatBatchPort? batch = null)
     : IPromptExperimentInvoker, IPromptBatchInvoker {
 
+    private readonly record struct RowAccess(WebCurrentPrincipal Principal, Func<CancellationToken, ValueTask> Verify) {
+        public PromptCredential? Credential => !Principal.IsLocalOperator && Principal.Credential is { } credential
+            ? new(credential.Id) : null;
+    }
+
     public async Task<IReadOnlyList<PromptExperimentTarget>> TargetsAsync(CancellationToken token) {
         var identity = await RequireAsync(token);
         var profiles = await providers.ListProvidersAsync(token);
@@ -58,14 +63,15 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
         if (text.Length > route.MaximumTextLength) {
             throw new PromptExperimentBlockedException();
         }
-        var permission = await InspectRowAsync(input, text, CheckOwnerAsync, token);
+        var access = new RowAccess(principal, CheckOwnerAsync);
+        var permission = await InspectRowAsync(input, text, access, token);
         using var hold = ReserveOutput(permission);
         async ValueTask RevalidateAsync(CancellationToken ct) {
             await CheckOwnerAsync(ct);
             await RequireCurrentAsync(permission, ct);
         }
         Task<PromptExperimentResponse> ReleaseAsync(PromptExperimentResponse response) =>
-            ReleaseOutputAsync(input.OperationId, response, permission, CheckOwnerAsync, token);
+            ReleaseOutputAsync(input.OperationId, response, permission, access, token);
         if (route.Method.IsDetector()) {
             await RevalidateAsync(token);
             return await ReleaseAsync(await PromptExperimentDetectors.EvaluateAsync(input.Candidate, text, token));
@@ -142,9 +148,9 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
     }
 
     private async Task<PromptExperimentResponse> ReleaseOutputAsync(Guid operationId, PromptExperimentResponse response,
-        PromptAuthorization permission, Func<CancellationToken, ValueTask> verify, CancellationToken token) {
+        PromptAuthorization permission, RowAccess access, CancellationToken token) {
         try {
-            await verify(token);
+            await access.Verify(token);
             await permission.RequireCurrentAsync(token);
             if (permission.OutputMode == PromptOutputMode.None) {
                 return response;
@@ -153,12 +159,12 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
             var text = numeric ? JsonSerializer.Serialize(new { response.Text, response.Probability, response.RiskScore }) : response.Text;
             var release = await firewall.AuthorizeOutputAsync(new(PromptChannel.Experiment, text) {
                 OperationId = operationId, ParentInspectionId = permission.InspectionId, IsBackground = true,
-                RevalidateAsync = verify
+                RevalidateAsync = access.Verify, Credential = access.Credential
             }, numeric ? PromptOutputKind.Decision : PromptOutputKind.Text, permission.Revision, token);
             if (!release.Inspection.Allowed) {
                 throw new PromptExperimentBlockedException(response);
             }
-            await verify(token);
+            await access.Verify(token);
             await release.RequireCurrentAsync(token);
             return response;
         } catch (Exception error) when (error is PromptPolicyUnavailableException or UnauthorizedAccessException
@@ -168,14 +174,14 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
     }
 
     private ValueTask<PromptAuthorization> InspectRowAsync(PromptExperimentInput input, string text,
-        Func<CancellationToken, ValueTask> checkOwner, CancellationToken token) {
+        RowAccess access, CancellationToken token) {
         return firewall.AuthorizeAsync(PromptChannel.Experiment, () => {
             var instruction = input.Candidate.Instruction;
             var content = string.IsNullOrWhiteSpace(instruction) ? text : instruction + "\n\n" + text;
             return new PromptInput(PromptChannel.Experiment, content, HasAttachments: input.Attachment is not null) {
                 OperationId = input.OperationId,
                 IsBackground = true,
-                RevalidateAsync = checkOwner
+                RevalidateAsync = access.Verify, Credential = access.Credential
             };
         }, token);
     }

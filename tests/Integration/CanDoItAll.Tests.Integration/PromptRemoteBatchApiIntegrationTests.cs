@@ -277,23 +277,66 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
         Assert.Single(remote.Calls, call => call == Call.Submit);
     }
 
+    [Fact]
+    public async Task Local_rows_approved_before_a_policy_change_are_suppressed_at_settlement() {
+        var firewall = new InspectionProbe(true) { Output = PromptOutputMode.Enforce, ExpireAfterOutputs = 3 };
+        await using var host = await HostAsync(new Probe(), firewall: firewall);
+        var source = await PrepareAsync(host);
+        var targets = await host.Client.GetFromJsonAsync<PromptExperimentTarget[]>(Runs + "/targets");
+        var detector = Assert.Single(targets!, target => target.Method == PromptExperimentMethod.Pattern);
+        var plan = source with { Mode = PromptExperimentMode.LocalBatch, Candidates = [new(detector)], BudgetUsd = 0m };
+        await PostAsync<PromptExperimentReport>(host.Client, Runs, plan);
+        var report = await SendAsync(host.Client, plan);
+        Assert.Equal(3, firewall.Outputs.Count);
+        Assert.All(report.Positions, slot => {
+            Assert.Equal(PromptAttemptState.Blocked, slot.State);
+            Assert.Equal(new PromptExperimentResponse(string.Empty, CostUsd: 0m), slot.Response);
+            Assert.Null(slot.Evaluation);
+        });
+    }
+
+    [Theory]
+    [InlineData(true, PromptAttemptState.Blocked)]
+    [InlineData(false, PromptAttemptState.Failed)]
+    public async Task Delayed_stale_or_oversize_output_keeps_the_receipt_only(bool expire, PromptAttemptState expected) {
+        var firewall = new InspectionProbe(false) { Output = PromptOutputMode.Enforce, ExpireAfterOutputs = expire ? 1 : null };
+        var remote = new Probe { ResultText = expire ? "no" : new string('x', 8193) };
+        await using var host = await HostAsync(remote, firewall: firewall);
+        var plan = await PrepareAsync(host);
+        await PostAsync<PromptExperimentReport>(host.Client, Runs, plan);
+        await SendAsync(host.Client, plan);
+        var report = await PollAsync(host.Client, plan);
+        var slot = report.Positions[0];
+        Assert.Equal(expected, slot.State);
+        Assert.Null(slot.Evaluation);
+        Assert.Equal(new PromptExperimentResponse(string.Empty, InputTokens: 10, OutputTokens: 1, CostUsd: Paid,
+            ProviderRequestId: "request-1"), slot.Response);
+        Assert.Equal(new PromptExperimentBudget(plan.BudgetUsd, plan.BudgetUsd, Paid, 2 * Ceiling, 2), report.Budget);
+        Assert.Single(remote.Calls, call => call == Call.Submit);
+    }
+
     private sealed class InspectionProbe(bool enabled) : IPromptFirewall {
         private int evaluations;
         public int Evaluations => Volatile.Read(ref evaluations);
         public ConcurrentQueue<PromptInput> Requests { get; } = [];
         public bool Stale { get; set; }
+        public int? ExpireAfterOutputs { get; init; }
         public PromptOutputMode Output { get; set; }
         public Guid Withheld { get; set; }
         public ConcurrentQueue<Guid> Outputs { get; } = [];
 
         public ValueTask<PromptAuthorization> BeginOutputAsync(PromptChannel channel, CancellationToken token = default) =>
-            ValueTask.FromResult(new PromptAuthorization(PromptInspection.Bypassed) { OutputMode = Output });
+            ValueTask.FromResult(new PromptAuthorization(PromptInspection.Bypassed,
+                _ => Stale ? throw new PromptPolicyUnavailableException() : ValueTask.CompletedTask) { OutputMode = Output });
 
         public ValueTask<PromptAuthorization> AuthorizeOutputAsync(PromptInput input, PromptOutputKind kind, int revision,
             CancellationToken token = default) {
             Assert.Equal(PromptChannel.Experiment, input.Channel);
             var id = input.OperationId!.Value;
             Outputs.Enqueue(id);
+            if (Outputs.Count == ExpireAfterOutputs) {
+                Stale = true;
+            }
             return ValueTask.FromResult(new PromptAuthorization(new(id != Withheld || Output == PromptOutputMode.Observe,
                 id == Withheld ? PromptVerdict.Risk : PromptVerdict.Clear)));
         }
@@ -421,6 +464,7 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
         public Action? AfterUpload { get; init; }
         public Action? BeforeSubmit { get; init; }
         public bool FailFirstCleanup { get; init; }
+        public string ResultText { get; init; } = "no";
         public bool RejectSubmission { get; init; }
         public bool LoseSubmission { get; init; }
         public List<Call> Calls { get; } = [];
@@ -476,7 +520,7 @@ public sealed class PromptRemoteBatchApiIntegrationTests {
             return [
                 new(Inputs[2].Id, null, null, null, RemoteBatchError.Missing, null),
                 new(Inputs[1].Id, null, null, null, RemoteBatchError.Failed, null),
-                new(Inputs[0].Id, "no", new(10, 1), Paid, null, "request-1")
+                new(Inputs[0].Id, ResultText, new(10, 1), Paid, null, "request-1")
             ];
         }
 

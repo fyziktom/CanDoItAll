@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.Security;
@@ -138,7 +139,11 @@ public sealed class SharedProviderRelayApplicationService(
         var authorization = new PromptAuthorization(PromptInspection.Bypassed);
         if (firewall is not null) {
             authorization = await firewall.AuthorizeAsync(PromptChannel.ProviderRelay,
-                () => RelayPrompt(normalizedRequest.CanonicalPayloadUtf8) with { RevalidateAsync = request.RevalidateAsync }, cancellationToken);
+                () => RelayPrompt(normalizedRequest.CanonicalPayloadUtf8) with {
+                    RevalidateAsync = request.RevalidateAsync,
+                    Credential = SharedProviderCallerHistoryMapper.Map(request.Context.CallerIdentity,
+                        request.Context.AuthenticatedSubject).ToPromptCredential()
+                }, cancellationToken);
             var inspection = authorization.Inspection;
             if (!inspection.Allowed) {
                 var category = inspection.Verdict switch {
