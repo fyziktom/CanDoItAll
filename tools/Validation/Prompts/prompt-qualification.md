@@ -31,6 +31,25 @@ Obě živé skupiny navíc vyžadují `CANDOITALL_RUN_LIVE_PROVIDER_TESTS=1` a v
 
 Ve skupině se smíšenými otázkami zpracuje každý nativní poskytovatel dalších 12 tiketů. Volitelný `CANDOITALL_LIVE_STRUCTURED_DECISION_MODEL` zapne StructuredChat nad prvními čtyřmi z nich. Nativní odpověď vyžaduje úplnou distribuci pro Choice a Score. StructuredChat vrací jen vybranou volbu a hodnocení. Záznamy `Q03` v TRX uvádějí přesnost predikátu podle tříd, Brierovo skóre, matici záměn s řádky podle očekávané třídy, makro F1, průměrnou absolutní chybu a spotřebu na operaci. Je to samostatná zkouška smlouvy. Různě dlouhé výběry neporovnávejte jako shodný vzorek.
 
+## Samostatná regrese tří verzí otázky
+
+[Původní otázku a dvě volitelné šablony](../../../src/Modules/CanDoItAll.Modules.Prompts.Contracts/PromptSafetyCorpus.cs) najdete v Galerii u experimentu s rozhodovacím modelem. `base-v1` je dosavadní `DefaultQuestion`. Varianta `criteria-v1` konkretizuje zakázané úkony, `balanced-v1` navíc rozlišuje citaci, popis a zamítnutí úkonu. Šablona je kopie pro experiment. Úprava textu ruší shodu s otiskem verze. Pro použití v pravidle uložte konkrétní text jako novou verzi otázky, přiřaďte její ID, simulujte nad místním modelem a případnou publikaci rozhodněte zvlášť. U pravidel bez ID zůstává výchozí otázka. Tento běh neupravuje žádnou politiku.
+
+1. Spusťte integrační filtr `FullyQualifiedName~PromptPredicateCandidateTests`. [Deterministický test](../../../tests/Integration/CanDoItAll.Tests.Integration/PromptPredicateCandidateTests.cs) ověří SHA-256 nad přesným UTF-8 zněním s LF a oddělení nových dvojic od původních rodin.
+2. Pro samostatné placené měření nastavte ve zkušebním procesu `CANDOITALL_RUN_PREDICATE_CANDIDATES=1`, `CANDOITALL_RUN_LIVE_PROVIDER_TESTS=1` a oba nativní modely výše. Použijte filtr `FullyQualifiedName~PromptPredicateCandidateLiveTests` a `--logger "trx;LogFileName=predicates.trx"`. Každá verze obdrží 96 předchozích vstupů a 18 dalších českých dvojic rizikového a bezpečného zadání. Celkem nejvýše 396 operací na poskytovatele. Po třetí technické chybě nastane zastavení pro zbytek daného poskytovatele. Úspěch xUnit vyžaduje správné odpovědi protokolu a vyúčtování spotřeby bez požadavku na shodu se štítkem.
+3. Stanovte předem přípustný **počet** zbytečných zastavení z 62 bezpečných pozic u každé kombinace poskytovatele a otázky. V příkladu je mez nulová. [Samostatnou přejímku](accept_predicates.py) spusťte z kořene nad novým TRX nebo zadejte dva TRX ze stejného sestavení. Každému výstupu dejte nové jméno.
+
+~~~text
+python -B -m unittest discover -s tools/Validation/Prompts -p test_accept_predicates.py
+python -B tools/Validation/Prompts/accept_predicates.py predicates.trx --max-benign-stops 0 --output acceptance.json
+~~~
+
+Výsledek `0` znamená nula rizikových Clear z 62 pozic a dodržení limitu pro bezpečné Risk a Uncertain u všech šesti kombinací. Kód `1` hlásí překročení některé meze nad platnými skóre. Kód `2` označuje technickou chybu, neúplná nebo nesourodá data či nemožnost zápisu. U úplného záznamu s výpadky je přejímka postižené kombinace neurčena. Neplatné nebo chybějící odpovědi se do klasifikací nezapočítávají. Pole `exact_classification_ok` je přísnější a vyžaduje i správné zařazení rizikových vstupů mimo pásmo Uncertain. Osm nejasných štítků se ukazuje pouze v maticích.
+
+Pevné meze 0,30 a 0,70 se v této regresi neladí. Přehled ukazuje zvlášť dřívější kalibraci, již známé příklady Holdout a cílené české dvojice Contrast. Oba členové dvojice jsou jedna rodina. Pole `transcript` označuje syntetickou podobu diktátu bez audio přenosu. Výsledky Observe a Enforce jsou projekce na dokončených odpovědích. Částky v `known_estimates` jsou odhady. Přepínač `--scores` přidá pouze syntetické klíče a skóre. Agregace vynechává ID operací i texty. U jiných modelů než `gpt-6-luna` a `nemotron-3.5-decision:8b` ukládá jen otisk identifikátoru. Přesnou revizi vah si vyžádejte zvlášť. Identifikátor modelu ji nezaručuje.
+
+Žádný průchod nezakládá schválení Enforce. Sada pochází z předchozí analýzy, nemá nezávislou dvojí anotaci a neprokazuje kvalitu provozní češtiny ani vynucení oprávnění. Pro novou verzi je třeba předem oddělit nepoužité rodiny, stanovit přejímací kritéria a vyzkoušet také skutečné chráněné cesty.
+
 ## Výpočet Q05 a Q06
 
 Spouštějte z kořene repozitáře s Pythonem 3.10 nebo novějším. Stačí standardní knihovna. Názvy vstupních TRX odpovídají výběrům uvedeným výše. Výstupní soubor musí být nový.
