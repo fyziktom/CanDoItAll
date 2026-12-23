@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Text;
-using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
@@ -194,15 +193,29 @@ internal static class PromptProtectionApi {
             .DescribeApi("List trained classifiers", Access + "Latest artifacts first.", "At most 25 immutable classifier reports, excluding raw samples.");
     }
 
-    internal static string ProviderInput(string? system, IReadOnlyList<ProviderTestChatMessage>? history, string? prompt) =>
-        string.Join("\n", (history ?? []).Select(message => message?.Content).Prepend(system).Append(prompt));
+    internal static string ProviderInput(ProviderTestChatRequest request) {
+        var text = new StringBuilder(request.EffectiveSystemPrompt);
+        foreach (var message in request.Messages) {
+            text.Append('\n').Append(message.Role).Append(": ").Append(message.Content);
+        }
+        if (!string.IsNullOrWhiteSpace(request.Prompt)) {
+            text.Append('\n').Append(ChatMessageRole.User).Append(": ").Append(request.Prompt);
+        }
+        return text.ToString();
+    }
 
     internal static async Task<(ProviderTestChatRequest? Request, IResult? Failure)> AuthorizeProviderAsync(
         HttpContext context, ProviderTestChatRequest request, Guid operationId) {
-        var snapshot = ProviderHistoryRequestContext.WithCaller(request, context) with { Messages = request.Messages?.ToArray() ?? [] };
+        if (request.Messages?.Any(message => message is null || message.Content is null) == true) {
+            return (null, ApiEndpointResults.BadRequest("Each previous message requires text.", "agents.provider-message-invalid"));
+        }
+        var snapshot = ProviderHistoryRequestContext.WithCaller(request, context) with {
+            Messages = ProviderTestChatMessage.Ordered(request.Messages ?? []).ToArray(),
+            Prompt = request.Prompt?.Trim() ?? string.Empty
+        };
         var firewall = context.RequestServices.GetRequiredService<IPromptFirewall>();
         var authorization = await firewall.AuthorizeAsync(PromptChannel.ProviderTest,
-            () => new(PromptChannel.ProviderTest, ProviderInput(snapshot.EffectiveSystemPrompt, snapshot.Messages, snapshot.Prompt)) {
+            () => new(PromptChannel.ProviderTest, ProviderInput(snapshot)) {
                 OperationId = operationId, RevalidateAsync = VerifyCallerAsync,
                 Credential = snapshot.History?.Caller.ToPromptCredential()
             }, context.RequestAborted);
@@ -263,30 +276,11 @@ internal static class PromptProtectionApi {
         try {
             AgentJsonSchemaOutputValidator.ValidateContract(contract);
             var text = new StringBuilder(prompt.Trim()).Append('\n').Append(contract.Name.Trim());
-            AppendSchemaText(text, contract.Schema);
+            AgentJsonSchemaOutputValidator.AppendSchemaText(text, contract.Schema);
             return text.ToString();
         } catch (InvalidOperationException exception) when (exception is not AgentJsonSchemaOutputContractException) {
             throw new AgentJsonSchemaOutputContractException("agents.structured-output-schema-invalid",
                 "Structured output schema contains invalid JSON text.");
-        }
-    }
-
-    private static void AppendSchemaText(StringBuilder text, JsonElement value) {
-        switch (value.ValueKind) {
-            case JsonValueKind.Object:
-                foreach (var property in value.EnumerateObject()) {
-                    text.Append('\n').Append(property.Name);
-                    AppendSchemaText(text, property.Value);
-                }
-                break;
-            case JsonValueKind.Array:
-                foreach (var item in value.EnumerateArray()) {
-                    AppendSchemaText(text, item);
-                }
-                break;
-            case JsonValueKind.String:
-                text.Append('\n').Append(value.GetString());
-                break;
         }
     }
 

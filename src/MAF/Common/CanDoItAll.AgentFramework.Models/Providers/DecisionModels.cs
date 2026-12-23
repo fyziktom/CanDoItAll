@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace CanDoItAll.AgentFramework.Models;
 
@@ -26,7 +27,7 @@ public sealed record DecisionQuestion(
 public sealed record DecisionTarget(
     [property: Description("Provider profile identifier.")] Guid ProviderProfileId,
     [property: Description("Exact approved model identifier.")] string Model,
-    [property: Description("Operation selected by the caller. No alternate protocol is tried.")] DecisionProtocol Protocol);
+    [property: JsonRequired, Description("Operation selected by the caller. No alternate protocol is tried.")] DecisionProtocol Protocol);
 
 [Description("One decision. Only the value for the requested question kind is populated.")]
 public sealed record DecisionAnswer(

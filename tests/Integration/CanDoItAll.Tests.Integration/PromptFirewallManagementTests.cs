@@ -28,6 +28,14 @@ public sealed class PromptFirewallManagementTests {
             firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15));
         var client = host.Client;
         SetToken(client, (await LoginAsync(client, "admin", password)).Token);
+        using var missingSwitch = await client.PostAsJsonAsync(Path, new {
+            expectedRevision = 0, reason = "Missing activation", rules = Array.Empty<PromptRule>()
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, missingSwitch.StatusCode);
+        using var missingRevision = await client.PostAsJsonAsync(Path, new {
+            enabled = false, reason = "Missing revision", rules = Array.Empty<PromptRule>()
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, missingRevision.StatusCode);
         using var draft = await client.PostAsJsonAsync(Path, new {
             expectedRevision = 0, enabled = false, reason = "Output", rules = Array.Empty<PromptRule>(), outputRules = new[] { "hold" }
         });

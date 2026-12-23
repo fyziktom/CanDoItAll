@@ -76,8 +76,8 @@ public sealed record PromptHostIsolation(
 [Description("An entire replacement policy. A revision is effective only after publication.")]
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PromptPolicyDraft(
-    [property: Description("Expected active revision or zero before the first publication.")] int ExpectedRevision,
-    [property: Description("Explicit runtime activation switch.")] bool Enabled,
+    [property: JsonRequired, Description("Expected active revision or zero before the first publication.")] int ExpectedRevision,
+    [property: JsonRequired, Description("Explicit runtime activation switch.")] bool Enabled,
     [property: Description("Reason retained in the policy audit trail.")] string Reason,
     [property: Description("All rules to publish together.")] IReadOnlyList<PromptRule> Rules) {
     [Description("Explicit output controls. Supply an empty list to remove existing output rules.")]

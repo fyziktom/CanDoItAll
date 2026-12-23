@@ -14,7 +14,15 @@ namespace CanDoItAll.AgentFramework.Models;
 public sealed record ProviderTestChatMessage(
     ChatMessageRole Role,
     string Content,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc) {
+    public static IEnumerable<ProviderTestChatMessage> Ordered(IEnumerable<ProviderTestChatMessage> messages) =>
+        messages.Where(message => !string.IsNullOrWhiteSpace(message.Content))
+            .OrderBy(message => message.CreatedAtUtc)
+            .Select(message => message with {
+                Content = message.Content.Trim(),
+                Role = message.Role is ChatMessageRole.System or ChatMessageRole.Assistant ? message.Role : ChatMessageRole.User
+            });
+}
 
 /// <summary>
 /// Conversation to send through a provider profile with

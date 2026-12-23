@@ -7,13 +7,16 @@ namespace CanDoItAll.Modules.Prompts;
 public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContext> factory, IPromptPolicyAccess access,
     PromptFirewall firewall, IClock clock, PromptPolicyCoordinator policies) : IPromptPolicyAdministration {
     public async Task<IReadOnlyList<PromptExpiredHost>> ExpiredHostsAsync(CancellationToken token) {
-        await access.RequireIsolationAuthorityAsync(token);
-        return await policies.ExpiredHostsAsync(token);
+        var actor = await access.RequireIsolationAuthorityAsync(token);
+        var hosts = await policies.ExpiredHostsAsync(token);
+        await VerifyReaderAsync(actor, token, isolation: true);
+        return hosts;
     }
 
     public async Task<PromptPolicy> CurrentAsync(CancellationToken token) {
-        await access.RequireAdministratorAsync(token);
+        var actor = await access.RequireAdministratorAsync(token);
         var item = await firewall.CurrentAsync(token);
+        await VerifyReaderAsync(actor, token);
         return item with {
             Rules = Copy(item.Rules), Isolations = item.Isolations.ToArray(),
             OutputRules = item.OutputRules is null ? null : Copy(item.OutputRules)
@@ -25,19 +28,21 @@ public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContex
 
     public async Task<IReadOnlyList<PromptPolicy>> HistoryAsync(int offset, CancellationToken token) {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
-        await access.RequireAdministratorAsync(token);
+        var actor = await access.RequireAdministratorAsync(token);
         await using var db = await factory.CreateDbContextAsync(token);
         var page = await db.Set<PromptPolicyRecord>().AsNoTracking().OrderByDescending(item => item.Revision)
             .Skip(offset).Take(25).ToListAsync(token);
+        await VerifyReaderAsync(actor, token);
         return page.Select(PromptFirewall.Read).ToArray();
     }
 
     public async Task<IReadOnlyList<PromptObservation>> RecentAsync(int offset, CancellationToken token) {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
-        await access.RequireAdministratorAsync(token);
+        var actor = await access.RequireAdministratorAsync(token);
         await using var db = await factory.CreateDbContextAsync(token);
         var page = await db.Set<PromptInspectionRecord>().OrderByDescending(item => item.AtUtc).ThenByDescending(item => item.Id)
             .Skip(offset).Take(50).Select(item => item.Observation).ToListAsync(token);
+        await VerifyReaderAsync(actor, token);
         return page.Select(json => JsonSerializer.Deserialize<PromptObservation>(json) ?? throw new InvalidDataException()).ToArray();
     }
 
@@ -51,10 +56,14 @@ public sealed class PromptPolicyAdministration(IDbContextFactory<PromptsDbContex
         await using var db = await factory.CreateDbContextAsync(token);
         var events = await db.Set<PromptEffectRecord>().AsNoTracking().Where(row => row.InspectionId == inspectionId)
             .OrderBy(row => row.AtUtc).ThenBy(row => row.OperationId).ThenBy(row => row.Stage).ToListAsync(token);
-        if (actor != await access.RequireAdministratorAsync(token)) {
+        await VerifyReaderAsync(actor, token);
+        return PromptEffectAudit.Summarize(events);
+    }
+
+    private async ValueTask VerifyReaderAsync(string actor, CancellationToken token, bool isolation = false) {
+        if (actor != await ResolveActorAsync(isolation, token)) {
             throw new UnauthorizedAccessException();
         }
-        return PromptEffectAudit.Summarize(events);
     }
 
     public async Task<IReadOnlyList<PromptObservation>> SimulateAsync(PromptPolicyDraft draft, PromptInput input,

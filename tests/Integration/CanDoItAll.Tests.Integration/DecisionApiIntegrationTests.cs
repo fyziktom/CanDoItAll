@@ -69,6 +69,11 @@ public sealed class DecisionApiIntegrationTests {
         var probe = new Probe { Outcome = new(false, PromptVerdict.Risk) };
         await using var host = await HostAsync(probe);
         Authorize(host);
+        using var missingProtocol = await host.Client.PostAsJsonAsync(Path, new {
+            Target = new { Target.ProviderProfileId, Target.Model }, Input = Content,
+            Questions = new[] { new DecisionQuestion("schedule", Question) }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, missingProtocol.StatusCode);
         using var invalid = await host.Client.PostAsJsonAsync(Path, Body(duplicate: true));
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Empty(probe.Inspections);
