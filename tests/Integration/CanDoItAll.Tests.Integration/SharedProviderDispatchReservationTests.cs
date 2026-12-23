@@ -23,7 +23,7 @@ public sealed class SharedProviderDispatchReservationTests {
     [InlineData(ProviderChargeState.Settled)]
     public async Task Retention_keeps_only_the_reconciliation_link_until_settlement(ProviderChargeState state) {
         await using var fixture = await HistoryPersistenceTestDatabase.CreateAsync();
-        var config = new ConfigurationBuilder().AddInMemoryCollection(Configuration()).Build();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(Configuration(2, 0)).Build();
         var store = new SharedProviderDispatchReservations(fixture.HistoryFactory, fixture.Runtime, fixture.Runtime,
             fixture.Clock, config);
         var operation = Guid.NewGuid();
