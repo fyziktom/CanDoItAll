@@ -268,6 +268,8 @@ public interface IProviderRuntimeHandle : IAsyncDisposable
 
     int InFlightRequestCount { get; }
 
+    Task WhenRetiredAndDrained { get; }
+
     void Retire();
 
     Task<TResult> DispatchAsync<TPayload, TResult>(
@@ -327,6 +329,7 @@ public sealed class ProviderRuntimeHandle : IProviderRuntimeHandle
     private readonly Lock lifetimeGate = new();
     private int activeLeases;
     private bool retired;
+    private TaskCompletionSource? drained;
     private Task? shutdown;
 
     public ProviderRuntimeHandle(
@@ -356,6 +359,16 @@ public sealed class ProviderRuntimeHandle : IProviderRuntimeHandle
     public bool IsDisposed => Volatile.Read(ref retired);
 
     public int InFlightRequestCount => pendingRequests.Count;
+
+    public Task WhenRetiredAndDrained {
+        get {
+            lock (lifetimeGate) {
+                return retired && activeLeases == 0
+                    ? Task.CompletedTask
+                    : (drained ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+            }
+        }
+    }
 
     public Task<TResult> DispatchAsync<TPayload, TResult>(
         ProviderRuntimeDispatchRequest<TPayload> request,
@@ -390,9 +403,7 @@ public sealed class ProviderRuntimeHandle : IProviderRuntimeHandle
                 return;
             }
             retired = true;
-            if (activeLeases == 0) {
-                disposeCancellation.Dispose();
-            }
+            CompleteRetirementIfDrained();
         }
     }
 
@@ -403,7 +414,7 @@ public sealed class ProviderRuntimeHandle : IProviderRuntimeHandle
                 return new(shutdown);
             }
             if (activeLeases == 0) {
-                disposeCancellation.Dispose();
+                CompleteRetirementIfDrained();
                 return ValueTask.CompletedTask;
             }
             return new(shutdown = CancelActiveAsync());
@@ -421,10 +432,18 @@ public sealed class ProviderRuntimeHandle : IProviderRuntimeHandle
     private void ReleaseLease() {
         lock (lifetimeGate) {
             activeLeases--;
-            if (retired && activeLeases == 0 && shutdown is null) {
-                disposeCancellation.Dispose();
-            }
+            CompleteRetirementIfDrained();
         }
+    }
+
+    private void CompleteRetirementIfDrained() {
+        if (!retired || activeLeases != 0) {
+            return;
+        }
+        if (shutdown is null) {
+            disposeCancellation.Dispose();
+        }
+        drained?.TrySetResult();
     }
 
     private async Task ExecuteDispatchAsync<TPayload, TResult>(

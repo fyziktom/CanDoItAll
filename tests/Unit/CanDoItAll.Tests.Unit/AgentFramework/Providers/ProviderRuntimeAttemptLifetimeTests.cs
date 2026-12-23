@@ -139,6 +139,73 @@ public sealed class ProviderRuntimeAttemptLifetimeTests {
     }
 
     [Fact]
+    public async Task Shutdown_signals_all_retired_generations_without_releasing_open_relay_bodies() {
+        var descriptors = new ProviderProfileRuntimeDescriptorStore();
+        descriptors.Upsert(provider);
+        await using var pool = new ProviderRuntimePool(descriptors, new ProviderRuntimeHandleFactory(Drivers, lanes));
+        var first = await pool.GetRequiredAsync(provider.Id);
+        var firstRequest = Request("model-a");
+        var firstTransport = new TransportLifetime();
+        await using var firstBody = await first.DispatchAsync(firstRequest, (_, _) =>
+            Task.FromResult(new ProviderInferenceRelayTransportResponse(new HttpResponseMessage(), firstTransport)));
+
+        var changed = provider with { BaseUrl = "https://replacement.example.test/v1" };
+        descriptors.Upsert(changed);
+        var second = await pool.GetRequiredAsync(provider.Id);
+        Assert.NotSame(first, second);
+        Assert.True(first.IsDisposed);
+        var secondRequest = new ProviderRuntimeDispatchRequest<int>(new(changed, AgentProviderCapabilityKind.ChatCompletion,
+            AgentProviderOperationKind.CompleteChat, "model-b"), 0);
+        var secondTransport = new TransportLifetime();
+        await using var secondBody = await second.DispatchAsync(secondRequest, (_, _) =>
+            Task.FromResult(new ProviderInferenceRelayTransportResponse(new HttpResponseMessage(), secondTransport)));
+        await pool.InvalidateAsync(provider.Id, ProviderRuntimeInvalidationReason.ProfileSaved);
+        Assert.False(firstBody.DispatchCancellation.IsCancellationRequested);
+        Assert.False(secondBody.DispatchCancellation.IsCancellationRequested);
+        Assert.Equal(0, first.InFlightRequestCount);
+        Assert.Equal(0, second.InFlightRequestCount);
+
+        await pool.DisposeAsync().AsTask().WaitAsync(Guard);
+        Assert.True(firstBody.IsRuntimeStopping);
+        Assert.True(secondBody.IsRuntimeStopping);
+        Assert.True(firstBody.DispatchCancellation.IsCancellationRequested);
+        Assert.True(secondBody.DispatchCancellation.IsCancellationRequested);
+        Assert.False(first.WhenRetiredAndDrained.IsCompleted);
+        Assert.False(second.WhenRetiredAndDrained.IsCompleted);
+        var queued = lanes.EnterAsync(firstRequest.Query).AsTask();
+        Assert.False(queued.IsCompleted);
+        await firstBody.DisposeAsync();
+        await first.WhenRetiredAndDrained.WaitAsync(Guard);
+        await using var next = await queued.WaitAsync(Guard);
+        Assert.Equal(1, firstTransport.Disposals);
+        Assert.Equal(0, secondTransport.Disposals);
+        Assert.False(second.WhenRetiredAndDrained.IsCompleted);
+        await secondBody.DisposeAsync();
+        await second.WhenRetiredAndDrained.WaitAsync(Guard);
+        Assert.Equal(1, secondTransport.Disposals);
+    }
+
+    [Fact]
+    public async Task Revocation_cancels_retired_generation_without_stopping_an_unrelated_profile() {
+        var other = provider with { Id = Guid.NewGuid() };
+        var descriptors = new ProviderProfileRuntimeDescriptorStore();
+        descriptors.Upsert(provider);
+        descriptors.Upsert(other);
+        await using var pool = new ProviderRuntimePool(descriptors, new ProviderRuntimeHandleFactory(Drivers, lanes));
+        var first = await pool.GetRequiredAsync(provider.Id);
+        var neighbor = await pool.GetRequiredAsync(other.Id);
+        await using var body = await first.DispatchAsync(Request("model-a"), (_, _) =>
+            Task.FromResult(new ProviderInferenceRelayTransportResponse(new HttpResponseMessage(), new TransportLifetime())));
+        await pool.InvalidateAsync(provider.Id, ProviderRuntimeInvalidationReason.ConfigSchemaChanged);
+        Assert.False(body.DispatchCancellation.IsCancellationRequested);
+        await pool.InvalidateAsync(provider.Id, ProviderRuntimeInvalidationReason.SecretChanged);
+        Assert.True(body.IsRuntimeStopping);
+        Assert.True(body.DispatchCancellation.IsCancellationRequested);
+        Assert.Same(neighbor, await pool.GetRequiredAsync(other.Id));
+        Assert.False(neighbor.IsDisposed);
+    }
+
+    [Fact]
     public async Task Concurrent_relay_disposal_shares_one_asynchronous_release_without_blocking_the_caller() {
         var gate = new DelayedReleaseGate();
         await using var handle = new ProviderRuntimeHandle(ProviderRuntimeDescriptor.FromProfile(provider), Drivers, gate);

@@ -20,6 +20,7 @@ public sealed class ProviderRuntimePool(
     IProviderRuntimeHandleFactory handleFactory) : IProviderRuntimePool {
     private readonly Lock gate = new();
     private readonly Dictionary<Guid, IProviderRuntimeHandle> entries = [];
+    private readonly HashSet<IProviderRuntimeHandle> draining = new(ReferenceEqualityComparer.Instance);
     private bool disposed;
 
     public async ValueTask<IProviderRuntimeHandle> GetRequiredAsync(
@@ -51,7 +52,9 @@ public sealed class ProviderRuntimePool(
                 }
 
                 var replacement = handleFactory.Create(descriptor);
-                current?.Retire();
+                if (current is not null) {
+                    Retire(current);
+                }
                 entries[providerProfileId] = replacement;
                 return replacement;
             }
@@ -61,16 +64,32 @@ public sealed class ProviderRuntimePool(
     public async ValueTask InvalidateAsync(Guid providerProfileId, ProviderRuntimeInvalidationReason reason,
         CancellationToken cancellationToken = default) {
         cancellationToken.ThrowIfCancellationRequested();
-        IProviderRuntimeHandle? current;
+        IProviderRuntimeHandle[] stop;
         lock (gate) {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (!entries.Remove(providerProfileId, out current)) {
+            if (entries.Remove(providerProfileId, out var current)) {
+                Retire(current);
+            }
+            if (reason is ProviderRuntimeInvalidationReason.ProfileSaved or ProviderRuntimeInvalidationReason.ConfigSchemaChanged) {
                 return;
             }
-            current.Retire();
+            stop = draining.Where(handle => handle.Key.ProviderProfileId == providerProfileId).ToArray();
         }
-        if (reason is not (ProviderRuntimeInvalidationReason.ProfileSaved or ProviderRuntimeInvalidationReason.ConfigSchemaChanged)) {
-            await current.DisposeAsync().ConfigureAwait(false);
+        await StopAsync(stop).ConfigureAwait(false);
+    }
+
+    private void Retire(IProviderRuntimeHandle handle) {
+        handle.Retire();
+        var drained = handle.WhenRetiredAndDrained;
+        if (!drained.IsCompleted && draining.Add(handle)) {
+            _ = RemoveAfterDrainAsync(handle, drained);
+        }
+    }
+
+    private async Task RemoveAfterDrainAsync(IProviderRuntimeHandle handle, Task drained) {
+        await drained.ConfigureAwait(false);
+        lock (gate) {
+            draining.Remove(handle);
         }
     }
 
@@ -81,14 +100,16 @@ public sealed class ProviderRuntimePool(
                 return;
             }
             disposed = true;
-            handles = [.. entries.Values];
+            handles = [.. entries.Values, .. draining];
             entries.Clear();
+            draining.Clear();
             foreach (var handle in handles) {
                 handle.Retire();
             }
         }
-        foreach (var handle in handles) {
-            await handle.DisposeAsync().ConfigureAwait(false);
-        }
+        await StopAsync(handles).ConfigureAwait(false);
     }
+
+    private static Task StopAsync(IProviderRuntimeHandle[] handles) =>
+        Task.WhenAll(handles.Select(handle => handle.DisposeAsync().AsTask()));
 }
