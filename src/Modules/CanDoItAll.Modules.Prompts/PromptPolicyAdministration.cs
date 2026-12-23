@@ -151,10 +151,13 @@ public sealed class PromptTrainingService(IDbContextFactory<PromptsDbContext> fa
     }
 
     public async Task<IReadOnlyList<PromptTrainingReport>> RecentAsync(CancellationToken token) {
-        await access.RequireAdministratorAsync(token);
+        var actor = await access.RequireAdministratorAsync(token);
         await using var db = await factory.CreateDbContextAsync(token);
         var rows = await db.Set<PromptClassifierRecord>().OrderByDescending(record => record.AtUtc)
             .Take(25).Select(record => record.Report).ToListAsync(token);
+        if (actor != await access.RequireAdministratorAsync(token)) {
+            throw new UnauthorizedAccessException();
+        }
         return rows.Select(json => JsonSerializer.Deserialize<PromptTrainingReport>(json) ?? throw new InvalidDataException()).ToArray();
     }
 

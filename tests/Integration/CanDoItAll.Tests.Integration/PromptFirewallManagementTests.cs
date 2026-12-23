@@ -22,6 +22,34 @@ public sealed class PromptFirewallManagementTests {
     ]);
 
     [Fact]
+    public async Task All_management_reads_reject_an_authority_replaced_during_the_read() {
+        var access = new ChangingReader();
+        await using var host = await CreateHostAsync(Password(), useInMemoryDatabase: true,
+            configureServices: services => services.AddSingleton<IPromptPolicyAccess>(access));
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var administration = scope.ServiceProvider.GetRequiredService<IPromptPolicyAdministration>();
+        var training = scope.ServiceProvider.GetRequiredService<PromptTrainingService>();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => administration.CurrentAsync(default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => administration.HistoryAsync(0, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => administration.RecentAsync(0, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => administration.ExpiredHostsAsync(default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => training.RecentAsync(default));
+        Assert.Equal(8, access.AdministratorChecks);
+        Assert.Equal(2, access.IsolationChecks);
+    }
+
+    private sealed class ChangingReader : IPromptPolicyAccess {
+        public int AdministratorChecks { get; private set; }
+        public int IsolationChecks { get; private set; }
+
+        public ValueTask<string> RequireAdministratorAsync(CancellationToken token) =>
+            ValueTask.FromResult($"admin-{++AdministratorChecks}");
+
+        public ValueTask<string> RequireIsolationAuthorityAsync(CancellationToken token) =>
+            ValueTask.FromResult($"isolation-{++IsolationChecks}");
+    }
+
+    [Fact]
     public async Task Unknown_policy_directions_are_rejected_instead_of_publishing_partial_protection() {
         var password = Password();
         await using var host = await CreateHostAsync(password, useInMemoryDatabase: true,

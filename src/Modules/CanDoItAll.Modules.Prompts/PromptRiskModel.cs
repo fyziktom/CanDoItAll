@@ -110,7 +110,7 @@ public sealed record PromptRiskModel(double[] Weights, double Intercept) {
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     public static PromptEvidence Pattern(string input) {
-        var text = input.Normalize(NormalizationForm.FormKC);
+        var text = NormalizeCompatibility(input);
         if (!Words.IsMatch(text)) {
             return new(PromptEvidenceKind.NoFeatures);
         }
@@ -277,7 +277,14 @@ public sealed record PromptRiskModel(double[] Weights, double Intercept) {
         return 1 / (1 + Math.Exp(-bias - sum / Math.Sqrt(features.Length)));
     }
 
-    internal static string Normalize(string input) => input.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+    private static string NormalizeCompatibility(string input) {
+        if (OperatingSystem.IsBrowser()) {
+            throw new PlatformNotSupportedException("Prompt inspection requires server-side Unicode compatibility normalization.");
+        }
+        return input.Normalize(NormalizationForm.FormKC);
+    }
+
+    internal static string Normalize(string input) => NormalizeCompatibility(input).ToLowerInvariant();
 
     internal static string InputIdentity(string input) {
         var text = Normalize(input);
