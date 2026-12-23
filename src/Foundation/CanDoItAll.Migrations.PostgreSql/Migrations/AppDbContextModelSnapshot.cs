@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261223125212_AddSharedProviderDispatch";
+        public override string LastMigrationId => "20261223223833_PreserveInferenceAdmissionsAndReceipts";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -767,6 +767,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<decimal>("Ceiling")
                         .HasColumnType("numeric");
 
+                    b.Property<string>("Reconciliation")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("TariffHash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -776,6 +779,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Id")
+                        .HasFilter("\"Reconciliation\" IS NOT NULL");
 
                     b.HasIndex("TransferId");
 
@@ -6882,6 +6888,46 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.HasIndex("ProjectId", "RetiredAtUtc");
 
                     b.ToTable("Projects_ProjectRetirements", (string)null);
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Prompts.InferenceAdmission", b =>
+                {
+                    b.Property<Guid>("RequestKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OwnerKey")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Channel")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<Guid>("OperationId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("PolicyRevision")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("RequestKey", "OwnerKey", "Channel");
+
+                    b.HasIndex("OperationId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("Prompts_InferenceAdmissions");
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Prompts.PromptArtifact", b =>

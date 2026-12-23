@@ -67,11 +67,21 @@ internal sealed record DispatchReceipt(DateTimeOffset ReceivedAtUtc, string? Cur
     }
 }
 
+internal sealed record DispatchReconciliation(Guid? ProviderId, Guid? OperationId, Guid? RequestId, string? Model,
+    long? InputTokens, long? CachedInputTokens, long? CacheWriteTokens, long? OutputTokens,
+    Guid? RemoteSourceId, string? RemoteRequestId) {
+    internal static DispatchReconciliation Capture(HistoryEntryRow entry) =>
+        new(entry.ProviderId, Guid.TryParse(entry.CorrelationId, out var id) ? id : null, entry.RequestId,
+            entry.ResolvedModel ?? entry.RequestedModel, entry.InputTokens, entry.CachedInputTokens,
+            entry.CacheWriteTokens, entry.OutputTokens, entry.RemoteSourceId, entry.RemoteRequestId);
+}
+
 internal sealed class DispatchAttemptRow {
     public Guid Id { get; init; }
     public Guid TransferId { get; init; }
     public decimal Ceiling { get; init; }
     public required string TariffHash { get; init; }
+    public DispatchReconciliation? Reconciliation { get; set; }
     public decimal? Amount { get; set; }
 }
 
@@ -127,6 +137,10 @@ internal sealed class DispatchAttemptConfiguration : IEntityTypeConfiguration<Di
         b.Property(x => x.Ceiling).HasColumnType("numeric");
         b.Property(x => x.Amount).HasColumnType("numeric");
         b.Property(x => x.TariffHash).HasMaxLength(64);
+        b.Property(x => x.Reconciliation).HasColumnType("jsonb").HasConversion(
+            value => JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
+            value => JsonSerializer.Deserialize<DispatchReconciliation>(value, (JsonSerializerOptions?)null)!);
+        b.HasIndex(x => x.Id).HasFilter("\"Reconciliation\" IS NOT NULL");
         b.HasOne<DispatchTransferRow>().WithMany().HasForeignKey(x => x.TransferId).OnDelete(DeleteBehavior.Restrict);
     }
 }

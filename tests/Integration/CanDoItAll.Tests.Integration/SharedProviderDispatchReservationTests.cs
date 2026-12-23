@@ -17,6 +17,52 @@ public sealed class SharedProviderDispatchReservationTests {
     private readonly Guid budget = Guid.NewGuid();
 
     [Theory]
+    [InlineData(ProviderChargeState.Reserved)]
+    [InlineData(ProviderChargeState.Uncertain)]
+    [InlineData(ProviderChargeState.Disputed)]
+    [InlineData(ProviderChargeState.Settled)]
+    public async Task Retention_keeps_only_the_reconciliation_link_until_settlement(ProviderChargeState state) {
+        await using var fixture = await HistoryPersistenceTestDatabase.CreateAsync();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(Configuration()).Build();
+        var store = new SharedProviderDispatchReservations(fixture.HistoryFactory, fixture.Runtime, fixture.Runtime,
+            fixture.Clock, config);
+        var operation = Guid.NewGuid();
+        var start = fixture.Start() with { CorrelationId = operation.ToString("D") };
+        var request = Request(.2m);
+        request = request with { Attempts = [request.Attempts[0] with { Id = start.AttemptId }] };
+        Assert.True(await store.TryReserveAsync(request, default));
+        await fixture.Capture.BeginAsync(start, null, default);
+        await fixture.Capture.CompleteAsync(start, fixture.Completion(), null, default);
+        if (state != ProviderChargeState.Reserved) {
+            await store.ReleaseAsync(request.TransferId, true, state == ProviderChargeState.Uncertain ? null : Summary(.1m), default);
+        }
+        if (state == ProviderChargeState.Disputed) {
+            Assert.Equal(state, await store.ReconcileAsync(request.TransferId, Summary(.2m), default));
+        }
+        fixture.Clock.Now += TimeSpan.FromDays(366);
+        var retention = new HistoryRetentionStore(fixture.HistoryFactory, fixture.HistoryOptions, fixture.Transactions, fixture.Clock);
+        await retention.PurgeExpiredMetadataAsync(fixture.Partition, 10, default);
+        await using var db = fixture.HistoryFactory.CreateDbContext();
+        Assert.Empty(await db.Set<HistoryEntryRow>().ToArrayAsync());
+        var evidence = db.Database.SqlQuery<string?>($"""
+            SELECT "Reconciliation"::text AS "Value" FROM "ProviderHistory_DispatchAttempts" WHERE "Id" = {start.AttemptId.Value}
+            """);
+        if (state == ProviderChargeState.Settled) {
+            Assert.Null(await evidence.SingleAsync());
+            return;
+        }
+        var proof = Assert.IsType<string>(await evidence.SingleAsync());
+        Assert.Contains(operation.ToString("D"), proof);
+        Assert.Contains("exact-model", proof);
+        Assert.DoesNotContain("fixture-subject", proof);
+        if (state == ProviderChargeState.Uncertain) {
+            Assert.Equal(ProviderChargeState.Settled, await store.ReconcileAsync(request.TransferId, Summary(.1m), default));
+            await retention.PurgeExpiredMetadataAsync(fixture.Partition, 10, default);
+            Assert.Null(await evidence.SingleAsync());
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Two_hosts_share_one_atomic_budget_and_reconcile_the_winner_only_once(bool overrun) {
