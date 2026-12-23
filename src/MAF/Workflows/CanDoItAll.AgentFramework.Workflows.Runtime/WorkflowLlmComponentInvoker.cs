@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
@@ -24,6 +25,8 @@ public sealed class WorkflowLlmComponentInvoker(
     IDecisionInvocationPort? decisions = null,
     IPromptFirewall? firewall = null) : IWorkflowLlmComponentInvoker
 {
+    private const string SchemaName = "workflow_llm_component_result";
+
     public async ValueTask<WorkflowNodeExecutionResult> ExecuteAsync(
         WorkflowDefinition definition,
         WorkflowNode node,
@@ -63,6 +66,8 @@ public sealed class WorkflowLlmComponentInvoker(
         }
 
         var requiresJson = decision is null && RequiresJsonOutput(effectiveComponent);
+        var responseFormat = requiresJson ? new LlmResponseFormat(true, ResolveResponseFormatJsonSchema(effectiveComponent),
+            SchemaName, $"Workflow LLM component '{effectiveComponent.Name}' JSON result.") : null;
         var history = WorkflowHistoryInvocation.Create(invocationId);
         await inputAdmission.RequireAsync(definition, node, input, cancellationToken);
         var settings = effectiveComponent.ModelSettings;
@@ -76,12 +81,14 @@ public sealed class WorkflowLlmComponentInvoker(
         var authorization = new PromptAuthorization(PromptInspection.Bypassed);
         if (firewall is not null) {
             var origin = WorkflowExecutorExecutionAuditScope.CurrentOrigin;
-            authorization = await firewall.AuthorizeAsync(PromptChannel.WorkflowNode, () => new(PromptChannel.WorkflowNode,
-                instructions + "\n\n" + effectivePrompt,
-                ProjectId: (origin as WorkflowLaunchOrigin.ProjectStructureNode)?.ProjectId, WorkflowId: definition.Id.Value,
-                ProcessId: origin?.AccountAuthority?.ProcessDefinitionId) {
-                OperationId = invocationId, Credential = history.Caller.ToPromptCredential(),
-                RevalidateAsync = token => inputAdmission.RequireAsync(definition, node, input, token)
+            authorization = await firewall.AuthorizeAsync(PromptChannel.WorkflowNode, () => {
+                var text = InspectionText(instructions, effectivePrompt, responseFormat);
+                return new(PromptChannel.WorkflowNode, text ?? string.Empty,
+                    ProjectId: (origin as WorkflowLaunchOrigin.ProjectStructureNode)?.ProjectId, WorkflowId: definition.Id.Value,
+                    ProcessId: origin?.AccountAuthority?.ProcessDefinitionId) {
+                    OperationId = invocationId, Credential = history.Caller.ToPromptCredential(), Incomplete = text is null,
+                    RevalidateAsync = token => inputAdmission.RequireAsync(definition, node, input, token)
+                };
             }, cancellationToken);
             var check = authorization.Inspection;
             if (!check.Allowed) {
@@ -134,10 +141,7 @@ public sealed class WorkflowLlmComponentInvoker(
                     provider,
                     model,
                     messages,
-                    responseFormat: requiresJson
-                        ? new LlmResponseFormat(true, ResolveResponseFormatJsonSchema(effectiveComponent),
-                            "workflow_llm_component_result", $"Workflow LLM component '{effectiveComponent.Name}' JSON result.")
-                        : null,
+                    responseFormat: responseFormat,
                     settings: new LlmModelSettings(effectiveComponent.ModelSettings.Temperature, modelParameters),
                     correlationId: $"workflow:{definition.Id:N}:{node.Id}") {
                     History = history,
@@ -324,6 +328,19 @@ public sealed class WorkflowLlmComponentInvoker(
            {payload}
            """;
 
+    private static string? InspectionText(string instructions, string prompt, LlmResponseFormat? format) {
+        if ((long)instructions.Length + prompt.Length + 2 > PromptInput.MaximumCharacters) {
+            return null;
+        }
+        if (format is not { SchemaJson.Length: > 0 }) {
+            return instructions + "\n\n" + prompt;
+        }
+        var text = new StringBuilder(instructions).Append("\n\n").Append(prompt)
+            .Append('\n').Append(format.SchemaName).Append('\n').Append(format.SchemaDescription);
+        AgentJsonSchemaOutputValidator.AppendSchemaText(text, format.SchemaJson, format.SchemaName);
+        return text.Length <= PromptInput.MaximumCharacters ? text.ToString() : null;
+    }
+
     private static bool RequiresJsonOutput(LlmCallComponent component)
         => component.ModelSettings.RequireJsonOutput ||
            component.ResultShape.Kind == WorkflowValueShapeKind.Json;
@@ -347,7 +364,7 @@ public sealed class WorkflowLlmComponentInvoker(
                 validation = AgentJsonSchemaOutputValidator.Validate(
                     schemaJson,
                     payload,
-                    schemaName: "workflow_llm_component_result");
+                    schemaName: SchemaName);
             }
             catch (AgentJsonSchemaOutputContractException exception)
             {

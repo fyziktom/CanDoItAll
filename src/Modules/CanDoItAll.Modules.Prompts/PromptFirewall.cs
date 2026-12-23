@@ -350,7 +350,7 @@ public sealed class PromptFirewall(IDbContextFactory<PromptsDbContext> factory, 
     private async Task<(double?, PromptVerdict, PromptEvidenceKind)> EvaluateRuleAsync(PromptRule rule, PromptInput input,
         CancellationToken token, PromptRuleEvidence evidence, Func<PromptRule, string, CancellationToken, Task<double>> decisionAsync) {
         evidence.FirstStage = null;
-        if (input.Incomplete || input.Text is null or { Length: > 65536 } || input.HasAttachments && rule.RequireAttachmentCoverage) {
+        if (input.Incomplete || input.Text is null or { Length: > PromptInput.MaximumCharacters } || input.HasAttachments && rule.RequireAttachmentCoverage) {
             return (null, PromptVerdict.Unavailable, PromptEvidenceKind.UnsupportedInput);
         }
         using var time = CancellationTokenSource.CreateLinkedTokenSource(token);

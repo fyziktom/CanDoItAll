@@ -41,6 +41,8 @@ public sealed record PromptInput(
     [property: Description("Workflow whose rules should be matched.")] Guid? WorkflowId = null,
     [property: Description("Process whose rules should be matched.")] Guid? ProcessId = null,
     [property: Description("Indicates the presence of attachments, without sending their content.")] bool HasAttachments = false) {
+    public const int MaximumCharacters = 65536;
+
     [System.Text.Json.Serialization.JsonIgnore] public Guid? OperationId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public PromptCredential? Credential { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public Guid? ParentInspectionId { get; init; }
