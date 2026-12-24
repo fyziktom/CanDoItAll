@@ -14,6 +14,7 @@ public sealed class AgentTeamCatalogIntegrationTests
 {
     private const string ManagedSeedVersionPropertyName = "managedSeedVersion";
     private const string ExpectedAgentTemplateSeedVersion = "2026-11-agent-template-teams-v74";
+    private const string BeforeNarratorVersion = "2026-07-agent-template-teams-v63";
     private const string PreviousAgentTemplateSeedVersion = "2026-07-agent-template-teams-v70";
 
     [Fact]
@@ -793,7 +794,7 @@ public sealed class AgentTeamCatalogIntegrationTests
             Permissions = deliveryManager.Permissions with { CanObserveOtherAgents = false },
             ConfigurationJson = deliveryManager.ConfigurationJson.Replace(
                 currentManagedSeedVersion,
-                "2026-07-agent-template-teams-v63",
+                BeforeNarratorVersion,
                 StringComparison.Ordinal),
             Tags = deliveryManager.Tags
                 .Where(tag => !string.Equals(tag, "process-manager", StringComparison.Ordinal))
@@ -810,10 +811,40 @@ public sealed class AgentTeamCatalogIntegrationTests
 
         Assert.Equal(AgentLifecycleStatus.Active, refreshed.Status);
         Assert.False(refreshed.IsTemplate);
-        Assert.NotNull(refreshed.ProviderProfileId);
+        Assert.NotNull(deliveryManager.ProviderProfileId);
+        Assert.Equal(deliveryManager.ProviderProfileId, refreshed.ProviderProfileId);
+        Assert.Equal(deliveryManager.Model, refreshed.Model);
         Assert.True(refreshed.Permissions.CanObserveOtherAgents);
         Assert.Contains("process-manager", refreshed.Tags, StringComparer.Ordinal);
         Assert.Equal(ExpectedAgentTemplateSeedVersion, ReadManagedSeedVersion(refreshed.ConfigurationJson));
+    }
+
+    [Theory]
+    [InlineData(DeliveryManagerAgentIdentity.TemplateKey, ExpectedAgentTemplateSeedVersion, false, false)]
+    [InlineData(DeliveryManagerAgentIdentity.TemplateKey, PreviousAgentTemplateSeedVersion, false, false)]
+    [InlineData(DeliveryManagerAgentIdentity.TemplateKey, BeforeNarratorVersion, true, false)]
+    [InlineData(DeliveryManagerAgentIdentity.TemplateKey, BeforeNarratorVersion, false, true)]
+    [InlineData(HrAgentIdentity.TemplateKey, BeforeNarratorVersion, false, false)]
+    public void Narrator_migration_keeps_unrelated_or_modified_agents_disconnected(
+        string templateKey, string version, bool customized, bool differentModel) {
+        var seed = SandboxWorkspaceSeedFactory.Create();
+        var original = seed.Agents.Single(item => item.TemplateKey == templateKey);
+        var configuration = original.ConfigurationJson.Replace(
+            ReadManagedSeedVersion(original.ConfigurationJson), version, StringComparison.Ordinal);
+        var disconnected = original with {
+            ProviderProfileId = null,
+            Model = differentModel ? "local-model" : original.Model,
+            Permissions = original.Permissions with { CanObserveOtherAgents = false },
+            ConfigurationJson = customized ? AgentManagedSeedCustomizationMetadata.MarkCustomized(configuration) : configuration
+        };
+
+        var normalized = SandboxWorkspaceSeedFactory.NormalizeCatalog(seed.ToCatalog() with {
+            Agents = seed.Agents.Select(agent => agent.Id == original.Id ? disconnected : agent).ToList()
+        });
+        var result = normalized.Agents.Single(agent => agent.Id == original.Id);
+
+        Assert.Null(result.ProviderProfileId);
+        Assert.Equal(disconnected.Model, result.Model);
     }
 
     private static string ReadManagedSeedVersion(string configurationJson)

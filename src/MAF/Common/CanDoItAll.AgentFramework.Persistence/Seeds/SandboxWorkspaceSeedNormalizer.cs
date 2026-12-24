@@ -10,6 +10,7 @@ namespace CanDoItAll.AgentFramework.Persistence;
 
 internal static class SandboxWorkspaceSeedNormalizer
 {
+    private const string DeliveryManagerBeforeNarratorVersion = "2026-07-agent-template-teams-v63";
     private const string RetiredSandboxAssemblyName = "CanDoItAll.AgentFramework.Sandbox";
     private static readonly ProviderProfileService ProviderProfileService = new();
     private static readonly IReadOnlySet<string> ManagedSeedOpenAiProviderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -738,9 +739,14 @@ internal static class SandboxWorkspaceSeedNormalizer
         IReadOnlyDictionary<Guid, ProviderProfile> providersById)
     {
         var preserveProviderAssignment = ShouldPreserveExplicitProviderAssignment(existingAgent, seededAgent, providersById);
+        var restoreNarratorProvider = existingAgent.ProviderProfileId is null &&
+            DeliveryManagerAgentIdentity.Matches(existingAgent) && IsTrustedManagedSeedPair(existingAgent, seededAgent) &&
+            !existingAgent.Permissions.CanObserveOtherAgents && existingAgent.Model == seededAgent.Model &&
+            TryGetManagedSeedVersion(existingAgent, out var previous) && previous == DeliveryManagerBeforeNarratorVersion;
 
         return existingAgent with
         {
+            ProviderProfileId = restoreNarratorProvider ? seededAgent.ProviderProfileId : existingAgent.ProviderProfileId,
             RoleTitle = seededAgent.RoleTitle,
             Summary = seededAgent.Summary,
             Instructions = seededAgent.Instructions,
