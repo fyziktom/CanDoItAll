@@ -117,6 +117,12 @@ public sealed class PromptFirewallIntegrationTests {
         Assert.NotNull(document["paths"]?[Path]?["post"]);
         Assert.Empty(OpenApiDescriptionCoverage.FindGaps(document, Path));
         Assert.Empty(OpenApiDescriptionCoverage.FindGaps(document, "/api/decisions"));
+        var parameters = document["paths"]?["/api/decisions"]?["post"]?["parameters"]?.AsArray();
+        Assert.NotNull(parameters);
+        var key = Assert.Single(parameters, parameter => parameter?["name"]?.GetValue<string>() == "Idempotency-Key");
+        Assert.Equal("header", key?["in"]?.GetValue<string>());
+        Assert.False(key?["required"]?.GetValue<bool>() ?? false);
+        Assert.Contains("409", key?["description"]?.GetValue<string>());
     }
 
     [Fact]

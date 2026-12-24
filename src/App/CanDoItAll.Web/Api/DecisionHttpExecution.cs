@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
@@ -14,6 +15,7 @@ internal static class DecisionHttpExecution {
     private static readonly TimeSpan MaximumPending = TimeSpan.FromMinutes(35);
 
     internal static async Task<IResult> DecideAsync(DecisionApiRequest request, HttpContext context,
+        [Description("Optional nonempty UUID in hyphenated D format for a single decision intent. Reuse with the same credential returns HTTP 409 without another inference or response replay. Omit for independent calls.")]
         [FromHeader(Name = KeyHeader)] string? idempotencyKey, WebCurrentPrincipalResolver principals,
         IDecisionInvocationPort port, CancellationToken token) {
         context.Response.Headers.CacheControl = "no-store";
