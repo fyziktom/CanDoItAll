@@ -172,6 +172,19 @@ public sealed class AgentDecisionToolTests {
     }
 
     [Fact]
+    public async Task Capacity_rejection_before_dispatch_cannot_be_a_billable_unknown() {
+        var fixture = new AgentDecisionToolFixture {
+            BeforeDispatch = () => throw new DecisionInvocationException(DecisionFailureKind.Busy, DecisionDelivery.NotSent)
+        };
+        var tool = await fixture.FunctionAsync();
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => AgentDecisionToolFixture.RunAsync(tool));
+        Assert.True(MafAgentToolFailureMapper.TryMap(error, out var failure));
+        Assert.Equal(AgentToolEffectState.NotCommitted, failure.EffectState);
+        Assert.False(failure.CanRetryWithCorrectedInput);
+        Assert.Empty(fixture.Calls);
+    }
+
+    [Fact]
     public async Task Malformed_decision_has_no_invented_answer_or_automatic_retry() {
         var fixture = new AgentDecisionToolFixture { Probability = double.NaN };
         var tool = await fixture.FunctionAsync();

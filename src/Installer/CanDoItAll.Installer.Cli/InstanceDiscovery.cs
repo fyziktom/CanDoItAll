@@ -71,7 +71,8 @@ internal static class InstanceDiscovery {
             }
         });
         return new(found.Values.Where(value => value.Kind != InstallationKind.Legacy || !adopted.Contains(value.Root))
-            .OrderBy(value => value.Name, StringComparer.OrdinalIgnoreCase).ThenBy(value => value.Root, StringComparer.OrdinalIgnoreCase).ToArray(), unreadable);
+            .OrderBy(value => value.Name, StringComparer.OrdinalIgnoreCase).ThenBy(value => value.Root, StringComparer.OrdinalIgnoreCase).ToArray(),
+            unreadable, ReadBundledVersion());
 
         void Inspect(string root, Guid? expectedId = null) {
             var state = new InstanceState(root);
@@ -87,7 +88,7 @@ internal static class InstanceDiscovery {
                 var operation = state.ReadOperation();
                 var kind = operation is { Phase: not Phase.Finished } ? InstallationKind.Interrupted :
                     selected?.Removed == true ? InstallationKind.Retained : InstallationKind.Managed;
-                found.Add(state.Root, new(state.Root, identity.Name, kind));
+                found.Add(state.Root, new(state.Root, identity.Name, kind, selected?.Release));
                 if (identity.LegacyRoot is { } legacy && !(selected is null && operation is { RecoverPrevious: true, Phase: Phase.Finished })) {
                     adopted.Add(legacy);
                 }
@@ -110,6 +111,16 @@ internal static class InstanceDiscovery {
                     or InvalidDataException or JsonException or KeyNotFoundException or ArgumentException or FormatException) {
                 unreadable++;
             }
+        }
+    }
+
+    private static string? ReadBundledVersion() {
+        try {
+            var manifest = ReleaseStore.InspectDistribution().Manifest;
+            return manifest.Version == 2 ? manifest.Release : null;
+        } catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException) {
+            Console.Error.WriteLine($"Cannot verify the bundled version ({error.GetType().Name}, 0x{error.HResult:X8}). Reopen the complete distribution.");
+            return null;
         }
     }
 }

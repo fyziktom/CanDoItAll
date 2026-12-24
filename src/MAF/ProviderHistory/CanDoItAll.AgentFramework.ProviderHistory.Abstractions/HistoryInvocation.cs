@@ -11,6 +11,7 @@ public sealed record HistoryInvocationContext(
     string? CorrelationId = null) {
     public HistoryAttemptCollection Attempts { get; } = new();
     public HistoryExternalReference? ExternalReference { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public ProviderAttemptId? DispatchAttemptId { get; init; }
 
     public HistoryInvocationContext CreateChild() {
         var requestId = ProviderRequestId.New();
@@ -67,6 +68,12 @@ public sealed class HistoryAttemptCollection {
                 throw new ProviderHistoryException(HistoryFailure.Conflict, "The completed attempt does not belong to this invocation.");
             }
             completions[attempt.AttemptId] = completion;
+        }
+    }
+
+    public HistoryAttemptCompletion? CompletionFor(ProviderAttemptId attempt) {
+        lock (gate) {
+            return completions.GetValueOrDefault(attempt);
         }
     }
 

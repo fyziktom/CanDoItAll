@@ -18,6 +18,9 @@ public sealed record WorkflowEditorScope(
     IReadOnlyList<WorkflowProviderOption> Providers);
 
 public partial class WorkflowCanvasEditor : IDisposable {
+    [Inject] private IEnumerable<IProviderLifecycleCatalog> LifecycleCatalogs { get; set; } = [];
+    private ProviderLifecycleSnapshot? lifecycle;
+    private ProviderLifecycleSnapshot? Lifecycle => Access is null ? lifecycle ??= LifecycleCatalogs.SingleOrDefault()?.Capture() : null;
     [CascadingParameter] public CanDoItAll.AppComponents.WorkbenchDraftSlot? DraftSlot { get; set; }
     [Inject] public IWorkflowCatalogService CatalogService { get; set; } = default!;
     [Inject] public WorkflowChanges Changes { get; set; } = default!;

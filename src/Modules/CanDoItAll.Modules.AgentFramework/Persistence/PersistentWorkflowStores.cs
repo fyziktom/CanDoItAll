@@ -1009,6 +1009,15 @@ public sealed partial class PersistentWorkflowCatalogService(
         if (settings.UpdatedAtUtc != record?.UpdatedAtUtc) {
             throw new WorkflowSettingsConcurrencyException();
         }
+        var previousVoice = record is null
+            ? WorkflowSettings.Default.VoiceSettings
+            : Deserialize<WorkflowSettings>(record.SettingsJson).VoiceSettings;
+        if (settings.VoiceSettings is null) {
+            settings = settings with { VoiceSettings = previousVoice };
+        } else if (record is not null && previousVoice is { } savedVoice &&
+                   settings.VoiceSettings.SchemaVersion < savedVoice.SchemaVersion) {
+            throw new ArgumentException("This client cannot preserve the saved voice routes. Read the current settings with a compatible client.");
+        }
         var accepted = settings with { UpdatedAtUtc = WorkflowEditRevision.Next(record?.UpdatedAtUtc) };
         var content = Serialize(settings with { UpdatedAtUtc = null });
         if (record is null) {

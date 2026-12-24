@@ -96,7 +96,12 @@ public sealed class MafAgentRuntimeProviderHealthTests
         await using var pool = new ProviderRuntimePool(descriptors, new ProviderRuntimeHandleFactory(factory));
         var gateway = new MafProviderRuntimeGateway(descriptors, pool);
         var provider = CreateProvider(ProviderKind.OpenAi, "gpt-test");
+        var checks = 0;
         var request = new ProviderTestChatRequest("gpt-test", "prior", [], "current") {
+            RevalidateAsync = _ => {
+                checks++;
+                return ValueTask.CompletedTask;
+            },
             History = HistoryInvocationContext.Create(
                 caller: new(HistoryAuthenticationKind.ManagedCredential, new(Guid.NewGuid())),
                 currentTurn: new("current", 0))
@@ -108,8 +113,17 @@ public sealed class MafAgentRuntimeProviderHealthTests
             await gateway.RunProviderTestChatAsync(provider, request, "gpt-test");
         }
         Assert.Same(request.History, driver.History);
+        Assert.Equal(1, checks);
         var serialized = System.Text.Json.JsonSerializer.Serialize(request);
         Assert.DoesNotContain("History", serialized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Revalidate", serialized, StringComparison.OrdinalIgnoreCase);
+        var denied = request with { RevalidateAsync = _ => throw new UnauthorizedAccessException() };
+        if (vision) {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => gateway.RunProviderImageChatAsync(
+                provider, denied, "gpt-test", [new("image.png", "image/png", [1])]));
+        } else {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => gateway.RunProviderTestChatAsync(provider, denied, "gpt-test"));
+        }
     }
 
     [Fact]
@@ -367,15 +381,7 @@ public sealed class MafAgentRuntimeProviderHealthTests
 
         public ProviderDispatchLimits GetDispatchLimits(ProviderDispatchQuery query)
         {
-            if (expectedConcurrentRequests == 1) {
-                return ProviderDispatchLimits.Unbatched();
-            }
-            return ProviderDispatchLimits.Batched(
-                maxBatchSize: expectedConcurrentRequests,
-                maxInFlightBatches: 1,
-                maxQueueDepth: expectedConcurrentRequests,
-                maxQueueDelay: TimeSpan.Zero,
-                requestTimeout: TimeSpan.FromSeconds(30));
+            return ProviderDispatchLimits.Unbatched(TimeSpan.FromSeconds(30), maxInFlightRequests: expectedConcurrentRequests);
         }
 
         public Task<ProviderHealthResult> TestHealthAsync(

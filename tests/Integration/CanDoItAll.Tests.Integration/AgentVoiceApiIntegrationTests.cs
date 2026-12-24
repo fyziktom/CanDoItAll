@@ -9,6 +9,7 @@ using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.Tests.Integration.Api;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -103,6 +104,74 @@ public sealed partial class AgentVoiceApiIntegrationTests {
     }
 
     [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    public async Task Audio_payload_limit_uses_the_received_bytes_even_without_a_content_length(bool chunked, int extra) {
+        var voice = new VoiceHarness { Transcript = "ok" };
+        await using var host = await CreateHostAsync(voice);
+        using var content = new MultipartFormDataContent();
+        const int limit = 25 * 1024 * 1024;
+        AddAudio(content, "file", "sound.wav", "audio/wav", new byte[limit + extra]);
+        using var request = new HttpRequestMessage(HttpMethod.Post, TranscriptionsPath) { Content = content };
+        request.Headers.TransferEncodingChunked = chunked;
+        using var result = await host.Client.SendAsync(request);
+        if (extra == 0) {
+            Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+            Assert.Equal(limit, Assert.Single(voice.Transcriptions).AudioBytes.Length);
+        } else {
+            Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+            Assert.Empty(voice.Transcriptions);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Invalid_final_chunk_rejects_the_whole_recording_without_a_partial_transcript(bool chunked) {
+        var voice = new VoiceHarness();
+        await using var host = await CreateHostAsync(voice);
+        using var form = new MultipartFormDataContent();
+        for (var index = 0; index < 12; index++) {
+            AddAudio(form, "chunks", $"chunk-{index}.wav", "audio/wav", index == 11 ? [] : [1]);
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Post, TranscriptionsPath) { Content = form };
+        request.Headers.TransferEncodingChunked = chunked;
+        using var result = await host.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+        Assert.Empty(voice.Transcriptions);
+    }
+
+    [Fact]
+    public async Task Input_capacity_rejects_before_transcription_and_is_reusable_after_release() {
+        var voice = new VoiceHarness();
+        await using var host = await CreateHostAsync(voice);
+        var capacity = host.App.Services.GetRequiredService<AgentVoiceInputCapacity>();
+        using var first = capacity.Reserve("one", 25 * 1024 * 1024, AgentVoiceInputCapacity.MaximumRequestBytes);
+        using var second = capacity.Reserve("two", 25 * 1024 * 1024, AgentVoiceInputCapacity.MaximumRequestBytes);
+        using var refused = await SendVoiceAsync(host.Client, true);
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Empty(voice.Transcriptions);
+        first.Dispose();
+        using var accepted = await SendVoiceAsync(host.Client, true);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        Assert.Single(voice.Transcriptions);
+    }
+
+    [Theory]
+    [InlineData(4096, HttpStatusCode.OK)]
+    [InlineData(4097, HttpStatusCode.BadRequest)]
+    public async Task Speech_limits_utf16_input_before_synthesis(int units, HttpStatusCode expected) {
+        var voice = new VoiceHarness();
+        await using var host = await CreateHostAsync(voice);
+        var text = new string('x', units - 2) + "🎵";
+        using var response = await host.Client.PostAsJsonAsync(SpeechPath, new { text });
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Equal(expected == HttpStatusCode.OK ? 1 : 0, voice.CallCount);
+    }
+
+    [Theory]
     [InlineData(InvalidSpeech.Blank)]
     [InlineData(InvalidSpeech.Null)]
     [InlineData(InvalidSpeech.TooLong)]
@@ -186,6 +255,49 @@ public sealed partial class AgentVoiceApiIntegrationTests {
     }
 
     [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Speech_rechecks_agent_api_availability_before_dispatch_and_before_releasing_audio(
+        bool authenticated, bool revokeBeforeDispatch) {
+        var voice = new VoiceHarness();
+        await using var host = await CreateHostAsync(voice, jwtEnabled: authenticated);
+        if (authenticated) {
+            SetScope(host, ApiAccessScopeNames.ExecuteAgents);
+        }
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var workspace = scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>();
+        var agentId = await workspace.SaveAgentAsync(new AgentEditorModel {
+            Name = "Voice availability check", Instructions = "Test speech only.", ApiAvailable = true,
+            VoiceAccess = new AgentVoiceAccessSettings { CanUseVoiceMode = true, PreferredVoiceId = "cedar" }
+        });
+        var editor = await workspace.GetAgentEditorAsync(agentId);
+        async Task HideAgentAsync(CancellationToken token) {
+            editor.ApiAvailable = false;
+            await workspace.SaveAgentAsync(editor, token);
+        }
+        if (revokeBeforeDispatch) {
+            voice.BeforeSpeechDispatchAsync = HideAgentAsync;
+        } else {
+            voice.BeforeSpeechResponseAsync = HideAgentAsync;
+        }
+        var request = new { text = "Private speech must not be released", agentId };
+        using var response = await host.Client.PostAsJsonAsync(SpeechPath, request);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var error = await response.Content.ReadAsStringAsync();
+        Assert.Contains("agents.voice-access-denied", error);
+        Assert.DoesNotContain(request.text, error);
+        var hidden = await workspace.GetAgentEditorAsync(agentId);
+        Assert.False(hidden.ApiAvailable);
+        Assert.True(hidden.VoiceAccess.CanUseVoiceMode);
+        Assert.Equal("cedar", hidden.VoiceAccess.PreferredVoiceId);
+        using var retry = await host.Client.PostAsJsonAsync(SpeechPath, request);
+        Assert.Equal(HttpStatusCode.NotFound, retry.StatusCode);
+        Assert.Equal(revokeBeforeDispatch ? 0 : 1, voice.CallCount);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Voice_request_body_limits_apply_before_provider_dispatch(bool transcribe) {
@@ -255,8 +367,9 @@ public sealed partial class AgentVoiceApiIntegrationTests {
     }
 
     private static Task<ApiTestHost> CreateHostAsync(VoiceHarness voice, bool jwtEnabled = false) =>
-        ApiTestHost.CreateAsync(jwtEnabled, services => services.AddSingleton<IAgentVoiceService>(
-            new AgentVoiceService(voice, voice, voice, new AgentVoiceSpeechTextPreprocessor())), useInMemoryDatabase: true);
+        ApiTestHost.CreateAsync(jwtEnabled, services => services.AddSingleton<IAgentVoiceService>(provider =>
+            new AgentVoiceService(voice, voice, voice, new AgentVoiceSpeechTextPreprocessor(),
+                provider.GetRequiredService<IPromptFirewall>())), useInMemoryDatabase: true);
 
     private static void SetScope(ApiTestHost host, string scope) {
         var issued = host.App.Services.GetRequiredService<IApiTokenService>().IssueToken(new ApiTokenIssueRequest {

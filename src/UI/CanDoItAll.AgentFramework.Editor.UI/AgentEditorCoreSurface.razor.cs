@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components;
 namespace CanDoItAll.AgentFramework.Editor.UI;
 
 public partial class AgentEditorCoreSurface {
+    private AgentModelAdvisory? comparison;
     [Parameter] public RenderFragment? IdentityDetails { get; set; }
     [Parameter, EditorRequired]
     public AgentEditorCoreState State { get; set; } = default!;

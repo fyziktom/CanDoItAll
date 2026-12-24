@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.SharedProviders.Abstractions;
 
 namespace CanDoItAll.SharedProviders.Http;
@@ -12,8 +13,11 @@ internal sealed class SharedProviderSseRelayStream : ISharedProviderRelayStream
     private const string ResponseFailed = "response.failed";
     private const string ResponseIncomplete = "response.incomplete";
 
-    private readonly IDisposable transportLifetime;
+    private readonly ProviderInferenceRelayTransportResponse transportLifetime;
     private readonly CancellationTokenSource lifetimeSource;
+    private readonly CancellationToken bodyToken;
+    private readonly SemaphoreSlim reading = new(1, 1);
+    private readonly Lazy<Task> disposal;
     private readonly CancellationToken callerCancellationToken;
     private readonly SharedProviderRelayOperation operation;
     private readonly SharedProviderRoutingModelId publicModelId;
@@ -23,10 +27,9 @@ internal sealed class SharedProviderSseRelayStream : ISharedProviderRelayStream
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private SharedProviderRelayUsage lastObservedUsage = SharedProviderRelayUsage.Unavailable;
     private int enumerationStarted;
-    private int disposed;
 
     public SharedProviderSseRelayStream(
-        IDisposable transportLifetime,
+        ProviderInferenceRelayTransportResponse transportLifetime,
         Stream responseStream,
         CancellationTokenSource lifetimeSource,
         CancellationToken callerCancellationToken,
@@ -46,6 +49,10 @@ internal sealed class SharedProviderSseRelayStream : ISharedProviderRelayStream
 
         this.transportLifetime = transportLifetime;
         this.lifetimeSource = lifetimeSource;
+        bodyToken = transportLifetime.DispatchCancellation.CanBeCanceled
+            ? transportLifetime.DispatchCancellation
+            : lifetimeSource.Token;
+        disposal = new(DisposeCoreAsync);
         this.callerCancellationToken = callerCancellationToken;
         this.operation = operation;
         this.publicModelId = publicModelId;
@@ -77,10 +84,15 @@ internal sealed class SharedProviderSseRelayStream : ISharedProviderRelayStream
                 string? line;
                 try
                 {
-                    line = await lineReader.ReadLineAsync(
-                        idleTimeout,
-                        lifetimeSource.Token,
-                        cancellationToken).ConfigureAwait(false);
+                    await reading.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try {
+                        bodyToken.ThrowIfCancellationRequested();
+                        line = await lineReader.ReadLineAsync(idleTimeout, bodyToken, cancellationToken).ConfigureAwait(false);
+                        bodyToken.ThrowIfCancellationRequested();
+                        cancellationToken.ThrowIfCancellationRequested();
+                    } finally {
+                        reading.Release();
+                    }
                 }
                 catch (TimeoutException)
                 {
@@ -93,7 +105,7 @@ internal sealed class SharedProviderSseRelayStream : ISharedProviderRelayStream
                 }
                 catch (OperationCanceledException)
                 {
-                    if (callerCancellationToken.IsCancellationRequested ||
+                    if (transportLifetime.IsRuntimeStopping || callerCancellationToken.IsCancellationRequested ||
                         cancellationToken.IsCancellationRequested)
                     {
                         CompleteFailure(
@@ -221,7 +233,7 @@ internal sealed class SharedProviderSseRelayStream : ISharedProviderRelayStream
                     "The shared-provider response stream was not completed.");
             }
 
-            await DisposeCoreAsync().ConfigureAwait(false);
+            await disposal.Value.ConfigureAwait(false);
         }
     }
 
@@ -236,7 +248,7 @@ internal sealed class SharedProviderSseRelayStream : ISharedProviderRelayStream
                 "The shared-provider response stream was not completed.");
         }
 
-        await DisposeCoreAsync().ConfigureAwait(false);
+        await disposal.Value.ConfigureAwait(false);
     }
 
     private SharedProviderRelayStreamCompletion? ResolveTerminalCompletion(
@@ -284,18 +296,20 @@ internal sealed class SharedProviderSseRelayStream : ISharedProviderRelayStream
                 new SharedProviderFailureCode(code),
                 message)));
 
-    private ValueTask DisposeCoreAsync()
-    {
-        if (Interlocked.Exchange(ref disposed, 1) != 0)
-        {
-            return ValueTask.CompletedTask;
+    private async Task DisposeCoreAsync() {
+        using (lifetimeSource) {
+            try {
+                await lifetimeSource.CancelAsync().ConfigureAwait(false);
+            } finally {
+                await reading.WaitAsync().ConfigureAwait(false);
+                try {
+                    await using var transport = transportLifetime.ConfigureAwait(false);
+                    lineReader.Dispose();
+                } finally {
+                    reading.Release();
+                }
+            }
         }
-
-        lifetimeSource.Cancel();
-        lineReader.Dispose();
-        transportLifetime.Dispose();
-        lifetimeSource.Dispose();
-        return ValueTask.CompletedTask;
     }
 }
 
@@ -317,7 +331,7 @@ internal sealed class SharedProviderBoundedLineReader : IDisposable
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true),
             detectEncodingFromByteOrderMarks: false,
             bufferSize: BufferLength,
-            leaveOpen: false);
+            leaveOpen: true);
     }
 
     public async ValueTask<string?> ReadLineAsync(

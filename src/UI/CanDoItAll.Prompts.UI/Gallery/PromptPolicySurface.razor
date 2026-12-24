@@ -7,8 +7,8 @@
     <CompactStatStrip role="status" data-testid="policy-status">
         <CompactStat Text="@($"Live · {(active.Enabled ? "On" : "Off")}")" Tone="@(active.Enabled ? "success" : "neutral")" />
         <CompactStat Text="@($"Revision {active.Revision}")" />
-        <CompactStat Text="@($"{active.Rules.Count} published rules")" />
-        <CompactStat Text="@($"{edit.Rules.Count} in draft")" Tone="info" />
+        <CompactStat Text="@($"{active.Rules.Count + (active.OutputRules?.Count ?? 0)} published rules")" />
+        <CompactStat Text="@($"{edit.Rules.Count + edit.OutputRules.Count} in draft")" Tone="info" />
     </CompactStatStrip>
     <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
         @foreach (var page in Enum.GetValues<View>()) {
@@ -19,13 +19,21 @@
     @if (selected == View.Rules) {
         <Grid Columns="1" ColumnsLg="2" Gap="LayoutGap.Medium">
             <FormSection Title="Add a rule" Description="A rule inspects one entry point. Empty scopes include all matching requests.">
+                <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                    <CheckBox TValue="bool" @bind-Value="edit.InspectOutput" Disabled="@Busy" aria-label="Inspect output"
+                              data-testid="policy-output" />
+                    <TextBlock Value="Inspect output" />
+                </Cluster>
+                @if (edit.InspectOutput) {
+                    <TextBlock Value="Observe allows streaming. Enforce holds the complete answer before release. Speech rules check text before synthesis." />
+                }
                 <Grid Columns="1" ColumnsMd="2" Gap="LayoutGap.Small">
                     <FormField Text="Rule name">
                         <TextInput @bind-Value="edit.Name" Immediate="true" maxlength="100" disabled="@Busy" data-testid="policy-name" />
                     </FormField>
                     <FormField Text="Entry point">
                         <SelectInput @bind-Value="edit.Channel" @bind-Value:after="ClearPreview" disabled="@Busy" data-testid="policy-channel">
-                            @foreach (var channel in Enum.GetValues<PromptChannel>()) {
+                            @foreach (var channel in Enum.GetValues<PromptChannel>().Where(edit.ChannelAvailable)) {
                                 <option value="@channel">@channel</option>
                             }
                         </SelectInput>
@@ -33,7 +41,7 @@
                     <FormField Text="Method">
                         <SelectInput @bind-Value="edit.Detector" disabled="@Busy" data-testid="policy-detector">
                             @foreach (var detector in Enum.GetValues<PromptDetector>()) {
-                                @if (detector != PromptDetector.Semantic || SemanticAvailable) {
+                                @if (edit.InspectOutput ? PromptOutputSupport.Supports(detector) : detector != PromptDetector.Semantic || SemanticAvailable) {
                                     <option value="@detector">@detector</option>
                                 }
                             }
@@ -87,10 +95,12 @@
                         Click="@(() => advanced = !advanced)" Disabled="@Busy" />
                 @if (advanced) {
                     <Grid Columns="1" ColumnsMd="2" Gap="LayoutGap.Small">
-                        <FormField Text="Agent ID"><TextInput @bind-Value="edit.Agent" @bind-Value:after="ClearPreview" Immediate="true" disabled="@Busy" /></FormField>
-                        <FormField Text="Project ID"><TextInput @bind-Value="edit.Project" @bind-Value:after="ClearPreview" Immediate="true" disabled="@Busy" /></FormField>
-                        <FormField Text="Workflow ID"><TextInput @bind-Value="edit.Workflow" @bind-Value:after="ClearPreview" Immediate="true" disabled="@Busy" /></FormField>
-                        <FormField Text="Process ID"><TextInput @bind-Value="edit.Process" @bind-Value:after="ClearPreview" Immediate="true" disabled="@Busy" /></FormField>
+                        @if (!edit.InspectOutput) {
+                            <FormField Text="Agent ID"><TextInput @bind-Value="edit.Agent" @bind-Value:after="ClearPreview" Immediate="true" disabled="@Busy" /></FormField>
+                            <FormField Text="Project ID"><TextInput @bind-Value="edit.Project" @bind-Value:after="ClearPreview" Immediate="true" disabled="@Busy" /></FormField>
+                            <FormField Text="Workflow ID"><TextInput @bind-Value="edit.Workflow" @bind-Value:after="ClearPreview" Immediate="true" disabled="@Busy" /></FormField>
+                            <FormField Text="Process ID"><TextInput @bind-Value="edit.Process" @bind-Value:after="ClearPreview" Immediate="true" disabled="@Busy" /></FormField>
+                        }
                         <FormField Text="Clear below"><NumberInput @bind-Value="edit.Low" min="0" max="1" step="0.01" disabled="@Busy" /></FormField>
                         <FormField Text="Risk at or above"><NumberInput @bind-Value="edit.High" min="0" max="1" step="0.01" disabled="@Busy" /></FormField>
                         <FormField Text="Timeout (ms)"><NumberInput @bind-Value="edit.Timeout" min="50" max="120000" disabled="@Busy" /></FormField>
@@ -101,25 +111,30 @@
             </FormSection>
             <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
                 <FormSection Title="Draft rules" Description="Any enforcing denial stops the request. Uninspected attachments are unresolved by default.">
-                    @if (edit.Rules.Count == 0) {
+                    @if (edit.Rules.Count + edit.OutputRules.Count == 0) {
                         <TextBlock Value="No rules in this draft." />
                     }
-                    @foreach (var rule in edit.Rules) {
+                    @foreach (var rule in edit.Rules.Concat(edit.OutputRules)) {
+                        var output = edit.OutputRules.Contains(rule);
                         <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.SpaceBetween">
-                            <TextBlock Value="@($"{rule.Name} · {rule.Mode} · {rule.Detector}")" TextStyle="TextStyle.Subtitle2" />
+                            <TextBlock Value="@($"{(output ? "Output" : "Input")} · {rule.Name} · {rule.Mode} · {rule.Detector}")" TextStyle="TextStyle.Subtitle2" />
                             <Button Text="Remove" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@Busy" Click="@(() => edit.Remove(rule))" />
                         </Cluster>
-                        <TextBlock Value="@Details(rule)" TextStyle="TextStyle.Caption" />
+                        <TextBlock Value="@Details(rule, output)" TextStyle="TextStyle.Caption" />
                     }
                 </FormSection>
                 <FormSection Title="Simulate the draft" Description="Uses the entry point and scope above, even when the live policy is off. Decision rules may load a local model.">
                     <TextAreaInput @bind-Value="edit.Sample" @bind-Value:after="ClearPreview" Rows="3" Immediate="true" Disabled="@Busy" maxlength="65536"
                                    aria-label="Sample prompt" data-testid="policy-sample" />
-                    <Cluster Gap="LayoutGap.Small">
-                        <CheckBox TValue="bool" @bind-Value="edit.HasAttachments" @bind-Value:after="ClearPreview" Disabled="@Busy" aria-label="Include attachment" />
-                        <TextBlock Value="Include an uninspected attachment" />
-                    </Cluster>
-                    <Button Text="Simulate" Disabled="@(Busy || edit.Rules.Count == 0 || string.IsNullOrWhiteSpace(edit.Sample))"
+                    @if (edit.InspectOutput) {
+                        <TextBlock Value="@($"Simulate output rules · {edit.SimulationKind}")" />
+                    } else {
+                        <Cluster Gap="LayoutGap.Small">
+                            <CheckBox TValue="bool" @bind-Value="edit.HasAttachments" @bind-Value:after="ClearPreview" Disabled="@Busy" aria-label="Include attachment" />
+                            <TextBlock Value="Include an uninspected attachment" />
+                        </Cluster>
+                    }
+                    <Button Text="Simulate" Disabled="@(Busy || (edit.InspectOutput ? edit.OutputRules : edit.Rules).Count == 0 || string.IsNullOrWhiteSpace(edit.Sample))"
                             Click="@(() => Simulate.InvokeAsync())" data-testid="policy-simulate" />
                     @if (edit.Preview is { } preview) {
                         <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" role="status" data-testid="policy-preview">
@@ -128,7 +143,9 @@
                             } else {
                                 @if (PreviewDecision is { } decision) {
                                     <Alert AlertStyle="@(decision.Allowed ? AlertStyle.Success : AlertStyle.Warning)">
-                                        <TextBlock Value="@(decision.Allowed ? "The draft would allow this input." : "The draft would block this input.")"
+                                        <TextBlock Value="@(edit.InspectOutput
+                                                       ? decision.Allowed ? "The draft would release this output." : "The draft would withhold this output."
+                                                       : decision.Allowed ? "The draft would allow this input." : "The draft would block this input.")"
                                                    TextStyle="TextStyle.Subtitle2" data-testid="policy-action" />
                                     </Alert>
                                 }
@@ -166,7 +183,12 @@
                     <TextBlock Value="Enable firewall" />
                     <CheckBox TValue="bool" @bind-Value="edit.Confirm" Disabled="@Busy" aria-label="Confirm publication" data-testid="policy-confirm" />
                     <TextBlock Value="@(edit.Enabled ? "Confirm activation" : "Confirm off")" />
-                    <Button Text="Publish" Tone="ButtonTone.Primary" Disabled="@(Busy || !edit.Confirm || string.IsNullOrWhiteSpace(edit.Reason))"
+                    @if (edit.RemovingOutput) {
+                        <CheckBox TValue="bool" @bind-Value="edit.ConfirmRemoval" Disabled="@Busy" aria-label="Confirm output rule removal"
+                                  data-testid="policy-remove-output" />
+                        <TextBlock Value="Confirm removal or replacement of published output rules" />
+                    }
+                    <Button Text="Publish" Tone="ButtonTone.Primary" Disabled="@(Busy || !edit.ReadyToPublish)"
                             Click="@(() => Publish.InvokeAsync())" data-testid="policy-publish" />
                 </Cluster>
             </Grid>
@@ -195,7 +217,7 @@
                     <TextBlock Value="No live checks recorded." />
                 }
                 @foreach (var row in edit.Recent) {
-                    <TextBlock Value="@($"{row.AtUtc:u} · #{row.Revision} · {row.Channel} · {Describe(row)}")" />
+                    <TextBlock Value="@($"{row.AtUtc:u} · #{row.Revision} · {row.Channel} · {row.OutputKind?.ToString() ?? "Input"} · {Describe(row)}")" />
                 }
             </FormSection>
         } else {
@@ -245,9 +267,9 @@
         selected = View.Rules;
     }
 
-    private static string Details(PromptRule rule) {
+    private static string Details(PromptRule rule, bool output) {
         var values = new List<string> { string.Join(", ", rule.Channels), $"{rule.Low}–{rule.High}", $"{rule.TimeoutMs} ms",
-            rule.RequireAttachmentCoverage ? "Attachment coverage required" : "Text only" };
+            output ? "Completed output" : rule.RequireAttachmentCoverage ? "Attachment coverage required" : "Text only" };
         foreach (var (label, id) in new[] { ("Agent", rule.AgentId), ("Project", rule.ProjectId), ("Workflow", rule.WorkflowId),
             ("Process", rule.ProcessId), ("Question", rule.QuestionVersionId), ("Classifier", rule.ClassifierId), (rule.Model, rule.ProviderId) }) {
             if (id.HasValue) {

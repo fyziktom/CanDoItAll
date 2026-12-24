@@ -192,6 +192,13 @@ internal static class SandboxWorkspaceSeedBuilder
             }
         };
 
+        for (var index = 0; index < providers.Count; index++) {
+            var provider = providers[index];
+            providers[index] = provider with {
+                ConfigurationJson = ProviderSeedOrigin.RecordCreation(provider.ConfigurationJson, provider.Id, provider.DefaultModel)
+            };
+        }
+
         var providerIdsByKey = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase)
         {
             ["openai-default"] = openAiProviderId,

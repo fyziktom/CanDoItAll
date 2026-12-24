@@ -17,7 +17,7 @@ internal sealed class AgentFrameworkCatalogWarmupService(
     public async Task WarmupAsync(CancellationToken cancellationToken = default)
     {
         var stopwatch = Stopwatch.StartNew();
-        await organizationCatalogRepairService.EnsureCurrentOrganizationCatalogAsync(cancellationToken);
+        await organizationCatalogRepairService.ImportLegacyOrganizationCatalogAsync(cancellationToken);
         await processMockAgentCatalogService.EnsureCatalogAsync(cancellationToken);
         await technicalAgentBridge.SynchronizeDirectoryProjectionAsync(cancellationToken);
         await workflowExampleCatalogSeedService.EnsureSeededAsync(cancellationToken);

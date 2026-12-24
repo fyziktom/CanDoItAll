@@ -1,4 +1,7 @@
 @namespace CanDoItAll.AgentFramework.UI.Settings
+@if (Presentation.Lifecycle?.ConfigurationError is { Length: > 0 } policyError) {
+    <Alert AlertStyle="AlertStyle.Warning">@policyError</Alert>
+}
 @if (Presentation.ProvidersUnavailable) {
     <Alert AlertStyle="AlertStyle.Warning" data-testid="agents-voice-provider-warning">@Presentation.ProviderError</Alert>
 }
@@ -11,7 +14,19 @@
         <Button Text="Reload settings" Click="ReloadAsync" />
     }
 } else {
-    <fieldset disabled="@(Presentation.Status == VoiceSettingsStatus.AccessChanged)" class="min-w-0">
+    @if (Presentation.Status == VoiceSettingsStatus.Previewing || Presentation.PreviewTranscript is { Length: > 0 }) {
+        <Stack GapScale="LayoutGap.Small" Style="position:sticky;top:0;z-index:2;max-height:30vh;overflow:auto;overflow-wrap:anywhere">
+            @if (Presentation.Status == VoiceSettingsStatus.Previewing) {
+                <Button Text="Cancel test" Tone="ButtonTone.Default" Click="CancelPreviewAsync" data-testid="agents-voice-cancel-test" />
+                @if (Presentation.PreviewTranscript is { Length: > 0 } partialText) {
+                    <Alert AlertStyle="AlertStyle.Info" data-testid="agents-voice-test-partial">Live preview · May change · @partialText</Alert>
+                }
+            } else {
+                <Alert AlertStyle="AlertStyle.Info" data-testid="agents-voice-test-result">Test transcript · @Presentation.PreviewTranscript</Alert>
+            }
+        </Stack>
+    }
+    <fieldset disabled="@(Presentation.Status is VoiceSettingsStatus.AccessChanged or VoiceSettingsStatus.Previewing)" class="min-w-0">
 <Grid Gap="LayoutGap.Large"
       ColumnsLg="2"
       data-testid="agents-voice-settings">
@@ -19,39 +34,91 @@
         <TextBlock TextStyle="TextStyle.Eyebrow" Value="General voice" />
         <h2 class="mt-1 text-lg font-semibold text-chrome-950">Speech to text</h2>
         <Stack GapScale="LayoutGap.Medium" Class="mt-4">
+            <FormField Text="Microphone mode">
+                <SelectInput @bind-Value:get="draft.MicrophoneMode" @bind-Value:set="(AgentVoiceMicrophoneMode value) => draft = draft with { MicrophoneMode = value }" data-testid="agents-voice-mic-mode">
+                    <option value="@AgentVoiceMicrophoneMode.AfterStop">Send recording after Stop</option>
+                    <option value="@AgentVoiceMicrophoneMode.Live">Stream live to OpenAI</option>
+                </SelectInput>
+            </FormField>
+            <TextBlock TextStyle="TextStyle.Caption">File uploads always use the recording profile. Live audio leaves your browser immediately.</TextBlock>
             <label class="ui-checkbox-option">
                 <InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" data-testid="agents-voice-stt-enabled" @bind-Value:get="draft.SpeechEnabled" @bind-Value:set="(bool value) => draft = draft with { SpeechEnabled = value }" />
-                <span>Enable speech input</span>
+                <span>Enable recording and file transcription</span>
             </label>
             <FormField Text="Driver">
-                <SelectInput @bind-Value:get="draft.SpeechDriver" @bind-Value:set="(AgentVoiceDriverKind value) => draft = draft with { SpeechDriver = value }" class="form-input ui-input ui-input--outlined">
-                    <option value="@AgentVoiceDriverKind.OpenAi">OpenAI</option>
+                <SelectInput @bind-Value:get="draft.SpeechDriver" @bind-Value:set="ChangeSpeechDriver" data-testid="agents-voice-stt-driver" class="form-input ui-input ui-input--outlined">
+                    <option value="@AgentVoiceDriverKind.OpenAi">OpenAI HTTP</option>
+                    <option value="@AgentVoiceDriverKind.VoiceHttp">Voice HTTP</option>
                 </SelectInput>
             </FormField>
             <FormField Text="Provider">
-                <SelectInput data-testid="agents-voice-stt-provider" @bind-Value:get="draft.SpeechProviderId" @bind-Value:set="(Guid? value) => draft = draft with { SpeechProviderId = value }" class="form-input ui-input ui-input--outlined">
+                <SelectInput data-testid="agents-voice-stt-provider" @bind-Value:get="draft.SpeechProviderId" @bind-Value:set="ChangeSpeechProvider" class="form-input ui-input ui-input--outlined">
                     <option value="">Select provider</option>
-                    @if (draft.SpeechProviderId is { } speechProvider && !Presentation.Providers.Any(provider => provider.Id == speechProvider)) {
+                    @if (draft.SpeechProviderId is { } speechProvider && SpeechProvider is null) {
                         <option value="@speechProvider.ToString("D")">Existing provider (unavailable in current catalog)</option>
                     }
-                    @foreach (var provider in Presentation.Providers) {
-                        <option value="@provider.Id.ToString("D")">@provider.Name (@provider.DefaultModel)</option>
+                    @foreach (var provider in SpeechProviders) {
+                        <option value="@provider.Id.ToString("D")">@provider.Name · @provider.Recipient</option>
                     }
                 </SelectInput>
             </FormField>
             <FormField Text="Model">
-                <TextInput @bind-Value:get="draft.SpeechModel" @bind-Value:set="(string value) => draft = draft with { SpeechModel = value }" class="form-input ui-input ui-input--outlined" data-testid="agents-voice-stt-model" />
+                <TextInput @bind-Value:get="draft.SpeechModel" @bind-Value:set="(string value) => draft = draft with { SpeechModel = value }" readonly="@(draft.SpeechDriver == AgentVoiceDriverKind.VoiceHttp)" class="form-input ui-input ui-input--outlined" data-testid="agents-voice-stt-model" />
             </FormField>
-            @if (AgentVoiceDefaults.UsesLanguageList(draft.SpeechModel)) {
+            @if (FileRouteError is { } fileError) {
+                <Alert AlertStyle="AlertStyle.Warning" data-testid="agents-voice-file-error">@fileError</Alert>
+            }
+            @if (SpeechProvider?.IsPublicOpenAi == true && Presentation.Lifecycle?.FindPublic(AgentProviderOperationKind.TranscribeSpeech, draft.SpeechModel) is { } recordingWarning) {
+                <Alert AlertStyle="AlertStyle.Warning">@recordingWarning.Notice(DateOnly.FromDateTime(DateTime.UtcNow))</Alert>
+            }
+            @if (SpeechProvider?.IsPublicOpenAi == true && AgentVoiceDefaults.UsesLanguageList(draft.SpeechModel)) {
                 <TextBlock TextStyle="TextStyle.Caption" Value="@($"OpenAI · USD {AgentVoiceDefaults.OpenAiTranscriptionUsdPerMinute} per minute of audio")" />
+            } else {
+                <TextBlock TextStyle="TextStyle.Caption">@(SpeechProvider?.Audio is null ? "Workspace model" : "Model from profile") · Recording format from browser · Price unknown</TextBlock>
             }
             <FormField Text="Language">
                 <TextInput @bind-Value:get="draft.Language" @bind-Value:set="(string value) => draft = draft with { Language = value }" class="form-input ui-input ui-input--outlined" data-testid="agents-voice-stt-language" />
             </FormField>
             <FormField Text="Prompt" Class="w-full">
                 <TextAreaInput Value="@draft.Prompt" ValueChanged="@(value => draft = draft with { Prompt = value ?? string.Empty })"
-                          Rows="6" Class="w-full" data-testid="agents-voice-stt-prompt" />
+                           Rows="2" Class="w-full" data-testid="agents-voice-stt-prompt" />
             </FormField>
+            <Button Text="Test recording · 4 seconds" Icon="mic" Tone="ButtonTone.Default" Click="TestFileAsync"
+                    Disabled="@(TestBlocked || FileRouteError is not null || SpeechProvider is null || string.IsNullOrWhiteSpace(draft.SpeechModel))" data-testid="agents-voice-test-file" />
+            <label class="ui-checkbox-option">
+                <InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" data-testid="agents-voice-live-enabled" @bind-Value:get="draft.LiveEnabled" @bind-Value:set="(bool value) => draft = draft with { LiveEnabled = value }" />
+                <span>Enable live transcription</span>
+            </label>
+            @if (draft.LiveEnabled || draft.MicrophoneMode == AgentVoiceMicrophoneMode.Live || draft.LiveProviderId.HasValue) {
+                <FormField Text="Live provider">
+                    <SelectInput @bind-Value:get="draft.LiveProviderId" @bind-Value:set="(Guid? value) => draft = draft with { LiveProviderId = value }" data-testid="agents-voice-live-provider">
+                        <option value="">Select provider</option>
+                        @if (draft.LiveProviderId is { } liveProvider && LiveProvider is null) {
+                            <option value="@liveProvider.ToString("D")">Existing provider (unavailable in current catalog)</option>
+                        }
+                        @foreach (var provider in Presentation.Providers.Where(p => p.SupportsRealtime)) {
+                            <option value="@provider.Id.ToString("D")">@provider.Name · @provider.Recipient</option>
+                        }
+                    </SelectInput>
+                </FormField>
+                <FormField Text="Live model">
+                    <SelectInput @bind-Value:get="draft.LiveModel" @bind-Value:set="(string value) => draft = draft with { LiveModel = value }" data-testid="agents-voice-live-model">
+                        @if (draft.LiveModel != AgentVoiceDefaults.OpenAiLiveTranscriptionModel) {
+                            <option value="@draft.LiveModel">@draft.LiveModel (unsupported)</option>
+                        }
+                        <option value="@AgentVoiceDefaults.OpenAiLiveTranscriptionModel">@AgentVoiceDefaults.OpenAiLiveTranscriptionModel</option>
+                    </SelectInput>
+                </FormField>
+                <FormField Text="Live language (optional)">
+                    <TextInput @bind-Value:get="draft.LiveLanguage" @bind-Value:set="(string value) => draft = draft with { LiveLanguage = value }" data-testid="agents-voice-live-language" />
+                </FormField>
+                <TextBlock TextStyle="TextStyle.Caption">OpenAI Realtime · PCM mono, 24 kHz · Price unknown</TextBlock>
+                @if (LiveInvalid) {
+                    <Alert AlertStyle="AlertStyle.Warning">Choose an available live profile and model, then enable live transcription before using the live microphone.</Alert>
+                }
+                <Button Text="Test live microphone · 4 seconds" Icon="mic" Tone="ButtonTone.Default" Click="TestLiveAsync"
+                        Disabled="@(TestBlocked || LiveProvider is null || draft.LiveModel != AgentVoiceDefaults.OpenAiLiveTranscriptionModel)" data-testid="agents-voice-test-live" />
+            }
         </Stack>
     </SurfaceCard>
 
@@ -64,58 +131,87 @@
                 <span>Enable spoken responses</span>
             </label>
             <FormField Text="Driver">
-                <SelectInput @bind-Value:get="draft.SynthesisDriver" @bind-Value:set="(AgentVoiceDriverKind value) => draft = draft with { SynthesisDriver = value }" class="form-input ui-input ui-input--outlined">
-                    <option value="@AgentVoiceDriverKind.OpenAi">OpenAI</option>
+                <SelectInput @bind-Value:get="draft.SynthesisDriver" @bind-Value:set="ChangeSynthesisDriver" data-testid="agents-voice-tts-driver" class="form-input ui-input ui-input--outlined">
+                    <option value="@AgentVoiceDriverKind.OpenAi">OpenAI HTTP</option>
+                    <option value="@AgentVoiceDriverKind.VoiceHttp">Voice HTTP</option>
+                    <option value="@AgentVoiceDriverKind.OpenAiRealtime">OpenAI Realtime</option>
                 </SelectInput>
             </FormField>
             <FormField Text="Provider">
-                <SelectInput data-testid="agents-voice-tts-provider" @bind-Value:get="draft.SynthesisProviderId" @bind-Value:set="(Guid? value) => draft = draft with { SynthesisProviderId = value }" class="form-input ui-input ui-input--outlined">
+                <SelectInput data-testid="agents-voice-tts-provider" @bind-Value:get="draft.SynthesisProviderId" @bind-Value:set="ChangeSynthesisProvider" class="form-input ui-input ui-input--outlined">
                     <option value="">Select provider</option>
-                    @if (draft.SynthesisProviderId is { } synthesisProvider && !Presentation.Providers.Any(provider => provider.Id == synthesisProvider)) {
+                    @if (draft.SynthesisProviderId is { } synthesisProvider && SynthesisProvider is null) {
                         <option value="@synthesisProvider.ToString("D")">Existing provider (unavailable in current catalog)</option>
                     }
-                    @foreach (var provider in Presentation.Providers) {
-                        <option value="@provider.Id.ToString("D")">@provider.Name (@provider.DefaultModel)</option>
+                    @foreach (var provider in SynthesisProviders) {
+                        <option value="@provider.Id.ToString("D")">@provider.Name · @provider.Recipient</option>
                     }
                 </SelectInput>
             </FormField>
             <Grid Gap="LayoutGap.Medium" ColumnsMd="2">
                 <FormField Text="Model">
-                    <TextInput @bind-Value:get="draft.SynthesisModel" @bind-Value:set="(string value) => draft = draft with { SynthesisModel = value }" class="form-input ui-input ui-input--outlined" data-testid="agents-voice-tts-model" />
+                    <TextInput @bind-Value:get="draft.SynthesisModel" @bind-Value:set="(string value) => draft = draft with { SynthesisModel = value }" readonly="@(draft.SynthesisDriver != AgentVoiceDriverKind.OpenAi)" class="form-input ui-input ui-input--outlined" data-testid="agents-voice-tts-model" />
                 </FormField>
                 <FormField Text="Voice">
-                    <SelectInput @bind-Value:get="draft.VoiceId" @bind-Value:set="(string value) => draft = draft with { VoiceId = value }" class="form-input ui-input ui-input--outlined" data-testid="agents-voice-default-voice">
-                        @foreach (var voiceId in AgentVoiceDefaults.OpenAiVoiceIds) {
+                    <SelectInput @bind-Value:get="draft.VoiceId" @bind-Value:set="(string value) => draft = draft with { VoiceId = value }" disabled="@(Voices.Count == 0 && draft.VoiceId.Length == 0)" class="form-input ui-input ui-input--outlined" data-testid="agents-voice-default-voice">
+                        @if (Voices.Count == 0 || draft.VoiceId.Length == 0) {
+                            <option value="">@(Voices.Count == 0 ? "Provider decides" : "Select voice")</option>
+                        }
+                        @if (draft.VoiceId.Length > 0 && !Voices.Contains(draft.VoiceId)) {
+                            <option value="@draft.VoiceId">@draft.VoiceId (unavailable)</option>
+                        }
+                        @foreach (var voiceId in Voices) {
                             <option value="@voiceId">@voiceId</option>
                         }
                     </SelectInput>
                 </FormField>
             </Grid>
-            @if (AgentVoiceDefaults.UsesDefaultSpeechPricing(draft.SynthesisModel)) {
+            @if (SpeechRouteError is { } routeError) {
+                <Alert AlertStyle="AlertStyle.Warning" data-testid="agents-voice-speech-error">@routeError</Alert>
+            }
+            @if (draft.SynthesisDriver == AgentVoiceDriverKind.OpenAiRealtime) {
+                <Alert AlertStyle="AlertStyle.Warning">Realtime speech may rephrase text. Use it only when exact wording is optional.</Alert>
+            } else if (SynthesisProvider?.IsPublicOpenAi == true && Presentation.Lifecycle?.FindPublic(AgentProviderOperationKind.SynthesizeSpeech, draft.SynthesisModel) is { } speechWarning) {
+                <Alert AlertStyle="AlertStyle.Warning">@speechWarning.Notice(DateOnly.FromDateTime(DateTime.UtcNow))</Alert>
+            }
+            @if (SynthesisProvider?.IsPublicOpenAi == true && draft.SynthesisDriver == AgentVoiceDriverKind.OpenAi && AgentVoiceDefaults.UsesDefaultSpeechPricing(draft.SynthesisModel)) {
                 <TextBlock TextStyle="TextStyle.Caption" Value="@($"OpenAI · USD {AgentVoiceDefaults.OpenAiSpeechUsdPerMillionTextInputTokens} per million text input tokens and USD {AgentVoiceDefaults.OpenAiSpeechUsdPerMillionAudioOutputTokens} per million audio output tokens")" />
+            } else {
+                <TextBlock TextStyle="TextStyle.Caption">@(SynthesisProvider?.Audio is null ? "Workspace model" : "Model from profile") · Price unknown</TextBlock>
             }
             <FormField Text="Output format">
                 <SelectInput data-testid="agents-voice-format" @bind-Value:get="draft.ResponseFormat" @bind-Value:set="(string value) => draft = draft with { ResponseFormat = value }" class="form-input ui-input ui-input--outlined">
-                    @foreach (var format in AgentVoiceDefaults.ResponseFormats) {
+                    @if (!Formats.Contains(draft.ResponseFormat)) {
+                        <option value="@draft.ResponseFormat">@draft.ResponseFormat (unsupported)</option>
+                    }
+                    @foreach (var format in Formats) {
                         <option value="@format">@format</option>
                     }
                 </SelectInput>
             </FormField>
+            @if (draft.SynthesisDriver == AgentVoiceDriverKind.OpenAi) {
+                <FormField Text="Speech instructions" Class="w-full">
+                    <TextAreaInput Value="@draft.Instructions" ValueChanged="@(value => draft = draft with { Instructions = value ?? string.Empty })" Rows="2" Class="w-full" data-testid="agents-voice-instructions" />
+                </FormField>
+            }
             <FormField Text="Sample text" Class="w-full">
                 <TextAreaInput Value="@draft.SampleText" ValueChanged="@(value => draft = draft with { SampleText = value ?? string.Empty })"
                           Rows="4" Class="w-full" data-testid="agents-voice-sample-text" />
             </FormField>
+            <TextBlock TextStyle="TextStyle.Caption">Tests use the current draft without saving. Provider charges and history settings apply.</TextBlock>
+            <Button Text="Test speech without saving" Icon="volume_up" Tone="ButtonTone.Default" Click="TestSpeechAsync"
+                    Disabled="@(TestBlocked || SpeechRouteError is not null || SynthesisProvider is null || string.IsNullOrWhiteSpace(draft.SampleText))" data-testid="agents-voice-test-speech" />
             <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                 <Button Text="Save voice settings"
                         Icon="save"
-                        Disabled="@(Presentation.IsBusy || Presentation.Editor.NeedsReview || Presentation.Editor.OutcomeUnknown)"
+                        Disabled="@(TestBlocked || InvalidSelection)"
                         IsBusy="@Presentation.IsBusy"
                         Click="SaveAsync"
                         data-testid="agents-voice-save" />
-                <Button Text="Play sample"
+                <Button Text="Save and play sample"
                         Icon="volume_up"
                         Tone="ButtonTone.Default"
-                        Disabled="@(Presentation.IsBusy || Presentation.Editor.NeedsReview || Presentation.Editor.OutcomeUnknown)"
+                        Disabled="@(TestBlocked || InvalidSelection)"
                         IsBusy="@Presentation.IsPlaying"
                         Click="PlaySampleAsync"
                         data-testid="agents-voice-play-sample" />
@@ -150,6 +246,76 @@
         }
     }
     private VoiceSettingsValues Submission => draft with { UpdatedAtUtc = Presentation.Editor.Original!.UpdatedAtUtc };
+    private IEnumerable<VoiceSettingsProvider> SpeechProviders => Presentation.Providers.Where(p => p.CanTranscribe(draft.SpeechDriver));
+    private IEnumerable<VoiceSettingsProvider> SynthesisProviders => Presentation.Providers.Where(p => p.CanSpeak(draft.SynthesisDriver));
+    private VoiceSettingsProvider? SpeechProvider => SpeechProviders.FirstOrDefault(p => p.Id == draft.SpeechProviderId);
+    private VoiceSettingsProvider? SynthesisProvider => SynthesisProviders.FirstOrDefault(p => p.Id == draft.SynthesisProviderId);
+    private VoiceSettingsProvider? LiveProvider => Presentation.Providers.FirstOrDefault(p => p.SupportsRealtime && p.Id == draft.LiveProviderId);
+    private IReadOnlyList<string> Voices => draft.SynthesisDriver switch {
+        AgentVoiceDriverKind.VoiceHttp => SynthesisProvider?.Audio?.Voices ?? [],
+        AgentVoiceDriverKind.OpenAiRealtime => AgentVoiceDefaults.OpenAiRealtimeVoiceIds,
+        _ => AgentVoiceDefaults.OpenAiVoiceIds
+    };
+    private IReadOnlyList<string> Formats => draft.SynthesisDriver == AgentVoiceDriverKind.OpenAi ? AgentVoiceDefaults.ResponseFormats : [AgentVoiceDefaults.WaveFormat];
+    private bool TestBlocked => Presentation.IsBusy || Presentation.Editor.NeedsReview || Presentation.Editor.OutcomeUnknown;
+    private bool LiveInvalid => draft.MicrophoneMode == AgentVoiceMicrophoneMode.Live && !draft.LiveEnabled ||
+        draft.LiveEnabled && (LiveProvider is null || draft.LiveModel != AgentVoiceDefaults.OpenAiLiveTranscriptionModel);
+    private bool InvalidSelection => LiveInvalid || draft.SpeechEnabled && FileRouteError is not null ||
+        draft.SynthesisEnabled && SpeechRouteError is not null;
+    private string? FileRouteError => draft.SpeechDriver switch {
+        AgentVoiceDriverKind.OpenAi when ProviderAudioCapabilityPolicy.IsRealtimeModel(draft.SpeechModel.Trim()) =>
+            "A live microphone model cannot process file uploads. Choose a transcription model for recordings.",
+        AgentVoiceDriverKind.VoiceHttp when SpeechProvider?.Audio?.TranscriptionModel != draft.SpeechModel =>
+            "Choose a Voice HTTP profile that declares a transcription model.",
+        _ => null
+    };
+    private string? SpeechRouteError => draft.SynthesisDriver switch {
+        AgentVoiceDriverKind.OpenAi when ProviderAudioCapabilityPolicy.IsRealtimeModel(draft.SynthesisModel.Trim()) =>
+            "Choose OpenAI Realtime in Driver to use a Realtime model.",
+        AgentVoiceDriverKind.VoiceHttp when SynthesisProvider?.Audio?.SpeechModel != draft.SynthesisModel =>
+            "Choose a Voice HTTP profile that declares a speech model.",
+        AgentVoiceDriverKind.VoiceHttp when SynthesisProvider?.Audio?.AllowsVoice(draft.VoiceId) != true =>
+            "Choose a voice supported by the selected profile.",
+        AgentVoiceDriverKind.OpenAiRealtime when SynthesisProvider is null || draft.SynthesisModel != AgentVoiceDefaults.OpenAiRealtimeSpeechModel =>
+            "Choose a compatible OpenAI Realtime profile and speech model.",
+        _ when !Formats.Contains(draft.ResponseFormat) || draft.SynthesisDriver != AgentVoiceDriverKind.VoiceHttp && !Voices.Contains(draft.VoiceId) =>
+            "Choose a compatible voice and audio format.",
+        _ => null
+    };
+    private void ChangeSpeechDriver(AgentVoiceDriverKind value) {
+        if (value != draft.SpeechDriver) {
+            draft = draft with { SpeechDriver = value, SpeechProviderId = null, Language = "", Prompt = "",
+                SpeechModel = value == AgentVoiceDriverKind.OpenAi ? AgentVoiceDefaults.OpenAiTranscriptionModel : "" };
+        }
+    }
+    private void ChangeSpeechProvider(Guid? value) {
+        var provider = SpeechProviders.FirstOrDefault(p => p.Id == value);
+        draft = draft with { SpeechProviderId = value, SpeechModel = draft.SpeechDriver == AgentVoiceDriverKind.VoiceHttp
+            ? provider?.Audio?.TranscriptionModel ?? "" : draft.SpeechModel };
+    }
+    private void ChangeSynthesisDriver(AgentVoiceDriverKind value) {
+        if (value == draft.SynthesisDriver) {
+            return;
+        }
+        draft = draft with { SynthesisDriver = value, SynthesisProviderId = null, Instructions = "",
+            SynthesisModel = value switch {
+                AgentVoiceDriverKind.OpenAi => AgentVoiceDefaults.OpenAiSpeechModel,
+                AgentVoiceDriverKind.OpenAiRealtime => AgentVoiceDefaults.OpenAiRealtimeSpeechModel,
+                _ => ""
+            },
+            VoiceId = value == AgentVoiceDriverKind.VoiceHttp ? "" : AgentVoiceDefaults.OpenAiVoiceId,
+            ResponseFormat = value == AgentVoiceDriverKind.OpenAi ? AgentVoiceDefaults.ResponseFormat : AgentVoiceDefaults.WaveFormat };
+    }
+    private void ChangeSynthesisProvider(Guid? value) {
+        var provider = SynthesisProviders.FirstOrDefault(p => p.Id == value);
+        draft = draft.SynthesisDriver == AgentVoiceDriverKind.VoiceHttp
+            ? draft with { SynthesisProviderId = value, SynthesisModel = provider?.Audio?.SpeechModel ?? "", VoiceId = "" }
+            : draft with { SynthesisProviderId = value };
+    }
+    private Task TestFileAsync() => Intent.InvokeAsync(new(Presentation.Generation, VoiceSettingsAction.PreviewFile, Submission));
+    private Task TestLiveAsync() => Intent.InvokeAsync(new(Presentation.Generation, VoiceSettingsAction.PreviewLive, Submission));
+    private Task TestSpeechAsync() => Intent.InvokeAsync(new(Presentation.Generation, VoiceSettingsAction.PreviewSpeech, Submission));
+    private Task CancelPreviewAsync() => Intent.InvokeAsync(new(Presentation.Generation, VoiceSettingsAction.CancelPreview));
     private Task SaveAsync() => Intent.InvokeAsync(new(Presentation.Generation, VoiceSettingsAction.Save, Submission));
     private Task ReloadAsync() => Intent.InvokeAsync(new(Presentation.Generation, VoiceSettingsAction.Compare));
     private Task PlaySampleAsync() => Intent.InvokeAsync(new(Presentation.Generation, VoiceSettingsAction.PlaySample, Submission));

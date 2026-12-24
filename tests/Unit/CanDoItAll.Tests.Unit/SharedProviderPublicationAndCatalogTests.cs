@@ -65,6 +65,52 @@ public sealed class SharedProviderPublicationAndCatalogTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Mixed_profile_withdraws_only_the_dedicated_decision_route_from_existing_chat_publication(bool dedicatedDefault) {
+        const string chat = "chat-model";
+        const string decision = "decision-model";
+        var profile = CreateProfile(defaultModel: dedicatedDefault ? decision : chat,
+            suggestedModels: [dedicatedDefault ? chat : decision]);
+        var policy = CreatePolicy();
+        var original = CreateProjectionSource(profile, policy, isPublished: true);
+        var before = SharedProviderCatalogProjector.Project(SourceInstanceId, [original]);
+        var oldChat = FindPublishedModel(before, chat);
+        var oldDecision = FindPublishedModel(before, decision);
+
+        profile.ExtraSettingsJson = DecisionModelPolicy.Write(profile.ExtraSettingsJson, [
+            new(decision, DecisionProtocol.OpenAI, profile.BaseUrl, DecisionOnly: true),
+            new(chat, DecisionProtocol.OpenAI, profile.BaseUrl)
+        ]);
+        var runtime = SharedProviderThinkingCapabilityMapper.CreateSourceProvider(profile);
+        Assert.True(DecisionModelPolicy.Supports(runtime, new(profile.Id, decision, DecisionProtocol.OpenAI)));
+        Assert.False(DecisionModelPolicy.SupportsChat(runtime, decision));
+        Assert.True(DecisionModelPolicy.SupportsChat(runtime, chat));
+        var eligibility = policy.Evaluate(profile, CreateManifest(profile.ConnectorPluginKey), requiredSecretExists: true);
+        Assert.True(eligibility.IsEligible);
+        Assert.Equal(chat, Assert.Single(eligibility.Models).UpstreamModelId);
+        var after = SharedProviderCatalogProjector.Project(SourceInstanceId, [original with { Eligibility = eligibility }]);
+        var publication = Assert.Single(after.Catalog.Providers);
+        Assert.Equal(oldChat.Id, publication.DefaultModelId);
+        Assert.Equal(oldChat.Id, Assert.Single(publication.Models).Id);
+        Assert.False(after.RoutingIndex.ContainsKey(oldDecision.Id));
+        Assert.NotEqual(before.EntityTag, after.EntityTag);
+    }
+
+    [Fact]
+    public void Profile_with_only_a_dedicated_decision_model_cannot_publish_a_chat_route() {
+        var profile = CreateProfile(defaultModel: "decision-model");
+        profile.ExtraSettingsJson = DecisionModelPolicy.Write(profile.ExtraSettingsJson,
+            [new(profile.DefaultModel, DecisionProtocol.OpenAI, profile.BaseUrl, DecisionOnly: true)]);
+        var source = CreateProjectionSource(profile, CreatePolicy(), isPublished: true);
+        Assert.False(source.Eligibility.IsEligible);
+        Assert.Empty(source.Eligibility.Models);
+        var projection = SharedProviderCatalogProjector.Project(SourceInstanceId, [source]);
+        Assert.Empty(projection.Catalog.Providers);
+        Assert.Empty(projection.RoutingIndex);
+    }
+
+    [Theory]
     [InlineData(ProviderConnectorKeys.OpenAi, AgentFrameworkProviderKind.OpenAi, ProviderProfilePurpose.Chat)]
     [InlineData(ProviderConnectorKeys.OpenAi, AgentFrameworkProviderKind.OpenAi, ProviderProfilePurpose.ImageGeneration)]
     [InlineData(OllamaProviderAdministrationConnector.PluginKey, AgentFrameworkProviderKind.Ollama, ProviderProfilePurpose.Chat)]

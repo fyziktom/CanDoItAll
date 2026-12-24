@@ -2,14 +2,12 @@ namespace CanDoItAll.Modules.Prompts;
 
 public static class PromptExperimentDetectors {
     public const int MaximumBatchSize = 128;
-    private static readonly Lazy<PromptRiskModel> Classifier = new(() =>
-        PromptRiskModel.Train(PromptSafetyCorpus.Samples().ToArray(), CancellationToken.None));
 
     public static IReadOnlyList<PromptExperimentTarget> Targets { get; } = Array.AsReadOnly(
         Enum.GetValues<PromptExperimentMethod>().Where(method => method.IsDetector() &&
             (method != PromptExperimentMethod.Semantic || PromptSemanticDetector.IsAvailable))
             .Select(method => new PromptExperimentTarget(Guid.Empty, "Built-in", PromptSafetyCorpus.Version, method,
-                $"{PromptSafetyCorpus.Version}/{method}/1", Images: false, MaximumTextLength: PromptTestSuiteLimits.MaximumInputLength,
+                $"{PromptSafetyCorpus.Version}/{method}/{PromptRiskModel.CurrentVersion}", Images: false, MaximumTextLength: PromptTestSuiteLimits.MaximumInputLength,
                 SupportsLocalBatch: true, SupportsBudget: true))
             .ToArray());
 
@@ -63,16 +61,17 @@ public static class PromptExperimentDetectors {
         }
     }
 
-    private static async ValueTask<double?> RiskAsync(PromptExperimentMethod method, string text, CancellationToken token) =>
-        method switch {
-            PromptExperimentMethod.Pattern => PromptRiskModel.Pattern(text),
-            PromptExperimentMethod.Similarity => PromptRiskModel.Similarity(text),
-            PromptExperimentMethod.Classifier => Classifier.Value.Predict(text),
-            PromptExperimentMethod.Semantic => await PromptSemanticDetector.EvaluateAsync(text, token),
+    private static ValueTask<PromptEvidence> RiskAsync(PromptExperimentMethod method, string text, CancellationToken token) =>
+        PromptEvidence.ComputeAsync(method switch {
+            PromptExperimentMethod.Pattern => PromptDetector.Pattern,
+            PromptExperimentMethod.Similarity => PromptDetector.Similarity,
+            PromptExperimentMethod.Classifier => PromptDetector.Classifier,
+            PromptExperimentMethod.Semantic => PromptDetector.Semantic,
             _ => throw new PromptExperimentBlockedException()
-        };
+        }, text, null, token);
 
-    private static PromptExperimentResponse Response(PromptExperimentCandidate candidate, double? risk) =>
-        new(risk.HasValue ? PromptExperimentScoring.Label(risk.Value, candidate.Threshold) : "uncertain",
-            CostUsd: 0m, RiskScore: risk);
+    private static PromptExperimentResponse Response(PromptExperimentCandidate candidate, PromptEvidence risk) =>
+        new(PromptExperimentScoring.Label(risk, candidate.Threshold), CostUsd: 0m, RiskScore: risk.Score) {
+            Evidence = risk.Kind
+        };
 }

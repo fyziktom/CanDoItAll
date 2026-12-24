@@ -16,6 +16,11 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
     ILlmInvocationPort chat, IDecisionInvocationPort decisions, IRemoteChatBatchPort? batch = null)
     : IPromptExperimentInvoker, IPromptBatchInvoker {
 
+    private readonly record struct RowAccess(WebCurrentPrincipal Principal, Func<CancellationToken, ValueTask> Verify) {
+        public PromptCredential? Credential => !Principal.IsLocalOperator && Principal.Credential is { } credential
+            ? new(credential.Id) : null;
+    }
+
     public async Task<IReadOnlyList<PromptExperimentTarget>> TargetsAsync(CancellationToken token) {
         var identity = await RequireAsync(token);
         var profiles = await providers.ListProvidersAsync(token);
@@ -29,7 +34,7 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
     public async Task<PromptExperimentResponse> InvokeAsync(PromptExperimentInput input, CancellationToken token) {
         var principal = await RequireAsync(token);
         var route = input.Candidate.Target;
-        async ValueTask RevalidateAsync(CancellationToken ct) {
+        async ValueTask CheckOwnerAsync(CancellationToken ct) {
             if (await owners.RequireAsync(true, ct) != input.Owner || (await RequireAsync(ct)).Stamp != principal.Stamp) {
                 throw new UnauthorizedAccessException();
             }
@@ -43,30 +48,27 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
         if (route.Method.IsDetector() && !PromptExperimentDetectors.Targets.Contains(route)) {
             throw new PromptExperimentBlockedException();
         }
-        var text = input.Input;
+        var text = PromptExperimentInspection.Text(input);
         List<LlmAttachment> images = [];
-        if (input.Attachment is { } file) {
-            if (file.MediaType == "text/plain") {
-                text += "\n\n" + new UTF8Encoding(false, true).GetString(file.Data);
-            } else if (route.Images && file.MediaType is "image/png" or "image/jpeg") {
-                images.Add(new(file.MediaType == "image/png" ? "case.png" : "case.jpg", file.MediaType, file.Data));
-            } else {
+        if (input.Attachment is { MediaType: not "text/plain" } file) {
+            if (!route.Images || file.MediaType is not ("image/png" or "image/jpeg")) {
                 throw new PromptExperimentBlockedException();
             }
+            images.Add(new(file.MediaType == "image/png" ? "case.png" : "case.jpg", file.MediaType, file.Data));
         }
         var instruction = input.Candidate.Instruction;
-        if (text.Length > route.MaximumTextLength) {
-            throw new PromptExperimentBlockedException();
+        var access = new RowAccess(principal, CheckOwnerAsync);
+        var permission = await InspectRowAsync(input, text, access, token);
+        using var hold = ReserveOutput(permission);
+        async ValueTask RevalidateAsync(CancellationToken ct) {
+            await CheckOwnerAsync(ct);
+            await RequireCurrentAsync(permission, ct);
         }
-        var inspection = await firewall.InspectAsync(new(PromptChannel.Experiment,
-            string.IsNullOrWhiteSpace(instruction) ? text : instruction + "\n\n" + text,
-            HasAttachments: input.Attachment is not null), token);
-        if (!inspection.Allowed) {
-            throw new PromptExperimentBlockedException();
-        }
+        Task<PromptExperimentResponse> ReleaseAsync(PromptExperimentResponse response) =>
+            ReleaseOutputAsync(input.OperationId, response, permission, access, token);
         if (route.Method.IsDetector()) {
             await RevalidateAsync(token);
-            return await PromptExperimentDetectors.EvaluateAsync(input.Candidate, text, token);
+            return await ReleaseAsync(await PromptExperimentDetectors.EvaluateAsync(input.Candidate, text, token));
         }
         var profile = await ProfileAsync(route, token);
         if (input.MaxOutputTokens.HasValue && !route.SupportsBudget) {
@@ -96,14 +98,14 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
             if (input.MaxOutputTokens.HasValue) {
                 var actual = usage == LlmUsage.Zero ? null : RemoteBatchPolicy.ActualSynchronousCostUsd(profile,
                     route.Model, usage.InputTokens, usage.CachedInputTokens, usage.OutputTokens);
-                return Response(result.ResponseText, null, usage, actual);
+                return await ReleaseAsync(Response(result.ResponseText, null, usage, actual));
             }
             var tariff = ProviderExecutionPricing.Freeze(profile.Id, route.Model, profile.ModelPrices,
                 profile.PricingSourceRevision ?? "unversioned-runtime-profile");
             var price = ProviderExecutionPricing.Evaluate(tariff,
                 usage == LlmUsage.Zero ? null : usage.InputTokens, usage.CachedInputTokens, null,
                 usage == LlmUsage.Zero ? null : usage.OutputTokens, true);
-            return Response(result.ResponseText, null, usage, price.Currency == "USD" ? price.Amount : null);
+            return await ReleaseAsync(Response(result.ResponseText, null, usage, price.Currency == "USD" ? price.Amount : null));
         }
         var protocol = route.Method switch {
             PromptExperimentMethod.Ollama => DecisionProtocol.Ollama,
@@ -112,16 +114,48 @@ internal sealed partial class WebPromptExperimentInvoker(WebCurrentPrincipalReso
             _ => throw new PromptExperimentBlockedException()
         };
         var target = new DecisionTarget(profile.Id, route.Model, protocol);
-        var decision = await decisions.InvokeAsync(new(input.OperationId, target,
-            text, [new("predicate", instruction!)], Attachments: images) {
-            Caller = caller, Workload = HistoryWorkload.Batch, RevalidateAsync = RevalidateAsync
-        }, token);
+        DecisionResult decision;
+        try {
+            decision = await decisions.InvokeAsync(new(input.OperationId, target,
+                text, [new("predicate", instruction!)], Attachments: images) {
+                Caller = caller, Workload = HistoryWorkload.Batch, RevalidateAsync = RevalidateAsync,
+                ConfirmPolicyAsync = RevalidateAsync
+            }, token);
+        } catch (DecisionInvocationException failure) when (failure.Delivery == DecisionDelivery.NotSent) {
+            throw new PromptExperimentNotSentException();
+        }
         if (decision.OperationId != input.OperationId || decision.Target != target ||
             decision.Answers is not [{ Id: "predicate", Kind: DecisionQuestionKind.Predicate, Probability: { } probability }]) {
             throw new InvalidDataException("Unmatched decision result.");
         }
-        return Response(probability >= input.Candidate.Threshold ? "yes" : "no", probability, decision.Usage,
-            decision.Currency == "USD" ? decision.Cost : null);
+        return await ReleaseAsync(Response(probability >= input.Candidate.Threshold ? "yes" : "no", probability, decision.Usage,
+            decision.Currency == "USD" ? decision.Cost : null));
+    }
+
+    private static PromptOutputReservation? ReserveOutput(PromptAuthorization permission) {
+        if (!permission.Inspection.Allowed) {
+            throw new PromptExperimentBlockedException();
+        }
+        return permission.OutputMode == PromptOutputMode.Enforce
+            ? PromptOutputReservation.TryAcquire() ?? throw new PromptExperimentBlockedException()
+            : null;
+    }
+
+    private Task<PromptExperimentResponse> ReleaseOutputAsync(Guid operationId, PromptExperimentResponse response,
+        PromptAuthorization permission, RowAccess access, CancellationToken token) =>
+        PromptExperimentInspection.ReleaseAsync(firewall, operationId, response, permission, access.Verify, access.Credential, token);
+
+    private ValueTask<PromptAuthorization> InspectRowAsync(PromptExperimentInput input, string text,
+        RowAccess access, CancellationToken token) =>
+        firewall.AuthorizeAsync(PromptChannel.Experiment,
+            () => PromptExperimentInspection.Project(input, text, access.Verify, access.Credential), token);
+
+    private static async ValueTask RequireCurrentAsync(PromptAuthorization permission, CancellationToken token) {
+        try {
+            await permission.RequireCurrentAsync(token);
+        } catch (PromptPolicyUnavailableException) {
+            throw new PromptExperimentBlockedException();
+        }
     }
 
     private static PromptExperimentResponse Response(string text, double? probability, LlmUsage usage, decimal? cost) =>

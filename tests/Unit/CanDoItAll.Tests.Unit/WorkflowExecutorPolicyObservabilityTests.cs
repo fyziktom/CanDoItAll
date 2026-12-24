@@ -1,6 +1,8 @@
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
+using CanDoItAll.SharedKernel;
 using System.Text.Json;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework;
@@ -365,6 +367,84 @@ public sealed class WorkflowExecutorPolicyObservabilityTests
         Assert.Equal(2, executor.InvocationCount);
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public async Task Executor_rechecks_source_and_revision_after_started_without_retrying_revocation(int attempt, bool revokeSource) {
+        var executor = new RecordingPluginExecutor(CreatePluginDescriptor("plugin.policy.revoke")) { FailuresBeforeSuccess = 1 };
+        var node = CreateNode(executor.Descriptor.Id, "{}", WorkflowExecutorExecutionPolicy.Default with {
+            MaxRetryAttempts = 2, RetryDelayMilliseconds = 0
+        });
+        var definition = CreateDefinition(node);
+        var policy = new ExecutorInspection();
+        var credential = Guid.NewGuid();
+        using var scope = WorkflowExecutorExecutionAuditScope.Push(WorkflowRunId.New(),
+            new WorkflowLaunchOrigin.Api(new(WorkflowLaunchActorKind.User, "operator"), new("invocation")) {
+                HistoryCaller = new(HistoryAuthenticationKind.ManagedCredential, new ManagedCredentialId(credential))
+            });
+        var observer = new RecordingWorkflowExecutorExecutionObserver {
+            OnStarted = number => {
+                if (number == attempt) {
+                    policy.SourceCurrent = !revokeSource;
+                    policy.RevisionCurrent = revokeSource;
+                }
+            }
+        };
+        var invoker = new WorkflowExecutorInvoker(new WorkflowExecutorCatalog([executor]), [executor], observer,
+            firewall: policy, inputAdmission: policy);
+
+        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
+            await invoker.ExecuteAsync(definition, node, new WorkflowNodeInput("{}")));
+
+        Assert.Equal(revokeSource ? "source" : "revision", error.Message);
+        Assert.Equal(attempt - 1, executor.InvocationCount);
+        Assert.Equal(attempt * 2, observer.Records.Count);
+        Assert.Equal(WorkflowExecutorExecutionAuditStatus.Failed, observer.Records[^1].Status);
+        var inspection = Assert.Single(policy.Inspections);
+        Assert.Equal(new PromptCredential(credential), inspection.Credential);
+        Assert.Equal(definition.Id.Value, inspection.WorkflowId);
+        Assert.Equal(2 + attempt, policy.SourceChecks);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Executor_bypasses_inspection_work_but_keeps_disabled_revision_bound(bool changed) {
+        var executor = new RecordingPluginExecutor(CreatePluginDescriptor("plugin.policy.disabled"));
+        var node = CreateNode(executor.Descriptor.Id, "{}");
+        var policy = new ExecutorInspection { Enabled = false };
+        var observer = new RecordingWorkflowExecutorExecutionObserver { OnStarted = _ => policy.RevisionCurrent = !changed };
+        var invoker = new WorkflowExecutorInvoker(new WorkflowExecutorCatalog([executor]), [executor], observer, firewall: policy);
+
+        var execution = invoker.ExecuteAsync(CreateDefinition(node), node, new WorkflowNodeInput("{}")).AsTask();
+        if (changed) {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => execution);
+        } else {
+            await execution;
+        }
+        Assert.Empty(policy.Inspections);
+        Assert.Equal(0, policy.SourceChecks);
+        Assert.Equal(changed ? 0 : 1, executor.InvocationCount);
+    }
+
+    [Fact]
+    public async Task Executor_denies_revocation_at_probe_before_started_or_effects() {
+        var executor = new RecordingPluginExecutor(CreatePluginDescriptor("plugin.policy.probe"));
+        var node = CreateNode(executor.Descriptor.Id, "{}");
+        var policy = new ExecutorInspection { RevokeBeforeProbe = true };
+        var observer = new RecordingWorkflowExecutorExecutionObserver();
+        var invoker = new WorkflowExecutorInvoker(new WorkflowExecutorCatalog([executor]), [executor], observer,
+            firewall: policy, inputAdmission: policy);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(async () =>
+            await invoker.ExecuteAsync(CreateDefinition(node), node, new WorkflowNodeInput("{}")));
+        Assert.Empty(observer.Records);
+        Assert.Equal(2, policy.SourceChecks);
+        Assert.Equal(0, executor.InvocationCount);
+    }
+
     [Fact]
     public async Task PluginPolicy_invoker_rejects_approval_required_executor_without_gate()
     {
@@ -571,15 +651,55 @@ public sealed class WorkflowExecutorPolicyObservabilityTests
         }
     }
 
+    private sealed class ExecutorInspection : IPromptFirewall, IWorkflowProviderInputAdmission {
+        public bool Enabled { get; init; } = true;
+        public bool RevokeBeforeProbe { get; init; }
+        public bool RevisionCurrent { get; set; } = true;
+        public bool SourceCurrent { get; set; } = true;
+        public int SourceChecks { get; private set; }
+        public List<PromptInput> Inspections { get; } = [];
+
+        public ValueTask RequireAsync(WorkflowDefinition definition, WorkflowNode node, WorkflowNodeInput input,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public ValueTask RequireExecutorInspectionAsync(WorkflowDefinition definition, WorkflowNode node, WorkflowNodeInput input,
+            CancellationToken cancellationToken = default) {
+            SourceChecks++;
+            return SourceCurrent ? ValueTask.CompletedTask : throw new UnauthorizedAccessException("source");
+        }
+
+        public ValueTask<PromptInspection> InspectAsync(PromptInput input, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public async ValueTask<PromptAuthorization> AuthorizeAsync(PromptChannel channel,
+            Func<CancellationToken, ValueTask<PromptInput>> createInput, CancellationToken cancellationToken = default) {
+            Assert.Equal(PromptChannel.WorkflowNode, channel);
+            if (Enabled) {
+                var input = await createInput(cancellationToken);
+                Inspections.Add(input);
+                if (RevokeBeforeProbe) {
+                    SourceCurrent = false;
+                }
+                await input.RevalidateAsync!(cancellationToken);
+            }
+            return new(Enabled ? new PromptInspection(true, PromptVerdict.Clear) : PromptInspection.Bypassed,
+                _ => RevisionCurrent ? ValueTask.CompletedTask : throw new UnauthorizedAccessException("revision"));
+        }
+    }
+
     private sealed class RecordingWorkflowExecutorExecutionObserver : IWorkflowExecutorExecutionObserver
     {
         public List<WorkflowExecutorExecutionAuditRecord> Records { get; } = [];
+        public Action<int>? OnStarted { get; init; }
 
         public ValueTask RecordAsync(
             WorkflowExecutorExecutionAuditRecord auditRecord,
             CancellationToken cancellationToken = default)
         {
             Records.Add(auditRecord);
+            if (auditRecord.Status == WorkflowExecutorExecutionAuditStatus.Started) {
+                OnStarted?.Invoke(auditRecord.AttemptNumber);
+            }
             return ValueTask.CompletedTask;
         }
     }

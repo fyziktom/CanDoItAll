@@ -20,6 +20,10 @@ public sealed class PromptsDbContext(DbContextOptions<PromptsDbContext> options)
         modelBuilder.ApplyConfiguration(new PromptExperimentConfiguration());
         modelBuilder.ApplyConfiguration(new PromptExperimentSlotConfiguration());
         modelBuilder.ApplyConfiguration(new PromptPolicyConfiguration());
+        modelBuilder.ApplyConfiguration(new PromptPolicyAuthorityConfiguration());
+        modelBuilder.ApplyConfiguration(new PromptPolicyHostConfiguration());
+        modelBuilder.ApplyConfiguration(new PromptEffectConfiguration());
+        modelBuilder.ApplyConfiguration(new InferenceAdmissionConfiguration());
         modelBuilder.ApplyConfiguration(new PromptInspectionConfiguration());
         modelBuilder.ApplyConfiguration(new PromptClassifierConfiguration());
         base.OnModelCreating(modelBuilder);

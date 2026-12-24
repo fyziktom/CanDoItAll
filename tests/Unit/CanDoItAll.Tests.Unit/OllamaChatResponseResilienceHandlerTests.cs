@@ -2,14 +2,13 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Maf;
-using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework;
 
 public sealed class OllamaChatResponseResilienceHandlerTests
 {
     [Fact]
-    public async Task SendAsync_retries_one_transient_chat_failure_with_identical_request_body()
+    public async Task SendAsync_does_not_replay_a_transient_chat_failure()
     {
         var transport = new SequenceHttpMessageHandler(
             (_, _) => Task.FromResult(JsonResponse(
@@ -19,15 +18,27 @@ public sealed class OllamaChatResponseResilienceHandlerTests
         using var client = CreateClient(transport);
         using var content = CreateChatContent();
 
-        using var response = await client.PostAsync("/api/chat", content, CancellationToken.None);
+        var failure = await Assert.ThrowsAsync<OllamaChatResponseException>(() =>
+            client.PostAsync("/api/chat", content, CancellationToken.None));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(2, transport.RequestBodies.Count);
-        Assert.Equal(transport.RequestBodies[0], transport.RequestBodies[1]);
+        Assert.Equal(HttpStatusCode.InternalServerError, failure.StatusCode);
+        Assert.True(failure.IsTransient);
+        Assert.Single(transport.RequestBodies);
     }
 
     [Fact]
-    public async Task Protocol_normalization_precedes_retry_for_two_sequential_tool_results()
+    public async Task SendAsync_does_not_replay_an_unconfirmed_network_failure() {
+        var transport = new SequenceHttpMessageHandler((_, _) => throw new HttpRequestException("Connection closed."));
+        using var client = CreateClient(transport);
+        using var content = CreateChatContent();
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.PostAsync("/api/chat", content, CancellationToken.None));
+
+        Assert.Single(transport.RequestBodies);
+    }
+
+    [Fact]
+    public async Task Protocol_normalization_precedes_single_dispatch_for_two_sequential_tool_results()
     {
         const string requestJson =
             """
@@ -53,17 +64,10 @@ public sealed class OllamaChatResponseResilienceHandlerTests
             }
             """;
         var transport = new SequenceHttpMessageHandler(
-            (_, _) => Task.FromResult(JsonResponse(
-                HttpStatusCode.InternalServerError,
-                """{"error":"error parsing tool call"}""")),
             (_, _) => Task.FromResult(JsonResponse(HttpStatusCode.OK, "{}")));
         using var client = new HttpClient(
             new OllamaToolResultProtocolHandler(
-                new OllamaChatResponseResilienceHandler(
-                    transport,
-                    CreateProvider(),
-                    "gptoss20b64k",
-                    logger: null)))
+                new OllamaChatResponseResilienceHandler(transport)))
         {
             BaseAddress = new Uri("http://localhost:11434")
         };
@@ -72,22 +76,17 @@ public sealed class OllamaChatResponseResilienceHandlerTests
         using var response = await client.PostAsync("/api/chat", content, CancellationToken.None);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(2, transport.RequestBodies.Count);
-        Assert.Equal(transport.RequestBodies[0], transport.RequestBodies[1]);
-        using var normalizedRequest = JsonDocument.Parse(transport.RequestBodies[0]);
+        using var normalizedRequest = JsonDocument.Parse(Assert.Single(transport.RequestBodies));
         var messages = normalizedRequest.RootElement.GetProperty("messages");
         Assert.Equal("workspace_read_file", messages[1].GetProperty("tool_name").GetString());
         Assert.Equal("project_structure_read", messages[3].GetProperty("tool_name").GetString());
     }
 
     [Fact]
-    public async Task SendAsync_surfaces_bounded_redacted_provider_detail_after_retry_exhaustion()
+    public async Task SendAsync_surfaces_bounded_redacted_provider_detail_after_single_failure()
     {
         var secretDetail = "token=super-secret-value";
         var transport = new SequenceHttpMessageHandler(
-            (_, _) => Task.FromResult(JsonResponse(
-                HttpStatusCode.InternalServerError,
-                """{"error":"error parsing tool call"}""")),
             (_, _) => Task.FromResult(JsonResponse(
                 HttpStatusCode.InternalServerError,
                 $$"""{"error":"{{secretDetail}}"}""")));
@@ -99,7 +98,7 @@ public sealed class OllamaChatResponseResilienceHandlerTests
 
         Assert.Equal(HttpStatusCode.InternalServerError, exception.StatusCode);
         Assert.True(exception.IsTransient);
-        Assert.Equal(2, transport.RequestBodies.Count);
+        Assert.Single(transport.RequestBodies);
         Assert.Contains("[REDACTED]", exception.ProviderDetail, StringComparison.Ordinal);
         Assert.DoesNotContain("super-secret-value", exception.ProviderDetail, StringComparison.Ordinal);
         Assert.True(exception.ProviderDetail.Length <= 1_201);
@@ -110,9 +109,6 @@ public sealed class OllamaChatResponseResilienceHandlerTests
     {
         var oversizedDetail = new string('x', 2_000);
         var transport = new SequenceHttpMessageHandler(
-            (_, _) => Task.FromResult(JsonResponse(
-                HttpStatusCode.InternalServerError,
-                $$"""{"error":"{{oversizedDetail}}","prompt":"PRIVATE-BUSINESS-DATA"}""")),
             (_, _) => Task.FromResult(JsonResponse(
                 HttpStatusCode.InternalServerError,
                 $$"""{"error":"{{oversizedDetail}}","prompt":"PRIVATE-BUSINESS-DATA"}""")));
@@ -126,7 +122,7 @@ public sealed class OllamaChatResponseResilienceHandlerTests
             "The provider returned an oversized JSON error body; its contents were omitted.",
             exception.ProviderDetail);
         Assert.DoesNotContain("PRIVATE-BUSINESS-DATA", exception.ProviderDetail, StringComparison.Ordinal);
-        Assert.Equal(2, transport.RequestBodies.Count);
+        Assert.Single(transport.RequestBodies);
     }
 
     [Fact]
@@ -200,11 +196,7 @@ public sealed class OllamaChatResponseResilienceHandlerTests
     private static HttpClient CreateClient(HttpMessageHandler transport)
     {
         return new HttpClient(
-            new OllamaChatResponseResilienceHandler(
-                transport,
-                CreateProvider(),
-                "gptoss20b64k",
-                logger: null))
+            new OllamaChatResponseResilienceHandler(transport))
         {
             BaseAddress = new Uri("http://localhost:11434")
         };
@@ -226,28 +218,6 @@ public sealed class OllamaChatResponseResilienceHandlerTests
         {
             Content = new StringContent(content, Encoding.UTF8, "application/json")
         };
-    }
-
-    private static ProviderProfile CreateProvider()
-    {
-        return new ProviderProfile(
-            Guid.NewGuid(),
-            "Local Ollama",
-            ProviderKind.Ollama,
-            "http://localhost:11434",
-            string.Empty,
-            "gptoss20b64k",
-            ProviderTransportKind.ChatCompletions,
-            IsEnabled: true,
-            SupportsStreaming: true,
-            SupportsTools: true,
-            PreferFrameworkManagedChatHistory: true,
-            SupportsBackgroundResponses: false,
-            ConfigurationJson: "{}",
-            Notes: string.Empty,
-            HealthStatus: "Healthy",
-            LastCheckedAtUtc: null,
-            SuggestedModels: ["gptoss20b64k"]);
     }
 
     private sealed class SequenceHttpMessageHandler(

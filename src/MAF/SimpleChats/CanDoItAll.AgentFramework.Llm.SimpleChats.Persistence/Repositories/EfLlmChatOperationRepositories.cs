@@ -51,6 +51,7 @@ public sealed class EfLlmChatOperationRepository(SimpleChatsDbContext dbContext)
             INSERT INTO "LlmChats_Operations"
                 ("Id", "ConversationId", "Kind", "RequestFingerprint", "ExpectedTranscriptRevision",
                  "Status", "AttributionScopeKind", "AttributionScopeKey", "HistoryCaller",
+                 "PromptPolicyRevision", "PromptInspectionId", "RequiresPublication",
                  "CancellationRequestedAtUtc", "CancellationGeneration", "TurnAdmittedAtUtc",
                  "ExecutionOwnerId", "ExecutionEpoch", "ClaimedAtUtc", "HeartbeatAtUtc",
                  "LeaseExpiresAtUtc", "DispatchPhase",
@@ -64,6 +65,7 @@ public sealed class EfLlmChatOperationRepository(SimpleChatsDbContext dbContext)
                  {(operation.AttributionScope == null ? null : (int?)operation.AttributionScope.Kind)},
                  {operation.AttributionScope?.Key ?? string.Empty},
                  CAST({System.Text.Json.JsonSerializer.Serialize(operation.HistoryCaller)} AS jsonb),
+                 {operation.PromptPolicyRevision}, {operation.PromptInspectionId}, {operation.RequiresPublication},
                  {operation.CancellationRequestedAtUtc}, {operation.CancellationGeneration},
                  {operation.TurnAdmittedAtUtc}, {(operation.ExecutionOwnerId == null ? null : operation.ExecutionOwnerId.Value.Value)},
                  {operation.ExecutionEpoch}, {operation.ClaimedAtUtc}, {operation.HeartbeatAtUtc},
@@ -182,11 +184,11 @@ public sealed class EfLlmChatTurnStateRepository(SimpleChatsDbContext dbContext)
             return new(false, false, false);
         }
 
-        var hasActiveTurn = await dbContext.Set<LlmChatTranscriptRow>()
+        var transcript = await dbContext.Set<LlmChatTranscriptRow>()
             .AsNoTracking()
-            .AnyAsync(
-                row => row.ConversationId == conversationId.Value && row.ActiveTurnId != null,
-                cancellationToken)
+            .Where(row => row.ConversationId == conversationId.Value)
+            .Select(row => new { row.TranscriptRevision, row.ActiveTurnId })
+            .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
         var hasNonterminalOperation = await dbContext.Set<LlmChatOperationRow>()
             .AsNoTracking()
@@ -197,6 +199,9 @@ public sealed class EfLlmChatTurnStateRepository(SimpleChatsDbContext dbContext)
                        row.Status != LlmChatOperationStatus.Cancelled,
                 cancellationToken)
             .ConfigureAwait(false);
-        return new(true, hasActiveTurn, hasNonterminalOperation);
+        return new(true, transcript?.ActiveTurnId is not null, hasNonterminalOperation) {
+            TranscriptRevision = transcript?.TranscriptRevision,
+            OwnerAccountId = conversation.OwnerAccountId
+        };
     }
 }

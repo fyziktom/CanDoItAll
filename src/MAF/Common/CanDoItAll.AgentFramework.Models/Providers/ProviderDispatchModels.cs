@@ -25,7 +25,9 @@ public enum AgentProviderOperationKind
     TestHealth,
     CreateOrUpdateModel,
     Decide,
-    RemoteBatch
+    RemoteBatch,
+    TranscribeRealtimeSpeech,
+    SynthesizeRealtimeSpeech
 }
 
 public sealed record ProviderDispatchQuery
@@ -54,6 +56,7 @@ public sealed record ProviderDispatchQuery
     public AgentProviderOperationKind Operation { get; }
 
     public string Model { get; }
+    public bool IsBackground { get; init; }
 }
 
 public sealed record ProviderDispatchKey(
@@ -98,6 +101,8 @@ public sealed record ProviderDispatchLimits(
     TimeSpan MaxQueueDelay,
     TimeSpan RequestTimeout)
 {
+    public bool SharesEndpointCapacity { get; init; }
+
     public static ProviderDispatchLimits Unbatched(
         TimeSpan? requestTimeout = null,
         int maxInFlightRequests = 1)

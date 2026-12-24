@@ -11,9 +11,15 @@ internal sealed class HistoryDecisionDriver(IProviderDecisionDriver inner, IProv
     public ProviderDispatchLimits GetDispatchLimits(ProviderDispatchQuery query) => inner.GetDispatchLimits(query);
 
     public async Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) {
+        request.SharedLease?.Preparing();
         var observation = await ProviderHistoryObservation.BeginAsync(recorder, clock, request.Provider, request.Target.Model,
             HistoryOperation.Decide, request.History with { CurrentTurn = null }, cancellationToken);
-        return await observation.ExecuteAsync(() => inner.DecideAsync(request, cancellationToken),
+        request = request with { ConfirmUsage = request.ConfirmUsage + observation.ConfirmUsage };
+        return await observation.ExecuteAsync(() => {
+                cancellationToken.ThrowIfCancellationRequested();
+                request.SharedLease?.Started();
+                return inner.DecideAsync(request, cancellationToken);
+            },
             result => new(new(HistoryUsageState.Complete, result.InputTokens, result.OutputTokens,
                 result.CachedInputTokens, result.CacheWriteTokens)), cancellationToken);
     }

@@ -35,7 +35,9 @@ internal sealed class ProviderHistoryTestDriver : IProviderChatCompletionDriver,
     public async IAsyncEnumerable<ProviderChatStreamingUpdate> StreamChatAsync(ProviderChatCompletionRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default) {
         Invoke();
-        yield return new ProviderChatTextDelta("first");
+        if (!EmptyFirstResponse || Calls != 1) {
+            yield return new ProviderChatTextDelta("first");
+        }
         yield return new ProviderChatUsageObserved(new(HistoryUsageState.Complete, 10, 5, 0));
         if (ContinueStream is { } wait) {
             await wait.Task.WaitAsync(cancellationToken);

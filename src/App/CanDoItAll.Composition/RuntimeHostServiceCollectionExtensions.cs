@@ -67,6 +67,7 @@ public static class RuntimeHostServiceCollectionExtensions
 
         services.AddAppNavigation();
         services.AddSecurityModule(configuration);
+        services.AddSingleton<IProviderRuntimeProfileSnapshotInitializer, ProviderDispatchProfileInitializer>();
         services.AddAgentFrameworkProviderManagement();
         services.AddWorkspaceModule();
         services.AddScoped<IWorkspaceProviderCatalog, ProviderManagementWorkspaceProviderCatalog>();
@@ -177,6 +178,7 @@ public static class RuntimeHostServiceCollectionExtensions
         services.AddProviderHistoryPersistence();
         services.AddHostedService<LlmChatOperationDispatcherHostedService>();
         services.AddSchedulerPlannerModule(configuration);
+        services.TryAddScoped<IScheduledModelReviewSource, ScheduledModelReviewSource>();
         services.AddCollaborationModule();
         services.AddCrmHrModule();
         services.AddSchedulerPlannerWorkflowInputOptionProviders();
@@ -252,6 +254,12 @@ public static class RuntimeHostServiceCollectionExtensions
         services.AddSingleton<IDatabaseSwitchCoordinator, DatabaseSwitchCoordinator>();
         return services;
     }
+}
+
+internal sealed class ProviderDispatchProfileInitializer(SharedProviderDispatchReservations reservations)
+    : IProviderRuntimeProfileSnapshotInitializer {
+    public Task InitializeAsync(CancellationToken cancellationToken = default) =>
+        reservations.VerifyProfileAsync(cancellationToken);
 }
 
 public sealed class AppDatabaseBootstrapper(

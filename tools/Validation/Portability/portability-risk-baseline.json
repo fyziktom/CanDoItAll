@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-22T00:23:16.734450+00:00",
+  "generated_utc": "2026-12-24T17:21:09.983687+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16474,
+  "allowance_count": 16617,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -6412,19 +6412,31 @@
     {
       "path": "src/App/CanDoItAll.Web/Api/AgentVoiceApi.cs",
       "category": "case-policy",
-      "source_fingerprint": "0fe5a8cf05f0e2f0a7fdd1b45b4d156b9d0ee5de99c88e2fa387f3d0a0e12d1a",
+      "source_fingerprint": "4b375482c58c3dd2ebe5ba05254ad1076f46740621ff4ad59d53f431681d4112",
       "count": 1
     },
     {
       "path": "src/App/CanDoItAll.Web/Api/AgentVoiceApi.cs",
       "category": "case-policy",
-      "source_fingerprint": "31ecc95b03d6d334094ad8d43f8c3aa2f5949e9a40329696298d85504a39976c",
+      "source_fingerprint": "515a63fba0055a213de13ba6e962efe7cc00ff36107c3c0ef26ef9a6febc58bf",
       "count": 1
     },
     {
       "path": "src/App/CanDoItAll.Web/Api/AgentVoiceApi.cs",
       "category": "case-policy",
-      "source_fingerprint": "b49a4a845544293ac78ddaed7bdffe318481aedc90504133dee282906ac279ef",
+      "source_fingerprint": "7ec2890052b18a4b223a82803477a36d060ab96d47115ffc070a16a7f7feaa75",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Api/AgentVoiceApi.cs",
+      "category": "case-policy",
+      "source_fingerprint": "d40f77dd20145ca756fb7ccdca4e0bc80918f5478b184823ef2902be2a635dc6",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Api/AgentVoiceApi.cs",
+      "category": "case-policy",
+      "source_fingerprint": "e5ab64f77092be43670e701591d41d1e349c13ef34a90b48024d17cc72b4df03",
       "count": 1
     },
     {
@@ -6593,6 +6605,12 @@
       "path": "src/App/CanDoItAll.Web/Api/ApiServiceCollectionExtensions.cs",
       "category": "external-tool",
       "source_fingerprint": "a2730fb0cda561f3986caadad9deeaea429cdcf4d40490fd1f6ccde8c9cce7ba",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Api/InferenceFingerprint.cs",
+      "category": "dataprotection",
+      "source_fingerprint": "15c3ba0de82501309d9a36bb65862d1fb5911542098d4069d25646003f121713",
       "count": 1
     },
     {
@@ -14708,6 +14726,246 @@
       "count": 1
     },
     {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222225803_AddPromptPolicyEpochs.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "21a702585ca0644fc167d2b89a189757ecc4e558988344a051134aa2596fec21",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222225803_AddPromptPolicyEpochs.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "77921b03a5dc3274f949e5de6bcb8a70fa5444bb88a4b28265822c68f428eaee",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222225803_AddPromptPolicyEpochs.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "dab0a57333358113c05359e5c8f98ac7c4e0e4d8098878c7d2431f7d35df8dcd",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222225803_AddPromptPolicyEpochs.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "db42e94b4780ee64d43a1c08fa267c81b50bc5a251a04f74c589fe3e9df9865d",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222225803_AddPromptPolicyEpochs.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "4916f121db19b5fe557d7547feb1117beee042260c35af6bd25793b3e6d7cad9",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222225803_AddPromptPolicyEpochs.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "7048649e0f02b622ceba395234056bfda48620869baa38f4bb47da24a969f2b9",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222225803_AddPromptPolicyEpochs.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "85ad61110348931fae99aad4749048891ad82cefe216a0d0b512bf4ba2419143",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222225803_AddPromptPolicyEpochs.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "e3c47e43ac05ee501360af94b3c206463373999c87f0ba2bf707929ee4b128a4",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222231505_AddSimpleChatPromptClaims.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "0d9c41da69813dcad562c0496f830fe2792d26687e5e361854bd00e5b0de0358",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222231505_AddSimpleChatPromptClaims.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "b447ad3fb6695ce5299b806256095d8154e197433d965b35768969aebd314359",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222231505_AddSimpleChatPromptClaims.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "bf5ea56269aeefa3acb689079b9a6b1ac519e2c27cdf25612ac3c1d04b5f4c03",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222231505_AddSimpleChatPromptClaims.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "d34461101f27ca72630853097c3b631e0504ce3fddef202e703bf5434908006c",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222231505_AddSimpleChatPromptClaims.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "80281902c8ac25c4d4a7c5f94c9c33f9e5a3a9a764dd847bb4b1e5b73f758c41",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222231505_AddSimpleChatPromptClaims.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "9a81461dba71d4484420440eec9423f36c1028d054eaebe9f159dc0307d4ea7b",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222231505_AddSimpleChatPromptClaims.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "f0c55056731780004d64156dbfe7c18b83960d11ca2fe743c5d16c62a8cbb47f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261222231505_AddSimpleChatPromptClaims.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "f4075e508ff4e29f42e7676b71aedb02f6fb135ff59f1970172dad48943c8f9e",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "1925c5d71425bbff62aefd873d1a1cafca2ac0968ac01d4d37053463ad9196db",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "1dc0309b2cf40aeafa3725c76067dcd5d362a936626c1acd6386b0f56304c17a",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "4c9533c85f5de00bd8099fe29f97890845900aafa404660b2b2261eeb60c8ee8",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "a6d335023b63265a9984a7f912f683a64d6eef8abf5a0bfe912afb9ed74b1858",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "12c7d28210f685f8b2e84acc92a37ed2fcc95910d0884bb2061dc83486d02fdb",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "1601710985c766885727ce99c9511bd20d3c91cb144e0968c43807e804e33cd4",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "ac8c88e72f73f706afbf2371d1a80aeab133fae24468f5cd54904ed9ceb20a36",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223125212_AddSharedProviderDispatch.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "b9a8dcf57dea8de3d1ae0445bff937212f59efc6434cadddb92cd24795b17cd5",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "a69524f0e3c07b3148e782b36b552e946ec8bbebced3bc34ba3b122c49ff5935",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "af65c5c6d83a22a37b0bfdbbb88691c12efa2166d7c77e4ec7ed158bae69b625",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "e8ee1128368f2331c74912ffd4cee38a575b04f5ac490da86c20778c190ca1fa",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "fa42172aafb7107515c23cb2ec4d0bb45afaf6143d6dfc569bb1504291e2e387",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "290944896d8118256bc5203a772c5ecf68aa7be1fb6d39176b6826f73b0b8811",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "45e5ff046526dafa15c119ebfcb128e8bc26f42aed3824c5377e7876396ea80c",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "4c5fb4c294fc7b313f2e657286b51349fe3394fec40f472bd6a323dc04fba164",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223135407_PreserveDisputedProviderReceipt.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "f6841e915c7fce0f9d6d26c6aedd63ebd47901f9df5be369746cac54ea06e786",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "c1b092a190d0c3962995781a59f5bb411756cfb43ee5aac0817471ab6cf79f0d",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "c27c322abf1f2b05f016d9f5d2ae465ccdba304b0fee97a81f9e9100deb585a7",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "d2d3a22b1bd8105586e10239f37c89a3c008bcead43dbac0e7392c38b5621964",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "f314b579b65c1790b44c8ec1914899d24f69d3a3f9648fe6c6c7b5b3da6b4316",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "18da2f580d9df1735ff592037c85181efd7267ca1c586b6ace38bc2f9c3575b0",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "4a35cce2b45640933c27a8581183f1d134f1a83f407c965b069b2eb6e2135742",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "7606d3199ae787ff2bd6b10e0ae3cf964a8916bfae2b2e854d4f7b0fa9056072",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261223223833_PreserveInferenceAdmissionsAndReceipts.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "eaa187f5f954561cce361602796f6e2ec2d6d7406b53744135e24d804fb125bb",
+      "count": 1
+    },
+    {
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/AppDbContextModelSnapshot.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "1d5feafa2928571bff08a24af049991a2b7bf3d2728ce05c200e4543eeae8bae",
@@ -15322,6 +15580,12 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Cli/InstanceDiscovery.cs",
       "category": "case-policy",
+      "source_fingerprint": "18ae14c61c19a75e3d45be16dbc321a52ef7eec81c024ae4b5d4cbb754f521b8",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Cli/InstanceDiscovery.cs",
+      "category": "case-policy",
       "source_fingerprint": "a86b15b4551e82e4a558601db661d607040a1dbb17d3d64ee2e63edaf84cefd1",
       "count": 1
     },
@@ -15335,12 +15599,6 @@
       "path": "src/Installer/CanDoItAll.Installer.Cli/InstanceDiscovery.cs",
       "category": "case-policy",
       "source_fingerprint": "d0ce31919a092b7250ab3f5aff61ab3afb8f8e4385b71783097958151c90f584",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Cli/InstanceDiscovery.cs",
-      "category": "case-policy",
-      "source_fingerprint": "fb42f865f2e73c99b613ed08387b0d4f30bfd6b039d543899d92313017a26a39",
       "count": 1
     },
     {
@@ -16577,6 +16835,186 @@
       "path": "src/Installer/CanDoItAll.Installer.ProviderCatalog/ProductModelCatalog.cs",
       "category": "case-policy",
       "source_fingerprint": "1df6537cd819cc0416179f298c1a7efd64b9cc8347410f636c9c5551a1f037a3",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/CanDoItAll.Installer.Setup.csproj",
+      "category": "windows-executable",
+      "source_fingerprint": "e7e583d7d0211811174ae4ca393d0f3b838812807bb9fa4247efb7c3cdeb198d",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "375cb1b6c5cff624d65a020e8aa06c000b181225ed5261b6dbb9ba3825dc86ba",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "722ae66484fd112729239876f46c7e0bab52a98faee7624546aca72c7a36219e",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "e97d41fa0f746ac16ad807d325c47196948b9314f84071477d5bf6f8c56f5939",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "environment",
+      "source_fingerprint": "648cce9079cb99b95efb8614b0751bf5521d8d2a5e7e010275dca85a0ab70e98",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "24756f9fa83c3989beda8a4c3c141d5e4d7df36973a94d7f6273eb0d471f2914",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "6fa3efe7bc9b5617a8681d1d0d6bce6b5a54ee4baca8ce80037578bc19420d7d",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "8b79d7f128d6ae9fd4f37a31217be761ca69a55f336ab69194bf2773403f9aaa",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "1d21a0addc74197476b7abee83e8b23f6a94b29c0cd17f53a04bfee85bdb911f",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "1fdd1a8b783e8bbbabbf6c1a9466044c0d136f09a4784a5c6502b5497d4bb509",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "49b8632fba78452f7cbe59447fb2e671fb81a7fb342998803060043fa04db7d4",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "5cc908a8c36149de7b90ad6a00714a471e66275e20bccffdfb34d73bfbdb8e07",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "6574eb5541521dd28c5eb6835ae94e815ed6a320e399988f5eb4920a5bde4ebd",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "6f1b990072a3b809937b6f3a3657951b6078c040ad533e8f5f572cbcd2d9d5a1",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "7b829031195e6bafe8b4e6ad1c695aa6dc2122a2909b67b3d8dc8b8345352008",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "832e84d3fcbd54aab2d2fe5320b2ee28e19f718b8bf30cf6fc11997c6e424586",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "8d7b849461622d8ed04b833fceea65eae193bd439f4ce98a6f00a4fb64a80f05",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "c3d3984c44512e6df0deaec81a63dcd2bb2058c182e95fbc7454361ec4978755",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "e2bbed51f4000a71b096a4be5c2521e42676e9776107164cd506c8884ac27cd3",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "process-start",
+      "source_fingerprint": "08b1b719b5978eb9933cfb567e58322edfdeca0216fd7fa1a64a20f3935073e9",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "process-start",
+      "source_fingerprint": "d4b50dd3701d6a17a864f9289bf2ae4f2b5cd8c4bc76cab608eaab89f12d9e5f",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "shell-elevation",
+      "source_fingerprint": "9d122eb54dce348cf03fc30ad5695b6f4a6140cc17e0bfb806e185450c6c6743",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "shell-elevation",
+      "source_fingerprint": "c53ec6aefcd8b152e702cba706bbd36068a8edaafeb666f71cbf48a1ea12f337",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "windows-executable",
+      "source_fingerprint": "7a68dba61ddadfa11560b92e05951a97849ef37d91a2c1fa770f0a96de59a9a1",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "windows-executable",
+      "source_fingerprint": "a41c8301539585e0aae041b0a2a7511463a7c010c4f7ad723bf65bcae89317db",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "windows-executable",
+      "source_fingerprint": "cbfde9b9cb6ab98327a1a6ea131ba8cc03cb57847f4acfda6c5551cb9ece718e",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "windows-executable",
+      "source_fingerprint": "f7f288befd901cccb9e9a8a35b67d3b480743cc845ab0bbc836234229fe11423",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "windows-path",
+      "source_fingerprint": "3b580c4e93ff48dfac8a60b8a2396ca65cbba1c7cb3358a6ce697cf4236fff2e",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "windows-path",
+      "source_fingerprint": "90eacfab130573c2a51036ba91b5a1690c82b63944da90ce18a9f26c25382955",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "windows-path",
+      "source_fingerprint": "cc5836293238c4a0acaf72d3dcc7e8a7d5793e68b1971deab34339e1dea386a6",
       "count": 1
     },
     {
@@ -23363,6 +23801,12 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Core/Providers/ProviderServices.cs",
       "category": "path-api",
       "source_fingerprint": "d041fb0739af06d7981550c0209d8867b4cfbe124c27955bc1201fd8c02ac61f",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Core/Providers/ProviderServices.cs",
+      "category": "permissions",
+      "source_fingerprint": "23ef25236ca6c0a2f2ad7b66ae99ba908f7b845e2e1cc096c47a058952bbe9d0",
       "count": 1
     },
     {
@@ -34630,7 +35074,7 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/Runtime/Providers/OllamaChatResponseResilienceHandler.cs",
       "category": "case-policy",
-      "source_fingerprint": "3d9533e9b6f15d7fb060c4e88481897f71cbce76d3074dcb1116de1e707d2818",
+      "source_fingerprint": "a77a9437d5cf134d8ac2637b025efb685bdc38bffddd96fe4a7f86c2776e1c12",
       "count": 1
     },
     {
@@ -36184,12 +36628,6 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/DecisionModelPolicy.cs",
       "category": "case-policy",
-      "source_fingerprint": "02c13bbc431d0f957662ef39847dc6e4b915f9a45ead450501ac1e114b576c56",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/DecisionModelPolicy.cs",
-      "category": "case-policy",
       "source_fingerprint": "6cf3f6e9b3eff19df5ee6dd633d14a76e95927ea315c33b320a78b59916f14a7",
       "count": 1
     },
@@ -36201,8 +36639,20 @@
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/DecisionModelPolicy.cs",
+      "category": "case-policy",
+      "source_fingerprint": "828bc22245d9e318fad9942d7a9408ab775e9216a82dc9f1d6c564841a4d3a08",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/DecisionModelPolicy.cs",
+      "category": "case-policy",
+      "source_fingerprint": "b61cae70a901620587772490be1b751f6b9e5154c4f86d257797451d26740c99",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/DecisionModelPolicy.cs",
       "category": "windows-path",
-      "source_fingerprint": "9c20a1554e1b20f6ef8d038ec48cda82d6fb130031149e28c73775edb816cb97",
+      "source_fingerprint": "869139ef72a7ca61cf778d921fee47bc19a055ddb25fc731ead03716c481e23e",
       "count": 1
     },
     {
@@ -36221,6 +36671,30 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/OpenAiThinkingEffortModelRegistry.cs",
       "category": "case-policy",
       "source_fingerprint": "49fc55e83290fa2ecc4800f94aaae3a6727b7fbebb4bf757dd34ae8a7f78b0c7",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderLifecycleRules.cs",
+      "category": "case-policy",
+      "source_fingerprint": "119f353ef6800031aa07663532a2a5e26a9aa6a0880388a1e2103a10f5dac1ef",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderLifecycleRules.cs",
+      "category": "case-policy",
+      "source_fingerprint": "249c382c2a2f6a799416420e13d63596b7fbd4b0ee9f9f76e058696303e1abd9",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderLifecycleRules.cs",
+      "category": "case-policy",
+      "source_fingerprint": "5f06d8fe85a69e917a678f1e171145fb5bbb010f622ea0a40ab7bb78dac230c5",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderLifecycleRules.cs",
+      "category": "case-policy",
+      "source_fingerprint": "ffe05e60a832faa8d7bbad62d7fc9c337f521957cd41ea0fd0f3b40d25bde35e",
       "count": 1
     },
     {
@@ -36251,6 +36725,30 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderModelThinkingConfiguration.cs",
       "category": "case-policy",
       "source_fingerprint": "a33e194a1c882b25b1d803a3bb21f2fbe3d390692eed5b3063f09fdd0dbcc59c",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderModels.cs",
+      "category": "case-policy",
+      "source_fingerprint": "215702328bc19a5ce5b6769bc65ecfa8434a9ed64fc0ae1fd4cfca1587e3f8b0",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderModels.cs",
+      "category": "case-policy",
+      "source_fingerprint": "6728aa8e1ed5face3e80961f95f2385939ee4b2471c8abdd70d50ac411baf6c2",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderModels.cs",
+      "category": "case-policy",
+      "source_fingerprint": "b54dcfdf48cc9d7f0ab5084da7611a7c194190b03f0e0cd59d96b7e023660a3f",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderModels.cs",
+      "category": "case-policy",
+      "source_fingerprint": "d01f7f4244bb2a235aea3ec281980333a23c0ee4a2e435b08e888202df0b79bd",
       "count": 1
     },
     {
@@ -36299,6 +36797,12 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderModels.cs",
       "category": "mcp",
       "source_fingerprint": "fe26e217e24535d1ef8eafac46b37b56f14b3a26d30100fb4369da104c550570",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderModels.cs",
+      "category": "permissions",
+      "source_fingerprint": "c970ac5ad424e6baded954321fcb62e972e2c46fe13179d8bc77117dcb67c6b1",
       "count": 1
     },
     {
@@ -36482,6 +36986,48 @@
       "count": 1
     },
     {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/VoiceHttpConfiguration.cs",
+      "category": "case-policy",
+      "source_fingerprint": "e0478a25c00269bef56bdcd596c07827d6c26564cb958ee552735acb66f90681",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/VoiceHttpConfiguration.cs",
+      "category": "permissions",
+      "source_fingerprint": "15344bb2e7f4a5db308f2f9dbbc13b1863114e38c8b7ebbb76c08b294cd2c11a",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/VoiceHttpConfiguration.cs",
+      "category": "permissions",
+      "source_fingerprint": "b7627c187aaaf8e23425cb469b5e08f4aa31ebc58eab6eaeb8915828aab3a2b4",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/VoiceHttpConfiguration.cs",
+      "category": "permissions",
+      "source_fingerprint": "c3169a4ae435cddfce0627f58ecccc2b64c0f2849cfbc8b45f5b4c4e010fb687",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/VoiceHttpConfiguration.cs",
+      "category": "permissions",
+      "source_fingerprint": "c48a6c0fa5a749233df5d561d65f881bc7f6e18e0b41edf6acb0db8b913f9d2d",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/VoiceHttpConfiguration.cs",
+      "category": "permissions",
+      "source_fingerprint": "d6fe5fba483b72080c0005c7555755dfafafd06d060b43cf017c3d73acdab8dc",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/VoiceHttpConfiguration.cs",
+      "category": "windows-path",
+      "source_fingerprint": "47d3223c707d702128c1a3a8073a30fb5d25660762c74f3bdce05a173061ca20",
+      "count": 1
+    },
+    {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/README.md",
       "category": "shell-elevation",
       "source_fingerprint": "b76b43a820a0ed707d7898e5cb07388dc6aed777bcb7c91d6e92d4c31df2a1bd",
@@ -36526,7 +37072,7 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Voice/AgentVoiceModels.cs",
       "category": "case-policy",
-      "source_fingerprint": "f66be4b39b5796cc3f0d37f3514c96814823a9b6fed19961634c03dacadbf3f6",
+      "source_fingerprint": "5a249404696e206882a139959fdd7a68fde00e6ddc3774b69989c62e2fc86ecb",
       "count": 1
     },
     {
@@ -36538,13 +37084,19 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Voice/AgentVoiceModels.cs",
       "category": "permissions",
-      "source_fingerprint": "7269e068e69b3f90598f374fbc45d4abcd54c777c1cdfaa6266ab5c00c9f4b09",
+      "source_fingerprint": "0eb4a60a072183d4e4ab6534c5be455473806c378d50e413b876b80dca03a612",
       "count": 1
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Voice/AgentVoiceModels.cs",
       "category": "permissions",
-      "source_fingerprint": "77eceb26f309211c3b9f8dd04148c2afacb2a2c84f1e548055cb312b4050d0c6",
+      "source_fingerprint": "5645414bd7037643ec5672311b107b5341b571342b9b3dd3671c07997009c70a",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Voice/AgentVoiceModels.cs",
+      "category": "permissions",
+      "source_fingerprint": "7269e068e69b3f90598f374fbc45d4abcd54c777c1cdfaa6266ab5c00c9f4b09",
       "count": 1
     },
     {
@@ -36556,7 +37108,7 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Voice/AgentVoiceModels.cs",
       "category": "permissions",
-      "source_fingerprint": "9600fe40eb3e70d6ca1c565c94ebb6e852dd222391980f9eb831e060876aea70",
+      "source_fingerprint": "a3ca9730a0a9f16087c07af09d8566c3152cd5933934cc984550272692833f6b",
       "count": 1
     },
     {
@@ -37978,12 +38530,6 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Seeds/SandboxWorkspaceSeedNormalizer.cs",
       "category": "case-policy",
-      "source_fingerprint": "1c95cecb72f232779c5f1a38afdb9bd17504a428dfc0686aca201a49e6c8354e",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Seeds/SandboxWorkspaceSeedNormalizer.cs",
-      "category": "case-policy",
       "source_fingerprint": "1eb2e03e684ba71c9ccdd897a536b35e67a29e175500aafe06f22c0d32faba64",
       "count": 1
     },
@@ -38098,12 +38644,6 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Seeds/SandboxWorkspaceSeedNormalizer.cs",
       "category": "case-policy",
-      "source_fingerprint": "3eabcb3f044d5cafb1f11cc167647a42a7d682b3cdea3377205d9b8c10d60476",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Seeds/SandboxWorkspaceSeedNormalizer.cs",
-      "category": "case-policy",
       "source_fingerprint": "3f20667f4d77a73948a08b90009f70f5b7e772eefae8954f01612af2689abc58",
       "count": 1
     },
@@ -38206,12 +38746,6 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Seeds/SandboxWorkspaceSeedNormalizer.cs",
       "category": "case-policy",
-      "source_fingerprint": "71cf4798dac00d7c01bf7637fa482c847cfb1a525caa64c5c1ba7d2b05c5c9d5",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Seeds/SandboxWorkspaceSeedNormalizer.cs",
-      "category": "case-policy",
       "source_fingerprint": "725be17cd6515dbb8cef67aef165f2973b28a13740cfad680277d980702293cf",
       "count": 2
     },
@@ -38296,6 +38830,12 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Seeds/SandboxWorkspaceSeedNormalizer.cs",
       "category": "case-policy",
+      "source_fingerprint": "8f11d88470499e304b51eae82982e3a146c3b5c174a61f4a36cf5d5846da53b4",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Seeds/SandboxWorkspaceSeedNormalizer.cs",
+      "category": "case-policy",
       "source_fingerprint": "8fa2ff73ac812d72795607bd3081a10b39a96150c30b6a384e300e57c1e033df",
       "count": 1
     },
@@ -38303,7 +38843,7 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Seeds/SandboxWorkspaceSeedNormalizer.cs",
       "category": "case-policy",
       "source_fingerprint": "92150df5ae303fabbea4a664934c36cf37a925b02872af45f2a2142b51c2e1ed",
-      "count": 3
+      "count": 2
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Seeds/SandboxWorkspaceSeedNormalizer.cs",
@@ -39658,25 +40198,19 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/OpenAiProviderDriver.cs",
       "category": "case-policy",
-      "source_fingerprint": "c99a14e881140826f276e679170ed9641881683d533196585464280b6bdf3da1",
-      "count": 1
-    },
-    {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/OpenAiProviderDriver.cs",
-      "category": "case-policy",
       "source_fingerprint": "ec9e92b293c880ab8a5f22ad3fb5159a13818385c0a7397f74bacd043a4e5871",
       "count": 1
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/OpenAiProviderDriver.cs",
       "category": "case-policy",
-      "source_fingerprint": "efed55df5a10f677425fbadd9eda84d605a3e988d128931f557b6fbe5cb5962c",
+      "source_fingerprint": "f3c4e8e32aeb65d75652a472241e05c496a813969fe779ad5b8883a901ffd3ac",
       "count": 1
     },
     {
-      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/OpenAiProviderDriver.cs",
-      "category": "case-policy",
-      "source_fingerprint": "f3c4e8e32aeb65d75652a472241e05c496a813969fe779ad5b8883a901ffd3ac",
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/OpenAiRealtimeVoice.cs",
+      "category": "permissions",
+      "source_fingerprint": "f58e7c386a5d22633af34a8d5f488228fdd0b673494ee2dc8c3755f2ff9893ef",
       "count": 1
     },
     {
@@ -39707,6 +40241,18 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/ProviderDriverProtocol.cs",
       "category": "case-policy",
       "source_fingerprint": "9cd221b0030b03b0cb9e508ce823d9f6397631f27923c7e4a4d86821baf003dd",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/VoiceHttpAdapters.cs",
+      "category": "case-policy",
+      "source_fingerprint": "a767ae2bc296bf79579068b3620b736bc06e4f5abf6c0b383a0877a5bf0c1e2d",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/VoiceHttpProviderDriver.cs",
+      "category": "permissions",
+      "source_fingerprint": "5a6dec110b45e8197e482e816e514bb21693d47585bc96ab73e55344f7dedf90",
       "count": 1
     },
     {
@@ -39771,8 +40317,14 @@
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Voice/AgentVoiceService.cs",
-      "category": "case-policy",
-      "source_fingerprint": "5c261f62607302dcb2bfc1ea9f604a00528cbbac7000a796ae044c3954ea1691",
+      "category": "permissions",
+      "source_fingerprint": "a1c444f794ef402fc9291115de16577bc31e0db715de5541ad72b82f3559c138",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Voice/AgentVoiceService.cs",
+      "category": "permissions",
+      "source_fingerprint": "abf832d354f741559022520485c966ca37da705d83739019e26bae964d3a7622",
       "count": 1
     },
     {
@@ -46550,6 +47102,42 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderLifecycleCatalog.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "6ded5d3bc9fb4ae0aec3ccac423f754c7cbd14c576caef1d4821ddd694a222ef",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderLifecycleCatalog.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "a443efe89f91a0ecc665cae60a53297a50ca8832a78f894ece6602d3982cbe0d",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderLifecycleCatalog.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "c7eef278fb013acb2d8c5cc949d180ebe7014c60ab1b9ff594cd9e8c98ba5373",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderLifecycleCatalog.cs",
+      "category": "path-api",
+      "source_fingerprint": "d48e0d6347f91e5463dbd8a5279d3e7ba34e92af31e495b0e97b1173ff7edb23",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderLifecycleCatalog.cs",
+      "category": "path-api",
+      "source_fingerprint": "e286a4faf81bd9c0c76485c1cbf45d316e888e9f7bbddfe28e3e42a098cf9b0c",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderLifecycleCatalog.cs",
+      "category": "path-api",
+      "source_fingerprint": "f9438ca64441e80f1787d71262d726c27a8bce890d2daf4808771dc010f452fa",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework.ProviderManagement/Administration/ProviderModelCatalogPolicy.cs",
       "category": "case-policy",
       "source_fingerprint": "5113e0844e66675674f2a703d2a06c13feef48c01384204f1967dbe05daa0fc0",
@@ -47806,14 +48394,20 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Catalog/AgentFrameworkOrganizationCatalogRepairService.cs",
       "category": "absolute-path-field",
-      "source_fingerprint": "2cbeaff5b64af51c6725bba63a8d7f72739020d09d8d0946cb17c175be3db0cb",
+      "source_fingerprint": "b13d34b922c6a9b917704e5073ab3c07be77efea92fbd7b3b25a2e48cf463d10",
+      "count": 2
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Catalog/AgentFrameworkOrganizationCatalogRepairService.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "d3e36c5b3d101f0e8dcca34e45d81fc7ee6c0e7284ef6f7152b86a9f2d54d106",
       "count": 1
     },
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Catalog/AgentFrameworkOrganizationCatalogRepairService.cs",
       "category": "absolute-path-field",
-      "source_fingerprint": "b13d34b922c6a9b917704e5073ab3c07be77efea92fbd7b3b25a2e48cf463d10",
-      "count": 2
+      "source_fingerprint": "ed19ff93f54a194c9bcc1390356d43c83bcb0be964a30f73315ccbe9d6b11ae9",
+      "count": 1
     },
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Catalog/AgentFrameworkOrganizationCatalogRepairService.cs",
@@ -49358,6 +49952,18 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/AgentEditorReads.cs",
+      "category": "permissions",
+      "source_fingerprint": "6e14fdc58a91aa284f3c25da12f059528e1f2cb4f12765b3f818db6c84b29737",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/AgentEditorReads.cs",
+      "category": "permissions",
+      "source_fingerprint": "f82f8d82cfcfa2c86d7ed5a4a590aab04c11c16b81c7ef22c7a3c124e5fe3a04",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/AgentFrameworkModuleServiceCollectionExtensions.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "0fb1cd1c8230b584dfaaeb52d3634343797bafa092ef4d8f23a0493f0ed8e22f",
@@ -50327,6 +50933,54 @@
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/Hr/HrAgentUsageAnalyticsService.cs",
       "category": "case-policy",
       "source_fingerprint": "e861d07fb6c91bd21707e25ccd079d60d1e0665e9e1180dff67a5abd7f5076b1",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ModelReview/ModelReferences.cs",
+      "category": "permissions",
+      "source_fingerprint": "015c48928b8c63640849d77ee4b088851fe3ae9b564a041321e5d738d896121c",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ModelReview/ModelReferences.cs",
+      "category": "permissions",
+      "source_fingerprint": "54051683300784d1f709dca04ef2ae4116c087158d239c434160c98f2defeb6b",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ModelReview/ModelRepairJournal.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "82cfd44213995d28c66c3a9495ac269104c6e1f0036de1bd7ed9feba831339ef",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ModelReview/ModelRepairJournal.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "c81e671cf1cd74feec8a771ecefeaa326536533d005904bbb097c726849cf589",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ModelReview/ModelRepairJournal.cs",
+      "category": "dataprotection",
+      "source_fingerprint": "ac6dfdb791cb0625a53b33b5529c179de2c0b5e7bbb9b60ed3b9b6e693614996",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ModelReview/ModelRepairJournal.cs",
+      "category": "path-api",
+      "source_fingerprint": "7fdfe0cb5726ae5af67b1d7fe33f150ebf12344eef0e8cfcd09b5f22a87345f8",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ModelReview/ModelReviewService.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "d4f9613e02647afc7671048eb02cd73310408e06d6500d671b1d643b2120b29c",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Services/ModelReview/ModelReviewService.cs",
+      "category": "dataprotection",
+      "source_fingerprint": "b3ae2ae011ceacf660e578987c9286cc1d583cf81df08717d8dca7879c309e9c",
       "count": 1
     },
     {
@@ -59879,6 +60533,12 @@
       "path": "src/Modules/CanDoItAll.Modules.Prompts.Contracts/PromptGalleryCompatibility.cs",
       "category": "case-policy",
       "source_fingerprint": "e10a0062efd9efe717f6301f690c2240896e09767a04e8e1fdb6ed170cef9500",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Prompts.Contracts/PromptPolicy.cs",
+      "category": "process-domain",
+      "source_fingerprint": "c3f016dcc65fdf86f3f02a53ed9a615a1f12540fb33af34518760d228e16dd72",
       "count": 1
     },
     {
@@ -76562,6 +77222,12 @@
       "count": 1
     },
     {
+      "path": "src/Sandboxes/CanDoItAll.AgentFramework.UiSandbox/AgentSettingsSandboxFixtures.cs",
+      "category": "permissions",
+      "source_fingerprint": "d313a87540226acf2cb33d8fc1ec09a5e34aeb80eda4300a1d6ddd7c435d0fa2",
+      "count": 1
+    },
+    {
       "path": "src/Sandboxes/CanDoItAll.AgentFramework.UiSandbox/CapabilitiesSandboxContext.cs",
       "category": "case-policy",
       "source_fingerprint": "8444188878b8b076eff35fb49602f743c7d0da549015195a4a7616a4bb8113a6",
@@ -79220,6 +79886,30 @@
       "count": 1
     },
     {
+      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ModelReviewSurface.razor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "1fd2eb1bd45943f0b05a8ac0cafbf4e6939878bb27aa0e8ca9f0ee4689244014",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ModelReviewSurface.razor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "460c2e4131ceff6a4925011adaf23527d77c186d975c51548c54f81d4ed30346",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ModelReviewSurface.razor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "575c4cbd9068399d66cb4851c781da49ea291fec3029d8bf9804a31d30f6e3b9",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ModelReviewSurface.razor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "a9c20c3c89722548552082792aa2f53187cfbdc51dd8fdc202595d0ebde143b7",
+      "count": 1
+    },
+    {
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderEditorComparison.cs",
       "category": "case-policy",
       "source_fingerprint": "5798379b2e70f525cd1495a4143c4e7160a024050b6ea27fff157061b3526841",
@@ -79229,6 +79919,18 @@
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderEditorDraft.cs",
       "category": "case-policy",
       "source_fingerprint": "93ff7b216e6d5c164fd8f7622cb84ac23584e485f570dcfdd75b9b78327f2a47",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderEditorDraft.cs",
+      "category": "permissions",
+      "source_fingerprint": "0dace67a81837510442b6d86762310203ee7f400987cc6d15eca7ab6202ae1c1",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderEditorDraft.cs",
+      "category": "permissions",
+      "source_fingerprint": "529942c0aa0ab85d2e9f7a3b98b4a48036712b250d8bbb1ccd4fae16976b3b0f",
       "count": 1
     },
     {
@@ -79271,6 +79973,18 @@
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfileTreeNodeBuilder.cs",
       "category": "case-policy",
       "source_fingerprint": "f033d469bf2911b33d960ae6c9d6f55ed08eac1ed3bff481499ff2ae57a64b53",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "0172dd16e1e569b4ece26fff017aead58b71596005ff60ea2e018ce1a4910ecf",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "45265e3d8e0a353b124976920a574c1653a10e8c4beccd6afc9ad228aaf28155",
       "count": 1
     },
     {
@@ -79624,19 +80338,97 @@
     {
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsPresentation.cs",
       "category": "permissions",
+      "source_fingerprint": "87ce2cb8d7a6bb0b5c3c7dbb0476a5a22eb814f81360823ceab5b2d7cc88d648",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsPresentation.cs",
+      "category": "permissions",
       "source_fingerprint": "ef3f39605f6b1ce613c33235e24b7487c910b9306da0184a0703e39ba239a65f",
       "count": 1
     },
     {
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
       "category": "permissions",
-      "source_fingerprint": "af1dd4f780cb2ae8a2f2af15fec7ca8364e01e298a6a149637c4316f8828ece8",
+      "source_fingerprint": "2b6f53b9c06c2037b3646451b2a1bbc2553ca06b4ad8b98e69e3cc8c6f9689f8",
       "count": 1
     },
     {
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
       "category": "permissions",
-      "source_fingerprint": "d13d0dbb616fb26dc0c7753bb6ca3452fe8f39201f47cbdef179573e43dd5e92",
+      "source_fingerprint": "3711c742f304076208ad8bedafee86fa309832588f6d47614cbde9292f40c14b",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "3a06fe3e5634f8db21eb3ea29d03f30268d44f1bcf603ace3d94e4e15a087bf1",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "3ef65e957103ce7d2d4eca7fb35f984f02ab714467af066ee49a4f6721c4b27a",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "634cf992416dc905fc3a779d67530b295798861b33eb8eb6067ad736cd8ff518",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "6aba25dfebede76dd17feb1d20ed2518c58d756e27612c169d88cf8cf7a3cd85",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "7940b50af2e624907b8894397fb605ed6defff09b97c254654b2692c85d0002d",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "99013ef93ad13e5cf073c2ebd5f720c6c5a8e2812163d5251717fa8817fd6364",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "9e84813753b9c08b9c87cde05700fc127e25096ab50e6d57ad5a29ad54c67877",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "acdeb10119b1b18f4b014c0a322277d85691009f6e02b3bf99254e3648231bcb",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "b52d2ec22ec780647589b8d5dfaaea2aac41a05e273bbd6d52debb734c03d58a",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "c893a05643f1b2d6b76f036681cd1e7a81b17f3ced144b642319bf3a4969ad67",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "d4748a910fbf34d3a2075af877f24f8a806b230a4b03effc1e60cd2e00f348a4",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+      "category": "permissions",
+      "source_fingerprint": "e2c591f4166b25d3520a2cbb1d3e0bebd55183b7f5d305913e64d9671d3d777c",
       "count": 1
     },
     {
@@ -87032,6 +87824,30 @@
       "count": 1
     },
     {
+      "path": "tools/Validation/Prompts/qualify_prompts.py",
+      "category": "process-domain",
+      "source_fingerprint": "045571e7684fefd279014bf0ca51a6c67c342c0e8c4fd6777283f06986145022",
+      "count": 1
+    },
+    {
+      "path": "tools/Validation/Prompts/qualify_prompts.py",
+      "category": "process-domain",
+      "source_fingerprint": "3a5a1d71cf6406739b6b4493b97b6630ec4025071b5267a09cf3385f96fb835f",
+      "count": 1
+    },
+    {
+      "path": "tools/Validation/Prompts/qualify_prompts.py",
+      "category": "process-domain",
+      "source_fingerprint": "e58710d3e4be851230379a6109a3f10f40d709810e9a4a032054e0d5de7ec6a9",
+      "count": 1
+    },
+    {
+      "path": "tools/Validation/Prompts/test_qualify_prompts.py",
+      "category": "process-domain",
+      "source_fingerprint": "9bb558e8c5f935f38759c8e2ae9cdb0ec5d5366a2230e7562fc4f1d60f636a06",
+      "count": 1
+    },
+    {
       "path": "tools/Validation/RuntimePortabilityCatalog.json",
       "category": "mcp",
       "source_fingerprint": "5075f9cebe7654b4763a3c460b1f292920ea14dc1ac4c066dc2642ef0b926563",
@@ -89326,6 +90142,18 @@
     {
       "path": "tools/installer/Publish-WindowsCandidate.ps1",
       "category": "windows-executable",
+      "source_fingerprint": "537c44d377f0e1092fa0ea5f6973f0c4fba8929f8aa2904367f58878b3110653",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "5af73a31efd7e05414d360b06c675e9cee3268c97e07870c6ba13e172d41d0e6",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Publish-WindowsCandidate.ps1",
+      "category": "windows-executable",
       "source_fingerprint": "5ee659afe151a237f14581b30c5139b880d71d9ebaf1bfa11f186c6aa8f565e4",
       "count": 1
     },
@@ -89404,6 +90232,18 @@
     {
       "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "process-start",
+      "source_fingerprint": "6a3c96c2dde23f6ba6ca23d6151bcb53cc5e43836da90ad9b45c62a68f9e816f",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "process-start",
+      "source_fingerprint": "70f1ceac0254eb7ea97e3b5305ffca088c4de8ac2c0e84da1192b1b516fe5cc1",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "process-start",
       "source_fingerprint": "d694981aac4a009d619c24d4a30a65914c8d65034dcabae06f326547f1cc8fd5",
       "count": 1
     },
@@ -89411,7 +90251,7 @@
       "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "shell-elevation",
       "source_fingerprint": "51d5213b7babb944d1d75504eaaf33e0c41f536406c3ff34d9ba058709e7abf4",
-      "count": 1
+      "count": 2
     },
     {
       "path": "tools/installer/Test-WindowsCandidate.ps1",
@@ -89434,6 +90274,12 @@
     {
       "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "windows-executable",
+      "source_fingerprint": "1d4371b7c2b6fde6eaa1aadbec5fda5c181d4a5cac4390f21de3b7741cd265f6",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "windows-executable",
       "source_fingerprint": "4ff7c990e21df2de9fb3ed68836c453057e1fc2fe6207f47aba2ecc4c743e1b7",
       "count": 1
     },
@@ -89441,6 +90287,12 @@
       "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "windows-executable",
       "source_fingerprint": "67719a382e1ca3007d384e9471b255f074041343c25ac6e3f2994266aa2bcb64",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "68ac3554bf67e628332fe08c34c378dc2632975a5aaa2e51e7d8b714c0da0101",
       "count": 1
     },
     {
@@ -89465,6 +90317,12 @@
       "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "windows-executable",
       "source_fingerprint": "c224ac47ae386caac2649d75f71449b5b5f47bb14ecb6f78d5aa6a3ada5df833",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "cc7327361eebd001a3dee24ef216c55f62c0aacbf6b74283d38878e06a1c2725",
       "count": 1
     },
     {

@@ -3,7 +3,7 @@
 @using CanDoItAll.Modules.Prompts.Components
 
 @if (ready && !lifetime.IsCancellationRequested) {
-    <WorkflowCanvasSurface RetainedDraft="@RestoreDraft()" RetainDraft="RetainDraft"
+    <WorkflowCanvasSurface RetainedDraft="@RestoreDraft()" RetainDraft="RetainDraft" Lifecycle="Lifecycle"
                            Definition="Definition" HeadObservation="HeadObservation" Components="Components" ProviderOptions="@(Access?.Providers ?? ProviderOptions)"
                            CanCreatePrompt="@(Access?.CanEditPrompts ?? true)" CanAuthorDecisions="@(Access is null)"
                            LoadNodeBindings="@(Access is null ? LoadNodeBindings : null)"

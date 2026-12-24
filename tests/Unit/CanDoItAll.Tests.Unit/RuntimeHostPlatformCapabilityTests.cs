@@ -600,6 +600,7 @@ public sealed class RuntimeHostPlatformCapabilityTests
             "src/MAF/WorkflowExecutors/Standard/CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Workspace/WorkflowSourceFileResolver.cs",
             "src/Modules/CanDoItAll.Modules.Plugins/Catalog/PluginPackageServices.cs",
             "src/Modules/CanDoItAll.Modules.Projects/AgentContext/ProjectWorkspaceScopePolicy.cs",
+            "src/Modules/CanDoItAll.Modules.Prompts/PromptRiskModel.cs",
             "src/Modules/CanDoItAll.Modules.Security/NativeSecretVaults.cs",
             "src/Modules/CanDoItAll.Modules.Security/SecretVaults.cs",
             "src/Modules/CanDoItAll.Modules.Workbench/CrossModule/ProjectManagedStorageDeletion.cs",

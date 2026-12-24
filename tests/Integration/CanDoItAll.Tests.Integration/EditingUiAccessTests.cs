@@ -23,6 +23,34 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace CanDoItAll.Tests.Integration.Api;
 
 public sealed class EditingUiAccessTests {
+    [Fact]
+    public async Task Model_review_requires_administration_even_with_agent_editing_scopes() {
+        await using var host = await ApiTestHost.CreateAsync(true, useInMemoryDatabase: true);
+        using var scope = host.App.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        var source = new PrincipalSource();
+        var options = services.GetRequiredService<IOptions<ApiAccessOptions>>().Value;
+        var identity = new ClaimsIdentity([
+            new Claim("sub", "agent-editor"), new Claim("iss", options.Authorization.Issuer),
+            new Claim("exp", DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)),
+            new Claim("scope", ApiAccessScopeNames.ReadAgents), new Claim("scope", ApiAccessScopeNames.WriteAgents)
+        ], "Bearer");
+        source.Set(new(identity));
+        using var access = Create(services, source);
+        var topic = Topic(services) with { Owner = EditingOwner.ProviderModelReview };
+        using var ordinary = await access.OpenAsync(topic with { Owner = EditingOwner.AgentDefinition }, default);
+        await access.ValidateAsync(ordinary, write: true, default);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => access.OpenAsync(topic, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            access.OpenAsync(topic with { Owner = EditingOwner.ScheduledModelReview }, default));
+        identity.AddClaim(new(ClaimTypes.Role, SharedWebAuthentication.AdminRole));
+        using var grant = await access.OpenAsync(topic, default);
+        await access.ValidateAsync(grant, write: true, default);
+        identity.RemoveClaim(Assert.Single(identity.FindAll(ClaimTypes.Role)));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => access.ValidateAsync(grant, write: true, default).AsTask());
+        Assert.True(grant.Lifetime.IsCancellationRequested);
+    }
+
     [Theory]
     [InlineData(LlmChatConversationAccessKind.Execute, false)]
     [InlineData(LlmChatConversationAccessKind.Execute, true)]

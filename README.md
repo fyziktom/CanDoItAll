@@ -240,6 +240,7 @@ Start with:
 
 - [Architecture overview](docs/architecture/overview.md)
 - [Decision models and prompt firewall – implementation plan (Czech)](docs/architecture/decision-models-prompt-firewall/README.md)
+- [Voice services, model availability and controlled updates (Czech)](docs/architecture/provider-model-lifecycle/README.md)
 - [UI component seams](docs/architecture/ui-component-seams.md)
 - [Concurrent mutations architecture and implementation gates](docs/architecture/concurrent-mutations/README.md)
 - [Workbench operators WB5](docs/architecture/workbench-operators-wb5.md)

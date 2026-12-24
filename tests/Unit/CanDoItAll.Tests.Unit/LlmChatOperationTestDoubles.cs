@@ -413,11 +413,17 @@ internal sealed class EvidenceAwareLlmChatConversationEngine(
             ? admission
             : throw new InvalidOperationException("The admitted turn does not exist."));
 
+    public Action? BeforeTransfer { get; set; }
+
     public async IAsyncEnumerable<LlmStreamingUpdate> StreamTurnAsync(
         LlmConversationTurnAdmission admission,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var operationId = new LlmChatOperationId(admission.UserEntry.TurnId);
+        if (BeforeTransfer is not null) {
+            BeforeTransfer();
+            await admission.InvocationRequest.RevalidateAsync!(cancellationToken);
+        }
         SendCount++;
         var now = timeProvider.GetUtcNow();
         var started = new LlmStreamingAttemptStarted(
@@ -718,7 +724,11 @@ internal sealed class LlmChatOperationHarness
         bool failAfterPartial = false,
         Exception? heartbeatFailure = null,
         bool profileChangeAfterDispatch = false,
-        ILlmChatUnitOfWork? suppliedUnitOfWork = null)
+        ILlmChatUnitOfWork? suppliedUnitOfWork = null,
+        IPromptFirewall? firewall = null,
+        ILlmChatPromptClaimRepository? claims = null,
+        ILlmChatExecutionAuthority? authority = null,
+        ILlmChatTurnStateRepository? turnState = null)
     {
         var now = new DateTimeOffset(2026, 8, 14, 12, 0, 0, TimeSpan.Zero);
         var timeProvider = new FixedTimeProvider(now);
@@ -781,13 +791,17 @@ internal sealed class LlmChatOperationHarness
             definitions,
             conversations,
             operations,
-            new StubLlmChatTurnStateRepository(),
+            turnState ?? new StubLlmChatTurnStateRepository(),
             dispatchSignal,
             unitOfWork,
             engine,
             evidence,
             timeProvider,
-            eventJournal);
+            eventJournal,
+            firewall,
+            claims,
+            new StubLlmChatProviderResolver { Kind = revision.ProviderKind },
+            authority);
         var stateMachine = new LlmChatOperationStateMachine(
             operations,
             invocations,
@@ -840,8 +854,10 @@ internal sealed class LlmChatOperationHarness
             streamingPipeline,
             stateMachine,
             options,
-            heartbeatFailure is null ? timeProvider : TimeProvider.System,
-            NullLogger<LlmChatOperationExecutor>.Instance);
+            timeProvider,
+            NullLogger<LlmChatOperationExecutor>.Instance,
+            firewall,
+            authority);
         var runtimeIdentity = new LlmChatRuntimeIdentity(
             ProviderRuntimeTestData.RuntimeIdentity.ActiveProfileId!.Value,
             ProviderRuntimeTestData.RuntimeIdentity.ActiveFingerprint!,

@@ -6,6 +6,10 @@ public sealed class ApiUserAuthenticationOptions {
     public bool AllowLoopbackHttp { get; set; }
 }
 
+public sealed class PromptFirewallManagementOptions {
+    public DateTimeOffset? EnabledUntilUtc { get; set; }
+}
+
 public sealed class ApiAccessManagementOptions {
     public bool Enabled { get; set; }
 }

@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -41,13 +40,16 @@ public sealed class OpenAiProviderDriver(
     };
 
     public ProviderKind ProviderKind => ProviderKind.OpenAi;
+    public bool RevalidatesBeforeSend => true;
 
     public Task<ProviderRemoteBatchReply> ExecuteBatchAsync(ProviderRemoteBatchRequest request, CancellationToken token) =>
         OpenAiBatchTransport.ExecuteAsync(decisionClient ?? httpClient, credentialResolver, request, token);
 
-    public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) =>
-        DecisionTransport.SendAsync(decisionClient ?? ResolveHttpClient(request.Provider), request, DecisionProtocol.OpenAI,
+    public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) {
+        request.SharedLease?.Preparing();
+        return DecisionTransport.SendAsync(decisionClient ?? ResolveHttpClient(request.Provider), request, DecisionProtocol.OpenAI,
             BuildEndpoint(request.Provider, "decisions"), cancellationToken, () => ResolveCredential(request.Provider));
+    }
 
     public IReadOnlySet<AgentProviderCapabilityKind> Capabilities => SupportedCapabilities;
 
@@ -231,6 +233,7 @@ public sealed class OpenAiProviderDriver(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.SharedLease?.Preparing();
         ProviderModelSelectionPolicy.EnsureAllowed(
             request.Provider,
             request.Model);
@@ -259,9 +262,8 @@ public sealed class OpenAiProviderDriver(
             payload,
             options: ProviderDriverJson.Options);
 
-        using var response = await ResolveChatClient(request)
-            .SendAsync(httpRequest, cancellationToken)
-            .ConfigureAwait(false);
+        using var response = await request.SendChatAsync(ResolveChatClient(request), httpRequest,
+            HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI chat completion",
@@ -269,23 +271,9 @@ public sealed class OpenAiProviderDriver(
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (request.RequireCompleteResponse) {
-            DecisionTransport.EnsureComplete(document.RootElement, false);
-        }
         EnsureBoundedResponseModel(request, document.RootElement);
-        var choice = document.RootElement.GetProperty("choices")[0].GetProperty("message");
-        var usage = document.RootElement.TryGetProperty("usage", out var usageElement)
-            ? usageElement
-            : default;
-        return new ProviderChatCompletionResult(
-            request.Model,
-            ProviderDriverJson.ReadString(choice, "content"),
-            usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "prompt_tokens") : 0,
-            usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "completion_tokens") : 0)
-        {
-            ObservedUsage = ProviderObservedUsage.ChatCompletions(usage),
-            RemoteRequest = ProviderResponseCorrelation.Read(request.Provider, response),
-            CachedInputTokens = ProviderDriverProtocol.ReadChatCompletionsCachedTokens(usage)
+        return ProviderDriverProtocol.ReadOpenAiChatResult(request, document.RootElement) with {
+            RemoteRequest = ProviderResponseCorrelation.Read(request.Provider, response)
         };
     }
 
@@ -352,6 +340,7 @@ public sealed class OpenAiProviderDriver(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.SharedLease?.Preparing();
         ProviderModelSelectionPolicy.EnsureAllowed(
             request.Provider,
             request.Model);
@@ -386,10 +375,8 @@ public sealed class OpenAiProviderDriver(
         ProviderDriverProtocol.AddTemperature(payload, request.Temperature);
         ProviderDriverProtocol.AddOpenAiChatCompletionResponseFormat(payload, request);
         httpRequest.Content = JsonContent.Create(payload, options: ProviderDriverJson.Options);
-        using var response = await ResolveHttpClient(request.Provider).SendAsync(
-            httpRequest,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken).ConfigureAwait(false);
+        using var response = await request.SendChatAsync(ResolveHttpClient(request.Provider), httpRequest,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI chat completion",
@@ -401,7 +388,7 @@ public sealed class OpenAiProviderDriver(
         }
         await foreach (var update in ProviderStreamingProtocol.ReadOpenAiChatCompletionsAsync(
             stream,
-            request.Model,
+            request,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;
@@ -426,10 +413,8 @@ public sealed class OpenAiProviderDriver(
         ProviderDriverProtocol.AddTemperature(payload, request.Temperature);
         ProviderDriverProtocol.AddOpenAiResponsesResponseFormat(payload, request);
         httpRequest.Content = JsonContent.Create(payload, options: ProviderDriverJson.Options);
-        using var response = await ResolveHttpClient(request.Provider).SendAsync(
-            httpRequest,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken).ConfigureAwait(false);
+        using var response = await request.SendChatAsync(ResolveHttpClient(request.Provider), httpRequest,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI response",
@@ -441,7 +426,7 @@ public sealed class OpenAiProviderDriver(
         }
         await foreach (var update in ProviderStreamingProtocol.ReadOpenAiResponsesAsync(
             stream,
-            request.Model,
+            request,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;
@@ -467,9 +452,8 @@ public sealed class OpenAiProviderDriver(
         ProviderDriverProtocol.AddOpenAiResponsesResponseFormat(payload, request);
         httpRequest.Content = JsonContent.Create(payload, options: ProviderDriverJson.Options);
 
-        using var response = await ResolveChatClient(request)
-            .SendAsync(httpRequest, cancellationToken)
-            .ConfigureAwait(false);
+        using var response = await request.SendChatAsync(ResolveChatClient(request), httpRequest,
+            HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI response",
@@ -477,11 +461,8 @@ public sealed class OpenAiProviderDriver(
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (request.RequireCompleteResponse) {
-            DecisionTransport.EnsureComplete(document.RootElement, true);
-        }
         EnsureBoundedResponseModel(request, document.RootElement);
-        return ProviderDriverProtocol.ReadOpenAiResponsesResult(request.Model, document.RootElement) with {
+        return ProviderDriverProtocol.ReadOpenAiResponsesResult(request, document.RootElement) with {
             RemoteRequest = ProviderResponseCorrelation.Read(request.Provider, response)
         };
     }
@@ -531,12 +512,14 @@ public sealed class OpenAiProviderDriver(
     {
         ArgumentNullException.ThrowIfNull(request);
         EnsureVoiceProviderPurpose(request.Provider, "speech-to-text");
+        if (request.LivePcmFrames is not null) {
+            return await OpenAiRealtimeVoice.TranscribeAsync(request, credentialResolver, cancellationToken).ConfigureAwait(false);
+        }
         ProviderAudioCapabilityPolicy.EnsureAvailable(
             request.Provider,
             AgentProviderOperationKind.TranscribeSpeech);
-        if (request.Audio.Count == 0)
-        {
-            throw new InvalidOperationException("At least one audio item is required for speech transcription.");
+        if (request.Audio.Count != 1) {
+            throw new InvalidOperationException("A transcription attempt requires exactly one audio item.");
         }
 
         var firstAudio = request.Audio[0];
@@ -572,9 +555,14 @@ public sealed class OpenAiProviderDriver(
         form.Add(content, "file", firstAudio.FileName);
         httpRequest.Content = form;
 
+        if (request.RevalidateAsync is not null) {
+            await request.RevalidateAsync(cancellationToken).ConfigureAwait(false);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
         using var response = await ResolveHttpClient(request.Provider)
-            .SendAsync(httpRequest, cancellationToken)
+            .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
+        await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI speech transcription",
@@ -591,6 +579,9 @@ public sealed class OpenAiProviderDriver(
     {
         ArgumentNullException.ThrowIfNull(request);
         EnsureVoiceProviderPurpose(request.Provider, "text-to-speech");
+        if (request.IsRealtime) {
+            return await OpenAiRealtimeVoice.SynthesizeAsync(request, credentialResolver, cancellationToken).ConfigureAwait(false);
+        }
         ProviderAudioCapabilityPolicy.EnsureAvailable(
             request.Provider,
             AgentProviderOperationKind.SynthesizeSpeech);
@@ -599,6 +590,7 @@ public sealed class OpenAiProviderDriver(
             throw new InvalidOperationException("OpenAI text-to-speech input text is required.");
         }
 
+        var responseFormat = SpeechAudio.RequestFormat(request.ResponseFormat);
         var credential = ResolveCredential(request.Provider);
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "audio/speech"));
         httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.ApiKey);
@@ -607,7 +599,7 @@ public sealed class OpenAiProviderDriver(
             ["model"] = request.Model,
             ["input"] = request.Text,
             ["voice"] = request.VoiceId,
-            ["response_format"] = request.ResponseFormat
+            ["response_format"] = responseFormat
         };
         if (!string.IsNullOrWhiteSpace(request.Instructions))
         {
@@ -615,26 +607,21 @@ public sealed class OpenAiProviderDriver(
         }
 
         httpRequest.Content = JsonContent.Create(body, options: ProviderDriverJson.Options);
+        if (request.RevalidateAsync is not null) {
+            await request.RevalidateAsync(cancellationToken).ConfigureAwait(false);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
         using var response = await ResolveHttpClient(request.Provider)
-            .SendAsync(httpRequest, cancellationToken)
+            .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
+        await response.Content.LoadIntoBufferAsync(MaxAudioBytes, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(
             response,
             "OpenAI speech synthesis",
             request.Provider,
             cancellationToken).ConfigureAwait(false);
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        if (bytes.Length == 0)
-        {
-            throw new InvalidOperationException("OpenAI text-to-speech returned an empty audio payload.");
-        }
-
-        var responseFormat = NormalizeResponseFormat(request.ResponseFormat);
-        var contentType = ResolveSpeechContentType(responseFormat, response.Content.Headers.ContentType?.MediaType);
-        var playbackBytes = string.Equals(responseFormat, "pcm", StringComparison.OrdinalIgnoreCase)
-            ? WrapPcmAsWav(bytes)
-            : bytes;
-        return new ProviderTextToSpeechResult(request.Model, request.VoiceId, responseFormat, contentType, playbackBytes);
+        return SpeechAudio.ForPlayback(request, responseFormat, response.Content.Headers, bytes);
     }
 
     private static HttpRequestMessage CreateImageGenerationRequest(
@@ -854,64 +841,5 @@ public sealed class OpenAiProviderDriver(
             throw new InvalidOperationException(
                 $"OpenAI image generation requires an enabled OpenAI image-generation provider profile. Provider '{provider.Name}' is '{provider.Kind}' with purpose '{provider.Purpose}'.");
         }
-    }
-
-    private static string NormalizeResponseFormat(string responseFormat)
-    {
-        return string.IsNullOrWhiteSpace(responseFormat)
-            ? "mp3"
-            : responseFormat.Trim();
-    }
-
-    private static string ResolveSpeechContentType(
-        string responseFormat,
-        string? responseContentType)
-    {
-        if (!string.IsNullOrWhiteSpace(responseContentType) &&
-            !string.Equals(responseContentType, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
-        {
-            return responseContentType.Trim();
-        }
-
-        return responseFormat.ToLowerInvariant() switch
-        {
-            "wav" => "audio/wav",
-            "opus" => "audio/ogg; codecs=opus",
-            "aac" => "audio/aac",
-            "flac" => "audio/flac",
-            "pcm" => "audio/wav",
-            _ => "audio/mpeg"
-        };
-    }
-
-    private static byte[] WrapPcmAsWav(byte[] pcmBytes)
-    {
-        const short channelCount = 1;
-        const int sampleRate = 24000;
-        const short bitsPerSample = 16;
-        const short audioFormatPcm = 1;
-        const int headerLength = 44;
-
-        var wavBytes = new byte[headerLength + pcmBytes.Length];
-        WriteAscii(wavBytes, 0, "RIFF");
-        BinaryPrimitives.WriteInt32LittleEndian(wavBytes.AsSpan(4, 4), 36 + pcmBytes.Length);
-        WriteAscii(wavBytes, 8, "WAVE");
-        WriteAscii(wavBytes, 12, "fmt ");
-        BinaryPrimitives.WriteInt32LittleEndian(wavBytes.AsSpan(16, 4), 16);
-        BinaryPrimitives.WriteInt16LittleEndian(wavBytes.AsSpan(20, 2), audioFormatPcm);
-        BinaryPrimitives.WriteInt16LittleEndian(wavBytes.AsSpan(22, 2), channelCount);
-        BinaryPrimitives.WriteInt32LittleEndian(wavBytes.AsSpan(24, 4), sampleRate);
-        BinaryPrimitives.WriteInt32LittleEndian(wavBytes.AsSpan(28, 4), sampleRate * channelCount * bitsPerSample / 8);
-        BinaryPrimitives.WriteInt16LittleEndian(wavBytes.AsSpan(32, 2), (short)(channelCount * bitsPerSample / 8));
-        BinaryPrimitives.WriteInt16LittleEndian(wavBytes.AsSpan(34, 2), bitsPerSample);
-        WriteAscii(wavBytes, 36, "data");
-        BinaryPrimitives.WriteInt32LittleEndian(wavBytes.AsSpan(40, 4), pcmBytes.Length);
-        Buffer.BlockCopy(pcmBytes, 0, wavBytes, headerLength, pcmBytes.Length);
-        return wavBytes;
-    }
-
-    private static void WriteAscii(byte[] target, int offset, string value)
-    {
-        Encoding.ASCII.GetBytes(value, target.AsSpan(offset, value.Length));
     }
 }

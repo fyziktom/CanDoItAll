@@ -69,6 +69,12 @@ public partial class WorkflowCanvasSurface : IHandleEvent, IDisposable {
     [Parameter]
     public IReadOnlyList<WorkflowProviderOption> ProviderOptions { get; set; } = [];
 
+    [Parameter] public ProviderLifecycleSnapshot? Lifecycle { get; set; }
+
+    private WorkflowCanvasNodeDraft[] RetiringNodes => Lifecycle is null ? [] : document.Nodes
+        .Where(node => node.Kind == WorkflowNodeKind.LlmCall && node.Decision is null &&
+            ResolveSelectedNodeProvider(node)?.ChatRetirement(Lifecycle, node.Model) is not null).ToArray();
+
     [Parameter]
     public EventCallback<WorkflowDefinition> DefinitionSaved { get; set; }
 

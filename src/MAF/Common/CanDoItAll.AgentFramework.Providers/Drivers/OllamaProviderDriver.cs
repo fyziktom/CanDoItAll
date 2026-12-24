@@ -31,8 +31,10 @@ public sealed class OllamaProviderDriver(
     };
 
     public ProviderKind ProviderKind => ProviderKind.Ollama;
+    public bool RevalidatesBeforeSend => true;
 
     public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) {
+        request.SharedLease?.Preparing();
         var client = DecisionModelPolicy.IsLocal(request.Provider, request.Target)
             ? localDecisionClient ?? throw new InvalidOperationException("Local decisions require an isolated transport.")
             : decisionClient ?? httpClient;
@@ -42,10 +44,10 @@ public sealed class OllamaProviderDriver(
 
     public IReadOnlySet<AgentProviderCapabilityKind> Capabilities => SupportedCapabilities;
 
-    public ProviderDispatchLimits GetDispatchLimits(ProviderDispatchQuery query)
-    {
-        return ProviderDispatchLimits.Unbatched(TimeSpan.FromMinutes(5));
-    }
+    private static readonly ProviderDispatchLimits DispatchLimits =
+        ProviderDispatchLimits.Unbatched(TimeSpan.FromMinutes(5)) with { SharesEndpointCapacity = true };
+
+    public ProviderDispatchLimits GetDispatchLimits(ProviderDispatchQuery query) => DispatchLimits;
 
     public async Task<ProviderHealthResult> TestHealthAsync(
         ProviderProfile provider,
@@ -135,17 +137,23 @@ public sealed class OllamaProviderDriver(
         ProviderChatCompletionRequest request,
         CancellationToken cancellationToken = default)
     {
+        request.SharedLease?.Preparing();
         var payload = BuildChatPayload(request, stream: false);
 
-        using var response = await httpClient.PostAsJsonAsync(
-            BuildEndpoint(request.Provider, "api/chat"),
-            payload,
-            ProviderDriverJson.Options,
-            cancellationToken).ConfigureAwait(false);
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "api/chat")) {
+            Content = JsonContent.Create(payload, options: ProviderDriverJson.Options)
+        };
+        using var response = await request.SendChatAsync(httpClient, httpRequest,
+            HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         await ProviderDriverProtocol.EnsureSuccessAsync(response, "Ollama chat completion", cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (request.RequireCompleteResponse && (!document.RootElement.GetProperty("done").GetBoolean() ||
+        var observed = ProviderObservedUsage.Ollama(document.RootElement);
+        var completed = document.RootElement.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True;
+        if (completed) {
+            request.ConfirmUsage?.Invoke(observed);
+        }
+        if (request.RequireCompleteResponse && (!completed ||
             document.RootElement.GetProperty("done_reason").GetString() != "stop")) {
             throw new ProviderDecisionResponseException();
         }
@@ -157,7 +165,7 @@ public sealed class OllamaProviderDriver(
             ReadMessageText(message),
             ProviderDriverJson.ReadInt(document.RootElement, "prompt_eval_count"),
             ProviderDriverJson.ReadInt(document.RootElement, "eval_count")) {
-            ObservedUsage = ProviderObservedUsage.Ollama(document.RootElement)
+            ObservedUsage = observed
         };
     }
 
@@ -221,15 +229,14 @@ public sealed class OllamaProviderDriver(
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.SharedLease?.Preparing();
         var payload = BuildChatPayload(request, stream: true);
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "api/chat"))
         {
             Content = JsonContent.Create(payload, options: ProviderDriverJson.Options)
         };
-        using var response = await httpClient.SendAsync(
-            httpRequest,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken).ConfigureAwait(false);
+        using var response = await request.SendChatAsync(httpClient, httpRequest,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         await ProviderDriverProtocol.EnsureSuccessAsync(
             response,
             "Ollama chat completion",
@@ -237,7 +244,7 @@ public sealed class OllamaProviderDriver(
         await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await foreach (var update in ProviderStreamingProtocol.ReadOllamaAsync(
             responseStream,
-            request.Model,
+            request,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;
@@ -383,7 +390,7 @@ public sealed class OllamaProviderDriver(
             model,
             model,
             capability,
-            ProviderDispatchLimits.Unbatched(TimeSpan.FromMinutes(5)))
+            DispatchLimits)
         {
             SupportsDecision = decision,
             ThinkingEffortCapability = AgentThinkingEffortPolicy.CreateDiscoveredCapability(

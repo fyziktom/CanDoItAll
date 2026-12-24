@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.Security;
@@ -135,9 +136,15 @@ public sealed class SharedProviderRelayApplicationService(
             return Failed(SharedProviderRelayFailures.CapabilityNotSupported);
         }
 
-        if (firewall is not null && await firewall.AppliesAsync(PromptChannel.ProviderRelay, cancellationToken)) {
-            var input = RelayPrompt(normalizedRequest.CanonicalPayloadUtf8);
-            var inspection = await firewall.InspectAsync(input, cancellationToken);
+        var authorization = new PromptAuthorization(PromptInspection.Bypassed);
+        if (firewall is not null) {
+            authorization = await firewall.AuthorizeAsync(PromptChannel.ProviderRelay,
+                () => RelayPrompt(normalizedRequest.CanonicalPayloadUtf8) with {
+                    RevalidateAsync = request.RevalidateAsync,
+                    Credential = SharedProviderCallerHistoryMapper.Map(request.Context.CallerIdentity,
+                        request.Context.AuthenticatedSubject).ToPromptCredential()
+                }, cancellationToken);
+            var inspection = authorization.Inspection;
             if (!inspection.Allowed) {
                 var category = inspection.Verdict switch {
                     PromptVerdict.Risk or PromptVerdict.Uncertain => SharedProviderFailureCategory.Validation,
@@ -150,8 +157,11 @@ public sealed class SharedProviderRelayApplicationService(
         }
 
         var targetResult = await CreateTargetAsync(
+            route,
             persisted,
             normalizedRequest.RoutingModelId,
+            authorization,
+            request.RevalidateAsync,
             cancellationToken);
         if (targetResult.Failure is not null)
         {
@@ -318,8 +328,11 @@ public sealed class SharedProviderRelayApplicationService(
     }
 
     private async Task<TargetCreationResult> CreateTargetAsync(
+        SharedProviderRoutingTarget route,
         PersistedRelayTarget persisted,
         SharedProviderRoutingModelId requestedModelId,
+        PromptAuthorization authorization,
+        Func<CancellationToken, ValueTask>? revalidateAsync,
         CancellationToken cancellationToken)
     {
         if (requestedModelId != persisted.PublicModelId ||
@@ -329,19 +342,19 @@ public sealed class SharedProviderRelayApplicationService(
         }
 
         SharedProviderRelayCredential? credential = null;
+        SecretRuntimeRequest? secretRequest = null;
         if (persisted.Profile.ApiKeySecretId is { } secretId)
         {
             string? value;
             try
             {
-                value = await secretRuntimeResolver.ResolveValueAsync(
-                    new SecretRuntimeRequest(
-                        secretId,
-                        SecretRuntimePurposes.AgentProviderApiKey,
-                        [secretId],
-                        ConsumerType: SecretRuntimeConsumerTypes.ProviderProfile,
-                        ConsumerId: SecretRuntimeConsumerIds.ProviderProfile(persisted.Profile.Id)),
-                    cancellationToken);
+                secretRequest = new SecretRuntimeRequest(
+                    secretId,
+                    SecretRuntimePurposes.AgentProviderApiKey,
+                    [secretId],
+                    ConsumerType: SecretRuntimeConsumerTypes.ProviderProfile,
+                    ConsumerId: SecretRuntimeConsumerIds.ProviderProfile(persisted.Profile.Id));
+                value = await secretRuntimeResolver.ResolveValueAsync(secretRequest, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -385,6 +398,16 @@ public sealed class SharedProviderRelayApplicationService(
                     ProviderMetadata.BuildConfigurationJson(persisted.Profile),
                     credential,
                     persisted.Support) {
+                    IsTargetCurrentAsync = async token => {
+                        if (!await IsTargetCurrentAsync(token)) {
+                            return false;
+                        }
+                        if (revalidateAsync is not null) {
+                            await revalidateAsync(token);
+                        }
+                        await authorization.RequireCurrentAsync(token);
+                        return true;
+                    },
                     Thinking = SharedProviderThinkingCapabilityMapper.ToCatalog(
                         SharedProviderThinkingCapabilityMapper.CreateSourceProvider(persisted.Profile),
                         persisted.Model.UpstreamModelId)
@@ -394,6 +417,20 @@ public sealed class SharedProviderRelayApplicationService(
         catch (ArgumentException)
         {
             return new(null, SharedProviderRelayFailures.TargetUnavailable);
+        }
+
+        async ValueTask<bool> IsTargetCurrentAsync(CancellationToken token) {
+            var current = await ResolvePersistedTargetAsync(route, token);
+            if (current is null || current.Publication.ConcurrencyToken != persisted.Publication.ConcurrencyToken ||
+                current.Profile.ConcurrencyToken != persisted.Profile.ConcurrencyToken ||
+                current.Profile.ApiKeySecretId != persisted.Profile.ApiKeySecretId) {
+                return false;
+            }
+            if (secretRequest is null) {
+                return credential is null;
+            }
+            var value = await secretRuntimeResolver.ResolveValueAsync(secretRequest, token);
+            return credential?.UseValue(previous => string.Equals(previous, value, StringComparison.Ordinal)) == true;
         }
     }
 

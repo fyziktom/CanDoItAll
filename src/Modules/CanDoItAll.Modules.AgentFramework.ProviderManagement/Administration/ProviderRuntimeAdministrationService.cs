@@ -62,6 +62,9 @@ internal sealed class ProviderRuntimeAdministrationService(
     {
         var snapshot = await providerRegistry.GetProviderObservationAsync(providerId, cancellationToken);
         var provider = snapshot.Profile;
+        if (provider.Purpose == ProviderProfilePurpose.Voice) {
+            return new(false, "Test each voice operation separately in Agents → Voice.", []);
+        }
         if (IsSourceManagedProvider(provider) && !provider.IsEnabled)
         {
             return new ProviderHealthResult(
@@ -117,6 +120,9 @@ internal sealed class ProviderRuntimeAdministrationService(
             providerId,
             cancellationToken);
         EnsureProviderAvailable(provider);
+        if (provider.Purpose == ProviderProfilePurpose.Voice) {
+            throw new ProviderProfileValidationException("Voice HTTP profiles do not support test chats.");
+        }
 
         try
         {

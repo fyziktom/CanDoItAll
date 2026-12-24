@@ -10,7 +10,9 @@ namespace CanDoItAll.Modules.AgentFramework.Pages.Components;
 public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
     Func<CancellationToken, Task<ImmutableArray<VoiceSettingsProvider>>> readProviders,
     Func<AgentVoiceSynthesisResult, CancellationToken, Task> play,
-    ILogger<AgentVoiceSettingsSession> logger, IAgentSettingsAccess opening) : IDisposable {
+    ILogger<AgentVoiceSettingsSession> logger, IAgentSettingsAccess opening,
+    Func<VoiceSettingsAction, AgentVoiceSettings, CancellationToken, Task<string?>>? preview = null,
+    IProviderLifecycleCatalog? lifecycle = null) : IDisposable {
     private CancellationTokenSource? read;
     private CancellationTokenSource? write;
     private bool disposed;
@@ -21,8 +23,19 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
         Presentation.Editor.Hint();
         Changed?.Invoke();
     }
-    public void Retire() => SetStatus(VoiceSettingsStatus.AccessChanged);
+    public void Retire() {
+        Stop(ref read);
+        Stop(ref write);
+        SetStatus(VoiceSettingsStatus.AccessChanged);
+    }
     public bool IsCurrent(long generation) => !disposed && Presentation.Generation == generation;
+
+    public void ShowPartialTranscript(CancellationToken request, string text) {
+        if (!disposed && write?.Token == request && !request.IsCancellationRequested &&
+            Presentation.Status == VoiceSettingsStatus.Previewing && !string.IsNullOrWhiteSpace(text)) {
+            SetStatus(VoiceSettingsStatus.Previewing, text.Length > 320 ? text[^320..] : text);
+        }
+    }
 
     public async Task LoadAsync() {
         if (disposed) {
@@ -54,6 +67,7 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
         }
         read = null;
         Presentation = Presentation with { Source = source, Providers = providers ?? [], ProvidersUnavailable = providers is null,
+            Lifecycle = source is null ? null : lifecycle?.Capture(),
             Status = source is null ? VoiceSettingsStatus.LoadFailed : VoiceSettingsStatus.Ready };
         Changed?.Invoke();
     }
@@ -93,6 +107,7 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
             var current = await opening.ReadAsync(voice.GetSettingsAsync, request.Token);
             if (Owns(read, request)) {
                 Presentation.Editor.Compare(ToValues(current), revision);
+                Presentation = Presentation with { Lifecycle = lifecycle?.Capture() };
                 SetStatus(VoiceSettingsStatus.Ready);
             }
         } catch (Exception exception) when (exception is not OutOfMemoryException) {
@@ -107,6 +122,10 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
         }
     }
     public async Task ExecuteAsync(VoiceSettingsIntent intent) {
+        if (IsCurrent(intent.Generation) && intent.Action == VoiceSettingsAction.CancelPreview && Presentation.Status == VoiceSettingsStatus.Previewing) {
+            write?.Cancel();
+            return;
+        }
         if (!IsCurrent(intent.Generation) || Presentation.IsBusy || write is not null || Presentation.Status == VoiceSettingsStatus.AccessChanged) {
             return;
         }
@@ -115,6 +134,12 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
             return;
         }
         if (Presentation.Editor.NeedsReview || Presentation.Editor.OutcomeUnknown) {
+            return;
+        }
+        if (intent.Action is VoiceSettingsAction.PreviewFile or VoiceSettingsAction.PreviewLive or VoiceSettingsAction.PreviewSpeech) {
+            if (Presentation.Source is not null && intent.Submission is { } draft && draft == Presentation.Editor.Draft) {
+                await PreviewAsync(intent.Action, draft);
+            }
             return;
         }
         if (Presentation.Source is null || intent.Submission is not { } submission || intent.Action is not (VoiceSettingsAction.Save or VoiceSettingsAction.PlaySample)) {
@@ -156,7 +181,10 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
             failure = VoiceSettingsStatus.SavedSynthesisFailed;
             SetStatus(VoiceSettingsStatus.GeneratingSample);
             await opening.AuthorizePreviewAsync(request.Token);
-            var synthesis = await voice.SynthesizeSampleAsync(saved.SampleText, request.Token);
+            var synthesis = await voice.SynthesizeAsync(new AgentVoiceSynthesisRequest(saved.SampleText) {
+                RevalidateAsync = opening.AuthorizePreviewAsync
+            }, request.Token);
+            await opening.AuthorizePreviewAsync(request.Token);
             if (!Owns(write, request)) {
                 return;
             }
@@ -175,10 +203,10 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
         } catch (Exception exception) {
             if (Owns(write, request)) {
                 LogFailure(exception, failure.ToString());
-                if (failure == VoiceSettingsStatus.SaveFailed) {
-                    if (exception is UnauthorizedAccessException) {
-                        SetStatus(VoiceSettingsStatus.AccessChanged);
-                    } else if (exception is ArgumentException or AgentVoiceException) {
+                if (exception is UnauthorizedAccessException) {
+                    Retire();
+                } else if (failure == VoiceSettingsStatus.SaveFailed) {
+                    if (exception is ArgumentException or AgentVoiceException) {
                         SetStatus(VoiceSettingsStatus.SaveFailed);
                     } else {
                         editor.Unknown();
@@ -194,12 +222,47 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
             }
         }
     }
-    private void SetStatus(VoiceSettingsStatus status) {
-        Presentation = Presentation with { Status = status };
+    private async Task PreviewAsync(VoiceSettingsAction action, VoiceSettingsValues draft) {
+        if (preview is null) {
+            SetStatus(VoiceSettingsStatus.PreviewFailed);
+            return;
+        }
+        using var request = new CancellationTokenSource();
+        write = request;
+        var revision = Presentation.Editor.InputRevision;
+        SetStatus(VoiceSettingsStatus.Previewing);
+        try {
+            var snapshot = ToSettings(draft);
+            await opening.AuthorizePreviewAsync(request.Token);
+            var transcript = await preview(action, snapshot, request.Token);
+            await opening.AuthorizePreviewAsync(request.Token);
+            if (Owns(write, request) && Presentation.Editor.InputRevision == revision) {
+                SetStatus(VoiceSettingsStatus.PreviewReady, transcript);
+            }
+        } catch (OperationCanceledException) {
+            // The owner or operator cancelled this preview.
+        } catch (Exception exception) when (exception is not OutOfMemoryException) {
+            if (Owns(write, request)) {
+                LogFailure(exception, action.ToString());
+                SetStatus(exception is UnauthorizedAccessException ? VoiceSettingsStatus.AccessChanged : VoiceSettingsStatus.PreviewFailed);
+            }
+        } finally {
+            if (ReferenceEquals(write, request)) {
+                write = null;
+                if (Presentation.Status == VoiceSettingsStatus.Previewing) {
+                    SetStatus(VoiceSettingsStatus.PreviewCancelled);
+                }
+            }
+        }
+    }
+    private void SetStatus(VoiceSettingsStatus status, string? transcript = null) {
+        Presentation = Presentation with { Status = status, PreviewTranscript = transcript };
         Changed?.Invoke();
     }
     private bool Owns(CancellationTokenSource? owner, CancellationTokenSource request) => !disposed && ReferenceEquals(owner, request) && !request.IsCancellationRequested;
-    private void LogFailure(Exception exception, string operation) => logger.LogWarning("Voice {Operation} failed for settings generation {Generation} with {ExceptionType}", operation, Presentation.Generation, exception.GetType().Name);
+    private void LogFailure(Exception exception, string operation) =>
+        logger.LogWarning("Voice {Operation} failed for settings generation {Generation}. Type={ExceptionType} Failure={VoiceFailure}",
+            operation, Presentation.Generation, exception.GetType().Name, (exception as AgentVoiceException)?.Kind);
     private static void Stop(ref CancellationTokenSource? owner) {
         var previous = owner;
         owner = null;
@@ -212,6 +275,9 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
     }
     internal static VoiceSettingsValues ToValues(AgentVoiceSettings settings) => new() {
         UpdatedAtUtc = settings.UpdatedAtUtc,
+        MicrophoneMode = settings.MicrophoneMode, LiveEnabled = settings.LiveSpeechToText.IsEnabled,
+        LiveProviderId = settings.LiveSpeechToText.ProviderProfileId, LiveModel = settings.LiveSpeechToText.Model,
+        LiveLanguage = settings.LiveSpeechToText.Language,
         SpeechEnabled = settings.SpeechToText.IsEnabled, SpeechDriver = settings.SpeechToText.DriverKind,
         SpeechProviderId = settings.SpeechToText.ProviderProfileId, SpeechModel = settings.SpeechToText.Model,
         Language = settings.SpeechToText.Language, Prompt = settings.SpeechToText.Prompt,
@@ -222,6 +288,11 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
     };
     private static AgentVoiceSettings ToSettings(VoiceSettingsValues values) => new() {
         UpdatedAtUtc = values.UpdatedAtUtc,
+        MicrophoneMode = values.MicrophoneMode,
+        LiveSpeechToText = new() {
+            IsEnabled = values.LiveEnabled, DriverKind = AgentVoiceDriverKind.OpenAiRealtime,
+            ProviderProfileId = values.LiveProviderId, Model = values.LiveModel, Language = values.LiveLanguage
+        },
         SpeechToText = new() {
             IsEnabled = values.SpeechEnabled, DriverKind = values.SpeechDriver, ProviderProfileId = values.SpeechProviderId,
             Model = values.SpeechModel, Language = values.Language, Prompt = values.Prompt

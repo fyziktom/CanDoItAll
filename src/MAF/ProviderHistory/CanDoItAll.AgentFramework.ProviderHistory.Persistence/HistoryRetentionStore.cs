@@ -60,6 +60,7 @@ public sealed class HistoryRetentionStore(
             !db.Set<HistoryDetailRow>().Any(detail => detail.EntryId == row.Id && detail.StoredBytes > 0) &&
             !db.Set<HistoryDetailRow>().Any(detail => detail.Id == row.InputDetailId && detail.StoredBytes > 0))
             .OrderBy(row => row.SortAtUtc).ThenBy(row => row.Id).Take(maximumItems).ToListAsync(cancellationToken);
+        await RetainOpenChargesAsync(db, rows, maximumItems, cancellationToken);
         var ids = rows.Select(row => row.Id).ToArray();
         await db.Set<HistoryOwnerRow>().Where(row => ids.Contains(row.EntryId)).ExecuteDeleteAsync(cancellationToken);
         await db.Set<HistoryDetailRow>().Where(row => row.Part == HistoryDetailPart.Response && ids.Contains(row.EntryId!.Value))
@@ -76,6 +77,29 @@ public sealed class HistoryRetentionStore(
             .ExecuteDeleteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return rows.Count + removedInputs;
+    }
+
+    private static async Task RetainOpenChargesAsync(ProviderHistoryDbContext db, List<HistoryEntryRow> expired,
+        int limit, CancellationToken token) {
+        var closed = db.Set<DispatchTransferRow>()
+            .Where(transfer => transfer.State == ProviderChargeState.NotSent || transfer.State == ProviderChargeState.Settled)
+            .Select(transfer => transfer.Id);
+        await db.Set<DispatchAttemptRow>()
+            .Where(item => item.Reconciliation != null && closed.Contains(item.TransferId))
+            .OrderBy(item => item.Id).Take(limit)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Reconciliation, (DispatchReconciliation?)null), token);
+
+        var byAttempt = expired.Where(row => row.AttemptId.HasValue).ToDictionary(row => row.AttemptId!.Value);
+        if (byAttempt.Count == 0) {
+            return;
+        }
+        var ids = byAttempt.Keys.ToArray();
+        var pending = await db.Set<DispatchAttemptRow>()
+            .Where(item => ids.Contains(item.Id) && !closed.Contains(item.TransferId))
+            .ToListAsync(token);
+        foreach (var attempt in pending) {
+            attempt.Reconciliation = DispatchReconciliation.Capture(byAttempt[attempt.Id]);
+        }
     }
 
     private static void ValidateBatch(int maximumItems) {

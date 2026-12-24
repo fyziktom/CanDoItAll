@@ -29,7 +29,7 @@ internal static class LlmChatOperationApiMapper
             LlmChatOperationApiRoutes.Cancel(operation.Id.Value),
             [.. details.Invocations
                 .OrderBy(invocation => invocation.Ordinal)
-                .Select(ToInvocationResponse)],
+                .Select(invocation => ToInvocationResponse(invocation, operation))],
             assistant is null
                 ? null
                 : new LlmChatMessageApiResponse(
@@ -47,13 +47,14 @@ internal static class LlmChatOperationApiMapper
                 ? null
                 : new LlmChatOperationFailureApiResponse(
                     operation.FailureCode,
-                    LlmChatApiResults.IsRetryable(operation.FailureCode)),
+                    LlmChatApiResults.IsRetryable(operation.FailureCode, operation)),
             operation.StartedAtUtc,
             operation.CompletedAtUtc);
     }
 
     private static LlmChatInvocationAttemptApiResponse ToInvocationResponse(
-        CanDoItAll.AgentFramework.Llm.SimpleChats.Operations.LlmChatInvocationRecord invocation)
+        CanDoItAll.AgentFramework.Llm.SimpleChats.Operations.LlmChatInvocationRecord invocation,
+        CanDoItAll.AgentFramework.Llm.SimpleChats.Operations.LlmChatOperation operation)
         => new(
             invocation.Ordinal,
             invocation.ProviderKind,
@@ -71,7 +72,7 @@ internal static class LlmChatOperationApiMapper
                 ? null
                 : new LlmChatOperationFailureApiResponse(
                     invocation.FailureCode,
-                    LlmChatApiResults.IsRetryable(invocation.FailureCode)),
+                    LlmChatApiResults.IsRetryable(invocation.FailureCode, operation)),
             invocation.StartedAtUtc,
             invocation.CompletedAtUtc);
 }

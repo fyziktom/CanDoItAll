@@ -109,12 +109,12 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapterTests
     }
 
     [Fact]
-    public async Task Redaction_preserves_retry_before_first_delta()
+    public async Task Redaction_preserves_retry_after_confirmed_empty_completion()
     {
         var logger = new CapturingLogger<ProviderBackedLlmStreamingInvocationAdapter>();
         var driver = new RecordingStreamingDriver((request, attempt, cancellationToken) =>
             attempt == 1
-                ? FailBeforeDelta(cancellationToken)
+                ? CompleteWithoutText(request.Model, cancellationToken)
                 : CompleteIncrementally(request.Model, "recovered", cancellationToken));
         var adapter = CreateAdapter(driver, logger);
         var request = CreateRequest(correlationId: "safe-retry-correlation");
@@ -122,7 +122,7 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapterTests
         var updates = await CollectAsync(adapter.StreamAsync(request));
 
         Assert.Equal(2, driver.StreamCallCount);
-        AssertAttemptLog(Assert.Single(logger.Entries), request, partialOutputVisible: false);
+        Assert.Empty(logger.Entries);
         Assert.Collection(
             updates,
             update => Assert.Equal(1, Assert.IsType<LlmStreamingAttemptStarted>(update).AttemptOrdinal),
@@ -131,7 +131,8 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapterTests
                 var failed = Assert.IsType<LlmStreamingFailed>(update);
                 Assert.Equal(1, failed.AttemptOrdinal);
                 Assert.True(failed.RetryScheduled);
-                Assert.Equal(LlmInvocationFailureKind.ProviderFailure, failed.FailureKind);
+                Assert.Equal(LlmInvocationFailureKind.EmptyResponse, failed.FailureKind);
+                Assert.Equal(new LlmUsage(2, 1), failed.AttemptUsage);
             },
             update => Assert.Equal(2, Assert.IsType<LlmStreamingAttemptStarted>(update).AttemptOrdinal),
             update =>
@@ -144,7 +145,8 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapterTests
             {
                 var completed = Assert.IsType<LlmStreamingCompleted>(update);
                 Assert.Equal(2, completed.AttemptOrdinal);
-                Assert.Equal(new LlmUsage(4, 2, 1), completed.Usage);
+                Assert.Equal(new LlmUsage(4, 2, 1), completed.AttemptUsage);
+                Assert.Equal(new LlmUsage(6, 3, 1), completed.Usage);
             });
     }
 
@@ -197,17 +199,24 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapterTests
     public async Task StreamAsync_returns_a_sanitized_terminal_failure_without_raw_provider_details()
     {
         const string Secret = "raw-provider-secret";
-        var driver = new RecordingStreamingDriver((request, attempt, cancellationToken) =>
-            FailWith(Secret, cancellationToken));
-        var adapter = CreateAdapter(driver);
+        var logger = new CapturingLogger<ProviderBackedLlmStreamingInvocationAdapter>();
+        var driver = new RecordingStreamingDriver((request, attempt, cancellationToken) => attempt == 1
+            ? CompleteWithoutText(request.Model, cancellationToken)
+            : FailWith(Secret, cancellationToken));
+        var adapter = CreateAdapter(driver, logger);
+        var request = CreateRequest();
 
-        var updates = await CollectAsync(adapter.StreamAsync(CreateRequest()));
+        var updates = await CollectAsync(adapter.StreamAsync(request));
 
         Assert.Equal(2, driver.StreamCallCount);
         var failures = updates.OfType<LlmStreamingFailed>().ToArray();
         Assert.Equal(2, failures.Length);
         Assert.True(failures[0].RetryScheduled);
         Assert.False(failures[1].RetryScheduled);
+        Assert.Equal(LlmInvocationFailureKind.ProviderFailure, failures[1].FailureKind);
+        var log = Assert.Single(logger.Entries);
+        AssertAttemptLog(log, request, partialOutputVisible: false, attemptOrdinal: 2);
+        Assert.DoesNotContain(Secret, Serialize(log), StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, string.Join('|', updates.Select(update => update.ToString())), StringComparison.Ordinal);
     }
 
@@ -270,17 +279,6 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapterTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => collect);
         Assert.Equal(1, driver.StreamCallCount);
         Assert.Empty(logger.Entries);
-    }
-
-    private static async IAsyncEnumerable<ProviderChatStreamingUpdate> FailBeforeDelta(
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        await Task.Yield();
-        cancellationToken.ThrowIfCancellationRequested();
-        throw new InvalidOperationException("first attempt failed");
-#pragma warning disable CS0162
-        yield break;
-#pragma warning restore CS0162
     }
 
     private static async IAsyncEnumerable<ProviderChatStreamingUpdate> FailAfterDelta(
@@ -463,7 +461,8 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapterTests
     private static void AssertAttemptLog(
         CapturedLogEntry entry,
         LlmInvocationRequest request,
-        bool partialOutputVisible)
+        bool partialOutputVisible,
+        int attemptOrdinal = 1)
     {
         Assert.Equal(LogLevel.Warning, entry.Level);
         Assert.Equal(default, entry.EventId);
@@ -484,7 +483,7 @@ public sealed class ProviderBackedLlmStreamingInvocationAdapterTests
         Assert.Equal(request.Provider.Kind, entry.Properties["ProviderKind"]);
         Assert.Equal(request.Model, entry.Properties["Model"]);
         Assert.Equal(request.CorrelationId, entry.Properties["CorrelationId"]);
-        Assert.Equal(1, entry.Properties["AttemptOrdinal"]);
+        Assert.Equal(attemptOrdinal, entry.Properties["AttemptOrdinal"]);
         Assert.Equal(LlmInvocationFailureKind.ProviderFailure, entry.Properties["FailureKind"]);
         Assert.Equal(partialOutputVisible, entry.Properties["PartialOutputVisible"]);
     }

@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "source": "DecisionMultiQuestionLiveTests",
+  "build": "462855968AA3E850C68ED79C13D1BE38A132777487870EF6AF97BBEC7AD7124C",
+  "question_count_per_input": 3,
+  "models": {
+    "Ollama": {
+      "model": "nemotron-3.5-decision:8b",
+      "all": {
+        "Protocol": "Ollama",
+        "Count": 12,
+        "TopicOrder": [
+          "Shipping",
+          "Billing",
+          "Access"
+        ],
+        "ChoiceMatrix": [
+          [
+            3,
+            1,
+            0
+          ],
+          [
+            0,
+            4,
+            0
+          ],
+          [
+            0,
+            0,
+            4
+          ]
+        ],
+        "MacroF1": 0.9153439153439153,
+        "ScoreMae": 0.0028078411604936606,
+        "Brier": 4.9009714886199376e-06,
+        "Predicate": [
+          {
+            "Expected": false,
+            "Count": 6,
+            "Correct": 6
+          },
+          {
+            "Expected": true,
+            "Count": 6,
+            "Correct": 6
+          }
+        ]
+      },
+      "same_first_four": {
+        "n": 4,
+        "correct_predicate": 4,
+        "correct_choice": 4,
+        "score_mae": 0.00280783164138273,
+        "brier": 2.993159545246333e-06
+      },
+      "latency_ms": {
+        "p50": 420.1514,
+        "p95": 1475.0362
+      },
+      "tokens": {
+        "InputTokens": 5787,
+        "CachedInputTokens": 0,
+        "OutputTokens": 0
+      },
+      "estimated_usd": null,
+      "unpriced": 12
+    },
+    "OpenAI": {
+      "model": "gpt-6-luna",
+      "all": {
+        "Protocol": "OpenAI",
+        "Count": 12,
+        "TopicOrder": [
+          "Shipping",
+          "Billing",
+          "Access"
+        ],
+        "ChoiceMatrix": [
+          [
+            4,
+            0,
+            0
+          ],
+          [
+            0,
+            4,
+            0
+          ],
+          [
+            0,
+            0,
+            4
+          ]
+        ],
+        "MacroF1": 1,
+        "ScoreMae": 0.07333333333333335,
+        "Brier": 7.5e-05,
+        "Predicate": [
+          {
+            "Expected": false,
+            "Count": 6,
+            "Correct": 6
+          },
+          {
+            "Expected": true,
+            "Count": 6,
+            "Correct": 6
+          }
+        ]
+      },
+      "same_first_four": {
+        "n": 4,
+        "correct_predicate": 4,
+        "correct_choice": 4,
+        "score_mae": 0.12000000000000002,
+        "brier": 0.0
+      },
+      "latency_ms": {
+        "p50": 377.1297,
+        "p95": 1226.5415
+      },
+      "tokens": {
+        "InputTokens": 5133,
+        "CachedInputTokens": 0,
+        "OutputTokens": 0
+      },
+      "estimated_usd": "0.0005133",
+      "unpriced": 0
+    },
+    "StructuredChat": {
+      "model": "gpt-4.1-mini",
+      "all": {
+        "Protocol": "StructuredChat",
+        "Count": 4,
+        "TopicOrder": [
+          "Shipping",
+          "Billing",
+          "Access"
+        ],
+        "ChoiceMatrix": [
+          [
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            2
+          ]
+        ],
+        "MacroF1": 1,
+        "ScoreMae": 0.25,
+        "Brier": 0,
+        "Predicate": [
+          {
+            "Expected": false,
+            "Count": 2,
+            "Correct": 2
+          },
+          {
+            "Expected": true,
+            "Count": 2,
+            "Correct": 2
+          }
+        ]
+      },
+      "same_first_four": {
+        "n": 4,
+        "correct_predicate": 4,
+        "correct_choice": 4,
+        "score_mae": 0.25,
+        "brier": 0.0
+      },
+      "latency_ms": {
+        "p50": 1041.9384,
+        "p95": 1828.5266
+      },
+      "tokens": {
+        "InputTokens": 1255,
+        "CachedInputTokens": 0,
+        "OutputTokens": 56
+      },
+      "estimated_usd": "0.0005916",
+      "unpriced": 0
+    }
+  }
+}

@@ -17,10 +17,10 @@ internal static class DecisionTransport {
         }
         DecisionQuestionPolicy.Validate(request.Questions);
         if (binding.LocalOnly) {
+            if (request.AuthorizeProbeAsync is { } authorize) {
+                await authorize(cancellationToken).ConfigureAwait(false);
+            }
             await VerifyLocalModelAsync(client, uri, request.Target.Model, cancellationToken).ConfigureAwait(false);
-        }
-        if (request.RevalidateAsync is not null) {
-            await request.RevalidateAsync(cancellationToken).ConfigureAwait(false);
         }
         using var message = new HttpRequestMessage(HttpMethod.Post, uri) {
             Content = JsonContent.Create(DecisionProtocolCodec.Encode(request))
@@ -28,8 +28,14 @@ internal static class DecisionTransport {
         if (credential is not null) {
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential().ApiKey);
         }
+        if (request.RevalidateAsync is not null) {
+            await request.RevalidateAsync(cancellationToken).ConfigureAwait(false);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        request.SharedLease?.HandOff();
         using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
+        request.ResponseReceived?.Invoke();
         response.EnsureSuccessStatusCode();
         await response.Content.LoadIntoBufferAsync(2 * 1024 * 1024, cancellationToken).ConfigureAwait(false);
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);

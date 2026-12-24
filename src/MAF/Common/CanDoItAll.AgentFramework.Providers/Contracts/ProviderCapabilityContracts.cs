@@ -36,14 +36,19 @@ public interface IProviderModelCatalogDriver : IAgentProviderDriver
         CancellationToken cancellationToken = default);
 }
 
-public interface IProviderChatCompletionDriver : IAgentProviderDriver
+public interface IProviderChatDriver : IAgentProviderDriver {
+    // Opt in only when the driver checks at transport handoff or delegates through PrepareDispatchAsync.
+    bool RevalidatesBeforeSend => false;
+}
+
+public interface IProviderChatCompletionDriver : IProviderChatDriver
 {
     Task<ProviderChatCompletionResult> CompleteChatAsync(
         ProviderChatCompletionRequest request,
         CancellationToken cancellationToken = default);
 }
 
-public interface IProviderStreamingChatCompletionDriver : IAgentProviderDriver
+public interface IProviderStreamingChatCompletionDriver : IProviderChatDriver
 {
     ProviderChatStreamingMode ResolveStreamingMode(ProviderChatCompletionRequest request);
 

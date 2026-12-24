@@ -1,0 +1,240 @@
+<Dialog IsOpen="true" Title="Check models in use" Eyebrow="@Stage" Subtitle="Saved workspace settings · drafts stay open"
+        Size="@(expanded ? ModalSize.Full : ModalSize.Wide)" DenseChrome="true" CloseOnBackdrop="false"
+        OnClose="@Close" ShowCloseButton="@(!Saving)" TestId="provider-model-review">
+    <HeaderActions>
+        <Button Icon="@(expanded ? "fullscreen_exit" : "fullscreen")" aria-label="@(expanded ? "Restore size" : "Maximize")"
+                Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => expanded = !expanded)" />
+    </HeaderActions>
+    <ChildContent>
+        <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+            @if (Error is not null) {
+                <Alert AlertStyle="AlertStyle.Danger" role="alert">@Error</Alert>
+            } else if (Progress is not null) {
+                <LoadingState Title="@Progress" Description="@(Saving ? "Please wait for the saved configuration to be verified." : "Close this dialog to cancel.")" />
+            } else if (Result is not null) {
+                <Alert AlertStyle="@(Result.State == ModelRepairState.Saved ? AlertStyle.Success : AlertStyle.Warning)" role="status" data-testid="model-review-outcome">
+                    @Result.Detail
+                </Alert>
+                @if (Result.Outcomes is { } outcomes && Report is not null) {
+                    @foreach (var outcome in outcomes) {
+                        var row = Report.Uses.Single(item => item.Key == outcome.Key);
+                        <SectionCard Title="@row.Name" Description="@($"{row.Effective} → {replacement}")">
+                            <TextBlock Value="@outcome.Detail" />
+                            @Editor(row)
+                        </SectionCard>
+                    }
+                } else if (Selection is { } finished) {
+                    <TextBlock Value="@($"{finished.Name} · {finished.ProviderName} · {finished.Effective} → {replacement}")" />
+                    @Editor(finished)
+                }
+            } else if (Report is null) {
+                <SectionCard Title="Review scope" Description="Inspect saved defaults, agents, voice, workflows, Simple Chat definitions, global process decisions and prompt firewall rules.">
+                    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                        <FormField Text="Provider">
+                            <SelectInput TValue="Guid?" @bind-Value="provider" data-testid="model-review-provider">
+                                <option value="">All available providers</option>
+                                @foreach (var item in Profiles) {
+                                    <option value="@item.Id">@item.Name</option>
+                                }
+                            </SelectInput>
+                        </FormField>
+                        <CheckboxOption TValue="bool" @bind-Value="live" data-testid="model-review-live">
+                            Also check live OpenAI and Ollama catalogs
+                        </CheckboxOption>
+                        <TextBlock TextStyle="TextStyle.Muted">
+                            @if (live) {
+                                <text>Send authenticated model list requests to eligible public OpenAI profiles and request installed tags from selected Ollama servers. No prompts, audio or inference calls. Shared sources and custom HTTP services stay offline.</text>
+                            } else {
+                                <text>Local review uses saved settings and lifecycle dates. It sends no requests to providers and makes no changes.</text>
+                            }
+                        </TextBlock>
+                    </Stack>
+                </SectionCard>
+            } else if (Selection is { } use) {
+                <SectionCard Title="@use.Name" Description="@($"{use.Purpose} · {use.ProviderName}")">
+                    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                        <TextBlock Value="@use.Guidance" />
+                        @if (restoring is not null) {
+                            <Alert AlertStyle="AlertStyle.Info">Restore the previous model as a new change. The current agent revision and the live catalog will be checked again before saving.</Alert>
+                        }
+                        @if (use.Retirement is not null) {
+                            <Alert AlertStyle="AlertStyle.Warning">@use.Retirement</Alert>
+                        }
+                        @if (!comparing) {
+                            <FormField Text="New chat model on the same provider">
+                                <SelectInput TValue="string" @bind-Value="replacement" @bind-Value:after="additional.Clear" data-testid="model-review-replacement">
+                                    <option value="">Choose a model</option>
+                                    @foreach (var item in use.Choices) {
+                                        <option value="@item.Id">@item.Id</option>
+                                    }
+                                </SelectInput>
+                            </FormField>
+                            <TextBlock TextStyle="TextStyle.Muted">Only models configured for this provider and listed in the complete catalog with no known retirement are shown. Verify tool support and limits before saving.</TextBlock>
+                            @if (Choice is not null && Compatible(use).ToArray() is { Length: > 0 } eligible) {
+                                <FormSection Title="Additional agents" Description="Optional. Select other agents on this provider to include in the comparison. Each agent is saved separately.">
+                                    @foreach (var other in eligible) {
+                                        <CheckboxOption TValue="bool" Value="@additional.Contains(other.Key)" ValueChanged="@(value => Include(other.Key, value))"
+                                                        data-testid="model-review-add-agent">
+                                            @other.Name · @Describe(other)
+                                        </CheckboxOption>
+                                    }
+                                </FormSection>
+                            }
+                        } else if (Choice is { } choice) {
+                            var plan = Selected(use);
+                            @foreach (var target in plan) {
+                                var impacts = Report.Uses.Where(row => row.Dependency == target.Key).ToArray();
+                                <Grid ColumnsMd="2" Gap="LayoutGap.Medium">
+                                    <FormField Text="@($"{target.Name} · current")">
+                                        <TextBlock Value="@($"{target.Effective}{(target.Inherited ? " · provider default" : "")}")" />
+                                        <TextBlock TextStyle="TextStyle.Muted" Value="@target.Pricing" />
+                                    </FormField>
+                                    <FormField Text="After saving">
+                                        <TextBlock Value="@($"{choice.Id} · explicit selection")" />
+                                        <TextBlock TextStyle="TextStyle.Muted" Value="@choice.Pricing" />
+                                    </FormField>
+                                </Grid>
+                                @if (impacts.Length > 0) {
+                                    <TextBlock Value="@($"Indirect workflow uses · {string.Join(", ", impacts.Select(row => row.Name))}")" />
+                                }
+                            }
+                            <Alert AlertStyle="AlertStyle.Warning">
+                                Only the listed chat models will change. The provider, tools and parameters stay the same.
+                                Calls may have different costs or limits. Each save rechecks the live catalog and verifies the saved revision.
+                                @if (plan.Any(row => row.Inherited)) {
+                                    <text> Inheriting agents will stop following provider defaults.</text>
+                                }
+                                @if (plan.Length > 1) {
+                                    <text> Saving stops on the first issue. Previous saves remain in effect. After an interruption, review saved models before continuing.</text>
+                                }
+                            </Alert>
+                        }
+                        @Editor(use)
+                    </Stack>
+                </SectionCard>
+            } else {
+                var filtered = Filtered(Report).ToArray();
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                    <Badge Tone="BadgeTone.Info" Text="@($"{Report.Uses.Count} uses")" />
+                    <Badge Tone="BadgeTone.Warn" Text="@($"{Report.Uses.Count(item => item.NeedsReview)} to review")" />
+                    <Badge Tone="BadgeTone.Default" Text="@($"{Report.Uses.Count(item => item.Check is not (ModelCheck.Listed or ModelCheck.Missing))} unverified")" />
+                    <TextBlock TextStyle="TextStyle.Muted" Value="@($"Rules {Report.Revision} · checked {Report.CreatedAtUtc:u}")" />
+                </Cluster>
+                @foreach (var gap in Report.Limitations) {
+                    <Alert AlertStyle="AlertStyle.Warning">@gap</Alert>
+                }
+                @if (Report.History.Count > 0) {
+                    @if (Report.History.Any(item => item.State == ModelRepairState.Unconfirmed)) {
+                        <Alert AlertStyle="AlertStyle.Warning">Some earlier changes are unconfirmed. Check your change history and the saved agents. No changes will be retried automatically.</Alert>
+                    }
+                    <Button Text="@(showHistory ? "Hide change history" : $"My recent agent changes · {Report.History.Count}")"
+                            Tone="ButtonTone.Default" Size="ButtonSize.Small" Icon="history"
+                            Click="@(() => showHistory = !showHistory)" data-testid="model-review-history" />
+                    @if (showHistory) {
+                        <FormSection Title="My recent agent changes" Description="To restore a previous explicit model, check the live catalog. The original save, revisions and model listings must still match.">
+                            @foreach (var entry in Report.History.Take(historyLimit)) {
+                                var agent = Report.Uses.Single(item => item.Key == entry.Key);
+                                var previous = string.IsNullOrWhiteSpace(entry.Previous) ? "Provider default" : entry.Previous;
+                                <SectionCard Title="@agent.Name" Description="@($"{entry.StartedAtUtc:u} · {agent.ProviderName} · {entry.Outcome}")">
+                                    <TextBlock Value="@($"{(entry.IsRestore ? "Restore" : "Change")} requested · {previous} → {entry.Requested}")" />
+                                    <TextBlock TextStyle="TextStyle.Muted" Value="@($"Current · {Describe(agent)}")" />
+                                    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                        @if (entry.CanRestore) {
+                                            <Button Text="Review restore" Size="ButtonSize.Small" Click="@(() => CompareRestore(entry, agent))" data-testid="model-review-restore" />
+                                        }
+                                        @Editor(agent)
+                                    </Cluster>
+                                </SectionCard>
+                            }
+                            @if (Report.History.Count > historyLimit) {
+                                <Button Text="Show older changes" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => historyLimit += 5)" />
+                            }
+                        </FormSection>
+                    }
+                }
+                <TextBlock TextStyle="TextStyle.Muted">Other project processes, custom executors, existing conversations and other historical versions require separate review.</TextBlock>
+                <Grid ColumnsMd="2" Gap="LayoutGap.Small">
+                    <TextInput Immediate="true" @bind-Value="search" placeholder="Search by model, profile or object" aria-label="Search model uses" data-testid="model-review-search" />
+                    <SelectInput TValue="ReviewFilter" @bind-Value="filter" aria-label="Filter uses" data-testid="model-review-filter">
+                        <option value="@ReviewFilter.All">All uses</option>
+                        <option value="@ReviewFilter.Attention">Needs review</option>
+                        <option value="@ReviewFilter.Active">Active</option>
+                        <option value="@ReviewFilter.Inactive">Inactive or draft</option>
+                        <option value="@ReviewFilter.Inherited">Inherited</option>
+                        <option value="@ReviewFilter.Unverified">Unverified</option>
+                    </SelectInput>
+                </Grid>
+                @if (filtered.Length == 0) {
+                    <EmptyState Title="No matching uses" Description="Review the selected profile, search and filter." />
+                }
+                @foreach (var item in filtered.Take(limit)) {
+                    <SectionCard @key="item.Key" Title="@item.Name" Description="@($"{item.Purpose} · {item.ProviderName} · {item.OperationLabel}")">
+                        <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                <Badge Tone="@(item.NeedsReview ? BadgeTone.Warn : BadgeTone.Default)" Text="@item.CheckLabel" />
+                                @if (!item.Active) {
+                                    <Badge Tone="BadgeTone.Default" Text="Inactive or draft" />
+                                }
+                                <TextBlock Value="@Describe(item)" />
+                            </Cluster>
+                            @if (item.Retirement is not null) {
+                                <Alert AlertStyle="AlertStyle.Warning">@item.Retirement</Alert>
+                            }
+                            <TextBlock Value="@item.Detail" />
+                            <TextBlock TextStyle="TextStyle.Muted" Value="@item.Guidance" />
+                            @if (item.Key.Kind == ModelUseKind.Profile) {
+                                var dependents = Report.Uses.Where(row => row.ProviderId == item.ProviderId && row.Inherited && row.Dependency is null).ToArray();
+                                @if (dependents.Length > 0) {
+                                    <TextBlock Value="@($"Inherits this default · {string.Join(", ", dependents.Select(row => row.Name))}")" />
+                                }
+                            }
+                            @if (item.Key.Kind is ModelUseKind.Component or ModelUseKind.AgentChat) {
+                                var linked = Report.Uses.Where(row => row.Dependency == item.Key).ToArray();
+                                @if (linked.Length > 0) {
+                                    <TextBlock Value="@($"Referenced by · {string.Join(", ", linked.Select(row => row.Name))}")" />
+                                }
+                            }
+                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                @if (item.Choices.Count > 0) {
+                                    <Button Text="Choose replacement" Size="ButtonSize.Small" Click="@(() => Select(item))" data-testid="model-review-choose" />
+                                }
+                                @Editor(item)
+                            </Cluster>
+                        </Stack>
+                    </SectionCard>
+                }
+                @if (filtered.Length > limit) {
+                    <Button Text="@($"Show more · {filtered.Length - limit} remaining")" Tone="ButtonTone.Default" Click="@(() => limit += PageSize)" />
+                }
+            }
+        </Stack>
+    </ChildContent>
+    <Footer>
+        <Button Text="@(Progress is null ? "Close" : "Cancel")" Tone="ButtonTone.Default" Click="Close" Disabled="@Saving" />
+        @if (Error is null && Progress is null) {
+            @if (Result is not null || Report is not null && Selection is null) {
+                <Button Text="Review again" Icon="refresh" Click="Reset" data-testid="model-review-again" />
+            } else if (Report is null) {
+                <Button Text="Check models" Click="@(() => Scan.InvokeAsync(new(provider, live)))" data-testid="model-review-scan" />
+            } else if (Selection is { } current) {
+                <Button Text="Back" Tone="ButtonTone.Default" Click="Back" />
+                @if (comparing && Choice is { } candidate) {
+                    var confirmed = Selected(current).Select(item => new ModelRepairIntent(item.Key, candidate.Id, restoring)).ToArray();
+                    <Button Text="@(restoring.HasValue ? "Restore agent model" : confirmed.Length == 1 ? "Save agent model" : $"Save {confirmed.Length} agent models")" Icon="check"
+                            Click="@(() => Apply.InvokeAsync(confirmed))" data-testid="model-review-save" />
+                } else {
+                    <Button Text="Compare changes" Click="@(() => comparing = true)" Disabled="@(Choice is null)" data-testid="model-review-compare" />
+                }
+            }
+        }
+    </Footer>
+</Dialog>
+
+@code {
+    private RenderFragment Editor(ModelUse use) => @<text>
+        @if (use.EditorHref is { } href) {
+            <Button Text="Open editor" Icon="open_in_new" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                    Href="@href" Target="_blank" aria-label="@($"Open {use.Name} in a new tab")" />
+        }
+    </text>;
+}

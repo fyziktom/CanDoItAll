@@ -102,9 +102,8 @@ internal sealed record LlmChatOperationApiResponse(
 /// on this code.
 /// </param>
 /// <param name="Retryable">
-/// True when the cause is transient (provider or dispatcher unavailable, deadline exceeded, database profile changed,
-/// concurrent storage change), so a new turn with a new <c>operationId</c> can succeed. Resending the same
-/// <c>operationId</c> only returns the recorded operation.
+/// True for a transient failure without a recorded inspection or provider dispatch. A new turn with a new
+/// <c>operationId</c> can incur additional costs. Resending the original identifier only returns its recorded status.
 /// </param>
 internal sealed record LlmChatOperationFailureApiResponse(
     string Code,

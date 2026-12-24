@@ -164,6 +164,26 @@ else {
                                                                    OverrideTestId="agents-catalog-model-override"
                                                                    CustomModelTestId="agents-catalog-model" />
                                         </Grid>
+                                        @if (sectionState.ChatAdvisory is { } chat) {
+                                            @if (chat.Inherited) {
+                                                <TextBlock TextStyle="TextStyle.Muted" Value="@($"Uses the provider default · {chat.Model}. Changing that default affects other agents too.")" />
+                                            }
+                                            @if (chat.Notice is not null) {
+                                                <Alert AlertStyle="AlertStyle.Warning" data-testid="agent-model-retirement">
+                                                    @chat.Notice
+                                                    @if (chat.Candidate is { } candidate) {
+                                                        @if (comparison == chat) {
+                                                            <TextBlock Value="@($"{chat.Model} → {candidate} · same provider, explicit model for this agent only. Check tool support, pricing and availability before saving.")" />
+                                                            <Button Text="Use in draft" Size="ButtonSize.Small" Disabled="@sectionState.IsMutationBlocked"
+                                                                    Click="@(() => sectionState.Changed.InvokeAsync(new AgentEditorCoreIntent.RuntimeModel(candidate)))" />
+                                                        } else {
+                                                            <Button Text="Compare replacement" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                                                                    Click="@(() => comparison = chat)" />
+                                                        }
+                                                    }
+                                                </Alert>
+                                            }
+                                        }
 
                                         <ConversationThinkingEffortSettings TValue="AgentReasoningEffortLevel?" Presentation="@sectionState.ThinkingEffort"
                                                                      ValueChanged="value => sectionState.Changed.InvokeAsync(new AgentEditorCoreIntent.ThinkingEffort(value))"
@@ -344,6 +364,9 @@ else {
                                                                            OverrideTestId="agents-catalog-image-model-override"
                                                                            CustomModelTestId="agents-catalog-image-model" />
                                                 </Grid>
+                                                @if (sectionState.ImageAdvisory is { Notice: { } imageNotice }) {
+                                                    <Alert AlertStyle="AlertStyle.Warning">@imageNotice</Alert>
+                                                }
 
                                                 <Alert AlertStyle="AlertStyle.Info" Class="mt-4">
                                                     <p class="font-semibold">Image provider policy</p>
@@ -395,16 +418,21 @@ else {
                                             <div class="app-admin-subpanel">
                                                 <FormField Text="Voice override">
 <SelectInput @bind-Value="sectionDraft.VoiceAccess.PreferredVoiceId"
-                                                             disabled="@(!sectionDraft.VoiceAccess.CanUseVoiceMode)"
+                                                             disabled="@(!sectionDraft.VoiceAccess.CanUseVoiceMode || sectionState.SpeechVoices.Count == 0 && string.IsNullOrEmpty(sectionDraft.VoiceAccess.PreferredVoiceId))"
                                                              data-testid="agents-catalog-voice-override">
                                                     <option value="">Use general voice</option>
-                                                    @foreach (var voiceId in AgentVoiceDefaults.OpenAiVoiceIds) {
+                                                    @if (sectionDraft.VoiceAccess.PreferredVoiceId is { Length: > 0 } savedVoice && !sectionState.SpeechVoices.Contains(savedVoice)) {
+                                                        <option value="@savedVoice">@savedVoice (unavailable)</option>
+                                                    }
+                                                    @foreach (var voiceId in sectionState.SpeechVoices) {
                                                         <option value="@voiceId">@voiceId</option>
                                                     }
                                                 </SelectInput>
 </FormField>
                                                 <p class="mt-2 text-sm leading-6 text-chrome-600">
-                                                    When set, this voice takes priority over the general AgentFramework voice.
+                                                    @(sectionState.SpeechVoices.Count == 0
+                                                        ? "Voice overrides are unavailable for the current workspace speech profile."
+                                                        : "This voice takes priority over the workspace default.")
                                                 </p>
                                             </div>
                                         </Grid>

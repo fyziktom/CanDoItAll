@@ -35,6 +35,7 @@ internal static class LlmChatConversationEndpoints
 
         var conversations = api.MapGroup("/llm-conversations")
             .WithTags("LLM Chat Conversations")
+            .AddEndpointFilter(LlmChatApiAvailability.RequireOrdinaryConversationAsync)
             .DisableAntiforgery();
         conversations.MapGet(string.Empty, ListConversationsAsync)
             .WithName("ListLlmChatConversations")

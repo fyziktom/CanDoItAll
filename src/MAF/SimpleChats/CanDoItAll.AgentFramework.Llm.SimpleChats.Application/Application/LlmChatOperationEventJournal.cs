@@ -78,7 +78,8 @@ public sealed class LlmChatOperationEventJournal(
         int attemptOrdinal,
         string text,
         DateTimeOffset occurredAtUtc,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<CancellationToken, ValueTask>? confirmPolicy = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(text);
         return unitOfWork.ExecuteAsync(async token =>
@@ -87,6 +88,12 @@ public sealed class LlmChatOperationEventJournal(
                 .ConfigureAwait(false)
                 ?? throw new InvalidOperationException("The LLM Chat operation event target does not exist.");
             EnsureDeltaCanBeAppended(operation, occurredAtUtc);
+            if (confirmPolicy is not null) {
+                await unitOfWork.ConfirmReleaseBeforeCommitAsync(async ct => {
+                    await confirmPolicy(ct);
+                    EnsureDeltaCanBeAppended(operation, timeProvider.GetUtcNow());
+                }, token);
+            }
             return await AppendCoreAsync(
                 operationId,
                 sequence => new LlmChatOperationTextDeltaEvent(

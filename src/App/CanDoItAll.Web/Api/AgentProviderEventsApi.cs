@@ -112,11 +112,11 @@ internal static class AgentProviderEventsApi
                 "providers.not-found");
         }
 
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.ProviderTest,
-            PromptProtectionApi.ProviderInput(request.SystemPrompt, request.Messages, request.Prompt))) is { } denied) {
+        var operationId = Guid.CreateVersion7();
+        var (approved, denied) = await PromptProtectionApi.AuthorizeProviderAsync(context, request.ToProviderRequest(), operationId);
+        if (denied is not null) {
             return denied;
         }
-        var operationId = Guid.NewGuid();
         ServerSentEventResponseWriter.Prepare(context.Response);
         await ServerSentEventResponseWriter.WriteEventAsync(
             context.Response,
@@ -131,7 +131,7 @@ internal static class AgentProviderEventsApi
         {
             completion = providerAdministration.RunProviderTestChatAsync(
                 providerId,
-                ProviderHistoryRequestContext.WithCaller(request.ToProviderRequest(), context),
+                approved!,
                 commandLifetime.Token);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
@@ -198,6 +198,12 @@ internal static class AgentProviderEventsApi
                 return Results.Empty;
             }
 
+            try {
+                await approved!.RevalidateAsync!(context.RequestAborted);
+            } catch (CanDoItAll.Modules.Prompts.PromptPolicyUnavailableException) {
+                await WriteFailureAsync(context, operationId, providerId);
+                return Results.Empty;
+            }
             await ServerSentEventResponseWriter.WriteEventAsync(
                 context.Response,
                 3,

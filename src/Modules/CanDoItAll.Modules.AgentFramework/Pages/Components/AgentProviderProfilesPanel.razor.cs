@@ -19,6 +19,8 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
     [Inject] public IProviderProfilesReads Reads { get; set; } = default!;
     [Inject] public NotificationService NotificationService { get; set; } = default!;
     [Inject] public ProviderEditingChanges EditingChanges { get; set; } = default!;
+    [Inject] private IEnumerable<IProviderLifecycleCatalog> LifecycleCatalogs { get; set; } = [];
+    [Inject] private IEnumerable<ModelReviewReminders> Reminders { get; set; } = [];
     [Parameter] public Guid? ProviderId { get; set; }
     [Parameter] public ProviderEditorSection Section { get; set; } = ProviderEditorSection.Connection;
     [Parameter] public bool ConnectionsOpen { get; set; }
@@ -39,6 +41,13 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
     private ProviderEditorSection? appliedSection;
     private ProviderEditingOpening? opening;
     private bool admitted;
+    private bool reviewModels;
+    private string? retirementReminder;
+    private readonly CancellationTokenSource monitoring = new();
+    private Task? watch;
+    private ProviderLifecycleSnapshot? lifecycle;
+    private ProviderLifecycleSnapshot? Lifecycle => admitted ? lifecycle ??= LifecycleCatalogs.SingleOrDefault()?.Capture() : null;
+    private ModelReviewProfile[] ProfilesForReview => Providers.Select(item => new ModelReviewProfile(item.Id, item.Name)).ToArray();
     private bool admissionAttempted;
     private string? accessError;
     private long changeSequence;
@@ -97,6 +106,26 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
         if (admitted && IsRouteControlled) {
             await ApplyRouteAsync();
         }
+        if (admitted && opening is not null && !disposed && watch is null && Reminders.SingleOrDefault() is { } reminders) {
+            watch = reminders.ObserveAsync(opening, () => IsBusy || reviewModels, message => {
+                if (admitted && !disposed) {
+                    retirementReminder = message;
+                    StateHasChanged();
+                }
+            }, monitoring.Token);
+        }
+    }
+
+    private void DeferReminder() {
+        if (admitted && opening is not null) {
+            Reminders.SingleOrDefault()?.Defer(opening);
+            retirementReminder = null;
+        }
+    }
+
+    private void OpenReview() {
+        lifecycle = LifecycleCatalogs.SingleOrDefault()?.Capture();
+        reviewModels = true;
     }
 
     private void ReceiveChanges(EditingChangeBatch batch) {
@@ -121,6 +150,9 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
             return;
         }
         admitted = false;
+        monitoring.Cancel();
+        retirementReminder = null;
+        reviewModels = false;
         accessError = "Provider workspace access changed. Reopen it with current access; the local draft is retained.";
         session.MarkTargetUnavailable(accessError);
         StateHasChanged();
@@ -311,6 +343,11 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
     private Task RenderCurrentAsync() => disposed ? Task.CompletedTask : InvokeAsync(StateHasChanged);
     public async ValueTask DisposeAsync() {
         disposed = true;
+        await monitoring.CancelAsync();
+        if (watch is not null) {
+            await watch;
+        }
+        monitoring.Dispose();
         session?.Dispose();
         if (opening is not null) {
             await opening.DisposeAsync();

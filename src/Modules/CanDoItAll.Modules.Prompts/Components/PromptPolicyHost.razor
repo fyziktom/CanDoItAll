@@ -1,11 +1,39 @@
 @implements IDisposable
 @using Microsoft.Extensions.Logging
 @inject IPromptPolicyAdministration Admin
+@inject IPromptFirewallApiWindow ApiWindow
 @inject PromptTrainingService Training
 @inject IPromptExperiments Experiments
 @inject ILogger<PromptPolicyHost> Log
 
 <Stack GapScale="LayoutGap.Medium" data-testid="settings-prompt-firewall">
+    @if (editor is not null) {
+        <FormSection Title="Firewall administration API" Icon="shield"
+                     Description="@(ApiWindow.Available
+                         ? "HTTP changes require a JWT for an administrator session or a machine token with api.prompt-firewall.manage. Closing access on this server leaves published rules in effect."
+                         : "Enable API access and JWT authorization on this server before opening HTTP administration. You can still manage rules here.")"
+                     HelpText="This control applies to the running server. On restart, a future Api:PromptFirewallManagement:EnabledUntilUtc in the server configuration reopens access until that time.">
+            <Actions>
+                <Badge Text="@(apiOpenUntilUtc is { } until ? $"Open until {until.UtcDateTime:HH:mm:ss} UTC" : "Closed")"
+                       Tone="@(apiOpenUntilUtc.HasValue ? BadgeTone.Warn : BadgeTone.Default)"
+                       role="status" data-testid="policy-api-status" />
+                @if (apiOpenUntilUtc.HasValue) {
+                    <Button Text="Close now" Icon="lock" Tone="ButtonTone.Primary" Disabled="@changingApiAccess"
+                            Click="@(() => ChangeApiAccessAsync(ApiWindow.CloseAsync))" data-testid="policy-api-close" />
+                } else if (ApiWindow.Available) {
+                    <Button Text="Open for 15 minutes" Icon="lock_open" Tone="ButtonTone.Default" Disabled="@changingApiAccess"
+                            Click="@(() => ChangeApiAccessAsync(ApiWindow.OpenAsync))" data-testid="policy-api-open" />
+                }
+            </Actions>
+            <ChildContent>
+                @if (apiError is not null) {
+                    <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="policy-api-error">
+                        <TextBlock Value="@apiError" />
+                    </Alert>
+                }
+            </ChildContent>
+        </FormSection>
+    }
     <FormSection Title="Prompt firewall" Description="Only published rules affect live requests.">
         <Actions>
             <Button Text="Discard edits and reload" Icon="refresh" Tone="ButtonTone.Default" Disabled="@busy"
@@ -40,8 +68,56 @@
     private PromptPolicyEditor? editor;
     private bool busy;
     private string? error;
+    private DateTimeOffset? apiOpenUntilUtc;
+    private bool changingApiAccess;
+    private string? apiError;
 
     protected override Task OnInitializedAsync() => RunAsync(LoadAsync);
+
+    protected override void OnAfterRender(bool firstRender) {
+        if (firstRender && ApiWindow.Available) {
+            _ = ObserveApiAccessAsync(lifetime.Token);
+        }
+    }
+
+    private async Task ObserveApiAccessAsync(CancellationToken token) {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try {
+            while (await timer.WaitForNextTickAsync(token)) {
+                if (editor is null || token.IsCancellationRequested) {
+                    continue;
+                }
+                var current = ApiWindow.OpenUntilUtc;
+                if (current != apiOpenUntilUtc) {
+                    apiOpenUntilUtc = current;
+                    StateHasChanged();
+                }
+            }
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+        } catch (Exception failure) {
+            await DispatchExceptionAsync(failure);
+        }
+    }
+
+    private async Task ChangeApiAccessAsync(Func<CancellationToken, ValueTask> change) {
+        if (changingApiAccess || editor is null || !ApiWindow.Available) {
+            return;
+        }
+        changingApiAccess = true;
+        apiError = null;
+        try {
+            await change(lifetime.Token);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (UnauthorizedAccessException) {
+            apiError = "An active administrator session is required to change HTTP access.";
+        } catch (Exception failure) {
+            Log.LogError("Could not confirm firewall API access change. Error {ErrorType}.", failure.GetType().Name);
+            apiError = "The access change could not be confirmed. Check the current status before retrying.";
+        } finally {
+            changingApiAccess = false;
+            apiOpenUntilUtc = ApiWindow.OpenUntilUtc;
+        }
+    }
 
     private void PinQuestion(PromptGallerySelection selection) {
         if (busy || editor is null) {
@@ -59,6 +135,8 @@
 
     private async Task LoadAsync(CancellationToken token) {
         editor = new(await Admin.CurrentAsync(token));
+        apiOpenUntilUtc = ApiWindow.OpenUntilUtc;
+        apiError = null;
         await RefreshAsync(token);
     }
 
@@ -70,7 +148,7 @@
 
     private Task AddAsync(CancellationToken token) {
         var draft = editor!;
-        draft.Add(rules => PromptFirewall.Validate(new(draft.Active.Revision, true, "Validation", rules)));
+        draft.Add(PromptFirewall.Validate);
         return Task.CompletedTask;
     }
 
@@ -86,11 +164,12 @@
     private async Task SimulateAsync(CancellationToken token) {
         var draft = editor!;
         draft.Preview = null;
-        draft.Preview = await Admin.SimulateAsync(draft.Draft() with { Enabled = true, Reason = "Simulation" }, draft.Input(), token);
+        draft.Preview = await Admin.SimulateAsync(draft.Draft() with { Enabled = true, Reason = "Simulation" },
+            draft.Input(), token, draft.SimulationKind);
     }
 
     private async Task PublishAsync(CancellationToken token) {
-        if (editor?.Confirm != true) {
+        if (editor?.ReadyToPublish != true) {
             return;
         }
         editor = new(await Admin.PublishAsync(editor.Draft(), token));

@@ -13,6 +13,6 @@ internal sealed class HistoryTranscriptionDriver(IProviderSpeechToTextDriver inn
         var observation = await ProviderHistoryObservation.BeginAsync(recorder, clock, request.Provider, request.Model,
             HistoryOperation.TranscribeSpeech, request.History, cancellationToken);
         return await observation.ExecuteAsync(() => inner.TranscribeSpeechAsync(request, cancellationToken),
-            result => new(new(HistoryUsageState.Unavailable), result.Text), cancellationToken);
+            result => new(result.Usage, result.Text), cancellationToken);
     }
 }

@@ -376,6 +376,7 @@
             CancelDocument();
         }
         var hadDraft = HasDraft;
+        draftRevision++;
         draft = value;
         if (hadDraft != HasDraft) {
             NotifyWindow();

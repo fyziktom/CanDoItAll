@@ -116,7 +116,15 @@ internal sealed class WebEditingUiAccess : IEditingUiAccess, IDisposable {
         }
         try {
             var rule = RuleFor(topic.Owner) ?? throw new UnauthorizedAccessException("Unsupported editor.");
+            if (topic.Owner is EditingOwner.ProviderModelReview or EditingOwner.ScheduledModelReview &&
+                !principal.Principal.IsInRole(SharedWebAuthentication.AdminRole)) {
+                throw new UnauthorizedAccessException("Reviewing models across the workspace requires an administrator.");
+            }
             await principals.RequireScopeAsync(principal, rule.Read, rule.Read, cancellationToken);
+            if (topic.Owner == EditingOwner.ScheduledModelReview) {
+                await principals.RequireScopeAsync(principal, ReadAgents, ReadAgents, cancellationToken);
+                await principals.RequireScopeAsync(principal, ReadProcesses, ReadProcesses, cancellationToken);
+            }
             if (structure is not null && topic.Owner == EditingOwner.ProjectStructure &&
                 !principal.Principal.IsInRole(SharedWebAuthentication.AdminRole)) {
                 if (topic.ResourceId is not { } id || id == Guid.Empty) {
@@ -146,7 +154,8 @@ internal sealed class WebEditingUiAccess : IEditingUiAccess, IDisposable {
         EditingOwner.ProjectStructure => new(ReadProjects, WriteProjectStructure),
         EditingOwner.WorkflowDefinition or EditingOwner.WorkflowComponent => new(ReadWorkflows, WriteWorkflows),
         EditingOwner.ProcessAuthoring => new(ReadProcesses, WriteProcesses),
-        EditingOwner.AgentDefinition or EditingOwner.AgentTeam or EditingOwner.AgentCapability or EditingOwner.ProviderProfile or
+        EditingOwner.ScheduledModelReview => new(ReadWorkflows, ReadWorkflows),
+        EditingOwner.AgentDefinition or EditingOwner.AgentTeam or EditingOwner.AgentCapability or EditingOwner.ProviderProfile or EditingOwner.ProviderModelReview or
             EditingOwner.SharedProviderSource or EditingOwner.AgentVoiceSettings or EditingOwner.FloatingChatSettings => new(ReadAgents, WriteAgents),
         EditingOwner.AgentVoicePreview => new(ReadAgents, ExecuteAgents),
         EditingOwner.SimpleChatDefinition => new(ReadLlmChats, ManageLlmChats, true),

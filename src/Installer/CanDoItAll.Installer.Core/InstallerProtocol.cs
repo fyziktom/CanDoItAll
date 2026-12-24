@@ -60,8 +60,8 @@ public sealed record LocalIpfsOptions(int ApiPort = 5001, int ControlPort = 5093
 
 public sealed record InstanceShellOptions(bool DesktopShortcut = false, bool StartMenuShortcut = true, ProductApiListener? Api = null);
 public enum InstallationKind { Managed, Retained, Legacy, Interrupted }
-public sealed record FoundInstallation(string Root, string Name, InstallationKind Kind);
-public sealed record DiscoveryResult(FoundInstallation[] Instances, int Unreadable);
+public sealed record FoundInstallation(string Root, string Name, InstallationKind Kind, string? InstalledVersion = null);
+public sealed record DiscoveryResult(FoundInstallation[] Instances, int Unreadable, string? BundledVersion = null);
 
 public enum OperationPhase { Planned, Closed, Staged, DatabaseReady, CheckpointReady, DataRestored, Applied, Validated, Selected, WritesEnabled, Finished }
 public enum InstallerFault { AccessDenied, ProtectedData, InvalidMetadata, UnavailableFile, FileSystem, Network, Database, Rejected, Unexpected }

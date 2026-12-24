@@ -153,6 +153,7 @@ public sealed record LlmChatOperationExecutionContext(
 {
     public LlmChatExecutionLeaseIdentity? ExecutionLease { get; init; }
     public CanDoItAll.AgentFramework.ProviderHistory.HistoryCaller? HistoryCaller { get; init; }
+    public Action? FirstDispatchRefused { get; init; }
 }
 
 public sealed record LlmChatExecutionLeaseObservation(

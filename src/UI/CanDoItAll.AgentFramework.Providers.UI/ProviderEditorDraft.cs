@@ -19,7 +19,8 @@ public sealed class ProviderEditorDraft {
         validation = new(context);
         context.OnFieldChanged += (_, args) => {
             revisions[args.FieldIdentifier] = Revision(args.FieldIdentifier) + 1;
-            if (args.FieldIdentifier.Equals(new FieldIdentifier(Model, nameof(Model.ConfigurationJson)))) {
+            if (args.FieldIdentifier.Equals(new FieldIdentifier(Model, nameof(Model.ConfigurationJson))) ||
+                Model.Kind == ProviderKind.VoiceHttp && args.FieldIdentifier.FieldName is nameof(Model.BaseUrl) or nameof(Model.ApiKeyEnvironmentVariable)) {
                 ValidateConfiguration();
             }
         };
@@ -88,10 +89,61 @@ public sealed class ProviderEditorDraft {
         Model.ModelThinkingEffortCapabilities = [];
         Model.Tags = [];
         Model.IsPrivateProvider = ProviderPricingDefaults.IsPrivateProvider(kind);
-        Model.Transport = kind is ProviderKind.OpenAi or ProviderKind.AzureOpenAi
-            ? ProviderTransportKind.Responses : ProviderTransportKind.ChatCompletions;
+        Model.Transport = kind switch {
+            ProviderKind.VoiceHttp => ProviderTransportKind.Audio,
+            ProviderKind.OpenAi or ProviderKind.AzureOpenAi => ProviderTransportKind.Responses,
+            _ => ProviderTransportKind.ChatCompletions
+        };
+        if (kind == ProviderKind.VoiceHttp) {
+            Model.Purpose = ProviderProfilePurpose.Voice;
+            Model.ConfigurationJson = new VoiceHttpConfiguration().Write("{}");
+            Model.SupportsStreaming = false;
+            Model.SupportsTools = false;
+            Model.PreferFrameworkManagedChatHistory = false;
+            if (Model.Id is null && Model.Name == "New OpenAI provider") {
+                Model.Name = "New Voice HTTP provider";
+            }
+        } else if (Model.Purpose == ProviderProfilePurpose.Voice) {
+            Model.Purpose = kind == ProviderKind.ComfyUi ? ProviderProfilePurpose.ImageGeneration : ProviderProfilePurpose.Chat;
+        }
         Model.SupportsBackgroundResponses = false;
         Notify(nameof(Model.Kind));
+        Notify(nameof(Model.ConfigurationJson));
+    }
+
+    public VoiceHttpConfiguration? VoiceHttp {
+        get {
+            if (Model.Kind != ProviderKind.VoiceHttp) {
+                return null;
+            }
+            try {
+                return VoiceHttpConfiguration.ReadDraft(Model.ConfigurationJson);
+            } catch (JsonException) {
+                return null;
+            }
+        }
+    }
+
+    internal static bool SupportsVoiceSettings(VoiceHttpProtocolDescriptor protocol, VoiceHttpConfiguration audio) =>
+        (protocol.Transcription || audio.TranscriptionModel is null) &&
+        (protocol.Speech || audio.SpeechModel is null && audio.Voices.Length == 0);
+
+    public void ChangeVoiceHttp(Func<VoiceHttpConfiguration, VoiceHttpConfiguration> change) {
+        if (VoiceHttp is not { } current) {
+            return;
+        }
+        var next = change(current);
+        if (!VoiceHttpProtocols.All.Any(protocol => protocol.Id == next.Protocol && SupportsVoiceSettings(protocol, next))) {
+            return;
+        }
+        if (next.Authentication == VoiceHttpAuthentication.None && Model.ApiKeyEnvironmentVariable.Length != 0) {
+            Model.ApiKeyEnvironmentVariable = string.Empty;
+            Notify(nameof(Model.ApiKeyEnvironmentVariable));
+        }
+        Model.DefaultModel = next.TranscriptionModel ?? next.SpeechModel ?? string.Empty;
+        Model.SuggestedModels = [];
+        Model.ConfigurationJson = next.Write(Model.ConfigurationJson);
+        Notify(nameof(Model.DefaultModel));
         Notify(nameof(Model.ConfigurationJson));
     }
 
@@ -102,9 +154,13 @@ public sealed class ProviderEditorDraft {
                 using var document = JsonDocument.Parse(Model.ConfigurationJson);
                 if (document.RootElement.ValueKind != JsonValueKind.Object) {
                     validation.Add(new FieldIdentifier(Model, nameof(Model.ConfigurationJson)), "Configuration must be a JSON object.");
+                } else if (Model.Kind == ProviderKind.VoiceHttp) {
+                    VoiceHttpConfiguration.ReadDraft(Model.ConfigurationJson).Validate(Model.BaseUrl.Trim(), Model.ApiKeyEnvironmentVariable);
                 } else if (document.RootElement.TryGetProperty(DecisionModelPolicy.PropertyName, out _)) {
                     DecisionModelPolicy.Read(Model.ConfigurationJson);
                 }
+            } catch (InvalidOperationException error) {
+                validation.Add(new FieldIdentifier(Model, nameof(Model.ConfigurationJson)), error.Message);
             } catch (JsonException) {
                 validation.Add(new FieldIdentifier(Model, nameof(Model.ConfigurationJson)), "Configuration must contain valid JSON. Your text is retained.");
             }

@@ -11,17 +11,21 @@ namespace CanDoItAll.Tests.Unit.LlmChats;
 
 public sealed class SimpleChatsDbContextTests {
     [Fact]
-    public void Runtime_model_maps_only_ten_chat_entities_and_rejects_foreign_queries() {
+    public void Runtime_model_maps_only_owned_chat_entities_and_rejects_foreign_queries() {
         using var context = new SimpleChatsDbContext(new DbContextOptionsBuilder<SimpleChatsDbContext>()
             .UseNpgsql("Host=localhost;Database=simple_chats_model")
             .Options);
         Type[] owned = [typeof(LlmChatDefinitionRow), typeof(LlmChatDefinitionRevisionRow), typeof(LlmChatDefinitionTagRow),
             typeof(LlmChatConversationRow), typeof(LlmChatTranscriptRow), typeof(LlmChatMessageRow),
             typeof(LlmChatOperationRow), typeof(LlmChatInvocationRecordRow), typeof(LlmChatOperationEventRow),
-            typeof(LlmChatDefinitionCreateReceiptRow)];
+            typeof(LlmChatDefinitionCreateReceiptRow), typeof(LlmChatPromptClaimRow)];
 
         Assert.Equal(owned.OrderBy(type => type.Name), context.Model.GetEntityTypes()
             .Select(entity => entity.ClrType).OrderBy(type => type.Name));
+        var claim = context.Model.FindEntityType(typeof(LlmChatPromptClaimRow))!;
+        Assert.Equal(nameof(LlmChatPromptClaimRow.OperationId), Assert.Single(claim.FindPrimaryKey()!.Properties).Name);
+        Assert.Equal([nameof(LlmChatPromptClaimRow.ClaimId), nameof(LlmChatPromptClaimRow.Status)],
+            claim.GetProperties().Where(property => property.IsConcurrencyToken).Select(property => property.Name).Order());
         Assert.Throws<InvalidOperationException>(() => context.Set<Project>().ToQueryString());
     }
 

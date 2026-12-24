@@ -16,7 +16,16 @@ public interface IPromptExperimentInvoker {
     Task<PromptExperimentResponse> InvokeAsync(PromptExperimentInput input, CancellationToken token);
 }
 
-public sealed class PromptExperimentBlockedException : Exception;
+public sealed class PromptExperimentBlockedException : Exception {
+    public PromptExperimentResponse? Billing { get; }
+
+    public PromptExperimentBlockedException() { }
+
+    public PromptExperimentBlockedException(PromptExperimentResponse withheld) {
+        Billing = withheld.BillingOnly();
+    }
+}
+public sealed class PromptExperimentNotSentException : Exception;
 
 public sealed partial class PromptExperiments(IDbContextFactory<PromptsDbContext> factory, IPromptTestSuiteAccess access,
     IPromptTestSuiteService suites, IClock clock, ILogger<PromptExperiments> log, IPromptExperimentInvoker? invoker = null)
@@ -189,11 +198,12 @@ public sealed partial class PromptExperiments(IDbContextFactory<PromptsDbContext
                     await LocalAsync(db, plan, owner, batch, work, token);
                     break;
                 case PromptExperimentMode.Managed:
-                    foreach (var group in batch.Zip(work).Chunk(plan.Parallelism)) {
-                        token.ThrowIfCancellationRequested();
-                        await CheckAsync(owner, true, token);
-                        await Task.WhenAll(group.Select(pair => DispatchAsync(pair.First, pair.Second, token)));
-                    }
+                    await Parallel.ForEachAsync(batch.Zip(work), new ParallelOptions {
+                        CancellationToken = token, MaxDegreeOfParallelism = plan.Parallelism
+                    }, async (pair, ct) => {
+                        await CheckAsync(owner, true, ct);
+                        await DispatchAsync(pair.First, pair.Second, ct);
+                    });
                     break;
                 default:
                     throw Invalid("Unknown experiment mode.");
@@ -213,8 +223,14 @@ public sealed partial class PromptExperiments(IDbContextFactory<PromptsDbContext
         var timer = Stopwatch.StartNew();
         try {
             Complete(slot, await Invoker.InvokeAsync(input, token));
-        } catch (PromptExperimentBlockedException) {
+        } catch (PromptExperimentBlockedException denied) {
             slot.State = PromptAttemptState.Blocked;
+            if (denied.Billing is { } billing) {
+                slot.ResponseJson = JsonSerializer.Serialize(billing);
+            }
+        } catch (PromptExperimentNotSentException) {
+            slot.State = PromptAttemptState.Failed;
+            slot.ResponseJson = JsonSerializer.Serialize(new PromptExperimentResponse(string.Empty, CostUsd: 0));
         } catch (UnauthorizedAccessException) {
             slot.State = PromptAttemptState.Blocked;
             throw;

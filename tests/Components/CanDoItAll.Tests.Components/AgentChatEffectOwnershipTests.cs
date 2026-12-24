@@ -407,6 +407,7 @@ public sealed class AgentChatEffectOwnershipTests {
         var agent = original with { ConfigurationJson = AgentVoiceAccessMetadata.Write("{}", new() { CanUseVoiceMode = true }) };
         reads.Agents = [agent];
         using var context = Context(service, out var effects);
+        context.Services.AddSingleton(DispatchProxy.Create<IAgentVoiceService, EffectsProxy>());
         var window = RenderFocusedChatWindow(context, agent, first);
         var cut = window.FindComponent<AgentChatPanel>();
         var other = RenderFocusedChatWindow(context, agent, second).FindComponent<AgentChatPanel>();
@@ -458,6 +459,31 @@ public sealed class AgentChatEffectOwnershipTests {
         }
         Assert.Equal(0, effects.SendCalls);
         Assert.False(Workspace(cut).IsVoiceTranscribing);
+    }
+
+    [Fact]
+    public async Task Voice_revocation_in_another_editor_cannot_submit_a_late_transcript_from_the_current_window() {
+        var (service, reads, original, first, _) = Reads();
+        var agent = original with { ConfigurationJson = AgentVoiceAccessMetadata.Write("{}", new() { CanUseVoiceMode = true }) };
+        reads.Agents = [agent];
+        using var context = Context(service, out var effects);
+        var voiceService = DispatchProxy.Create<IAgentVoiceService, EffectsProxy>();
+        context.Services.AddSingleton(voiceService);
+        var voice = (EffectsProxy)voiceService;
+        context.JSInterop.Setup<BrowserVoiceRecording>("CanDoItAll.agentFramework.voice.stopRecordingForOwner", _ => true)
+            .SetResult(new() { Base64 = Convert.ToBase64String([1, 2, 3]) });
+        var cut = Render(context, agent, first);
+        await cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
+        var transcription = cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
+        await cut.WaitForAssertionAsync(() => Assert.NotNull(voice.CheckAccess));
+        reads.Agents = [agent with { ConfigurationJson = AgentVoiceAccessMetadata.Write("{}", new() { CanUseVoiceMode = false }) }];
+        var failure = await Assert.ThrowsAsync<AgentVoiceException>(() => voice.CheckAccess!(CancellationToken.None).AsTask());
+        Assert.Equal(AgentVoiceFailureKind.AccessDenied, failure.Kind);
+        voice.Transcription.SetResult(new("STALE_UNAUTHORIZED_TRANSCRIPT", "fixture"));
+        await transcription;
+        Assert.Equal(0, effects.SendCalls);
+        Assert.Empty(Workspace(cut).DraftPrompt);
+        Assert.DoesNotContain("STALE_UNAUTHORIZED_TRANSCRIPT", cut.Markup, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -608,6 +634,7 @@ public sealed class AgentChatEffectOwnershipTests {
         public Func<Guid, Guid, Guid, CancellationToken, (AgentExecutionActivityStreamId StreamId, Task<ExecutionRunDetail> Completion)>? CancelPending { get; set; }
         public TaskCompletionSource<AgentVoiceTranscriptionResult> Transcription { get; } = new();
         public Func<CancellationToken, Task<AgentVoiceTranscriptionResult>>? ReadTranscription { get; set; }
+        public Func<CancellationToken, ValueTask>? CheckAccess { get; private set; }
         public TaskCompletionSource<AgentChatAttachmentStagingResult> Upload { get; set; } = new();
         public int SendCalls { get; private set; }
         public List<AgentChatSendRequest> Requests { get; } = [];
@@ -626,7 +653,10 @@ public sealed class AgentChatEffectOwnershipTests {
                     SendCalls++;
                     Requests.Add((AgentChatSendRequest)args![0]!);
                     return new AgentChatOperationHandle(CreateOperationStream(), Sends.Dequeue().Task);
+                case nameof(IAgentVoiceService.GetSettingsAsync):
+                    return Task.FromResult(AgentVoiceSettings.Default);
                 case nameof(IAgentVoiceService.TranscribeAsync):
+                    CheckAccess = ((AgentVoiceTranscriptionRequest)args![0]!).RevalidateAsync;
                     return ReadTranscription?.Invoke(args!.OfType<CancellationToken>().Single()) ?? Transcription.Task;
                 case nameof(IAgentChatAttachmentStagingService.StageImageAsync):
                     return Upload.Task;

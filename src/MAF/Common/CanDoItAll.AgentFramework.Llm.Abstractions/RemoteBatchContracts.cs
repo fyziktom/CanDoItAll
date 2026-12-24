@@ -24,7 +24,7 @@ public enum RemoteBatchError { Failed, Missing, Expired, Cancelled, Refused, Tru
 public sealed record RemoteBatchOutput(Guid Id, string? Text, LlmUsage? Usage, decimal? CostUsd,
     RemoteBatchError? Error, string? RequestId);
 
-public enum RemoteBatchFailure { InvalidRequest, Unsupported, CredentialUnavailable, BindingChanged, InvalidResponse, Rejected, Uncertain, Unavailable }
+public enum RemoteBatchFailure { InvalidRequest, Unsupported, CredentialUnavailable, BindingChanged, InvalidResponse, Rejected, Uncertain, Unavailable, CancelledBeforeSend }
 
 public sealed class RemoteBatchException(RemoteBatchFailure kind) : Exception($"Remote batch operation failed ({kind}).") {
     public RemoteBatchFailure Kind { get; } = kind;

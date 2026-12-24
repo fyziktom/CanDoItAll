@@ -11,6 +11,7 @@ using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.AgentFramework.WorkflowExecutors.Standard.Network;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.AgentFramework;
+using CanDoItAll.Modules.Prompts;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
 using CanDoItAll.Tests.Support;
@@ -1220,6 +1221,9 @@ public sealed class WorkflowHitlEndToEndIntegrationTests
                     {
                         services.RemoveAll<TimeProvider>();
                         services.AddSingleton<TimeProvider>(clock);
+                        // A workflow lease jump must not advance the database-backed firewall lease.
+                        services.Replace(ServiceDescriptor.Singleton(provider =>
+                            ActivatorUtilities.CreateInstance<PromptPolicyCoordinator>(provider, TimeProvider.System)));
                     }
 
                     if (LogProvider is not null)

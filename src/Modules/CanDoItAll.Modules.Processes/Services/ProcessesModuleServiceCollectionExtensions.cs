@@ -122,6 +122,7 @@ public static class ProcessesModuleServiceCollectionExtensions
         services.TryAddScoped<IProcessAuthoringContext>(provider => provider.GetRequiredService<ProcessAuthoringAdmissionPolicy>());
         services.TryAddScoped<IProcessAuthoringCommitObserver, ProcessAuthoringChanges>();
         services.TryAddScoped<IProcessAuthoringStore, EfProcessAuthoringStore>();
+        services.TryAddScoped<CanDoItAll.Modules.AgentFramework.IProcessModelReviewSource, ProcessModelReviewSource>();
         services.TryAddScoped<IProcessCancellationRecoveryQueue, EfProcessCancellationRecoveryQueue>();
         services.TryAddScoped<IProcessDecisionRefreshDeliveryQueue, EfProcessDecisionRefreshDeliveryQueue>();
         services.TryAddScoped<IProcessCancellationProgressReader, EfProcessCancellationProgressReader>();

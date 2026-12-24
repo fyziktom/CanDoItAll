@@ -420,7 +420,9 @@ public sealed class WorkflowLaunchService(
         if (persisted is null && firewall is not null) {
             var inspection = await firewall.InspectAsync(new(PromptChannel.Workflow, inputJson,
                 ProjectId: (origin as WorkflowLaunchOrigin.ProjectStructureNode)?.ProjectId,
-                WorkflowId: detail.Definition.Id.Value, ProcessId: origin.AccountAuthority?.ProcessDefinitionId), cancellationToken);
+                WorkflowId: detail.Definition.Id.Value, ProcessId: origin.AccountAuthority?.ProcessDefinitionId) {
+                Credential = origin.HistoryCaller.ToPromptCredential()
+            }, cancellationToken);
             if (!inspection.Allowed) {
                 throw new InvalidOperationException($"{inspection.Code}: {inspection.Message}");
             }

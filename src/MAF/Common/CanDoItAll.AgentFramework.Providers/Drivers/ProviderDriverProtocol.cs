@@ -19,10 +19,8 @@ internal static class ProviderDriverProtocol
             messages.Add(new { role = "system", content = request.SystemPrompt.Trim() });
         }
 
-        messages.AddRange(request.Messages
-            .OrderBy(message => message.CreatedAtUtc)
-            .Where(message => !string.IsNullOrWhiteSpace(message.Content))
-            .Select(message => new { role = MapRole(message.Role), content = message.Content.Trim() }));
+        messages.AddRange(ProviderTestChatMessage.Ordered(request.Messages)
+            .Select(message => new { role = MapRole(message.Role), content = message.Content }));
         var attachments = OpenAiAttachments(request.Attachments);
         if (!string.IsNullOrWhiteSpace(request.Prompt) || attachments.Count > 0)
         {
@@ -46,10 +44,8 @@ internal static class ProviderDriverProtocol
             messages.Add(new { role = "system", content = request.SystemPrompt.Trim() });
         }
 
-        messages.AddRange(request.Messages
-            .OrderBy(message => message.CreatedAtUtc)
-            .Where(message => !string.IsNullOrWhiteSpace(message.Content))
-            .Select(message => new { role = MapRole(message.Role), content = message.Content.Trim() }));
+        messages.AddRange(ProviderTestChatMessage.Ordered(request.Messages)
+            .Select(message => new { role = MapRole(message.Role), content = message.Content }));
         var attachments = OpenAiAttachments(request.Attachments);
         if (!string.IsNullOrWhiteSpace(request.Prompt) || attachments.Count > 0)
         {
@@ -120,21 +116,49 @@ internal static class ProviderDriverProtocol
         }
     }
 
-    public static ProviderChatCompletionResult ReadOpenAiResponsesResult(
-        string model,
-        JsonElement root)
-    {
-        EnsureOpenAiResponseCompleted(root);
+    public static ProviderChatCompletionResult ReadOpenAiChatResult(ProviderChatCompletionRequest request, JsonElement root) {
+        var usage = root.TryGetProperty("usage", out var usageElement) ? usageElement : default;
+        var observed = ProviderObservedUsage.ChatCompletions(usage);
+        var choices = root.GetProperty("choices");
+        if (choices.GetArrayLength() == 1 && IsChatTerminal(ProviderDriverJson.ReadString(choices[0], "finish_reason"))) {
+            request.ConfirmUsage?.Invoke(observed);
+        }
+        if (request.RequireCompleteResponse) {
+            DecisionTransport.EnsureComplete(root, false);
+        }
+        var choice = choices[0].GetProperty("message");
+        return new ProviderChatCompletionResult(
+            request.Model,
+            ProviderDriverJson.ReadString(choice, "content"),
+            usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "prompt_tokens") : 0,
+            usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "completion_tokens") : 0) {
+            ObservedUsage = observed,
+            CachedInputTokens = ReadChatCompletionsCachedTokens(usage)
+        };
+    }
+
+    public static bool IsChatTerminal(string finishReason) =>
+        finishReason is "stop" or "length" or "content_filter" or "tool_calls" or "function_call";
+
+    public static ProviderChatCompletionResult ReadOpenAiResponsesResult(ProviderChatCompletionRequest request, JsonElement root) {
         var usage = root.TryGetProperty("usage", out var usageElement)
             ? usageElement
             : default;
+        var observed = ProviderObservedUsage.Responses(usage);
+        if (ProviderDriverJson.ReadString(root, "status") is "completed" or "incomplete" or "failed") {
+            request.ConfirmUsage?.Invoke(observed);
+        }
+        if (request.RequireCompleteResponse) {
+            DecisionTransport.EnsureComplete(root, true);
+        }
+        EnsureOpenAiResponseCompleted(root);
         return new ProviderChatCompletionResult(
-            model,
+            request.Model,
             ReadOpenAiResponseText(root),
             usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "input_tokens") : 0,
             usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "output_tokens") : 0)
         {
-            ObservedUsage = ProviderObservedUsage.Responses(usage),
+            ObservedUsage = observed,
             CachedInputTokens = ReadCachedTokens(usage, "input_tokens_details")
         };
     }
@@ -360,10 +384,8 @@ internal static class ProviderDriverProtocol
             messages.Add(new { role = "system", content = request.SystemPrompt.Trim() });
         }
 
-        messages.AddRange(request.Messages
-            .OrderBy(message => message.CreatedAtUtc)
-            .Where(message => !string.IsNullOrWhiteSpace(message.Content))
-            .Select(message => new { role = MapRole(message.Role), content = message.Content.Trim() }));
+        messages.AddRange(ProviderTestChatMessage.Ordered(request.Messages)
+            .Select(message => new { role = MapRole(message.Role), content = message.Content }));
         var attachments = NormalizeImageAttachments(request.Attachments);
         if (!string.IsNullOrWhiteSpace(request.Prompt) || attachments.Count > 0)
         {

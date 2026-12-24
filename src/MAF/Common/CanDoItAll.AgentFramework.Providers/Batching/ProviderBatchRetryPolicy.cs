@@ -1,17 +1,16 @@
-using CanDoItAll.AgentFramework.ProviderHistory;
-
 namespace CanDoItAll.AgentFramework.Providers;
 
-internal static class ProviderBatchRetryPolicy {
-    public static bool CanRetry(Exception exception) => !HasHistoryFailure(exception, 0);
+public sealed class ProviderBatchNotSentException()
+    : InvalidOperationException("The dispatcher confirmed no request was sent.");
 
-    private static bool HasHistoryFailure(Exception exception, int depth) {
-        if (exception is ProviderHistoryException || depth >= 32) {
-            return true;
-        }
-        if (exception is AggregateException aggregate) {
-            return aggregate.InnerExceptions.Any(inner => HasHistoryFailure(inner, depth + 1));
-        }
-        return exception.InnerException is { } cause && HasHistoryFailure(cause, depth + 1);
-    }
+internal static class ProviderBatchRetryPolicy {
+    public const string NotSent = "ProviderBatch.NotSent";
+    public const string Busy = "ProviderBatch.Busy";
+    public const string Unknown = "ProviderBatch.DeliveryUnknown";
+
+    public static (string Code, string Message) Classify(Exception exception) => exception switch {
+        ProviderBatchNotSentException => (NotSent, "The dispatcher confirmed no request was sent."),
+        ProviderDispatchCapacityException => (Busy, "The provider dispatch queue is full."),
+        _ => (Unknown, "The provider request failed. Delivery could not be confirmed.")
+    };
 }

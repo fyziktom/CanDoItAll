@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CanDoItAll.Modules.AgentFramework.ProviderManagement;
 
 using AgentFrameworkProviderKind = CanDoItAll.AgentFramework.Models.ProviderKind;
+using DecisionModelPolicy = CanDoItAll.AgentFramework.Models.DecisionModelPolicy;
 using ProviderModelTokenPriceEditorModel = CanDoItAll.AgentFramework.Models.ProviderModelTokenPriceEditorModel;
 using ProviderProfilePurpose = CanDoItAll.AgentFramework.Models.ProviderProfilePurpose;
 using ProviderPricingDefaults = CanDoItAll.AgentFramework.Models.ProviderPricingDefaults;
@@ -217,6 +218,9 @@ internal sealed class ProviderAdministrationService(
             return Result<Guid>.Failure(connectorResolutionError);
         }
 
+        if (providerManifest.PluginKey == ProviderConnectorKeys.VoiceHttp) {
+            return Result<Guid>.Failure(Error.Validation("Configure Voice HTTP models and authentication in the Agents provider editor."));
+        }
         var secretRecordId = model.ApiKeySecretId;
         var requiresSecret = providerManifest.SecretRequirements.Any(requirement => requirement.IsRequired);
         if (requiresSecret &&
@@ -298,8 +302,10 @@ internal sealed class ProviderAdministrationService(
         string extraSettingsJson;
         try
         {
+            // The connector editor only carries scalar fields. Model bindings belong to the runtime editor.
+            var bindings = DecisionModelPolicy.Read(entity.ExtraSettingsJson);
             var pricedConfiguration = ProviderPricingMetadata.Write(
-                model.Configuration.ToJson(),
+                DecisionModelPolicy.Write(model.Configuration.ToJson(), bindings),
                 hasPricingKind
                     ? ProviderPricingDefaults.ResolveIsPrivateProvider(
                         pricingKind,
@@ -314,6 +320,8 @@ internal sealed class ProviderAdministrationService(
                     publicationMetadata.Purpose,
                     defaultModel,
                     publicationMetadata.Models);
+        } catch (System.Text.Json.JsonException) {
+            return Result<Guid>.Failure(Error.Validation("Invalid provider configuration or decision model bindings."));
         }
         catch (Exception exception) when (
             exception is ArgumentException or InvalidOperationException)
@@ -652,6 +660,9 @@ internal sealed class ProviderAdministrationService(
             case ProcessMockProviderAdministrationConnector.PluginKey:
             case OpenAiProviderAdministrationConnector.PluginKey:
                 kind = AgentFrameworkProviderKind.OpenAi;
+                return true;
+            case ProviderConnectorKeys.VoiceHttp:
+                kind = AgentFrameworkProviderKind.VoiceHttp;
                 return true;
             case ComfyUiProviderAdministrationConnector.PluginKey:
                 kind = AgentFrameworkProviderKind.ComfyUi;

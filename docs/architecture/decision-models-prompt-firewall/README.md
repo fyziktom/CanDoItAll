@@ -1,6 +1,10 @@
 # Rozhodovací modely a firewall promptů
 
-**Probíhá implementace.** Výchozí stav je `development` na `1feb2d20dd899fabaa41c331ef711a6fbfc3d98f`. Společná pracovní větev pro plán a následnou práci je **codex/decision-models-prompt-firewall**.
+**Návrh po závěrečné revizi před implementací.** Kapitola 13 popisuje stav backendu. Kapitoly 14–22 a [implementační plán](../../../codex/bundles/inference-firewall/README.md) ve větvi **codex/firewall-decision-review** vymezují další práci. Žádná z navržených úprav runtime zatím není provedena.
+
+Nejdřív ověřit [všechny příjemce výsledku](../../../codex/bundles/inference-firewall/inventories/02-effect-inventory.md), potom izolovat a změřit [jednotlivé funkce](../../../codex/bundles/inference-firewall/architecture/05-isolation-and-measurement.md). Základem je korektní pokus i po odpojení. Teprve pak lze bezpečně slučovat práci. Vstupní ochrana sama nekontroluje obsah vrácené odpovědi.
+
+Původní etapy 1–12 vycházejí z `development` na `1feb2d20dd899fabaa41c331ef711a6fbfc3d98f` a z práce ve větvi **codex/decision-models-prompt-firewall**. Dřívější výsledky platí pro sestavení a scénáře uvedené v jednotlivých kapitolách.
 
 V Galerii lze sestavit soukromou testovací sadu, připnout vydaný prompt, přidat přílohy, zkontrolovat rozdělení a porovnat kandidáty. Změny se zapisují do historie. Vedle 24 jednoduchých příkladů obsahuje projekt 600 předběžně označených příkladů CZ/EN. Přesný rozsah, výsledky měření a otevřené části jsou v [záznamu o ověření](10-decisions-validation.md) a [návodu pro dávky, ceny a Semantic](11-batches-and-limits.md).
 
@@ -22,6 +26,16 @@ V Galerii lze sestavit soukromou testovací sadu, připnout vydaný prompt, při
 | [10. Rozhodování, experimenty a ochrana vstupů](10-decisions-validation.md) | Ovládání, výsledky na CZ/EN, hardware, ověření jednotlivých cest a omezení. |
 | [11. Dávky, ceny a Semantic](11-batches-and-limits.md) | Volba režimu, měření, rozpočet běhu, výpadky a obnova vzdálené úlohy. |
 | [12. Galerie a rozhodovací nástroje](12-gallery-and-tools.md) | Aktualizace katalogu, předvolby chatu, otázky pro agenty a tvorba workflow. |
+| [13. Backend při souběhu](13-backend-review.md) | Revize firewallu, dávkování před kontrolou i po ní, hlas, sdílené profily a chybějící zátěžové testy. |
+| [14. Plánování inferencí](14-inference-design.md) | Životnost pokusu, fyzický zdroj, přidělování kapacity, dávky připravených položek a obnova experimentů. |
+| [15. Kombinace a zátěž](15-load-evaluation.md) | Časová osa A/B/C, důkazy na transportu, testovací matice, špičky a dlouhodobá kapacita. |
+| [16. Kvalifikace modelů](16-model-qualification.md) | Kvalita dat, prahy, kaskáda, Decision, kalibrace a podmínky vydání. |
+| [17. Životní cyklus politiky](17-policy-lifecycle.md) | Vypnutí, publikace na více hostech, změna během čekání, audit a trvalé přijetí chatu. |
+| [18. Hlas a přílohy](18-voice-media.md) | Oprávnění k přenosu, přepis a úpravy, média workflow, syntéza a limity. |
+| [19. Odpojení a obnova](19-failure-lifecycle.md) | Konec čtenáře, storno práce, převzetí úlohy, přerušení streamu a restart. |
+| [20. Audit a náklady](20-audit-costs.md) | Vazba mezi úkonem, přenosem a cenou, opožděná potvrzení, přehledy, přístup a retence. |
+| [21. Zpracování výstupu](21-output-control.md) | Co firewall zachytil, které údaje a akce se uvolnily, jak oddělit sledování a vynucení. |
+| [22. Bezpečnostní revize](22-security-review.md) | Prioritní rizika, ochrana oprávnění, výsledků i evidence a rozhodování při incidentu. |
 
 ## Co ovlivnilo návrh
 

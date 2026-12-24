@@ -10,6 +10,109 @@ namespace CanDoItAll.Installer.Ui.Tests;
 
 public sealed class WizardTests {
     [Fact]
+    public async Task Discovery_shows_indeterminate_progress_on_startup_and_refresh_and_recovers_from_failure() {
+        using var context = CreateContext();
+        var pending = new TaskCompletionSource<DiscoveryResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new RecordingClient { Discovery = pending.Task };
+        context.Services.AddSingleton<IInstallerClient>(client);
+        var page = context.Render<InstallerWizard>();
+        Assert.False(page.Find("progress[aria-label='Finding instances']").HasAttribute("value"));
+        Assert.Empty(page.FindAll(".instance-details"));
+        pending.SetResult(new([], 0, "0.5.0-beta.2"));
+        await page.WaitForAssertionAsync(() => Assert.Contains("Installer 0.5.0-beta.2", page.Find("header").TextContent));
+        Assert.Empty(page.FindAll("progress"));
+
+        pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.Discovery = pending.Task;
+        var refresh = page.FindAll("button").Single(item => item.TextContent.Trim() == "Find instances").ClickAsync(new());
+        await page.WaitForAssertionAsync(() => Assert.Single(page.FindAll("progress")));
+        pending.SetException(new IOException());
+        await refresh;
+        Assert.Empty(page.FindAll("progress"));
+        Assert.Contains("Automatic discovery could not finish", page.Markup);
+        Assert.NotNull(page.Find(".instance-details input"));
+    }
+
+    [Fact]
+    public void Update_only_appears_for_older_managed_rows_and_requires_confirmation_of_the_exact_plan() {
+        using var context = CreateContext();
+        var root = Path.GetTempPath();
+        var target = Path.Combine(root, "old");
+        const string installed = "0.5.0-beta.2";
+        const string bundled = "0.5.0-beta.10";
+        var client = new RecordingClient {
+            Found = new([
+                new(Path.Combine(root, "current"), "Current", InstallationKind.Managed, bundled),
+                new(target, "Engineering", InstallationKind.Managed, installed),
+                new(Path.Combine(root, "newer"), "Newer", InstallationKind.Managed, "0.5.0"),
+                new(Path.Combine(root, "removed"), "Removed", InstallationKind.Retained, installed),
+                new(Path.Combine(root, "original"), "Original", InstallationKind.Legacy),
+                new(Path.Combine(root, "pending"), "Pending", InstallationKind.Interrupted, installed),
+                new(Path.Combine(root, "unknown"), "Unknown", InstallationKind.Managed)
+            ], 0, bundled),
+            InspectRoot = folder => folder == target
+                ? new InstallerReply(InstallerOutcome.Completed, "Stopped", Phase: "Stopped") { InstanceName = "Engineering", InstalledVersion = installed }
+                : new(InstallerOutcome.Completed, "Not installed", Phase: "Absent")
+        };
+        context.Services.AddSingleton<IInstallerClient>(client);
+        var page = context.Render<InstallerWizard>();
+        var row = page.FindAll(".instance-list li")[1];
+        Assert.Contains(installed, row.TextContent);
+        Assert.Contains(bundled, row.TextContent);
+        Assert.Contains("Manage", row.TextContent);
+        Button("Update").Click();
+        var plan = Assert.Single(client.Requests, r => r.Action == InstallerAction.Plan);
+        Assert.Equal(target, plan.InstanceRoot);
+        Assert.Equal(InstallerAction.Update, plan.PlannedAction);
+        Assert.DoesNotContain(client.Requests, r => r.Action == InstallerAction.Update);
+        Assert.Contains(installed, page.Find("dl").TextContent);
+        Assert.Contains(bundled, page.Find("dl").TextContent);
+        Button("Update from this package").Click();
+        var update = Assert.Single(client.Requests, r => r.Action == InstallerAction.Update);
+        Assert.Equal(plan.OperationId, update.OperationId);
+        Assert.Equal(target, update.InstanceRoot);
+        Assert.Equal("reviewed-state", update.PlanToken);
+
+        AngleSharp.Dom.IElement Button(string text) => page.FindAll("button").Single(item => item.TextContent.Trim() == text);
+    }
+
+    [Fact]
+    public void Update_rechecks_the_version_before_planning_and_does_not_fall_through_to_another_action() {
+        using var context = CreateContext();
+        var client = new RecordingClient {
+            Found = new([new(Path.GetTempPath(), "Engineering", InstallationKind.Managed, "1.0.0")], 0, "2.0.0"),
+            Inspection = new(InstallerOutcome.Ready, "Running", Phase: "Running") { InstalledVersion = "1.0.0", InstanceName = "Engineering" }
+        };
+        context.Services.AddSingleton<IInstallerClient>(client);
+        var page = context.Render<InstallerWizard>();
+        Assert.Contains("Selected instance · Engineering", page.Find(".instance-details h3").TextContent);
+        client.Inspection = client.Inspection with { InstalledVersion = "2.0.0" };
+        page.FindAll("button").Single(item => item.TextContent.Trim() == "Update").Click();
+        Assert.Contains("no longer be updated", page.Find("[role=alert]").TextContent);
+        Assert.Empty(page.FindAll("option[value=Update]"));
+        Assert.DoesNotContain(page.FindAll("button"), item => item.TextContent.Trim() == "Update");
+        Assert.All(client.Requests, request => Assert.Equal(InstallerAction.Inspect, request.Action));
+    }
+
+    [Fact]
+    public void Recovery_review_uses_the_pending_operation_identity_and_cannot_open_an_unverified_address() {
+        using var context = CreateContext();
+        var id = Guid.NewGuid();
+        var client = new RecordingClient {
+            Inspection = new(InstallerOutcome.RecoveryRequired, "Interrupted", id, "Closed")
+        };
+        context.Services.AddSingleton<IInstallerClient>(client);
+        var page = context.Render<InstallerWizard>();
+        page.FindAll("button").Single(item => item.TextContent.Trim() == "Continue").Click();
+        page.FindAll("button").Single(item => item.TextContent.Trim() == "Resume interrupted maintenance").Click();
+        var resume = Assert.Single(client.Requests, request => request.Action == InstallerAction.Resume);
+        Assert.Equal(id, resume.OperationId);
+        Assert.Null(resume.PlanToken);
+        Assert.DoesNotContain("Open CanDoItAll", page.Markup);
+        Assert.Equal("Back to instances", page.Find(".wizard-primary").TextContent.Trim());
+    }
+
+    [Fact]
     public void Install_from_the_rendered_wizard_submits_the_reviewed_options_and_worker_token() {
         using var context = CreateContext();
         var client = new RecordingClient();
@@ -157,8 +260,14 @@ public sealed class WizardTests {
             Trace = trace with { Steps = [.. trace.Steps, new(OperationPhase.Finished, DateTimeOffset.UtcNow)] }
         });
         await apply;
-        Assert.Contains("Operation complete", page.Markup);
-        Assert.NotNull(Button("Open CanDoItAll"));
+        Assert.Contains("Installation complete", page.Markup);
+        Assert.Equal("Open CanDoItAll", page.Find("button.wizard-primary").TextContent.Trim());
+        Assert.Contains("wizard-log", Button("Save installation log…").ClassList);
+        Button("Open CanDoItAll").Click();
+        Assert.Equal(new Uri("http://127.0.0.1:5082/"), client.Opened);
+        Assert.Null(client.Exported);
+        Button("Save installation log…").Click();
+        Assert.Equal(id, client.Exported?.OperationId);
 
         AngleSharp.Dom.IElement Button(string text) => page.FindAll("button").Single(item => item.TextContent.Trim() == text);
     }
@@ -181,6 +290,9 @@ public sealed class WizardTests {
         var failed = trace with { Failure = new(InstallerFault.FileSystem, 32, now) };
         client.Inspection = new(InstallerOutcome.RecoveryRequired, "synthetic-private-worker-message", id, "Closed") { Trace = failed };
         await page.WaitForAssertionAsync(() => Assert.Contains("Recovery required", page.Markup), TimeSpan.FromSeconds(8));
+        Assert.Equal("Save installation log…", page.Find("button.wizard-primary").TextContent.Trim());
+        Assert.NotEmpty(page.FindAll("[role=alert]"));
+        Assert.Empty(page.FindAll(".getting-started"));
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Save installation log…").Click();
         var report = Assert.IsType<InstallerDiagnostic>(client.Exported);
         Assert.Equal(id, report.OperationId);
@@ -246,7 +358,7 @@ public sealed class WizardTests {
         Assert.Contains(path, page.Find("dl").TextContent);
         Click("Export retained data to a portable ZIP");
         Assert.Equal(path, page.Find("output").TextContent);
-        Click("Return to instance");
+        Click("Back to instances");
         page.Find("select").Change(nameof(InstallerAction.Purge));
         Assert.Contains("Engineering", page.Markup);
         Click("Continue");
@@ -312,13 +424,15 @@ public sealed class WizardTests {
         internal bool DeclinePurge { get; set; }
         internal InstallerReply? Inspection { get; set; }
         public DiscoveryResult Found { get; init; } = new([], 0);
+        public Task<DiscoveryResult>? Discovery { get; set; }
+        public Uri? Opened { get; private set; }
         public Func<string, InstallerReply>? InspectRoot { get; init; }
         public InstallerDiagnostic? Exported { get; private set; }
         public Task<InstallerReply>? InstallWorker { get; init; }
         public StringComparer PathComparer => StringComparer.Ordinal;
         public string DefaultInstanceRoot => Path.Combine(Path.GetTempPath(), "instances", "default");
         public string LastInstanceRoot => DefaultInstanceRoot;
-        public Task<DiscoveryResult> DiscoverAsync() => Task.FromResult(Found);
+        public Task<DiscoveryResult> DiscoverAsync() => Discovery ?? Task.FromResult(Found);
         public Task<bool> SaveDiagnosticAsync(InstallerDiagnostic diagnostic) {
             Exported = diagnostic;
             return Task.FromResult(true);
@@ -330,9 +444,15 @@ public sealed class WizardTests {
         }
         public void RememberInstance(string instanceRoot) { }
         public IReadOnlyList<StarterTeam> ReadStarterTeams() => [new("team-from-distribution", "Example team", "Seeded test definition")];
-        public Task OpenApplicationAsync(Uri applicationUrl) => throw new InvalidOperationException();
+        public Task OpenApplicationAsync(Uri applicationUrl) {
+            Opened = applicationUrl;
+            return Task.CompletedTask;
+        }
         public Task<InstallerReply> SendAsync(InstallerRequest request) {
             Requests.Add(request);
+            if (request.PlannedAction == InstallerAction.Resume || request.Action == InstallerAction.Resume) {
+                return Task.FromResult(new InstallerReply(InstallerOutcome.Completed, "Resumed", request.OperationId, ApplicationUrl: "https://example.invalid/"));
+            }
             if (request.Action == InstallerAction.ExportPortable) {
                 return Task.FromResult(new InstallerReply(InstallerOutcome.Completed, "Exported", request.OperationId, CheckpointPath: request.PortablePath));
             }

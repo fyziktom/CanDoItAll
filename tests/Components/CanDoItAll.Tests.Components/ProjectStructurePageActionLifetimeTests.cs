@@ -593,6 +593,9 @@ public sealed partial class ProjectStructurePageActionLifetimeTests {
                 : null;
         }
         public async Task<Result<ProviderPromptExecutionResponse>> ExecuteAsync(ProviderPromptExecutionRequest request, CancellationToken cancellationToken = default) {
+            if (request.RevalidateAsync is not null) {
+                await request.RevalidateAsync(cancellationToken);
+            }
             Calls++;
             Request = request;
             Entered.TrySetResult();

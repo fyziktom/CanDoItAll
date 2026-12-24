@@ -50,7 +50,7 @@ public sealed class DecisionInvocationTests {
                 return ValueTask.CompletedTask;
             }
         });
-        Assert.Equal(1, rechecks);
+        Assert.Equal(2, rechecks);
         Assert.Equal(["/api/show", "/v1/systemone"], test.Calls.Select(call => call.Path));
         using var body = JsonDocument.Parse(test.Calls[1].Body);
         Assert.Equal(test.Request.Input, body.RootElement.GetProperty("state").GetString());
@@ -102,6 +102,7 @@ public sealed class DecisionInvocationTests {
         };
         var error = await Assert.ThrowsAsync<DecisionInvocationException>(() => test.InvokeAsync());
         Assert.Equal(kind, error.Kind);
+        Assert.Equal(status.HasValue ? DecisionDelivery.ResponseReceived : DecisionDelivery.DeliveryUnknown, error.Delivery);
         Assert.Null(error.InnerException);
         Assert.Equal("/v1/decisions", Assert.Single(test.Calls).Path);
         var log = Assert.Single(test.Warnings);
@@ -116,6 +117,22 @@ public sealed class DecisionInvocationTests {
         Assert.DoesNotContain(test.Request.Questions[0].Text, diagnostic, StringComparison.Ordinal);
         Assert.DoesNotContain("test-only", diagnostic, StringComparison.Ordinal);
         Assert.DoesNotContain(Endpoint, diagnostic, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Withdrawn_authority_prevents_even_the_local_capability_query() {
+        await using var test = new Fixture(DecisionProtocol.Ollama, local: true);
+        var dispatched = false;
+        var request = test.Request with {
+            AuthorizeProbeAsync = _ => throw new UnauthorizedAccessException(),
+            RevalidateAsync = _ => {
+                dispatched = true;
+                return ValueTask.CompletedTask;
+            }
+        };
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => test.InvokeAsync(request));
+        Assert.Empty(test.Calls);
+        Assert.False(dispatched);
     }
 
     [Fact]
@@ -154,7 +171,8 @@ public sealed class DecisionInvocationTests {
     public async Task Local_attestation_rejects_remote_or_unsupported_models_before_any_content_is_sent(string show) {
         await using var test = new Fixture(DecisionProtocol.Ollama, local: true);
         test.Reply = _ => show;
-        await Assert.ThrowsAsync<DecisionInvocationException>(() => test.InvokeAsync(test.Request with { RequireLocal = true }));
+        var failure = await Assert.ThrowsAsync<DecisionInvocationException>(() => test.InvokeAsync(test.Request with { RequireLocal = true }));
+        Assert.Equal(DecisionDelivery.NotSent, failure.Delivery);
         var call = Assert.Single(test.Calls);
         Assert.Equal("/api/show", call.Path);
         Assert.DoesNotContain("notebook", call.Body, StringComparison.Ordinal);
@@ -174,6 +192,20 @@ public sealed class DecisionInvocationTests {
 
         async Task Reject(DecisionRequest value, DecisionFailureKind kind) =>
             Assert.Equal(kind, (await Assert.ThrowsAsync<DecisionInvocationException>(() => test.InvokeAsync(value))).Kind);
+    }
+
+    [Fact]
+    public async Task Predicate_instructions_define_both_endpoints_and_omit_unrelated_answer_formats() {
+        await using var test = new Fixture(DecisionProtocol.StructuredChat);
+        test.Reply = _ => Chat("""{"green":0}""");
+        await test.InvokeAsync();
+        using var document = JsonDocument.Parse(Assert.Single(test.Calls).Body);
+        var instructions = document.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
+        Assert.Contains("1 for clearly true", instructions, StringComparison.Ordinal);
+        Assert.Contains("0 for clearly false", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("Choice", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("Score", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain(":null", instructions, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -224,14 +256,17 @@ public sealed class DecisionInvocationTests {
         var queued = Enumerable.Range(1, 15).Select(_ => test.InvokeAsync(test.Request with {
             OperationId = Guid.NewGuid(), Workload = HistoryWorkload.Batch
         }, cancel.Token)).ToArray();
-        var busy = await Assert.ThrowsAsync<DecisionInvocationException>(() => test.InvokeAsync());
+        var busy = await Assert.ThrowsAsync<DecisionInvocationException>(() =>
+            test.InvokeAsync(test.Request with { OperationId = Guid.NewGuid() }));
         Assert.Equal(DecisionFailureKind.Busy, busy.Kind);
+        Assert.Equal(DecisionDelivery.NotSent, busy.Delivery);
         await cancel.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll(queued));
         test.Profile = test.Profile with { IsEnabled = false };
         release.SetResult();
         var revoked = await Assert.ThrowsAsync<DecisionInvocationException>(() => first);
         Assert.Equal(DecisionFailureKind.Unsupported, revoked.Kind);
+        Assert.Equal(DecisionDelivery.NotSent, revoked.Delivery);
         Assert.Empty(test.Calls);
         test.Profile = test.Profile with { IsEnabled = true };
         await test.InvokeAsync();
@@ -262,6 +297,27 @@ public sealed class DecisionInvocationTests {
         Assert.Throws<JsonException>(() => DecisionModelPolicy.Write(json, [binding, binding]));
         Assert.Throws<JsonException>(() => DecisionModelPolicy.Write(json, [binding with { Model = "m:cloud" }]));
         Assert.Equal("""{"other":{"revision":9}}""", DecisionModelPolicy.Write(json, []));
+    }
+
+    [Fact]
+    public async Task LocalDecisionsAccountForEachTransferSeparatelyFromTheCapabilityProbe() {
+        await using var test = new Fixture(DecisionProtocol.Ollama, local: true);
+        test.Reply = path => path == "/api/show" ? LocalCapability : NativeAnswer;
+        var inputs = new[] { "A", "C", "B" };
+        var requests = inputs.Select(input => test.Request with {
+            OperationId = Guid.NewGuid(), Input = input, RequireLocal = true
+        }).ToArray();
+
+        var results = await Task.WhenAll(requests.Select(request => test.InvokeAsync(request)));
+        Assert.Equal(requests.Select(item => item.OperationId), results.Select(item => item.OperationId));
+        Assert.Equal(3 * 0.000372m, results.Sum(item => item.Cost));
+        Assert.Equal(3, test.Calls.Count(call => call.Path == "/api/show"));
+        var observed = test.Calls.Where(call => call.Path == "/v1/systemone").Select(call => {
+            using var json = JsonDocument.Parse(call.Body);
+            return json.RootElement.GetProperty("state").GetString();
+        });
+        Assert.Equal(inputs.Order(), observed.Order());
+        Assert.Equal(6, test.Calls.Count);
     }
 
     private static string Chat(string content, string doneReason = "stop") => JsonSerializer.Serialize(new {

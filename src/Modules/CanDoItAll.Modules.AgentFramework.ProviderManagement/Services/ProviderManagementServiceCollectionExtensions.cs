@@ -25,6 +25,10 @@ public static class ProviderManagementServiceCollectionExtensions
         });
 
         services.AddHttpClient();
+        services.AddHttpClient(ProviderModelInspector.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.TryAddScoped<IProviderModelInspector, ProviderModelInspector>();
+        services.TryAddSingleton<CanDoItAll.AgentFramework.Models.IProviderLifecycleCatalog, ProviderLifecycleCatalog>();
         services.TryAddSingleton<ProviderEditingWrites>();
         services.TryAddSingleton<EditingChangeFeed>();
         services.TryAddScoped<IEditingUiAccess, UnavailableEditingUiAccess>();
@@ -39,6 +43,7 @@ public static class ProviderManagementServiceCollectionExtensions
         services.AddScoped<IProviderAdministrationConnector, ScenarioHarnessProviderAdministrationConnector>();
         services.AddScoped<IProviderAdministrationConnector, ProcessMockProviderAdministrationConnector>();
         services.AddScoped<IProviderAdministrationConnector, ComfyUiProviderAdministrationConnector>();
+        services.AddScoped<IProviderAdministrationConnector, VoiceHttpProviderAdministrationConnector>();
         services.AddScoped<IProviderAdministrationConnector, OllamaProviderAdministrationConnector>();
         services.AddScoped<IProviderAdministrationConnector, OllamaRemoteProviderAdministrationConnector>();
         services.AddScoped<ProviderAdministrationConnectorCatalog>();
@@ -59,6 +64,8 @@ public static class ProviderManagementServiceCollectionExtensions
         services.TryAddScoped<SharedProviderProfileMapper>();
         services.TryAddScoped<IProviderRuntimeProfileSnapshotLoader, DatabaseProviderRuntimeProfileSnapshotLoader>();
         services.AddSingleton<CanonicalProviderRuntimeProfileSnapshotService>();
+        services.AddSingleton<IProviderRuntimeGenerationSource>(serviceProvider =>
+            serviceProvider.GetRequiredService<CanonicalProviderRuntimeProfileSnapshotService>());
         services.AddSingleton<IProviderRuntimeProfileSource>(serviceProvider =>
             serviceProvider.GetRequiredService<CanonicalProviderRuntimeProfileSnapshotService>());
         services.AddSingleton<IProviderRuntimeProfileSnapshotSource>(serviceProvider =>

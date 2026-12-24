@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Net.Http.Headers;
+using System.Security.Claims;
+using Microsoft.AspNetCore.WebUtilities;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
@@ -12,10 +14,10 @@ using Microsoft.OpenApi;
 namespace CanDoItAll.Web.Api;
 
 internal static class AgentVoiceApi {
-    internal const long MaximumAudioBytes = 25L * 1024 * 1024;
-    internal const int MaximumAudioChunks = 12;
+    internal const int MaximumAudioBytes = AgentVoiceInputCapacity.MaximumAudioBytes;
+    internal const int MaximumAudioChunks = AgentVoiceInputCapacity.MaximumChunks;
     internal const int MaximumTextCharacters = 4096;
-    private const long MaximumAudioRequestBytes = MaximumAudioBytes + 64 * 1024;
+    private const int MaximumAudioRequestBytes = AgentVoiceInputCapacity.MaximumRequestBytes;
     private const string FileField = "file";
     private const string ChunksField = "chunks";
     private const string InputInvalidCode = "agents.voice-input-invalid";
@@ -30,28 +32,26 @@ internal static class AgentVoiceApi {
             .WithName("TranscribeAgentVoice")
             .WithApiPermission(ApiAccessScopeNames.ExecuteAgents)
             .Accepts<AgentVoiceTranscriptionApiRequest>("multipart/form-data")
-            .WithMetadata(new RequestSizeLimitAttribute(MaximumAudioRequestBytes), new RequestFormLimitsAttribute {
-                MultipartBodyLengthLimit = MaximumAudioBytes,
-                ValueCountLimit = MaximumAudioChunks
-            })
+            .WithMetadata(new RequestSizeLimitAttribute(MaximumAudioRequestBytes))
             .Produces<AgentVoiceTranscriptionApiResponse>()
             .AddOpenApiOperationTransformer(async (operation, context, cancellationToken) => {
                 var media = (OpenApiMediaType)operation.RequestBody!.Content!["multipart/form-data"];
                 media.Schema = await context.GetOrCreateSchemaAsync(
                     typeof(AgentVoiceTranscriptionApiRequest), parameterDescription: null, cancellationToken);
             })
-            .ProducesApiErrors(400, 401, 403, 409, 413, 415, 503)
+            .ProducesApiErrors(400, 401, 403, 409, 413, 415, 429, 503)
             .AddOpenApiOperationTransformer(DescribeVoiceErrorsAsync)
             .DescribeApi("Transcribe audio using workspace voice settings.",
                 "Requires api.agents.execute. Send one file part named file, or 1–12 independently decodable files " +
                 "named chunks in transcription order; never mix both. Accepted extensions are .mp3, .mp4, .mpeg, " +
                 ".mpga, .m4a, .wav and .webm with a matching media type. Each file must be nonempty; the combined " +
                 "audio limit is 25 MiB (26214400 bytes), and the whole request limit adds 64 KiB of multipart overhead. " +
-                "No files are stored by this route. Chunks are sent sequentially to the configured native OpenAI Chat " +
-                "profile and transcripts are joined with line breaks. Request cancellation cancels remaining work. " +
+                "The route stores no audio. Chunks go sequentially to the configured HTTP file profile even when " +
+                "the browser microphone uses live transcription. Results are joined with line breaks. Cancellation stops remaining work. " +
                 "A later chunk failure returns no partial transcript; earlier provider calls may have incurred cost. " +
                 "409 agents.voice-disabled or agents.voice-capability-unavailable means configuration blocks voice; " +
                 "503 agents.voice-provider-unavailable means a provider is missing, disabled or failed. " +
+                "429 agents.voice-capacity means the audio input budget is busy. " +
                 "Invalid input returns 400 agents.voice-input-invalid. Framework body-size/content-type rejection " +
                 "may return 400, 413 or 415 without an error envelope. There are no automatic retries or model substitutions.",
                 "The trimmed transcript and configured transcription model.",
@@ -75,8 +75,8 @@ internal static class AgentVoiceApi {
                 "Optional agentId selects an existing non-template agent's voice permission/preferred voice; " +
                 "it does not execute the agent or read its conversations. An unknown agent returns 404 " +
                 "agents.voice-agent-not-found; an agent without voice permission returns 403 agents.voice-access-denied. " +
-                "Without agentId this is workspace-level speech. Optional voiceId selects one of the built-in OpenAI " +
-                "voices; otherwise the agent preference or workspace default applies. The existing speech preprocessor " +
+                "Without agentId this is workspace-level speech. Optional voiceId must be supported by the active profile and " +
+                "model. Otherwise the agent preference or workspace default applies. The existing speech preprocessor " +
                 "may omit technical identifiers and add its omission notice. The workspace controls model and audio format; " +
                 "PCM is wrapped as WAV. No audio is stored by this route. Responses are not cacheable. Request cancellation " +
                 "cancels synthesis. 409 agents.voice-disabled or agents.voice-capability-unavailable means configuration " +
@@ -89,18 +89,39 @@ internal static class AgentVoiceApi {
     }
 
     private static async Task<IResult> TranscribeAsync(
-        [FromForm] IFormCollection form,
+        AgentVoiceInputCapacity capacity,
         HttpContext context,
         IAgentVoiceService voiceService,
         ILoggerFactory loggerFactory,
         CancellationToken cancellationToken) {
         try {
-            var chunks = await ReadAudioAsync(form, cancellationToken);
+            var request = context.Request;
+            if (request.ContentLength > MaximumAudioRequestBytes) {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+            if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var media) ||
+                !string.Equals(media.MediaType, "multipart/form-data", StringComparison.OrdinalIgnoreCase)) {
+                return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+            }
+            var boundary = media.Parameters.FirstOrDefault(item => item.Name.Equals("boundary", StringComparison.OrdinalIgnoreCase))?.Value?.Trim('"');
+            if (string.IsNullOrWhiteSpace(boundary) || boundary.Length > 128 || request.ContentLength == 0) {
+                throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Invalid multipart envelope.");
+            }
+            await ApiStreamAuthorization.EnsureActiveAsync(context, cancellationToken);
+            var subject = context.User.FindFirst("sub")?.Value ?? context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+            var length = checked((int)(request.ContentLength ?? MaximumAudioRequestBytes));
+            using var reservation = capacity.Reserve(subject, Math.Min(length, MaximumAudioBytes), length);
             var result = await voiceService.TranscribeAsync(new AgentVoiceTranscriptionRequest([], string.Empty, string.Empty) {
-                AudioChunks = chunks
+                ReadAudioAsync = ct => ReadAudioAsync(request, boundary, length, ct),
+                Caller = ProviderHistoryRequestContext.Caller(context),
+                RevalidateAsync = ct => new ValueTask(ApiStreamAuthorization.EnsureActiveAsync(context, ct))
             }, cancellationToken);
             context.Response.Headers.CacheControl = "no-store";
             return Results.Ok(new AgentVoiceTranscriptionApiResponse(result.Text, result.Model));
+        } catch (BadHttpRequestException error) when (error.StatusCode == StatusCodes.Status413PayloadTooLarge) {
+            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        } catch (InvalidDataException) {
+            return ApiEndpointResults.BadRequest("Invalid multipart audio.", InputInvalidCode);
         } catch (Exception exception) when (IsVoiceFailure(exception, cancellationToken)) {
             return VoiceFailure(context, exception, loggerFactory, AgentProviderOperationKind.TranscribeSpeech);
         }
@@ -115,23 +136,39 @@ internal static class AgentVoiceApi {
         CancellationToken cancellationToken) {
         if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > MaximumTextCharacters ||
             request.AgentId == Guid.Empty ||
-            request.VoiceId is not null && !AgentVoiceDefaults.OpenAiVoiceIds.Contains(request.VoiceId, StringComparer.Ordinal)) {
+            request.VoiceId is not null && (string.IsNullOrWhiteSpace(request.VoiceId) || request.VoiceId.Trim() != request.VoiceId)) {
             return ApiEndpointResults.BadRequest("Supply nonblank text up to 4096 characters, a valid agent ID and a supported voice ID.", InputInvalidCode);
         }
 
         try {
+            async Task<AgentVoiceAccessSettings?> ReadAccessAsync(Guid id, CancellationToken token) {
+                var agent = (await workspaceService.ListAgentsAsync(includeTemplates: false, token))
+                    .FirstOrDefault(candidate => candidate.Id == id && candidate.ApiAvailable);
+                return agent is null ? null : AgentVoiceAccessMetadata.Read(agent.ConfigurationJson);
+            }
+
             AgentVoiceAccessSettings? access = null;
             if (request.AgentId is { } agentId) {
-                var agent = (await workspaceService.ListAgentsAsync(includeTemplates: false, cancellationToken))
-                    .FirstOrDefault(candidate => candidate.Id == agentId);
-                if (agent is null) {
+                access = await ReadAccessAsync(agentId, cancellationToken);
+                if (access is null) {
                     return ApiEndpointResults.NotFound("The requested agent was not found.", "agents.voice-agent-not-found");
                 }
-                access = AgentVoiceAccessMetadata.Read(agent.ConfigurationJson);
+            }
+
+            async ValueTask VerifySpeechAsync(CancellationToken token) {
+                await ApiStreamAuthorization.EnsureActiveAsync(context, token);
+                if (request.AgentId is { } id) {
+                    var current = await ReadAccessAsync(id, token);
+                    if (current is not { CanUseVoiceMode: true } || current.PreferredVoiceId != access?.PreferredVoiceId) {
+                        throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "The voice authorization has changed.");
+                    }
+                }
             }
 
             var result = await voiceService.SynthesizeAsync(new AgentVoiceSynthesisRequest(
-                request.Text.Trim(), access, request.VoiceId), cancellationToken);
+                request.Text.Trim(), access, request.VoiceId) {
+                Caller = ProviderHistoryRequestContext.Caller(context), RevalidateAsync = VerifySpeechAsync
+            }, cancellationToken);
             if (result.AudioBytes.Length == 0) {
                 throw new AgentVoiceException(AgentVoiceFailureKind.ProviderUnavailable, "The provider returned empty audio.");
             }
@@ -143,21 +180,36 @@ internal static class AgentVoiceApi {
     }
 
     private static async Task<IReadOnlyList<AgentVoiceAudioChunk>> ReadAudioAsync(
-        IFormCollection form, CancellationToken cancellationToken) {
-        var files = form.Files;
-        if (files.Count is < 1 or > MaximumAudioChunks || form.Count != 0 ||
-            files.Any(part => !part.Name.Equals(FileField, StringComparison.OrdinalIgnoreCase) &&
-                              !part.Name.Equals(ChunksField, StringComparison.OrdinalIgnoreCase)) ||
-            files.Count != 1 && files.Any(part => part.Name.Equals(FileField, StringComparison.OrdinalIgnoreCase))) {
-            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Supply exactly one audio file or 1–12 ordered chunks.");
+        HttpRequest request, string boundary, int length, CancellationToken token) {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        var body = new byte[length];
+        var received = await request.Body.ReadAtLeastAsync(body, length, throwOnEndOfStream: false, timeout.Token);
+        if (received == length && await request.Body.ReadAsync(new byte[1], timeout.Token) > 0) {
+            throw new BadHttpRequestException("Audio request is too large.", StatusCodes.Status413PayloadTooLarge);
         }
-
-        if (files.Any(part => part.Length is <= 0 or > MaximumAudioBytes) || files.Sum(part => part.Length) > MaximumAudioBytes) {
-            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Audio must be nonempty and total at most 25 MiB.");
+        if (request.ContentLength is { } expected && expected != received) {
+            throw new InvalidDataException("Incomplete audio request.");
         }
-        var chunks = new List<AgentVoiceAudioChunk>(files.Count);
-        foreach (var part in files) {
-            var extension = Path.GetExtension(part.FileName).ToLowerInvariant();
+        using var stream = new MemoryStream(body, 0, received, writable: false);
+        var reader = new MultipartReader(boundary, stream) { BodyLengthLimit = MaximumAudioBytes };
+        var chunks = new List<AgentVoiceAudioChunk>();
+        var single = false;
+        var remaining = MaximumAudioBytes;
+        while (await reader.ReadNextSectionAsync(timeout.Token) is { } part) {
+            var disposition = part.GetContentDispositionHeader();
+            if (disposition is null || !string.Equals(disposition.DispositionType.Value, "form-data", StringComparison.OrdinalIgnoreCase)) {
+                throw new InvalidDataException("Expected a multipart file.");
+            }
+            var name = disposition.Name.Value?.Trim('"');
+            var file = string.Equals(name, FileField, StringComparison.OrdinalIgnoreCase);
+            if (single || chunks.Count >= MaximumAudioChunks || file && chunks.Count != 0 ||
+                !file && !string.Equals(name, ChunksField, StringComparison.OrdinalIgnoreCase)) {
+                throw new InvalidDataException("Supply one audio file or ordered chunks.");
+            }
+            single = file;
+            var fileName = (disposition.FileNameStar.Value ?? disposition.FileName.Value)?.Trim('"');
+            var extension = Path.GetExtension(fileName)?.ToLowerInvariant();
             var mediaType = MediaTypeHeaderValue.TryParse(part.ContentType, out var parsed) ? parsed.MediaType?.ToLowerInvariant() : null;
             var valid = extension switch {
                 ".mp3" or ".mpga" => mediaType is "audio/mpeg" or "audio/mp3",
@@ -171,12 +223,15 @@ internal static class AgentVoiceApi {
             if (!valid) {
                 throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Audio extension and content type must identify the same supported format.");
             }
-            await using var stream = part.OpenReadStream();
-            var bytes = new byte[checked((int)part.Length)];
-            await stream.ReadExactlyAsync(bytes, cancellationToken);
+            await part.Body.CopyToAsync(Stream.Null, timeout.Token);
+            if (part.BaseStreamOffset is not { } offset || part.Body.Length <= 0 || part.Body.Length > remaining) {
+                throw new InvalidDataException("Empty or oversized audio file.");
+            }
+            var bytes = body.AsSpan(checked((int)offset), checked((int)part.Body.Length)).ToArray();
+            remaining -= bytes.Length;
             chunks.Add(new AgentVoiceAudioChunk(bytes, $"voice-{chunks.Count + 1}{extension}", mediaType!));
         }
-        return chunks;
+        return chunks.Count > 0 ? chunks : throw new InvalidDataException("Supply audio.");
     }
 
     private static Task DescribeVoiceErrorsAsync(OpenApiOperation operation,
@@ -186,6 +241,7 @@ internal static class AgentVoiceApi {
                 "404" => "The requested non-template agent does not exist.",
                 "409" => "Workspace voice is disabled or the configured provider/driver cannot provide native voice; inspect the safe error code.",
                 "413" => "The request body exceeds the documented byte limit; no provider call was made.",
+                "429" => "The in-flight audio input limit is reached. No provider call was made.",
                 "415" => "The request content type does not match the route's required multipart or JSON body.",
                 _ => response.Description
             };
@@ -194,7 +250,7 @@ internal static class AgentVoiceApi {
     }
 
     private static bool IsVoiceFailure(Exception exception, CancellationToken cancellationToken) =>
-        exception is InvalidOperationException or HttpRequestException or TimeoutException or IOException ||
+        exception is InvalidOperationException or HttpRequestException or TimeoutException or IOException or System.Text.Json.JsonException ||
         exception is OperationCanceledException && !cancellationToken.IsCancellationRequested;
 
     private static IResult VoiceFailure(HttpContext context, Exception exception, ILoggerFactory loggerFactory,
@@ -207,9 +263,10 @@ internal static class AgentVoiceApi {
         };
         var (status, code, message) = kind switch {
             AgentVoiceFailureKind.InvalidInput => (400, InputInvalidCode, "Voice input is invalid. Check the documented input limits and formats."),
+            AgentVoiceFailureKind.Capacity => (429, "agents.voice-capacity", "Audio input capacity is exhausted."),
             AgentVoiceFailureKind.Disabled => (409, "agents.voice-disabled", "This voice operation is disabled in workspace settings."),
             AgentVoiceFailureKind.AccessDenied => (403, "agents.voice-access-denied", "The selected agent does not allow voice mode."),
-            AgentVoiceFailureKind.CapabilityUnavailable => (409, "agents.voice-capability-unavailable", "Voice requires a supported native OpenAI Chat provider and driver."),
+            AgentVoiceFailureKind.CapabilityUnavailable => (409, "agents.voice-capability-unavailable", "This voice route requires a compatible provider, protocol and model."),
             _ => (503, "agents.voice-provider-unavailable", "The configured voice provider is unavailable or failed. Check provider settings and health before retrying.")
         };
         loggerFactory.CreateLogger(typeof(AgentVoiceApi).FullName!).LogWarning(
@@ -231,7 +288,7 @@ internal sealed class AgentVoiceTranscriptionApiRequest {
 internal sealed record AgentVoiceSpeechApiRequest(
     [property: Description("Required nonblank text, at most 4096 UTF-16 characters; trimmed before speech preprocessing.")] string Text,
     [property: Description("Optional non-template agent identifier from the agent catalog. Applies its voice permission and preference; null uses workspace speech.")] Guid? AgentId = null,
-    [property: Description("Optional built-in OpenAI voice ID: alloy, ash, ballad, coral, echo, fable, nova, onyx, sage, shimmer, verse, marin or cedar. Null uses the agent preference or workspace default.")] string? VoiceId = null);
+    [property: Description("Voice ID supported by the selected provider and model. Omit for a provider without voice selection or to use the agent preference or workspace default.")] string? VoiceId = null);
 
 [Description("Completed audio transcription. No transcript is returned if any chunk fails.")]
 internal sealed record AgentVoiceTranscriptionApiResponse(

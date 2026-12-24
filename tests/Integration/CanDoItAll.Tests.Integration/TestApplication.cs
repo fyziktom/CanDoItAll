@@ -6,18 +6,21 @@ namespace CanDoItAll.Tests.Integration;
 internal sealed class TestApplication : IAsyncDisposable
 {
     private readonly bool _ownsTestEnvironment;
+    private readonly TestPromptPolicy? policy;
 
     private TestApplication(
         CanDoItAllTestEnvironment testEnvironment,
         bool ownsTestEnvironment,
         TestDatabaseProfile activeProfile,
-        ServiceProvider services)
+        ServiceProvider services,
+        TestPromptPolicy? policy)
     {
         TestEnvironment = testEnvironment;
         _ownsTestEnvironment = ownsTestEnvironment;
         ActiveProfile = activeProfile;
         RootPath = testEnvironment.RootPath;
         Services = services;
+        this.policy = policy;
     }
 
     public string RootPath { get; }
@@ -36,6 +39,7 @@ internal sealed class TestApplication : IAsyncDisposable
         var ownsTestEnvironment = options?.TestEnvironment is null;
         var testEnvironment = options?.TestEnvironment ?? CanDoItAllTestEnvironment.Create("candoitall-tests");
         ServiceProvider? provider = null;
+        TestPromptPolicy? policy = null;
         try {
             var activeProfile = options?.ActiveProfile ?? testEnvironment.CreatePostgreSqlProfile("primary");
             provider = await TestApplicationBootstrap.BuildServiceProviderAsync(
@@ -45,10 +49,12 @@ internal sealed class TestApplication : IAsyncDisposable
                 options?.ConfigurationOverrides,
                 options?.ConfigureServices);
 
-            return new TestApplication(testEnvironment, ownsTestEnvironment, activeProfile, provider);
+            policy = await TestPromptPolicy.StartAsync(provider);
+            return new TestApplication(testEnvironment, ownsTestEnvironment, activeProfile, provider, policy);
         } catch (Exception failure) {
             await TestFixtureCleanup.DisposeAfterFailureAsync(
                 failure,
+                policy,
                 provider,
                 ownsTestEnvironment ? testEnvironment : null);
             throw;
@@ -56,6 +62,6 @@ internal sealed class TestApplication : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() {
-        return TestFixtureCleanup.DisposeAsync(Services, _ownsTestEnvironment ? TestEnvironment : null);
+        return TestFixtureCleanup.DisposeAsync(policy, Services, _ownsTestEnvironment ? TestEnvironment : null);
     }
 }

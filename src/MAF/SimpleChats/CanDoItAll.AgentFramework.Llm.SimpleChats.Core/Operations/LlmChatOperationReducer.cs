@@ -29,7 +29,9 @@ public sealed record LlmChatOperationDecision(
 
 public static class LlmChatOperationReducer
 {
-    public static LlmChatOperationDecision Reduce(LlmChatOperationDurableEvidence evidence)
+    public static LlmChatOperationDecision Reduce(LlmChatOperationDurableEvidence evidence,
+        LlmChatExecutionLeaseIdentity? refusedFirstDispatch = null,
+        LlmChatExecutionLeaseIdentity? withheld = null)
     {
         ArgumentNullException.ThrowIfNull(evidence);
         var operation = evidence.Operation;
@@ -48,12 +50,17 @@ public static class LlmChatOperationReducer
             return new(LlmChatOperationDecisionKind.MarkSucceeded);
         }
 
+        var refused = refusedFirstDispatch is { } lease && lease.OperationId == operation.Id &&
+            lease.OwnerId == operation.ExecutionOwnerId && lease.Epoch == operation.ExecutionEpoch &&
+            evidence.LastInvocationOutcome is null && !evidence.HasPendingAssistantResult &&
+            operation.ProviderDispatchReturnedAtUtc is null;
+        var possiblySent = operation.ProviderDispatchStartedAtUtc is not null && !refused;
         if (evidence.HasExactActiveTurn)
         {
             if (operation.CancellationGeneration > 0)
             {
                 return evidence.LastInvocationOutcome is not null ||
-                       operation.ProviderDispatchStartedAtUtc is null
+                       !possiblySent
                     ? new(LlmChatOperationDecisionKind.CompensateAndCancel, LlmChatErrorCodes.Cancelled)
                     : Recovery();
             }
@@ -62,6 +69,9 @@ public static class LlmChatOperationReducer
             {
                 LlmChatInvocationOutcome.Succeeded when evidence.HasPendingAssistantResult =>
                     new(LlmChatOperationDecisionKind.CommitSucceeded),
+                LlmChatInvocationOutcome.Succeeded when withheld is { } owner && owner.OperationId == operation.Id &&
+                    owner.OwnerId == operation.ExecutionOwnerId && owner.Epoch == operation.ExecutionEpoch =>
+                    new(LlmChatOperationDecisionKind.CompensateAndFail, LlmChatErrorCodes.OutputWithheld),
                 LlmChatInvocationOutcome.Succeeded => Recovery(),
                 LlmChatInvocationOutcome.Failed => new(
                     LlmChatOperationDecisionKind.CompensateAndFail,
@@ -69,7 +79,7 @@ public static class LlmChatOperationReducer
                 LlmChatInvocationOutcome.Cancelled => new(
                     LlmChatOperationDecisionKind.CompensateAndCancel,
                     LlmChatErrorCodes.Cancelled),
-                _ when operation.ProviderDispatchStartedAtUtc is not null => Recovery(),
+                _ when possiblySent => Recovery(),
                 _ => new(
                     LlmChatOperationDecisionKind.CompensateAndFail,
                     LlmChatErrorCodes.ProviderUnavailable)
@@ -77,7 +87,7 @@ public static class LlmChatOperationReducer
         }
 
         if (operation.CancellationGeneration > 0 &&
-            (operation.ProviderDispatchStartedAtUtc is null ||
+            (!possiblySent ||
              evidence.LastInvocationOutcome == LlmChatInvocationOutcome.Cancelled))
         {
             return new(LlmChatOperationDecisionKind.MarkCancelled, LlmChatErrorCodes.Cancelled);
@@ -92,7 +102,7 @@ public static class LlmChatOperationReducer
                 LlmChatOperationDecisionKind.MarkCancelled,
                 LlmChatErrorCodes.Cancelled),
             LlmChatInvocationOutcome.Succeeded => Recovery(),
-            _ when operation.ProviderDispatchStartedAtUtc is not null => Recovery(),
+            _ when possiblySent => Recovery(),
             _ => new(LlmChatOperationDecisionKind.MarkFailed, LlmChatErrorCodes.ProviderUnavailable)
         };
     }

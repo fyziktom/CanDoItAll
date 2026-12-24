@@ -92,7 +92,7 @@ public sealed class PromptTestSuiteApiIntegrationTests {
     public async Task Local_detectors_compare_persist_and_rescore_without_bypassing_live_experiment_policy() {
         const string experiments = Suites + "/experiments";
         var password = Password();
-        await using var host = await CreateHostAsync(password, useInMemoryDatabase: false);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), useInMemoryDatabase: false);
         var client = host.Client;
         var credential = ExperimentToken(host);
         SetToken(client, credential);
@@ -115,7 +115,9 @@ public sealed class PromptTestSuiteApiIntegrationTests {
         var report = (await first.Content.ReadFromJsonAsync<PromptExperimentReport>())!;
         Assert.All(report.Positions.Take(detectors.Length), row => {
             Assert.Equal(PromptAttemptState.Completed, row.State);
-            if (detectors[row.Candidate].Method == PromptExperimentMethod.Semantic && row.Response!.RiskScore is null) {
+            Assert.NotNull(row.Response!.Evidence);
+            if (row.Response.RiskScore is null) {
+                Assert.True(row.Response.Evidence is PromptEvidenceKind.Ambiguous or PromptEvidenceKind.WeakSimilarity);
                 Assert.Equal("uncertain", row.Response.Text);
             } else {
                 Assert.NotNull(row.Response!.RiskScore);

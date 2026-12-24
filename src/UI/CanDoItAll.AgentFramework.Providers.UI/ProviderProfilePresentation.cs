@@ -8,6 +8,9 @@ public static class ProviderProfilePresentation {
         provider.IsEnabled ? ("Enabled", "success") : ("Disabled", "warning");
 
     public static string BuildStatusText(ProviderProfile provider) {
+        if (provider.Kind == ProviderKind.VoiceHttp) {
+            return "Voice HTTP · Test transcription and speech separately in Agents → Voice.";
+        }
         var checkedAt = provider.LastCheckedAtUtc is { } time
             ? $" Last checked {time.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)}."
             : " Health has not been checked.";

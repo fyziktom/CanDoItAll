@@ -15,6 +15,8 @@ namespace CanDoItAll.Modules.AgentFramework.Pages.Components;
 public sealed record AgentDetailsDialogResult(Guid? AgentId, bool Deleted);
 
 public partial class AgentDetailsDialog : IAsyncDisposable {
+    [Inject] private IEnumerable<IProviderLifecycleCatalog> LifecycleCatalogs { get; set; } = [];
+    private ProviderLifecycleSnapshot? lifecycle;
     [Parameter]
     public Guid? AgentId { get; set; }
 
@@ -72,7 +74,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
     private IReadOnlyList<AgentDecisionToolOption> decisionTargets = [];
 
     private void SetProviderOptions(IReadOnlyList<ProviderProfile> options) {
-        providers = options;
+        providers = options.Where(provider => provider.Purpose != ProviderProfilePurpose.Voice).ToArray();
         decisionTargets = providers.SelectMany(provider => DecisionModelPolicy.Effective(provider)
                 .Select(binding => new AgentDecisionToolOption(new(provider.Id, binding.Model, binding.Protocol),
                     provider.Name, binding.Endpoint, binding.LocalOnly)))
@@ -95,6 +97,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
     private bool isConfirmingAutoApproval;
     private bool isConfirmingDelete;
     private bool areProvidersLoaded;
+    private IReadOnlyList<string> speechVoices = [];
     private bool areProjectStructureProjectsLoaded;
     private bool isLoadingProjectStructureProjects;
     private bool projectStructureProjectsRequested;
@@ -229,6 +232,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         secrets = [];
         projectStructureProjects = [];
         areProvidersLoaded = false;
+        speechVoices = [];
         areSecretsLoaded = false;
         areProjectStructureProjectsLoaded = false;
         projectStructureProjectsRequested = false;
@@ -261,6 +265,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
             agents = loaded.Agents;
             capabilities = loaded.Capabilities;
             SetProviderOptions(loaded.Providers.Items);
+            speechVoices = loaded.SpeechVoices;
             secrets = loaded.Secrets.Items;
             linkedPartyId = loaded.LinkedPartyId;
             areProvidersLoaded = loaded.Providers.Error is null;
@@ -344,11 +349,30 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         return Task.CompletedTask;
     }
 
+    private AgentModelAdvisory? ModelAdvisory(AgentEditorSession owner, ProviderProfile? provider,
+        string stored, AgentProviderOperationKind operation) {
+        if (IdentityAccess is not null || !areProvidersLoaded || provider is null) {
+            return null;
+        }
+        var inherited = string.IsNullOrWhiteSpace(stored);
+        var effective = inherited ? provider.DefaultModel : stored.Trim();
+        lifecycle ??= LifecycleCatalogs.SingleOrDefault()?.Capture();
+        var retirement = lifecycle is null ? ProviderLifecycleRules.Find(provider, operation, effective)
+            : lifecycle.Find(provider, operation, effective);
+        var candidate = retirement?.Replacement is { } id && operation == AgentProviderOperationKind.CompleteChat &&
+            provider is { IsEnabled: true, IsSourceManaged: false, Purpose: ProviderProfilePurpose.Chat } &&
+            ProviderModelSelectionPolicy.CanPinLocalAgentModel(provider, id) && DecisionModelPolicy.SupportsChat(provider, id)
+            ? id : null;
+        return new(owner.Origin, provider.Id, provider.GetModelDisplayName(effective), inherited,
+            retirement?.Notice(DateOnly.FromDateTime(DateTime.UtcNow)), candidate);
+    }
+
     private AgentEditorCoreState CreateCoreState(AgentEditorSession owner) => new(owner.Origin, owner.Context) {
         LoadState = loadState,
         Section = Section,
         IdentityOnly = IdentityAccess is not null,
         CanEditAssignedVoice = identity?.VoiceEnabled.HasValue == true,
+        SpeechVoices = speechVoices,
         LoadError = coreLoadError,
         CommitWarning = owner.CommitWarning,
         PendingRefreshMessage = owner.PendingRefresh is { } pending
@@ -378,6 +402,10 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         RuntimeProviders = RuntimeProviderOptions,
         RuntimeProviderKey = SelectedRuntimeProviderKey,
         RuntimeProvider = SelectedRuntimeProvider is { } runtime ? AgentProviderPresentationMapper.Map(runtime) : null,
+        ChatAdvisory = ModelAdvisory(owner, SelectedRuntimeProvider, owner.Draft.Model, AgentProviderOperationKind.CompleteChat),
+        ImageAdvisory = owner.Draft.ImageGenerationAccess.CanGenerateImages
+            ? ModelAdvisory(owner, SelectedImageGenerationProvider, owner.Draft.ImageGenerationAccess.DefaultModel, AgentProviderOperationKind.GenerateImage)
+            : null,
         ThinkingEffort = AgentThinkingEffortPresentation.Create(SelectedRuntimeProvider, owner.Draft.Model, owner.Draft.ThinkingEffortOverride),
         RuntimeParameterPolicy = SelectedRuntimeProvider is { } provider ? DescribeRuntimeParameterPolicy(provider) : null,
         DecisionTargets = decisionTargets,

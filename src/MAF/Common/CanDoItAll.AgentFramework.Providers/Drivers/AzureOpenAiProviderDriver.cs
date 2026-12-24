@@ -21,6 +21,7 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
     };
 
     public ProviderKind ProviderKind => ProviderKind.AzureOpenAi;
+    public bool RevalidatesBeforeSend => true;
 
     public IReadOnlySet<AgentProviderCapabilityKind> Capabilities => SupportedCapabilities;
 
@@ -91,6 +92,7 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         ProviderChatCompletionRequest request,
         CancellationToken cancellationToken = default)
     {
+        request.SharedLease?.Preparing();
         return request.Provider.Transport switch
         {
             ProviderTransportKind.ChatCompletions =>
@@ -115,6 +117,7 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        request.SharedLease?.Preparing();
         var updates = request.Provider.Transport switch
         {
             ProviderTransportKind.ChatCompletions => StreamChatCompletionsAsync(request, cancellationToken),
@@ -150,10 +153,8 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         ProviderDriverProtocol.AddTemperature(payload, request.Temperature);
         ProviderDriverProtocol.AddOpenAiChatCompletionResponseFormat(payload, request);
         httpRequest.Content = JsonContent.Create(payload, options: ProviderDriverJson.Options);
-        using var response = await httpClient.SendAsync(
-            httpRequest,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken).ConfigureAwait(false);
+        using var response = await request.SendChatAsync(httpClient, httpRequest,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         await ProviderDriverProtocol.EnsureSuccessAsync(
             response,
             "Azure OpenAI chat completion",
@@ -161,7 +162,7 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await foreach (var update in ProviderStreamingProtocol.ReadOpenAiChatCompletionsAsync(
             stream,
-            request.Model,
+            request,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;
@@ -187,10 +188,8 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         ProviderDriverProtocol.AddTemperature(payload, request.Temperature);
         ProviderDriverProtocol.AddOpenAiResponsesResponseFormat(payload, request);
         httpRequest.Content = JsonContent.Create(payload, options: ProviderDriverJson.Options);
-        using var response = await httpClient.SendAsync(
-            httpRequest,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken).ConfigureAwait(false);
+        using var response = await request.SendChatAsync(httpClient, httpRequest,
+            HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         await ProviderDriverProtocol.EnsureSuccessAsync(
             response,
             "Azure OpenAI response",
@@ -198,7 +197,7 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await foreach (var update in ProviderStreamingProtocol.ReadOpenAiResponsesAsync(
             stream,
-            request.Model,
+            request,
             cancellationToken).ConfigureAwait(false))
         {
             yield return update;
@@ -234,24 +233,13 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         httpRequest.Content = JsonContent.Create(
             payload,
             options: ProviderDriverJson.Options);
-        using var response = await httpClient.SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
+        using var response = await request.SendChatAsync(httpClient, httpRequest,
+            HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         await ProviderDriverProtocol.EnsureSuccessAsync(response, "Azure OpenAI chat completion", cancellationToken).ConfigureAwait(false);
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        var choice = document.RootElement.GetProperty("choices")[0].GetProperty("message");
-        var usage = document.RootElement.TryGetProperty("usage", out var usageElement)
-            ? usageElement
-            : default;
-        return new ProviderChatCompletionResult(
-            request.Model,
-            ProviderDriverJson.ReadString(choice, "content"),
-            usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "prompt_tokens") : 0,
-            usage.ValueKind == JsonValueKind.Object ? ProviderDriverJson.ReadInt(usage, "completion_tokens") : 0)
-        {
-            ObservedUsage = ProviderObservedUsage.ChatCompletions(usage),
-            CachedInputTokens = ProviderDriverProtocol.ReadChatCompletionsCachedTokens(usage)
-        };
+        return ProviderDriverProtocol.ReadOpenAiChatResult(request, document.RootElement);
     }
 
     private async Task<ProviderChatCompletionResult> CompleteResponseAsync(
@@ -279,14 +267,15 @@ public sealed class AzureOpenAiProviderDriver(HttpClient httpClient, IProviderDr
         ProviderDriverProtocol.AddOpenAiResponsesResponseFormat(payload, request);
         httpRequest.Content = JsonContent.Create(payload, options: ProviderDriverJson.Options);
 
-        using var response = await httpClient.SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
+        using var response = await request.SendChatAsync(httpClient, httpRequest,
+            HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
         await ProviderDriverProtocol.EnsureSuccessAsync(
             response,
             "Azure OpenAI response",
             cancellationToken).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        return ProviderDriverProtocol.ReadOpenAiResponsesResult(request.Model, document.RootElement);
+        return ProviderDriverProtocol.ReadOpenAiResponsesResult(request, document.RootElement);
     }
 
     private ProviderDriverCredential ResolveCredential(ProviderProfile provider)

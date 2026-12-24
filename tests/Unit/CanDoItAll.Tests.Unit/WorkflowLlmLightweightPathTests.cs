@@ -433,7 +433,7 @@ public sealed class WorkflowLlmLightweightPathTests
             Assert.Equal("""{"outcome":"uncertain","probability":0.5}""", result.PayloadJson);
             Assert.Single(result.UsageObservations);
         }
-        Assert.Equal("help", inspector.Input!.Text);
+        Assert.Equal("Is this a support request?\n\nhelp", inspector.Input!.Text);
         Assert.Equal(definition.Id.Value, inspector.Input.WorkflowId);
         Assert.Null(chat.LastRequest);
     }
@@ -458,14 +458,103 @@ public sealed class WorkflowLlmLightweightPathTests
 
         var input = new WorkflowNodeInput("""{"request":{"title":"Shipping","private":"Never include"}}""");
         await invoker.ExecuteAsync(definition, node, component, input);
-        Assert.Equal("Summarize\n\nShipping", inspector.Input!.Text);
+        Assert.Equal("Pinned lightweight path instruction snapshot.\n\nSummarize\n\nShipping", inspector.Input!.Text);
         Assert.Collection(port.LastRequest!.Messages, system => {
             Assert.Equal(LlmMessageRole.System, system.Role);
             Assert.Equal(node.Settings.Instructions, system.Text);
         }, user => {
             Assert.Equal(LlmMessageRole.User, user.Role);
-            Assert.Equal(inspector.Input.Text, user.Text);
+            Assert.Equal("Summarize\n\nShipping", user.Text);
         });
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task Schema_inspection_includes_decoded_names_descriptions_and_values_only_when_enabled(bool enabled, bool enforce) {
+        const string schema = """{"type":"object","properties":{"lab\u0065l":{"description":"schema-\u006darker","type":"string","enum":["\u010dtení"]}},"additionalProperties":true}""";
+        var component = CreateComponent(schema);
+        component = component with { ModelSettings = component.ModelSettings with { UserPrompt = "Summarize" } };
+        var node = CreateNode(component.Id);
+        var inspector = new SchemaInspector(enabled, enforce);
+        var port = new RecordingLlmInvocationPort((request, _) =>
+            Task.FromResult(new LlmInvocationResult(request.Model, "{}", new LlmUsage(8, 1))));
+        var invoker = new WorkflowLlmComponentInvoker(port, new SingleProviderSource(CreateProviderProfile()),
+            new ProviderProfileService(), new AcceptingWorkflowProviderInputAdmission(), firewall: inspector);
+
+        var call = invoker.ExecuteAsync(CreateDefinition(node), node, component, new WorkflowNodeInput("{}")).AsTask();
+        if (enforce) {
+            var denial = await Assert.ThrowsAsync<InvalidOperationException>(() => call);
+            Assert.Contains("prompts.firewall.blocked", denial.Message, StringComparison.Ordinal);
+            Assert.Null(port.LastRequest);
+        } else {
+            await call;
+            Assert.Equal(schema, port.LastRequest!.ResponseFormat!.SchemaJson);
+        }
+        if (enabled) {
+            var text = Assert.IsType<SharedKernel.PromptInput>(inspector.Input).Text;
+            Assert.Contains("schema-marker", text, StringComparison.Ordinal);
+            Assert.Contains("čtení", text, StringComparison.Ordinal);
+            Assert.Contains("label", text, StringComparison.Ordinal);
+            Assert.Contains(component.Name, text, StringComparison.Ordinal);
+            Assert.Contains("workflow_llm_component_result", text, StringComparison.Ordinal);
+        } else {
+            Assert.Null(inspector.Input);
+        }
+    }
+
+    [Theory]
+    [InlineData("[")]
+    [InlineData("[]")]
+    [InlineData("""{"description":"\uD800"}""")]
+    public async Task Schema_inspection_rejects_malformed_contracts_before_probe_and_target(string schema) {
+        var inspector = new SchemaInspector(true, false);
+        var port = new RecordingLlmInvocationPort((_, _) => throw new InvalidOperationException());
+        var invoker = new WorkflowLlmComponentInvoker(port, new SingleProviderSource(CreateProviderProfile()),
+            new ProviderProfileService(), new AcceptingWorkflowProviderInputAdmission(), firewall: inspector);
+        var component = CreateComponent(schema);
+        var node = CreateNode(component.Id);
+
+        await Assert.ThrowsAsync<AgentJsonSchemaOutputContractException>(() => invoker.ExecuteAsync(
+            CreateDefinition(node), node, component, new WorkflowNodeInput("{}")).AsTask());
+        Assert.Null(inspector.Input);
+        Assert.Null(port.LastRequest);
+    }
+
+    [Fact]
+    public async Task Schema_inspection_marks_oversized_input_incomplete_and_never_releases_a_prefix() {
+        var inspector = new SchemaInspector(true, true);
+        var port = new RecordingLlmInvocationPort((_, _) => throw new InvalidOperationException());
+        var invoker = new WorkflowLlmComponentInvoker(port, new SingleProviderSource(CreateProviderProfile()),
+            new ProviderProfileService(), new AcceptingWorkflowProviderInputAdmission(), firewall: inspector);
+        var component = CreateComponent("""{"type":"object","description":"more"}""");
+        var node = CreateNode(component.Id);
+        var input = new WorkflowNodeInput(new string('a', SharedKernel.PromptInput.MaximumCharacters - 1));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            invoker.ExecuteAsync(CreateDefinition(node), node, component, input).AsTask());
+        Assert.True(inspector.Input!.Incomplete);
+        Assert.Empty(inspector.Input.Text);
+        Assert.Null(port.LastRequest);
+    }
+
+    private sealed class SchemaInspector(bool enabled, bool enforce) : SharedKernel.IPromptFirewall {
+        public SharedKernel.PromptInput? Input { get; private set; }
+
+        public ValueTask<SharedKernel.PromptAuthorization> AuthorizeAsync(SharedKernel.PromptChannel channel,
+            Func<SharedKernel.PromptInput> createInput, CancellationToken cancellationToken = default) {
+            if (!enabled) {
+                return ValueTask.FromResult(new SharedKernel.PromptAuthorization(SharedKernel.PromptInspection.Bypassed));
+            }
+            Input = createInput();
+            var risk = Input.Incomplete || Input.Text.Contains("schema-marker", StringComparison.Ordinal);
+            return ValueTask.FromResult(new SharedKernel.PromptAuthorization(
+                new(!risk || !enforce, risk ? SharedKernel.PromptVerdict.Risk : SharedKernel.PromptVerdict.Clear)));
+        }
+
+        public ValueTask<SharedKernel.PromptInspection> InspectAsync(SharedKernel.PromptInput input, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
     }
 
     private sealed class Inspector(bool block) : SharedKernel.IPromptFirewall {

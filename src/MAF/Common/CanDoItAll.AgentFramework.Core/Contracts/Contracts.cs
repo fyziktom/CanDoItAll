@@ -10,6 +10,8 @@ public interface ISandboxWorkspaceCatalogStore
         => Task.FromResult<AgentDecisionDataPolicySaveOutcome>(
             new AgentDecisionDataPolicySaveOutcome.Rejected(AgentDecisionDataPolicyRejection.Unsupported));
     Task<SandboxWorkspaceCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<AgentDefinition>> ReadStoredAgentsAsync(WorkspaceScopeDescriptor scope, CancellationToken cancellationToken)
+        => throw new NotSupportedException("This store has no read-only agent inventory.");
     Task<SandboxWorkspaceCatalogSnapshot> LoadCatalogSnapshotAsync(
         CancellationToken cancellationToken = default);
     Task<SandboxWorkspaceCatalog> SaveCatalogAsync(

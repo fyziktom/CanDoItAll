@@ -79,11 +79,18 @@ public sealed class LlmChatDecisionApiTests {
     private sealed class Probe : IDecisionInvocationPort {
         public List<DecisionRequest> Requests { get; } = [];
 
-        public Task<DecisionResult> InvokeAsync(DecisionRequest request, CancellationToken cancellationToken = default) {
+        public async Task<DecisionResult> InvokeAsync(DecisionRequest request, CancellationToken cancellationToken = default) {
+            Assert.NotNull(request.AuthorizeProbeAsync);
+            Assert.NotNull(request.RevalidateAsync);
+            Assert.NotNull(request.ConfirmPolicyAsync);
+            await request.AuthorizeProbeAsync(cancellationToken);
+            await request.ConfirmPolicyAsync(cancellationToken);
+            await request.RevalidateAsync(cancellationToken);
+            await request.ConfirmPolicyAsync(cancellationToken);
             Requests.Add(request);
-            return Task.FromResult(new DecisionResult(request.OperationId, request.Target,
+            return new DecisionResult(request.OperationId, request.Target,
                 [new(Assert.Single(request.Questions).Id, DecisionQuestionKind.Predicate, Requests.Count == 1 ? 0.7 : 0.69)],
-                new(10, 1), TimeSpan.FromMilliseconds(2)));
+                new(10, 1), TimeSpan.FromMilliseconds(2));
         }
     }
 }

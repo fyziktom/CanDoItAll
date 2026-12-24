@@ -15,15 +15,24 @@ public sealed class VoiceSettingsSandboxFixture {
     }
     public void Apply(VoiceSettingsIntent intent) {
         IntentLog = intent.Action.ToString();
-        if (intent.Action == VoiceSettingsAction.Reload) {
+        if (intent.Action is VoiceSettingsAction.Reload or VoiceSettingsAction.Compare) {
             SetScenario(VoiceSettingsScenario.Ready);
+        } else if (intent.Action is VoiceSettingsAction.PreviewFile or VoiceSettingsAction.PreviewLive or VoiceSettingsAction.PreviewSpeech) {
+            Presentation = Presentation with { Status = VoiceSettingsStatus.PreviewReady,
+                PreviewTranscript = intent.Action == VoiceSettingsAction.PreviewSpeech ? null : "Synthetic transcript" };
         } else {
             Presentation = Presentation with { Source = intent.Submission, Status = intent.Action == VoiceSettingsAction.Save ? VoiceSettingsStatus.Saved : VoiceSettingsStatus.SamplePlayed };
         }
     }
     public static VoiceSettingsPresentation Create(VoiceSettingsScenario scenario) {
         var id = Guid.Parse("34000000-0000-0000-0000-000000000001");
-        var presentation = new VoiceSettingsPresentation(1, new() { SpeechProviderId = id, SynthesisProviderId = id }, [new(id, "Synthetic voice provider", "sample-model")], VoiceSettingsStatus.Ready);
+        var presentation = new VoiceSettingsPresentation(1, new() { SpeechProviderId = id, SynthesisProviderId = id }, [
+            new(id, "Synthetic voice provider", "sample-model") { Recipient = "api.openai.com", IsPublicOpenAi = true, SupportsRealtime = true },
+            new(Guid.Parse("34000000-0000-0000-0000-000000000002"), "Synthetic Voice HTTP", "") {
+                Recipient = "voice.example.org",
+                Audio = new() { TranscriptionModel = "recordings", SpeechModel = "speech", Voices = ["Ada", "Leon"] }
+            }
+        ], VoiceSettingsStatus.Ready);
         return scenario switch {
             VoiceSettingsScenario.Loading => presentation with { Source = null, Status = VoiceSettingsStatus.Loading },
             VoiceSettingsScenario.Ready => presentation,

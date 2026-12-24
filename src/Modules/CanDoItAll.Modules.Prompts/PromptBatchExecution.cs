@@ -6,23 +6,32 @@ using Microsoft.Extensions.Logging;
 namespace CanDoItAll.Modules.Prompts;
 
 public sealed record PromptBatchContext(Guid RunId, PromptTestSuiteOwner Owner, PromptExperimentCandidate Candidate,
-    int MaxOutputTokens);
+    int MaxOutputTokens) {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<PromptRemotePhase, CancellationToken, ValueTask<bool>>? CancellationRequestedAsync { get; init; }
+}
 
 public sealed record PromptRemoteHandle(string FileId, string Binding, string? JobId = null,
     string? OutputFileId = null, string? ErrorFileId = null);
 
 public sealed record PromptRemoteProgress(PromptRemotePhase Phase, PromptRemoteHandle Handle, int Completed = 0, int Failed = 0);
 
-public sealed record PromptBatchOutcome(Guid OperationId, PromptAttemptState State, PromptExperimentResponse? Response = null);
+public sealed record PromptBatchOutcome(Guid OperationId, PromptAttemptState State, PromptExperimentResponse? Response = null) {
+    [System.Text.Json.Serialization.JsonIgnore] public PromptAuthorization? Permission { get; init; }
+}
 
 public sealed class PromptBatchRejectedException : Exception;
+public sealed class PromptBatchCancelledBeforeSendException : Exception;
+
+public sealed record PromptRemotePreparation(
+    Func<CancellationToken, Task<PromptRemoteHandle>> UploadAsync,
+    Func<PromptRemoteHandle, CancellationToken, Task<PromptRemoteProgress>> SubmitAsync);
 
 public interface IPromptBatchInvoker {
     Task<decimal?> EstimateCeilingAsync(PromptBatchContext context, bool remote, IReadOnlyList<string> inputs, CancellationToken token);
     Task<IReadOnlyList<PromptBatchOutcome>> EvaluateLocalAsync(IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token);
-    Task RecheckAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token);
-    Task<PromptRemoteHandle> UploadAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs, CancellationToken token);
-    Task<PromptRemoteProgress> SubmitAsync(PromptBatchContext context, PromptRemoteHandle upload, CancellationToken token);
+    Task<PromptRemotePreparation> PrepareAsync(PromptBatchContext context, IReadOnlyList<PromptExperimentInput> inputs,
+        CancellationToken token);
     Task<PromptRemoteProgress> RefreshAsync(PromptBatchContext context, PromptRemoteHandle job, bool cancel, CancellationToken token);
     Task<IReadOnlyList<PromptBatchOutcome>> ResultsAsync(PromptBatchContext context, PromptRemoteProgress progress,
         IReadOnlyList<Guid> ids, CancellationToken token);
@@ -89,27 +98,37 @@ public sealed partial class PromptExperiments {
         if (response.Text is null or { Length: > 8192 } || response.Probability is { } value && !ValidThreshold(value) ||
             response.RiskScore is { } score && !ValidThreshold(score) || response.CostUsd is < 0) {
             slot.State = PromptAttemptState.Failed;
+            if (response.CostUsd is >= 0 || response.InputTokens.HasValue || response.OutputTokens.HasValue ||
+                response.ProviderRequestId is not null) {
+                slot.ResponseJson = JsonSerializer.Serialize(response.BillingOnly());
+            }
             return;
         }
         slot.ResponseJson = JsonSerializer.Serialize(response with { Reviews = null });
         slot.State = PromptAttemptState.Completed;
     }
 
-    private static void Settle(IReadOnlyList<PromptExperimentSlotRecord> slots, IReadOnlyList<PromptBatchOutcome> outcomes,
-        DateTimeOffset now) {
+    private static async ValueTask SettleAsync(IReadOnlyList<PromptExperimentSlotRecord> slots,
+        IReadOnlyList<PromptBatchOutcome> outcomes, DateTimeOffset now, CancellationToken token) {
         var byId = outcomes.ToDictionary(row => row.OperationId);
         if (byId.Count != slots.Count || slots.Any(slot => !byId.ContainsKey(slot.OperationId))) {
             throw new InvalidDataException("Batch results do not match the requested operation IDs.");
         }
         foreach (var slot in slots) {
             var outcome = byId[slot.OperationId];
+            if (outcome is { State: PromptAttemptState.Completed, Permission: { } permission }) {
+                try {
+                    await permission.RequireCurrentAsync(token);
+                } catch (Exception error) when (error is PromptPolicyUnavailableException or UnauthorizedAccessException) {
+                    outcome = outcome with { State = PromptAttemptState.Blocked };
+                }
+            }
             if (outcome is { State: PromptAttemptState.Completed, Response: { } response }) {
                 Complete(slot, response);
             } else {
-                if (outcome.Response is { } billing && (billing.CostUsd >= 0 || billing.ProviderRequestId is not null)) {
-                    slot.ResponseJson = JsonSerializer.Serialize(new PromptExperimentResponse(string.Empty,
-                        InputTokens: billing.InputTokens, OutputTokens: billing.OutputTokens, CostUsd: billing.CostUsd,
-                        ProviderRequestId: billing.ProviderRequestId));
+                if (outcome.Response is { } billing &&
+                    (outcome.State == PromptAttemptState.Blocked || billing.CostUsd >= 0 || billing.ProviderRequestId is not null)) {
+                    slot.ResponseJson = JsonSerializer.Serialize(billing.BillingOnly());
                 }
                 slot.State = outcome.State switch {
                     PromptAttemptState.Failed or PromptAttemptState.Cancelled or PromptAttemptState.Blocked => outcome.State,
@@ -130,7 +149,7 @@ public sealed partial class PromptExperiments {
         try {
             var outcomes = await Batches.EvaluateLocalAsync(inputs, token);
             await CheckAsync(owner, true, token);
-            Settle(slots, outcomes, clock.GetUtcNow());
+            await SettleAsync(slots, outcomes, clock.GetUtcNow(), token);
         } catch (Exception error) {
             log.LogWarning("Local batch {RunId} interrupted by {Failure}.", plan.RunId, error.GetType().Name);
             foreach (var slot in slots) {

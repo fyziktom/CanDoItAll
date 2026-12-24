@@ -34,7 +34,8 @@ internal sealed class InstallerCoordinator(InstanceState state) {
             return new InstallerReply(running ? InstallerOutcome.Pending : InstallerOutcome.RecoveryRequired,
                 running ? $"The {job.Action} worker is active." : $"Resume the interrupted {job.Action} operation.",
                 job.Id, job.Phase.ToString(), CheckpointPath: job.Checkpoint) {
-                CanRollback = !running && job.CanRecoverPrevious(), Trace = OperationDiagnostics.Read(state, job), Shell = state.ShellOptions()
+                CanRollback = !running && job.CanRecoverPrevious(), Trace = OperationDiagnostics.Read(state, job), Shell = state.ShellOptions(),
+                InstanceName = instance.Name, InstalledVersion = selected?.Release
             };
         }
         if (selected is null && job is { RecoverPrevious: true, Action: InstallerAction.Adopt }) {
@@ -210,11 +211,13 @@ internal sealed class InstallerCoordinator(InstanceState state) {
             InstallerAction.Adopt => "Verify the legacy installation and database, retire the old launcher and preserve the original profile and data.",
             InstallerAction.Update when instance!.Postgres.Backend == PostgresBackend.External =>
                 "Verify the candidate against the existing external schema and profile. This application-only update requires a compatible schema.",
-            InstallerAction.Update => "Verify the distribution, stop writers, checkpoint authoritative data, migrate and validate before admitting the new release.",
+            InstallerAction.Update => "CanDoItAll will stop while the installer backs up your data, applies the update and checks the new version.",
             InstallerAction.Repair => "Reinstall verified immutable application files and repair the recorded backend. Retain data, keys and provider settings.",
             _ => $"{action} instance {instance!.Name} at {instance.Root}."
         };
-        return (new InstallerReply(InstallerOutcome.Completed, message, req.OperationId, "Planned") { PlanToken = token }, external, portable, previousGenerations);
+        return (new InstallerReply(InstallerOutcome.Completed, message, req.OperationId, "Planned") {
+            PlanToken = token, InstanceName = instance!.Name, InstalledVersion = previous?.Release
+        }, external, portable, previousGenerations);
     }
 
     private static string? ReviewTransfer(InstallerRequest request, InstallerAction action, InstanceIdentity instance, Selection? previous) {

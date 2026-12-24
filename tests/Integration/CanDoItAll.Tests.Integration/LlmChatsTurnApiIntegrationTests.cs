@@ -83,6 +83,15 @@ public sealed class LlmChatsTurnApiIntegrationTests
             failureJson.RootElement.GetProperty("operationId").GetGuid());
         Assert.True(failureJson.RootElement.GetProperty("failure").GetProperty("retryable").GetBoolean());
         Assert.DoesNotContain("provider-secret", failureJson.RootElement.GetRawText(), StringComparison.Ordinal);
+        foreach (var message in new[] { "dispatched-failure", "inspected-failure" }) {
+            using var response = await host.Client.PostAsJsonAsync(
+                $"/api/llm-conversations/{StubLlmChatOperationApplicationService.ConversationId.Value:D}/turns",
+                new { operationId = Guid.NewGuid(), expectedTranscriptRevision = StubLlmChatOperationApplicationService.TranscriptRevision, message });
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            var failure = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("failure");
+            Assert.False(failure.GetProperty("retryable").GetBoolean());
+            Assert.Equal(LlmChatErrorCodes.ProviderUnavailable, failure.GetProperty("code").GetString());
+        }
     }
 
     internal static Task<ApiTestHost> CreateHostAsync(
@@ -351,7 +360,7 @@ internal sealed class StubLlmChatOperationApplicationService : ILlmChatOperation
         var details = command.Message switch
         {
             "running" => CreateDetails(command, LlmChatOperationStatus.Running),
-            "provider-failure" => CreateDetails(
+            "provider-failure" or "dispatched-failure" or "inspected-failure" => CreateDetails(
                 command,
                 LlmChatOperationStatus.Failed,
                 LlmChatErrorCodes.ProviderUnavailable),
@@ -510,6 +519,8 @@ internal sealed class StubLlmChatOperationApplicationService : ILlmChatOperation
                 ? Now
                 : null,
             ResultingTranscriptRevision = assistant ? TranscriptRevision + 2 : null,
+            ProviderDispatchStartedAtUtc = command.Message == "dispatched-failure" ? Now : null,
+            PromptInspectionId = command.Message == "inspected-failure" ? Guid.NewGuid() : null,
             AssistantEntryId = assistant ? Guid.Parse("60000000-0000-0000-0000-000000000001") : null,
             FailureCode = failureCode
         };

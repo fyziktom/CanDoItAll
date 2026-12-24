@@ -11,11 +11,80 @@ using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using Microsoft.Extensions.Logging.Abstractions;
 using System.Reflection;
 using CanDoItAll.AgentFramework.ProviderHistory;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.Tests.Unit.LlmChats;
 
 public sealed class LlmChatOperationIdempotencyTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Revoked_account_cannot_replay_an_admitted_turn_even_with_firewall_off(bool completed) {
+        var access = new AccountAuthority();
+        var host = await LlmChatOperationHarness.CreateAsync(firewall: new DisabledFirewall(), authority: access);
+        var command = host.CreateSendCommand(LlmChatOperationId.New(), "hello") with {
+            HistoryCaller = new(HistoryAuthenticationKind.ManagedCredential, new(Guid.NewGuid()), "issuer", "account"),
+            CanStartNewTurn = (_, _) => Task.FromResult(true)
+        };
+        var admission = await host.Service.SendAsync(command);
+        Assert.True(admission.IsSuccess);
+        Assert.Null(admission.Value!.Operation.PromptInspectionId);
+        if (completed) {
+            await host.DispatchAsync(command.OperationId);
+        }
+        var replay = await host.Service.SendAsync(command);
+        Assert.True(replay.IsSuccess && replay.Value!.Replayed);
+        Assert.Equal(completed, replay.Value!.AssistantMessage is not null);
+        access.Revoked = true;
+
+        var denied = await host.Service.SendAsync(command);
+        Assert.Equal(LlmChatErrorCodes.ConversationNotFound, Assert.Single(denied.Errors).Code);
+        Assert.Equal(completed ? 1 : 0, host.Engine.SendCount);
+        var saved = await host.Operations.TryGetAsync(command.OperationId);
+        Assert.Equal(replay.Value.Operation, saved);
+    }
+
+    [Fact]
+    public async Task An_operation_without_publication_metadata_still_requires_the_original_caller() {
+        var host = await LlmChatOperationHarness.CreateAsync();
+        var caller = new HistoryCaller(HistoryAuthenticationKind.ManagedCredential, new(Guid.NewGuid()), "issuer", "account");
+        var command = host.CreateSendCommand(LlmChatOperationId.New(), "hello") with { HistoryCaller = caller };
+        var sent = await host.SendAndDispatchAsync(command);
+        Assert.True(sent.IsSuccess);
+        host.Operations.Seed(sent.Value!.Operation with { RequiresPublication = null });
+        var other = await host.Service.SendAsync(command with {
+            HistoryCaller = new(HistoryAuthenticationKind.ManagedCredential, new(Guid.NewGuid()), "issuer", "another")
+        });
+        Assert.Equal(LlmChatErrorCodes.ConversationNotFound, Assert.Single(other.Errors).Code);
+        var owner = await host.Service.SendAsync(command);
+        Assert.True(owner.IsSuccess && owner.Value!.Replayed);
+        Assert.Equal(sent.Value.AssistantMessage, owner.Value!.AssistantMessage);
+        Assert.Equal(1, host.Engine.SendCount);
+    }
+
+    private sealed class AccountAuthority : ILlmChatExecutionAuthority {
+        public bool Revoked { get; set; }
+
+        public ValueTask<HistoryCaller> ResolveOwnerAsync(LlmChatConversationId conversation, Guid ownerAccountId,
+            CancellationToken token) => throw new NotSupportedException();
+
+        public ValueTask RequireAsync(LlmChatOperation operation, LlmChatDefinitionId definition, bool protectedTransfer,
+            CancellationToken token) => Revoked ? throw new UnauthorizedAccessException() : ValueTask.CompletedTask;
+    }
+
+    private sealed class DisabledFirewall : IPromptFirewall {
+        public ValueTask<PromptAuthorization> AuthorizeAsync(PromptChannel channel,
+            Func<CancellationToken, ValueTask<PromptInput>> createInput, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(new PromptAuthorization(PromptInspection.Bypassed) { Revision = 1 });
+
+        public ValueTask<PromptInspection> InspectAsync(PromptInput input, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Disabled protection must not inspect the message.");
+
+        public ValueTask RequireCurrentAsync(int revision, CancellationToken cancellationToken = default) =>
+            revision == 1 ? ValueTask.CompletedTask : throw new UnauthorizedAccessException();
+    }
+
     [Fact]
     public async Task Withdrawing_api_availability_blocks_new_admissions_and_preserves_identical_replays() {
         var harness = await LlmChatOperationHarness.CreateAsync();
@@ -810,6 +879,27 @@ public sealed class LlmChatOperationRecoveryTests
 public sealed class LlmChatOperationReducerTests
 {
     [Fact]
+    public void A_live_refusal_can_close_only_the_same_initial_dispatch_without_provider_evidence() {
+        var now = DateTimeOffset.UtcNow;
+        var lease = new LlmChatExecutionLeaseIdentity(LlmChatOperationId.New(), LlmChatExecutionOwnerId.New(), 2);
+        var operation = new LlmChatOperation(lease.OperationId, LlmChatConversationId.New(), LlmChatOperationKind.SendTurn,
+            new(new string('a', 64)), 1, LlmChatOperationStatus.Running, now, 0) {
+            ExecutionOwnerId = lease.OwnerId, ExecutionEpoch = lease.Epoch, ProviderDispatchStartedAtUtc = now
+        };
+        var evidence = new LlmChatOperationDurableEvidence(operation, true, false, null, null, string.Empty);
+        Assert.Equal(LlmChatOperationDecisionKind.CompensateAndFail, LlmChatOperationReducer.Reduce(evidence, lease).Kind);
+        Assert.Equal(LlmChatOperationDecisionKind.RequireRecovery, LlmChatOperationReducer.Reduce(evidence).Kind);
+        Assert.Equal(LlmChatOperationDecisionKind.RequireRecovery, LlmChatOperationReducer.Reduce(evidence,
+            new LlmChatExecutionLeaseIdentity(operation.Id, lease.OwnerId, 1)).Kind);
+        Assert.Equal(LlmChatOperationDecisionKind.RequireRecovery, LlmChatOperationReducer.Reduce(evidence,
+            new LlmChatExecutionLeaseIdentity(operation.Id, LlmChatExecutionOwnerId.New(), 2)).Kind);
+        Assert.Equal(LlmChatOperationDecisionKind.RequireRecovery, LlmChatOperationReducer.Reduce(
+            evidence with { LastInvocationOutcome = LlmChatInvocationOutcome.Succeeded }, lease).Kind);
+        Assert.Equal(LlmChatOperationDecisionKind.RequireRecovery, LlmChatOperationReducer.Reduce(
+            evidence with { Operation = operation with { ProviderDispatchReturnedAtUtc = now } }, lease).Kind);
+    }
+
+    [Fact]
     public void Successful_attempt_requires_live_result_to_commit_and_restart_requires_recovery()
     {
         var operation = new LlmChatOperation(
@@ -873,6 +963,71 @@ public sealed class LlmChatOperationTransitionRegressionTests
 
 public sealed class LlmChatInvocationAuditTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Lost_policy_after_dispatch_reservation_stops_transport_without_manufacturing_history(bool stream) {
+        var now = new DateTimeOffset(2026, 8, 15, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FixedTimeProvider(now);
+        var id = LlmChatOperationId.New();
+        var operations = new InMemoryLlmChatOperationRepository();
+        operations.Seed(new(id, LlmChatConversationId.New(), LlmChatOperationKind.SendTurn,
+            new(new string('a', 64)), 1, LlmChatOperationStatus.Running, now, 0) { TurnAdmittedAtUtc = now });
+        var records = new InMemoryLlmChatInvocationRecordRepository();
+        var scope = new LlmChatOperationScopeAccessor();
+        var work = new InlineLlmChatUnitOfWork();
+        var sink = new LlmChatOperationEvidenceService(operations, records, work, scope, clock,
+            LlmChatOperationEventTestFactory.Create(operations, work, scope, clock));
+        var provider = ProviderRuntimeTestData.CreateProvider();
+        var checks = 0;
+        var request = new LlmInvocationRequest(provider, "model-fast", [new LlmMessage(LlmMessageRole.User, "input")],
+            correlationId: id.ToString()) {
+            RevalidateAsync = async token => {
+                var started = (await operations.TryGetAsync(id, token))!.ProviderDispatchStartedAtUtc;
+                checks++;
+                if (started.HasValue) {
+                    throw new LlmChatConversationEngineException(LlmChatErrorCodes.AuthorizationChanged, "Authority revoked.");
+                }
+            }
+        };
+        var sends = 0;
+        var identity = ProviderRuntimeTestData.RuntimeIdentity;
+        var refusals = 0;
+        using var operation = scope.Push(new(id, new(identity.ActiveProfileId!.Value, identity.ActiveFingerprint!, identity.Generation)) {
+            FirstDispatchRefused = () => refusals++
+        });
+        var resolver = new ProviderModelCapabilityResolver();
+        if (stream) {
+            var port = new AuditedLlmChatStreamingInvocationPort(new DelegatingStreamingInvocationPort(StreamAsync), sink,
+                resolver, scope, clock, new LlmChatStreamingConsumerState());
+            await Assert.ThrowsAsync<LlmChatConversationEngineException>(async () => {
+                await foreach (var _ in port.StreamAsync(request)) {
+                }
+            });
+        } else {
+            var port = new AuditedLlmChatInvocationPort(new DelegatingInvocationPort(SendAsync), sink, resolver, scope, clock);
+            await Assert.ThrowsAsync<LlmChatConversationEngineException>(() => port.InvokeAsync(request));
+        }
+        Assert.Equal(2, checks);
+        Assert.Equal(1, refusals);
+        Assert.Equal(0, sends);
+        Assert.Equal(0, request.History.Attempts.Count);
+        Assert.Empty(await records.ListAsync(id));
+
+        async Task<LlmInvocationResult> SendAsync(LlmInvocationRequest input, CancellationToken token) {
+            await input.RevalidateAsync!(token);
+            sends++;
+            return new("answer", input.Model, LlmUsage.Zero);
+        }
+
+        async IAsyncEnumerable<LlmStreamingUpdate> StreamAsync(LlmInvocationRequest input,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token) {
+            yield return new LlmStreamingAttemptStarted(1, provider.Id, provider.Kind, input.Model,
+                LlmStreamingDeliveryMode.Incremental, now);
+            await SendAsync(input, token);
+        }
+    }
+
     [Fact]
     public async Task Audited_buffered_call_declares_owner_and_preserves_exact_attempt_evidence() {
         HistoryInvocationContext? seen = null;

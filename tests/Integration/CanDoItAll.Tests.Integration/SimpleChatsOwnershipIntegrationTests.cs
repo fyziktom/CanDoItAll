@@ -18,14 +18,16 @@ namespace CanDoItAll.Tests.Integration.LlmChats;
 
 public sealed class SimpleChatsOwnershipIntegrationTests {
     [Fact]
-    public async Task Runtime_model_retains_all_ten_complete_schema_mappings() {
+    public async Task Runtime_model_includes_prompt_claims_and_matches_every_owned_schema_mapping() {
         await using var application = await TestApplication.CreateAsync();
         await using var scope = application.Services.CreateAsyncScope();
         var owner = scope.ServiceProvider.GetRequiredService<SimpleChatsDbContext>();
         var complete = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var ownerModel = owner.GetService<IDesignTimeModel>().Model;
         var completeModel = complete.GetService<IDesignTimeModel>().Model;
-        Assert.Equal(10, ownerModel.GetEntityTypes().Count());
+        Assert.Equal(11, ownerModel.GetEntityTypes().Count());
+        var claims = Assert.IsAssignableFrom<IEntityType>(ownerModel.FindEntityType(typeof(LlmChatPromptClaimRow)));
+        Assert.Equal("LlmChats_PromptClaims", claims.GetTableName());
         foreach (var entity in ownerModel.GetEntityTypes()) {
             var existing = Assert.IsAssignableFrom<IEntityType>(completeModel.FindEntityType(entity.ClrType));
             Assert.Equal(existing.ToDebugString(MetadataDebugStringOptions.LongDefault),

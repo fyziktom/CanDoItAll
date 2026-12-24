@@ -7,6 +7,7 @@ public static class AgentEditorModelSnapshot {
         var value = Copy(source);
         target.Id = value.Id;
         target.ExpectedUpdatedAtUtc = value.ExpectedUpdatedAtUtc;
+        target.OriginalModelForReplacement = value.OriginalModelForReplacement;
         target.Name = value.Name;
         target.RoleTitle = value.RoleTitle;
         target.Summary = value.Summary;
@@ -43,6 +44,7 @@ public static class AgentEditorModelSnapshot {
     public static AgentEditorModel Copy(AgentEditorModel source) => new() {
         Id = source.Id,
         ExpectedUpdatedAtUtc = source.ExpectedUpdatedAtUtc,
+        OriginalModelForReplacement = source.OriginalModelForReplacement,
         Name = source.Name,
         RoleTitle = source.RoleTitle,
         Summary = source.Summary,

@@ -7,7 +7,10 @@ public sealed record ProviderPromptExecutionRequest(
     string Prompt,
     string? ModelOverride = null,
     string OutputFormat = "Markdown",
-    bool ContainsSensitiveContent = false);
+    bool ContainsSensitiveContent = false) {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
+}
 
 public sealed record ProviderPromptExecutionResponse(
     string ProviderName,

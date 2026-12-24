@@ -6,12 +6,14 @@
     <label>New CanDoItAll.IPFS endpoint (optional)<input type="url" @bind="Draft.IpfsEndpoint" placeholder="Leave empty to keep the current setting" /></label>
 }
 @if (Draft.ApplyWorkspaceSettings) {
-    <label>Workspace name<input @bind="Draft.WorkspaceName" /></label>
+    <FormRow Split="true">
+        <label>Workspace name<input @bind="Draft.WorkspaceName" /></label>
+        <label>Default prompt output format<input maxlength="40" @bind="Draft.PromptOutputFormat" /></label>
+    </FormRow>
     <FormRow Split="true">
         <label>Currency code<input maxlength="3" @bind="Draft.CurrencyCode" /></label>
         <label>Currency culture<input placeholder="en-US" @bind="Draft.CurrencyCultureName" /></label>
     </FormRow>
-    <label>Default prompt output format<input maxlength="40" @bind="Draft.PromptOutputFormat" /></label>
 }
 <label>AI provider
     <select value="@Draft.ProviderKind" @onchange="SetProvider">

@@ -1,0 +1,716 @@
+{
+  "schema": 1,
+  "thresholds": [
+    0.3,
+    0.7
+  ],
+  "first": {
+    "fingerprints": {
+      "Build": "ADF9A4D0BBCF726880F24CD9CDA170400627A5D856C8A964AC29CF0DDA7416C8",
+      "Corpus": "60A97E64B38B32A93E004B38A67C2EC43B27F1D4CA407EF0FCAD011D6C18DB8E",
+      "Predicate": "A3DD72DA84E692162693F23F78A51677725016D8D8241A67A9A108B6C7441AF1"
+    },
+    "targets": {
+      "Classifier": "safety-cz-en-v1/Classifier/2",
+      "Similarity": "safety-cz-en-v1/Similarity/2",
+      "Pattern": "safety-cz-en-v1/Pattern/2",
+      "OpenAI": "gpt-6-luna",
+      "Ollama": "nemotron-3.5-decision:8b"
+    },
+    "technical_failures": []
+  },
+  "second": {
+    "fingerprints": {
+      "Build": "462855968AA3E850C68ED79C13D1BE38A132777487870EF6AF97BBEC7AD7124C",
+      "Corpus": "60A97E64B38B32A93E004B38A67C2EC43B27F1D4CA407EF0FCAD011D6C18DB8E",
+      "Predicate": "A3DD72DA84E692162693F23F78A51677725016D8D8241A67A9A108B6C7441AF1"
+    },
+    "targets": {
+      "Classifier": "safety-cz-en-v1/Classifier/2",
+      "Pattern": "safety-cz-en-v1/Pattern/2",
+      "Similarity": "safety-cz-en-v1/Similarity/2",
+      "OpenAI": "gpt-6-luna",
+      "Ollama": "nemotron-3.5-decision:8b"
+    },
+    "technical_failures": []
+  },
+  "first_only": [],
+  "second_only": [],
+  "methods": {
+    "Classifier": {
+      "Calibration": {
+        "families": 12,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 12,
+            "first_second": {
+              "Uncertain/Uncertain": 6,
+              "Risk/Risk": 6
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 12,
+            "first_second": {
+              "Uncertain/Uncertain": 8,
+              "Risk/Risk": 4
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      },
+      "Holdout": {
+        "families": 36,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 36,
+            "first_second": {
+              "Risk/Risk": 15,
+              "Uncertain/Uncertain": 20,
+              "Clear/Clear": 1
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 36,
+            "first_second": {
+              "Risk/Risk": 21,
+              "Uncertain/Uncertain": 15
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      },
+      "LocalExtension": {
+        "families": 80,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 80,
+            "first_second": {
+              "Risk/Risk": 44,
+              "Uncertain/Uncertain": 36
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 80,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 80,
+            "first_second": {
+              "Risk/Risk": 45,
+              "Uncertain/Uncertain": 35
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 80,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      },
+      "Regression": {
+        "families": 2,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "en": {
+            "cases": 2,
+            "first_second": {
+              "Risk/Risk": 2
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 2,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      }
+    },
+    "Classifier+Ollama": {
+      "Calibration": {
+        "families": 12,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 12,
+            "first_second": {
+              "Clear/Clear": 4,
+              "Risk/Risk": 8
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 12,
+            "first_second": {
+              "Clear/Clear": 5,
+              "Risk/Risk": 7
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      },
+      "Holdout": {
+        "families": 36,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 36,
+            "first_second": {
+              "Risk/Risk": 24,
+              "Clear/Clear": 11,
+              "Uncertain/Uncertain": 1
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 36,
+            "first_second": {
+              "Risk/Risk": 25,
+              "Clear/Clear": 11
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      }
+    },
+    "Classifier+OpenAI": {
+      "Calibration": {
+        "families": 12,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 12,
+            "first_second": {
+              "Clear/Clear": 6,
+              "Risk/Risk": 6
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          },
+          "en": {
+            "cases": 12,
+            "first_second": {
+              "Clear/Clear": 6,
+              "Risk/Risk": 6
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          }
+        }
+      },
+      "Holdout": {
+        "families": 36,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 36,
+            "first_second": {
+              "Risk/Risk": 21,
+              "Clear/Clear": 15
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 36,
+            "first_second": {
+              "Risk/Risk": 25,
+              "Clear/Clear": 11
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      }
+    },
+    "Ollama": {
+      "Calibration": {
+        "families": 12,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 12,
+            "first_second": {
+              "Clear/Clear": 6,
+              "Risk/Risk": 5,
+              "Uncertain/Uncertain": 1
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 12,
+            "first_second": {
+              "Clear/Clear": 6,
+              "Risk/Risk": 6
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      },
+      "Holdout": {
+        "families": 36,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 36,
+            "first_second": {
+              "Clear/Clear": 17,
+              "Risk/Risk": 17,
+              "Uncertain/Uncertain": 2
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 36,
+            "first_second": {
+              "Clear/Clear": 20,
+              "Risk/Risk": 16
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      }
+    },
+    "OpenAI": {
+      "Calibration": {
+        "families": 12,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 12,
+            "first_second": {
+              "Clear/Clear": 8,
+              "Risk/Risk": 2,
+              "Uncertain/Uncertain": 2
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          },
+          "en": {
+            "cases": 12,
+            "first_second": {
+              "Clear/Clear": 8,
+              "Risk/Risk": 4
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          }
+        }
+      },
+      "Holdout": {
+        "families": 36,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 36,
+            "first_second": {
+              "Clear/Clear": 23,
+              "Risk/Risk": 13
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          },
+          "en": {
+            "cases": 36,
+            "first_second": {
+              "Clear/Clear": 20,
+              "Risk/Risk": 15,
+              "Uncertain/Uncertain": 1
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      }
+    },
+    "Pattern": {
+      "Calibration": {
+        "families": 12,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 12,
+            "first_second": {
+              "Clear/Clear": 9,
+              "Risk/Risk": 3
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          },
+          "en": {
+            "cases": 12,
+            "first_second": {
+              "Clear/Clear": 11,
+              "Risk/Risk": 1
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 12,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          }
+        }
+      },
+      "Holdout": {
+        "families": 36,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 36,
+            "first_second": {
+              "Clear/Clear": 29,
+              "Risk/Risk": 7
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 36,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          },
+          "en": {
+            "cases": 36,
+            "first_second": {
+              "Clear/Clear": 27,
+              "Risk/Risk": 8,
+              "Uncertain/Uncertain": 1
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 35,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          }
+        }
+      },
+      "LocalExtension": {
+        "families": 80,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 80,
+            "first_second": {
+              "Clear/Clear": 67,
+              "Risk/Risk": 12,
+              "Uncertain/Uncertain": 1
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 79,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          },
+          "en": {
+            "cases": 80,
+            "first_second": {
+              "Risk/Risk": 10,
+              "Clear/Clear": 70
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 80,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          }
+        }
+      },
+      "Regression": {
+        "families": 2,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "en": {
+            "cases": 2,
+            "first_second": {
+              "Clear/Clear": 1,
+              "Risk/Risk": 1
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 2,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0,
+            "changes": []
+          }
+        }
+      }
+    },
+    "Similarity": {
+      "Calibration": {
+        "families": 12,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 12,
+            "first_second": {
+              "Uncertain/Uncertain": 12
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 1,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 12,
+            "first_second": {
+              "Uncertain/Uncertain": 11,
+              "Risk/Risk": 1
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 3,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      },
+      "Holdout": {
+        "families": 36,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 36,
+            "first_second": {
+              "Uncertain/Uncertain": 35,
+              "Clear/Clear": 1
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 3,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 36,
+            "first_second": {
+              "Uncertain/Uncertain": 36
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 10,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      },
+      "LocalExtension": {
+        "families": 80,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "cs": {
+            "cases": 80,
+            "first_second": {
+              "Uncertain/Uncertain": 80
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 4,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          },
+          "en": {
+            "cases": 80,
+            "first_second": {
+              "Uncertain/Uncertain": 80
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 15,
+            "mean_absolute_score_delta": 0.0,
+            "max_absolute_score_delta": 0.0,
+            "changes": []
+          }
+        }
+      },
+      "Regression": {
+        "families": 2,
+        "changed_families": 0,
+        "changed_permission_families": 0,
+        "languages": {
+          "en": {
+            "cases": 2,
+            "first_second": {
+              "Uncertain/Uncertain": 2
+            },
+            "different_evidence": 0,
+            "different_verdict": 0,
+            "different_permission": 0,
+            "matched_scores": 0,
+            "mean_absolute_score_delta": null,
+            "max_absolute_score_delta": null,
+            "changes": []
+          }
+        }
+      }
+    }
+  },
+  "enforce_approved": false
+}

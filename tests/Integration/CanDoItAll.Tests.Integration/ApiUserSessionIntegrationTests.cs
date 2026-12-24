@@ -185,11 +185,12 @@ public sealed class ApiUserSessionIntegrationTests {
     }
 
     internal static Task<ApiTestHost> CreateHostAsync(string password, bool management = true, Action<IServiceCollection>? configureServices = null,
-        bool useInMemoryDatabase = true) => ApiTestHost.CreateAsync(true, configureServices,
+        bool useInMemoryDatabase = true, DateTimeOffset? firewallUntil = null) => ApiTestHost.CreateAsync(true, configureServices,
         useInMemoryDatabase: useInMemoryDatabase, apiConfiguration: new Dictionary<string, string?> {
             ["Api:UserAuthentication:Enabled"] = "true",
             ["Api:UserAuthentication:AllowLoopbackHttp"] = "true",
             ["Api:AccessManagement:Enabled"] = management.ToString(),
+            ["Api:PromptFirewallManagement:EnabledUntilUtc"] = firewallUntil?.ToString("O"),
             ["Api:BootstrapAdmin:PasswordHash"] = new ApiPasswordService().Hash(password)
         });
 

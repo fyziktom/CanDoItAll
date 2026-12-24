@@ -1,4 +1,7 @@
+using System.Text.Json.Serialization;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
+using CanDoItAll.AgentFramework.Providers;
 
 namespace CanDoItAll.AgentFramework.Voice;
 
@@ -8,6 +11,11 @@ public sealed record AgentVoiceTranscriptionRequest(
     string ContentType)
 {
     public IReadOnlyList<AgentVoiceAudioChunk> AudioChunks { get; init; } = [];
+    [JsonIgnore] public AgentVoiceSettings? PreviewSettings { get; init; }
+    [JsonIgnore] public ProviderRuntimeKey? PreviewProviderKey { get; init; }
+    [JsonIgnore] public HistoryCaller? Caller { get; init; }
+    [JsonIgnore] public Func<CancellationToken, Task<IReadOnlyList<AgentVoiceAudioChunk>>>? ReadAudioAsync { get; init; }
+    [JsonIgnore] public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
 }
 
 public sealed record AgentVoiceAudioChunk(
@@ -67,7 +75,12 @@ public sealed record AgentVoiceSynthesisRequest(
     string Text,
     AgentVoiceAccessSettings? AgentVoiceAccess = null,
     string? VoiceIdOverride = null,
-    bool SuppressIdentifierOmissionNotice = false);
+    bool SuppressIdentifierOmissionNotice = false) {
+    [JsonIgnore] public AgentVoiceSettings? PreviewSettings { get; init; }
+    [JsonIgnore] public ProviderRuntimeKey? PreviewProviderKey { get; init; }
+    [JsonIgnore] public HistoryCaller? Caller { get; init; }
+    [JsonIgnore] public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
+}
 
 public sealed record AgentVoiceSynthesisResult(
     byte[] AudioBytes,
@@ -98,13 +111,17 @@ public sealed record SpeechToTextDriverRequest(
     AgentSpeechToTextSettings Settings,
     byte[] AudioBytes,
     string FileName,
-    string ContentType);
+    string ContentType,
+    [property: JsonIgnore] Func<CancellationToken, ValueTask>? RevalidateAsync = null,
+    [property: JsonIgnore] HistoryCaller? Caller = null);
 
 public sealed record TextToSpeechDriverRequest(
     ProviderProfile Provider,
     AgentTextToSpeechSettings Settings,
     string Text,
-    string VoiceId);
+    string VoiceId,
+    [property: JsonIgnore] Func<CancellationToken, ValueTask>? RevalidateAsync = null,
+    [property: JsonIgnore] HistoryCaller? Caller = null);
 
 public interface ISpeechToTextVoiceDriver
 {

@@ -9,6 +9,7 @@
 @inject IAgentReferenceDataProvider AgentReferenceDataProvider
 @inject IAgentChatAttachmentStagingService AttachmentStagingService
 @inject IAgentVoiceService VoiceService
+@inject IEnumerable<IAgentLiveTranscriptionService> LiveTranscription
 @inject DialogService DialogService
 @inject NotificationService NotificationService
 @inject TooltipService TooltipService
@@ -349,13 +350,25 @@
     private CancellationTokenSource targetCancellation = new();
     private bool disposed;
     private string browserVoiceOwnerId = Guid.NewGuid().ToString("N");
+    private CancellationTokenSource voiceLifetime = new();
 
     private bool IsCurrentTarget(long generation) => !disposed && generation == targetGeneration;
 
-    private void RenewTarget() {
+    private void ResetVoiceOwner() {
         var previousVoiceOwner = browserVoiceOwnerId;
         browserVoiceOwnerId = Guid.NewGuid().ToString("N");
+        var previousLifetime = voiceLifetime;
+        voiceLifetime = new();
+        previousLifetime.Cancel();
+        previousLifetime.Dispose();
+        isVoiceRecording = false;
+        isVoiceTranscribing = false;
+        isVoiceSpeaking = false;
         _ = DisposeBrowserVoiceOwnerAsync(previousVoiceOwner);
+    }
+
+    private void RenewTarget() {
+        ResetVoiceOwner();
         targetGeneration++;
         Interlocked.Increment(ref workspaceLoadGeneration);
         targetCancellation.Cancel();
@@ -364,9 +377,6 @@
         pendingUserPrompt = string.Empty;
         draftAttachmentPaths = [];
         isChatBusy = false;
-        isVoiceRecording = false;
-        isVoiceTranscribing = false;
-        isVoiceSpeaking = false;
     }
     private IReadOnlyList<string> draftAttachmentPaths = [];
     private AgentDefinition? selectedAgent;
@@ -389,6 +399,8 @@
     private bool isVoiceTranscribing;
     private bool isVoiceSpeaking;
     private int composerKey;
+    private VoiceDraft voiceDraft;
+    private long draftRevision;
     private string lastContextKey = string.Empty;
     private string voiceStatusText = string.Empty;
     private string voiceStatusTone = "neutral";
@@ -507,6 +519,7 @@
             return Task.CompletedTask;
         }
 
+        ResetVoiceOwner();
         selectedAgent = null;
         selectedAgentId = null;
         selectedSessionId = null;
@@ -671,11 +684,17 @@
     private Task HandleChatWindowStateChangedAsync(CanvasWorkbenchWindowState state)
     {
         chatWindowState = CanvasWorkbenchWindowState.Normalize(state);
+        if (!chatWindowState.IsVisible || chatWindowState.IsMinimized) {
+            ResetVoiceOwner();
+            isVoiceModeEnabled = false;
+            SetVoiceStatus("Audio off", "neutral");
+        }
         return Task.CompletedTask;
     }
 
     private Task HandleDraftPromptChangedAsync(string value)
     {
+        draftRevision++;
         draftPrompt = value;
         return Task.CompletedTask;
     }
@@ -722,7 +741,7 @@
                     ChatSessionId: executionSessionId,
                     Context: BuildInvocationContext(),
                     AutoApprovePendingToolCalls: ShouldAutoApproveContextualRun(),
-                    InputAttachmentPaths: draftAttachmentPaths));
+                    InputAttachmentPaths: draftAttachmentPaths.ToArray()), targetCancellation.Token);
             executionCompleted = true;
             if (!IsWorkspaceSelectionCurrent(
                     executionAgentId,
@@ -1334,10 +1353,9 @@
         selectedAgent = nextAgent;
         workspace = nextWorkspace;
         selectedSessionId = nextWorkspace.SelectedSessionId;
-        if (!CanUseSelectedAgentVoiceMode)
-        {
+        if (!CanUseSelectedAgentVoiceMode && (isVoiceModeEnabled || microphone.IsActive || isVoiceTranscribing || isVoiceSpeaking)) {
+            ResetVoiceOwner();
             isVoiceModeEnabled = false;
-            isVoiceRecording = false;
         }
 
         executionLog = runtimeSnapshot.ExecutionLog;
@@ -1633,11 +1651,15 @@ Use these workspace artifacts as input:
             return Task.CompletedTask;
         }
 
+        if (!enabled) {
+            ResetVoiceOwner();
+        }
         isVoiceModeEnabled = enabled;
         SetVoiceStatus(enabled ? "Audio on" : "Audio off", enabled ? "primary" : "neutral");
         return Task.CompletedTask;
     }
 
+    private readonly BrowserVoiceCapture microphone = new();
     private async Task ToggleVoiceRecordingAsync() {
         if (disposed || isVoiceTranscribing || isChatBusy) {
             return;
@@ -1650,18 +1672,23 @@ Use these workspace artifacts as input:
             await StopRecordingAndSendAsync();
             return;
         }
-        var generation = targetGeneration;
+        if (microphone.IsActive) {
+            return;
+        }
         var voiceOwner = browserVoiceOwnerId;
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(targetCancellation.Token);
         try {
-            await JsRuntime.InvokeVoidAsync("CanDoItAll.agentFramework.voice.startRecordingForOwner", request.Token, voiceOwner);
-            if (!IsCurrentTarget(generation)) {
+            voiceDraft = VoiceDraft.Capture(draftPrompt, draftAttachmentPaths.Count, draftRevision);
+            var live = await microphone.StartAsync(JsRuntime, voiceOwner, VoiceService, LiveTranscription.SingleOrDefault(),
+                token => VerifyVoiceAsync(voiceOwner, token), voiceLifetime.Token);
+            if (!IsCurrentVoiceOwner(voiceOwner)) {
                 return;
             }
             isVoiceModeEnabled = true;
             isVoiceRecording = true;
-            SetVoiceStatus("Recording", "danger");
-        } catch (Exception) when (!IsCurrentTarget(generation)) {
+            SetVoiceStatus(live ? "Streaming to OpenAI" : "Recording", "danger");
+        } catch (Exception) when (!IsCurrentVoiceOwner(voiceOwner)) {
+        } catch (OperationCanceledException) {
+            SetVoiceStatus("Recording cancelled", "neutral");
         } catch (Exception) {
             SetVoiceStatus("Record failed", "danger", "Recording could not be started. Check microphone access and retry.");
         }
@@ -1671,35 +1698,42 @@ Use these workspace artifacts as input:
         if (disposed) {
             return;
         }
-        var generation = targetGeneration;
         var voiceOwner = browserVoiceOwnerId;
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(targetCancellation.Token);
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(voiceLifetime.Token);
         isVoiceRecording = false;
         isVoiceTranscribing = true;
         SetVoiceStatus("Transcribing", "info");
         try {
-            var recording = await JsRuntime.InvokeAsync<BrowserVoiceRecording>(
-                "CanDoItAll.agentFramework.voice.stopRecordingForOwner", request.Token, voiceOwner);
-            if (!IsCurrentTarget(generation)) {
+            var transcription = await microphone.StopAsync(JsRuntime, voiceOwner, VoiceService,
+                token => VerifyVoiceAsync(voiceOwner, token), request.Token);
+            if (!IsCurrentVoiceOwner(voiceOwner)) {
                 return;
             }
-            var transcription = await VoiceService.TranscribeAsync(recording.ToTranscriptionRequest(), request.Token);
-            if (!IsCurrentTarget(generation)) {
-                return;
-            }
-            draftPrompt = transcription.Text;
+            var merged = voiceDraft.Append(draftPrompt, draftAttachmentPaths.Count, draftRevision, transcription.Text);
+            draftPrompt = merged.Text;
+            draftRevision++;
             composerKey++;
+            if (!merged.Send) {
+                SetVoiceStatus("Review draft", "info");
+                return;
+            }
             SetVoiceStatus("Sending", "info");
             await SendMessageAsync();
-        } catch (Exception) when (!IsCurrentTarget(generation)) {
+        } catch (Exception) when (!IsCurrentVoiceOwner(voiceOwner)) {
         } catch (Exception) {
             SetVoiceStatus("Voice failed", "danger", "The recording could not be transcribed. Retry or enter your message as text.");
         } finally {
-            if (IsCurrentTarget(generation)) {
+            if (IsCurrentVoiceOwner(voiceOwner)) {
                 isVoiceTranscribing = false;
             }
         }
     }
+
+    private bool IsCurrentVoiceOwner(string owner) => !disposed && owner == browserVoiceOwnerId;
+
+    private ValueTask VerifyVoiceAsync(string owner, CancellationToken token) =>
+        BrowserVoiceCapture.RequireAgentAsync(WorkspaceService, selectedAgent,
+            () => IsCurrentVoiceOwner(owner) && CanUseSelectedAgentVoiceMode, token);
 
     private Task SpeakLatestAssistantMessageAsync()
     {
@@ -1724,33 +1758,36 @@ Use these workspace artifacts as input:
             return;
         }
 
-        var generation = targetGeneration;
         var voiceOwner = browserVoiceOwnerId;
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(targetCancellation.Token);
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(voiceLifetime.Token);
+        var token = request.Token;
         isVoiceSpeaking = true;
         SetVoiceStatus("Speaking", "primary");
         try
         {
-            await JsRuntime.InvokeVoidAsync("CanDoItAll.agentFramework.voice.clearAudioQueueForOwner", request.Token, voiceOwner);
-            if (!IsCurrentTarget(generation)) {
+            await JsRuntime.InvokeVoidAsync("CanDoItAll.agentFramework.voice.clearAudioQueueForOwner", token, voiceOwner);
+            if (!IsCurrentVoiceOwner(voiceOwner)) {
                 return;
             }
             var queuedChunks = 0;
             await foreach (var synthesis in VoiceService.SynthesizeChunksAsync(new AgentVoiceSynthesisRequest(
                                text,
                                SelectedAgentVoiceAccess,
-                               SuppressIdentifierOmissionNotice: ShouldSuppressIdentifierOmissionNotice()), request.Token))
+                               SuppressIdentifierOmissionNotice: ShouldSuppressIdentifierOmissionNotice()) {
+                                   RevalidateAsync = current => VerifyVoiceAsync(voiceOwner, current)
+                               }, token))
             {
-                if (!IsCurrentTarget(generation)) {
+                if (!IsCurrentVoiceOwner(voiceOwner)) {
                     return;
                 }
+                await VerifyVoiceAsync(voiceOwner, token);
                 TrackIdentifierOmissionNotice(synthesis);
                 queuedChunks++;
                 await JsRuntime.InvokeVoidAsync(
-                    "CanDoItAll.agentFramework.voice.enqueueAudioForOwner", request.Token, voiceOwner,
+                    "CanDoItAll.agentFramework.voice.enqueueAudioForOwner", token, voiceOwner,
                     Convert.ToBase64String(synthesis.AudioBytes),
                     synthesis.ContentType);
-                if (!IsCurrentTarget(generation)) {
+                if (!IsCurrentVoiceOwner(voiceOwner)) {
                     return;
                 }
                 if (queuedChunks == 1)
@@ -1759,12 +1796,12 @@ Use these workspace artifacts as input:
                 }
             }
 
-            if (!IsCurrentTarget(generation)) {
+            if (!IsCurrentVoiceOwner(voiceOwner)) {
                 return;
             }
             SetVoiceStatus(queuedChunks == 1 ? "Audio ready" : $"Audio ready ({queuedChunks} chunks)", "success");
         }
-        catch (Exception) when (!IsCurrentTarget(generation)) {
+        catch (Exception) when (!IsCurrentVoiceOwner(voiceOwner)) {
         }
         catch (Exception)
         {
@@ -1772,7 +1809,7 @@ Use these workspace artifacts as input:
         }
         finally
         {
-            if (IsCurrentTarget(generation)) {
+            if (IsCurrentVoiceOwner(voiceOwner)) {
                 isVoiceSpeaking = false;
             }
         }
@@ -2075,14 +2112,17 @@ Use these workspace artifacts as input:
         targetGeneration++;
         Interlocked.Increment(ref workspaceLoadGeneration);
         lifetime.Cancel();
+        voiceLifetime.Cancel();
         targetCancellation.Cancel();
         lifetime.Dispose();
+        voiceLifetime.Dispose();
         targetCancellation.Dispose();
         WorkspaceService.ExecutionUpdated -= HandleExecutionUpdated;
         await DisposeBrowserVoiceOwnerAsync(browserVoiceOwnerId);
     }
 
     private async Task DisposeBrowserVoiceOwnerAsync(string ownerId) {
+        microphone.Release(ownerId);
         try {
             await JsRuntime.InvokeVoidAsync("CanDoItAll.agentFramework.voice.disposeOwner", ownerId);
         } catch (Exception exception) {

@@ -14,6 +14,63 @@ using CanDoItAll.AgentFramework.Workflows.Abstractions;
 namespace CanDoItAll.Tests.Components.AgentFramework;
 
 public sealed class AgentSettingsSessionTests {
+    [Theory]
+    [InlineData(VoiceSettingsAction.PreviewSpeech, VoiceSettingsStatus.PreviewReady)]
+    [InlineData(VoiceSettingsAction.PreviewFile, VoiceSettingsStatus.PreviewFailed)]
+    [InlineData(VoiceSettingsAction.PreviewLive, VoiceSettingsStatus.PreviewCancelled)]
+    public async Task Voice_test_holds_one_draft_without_saving_even_when_cancelled(VoiceSettingsAction action, VoiceSettingsStatus outcome) {
+        var revision = DateTimeOffset.UnixEpoch;
+        var service = new VoiceService { Read = _ => Task.FromResult(new AgentVoiceSettings { UpdatedAtUtc = revision }) };
+        var requests = new List<AgentVoiceSettings>();
+        CancellationToken previewToken = default;
+        var pending = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var session = new AgentVoiceSettingsSession(service, _ => Task.FromResult(ImmutableArray<VoiceSettingsProvider>.Empty),
+            (_, _) => throw new InvalidOperationException(), NullLogger<AgentVoiceSettingsSession>.Instance, AgentSettingsTestAccess.Instance,
+            (operation, settings, token) => {
+                Assert.Equal(action, operation);
+                previewToken = token;
+                requests.Add(settings);
+                return pending.Task;
+            });
+        await session.LoadAsync();
+        var editor = session.Presentation.Editor;
+        var draft = editor.Draft with {
+            SampleText = "Local test", MicrophoneMode = AgentVoiceMicrophoneMode.Live,
+            LiveProviderId = Guid.NewGuid(), LiveEnabled = true, LiveLanguage = "cs",
+            SynthesisDriver = AgentVoiceDriverKind.VoiceHttp, SynthesisModel = "private-voice", VoiceId = "", ResponseFormat = "wav"
+        };
+        editor.Input(draft);
+        var intent = new VoiceSettingsIntent(session.Presentation.Generation, action, draft);
+        var testing = session.ExecuteAsync(intent);
+        Assert.Equal(VoiceSettingsStatus.Previewing, session.Presentation.Status);
+        await session.ExecuteAsync(intent);
+        var selection = Assert.Single(requests);
+        Assert.Equal(draft.LiveProviderId, selection.LiveSpeechToText.ProviderProfileId);
+        Assert.Equal(draft.SynthesisModel, selection.TextToSpeech.Model);
+        Assert.Equal(draft.SampleText, selection.SampleText);
+        Assert.Equal(revision, selection.UpdatedAtUtc);
+        if (outcome == VoiceSettingsStatus.PreviewCancelled) {
+            session.ShowPartialTranscript(previewToken, "provisional");
+            Assert.Equal("provisional", session.Presentation.PreviewTranscript);
+            Assert.Equal(draft, editor.Draft);
+            await session.ExecuteAsync(new(intent.Generation, VoiceSettingsAction.CancelPreview));
+            pending.SetResult("late transcript");
+        } else if (outcome == VoiceSettingsStatus.PreviewFailed) {
+            pending.SetException(new InvalidOperationException("private failure"));
+        } else {
+            pending.SetResult(null);
+        }
+        await testing;
+        session.ShowPartialTranscript(previewToken, "ignored late preview");
+        Assert.Equal(outcome, session.Presentation.Status);
+        Assert.Null(session.Presentation.PreviewTranscript);
+        Assert.Equal(0, service.Saves);
+        Assert.Equal(0, service.Samples);
+        Assert.Equal(revision, editor.Original!.UpdatedAtUtc);
+        Assert.True(editor.IsDirty);
+        Assert.Equal(draft, editor.Draft);
+    }
+
     [Fact]
     public async Task Floating_unknown_save_cannot_replay_before_explicit_current_review_and_acknowledgement() {
         var service = new FloatingSettingsService { Save = (_, _) => throw new IOException("Unconfirmed transport outcome") };
@@ -355,11 +412,14 @@ public sealed class AgentSettingsSessionTests {
             return Save(settings, cancellationToken);
         }
         public Task<AgentVoiceSynthesisResult> SynthesizeSampleAsync(string? sampleText = null, CancellationToken cancellationToken = default) {
-            Samples++;
-            return Sample(sampleText, cancellationToken);
+            throw new NotSupportedException();
         }
         public Task<AgentVoiceTranscriptionResult> TranscribeAsync(AgentVoiceTranscriptionRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<AgentVoiceSynthesisResult> SynthesizeAsync(AgentVoiceSynthesisRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AgentVoiceSynthesisResult> SynthesizeAsync(AgentVoiceSynthesisRequest request, CancellationToken cancellationToken = default) {
+            Assert.NotNull(request.RevalidateAsync);
+            Samples++;
+            return Sample(request.Text, cancellationToken);
+        }
         public IAsyncEnumerable<AgentVoiceSynthesisResult> SynthesizeChunksAsync(AgentVoiceSynthesisRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

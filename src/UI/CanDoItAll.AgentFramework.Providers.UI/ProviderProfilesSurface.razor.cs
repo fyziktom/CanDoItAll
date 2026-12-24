@@ -10,6 +10,8 @@ namespace CanDoItAll.AgentFramework.Providers.UI;
 public partial class ProviderProfilesSurface : IDisposable {
     [Parameter, EditorRequired] public IProviderProfilesView View { get; set; } = default!;
     [Parameter] public RenderFragment<ProviderHostSlotContext>? SharingSlot { get; set; }
+    [Parameter] public RenderFragment? ModelReviewSlot { get; set; }
+    [Parameter] public ProviderLifecycleSnapshot? Lifecycle { get; set; }
     [Parameter] public RenderFragment<ProviderHostSlotContext>? HistorySlot { get; set; }
     [Parameter] public RenderFragment<ProviderHostSlotContext>? ConnectionsSlot { get; set; }
     [Parameter] public RenderFragment<ProviderHostSlotContext>? SourceRefreshSlot { get; set; }
@@ -21,6 +23,41 @@ public partial class ProviderProfilesSurface : IDisposable {
     private IReadOnlyList<ProviderProfile> providers => View.Providers;
     private IReadOnlyList<ProviderSecretChoice> secrets => View.Secrets;
     private ProviderProfileEditorModel providerModel => View.Editor.Model;
+    private sealed record DefaultChange(ProviderEditorTarget Target, string? Revision, string Endpoint,
+        ProviderKind Kind, ProviderProfilePurpose Purpose, ProviderTransportKind Transport, bool Private,
+        string Current, string Proposed, long CredentialRevision);
+    private DefaultChange? proposedChange;
+    private bool PublicOpenAi => !View.SourceManaged && providerModel.Kind == ProviderKind.OpenAi &&
+        !providerModel.IsPrivateProvider && SelectedProvider is not { ConnectorPluginKey: not ("" or ProviderProfile.OpenAiConnectorKey) } &&
+        ProviderLifecycleRules.IsPublicEndpoint(providerModel.BaseUrl);
+
+    private ModelRetirement? Retirement(string model) {
+        if (!PublicOpenAi) {
+            return null;
+        }
+        var operation = providerModel.Purpose == ProviderProfilePurpose.ImageGeneration
+            ? AgentProviderOperationKind.GenerateImage : AgentProviderOperationKind.CompleteChat;
+        return Lifecycle is null ? ProviderLifecycleRules.FindPublic(operation, model) : Lifecycle.FindPublic(operation, model);
+    }
+
+    private DefaultChange? CompareDefault(ProviderEditorTarget target, string? candidate) {
+        if (!Current(target) || View.SourceManaged || string.IsNullOrWhiteSpace(candidate) ||
+            candidate == providerModel.DefaultModel || !providerModel.SuggestedModels.Contains(candidate, StringComparer.Ordinal)) {
+            return null;
+        }
+        return new(target, Lifecycle?.Revision, providerModel.BaseUrl, providerModel.Kind, providerModel.Purpose,
+            providerModel.Transport, providerModel.IsPrivateProvider, providerModel.DefaultModel, candidate,
+            View.Editor.Revision(new(providerModel, nameof(providerModel.ApiKeyEnvironmentVariable))));
+    }
+
+    private void ApplyDefault(DefaultChange change) {
+        if (isBusy || View.WritesBlocked || proposedChange != change || CompareDefault(change.Target, change.Proposed) != change ||
+            Retirement(change.Proposed) is not null || PublicOpenAi && Lifecycle?.ConfigurationError is not null) {
+            return;
+        }
+        proposedChange = null;
+        SetField(change.Target, View.Editor, nameof(providerModel.DefaultModel), change.Proposed, value => providerModel.DefaultModel = value);
+    }
     private EditContext providerEditContext => View.Editor.Context;
     private IReadOnlyList<string> providerTagValues => providerModel.Tags;
     private bool isLoading => View.CatalogLoadState == ProviderProfilesLoadState.Loading;
@@ -62,6 +99,11 @@ public partial class ProviderProfilesSurface : IDisposable {
         if (Current(target) && View.CanEdit && !View.SourceManaged) {
             assign(value);
             editor.Notify(property);
+        }
+    }
+    private void ChangeVoiceHttp(ProviderEditorTarget target, Func<VoiceHttpConfiguration, VoiceHttpConfiguration> change) {
+        if (Current(target) && View.CanEdit && !View.SourceManaged) {
+            View.Editor.ChangeVoiceHttp(change);
         }
     }
     private void ChangeProviderKind(ProviderEditorTarget target, ProviderKind kind) {

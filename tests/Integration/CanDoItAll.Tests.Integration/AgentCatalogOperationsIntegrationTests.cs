@@ -49,7 +49,10 @@ public sealed class AgentCatalogOperationsIntegrationTests {
 
     private sealed class RecordingRepair : IAgentFrameworkOrganizationCatalogRepairService {
         public int Reads { get; private set; }
-        public Task EnsureCurrentOrganizationCatalogAsync(CancellationToken cancellationToken = default) {
+        public Task EnsureCurrentOrganizationCatalogAsync(CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("Reading the catalog must not reset managed provider selections.");
+
+        public Task ImportLegacyOrganizationCatalogAsync(CancellationToken cancellationToken = default) {
             Reads++;
             return Task.CompletedTask;
         }

@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
@@ -18,6 +19,15 @@ internal sealed record SharedResourceAccess(bool PublishedCatalog, IReadOnlyDict
 internal sealed class SharedResourceAuthorization(SharedProjectWebSession session, ICanonicalRuntimeDatabase database,
     SharedProjectStructure structure) {
     internal Guid ProfileId => database.Profile.Profile.Id;
+
+    internal async Task<(Guid AccountId, HistoryCaller Caller)> RequireAgentExecutionAsync(Guid agentId, CancellationToken token) {
+        var (account, caller) = await session.RequireAgentSessionAsync(token);
+        var rights = AccountResourceAccess.Direct(account, ProfileId, AccountResourceKind.Agent).GetValueOrDefault(agentId);
+        if (account.UserId is not { } id || !rights.HasFlag(AccountResourceRights.Read | AccountResourceRights.Execute)) {
+            throw new UnauthorizedAccessException();
+        }
+        return (id, caller);
+    }
 
     internal static bool CanInspectCapabilities(ApiSessionIdentity account) =>
         account.Scopes.Contains(ApiAccessScopeNames.OperateSharedWorkspace) && account.Scopes.Contains(ApiAccessScopeNames.ReadAgents);

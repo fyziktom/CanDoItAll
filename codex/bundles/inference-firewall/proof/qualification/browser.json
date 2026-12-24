@@ -1,0 +1,20 @@
+[
+  {
+    "project": true,
+    "requests": 4,
+    "started": 2,
+    "stopped": 3,
+    "provider": 0,
+    "traceSha256": "D10A6F78C0B793C1BD903ABB68002F5DDD2D4CA5A7C9B1FF986B5CA199336963",
+    "imageSha256": "1EF98C0F8D00FD835AE27D0E2DF269593B323CF27A8C4E71F056EA35DD679356"
+  },
+  {
+    "project": false,
+    "requests": 4,
+    "started": 2,
+    "stopped": 3,
+    "provider": 0,
+    "traceSha256": "1E1CE081CE894968B547247B5C69CB14EEC296BDFE9D398E8047F76DEECC1243",
+    "imageSha256": "81A97C598953E0AF1E76F692B9D9A01F92D862A26FB961823BAC43172BDE0190"
+  }
+]

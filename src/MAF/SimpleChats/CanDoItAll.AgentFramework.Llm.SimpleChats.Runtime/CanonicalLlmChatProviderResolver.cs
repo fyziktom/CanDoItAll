@@ -111,6 +111,7 @@ public sealed class CanonicalLlmChatProviderResolver(
                 provider.Kind,
                 models) {
                 Decisions = DecisionModelPolicy.Targets(provider),
+                IsPublicOpenAi = ProviderLifecycleRules.IsPublicOpenAi(provider),
                 IsSourceManaged = provider.IsSourceManaged
             });
         }

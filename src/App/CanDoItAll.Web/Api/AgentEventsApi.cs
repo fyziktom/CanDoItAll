@@ -319,8 +319,10 @@ internal static class AgentEventsApi
     /// itself requires only a valid bearer token.
     /// </response>
     /// <response code="409">
-    /// The <c>activityOperationId</c> belongs to an operation whose activity is still retained
-    /// (<c>agents.execution-operation-duplicate</c>). Nothing was started; send a new GUID.
+    /// <c>agents.execution-operation-pending</c> means wait for the original operation. A changed request
+    /// returns <c>agents.execution-operation-conflict</c>. A used ID returns <c>agents.execution-operation-duplicate</c>.
+    /// For <c>agents.execution-operation-reconciliation-required</c> or <c>agents.result-withheld</c>, reconcile
+    /// the original outcome before issuing any new command.
     /// </response>
     /// <response code="410">
     /// The <c>activityOperationId</c> belongs to an earlier operation whose activity was discarded
@@ -358,12 +360,13 @@ internal static class AgentEventsApi
         {
             return validation;
         }
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentChatApi, request.Prompt, agentId,
-            HasAttachments: request.AttachmentPaths is { Count: > 0 })) is { } denied) {
-            return denied;
-        }
-
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
+        var attachments = request.AttachmentPaths?.ToArray();
+        var (authorization, failure) = await AgentPromptAdmission.ChatAsync(context, workspaceService, agentId,
+            request, operationId, attachments);
+        if (failure is not null) {
+            return failure;
+        }
         return await StreamCommandAsync(
             context,
             operationId,
@@ -376,13 +379,13 @@ internal static class AgentEventsApi
                 request.Prompt,
                 new AgentChatRunOptions(operationId) { Context = ProviderHistoryRequestContext.ForExecution(null, context) },
                 cancellationToken,
-                request.AttachmentPaths),
+                attachments),
             static result => result.ExecutionRunId,
             AgentApiResponseMapper.ToChatRunResult,
             workspaceService,
             activityReader,
             apiOptions.Value.ServerSentEvents.HeartbeatInterval,
-            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentChatStream"));
+            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentChatStream"), authorization);
     }
 
     /// <summary>
@@ -463,8 +466,10 @@ internal static class AgentEventsApi
     /// itself requires only a valid bearer token.
     /// </response>
     /// <response code="409">
-    /// The <c>activityOperationId</c> belongs to an operation whose activity is still retained
-    /// (<c>agents.execution-operation-duplicate</c>). Nothing was started; send a new GUID.
+    /// <c>agents.execution-operation-pending</c> means wait for the original operation. A changed request
+    /// returns <c>agents.execution-operation-conflict</c>. A used ID returns <c>agents.execution-operation-duplicate</c>.
+    /// For <c>agents.execution-operation-reconciliation-required</c> or <c>agents.result-withheld</c>, reconcile
+    /// the original outcome before issuing any new command.
     /// </response>
     /// <response code="410">
     /// The <c>activityOperationId</c> belongs to an earlier operation whose activity was discarded
@@ -502,11 +507,6 @@ internal static class AgentEventsApi
         {
             return validation;
         }
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentRunApi, request.Prompt, request.AgentId,
-            HasAttachments: request.InputAttachmentPaths is { Count: > 0 })) is { } denied) {
-            return denied;
-        }
-
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
         var executionRequest = new ExecutionRunRequest(
             request.AgentId,
@@ -515,8 +515,13 @@ internal static class AgentEventsApi
             request.ChatSessionId,
             ProviderHistoryRequestContext.ForExecution(request.Context, context),
             request.AutoApprovePendingToolCalls,
-            InputAttachmentPaths: request.InputAttachmentPaths,
+            InputAttachmentPaths: request.InputAttachmentPaths?.ToArray(),
             JsonSchemaOutput: request.StructuredOutput);
+        var (authorization, failure) = await AgentPromptAdmission.RunAsync(context, workspaceService, executionRequest,
+            request.ActivityOperationId.HasValue);
+        if (failure is not null) {
+            return failure;
+        }
         return await StreamCommandAsync(
             context,
             operationId,
@@ -531,7 +536,7 @@ internal static class AgentEventsApi
             workspaceService,
             activityReader,
             apiOptions.Value.ServerSentEvents.HeartbeatInterval,
-            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentExecutionStream"));
+            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentExecutionStream"), authorization);
     }
 
     /// <summary>
@@ -614,8 +619,10 @@ internal static class AgentEventsApi
     /// itself requires only a valid bearer token.
     /// </response>
     /// <response code="409">
-    /// The <c>activityOperationId</c> belongs to an operation whose activity is still retained
-    /// (<c>agents.execution-operation-duplicate</c>). Nothing was started; send a new GUID.
+    /// <c>agents.execution-operation-pending</c> means wait for the original operation. A changed request
+    /// returns <c>agents.execution-operation-conflict</c>. A used ID returns <c>agents.execution-operation-duplicate</c>.
+    /// For <c>agents.execution-operation-reconciliation-required</c> or <c>agents.result-withheld</c>, reconcile
+    /// the original outcome before issuing any new command.
     /// </response>
     /// <response code="410">
     /// The <c>activityOperationId</c> belongs to an earlier operation whose activity was discarded
@@ -654,11 +661,6 @@ internal static class AgentEventsApi
         {
             return validation;
         }
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentRunApi, request.Prompt, agentId,
-            HasAttachments: request.InputAttachmentPaths is { Count: > 0 })) is { } denied) {
-            return denied;
-        }
-
         var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
         var executionRequest = new ExecutionRunRequest(
             agentId,
@@ -667,8 +669,13 @@ internal static class AgentEventsApi
             request.ChatSessionId,
             ProviderHistoryRequestContext.ForExecution(request.Context, context),
             request.AutoApprovePendingToolCalls,
-            InputAttachmentPaths: request.InputAttachmentPaths,
+            InputAttachmentPaths: request.InputAttachmentPaths?.ToArray(),
             JsonSchemaOutput: request.StructuredOutput);
+        var (authorization, failure) = await AgentPromptAdmission.RunAsync(context, workspaceService, executionRequest,
+            request.ActivityOperationId.HasValue);
+        if (failure is not null) {
+            return failure;
+        }
         return await StreamCommandAsync(
             context,
             operationId,
@@ -683,7 +690,7 @@ internal static class AgentEventsApi
             workspaceService,
             activityReader,
             apiOptions.Value.ServerSentEvents.HeartbeatInterval,
-            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentExecutionStream"));
+            loggerFactory.CreateLogger("CanDoItAll.Web.Api.AgentExecutionStream"), authorization);
     }
 
     /// <summary>
@@ -853,8 +860,16 @@ internal static class AgentEventsApi
         IAgentFrameworkWorkspaceService workspaceService,
         ICurrentProfileAgentExecutionActivityReader activityReader,
         TimeSpan heartbeatInterval,
-        ILogger logger)
+        ILogger logger, PromptAuthorization? authorization = null)
     {
+        if (authorization is { } permission) {
+            if (await PromptProtectionApi.CheckAgentAsync(context, agentId, permission) is { } denied) {
+                return denied;
+            }
+        } else {
+            await ApiStreamAuthorization.EnsureActiveAsync(context, context.RequestAborted);
+        }
+        context.RequestAborted.ThrowIfCancellationRequested();
         AgentActivityApiResults.SetOperationIdHeader(
             context.Response,
             operationId);
@@ -876,13 +891,7 @@ internal static class AgentEventsApi
         }
         catch (AgentJsonSchemaOutputContractException exception)
         {
-            return ApiEndpointResults.AgentValidationFailure(
-                context,
-                exception.Message,
-                exception.Code,
-                agentId,
-                knownExecutionRunId,
-                chatSessionId);
+            return PromptProtectionApi.AgentSchemaFailure(context, exception, agentId, chatSessionId, knownExecutionRunId);
         }
         catch (ArgumentException)
         {
@@ -1019,11 +1028,17 @@ internal static class AgentEventsApi
                 var detail = await workspaceService.GetExecutionRunDetailAsync(runId, context.RequestAborted);
                 var pendingApprovals = AgentActivityServerSentEventWriter.CreatePendingApprovals(detail.Approvals);
                 if (pendingApprovals.Count > 0) {
+                    if (!await CanReleaseAsync()) {
+                        return Results.Empty;
+                    }
                     await ServerSentEventResponseWriter.WriteEventAsync(context.Response, AgentServerEventNames.ApprovalRequired,
                         new AgentApprovalRequired(operationId, runId, pendingApprovals), context.RequestAborted);
                 }
             }
 
+            if (!await CanReleaseAsync()) {
+                return Results.Empty;
+            }
             await ServerSentEventResponseWriter.WriteEventAsync(
                 context.Response,
                 AgentServerEventNames.CommandCompleted,
@@ -1043,6 +1058,16 @@ internal static class AgentEventsApi
                     logger,
                     operationId);
             }
+        }
+
+        async Task<bool> CanReleaseAsync() {
+            if (authorization is not { } current ||
+                await PromptProtectionApi.CheckAgentAsync(context, agentId, current) is null) {
+                return true;
+            }
+            await ServerSentEventResponseWriter.WriteEventAsync(context.Response, AgentServerEventNames.CommandFailed,
+                CreateCommandFailed(operationId, AgentActivityApiResults.WithheldResult(context)), context.RequestAborted);
+            return false;
         }
     }
 

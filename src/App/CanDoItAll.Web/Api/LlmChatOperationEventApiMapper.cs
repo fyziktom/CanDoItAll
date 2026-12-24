@@ -29,7 +29,7 @@ internal static class LlmChatOperationEventApiMapper
                 FailureCode: EmptyToNull(item.FailureCode),
                 Retryable: string.IsNullOrWhiteSpace(item.FailureCode)
                     ? null
-                    : LlmChatApiResults.IsRetryable(item.FailureCode),
+                    : LlmChatApiResults.IsRetryable(item.FailureCode, operation),
                 OutputIncomplete: item.IsOutputIncomplete,
                 AssistantMessageId: item.Status == LlmChatOperationStatus.Succeeded
                     ? operation.AssistantEntryId
@@ -62,7 +62,7 @@ internal static class LlmChatOperationEventApiMapper
                 FailureCode: EmptyToNull(item.FailureCode),
                 Retryable: string.IsNullOrWhiteSpace(item.FailureCode)
                     ? null
-                    : LlmChatApiResults.IsRetryable(item.FailureCode)),
+                    : LlmChatApiResults.IsRetryable(item.FailureCode, operation)),
             LlmChatOperationTextDeltaEvent item => new LlmChatOperationEventPayloadApiResponse(
                 AttemptOrdinal: item.AttemptOrdinal,
                 Text: item.Text,

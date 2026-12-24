@@ -1,5 +1,6 @@
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.SharedKernel;
 using CanDoItAll.SharedKernel.Streaming;
 
 namespace CanDoItAll.Web.Api;
@@ -12,6 +13,12 @@ internal static class AgentActivityApiResults
         "agents.execution-operation-evicted";
     public const string CapacityExhaustedCode =
         "agents.execution-operation-capacity-exhausted";
+    public const string ResultWithheldCode = "agents.result-withheld";
+
+    public static ApiErrorResponse WithheldResult(HttpContext context) =>
+        new([new ApiErrorItem(ResultWithheldCode,
+            "The command ran, but release of its result is no longer authorized. Check the original operation before resubmitting.",
+            ErrorSeverity.Error)]) { CorrelationId = context.TraceIdentifier };
 
     public static void SetOperationIdHeader(
         HttpResponse response,

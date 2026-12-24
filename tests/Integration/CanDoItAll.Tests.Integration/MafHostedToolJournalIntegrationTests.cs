@@ -311,7 +311,7 @@ public sealed class MafHostedToolJournalIntegrationTests {
     private static IChatClient CreateClient(HostedWire wire) {
         var client = new OpenAIClient(new ApiKeyCredential("fixture-key"), new OpenAIClientOptions {
             Endpoint = new Uri("https://provider.example.test/v1"),
-            Transport = new HttpClientPipelineTransport(new HttpClient(wire)), RetryPolicy = new MafNativeRequestRetryPolicy()
+            Transport = new HttpClientPipelineTransport(new HttpClient(wire)), RetryPolicy = new ClientRetryPolicy(maxRetries: 0)
         });
         return client.GetResponsesClient().AsIChatClientWithStoredOutputDisabled("fixture-model", includeReasoningEncryptedContent: true);
     }

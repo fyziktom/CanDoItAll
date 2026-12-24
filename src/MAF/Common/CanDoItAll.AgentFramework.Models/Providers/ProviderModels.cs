@@ -95,17 +95,51 @@ public static class ProviderAudioCapabilityPolicy
             ProviderCredentialPurpose.SourceAccessToken;
     }
 
+    public static bool IsRealtimeModel(string model) =>
+        model.Equals("gpt-realtime", StringComparison.OrdinalIgnoreCase) ||
+        model.StartsWith("gpt-realtime-", StringComparison.OrdinalIgnoreCase) ||
+        model.Equals(AgentVoiceDefaults.OpenAiLiveTranscriptionModel, StringComparison.OrdinalIgnoreCase) ||
+        model.StartsWith(AgentVoiceDefaults.OpenAiLiveTranscriptionModel + "-", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsAvailable(ProviderProfile provider, AgentProviderOperationKind operation) {
+        if (!IsAvailable(provider)) {
+            return false;
+        }
+        if (operation is AgentProviderOperationKind.TranscribeRealtimeSpeech or AgentProviderOperationKind.SynthesizeRealtimeSpeech) {
+            return provider.Purpose == ProviderProfilePurpose.Chat && ProviderLifecycleRules.IsPublicOpenAi(provider);
+        }
+        if (operation is not (AgentProviderOperationKind.TranscribeSpeech or AgentProviderOperationKind.SynthesizeSpeech)) {
+            return false;
+        }
+        if (provider.Kind == ProviderKind.OpenAi) {
+            return provider.Purpose == ProviderProfilePurpose.Chat;
+        }
+        if (provider.Kind != ProviderKind.VoiceHttp) {
+            return false;
+        }
+        try {
+            var settings = VoiceHttpConfiguration.Read(provider);
+            return operation == AgentProviderOperationKind.TranscribeSpeech
+                ? settings.TranscriptionModel is not null
+                : settings.SpeechModel is not null;
+        } catch (InvalidOperationException) {
+            return false;
+        }
+    }
+
     public static void EnsureAvailable(
         ProviderProfile provider,
         AgentProviderOperationKind operation)
     {
         if (operation is not AgentProviderOperationKind.TranscribeSpeech and
+            not AgentProviderOperationKind.TranscribeRealtimeSpeech and
+            not AgentProviderOperationKind.SynthesizeRealtimeSpeech and
             not AgentProviderOperationKind.SynthesizeSpeech)
         {
             throw new ArgumentOutOfRangeException(nameof(operation), operation, null);
         }
 
-        if (IsAvailable(provider))
+        if (IsAvailable(provider, operation))
         {
             return;
         }
@@ -390,6 +424,8 @@ public sealed record ProviderProfile(
     /// profiles).
     /// </summary>
     public string ConnectorPluginKey { get; init; } = string.Empty;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid? RuntimeGeneration { get; init; }
     public const string OpenAiConnectorKey = "provider.openai";
 
     /// <summary>

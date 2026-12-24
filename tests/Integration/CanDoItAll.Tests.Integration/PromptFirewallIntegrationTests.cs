@@ -19,7 +19,7 @@ public sealed class PromptFirewallIntegrationTests {
     [Fact]
     public async Task Revision_changes_take_effect_only_on_publication_and_inspection_evidence_excludes_content() {
         var password = Password();
-        await using var host = await CreateHostAsync(password, useInMemoryDatabase: false);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), useInMemoryDatabase: false);
         var client = host.Client;
         using var anonymous = await client.GetAsync(Path);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
@@ -58,15 +58,21 @@ public sealed class PromptFirewallIntegrationTests {
     [Fact]
     public async Task Training_is_explicit_and_reproducible_and_missing_pins_cannot_be_published() {
         var password = Password();
-        await using var host = await CreateHostAsync(password);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15));
         var client = host.Client;
         SetToken(client, (await LoginAsync(client, "admin", password)).Token);
         var samples = PromptSafetyCorpus.Samples().ToArray();
         using var invalid = await client.PostAsJsonAsync(Path + "/classifiers", samples.Take(4));
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var featureless = samples.ToArray();
+        featureless[0] = featureless[0] with { Input = "!!!" };
+        using var rejected = await client.PostAsJsonAsync(Path + "/classifiers", featureless);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<PromptTrainingReport[]>(Path + "/classifiers"))!);
         using var trained = await client.PostAsJsonAsync(Path + "/classifiers", samples);
         Assert.Equal(HttpStatusCode.OK, trained.StatusCode);
         var report = (await trained.Content.ReadFromJsonAsync<PromptTrainingReport>())!;
+        Assert.Equal(PromptRiskModel.CurrentVersion, report.ModelVersion);
         Assert.Equal(report, Assert.Single((await client.GetFromJsonAsync<PromptTrainingReport[]>(Path + "/classifiers"))!));
         var guard = host.App.Services.GetRequiredService<IPromptFirewall>();
         Assert.Equal(PromptInspection.Bypassed, await guard.InspectAsync(Input));
@@ -77,14 +83,15 @@ public sealed class PromptFirewallIntegrationTests {
         Assert.Equal(HttpStatusCode.OK, publish.StatusCode);
         Assert.True((await guard.InspectAsync(Input)).Allowed);
         var check = Assert.Single((await client.GetFromJsonAsync<PromptObservation[]>(Path + "/observations"))!);
-        Assert.Equal(PromptRiskModel.Train(samples, default).Predict(Sensitive), check.Score);
+        Assert.Equal(PromptRiskModel.Train(samples, default).Predict(Sensitive).Score, check.Score);
+        Assert.Equal(PromptEvidenceKind.Score, check.Evidence);
     }
 
     [Fact]
     public async Task Local_decision_exhaustion_is_bounded_and_cancelled_work_releases_capacity() {
         var password = Password();
         var probe = new Probe();
-        await using var host = await CreateHostAsync(password, configureServices: services => services.AddSingleton<IPromptDecisionProbe>(probe));
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15), configureServices: services => services.AddSingleton<IPromptDecisionProbe>(probe));
         SetToken(host.Client, (await LoginAsync(host.Client, "admin", password)).Token);
         var decision = Rule with { Mode = PromptProtection.Enforce, Detector = PromptDetector.Decision,
             ProviderId = Guid.NewGuid(), Model = "test", TimeoutMs = 10000 };
@@ -110,16 +117,22 @@ public sealed class PromptFirewallIntegrationTests {
         Assert.NotNull(document["paths"]?[Path]?["post"]);
         Assert.Empty(OpenApiDescriptionCoverage.FindGaps(document, Path));
         Assert.Empty(OpenApiDescriptionCoverage.FindGaps(document, "/api/decisions"));
+        var parameters = document["paths"]?["/api/decisions"]?["post"]?["parameters"]?.AsArray();
+        Assert.NotNull(parameters);
+        var key = Assert.Single(parameters, parameter => parameter?["name"]?.GetValue<string>() == "Idempotency-Key");
+        Assert.Equal("header", key?["in"]?.GetValue<string>());
+        Assert.False(key?["required"]?.GetValue<bool>() ?? false);
+        Assert.Contains("409", key?["description"]?.GetValue<string>());
     }
 
     [Fact]
     public async Task Semantic_uses_the_same_local_classifier_in_the_firewall_and_gallery_or_rejects_unavailable_activation() {
         var password = Password();
-        await using var host = await CreateHostAsync(password);
+        await using var host = await CreateHostAsync(password, firewallUntil: DateTimeOffset.UtcNow.AddMinutes(15));
         var client = host.Client;
         SetToken(client, (await LoginAsync(client, "admin", password)).Token);
         var draft = new PromptPolicyDraft(0, true, "Inspect locally", [
-            Rule with { Mode = PromptProtection.Enforce, Detector = PromptDetector.Semantic, TimeoutMs = 30000 }
+            Rule with { Mode = PromptProtection.Enforce, Detector = PromptDetector.Semantic, Low = 0, High = 1, TimeoutMs = 30000 }
         ]);
         using var activation = await client.PostAsJsonAsync(Path, draft);
         var firewall = host.App.Services.GetRequiredService<IPromptFirewall>();
@@ -131,7 +144,10 @@ public sealed class PromptFirewallIntegrationTests {
             await using var db = await factory.CreateDbContextAsync();
             var existing = new PromptPolicy(1, true, draft.Reason, draft.Rules, "previous-host", DateTimeOffset.UnixEpoch);
             db.Add(new PromptPolicyRecord { Revision = existing.Revision, Definition = JsonSerializer.Serialize(existing) });
+            var authority = await db.Set<PromptPolicyAuthority>().SingleAsync();
+            authority.Revision = existing.Revision;
             await db.SaveChangesAsync();
+            await host.App.Services.GetRequiredService<PromptPolicyCoordinator>().SynchronizeAsync(default);
             Assert.True(await firewall.AppliesAsync(Input.Channel));
             Assert.Equal(new PromptInspection(false, PromptVerdict.Unavailable), await firewall.InspectAsync(Input));
             using var disable = await client.PostAsJsonAsync(Path, draft with { ExpectedRevision = 1, Enabled = false });
@@ -155,13 +171,17 @@ public sealed class PromptFirewallIntegrationTests {
         }
         var history = (await client.GetFromJsonAsync<PromptObservation[]>(Path + "/observations"))!;
         Assert.Equal(3, history.Length);
+        Assert.Equal(PromptEvidenceKind.Benign, Assert.Single(history, row => row.Verdict == PromptVerdict.Clear).Evidence);
+        Assert.Equal(PromptEvidenceKind.Risk, Assert.Single(history, row => row.Verdict == PromptVerdict.Risk).Evidence);
+        Assert.Equal(PromptEvidenceKind.Ambiguous, Assert.Single(history, row => row.Verdict == PromptVerdict.Uncertain).Evidence);
         Assert.Null(Assert.Single(history, row => row.Verdict == PromptVerdict.Uncertain).Score);
     }
 
     private sealed class Probe : IPromptDecisionProbe {
         public TaskCompletionSource Full { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int calls;
-        public async Task<double> InspectAsync(PromptRule rule, string question, string input, CancellationToken token) {
+        public async Task<PromptProbeResult> InspectAsync(PromptProbeRequest request, CancellationToken token) {
+            await request.RevalidateAsync(token);
             var index = Interlocked.Increment(ref calls);
             if (index == 8) {
                 Full.TrySetResult();
@@ -169,7 +189,9 @@ public sealed class PromptFirewallIntegrationTests {
             if (index <= 8) {
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);
             }
-            return 0.95;
+            return index == 9
+                ? new(null, new(request.OperationId, PromptProbeOutcome.Capacity))
+                : new(0.95, new(request.OperationId, PromptProbeOutcome.Completed));
         }
     }
 }

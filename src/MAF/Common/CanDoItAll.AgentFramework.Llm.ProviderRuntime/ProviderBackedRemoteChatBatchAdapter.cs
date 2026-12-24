@@ -109,10 +109,9 @@ public sealed class ProviderBackedRemoteChatBatchAdapter(IProviderRuntimeProfile
             var profile = await ProfileAsync(context, token).ConfigureAwait(false);
             var payload = new ProviderRemoteBatchRequest(profile, context.Model, context.OperationId,
                 context.MaxOutputTokens, action, upload?.InputFileId, upload?.Binding, batchId, fileId, items);
-            descriptors.Upsert(profile, secretReferenceIdentity: profile.ApiKeyEnvironmentVariable);
-            var handle = await pool.GetRequiredAsync(profile.Id, token).ConfigureAwait(false);
+            var handle = await pool.AcquireAsync(descriptors, profile, token).ConfigureAwait(false);
             var query = new ProviderDispatchQuery(profile, AgentProviderCapabilityKind.RemoteBatch,
-                AgentProviderOperationKind.RemoteBatch, context.Model);
+                AgentProviderOperationKind.RemoteBatch, context.Model) { IsBackground = true };
             var request = new ProviderRuntimeDispatchRequest<ProviderRemoteBatchRequest>(query, payload, Guid.CreateVersion7());
             var reply = await handle.DispatchAsync(request, async (dispatch, ct) => {
                 ProviderBackedLlmInvocationAdapter.EnsureProviderKindMatches(dispatch.Descriptor, profile);

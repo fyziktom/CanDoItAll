@@ -23,9 +23,10 @@ public sealed class LlmChatsDatabaseTransferHandler(LlmChatTransferOptions optio
             .ConfigureAwait(false);
         return new DatabaseTransferItemPreview(
             Descriptor,
-            source.RecordCount > 0 && target.DefinitionCreateReceipts.Count == 0,
+            source.RecordCount > 0 && target.DefinitionCreateReceipts.Count == 0 && target.PromptClaims.Count == 0,
             $"{source.Definitions.Count} definition(s), {source.Conversations.Count} conversation(s), and {source.Operations.Count} operation(s) are available.",
             source.RecordCount == 0 ? "The source database does not contain LLM Chats data."
+                : target.PromptClaims.Count > 0 ? LlmChatsTransferDocument.RetainedPromptClaimReplacementError
                 : target.DefinitionCreateReceipts.Count > 0 ? LlmChatsTransferDocument.RetainedCreationReceiptReplacementError : null,
             source.RecordCount,
             target.RecordCount);
@@ -35,7 +36,7 @@ public sealed class LlmChatsDatabaseTransferHandler(LlmChatTransferOptions optio
         => operations.RunTransferAsync(context, new([
             typeof(LlmChatDefinitionRow), typeof(LlmChatDefinitionCreateReceiptRow), typeof(LlmChatDefinitionRevisionRow),
             typeof(LlmChatDefinitionTagRow), typeof(LlmChatConversationRow), typeof(LlmChatTranscriptRow), typeof(LlmChatMessageRow),
-            typeof(LlmChatOperationRow), typeof(LlmChatInvocationRecordRow), typeof(LlmChatOperationEventRow),
+            typeof(LlmChatOperationRow), typeof(LlmChatInvocationRecordRow), typeof(LlmChatOperationEventRow), typeof(LlmChatPromptClaimRow),
             .. HistoryTransferTargetPlan.EntityTypes
         ], [HistoryPartitionStore.InitializationLockKey]),
             (transfer, token) => TransferCoreAsync(context, transfer, token), cancellationToken: cancellationToken);

@@ -782,7 +782,7 @@ public sealed class LlmChatsApiPostgreSqlIntegrationTests
             });
     }
 
-    private static async Task<JsonElement> CreateActiveDefinitionAsync(HttpClient client)
+    internal static async Task<JsonElement> CreateActiveDefinitionAsync(HttpClient client)
     {
         var definition = await CreateDefinitionAsync(client, FastModel, thinkingEffort: null);
         return await ChangeDefinitionStatusAsync(
@@ -807,7 +807,7 @@ public sealed class LlmChatsApiPostgreSqlIntegrationTests
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
     }
 
-    private static void ConfigureProviderBoundary<TInvocationPort>(
+    internal static void ConfigureProviderBoundary<TInvocationPort>(
         IServiceCollection services,
         ProviderProfile provider,
         TInvocationPort invocationPort)
@@ -918,7 +918,7 @@ public sealed class LlmChatsApiPostgreSqlIntegrationTests
             descriptor.Lifetime));
     }
 
-    private static ProviderProfile CreateProvider()
+    internal static ProviderProfile CreateProvider()
         => new(
             ProviderId,
             "Private chat provider",
@@ -1107,7 +1107,7 @@ public sealed class LlmChatsApiPostgreSqlIntegrationTests
         return await ReadJsonAsync(response);
     }
 
-    private static async Task<JsonElement> CreateConversationAsync(
+    internal static async Task<JsonElement> CreateConversationAsync(
         HttpClient client,
         Guid definitionId,
         string title)
@@ -1149,7 +1149,7 @@ public sealed class LlmChatsApiPostgreSqlIntegrationTests
         return await WaitForOperationTerminalAsync(client, response.Headers.Location!.ToString());
     }
 
-    private static async Task<JsonElement> WaitForOperationTerminalAsync(HttpClient client, string location)
+    internal static async Task<JsonElement> WaitForOperationTerminalAsync(HttpClient client, string location)
     {
         for (var attempt = 0; attempt < 200; attempt++)
         {
@@ -1409,6 +1409,9 @@ internal sealed class CapacityTrackingLlmChatInvocationPort : ILlmInvocationPort
             request.Model,
             LlmStreamingDeliveryMode.Incremental,
             now);
+        if (request.RevalidateAsync is not null) {
+            await request.RevalidateAsync(cancellationToken);
+        }
         Enter(key);
         try
         {
@@ -1588,7 +1591,6 @@ internal sealed class ControllableLlmChatInvocationPort : ILlmInvocationPort, IL
         LlmInvocationRequest request,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        Interlocked.Increment(ref streamInvocationCount);
         var now = DateTimeOffset.UtcNow;
         yield return new LlmStreamingAttemptStarted(
             1,
@@ -1597,6 +1599,10 @@ internal sealed class ControllableLlmChatInvocationPort : ILlmInvocationPort, IL
             request.Model,
             LlmStreamingDeliveryMode.Incremental,
             now);
+        if (request.RevalidateAsync is not null) {
+            await request.RevalidateAsync(cancellationToken);
+        }
+        Interlocked.Increment(ref streamInvocationCount);
         var userText = request.Messages.Last(message => message.Role == LlmMessageRole.User).Text;
         if (userText.Contains("provider failure", StringComparison.Ordinal))
         {

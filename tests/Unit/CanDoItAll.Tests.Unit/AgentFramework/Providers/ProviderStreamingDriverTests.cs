@@ -8,6 +8,163 @@ namespace CanDoItAll.Tests.Unit.AgentFramework.Providers;
 
 public sealed class ProviderStreamingDriverTests
 {
+    private const int MaximumFrameCharacters = 1_048_576;
+
+    [Theory]
+    [InlineData(ProviderKind.OpenAi, false)]
+    [InlineData(ProviderKind.OpenAi, true)]
+    [InlineData(ProviderKind.Ollama, false)]
+    [InlineData(ProviderKind.Ollama, true)]
+    public async Task Oversized_unterminated_line_is_rejected_before_reading_the_rest_of_the_stream(
+        ProviderKind kind, bool requireComplete) {
+        var bytes = new byte[MaximumFrameCharacters * 2];
+        bytes.AsSpan().Fill((byte)'x');
+        using var stream = new FragmentedReadStream(bytes, 4096);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ReadStreamAsync(kind, requireComplete, stream));
+        Assert.Equal("Provider stream frame exceeded the configured size limit.", error.Message);
+        Assert.InRange(stream.Position, MaximumFrameCharacters + 1L, MaximumFrameCharacters + 4096L);
+    }
+
+    [Theory]
+    [InlineData(ProviderKind.OpenAi, false)]
+    [InlineData(ProviderKind.OpenAi, true)]
+    [InlineData(ProviderKind.Ollama, false)]
+    [InlineData(ProviderKind.Ollama, true)]
+    public async Task One_byte_segments_preserve_split_utf8_crlf_bare_cr_and_final_unterminated_line(
+        ProviderKind kind, bool requireComplete) {
+        var body = kind == ProviderKind.Ollama
+            ? "{\"message\":{\"content\":\"ž🦊\"},\"done\":false}\r\n\r{\"message\":{\"content\":\"ů\"},\"done\":true,\"done_reason\":\"stop\"}"
+            : "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ž🦊\"}}]}\r\n\r\n" +
+                "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ů\"},\"finish_reason\":\"stop\"}]}\r\rdata: [DONE]";
+        using var stream = new FragmentedReadStream(Encoding.UTF8.GetBytes(body), 1);
+        var updates = await ReadStreamAsync(kind, requireComplete, stream);
+        Assert.Equal(new[] { "ž🦊", "ů" }, updates.OfType<ProviderChatTextDelta>().Select(update => update.Text));
+        Assert.Equal("stop", Assert.Single(updates.OfType<ProviderChatCompleted>()).FinishReason);
+    }
+
+    [Theory]
+    [InlineData(ProviderKind.OpenAi)]
+    [InlineData(ProviderKind.Ollama)]
+    public async Task Exact_line_limit_and_a_crlf_across_blocks_are_accepted(ProviderKind kind) {
+        var data = kind == ProviderKind.Ollama
+            ? """{"message":{"content":"ok"},"done":true,"done_reason":"stop"}"""
+            : """data: {"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}""";
+        var body = new string(' ', 1022) + "\n" + data.PadRight(MaximumFrameCharacters) + "\r\n\r\n";
+        if (kind == ProviderKind.OpenAi) {
+            body += "data: [DONE]\r\n\r\n";
+        }
+        using var stream = new FragmentedReadStream(Encoding.UTF8.GetBytes(body), 3 * 1024);
+        var updates = await ReadStreamAsync(kind, true, stream);
+        Assert.Equal("ok", Assert.Single(updates.OfType<ProviderChatTextDelta>()).Text);
+        Assert.Single(updates.OfType<ProviderChatCompleted>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Full_byte_block_with_a_multibyte_character_does_not_wait_for_another_read(bool requireComplete) {
+        const string frame = """{"message":{"content":"ž"},"done":true,"done_reason":"stop"}""";
+        var padding = new string(' ', 1024 - Encoding.UTF8.GetByteCount(frame) - 1);
+        var bytes = Encoding.UTF8.GetBytes(frame + padding + "\n");
+        using var stream = new FragmentedReadStream(bytes, 1024, rejectReadPastEnd: true);
+        var updates = await ReadStreamAsync(ProviderKind.Ollama, requireComplete, stream);
+        Assert.Equal("ž", Assert.Single(updates.OfType<ProviderChatTextDelta>()).Text);
+        Assert.Single(updates.OfType<ProviderChatCompleted>());
+    }
+
+    [Fact]
+    public async Task Unprotected_stream_keeps_bom_detection_when_the_preamble_is_fragmented() {
+        const string data = """{"message":{"content":"město"},"done":true}""";
+        foreach (var encoding in new[] { Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode, Encoding.UTF32 }) {
+            using var stream = new FragmentedReadStream([.. encoding.GetPreamble(), .. encoding.GetBytes(data)], 1);
+            var updates = await ReadStreamAsync(ProviderKind.Ollama, false, stream);
+            Assert.Equal("město", Assert.Single(updates.OfType<ProviderChatTextDelta>()).Text);
+        }
+    }
+
+    [Fact]
+    public async Task Protected_stream_rejects_an_unfinished_utf8_sequence_at_eof() {
+        using var stream = new FragmentedReadStream([0xe2, 0x82], 1);
+        await Assert.ThrowsAsync<DecoderFallbackException>(() => ReadStreamAsync(ProviderKind.Ollama, true, stream));
+    }
+
+    [Fact]
+    public async Task Sse_event_cannot_evade_the_aggregate_limit_using_individually_valid_lines() {
+        var half = new string('x', MaximumFrameCharacters / 2);
+        using var stream = new FragmentedReadStream(Encoding.UTF8.GetBytes($"data: {half}\ndata: {half}\n\n"), 4096);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ReadStreamAsync(ProviderKind.OpenAi, true, stream));
+        Assert.Equal("Provider stream frame exceeded the configured size limit.", error.Message);
+    }
+
+    private static async Task<List<ProviderChatStreamingUpdate>> ReadStreamAsync(ProviderKind kind, bool requireComplete, Stream stream) {
+        var ollama = kind == ProviderKind.Ollama;
+        var handler = new StreamingHandler("", ollama ? "application/x-ndjson" : "text/event-stream", stream);
+        using var client = new HttpClient(handler);
+        IProviderStreamingChatCompletionDriver driver = ollama
+            ? new OllamaProviderDriver(client)
+            : new OpenAiProviderDriver(client, new FixedCredentialResolver("test-key"));
+        var provider = CreateProvider(kind, ollama ? "http://ollama.test" : "https://api.openai.test/v1", "stream");
+        return await CollectAsync(driver.StreamChatAsync(CreateRequest(provider) with { RequireCompleteResponse = requireComplete }));
+    }
+
+    [Theory]
+    [InlineData(ProviderKind.OpenAi, false)]
+    [InlineData(ProviderKind.OpenAi, true)]
+    [InlineData(ProviderKind.AzureOpenAi, true)]
+    [InlineData(ProviderKind.Ollama, false)]
+    [InlineData(ProviderKind.Ollama, true)]
+    public async Task Only_a_protected_stream_requires_a_confirmed_stop(ProviderKind kind, bool requireComplete) {
+        var ollama = kind == ProviderKind.Ollama;
+        var data = ollama
+            ? """{"message":{"content":"answer"},"done":true}"""
+            : """
+              data: {"choices":[{"index":0,"delta":{"content":"answer"}}]}
+
+              data: [DONE]
+
+              """;
+        var handler = new StreamingHandler(data, ollama ? "application/x-ndjson" : "text/event-stream");
+        using var client = new HttpClient(handler);
+        var resolver = new FixedCredentialResolver("test-key");
+        IProviderStreamingChatCompletionDriver driver = kind switch {
+            ProviderKind.OpenAi => new OpenAiProviderDriver(client, resolver),
+            ProviderKind.AzureOpenAi => new AzureOpenAiProviderDriver(client, resolver),
+            _ => new OllamaProviderDriver(client)
+        };
+        var url = kind switch {
+            ProviderKind.OpenAi => "https://api.openai.test/v1",
+            ProviderKind.AzureOpenAi => "https://azure-openai.test",
+            _ => "http://ollama.test"
+        };
+        var profile = CreateProvider(kind, url, "stream");
+        var request = CreateRequest(profile) with { RequireCompleteResponse = requireComplete };
+        if (requireComplete) {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => CollectAsync(driver.StreamChatAsync(request)));
+        } else {
+            var updates = await CollectAsync(driver.StreamChatAsync(request));
+            Assert.Equal("answer", Assert.Single(updates.OfType<ProviderChatTextDelta>()).Text);
+            Assert.Single(updates.OfType<ProviderChatCompleted>());
+        }
+    }
+
+    [Fact]
+    public async Task Protected_responses_only_release_the_single_complete_terminal_message() {
+        var handler = new StreamingHandler(
+            """
+            data: {"type":"response.output_text.delta","delta":"unconfirmed"}
+
+            data: {"type":"response.completed","response":{"model":"gpt-responses","status":"completed","output":[{"type":"message","status":"completed","content":[{"type":"output_text","text":"confirmed"}]}]}}
+
+            """, "text/event-stream");
+        using var client = new HttpClient(handler);
+        var driver = new OpenAiProviderDriver(client, new FixedCredentialResolver("test-key"));
+        var provider = CreateProvider(ProviderKind.OpenAi, "https://api.openai.test/v1", "gpt-responses",
+            ProviderTransportKind.Responses);
+        var updates = await CollectAsync(driver.StreamChatAsync(CreateRequest(provider) with { RequireCompleteResponse = true }));
+        Assert.Equal("confirmed", Assert.Single(updates.OfType<ProviderChatTextDelta>()).Text);
+        Assert.Single(updates.OfType<ProviderChatCompleted>());
+    }
+
     [Fact]
     public async Task OpenAi_chat_completions_preserves_utf8_across_fragmented_sse_and_reports_usage()
     {
@@ -187,7 +344,7 @@ public sealed class ProviderStreamingDriverTests
             => ProviderDriverCredential.Resolved(apiKey);
     }
 
-    private sealed class StreamingHandler(string body, string contentType) : HttpMessageHandler
+    private sealed class StreamingHandler(string body, string contentType, Stream? responseStream = null) : HttpMessageHandler
     {
         public string RequestBody { get; private set; } = string.Empty;
 
@@ -207,13 +364,13 @@ public sealed class ProviderStreamingDriverTests
                 ? Assert.Single(values)
                 : string.Empty;
             var bytes = Encoding.UTF8.GetBytes(body.Replace("\r\n", "\n", StringComparison.Ordinal));
-            var content = new StreamContent(new FragmentedReadStream(bytes));
+            var content = new StreamContent(responseStream ?? new FragmentedReadStream(bytes));
             content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(contentType);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
         }
     }
 
-    private sealed class FragmentedReadStream(byte[] bytes) : Stream
+    private sealed class FragmentedReadStream(byte[] bytes, int? fixedSize = null, bool rejectReadPastEnd = false) : Stream
     {
         private int position;
         private int fragmentSize = 1;
@@ -263,10 +420,13 @@ public sealed class ProviderStreamingDriverTests
         {
             if (position >= bytes.Length)
             {
+                if (rejectReadPastEnd) {
+                    throw new InvalidOperationException("The complete frame was already delivered.");
+                }
                 return 0;
             }
 
-            var count = Math.Min(Math.Min(destination.Length, fragmentSize), bytes.Length - position);
+            var count = Math.Min(Math.Min(destination.Length, fixedSize ?? fragmentSize), bytes.Length - position);
             bytes.AsSpan(position, count).CopyTo(destination);
             position += count;
             fragmentSize = fragmentSize == 3 ? 1 : fragmentSize + 1;

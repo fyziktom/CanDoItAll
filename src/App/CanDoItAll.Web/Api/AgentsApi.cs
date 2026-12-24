@@ -1379,16 +1379,19 @@ internal static class AgentsApi
         IProviderRuntimeAdministrationService providerAdministration,
         CancellationToken cancellationToken)
     {
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.ProviderTest,
-            PromptProtectionApi.ProviderInput(request.SystemPrompt, request.Messages, request.Prompt))) is { } denied) {
-            return denied;
-        }
         try
         {
-            return Results.Ok(await providerAdministration.RunProviderTestChatAsync(
-                providerId,
-                ProviderHistoryRequestContext.WithCaller(request, context),
-                cancellationToken));
+            var (approved, denied) = await PromptProtectionApi.AuthorizeProviderAsync(context, request, Guid.CreateVersion7());
+            if (denied is not null) {
+                return denied;
+            }
+            var result = await providerAdministration.RunProviderTestChatAsync(providerId, approved!, cancellationToken);
+            await approved!.RevalidateAsync!(cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (CanDoItAll.Modules.Prompts.PromptPolicyUnavailableException) {
+            var inspection = new PromptInspection(false, PromptVerdict.Unavailable);
+            return PromptProtectionApi.Failure(inspection.StatusCode, inspection.Code, inspection.Message);
         }
         catch (ProviderFailureBoundaryException exception) when (exception.IsPromptRejection) {
             var verdict = exception.DiagnosticStatusCode switch {
@@ -1940,8 +1943,8 @@ internal static class AgentsApi
     /// Each command is admitted as an activity operation, identified by <c>activityOperationId</c> or a
     /// server-generated identifier and returned in the <c>X-CanDoItAll-Agent-Operation-Id</c> response header. Progress
     /// can be followed with <c>GET /api/agents/execution-operations/{operationId}/events/stream</c> while the request
-    /// runs (it answers 404 until the operation is admitted). The identifier is not an idempotency key: use a new one
-    /// for every attempt.
+    /// runs (it answers 404 until the operation is admitted). An explicit ID reserves one inspection across chat and
+    /// run endpoints. A new ID starts independent work and can incur additional costs.
     ///
     /// The request waits for the run; cancelling the request cancels the run, which is then stored as failed with the
     /// outcome Cancelled. After any response, read <c>GET /api/agents/execution-runs/{executionRunId}</c> for the
@@ -1964,8 +1967,10 @@ internal static class AgentsApi
     /// (<c>agents.provider-request-incompatible</c>; the body names the run).
     /// </response>
     /// <response code="409">
-    /// The activity operation identifier is already in use (<c>agents.execution-operation-duplicate</c>); nothing ran.
-    /// Retry with a new identifier.
+    /// <c>agents.execution-operation-pending</c> means wait for the original operation. A changed request
+    /// returns <c>agents.execution-operation-conflict</c>. A used ID returns <c>agents.execution-operation-duplicate</c>.
+    /// For <c>agents.execution-operation-reconciliation-required</c> or <c>agents.result-withheld</c>, reconcile
+    /// the original outcome before issuing any new command.
     /// </response>
     /// <response code="410">
     /// The activity operation identifier was used before and its stream was evicted
@@ -1999,12 +2004,17 @@ internal static class AgentsApi
         {
             return validation;
         }
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentChatApi, request.Prompt, agentId,
-            HasAttachments: request.AttachmentPaths is { Count: > 0 })) is { } denied) {
+        var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
+        var attachments = request.AttachmentPaths?.ToArray();
+        var (authorization, failure) = await AgentPromptAdmission.ChatAsync(context, workspaceService, agentId,
+            request, operationId, attachments);
+        if (failure is not null) {
+            return failure;
+        }
+        if (await PromptProtectionApi.CheckAgentAsync(context, agentId, authorization) is { } denied) {
             return denied;
         }
-
-        var operationId = request.ActivityOperationId ?? AgentExecutionOperationId.New();
+        cancellationToken.ThrowIfCancellationRequested();
         AgentActivityApiResults.SetOperationIdHeader(context.Response, operationId);
         try
         {
@@ -2017,8 +2027,10 @@ internal static class AgentsApi
                     Context = ProviderHistoryRequestContext.ForExecution(null, context)
                 },
                 cancellationToken,
-                request.AttachmentPaths);
-            return Results.Ok(AgentApiResponseMapper.ToChatRunResult(result));
+                attachments);
+            return await PromptProtectionApi.CheckAgentAsync(context, agentId, authorization) is null
+                ? Results.Ok(AgentApiResponseMapper.ToChatRunResult(result))
+                : Results.Conflict(AgentActivityApiResults.WithheldResult(context));
         }
         catch (AgentExecutionActivityAdmissionException exception)
         {
@@ -2378,8 +2390,8 @@ internal static class AgentsApi
     ///
     /// The command is admitted as an activity operation (<c>activityOperationId</c> or a server-generated identifier,
     /// returned in the <c>X-CanDoItAll-Agent-Operation-Id</c> header; follow it with
-    /// <c>GET /api/agents/execution-operations/{operationId}/events/stream</c>). It is not an idempotency key: use a
-    /// new identifier for every attempt. Cancelling the request cancels the run, which is then stored as failed with
+    /// <c>GET /api/agents/execution-operations/{operationId}/events/stream</c>). Explicit identifiers are reserved
+    /// before inspection across chat and run endpoints. Cancelling the request cancels the run, which is stored with
     /// the outcome Cancelled. After any response, read <c>GET /api/agents/execution-runs/{executionRunId}</c>.
     ///
     /// An unknown agent or session, a session of another agent, a session busy with another run or waiting for
@@ -2413,8 +2425,10 @@ internal static class AgentsApi
     /// this status.
     /// </response>
     /// <response code="409">
-    /// The activity operation identifier is already in use (<c>agents.execution-operation-duplicate</c>); nothing ran.
-    /// Retry with a new identifier.
+    /// <c>agents.execution-operation-pending</c> means wait for the original operation. A changed request
+    /// returns <c>agents.execution-operation-conflict</c>. A used ID returns <c>agents.execution-operation-duplicate</c>.
+    /// For <c>agents.execution-operation-reconciliation-required</c> or <c>agents.result-withheld</c>, reconcile
+    /// the original outcome before issuing any new command.
     /// </response>
     /// <response code="410">
     /// The activity operation identifier was used before and its stream was evicted
@@ -2447,6 +2461,7 @@ internal static class AgentsApi
                 AutoApprovePendingToolCalls: request.AutoApprovePendingToolCalls,
                 InputAttachmentPaths: request.InputAttachmentPaths,
                 JsonSchemaOutput: request.StructuredOutput),
+            request.ActivityOperationId.HasValue,
             workspaceService,
             context,
             cancellationToken);
@@ -2499,7 +2514,10 @@ internal static class AgentsApi
     /// this status.
     /// </response>
     /// <response code="409">
-    /// The activity operation identifier is already in use (<c>agents.execution-operation-duplicate</c>); nothing ran.
+    /// <c>agents.execution-operation-pending</c> means wait for the original operation. A changed request
+    /// returns <c>agents.execution-operation-conflict</c>. A used ID returns <c>agents.execution-operation-duplicate</c>.
+    /// For <c>agents.execution-operation-reconciliation-required</c> or <c>agents.result-withheld</c>, reconcile
+    /// the original outcome before issuing any new command.
     /// </response>
     /// <response code="410">
     /// The activity operation identifier was used before and its stream was evicted
@@ -2531,6 +2549,7 @@ internal static class AgentsApi
                 AutoApprovePendingToolCalls: request.AutoApprovePendingToolCalls,
                 InputAttachmentPaths: request.InputAttachmentPaths,
                 JsonSchemaOutput: request.StructuredOutput),
+            request.ActivityOperationId.HasValue,
             workspaceService,
             context,
             cancellationToken);
@@ -3013,6 +3032,7 @@ internal static class AgentsApi
 
     private static async Task<IResult> StartExecutionRunAsync(
         ExecutionRunRequest request,
+        bool suppliedId,
         IAgentFrameworkWorkspaceService workspaceService,
         HttpContext context,
         CancellationToken cancellationToken)
@@ -3027,11 +3047,15 @@ internal static class AgentsApi
         {
             return validation;
         }
-        if (await PromptProtectionApi.CheckAsync(context, new(PromptChannel.AgentRunApi, request.Prompt, request.AgentId,
-            HasAttachments: request.InputAttachmentPaths is { Count: > 0 })) is { } denied) {
+        request = request with { InputAttachmentPaths = request.InputAttachmentPaths?.ToArray() };
+        var (authorization, failure) = await AgentPromptAdmission.RunAsync(context, workspaceService, request, suppliedId);
+        if (failure is not null) {
+            return failure;
+        }
+        if (await PromptProtectionApi.CheckAgentAsync(context, request.AgentId, authorization) is { } denied) {
             return denied;
         }
-
+        cancellationToken.ThrowIfCancellationRequested();
         AgentActivityApiResults.SetOperationIdHeader(
             context.Response,
             request.InitialActivityOperationId);
@@ -3040,16 +3064,13 @@ internal static class AgentsApi
             var result = await workspaceService.ExecuteRunAsync(request with {
                 Context = ProviderHistoryRequestContext.ForExecution(request.Context, context)
             }, cancellationToken);
-            return Results.Ok(AgentApiResponseMapper.ToExecutionRunResult(result));
+            return await PromptProtectionApi.CheckAgentAsync(context, request.AgentId, authorization) is null
+                ? Results.Ok(AgentApiResponseMapper.ToExecutionRunResult(result))
+                : Results.Conflict(AgentActivityApiResults.WithheldResult(context));
         }
         catch (AgentJsonSchemaOutputContractException exception)
         {
-            return ApiEndpointResults.AgentValidationFailure(
-                context,
-                exception.Message,
-                exception.Code,
-                request.AgentId,
-                chatSessionId: request.ChatSessionId);
+            return PromptProtectionApi.AgentSchemaFailure(context, exception, request.AgentId, request.ChatSessionId);
         }
         catch (AgentExecutionActivityAdmissionException exception)
         {
@@ -3249,10 +3270,10 @@ internal sealed record ChatSessionRenameApiRequest(string Title, string? Expecte
 /// <param name="ActivityOperationId">
 /// Optional identifier of the activity operation for this command, as a GUID string. Choose it to follow the progress
 /// with <c>GET /api/agents/execution-operations/{operationId}/events/stream</c> while the command runs; when null or
-/// omitted the server generates one. It is returned in the <c>X-CanDoItAll-Agent-Operation-Id</c> header. It is not an
-/// idempotency key: an identifier the server still retains is rejected with HTTP 409
-/// <c>agents.execution-operation-duplicate</c> or 410 <c>agents.execution-operation-evicted</c>, so use a new one for
-/// every command. The all-zero GUID or a non-GUID value is rejected before the command runs.
+/// omitted the server generates one. Explicit identifiers are reserved before inspection across chat and runs.
+/// A duplicate receives HTTP 409 without replaying the original response. Wait for a pending operation, and
+/// reconcile an uncertain outcome before issuing another command. A new identifier can incur new costs.
+/// The all-zero GUID or a non-GUID value is rejected before the command runs.
 /// </param>
 internal sealed record AgentChatApiRequest(
     Guid? ChatSessionId,
@@ -3349,8 +3370,8 @@ internal sealed record PendingApprovalDecisionApiRequest(string ApprovalId, bool
 /// <param name="ActivityOperationId">
 /// Optional identifier of the activity operation for this command, as a GUID string; when null or omitted the server
 /// generates one. It is returned in the <c>X-CanDoItAll-Agent-Operation-Id</c> header and can be followed with
-/// <c>GET /api/agents/execution-operations/{operationId}/events/stream</c>. It is not an idempotency key: use a new
-/// identifier for every attempt.
+/// <c>GET /api/agents/execution-operations/{operationId}/events/stream</c>. A duplicate explicit identifier cannot
+/// start a new inspection or return the original response. A new identifier can incur additional costs.
 /// </param>
 internal sealed record AgentExecutionRunApiRequest(
     Guid AgentId,
@@ -3390,8 +3411,8 @@ internal sealed record AgentExecutionRunApiRequest(
 /// </param>
 /// <param name="ActivityOperationId">
 /// Optional identifier of the activity operation for this command, as a GUID string; when null or omitted the server
-/// generates one. It is returned in the <c>X-CanDoItAll-Agent-Operation-Id</c> header. Use a new identifier for every
-/// attempt.
+/// generates one. Explicit identifiers are reserved before inspection across chat and run endpoints. A new
+/// identifier can incur additional costs.
 /// </param>
 internal sealed record AgentExecutionRunStartApiRequest(
     string Prompt,

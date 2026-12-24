@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Operations;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 using CanDoItAll.SharedKernel;
 using Microsoft.AspNetCore.WebUtilities;
@@ -30,7 +31,7 @@ internal static class LlmChatApiResults
             retryable: operationId is null ? null : IsRetryable(code));
     }
 
-    public static IResult FromOperationFailure(CanDoItAll.AgentFramework.Llm.SimpleChats.Operations.LlmChatOperation operation)
+    public static IResult FromOperationFailure(LlmChatOperation operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
         var code = string.IsNullOrWhiteSpace(operation.FailureCode)
@@ -40,11 +41,13 @@ internal static class LlmChatApiResults
             StatusCodeFor(code),
             code,
             operationId: operation.Id.Value,
-            retryable: IsRetryable(code));
+            retryable: IsRetryable(code, operation));
     }
 
-    public static bool IsRetryable(string code)
-        => code is
+    public static bool IsRetryable(string code, LlmChatOperation? operation = null)
+        => operation?.ProviderDispatchStartedAtUtc is null && operation?.PromptInspectionId is null &&
+           operation?.Status != LlmChatOperationStatus.RecoveryRequired && code is
+            LlmChatErrorCodes.OutputCapacity or
             LlmChatErrorCodes.ProviderUnavailable or
             LlmChatErrorCodes.DispatcherUnavailable or
             LlmChatErrorCodes.DeadlineExceeded or
@@ -54,6 +57,12 @@ internal static class LlmChatApiResults
     private static int StatusCodeFor(string code)
         => code switch
         {
+            LlmChatErrorCodes.OutputCapacity => StatusCodes.Status429TooManyRequests,
+            _ when code == new PromptInspection(false, PromptVerdict.Capacity).Code => StatusCodes.Status429TooManyRequests,
+            _ when code == new PromptInspection(false, PromptVerdict.Unavailable).Code => StatusCodes.Status503ServiceUnavailable,
+            _ when code == new PromptInspection(false, PromptVerdict.Risk).Code ||
+                code == new PromptInspection(false, PromptVerdict.Uncertain).Code => StatusCodes.Status422UnprocessableEntity,
+            LlmChatErrorCodes.OutputWithheld => StatusCodes.Status409Conflict,
             LlmChatErrorCodes.DefinitionNotFound or
             LlmChatErrorCodes.ConversationNotFound or
             LlmChatErrorCodes.OperationNotFound => StatusCodes.Status404NotFound,
@@ -63,6 +72,9 @@ internal static class LlmChatApiResults
             LlmChatErrorCodes.TranscriptRevisionConflict or
             LlmChatErrorCodes.ActiveTurnConflict or
             LlmChatErrorCodes.OperationIdConflict or
+            LlmChatErrorCodes.PromptAdmissionPending or
+            LlmChatErrorCodes.PromptReconciliationRequired or
+            LlmChatErrorCodes.AuthorizationChanged or
             LlmChatErrorCodes.OperationRecoveryRequired or
             LlmChatErrorCodes.RuntimeProfileChanged or
             LlmChatErrorCodes.Cancelled or
@@ -128,6 +140,10 @@ internal static class LlmChatApiResults
         => response.Headers.ETag = $"\"{concurrencyToken.ToString(CultureInfo.InvariantCulture)}\"";
 
     public static IResult UnavailableDefinition() => Problem(StatusCodes.Status404NotFound, LlmChatErrorCodes.DefinitionNotFound);
+
+    public static IResult UnavailableConversation(Guid? operationId) => Problem(StatusCodes.Status404NotFound,
+        operationId.HasValue ? LlmChatErrorCodes.OperationNotFound : LlmChatErrorCodes.ConversationNotFound,
+        operationId: operationId, retryable: operationId.HasValue ? false : null);
 
     private static IResult Problem(
         int statusCode,

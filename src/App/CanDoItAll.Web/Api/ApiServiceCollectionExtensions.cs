@@ -57,6 +57,9 @@ public static class ApiServiceCollectionExtensions
         services.TryAddScoped<ApiTokenAdministrationService>();
         services.TryAddScoped<MemoryProviderApiService>();
         services.TryAddScoped<WebCurrentPrincipalResolver>();
+        services.TryAddScoped<CanDoItAll.AgentFramework.Llm.SimpleChats.Ports.ILlmChatExecutionAuthority, WebLlmChatExecutionAuthority>();
+        services.TryAddSingleton<PromptFirewallApiGate>();
+        services.Replace(ServiceDescriptor.Scoped<CanDoItAll.Modules.Prompts.IPromptFirewallApiWindow, WebPromptPolicyAccess>());
         services.Replace(ServiceDescriptor.Scoped<CanDoItAll.Modules.Prompts.IPromptTestSuiteAccess, WebPromptTestSuiteAccess>());
         services.TryAddScoped<CanDoItAll.Modules.Prompts.IPromptAuditIdentity, WebPromptAuditIdentity>();
         services.TryAddScoped<CanDoItAll.Modules.Prompts.IPromptExperimentInvoker, WebPromptExperimentInvoker>();
@@ -126,6 +129,11 @@ public static class ApiServiceCollectionExtensions
                 policy.RequireAuthenticatedUser();
                 policy.RequireAssertion(context => context.Resource is HttpContext http &&
                     http.Features.Get<ValidatedApiCredential>()?.Session is not null);
+            });
+            options.AddPolicy(ApiAccessScopeNames.ManagePromptFirewall, policy => {
+                policy.RequireAuthenticatedUser();
+                policy.RequireAssertion(context => context.Resource is HttpContext http &&
+                    http.RequestServices.GetRequiredService<PromptFirewallApiGate>().Admit(http));
             });
             options.AddPolicy(ApiAuthorizationPolicies.ManageAccess, policy => {
                 policy.RequireAuthenticatedUser();

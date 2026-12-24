@@ -6,6 +6,10 @@ window.CanDoItAll.agentFramework.voice = (function () {
     const ownerStates = new Map();
     const recordingChunkMilliseconds = 25000;
     const maximumRecordingMilliseconds = 5 * 60 * 1000;
+    const maximumAudioBytes = 25 * 1024 * 1024;
+    const maximumRecordingChunks = 12;
+    const maximumPlaybackBytes = maximumAudioBytes + 44;
+    const maximumQueuedParts = 2;
 
     function normalizeOwnerId(ownerId) {
         if (typeof ownerId !== "string" || !ownerId.trim()) {
@@ -21,6 +25,7 @@ window.CanDoItAll.agentFramework.voice = (function () {
             disposed: false,
             recordingGeneration: 0,
             mediaRecorder: null,
+            live: null,
             stream: null,
             chunks: [],
             pendingRecordingStop: null,
@@ -59,7 +64,7 @@ window.CanDoItAll.agentFramework.voice = (function () {
     async function startRecordingForOwner(ownerId) {
         ensureSupported();
         const state = getOrCreateOwnerState(ownerId);
-        if (state.pendingRecordingStop) {
+        if (state.pendingRecordingStop || state.live) {
             throw new Error("Audio recording is still being processed for this owner.");
         }
 
@@ -94,6 +99,17 @@ window.CanDoItAll.agentFramework.voice = (function () {
         state.mediaRecorder = recorder;
         recorder.ondataavailable = event => {
             if (state.mediaRecorder === recorder && event.data && event.data.size > 0) {
+                const total = state.chunks.reduce((sum, chunk) => sum + chunk.size, event.data.size);
+                if (state.chunks.length >= maximumRecordingChunks || total > maximumAudioBytes) {
+                    const error = new Error("The recording exceeds the audio size or chunk limit.");
+                    if (state.pendingRecordingStop?.recorder === recorder) {
+                        state.pendingRecordingStop.cancel(error);
+                    } else {
+                        state.recordingFailure = error;
+                        releaseRecording(state, recorder);
+                    }
+                    return;
+                }
                 state.chunks.push(event.data);
             }
         };
@@ -147,20 +163,16 @@ window.CanDoItAll.agentFramework.voice = (function () {
                 const recordedChunks = state.chunks.slice();
                 releaseRecording(state, recorder);
                 try {
-                    const recordingChunks = await Promise.all(recordedChunks.map(async (chunk, index) => {
-                        const chunkContentType = chunk.type || contentType;
-                        return {
-                            base64: await blobToBase64(chunk),
-                            contentType: chunkContentType,
-                            fileName: resolveChunkFileName(chunkContentType, index)
-                        };
-                    }));
-                    const base64 = recordingChunks.length === 1 ? recordingChunks[0].base64 : "";
+                    const recording = new Blob(recordedChunks, { type: contentType });
+                    if (recording.size > maximumAudioBytes) {
+                        throw new Error("The recording exceeds the audio size limit.");
+                    }
+                    const base64 = recording.size ? await blobToBase64(recording) : "";
                     complete(() => resolve({
                         base64,
                         contentType,
                         fileName: resolveFileName(contentType),
-                        chunks: recordingChunks
+                        chunks: []
                     }));
                 } catch (error) {
                     complete(() => reject(error));
@@ -265,17 +277,6 @@ window.CanDoItAll.agentFramework.voice = (function () {
         return "voice-input.webm";
     }
 
-    function resolveChunkFileName(contentType, index) {
-        const fileName = resolveFileName(contentType);
-        const extensionIndex = fileName.lastIndexOf(".");
-        const suffix = `-${index + 1}`;
-        if (extensionIndex < 0) {
-            return `${fileName}${suffix}`;
-        }
-
-        return `${fileName.substring(0, extensionIndex)}${suffix}${fileName.substring(extensionIndex)}`;
-    }
-
     function normalizePlaybackContentType(contentType) {
         const normalized = (contentType || "audio/mpeg").trim().toLowerCase();
         if (normalized === "audio/opus") {
@@ -299,15 +300,13 @@ window.CanDoItAll.agentFramework.voice = (function () {
         return bytes;
     }
 
-    function timeoutAfter(milliseconds) {
-        return new Promise((_, reject) => {
-            window.setTimeout(() => reject(new Error("Audio playback did not start in time.")), milliseconds);
-        });
-    }
-
     function createAudioPayload(state, base64, contentType) {
         if (!base64) {
             throw new Error("Audio payload is empty.");
+        }
+        if (base64.length > 4 * Math.ceil(maximumPlaybackBytes / 3) ||
+            state.queuedAudioPayloads.size >= maximumQueuedParts) {
+            throw new Error("Audio playback capacity exceeded.");
         }
 
         const playbackContentType = normalizePlaybackContentType(contentType);
@@ -316,7 +315,11 @@ window.CanDoItAll.agentFramework.voice = (function () {
             throw new Error(`Browser audio playback does not support ${playbackContentType}.`);
         }
 
-        const blob = new Blob([base64ToBytes(base64)], { type: playbackContentType });
+        const bytes = base64ToBytes(base64);
+        if (bytes.length === 0 || bytes.length > maximumPlaybackBytes) {
+            throw new Error("Invalid playback size.");
+        }
+        const blob = new Blob([bytes], { type: playbackContentType });
         const payload = {
             contentType: playbackContentType,
             url: URL.createObjectURL(blob),
@@ -355,12 +358,14 @@ window.CanDoItAll.agentFramework.voice = (function () {
 
         return new Promise((resolve, reject) => {
             let completed = false;
+            let startup;
             const cleanup = () => {
                 if (completed) {
                     return;
                 }
 
                 completed = true;
+                window.clearTimeout(startup);
                 audio.onended = null;
                 audio.onerror = null;
                 if (state.currentAudio === audio) {
@@ -393,11 +398,16 @@ window.CanDoItAll.agentFramework.voice = (function () {
             };
 
             const rejectPlayback = error => {
+                if (completed) {
+                    return;
+                }
+                audio.pause();
                 cleanup();
                 reject(new Error(`Audio playback failed for ${payload.contentType}: ${error?.message || error}`));
             };
             try {
-                Promise.race([audio.play(), timeoutAfter(5000)]).catch(rejectPlayback);
+                startup = window.setTimeout(() => rejectPlayback(new Error("Audio playback did not start in time.")), 5000);
+                Promise.resolve(audio.play()).then(() => window.clearTimeout(startup), rejectPlayback);
             } catch (error) {
                 rejectPlayback(error);
             }
@@ -434,9 +444,9 @@ window.CanDoItAll.agentFramework.voice = (function () {
         const state = getOrCreateOwnerState(ownerId);
         const payload = createAudioPayload(state, base64, contentType);
         const generation = state.playbackGeneration;
-        state.playbackQueue = state.playbackQueue.then(
-            () => playAudioPayload(state, payload, generation).catch(error => console.error(error)),
-            () => playAudioPayload(state, payload, generation).catch(error => console.error(error)));
+        const play = () => playAudioPayload(state, payload, generation);
+        state.playbackQueue = state.playbackQueue.then(play, play);
+        await state.playbackQueue;
     }
 
     async function playAudioForOwner(ownerId, base64, contentType) {
@@ -451,6 +461,125 @@ window.CanDoItAll.agentFramework.voice = (function () {
         }
     }
 
+    async function startLiveForOwner(ownerId, sink) {
+        const state = getOrCreateOwnerState(ownerId);
+        if (state.live || state.mediaRecorder || state.pendingRecordingStop) {
+            throw new Error("Another recording is active.");
+        }
+        const live = { sink, next: 0, pending: Promise.resolve(), stopping: false };
+        state.live = live;
+        state.recordingFailure = null;
+        const current = () => !state.disposed && state.live === live;
+        const abort = () => {
+            if (!current()) {
+                return;
+            }
+            state.recordingFailure = new Error("Live recording stopped. Check microphone access and connectivity.");
+            releaseLive(state, true);
+        };
+        try {
+            live.context = new AudioContext({ sampleRate: 24000 });
+            if (live.context.sampleRate !== 24000 || !live.context.audioWorklet) {
+                throw new Error("24 kHz live audio is unavailable.");
+            }
+            await live.context.audioWorklet.addModule(new URL("_content/CanDoItAll.AgentFramework.Components/js/voice-pcm-worklet.js", document.baseURI));
+            if (!current()) {
+                throw new Error("Live owner was closed.");
+            }
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+            if (!current()) {
+                stopMediaStream(stream);
+                throw new Error("Live owner was closed.");
+            }
+            live.stream = stream;
+            live.source = live.context.createMediaStreamSource(stream);
+            live.node = new AudioWorkletNode(live.context, "candoitall-voice-pcm", {
+                channelCount: 1, channelCountMode: "explicit", numberOfOutputs: 0
+            });
+            live.node.onprocessorerror = abort;
+            live.node.port.onmessage = ({ data }) => {
+                if (!current()) {
+                    return;
+                }
+                if (data === "end") {
+                    live.pending.then(() => live.finish?.(), abort);
+                    return;
+                }
+                if (!(data instanceof ArrayBuffer) || data.byteLength > 4800) {
+                    abort();
+                    return;
+                }
+                const sequence = live.next++;
+                live.pending = live.pending.then(async () => {
+                    if (!current()) {
+                        return;
+                    }
+                    if (!await sink.invokeMethodAsync("Append", sequence, new Uint8Array(data))) {
+                        abort();
+                        return;
+                    }
+                    if (current()) {
+                        live.node.port.postMessage("ack");
+                    }
+                }).catch(abort);
+            };
+            for (const track of stream.getTracks()) {
+                track.onended = abort;
+            }
+            live.timer = window.setTimeout(abort, maximumRecordingMilliseconds);
+            await live.context.resume();
+            if (!current()) {
+                throw new Error("Live owner was closed.");
+            }
+            live.source.connect(live.node);
+        } catch (error) {
+            abort();
+            throw error;
+        }
+    }
+
+    function releaseLive(state, interrupted) {
+        const live = state.live;
+        if (!live) {
+            return;
+        }
+        state.live = null;
+        window.clearTimeout(live.timer);
+        live.source?.disconnect();
+        live.node?.port.close();
+        stopMediaStream(live.stream);
+        live.context?.close().catch(() => {});
+        if (interrupted) {
+            live.reject?.(state.recordingFailure || new Error("Recording cancelled."));
+            live.sink.invokeMethodAsync("Abort").catch(() => {});
+        }
+    }
+
+    async function stopLiveForOwner(ownerId) {
+        const state = getOwnerState(ownerId);
+        const live = state?.live;
+        if (!live?.node || live.stopping) {
+            throw state?.recordingFailure || new Error("No live recording is active.");
+        }
+        live.stopping = true;
+        let deadline;
+        try {
+            await new Promise((resolve, reject) => {
+                live.finish = resolve;
+                live.reject = reject;
+                deadline = window.setTimeout(() => reject(new Error("Timed out finishing audio.")), 5000);
+                live.node.port.postMessage("stop");
+                stopMediaStream(live.stream);
+            });
+            releaseLive(state, false);
+        } catch (error) {
+            releaseLive(state, true);
+            throw error;
+        } finally {
+            window.clearTimeout(deadline);
+        }
+    }
+
     function disposeOwner(ownerId) {
         const normalizedOwnerId = normalizeOwnerId(ownerId);
         const state = ownerStates.get(normalizedOwnerId);
@@ -459,6 +588,7 @@ window.CanDoItAll.agentFramework.voice = (function () {
         }
 
         state.disposed = true;
+        releaseLive(state, true);
         state.recordingGeneration++;
         if (state.pendingRecordingStop) {
             state.pendingRecordingStop.cancel(new Error("Audio recording owner was disposed."));
@@ -501,6 +631,8 @@ window.CanDoItAll.agentFramework.voice = (function () {
         enqueueAudioForOwner,
         playAudio,
         playAudioForOwner,
+        startLiveForOwner,
+        stopLiveForOwner,
         startRecording,
         startRecordingForOwner,
         stopRecording,

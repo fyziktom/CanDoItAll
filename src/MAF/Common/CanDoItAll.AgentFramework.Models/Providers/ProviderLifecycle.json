@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "authority": "OpenAI",
+  "revision": 2026122401,
+  "verifiedOn": "2026-12-24",
+  "validThrough": "2027-03-31",
+  "source": "https://developers.openai.com/api/docs/deprecations",
+  "rules": [
+    {
+      "operations": [
+        "CompleteChat",
+        "AnalyzeImage"
+      ],
+      "models": [
+        "gpt-4o",
+        "gpt-4o-mini",
+        "gpt-4.1",
+        "gpt-4.1-mini"
+      ],
+      "shutdown": "2027-01-14",
+      "replacement": "gpt-6-luna",
+      "description": "Review gpt-6-luna for your tools, inputs, limits and pricing."
+    },
+    {
+      "operations": [
+        "SynthesizeSpeech"
+      ],
+      "models": [
+        "gpt-4o-mini-tts",
+        "gpt-4o-mini-tts-2025-03-20",
+        "gpt-4o-mini-tts-2025-12-15",
+        "tts-1",
+        "tts-1-hd"
+      ],
+      "shutdown": "2027-01-06",
+      "replacement": null,
+      "description": "Review a compatible speech service in Voice. Realtime requires a separate connection."
+    },
+    {
+      "operations": [
+        "TranscribeSpeech"
+      ],
+      "models": [
+        "gpt-4o-mini-transcribe-2025-03-20"
+      ],
+      "shutdown": "2027-01-20",
+      "replacement": "gpt-transcribe",
+      "description": "Check language and recording support before switching."
+    },
+    {
+      "operations": [
+        "TranscribeSpeech"
+      ],
+      "models": [
+        "whisper-1",
+        "gpt-4o-transcribe",
+        "gpt-4o-mini-transcribe",
+        "gpt-4o-mini-transcribe-2025-12-15",
+        "gpt-4o-transcribe-diarize"
+      ],
+      "shutdown": "2027-02-26",
+      "replacement": "gpt-transcribe",
+      "description": "Review gpt-transcribe for recordings. Check speaker and timestamp requirements."
+    },
+    {
+      "operations": [
+        "GenerateImage",
+        "EditImage"
+      ],
+      "models": [
+        "gpt-image-1"
+      ],
+      "shutdown": "2026-10-23",
+      "replacement": null,
+      "description": "Review the supported image formats and operations."
+    },
+    {
+      "operations": [
+        "GenerateImage",
+        "EditImage"
+      ],
+      "models": [
+        "gpt-image-1-mini",
+        "gpt-image-1.5"
+      ],
+      "shutdown": "2026-12-01",
+      "replacement": null,
+      "description": "Review the supported image formats and operations."
+    },
+    {
+      "operations": [
+        "GenerateImage",
+        "EditImage"
+      ],
+      "models": [
+        "gpt-image-2"
+      ],
+      "shutdown": "2027-02-10",
+      "replacement": null,
+      "description": "Compare replacement image models for generation and editing separately."
+    }
+  ]
+}

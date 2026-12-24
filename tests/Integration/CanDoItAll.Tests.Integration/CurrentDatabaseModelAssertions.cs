@@ -12,12 +12,21 @@ namespace CanDoItAll.Tests.Integration;
 internal static class CurrentDatabaseModelAssertions {
     internal const int WorkflowEntityCount = 18;
     internal const int ProjectsEntityCount = 11;
-    internal const int PromptsEntityCount = 18;
+    internal const int PromptsEntityCount = 22;
     internal const int WorkbenchEntityCount = 18;
     internal const int CrmHrEntityCount = 31;
 
     internal static void Canonical(IModel model) {
-        Assert.Equal(204, model.GetEntityTypes().Count());
+        Assert.Equal(213, model.GetEntityTypes().Count());
+        var dispatch = model.GetEntityTypes().Where(entity =>
+            entity.GetTableName()?.StartsWith("ProviderHistory_Dispatch", StringComparison.Ordinal) == true);
+        Assert.Equal(["ProviderHistory_DispatchAttempts", "ProviderHistory_DispatchBudgets",
+            "ProviderHistory_DispatchResources", "ProviderHistory_DispatchTransfers"],
+            dispatch.Select(entity => entity.GetTableName()!).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal("Prompts_PolicyAuthority", model.FindEntityType(typeof(PromptPolicyAuthority))?.GetTableName());
+        Assert.Equal("Prompts_PolicyHosts", model.FindEntityType(typeof(PromptPolicyHostRecord))?.GetTableName());
+        Assert.Equal("Prompts_Effects", model.FindEntityType(typeof(PromptEffectRecord))?.GetTableName());
+        Assert.Equal("Prompts_InferenceAdmissions", model.FindEntityType(typeof(InferenceAdmission))?.GetTableName());
         Assert.Equal("Prompts_Changes", model.FindEntityType(typeof(PromptChangeRecord))?.GetTableName());
         Assert.Equal("Prompts_TestSuites", model.FindEntityType(typeof(PromptTestSuiteRecord))?.GetTableName());
         Assert.Equal("Prompts_TestSuiteVersions", model.FindEntityType(typeof(PromptTestSuiteVersionRecord))?.GetTableName());

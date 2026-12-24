@@ -141,6 +141,9 @@ internal static class LlmChatPersistenceMapper
             ExpectedTranscriptRevision = operation.ExpectedTranscriptRevision,
             Status = operation.Status,
             HistoryCaller = operation.HistoryCaller,
+            PromptPolicyRevision = operation.PromptPolicyRevision,
+            PromptInspectionId = operation.PromptInspectionId,
+            RequiresPublication = operation.RequiresPublication,
             AttributionScopeKind = operation.AttributionScope?.Kind,
             AttributionScopeKey = operation.AttributionScope?.Key ?? string.Empty,
             CancellationRequestedAtUtc = operation.CancellationRequestedAtUtc,
@@ -179,6 +182,9 @@ internal static class LlmChatPersistenceMapper
                 : null)
         {
             HistoryCaller = row.HistoryCaller,
+            PromptPolicyRevision = row.PromptPolicyRevision,
+            PromptInspectionId = row.PromptInspectionId,
+            RequiresPublication = row.RequiresPublication,
             CancellationRequestedAtUtc = row.CancellationRequestedAtUtc,
             CancellationGeneration = row.CancellationGeneration,
             ExecutionOwnerId = row.ExecutionOwnerId is { } ownerId

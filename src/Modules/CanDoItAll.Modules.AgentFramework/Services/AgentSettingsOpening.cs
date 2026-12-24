@@ -15,14 +15,18 @@ public sealed class AgentSettingsOpening(AgentConfigurationChanges configuration
     private readonly EditingObservation observation = configuration.Observe(owner, configuration.Scope.Id);
     private readonly EditingObservation preview = configuration.Observe(EditingOwner.AgentVoicePreview);
     private readonly Guid editorId = Guid.NewGuid();
+    private Func<Task>? retirePreview;
     private bool previewStarted;
     public CancellationToken Lifetime => observation.Lifetime;
 
-    public Task StartAsync(Func<Task> changed, Func<Task> retired) => observation.StartAsync(
-        batch => batch.RequiresResync || batch.Changes.Any(change => change.OriginEditorId != editorId) ? changed() : Task.CompletedTask, () => {
-            observation.Stop();
-            return retired();
-        });
+    public Task StartAsync(Func<Task> changed, Func<Task> retired) {
+        retirePreview = retired;
+        return observation.StartAsync(
+            batch => batch.RequiresResync || batch.Changes.Any(change => change.OriginEditorId != editorId) ? changed() : Task.CompletedTask, () => {
+                observation.Stop();
+                return retired();
+            });
+    }
 
     private async ValueTask AuthorizeAsync(bool write, CancellationToken token) {
         if (!owns() || scope != configuration.Scope) {
@@ -53,7 +57,8 @@ public sealed class AgentSettingsOpening(AgentConfigurationChanges configuration
     public async ValueTask AuthorizePreviewAsync(CancellationToken token) {
         await AuthorizeAsync(false, token);
         if (!previewStarted) {
-            await preview.StartAsync(_ => Task.CompletedTask, () => Task.CompletedTask);
+            await preview.StartAsync(_ => Task.CompletedTask,
+                retirePreview ?? throw new UnauthorizedAccessException("Open the settings editor before previewing audio."));
             previewStarted = true;
         }
         await preview.AuthorizeAsync(true, token);

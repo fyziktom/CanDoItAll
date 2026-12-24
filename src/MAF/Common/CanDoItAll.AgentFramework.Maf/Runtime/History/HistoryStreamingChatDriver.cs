@@ -8,26 +8,39 @@ namespace CanDoItAll.AgentFramework.Maf;
 internal sealed class HistoryStreamingChatDriver(IProviderStreamingChatCompletionDriver inner,
     IProviderHistoryRecorder recorder, TimeProvider clock) : IProviderStreamingChatCompletionDriver {
     public ProviderKind ProviderKind => inner.ProviderKind;
+    public bool RevalidatesBeforeSend => true;
     public IReadOnlySet<AgentProviderCapabilityKind> Capabilities => inner.Capabilities;
     public ProviderDispatchLimits GetDispatchLimits(ProviderDispatchQuery query) => inner.GetDispatchLimits(query);
     public ProviderChatStreamingMode ResolveStreamingMode(ProviderChatCompletionRequest request) => inner.ResolveStreamingMode(request);
 
     public async IAsyncEnumerable<ProviderChatStreamingUpdate> StreamChatAsync(ProviderChatCompletionRequest request,
         [EnumeratorCancellation] CancellationToken cancellationToken = default) {
+        request.SharedLease?.Preparing();
         var observation = await ProviderHistoryObservation.BeginAsync(recorder, clock, request.Provider, request.Model,
             request.Attachments is { Count: > 0 } ? HistoryOperation.AnalyzeImage : HistoryOperation.CompleteChat,
-            request.History, cancellationToken);
-        var response = new HistoryResponseBuffer(observation.Start);
+            request.MetadataOnly ? request.History with { CurrentTurn = null } : request.History, cancellationToken);
+        var response = request.MetadataOnly ? null : new HistoryResponseBuffer(observation.Start);
         var usage = new HistoryUsage(HistoryUsageState.Unavailable);
         var outcome = HistoryOutcome.Cancelled;
         var terminalObserved = false;
         RemoteRequestReference? remote = null;
         try {
-            await using var enumerator = inner.StreamChatAsync(request, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            IAsyncEnumerator<ProviderChatStreamingUpdate> enumerator;
+            try {
+                var authorized = await request.PrepareDispatchAsync(inner, cancellationToken);
+                authorized = authorized with { ConfirmUsage = request.ConfirmUsage + observation.ConfirmUsage };
+                cancellationToken.ThrowIfCancellationRequested();
+                request.SharedLease?.Started();
+                enumerator = inner.StreamChatAsync(authorized, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            } catch (Exception exception) {
+                outcome = ProviderHistoryFailureOutcome.Classify(exception, cancellationToken);
+                throw;
+            }
+            await using var stream = enumerator;
             while (true) {
                 bool moved;
                 try {
-                    moved = await enumerator.MoveNextAsync();
+                    moved = await stream.MoveNextAsync();
                 } catch (Exception exception) {
                     outcome = terminalObserved ? HistoryOutcome.Succeeded
                         : ProviderHistoryFailureOutcome.Classify(exception, cancellationToken);
@@ -37,7 +50,7 @@ internal sealed class HistoryStreamingChatDriver(IProviderStreamingChatCompletio
                     outcome = terminalObserved ? HistoryOutcome.Succeeded : HistoryOutcome.Failed;
                     break;
                 }
-                switch (enumerator.Current) {
+                switch (stream.Current) {
                     case ProviderChatCorrelationObserved correlation:
                         remote = correlation.Reference;
                         continue;
@@ -45,7 +58,7 @@ internal sealed class HistoryStreamingChatDriver(IProviderStreamingChatCompletio
                         usage = observed.Usage;
                         continue;
                     case ProviderChatTextDelta delta when !terminalObserved:
-                        response.Append(delta.Text);
+                        response?.Append(delta.Text);
                         break;
                     case ProviderChatCompleted completed:
                         usage = completed.ObservedUsage ?? usage;
@@ -53,10 +66,13 @@ internal sealed class HistoryStreamingChatDriver(IProviderStreamingChatCompletio
                         outcome = HistoryOutcome.Succeeded;
                         break;
                 }
-                yield return enumerator.Current;
+                yield return stream.Current;
             }
         } finally {
-            await observation.CompleteAsync(outcome, new(usage, response.GetText(), RemoteRequest: remote, ResponseOriginalBytes: response.OriginalBytes));
+            if (!terminalObserved && usage.State == HistoryUsageState.Complete) {
+                usage = usage with { State = HistoryUsageState.Partial };
+            }
+            await observation.CompleteAsync(outcome, new(usage, response?.GetText(), RemoteRequest: remote, ResponseOriginalBytes: response?.OriginalBytes));
         }
     }
 }

@@ -47,6 +47,7 @@ public sealed record DefinitionEditorModel(string Model, DefinitionEditorEffortS
     ImmutableArray<DefinitionEditorEffort> AllowedEfforts);
 public sealed record DefinitionEditorProvider(ConversationProviderOption Option, ImmutableArray<DefinitionEditorModel> Models) {
     public ImmutableArray<DefinitionDecisionRoute> Decisions { get; init; } = [];
+    public Func<string?, string?>? RetirementNotice { get; init; }
 }
 public sealed record DefinitionEditorIntent(long Generation, DefinitionEditorAction Action,
     DefinitionEditorValues? Submission = null, LlmChatDefinitionStatusFilter? Status = null, bool AcknowledgeUnconfirmed = false,

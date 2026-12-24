@@ -185,6 +185,8 @@ try {
     $notices = Join-Path $package 'licenses'
     [IO.Directory]::CreateDirectory($notices) | Out-Null
     Copy-Item -LiteralPath (Join-Path $source 'tools/installer/licenses/Velopack-LICENSE.txt') -Destination $notices
+    Copy-Item -LiteralPath (Join-Path $source 'tools/installer/licenses/NuGet.Versioning.txt') -Destination $notices
+    Copy-Item -LiteralPath (Join-Path $ipfs 'Apache-2.0.txt') -Destination $notices
     $assets = Get-Content -Raw -LiteralPath (Join-Path $source 'src/Installer/CanDoItAll.Installer.Desktop/obj/project.assets.json') | ConvertFrom-Json -AsHashtable
     foreach ($library in $assets.libraries.Values) {
         if ($library.type -ne 'package') {
@@ -228,6 +230,20 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw 'The Windows installer package could not be produced.'
         }
+    } finally {
+        Pop-Location
+    }
+
+    $setup = Join-Path $distribution 'CanDoItAll.InstanceManager-win-Setup.exe'
+    Assert-File $setup
+    $launcher = Join-Path $source 'src/Installer/CanDoItAll.Installer.Setup'
+    Push-Location -LiteralPath $source
+    try {
+        dotnet build $launcher --configuration Release -m:1 -nr:false --nologo "-p:Version=$Release" "-p:VelopackSetup=$setup"
+        if ($LASTEXITCODE -ne 0) {
+            throw 'The Windows setup launcher could not be built.'
+        }
+        Copy-Item -LiteralPath (Join-Path $launcher 'bin/Release/net472/CanDoItAll.Installer.Setup.exe') -Destination $setup -Force
     } finally {
         Pop-Location
     }

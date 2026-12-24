@@ -14,7 +14,15 @@ namespace CanDoItAll.AgentFramework.Models;
 public sealed record ProviderTestChatMessage(
     ChatMessageRole Role,
     string Content,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc) {
+    public static IEnumerable<ProviderTestChatMessage> Ordered(IEnumerable<ProviderTestChatMessage> messages) =>
+        messages.Where(message => !string.IsNullOrWhiteSpace(message.Content))
+            .OrderBy(message => message.CreatedAtUtc)
+            .Select(message => message with {
+                Content = message.Content.Trim(),
+                Role = message.Role is ChatMessageRole.System or ChatMessageRole.Assistant ? message.Role : ChatMessageRole.User
+            });
+}
 
 /// <summary>
 /// Conversation to send through a provider profile with
@@ -36,6 +44,14 @@ public sealed record ProviderTestChatRequest(
     string SystemPrompt,
     IReadOnlyList<ProviderTestChatMessage> Messages,
     string Prompt) {
+    [JsonIgnore]
+    public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
+
+    [JsonIgnore]
+    public string EffectiveSystemPrompt => string.IsNullOrWhiteSpace(SystemPrompt)
+        ? "You are validating a provider profile. Reply clearly and directly to the user's request."
+        : SystemPrompt.Trim();
+
     [JsonIgnore]
     public HistoryInvocationContext History { get; init; } =
         HistoryInvocationContext.Create(currentTurn: new(Prompt, 0));

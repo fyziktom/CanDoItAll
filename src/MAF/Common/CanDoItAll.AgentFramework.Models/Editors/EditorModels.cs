@@ -14,6 +14,9 @@ namespace CanDoItAll.AgentFramework.Models;
 /// </summary>
 public sealed class AgentEditorModel
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? OriginalModelForReplacement { get; set; }
+
     /// <summary>
     /// Identifier of the agent. Null for a new agent, which receives a server-generated identifier; the identifier of
     /// an existing agent to replace it. An identifier that does not exist yet creates the agent with that identifier.

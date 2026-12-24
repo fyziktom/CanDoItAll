@@ -3,6 +3,7 @@ using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.AgentFramework.Voice;
 
@@ -10,7 +11,8 @@ public sealed class AgentVoiceService(
     IWorkflowSettingsService workflowSettingsService,
     IProviderRuntimeProfileSource providerSource,
     IAgentVoiceDriverFactory driverFactory,
-    IAgentVoiceSpeechTextPreprocessor speechTextPreprocessor) : IAgentVoiceService
+    IAgentVoiceSpeechTextPreprocessor speechTextPreprocessor,
+    IPromptFirewall? firewall = null) : IAgentVoiceService
 {
     public async Task<AgentVoiceSettings> GetSettingsAsync(CancellationToken cancellationToken = default) {
         var workflowSettings = await workflowSettingsService.GetSettingsAsync(cancellationToken);
@@ -42,21 +44,8 @@ public sealed class AgentVoiceService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var audioChunks = ResolveTranscriptionChunks(request);
-        if (audioChunks.Count == 0)
-        {
-            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Speech-to-text input audio is empty.");
-        }
-
-        for (var index = 0; index < audioChunks.Count; index++)
-        {
-            if (audioChunks[index].AudioBytes.Length == 0)
-            {
-                throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, $"Speech-to-text input audio chunk {index + 1} is empty.");
-            }
-        }
-
-        var settings = (await GetSettingsAsync(cancellationToken)).SpeechToText;
+        var settings = (await ResolveSettingsAsync(request.PreviewSettings, request.PreviewProviderKey,
+            request.RevalidateAsync, cancellationToken)).SpeechToText;
         if (!settings.IsEnabled)
         {
             throw new AgentVoiceException(AgentVoiceFailureKind.Disabled, "Speech-to-text is disabled in AgentFramework voice settings.");
@@ -66,11 +55,47 @@ public sealed class AgentVoiceService(
             settings.ProviderProfileId,
             AgentProviderOperationKind.TranscribeSpeech,
             cancellationToken);
+        EnsureTarget(provider, settings.DriverKind, request.PreviewProviderKey);
+        if (settings.DriverKind == AgentVoiceDriverKind.OpenAi && ProviderAudioCapabilityPolicy.IsRealtimeModel(settings.Model)) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Choose an HTTP model for recorded audio.");
+        }
+        if (settings.DriverKind == AgentVoiceDriverKind.VoiceHttp &&
+            VoiceHttpConfiguration.Read(provider).TranscriptionModel != settings.Model) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Select the configured transcription model.");
+        }
         var driver = driverFactory.CreateSpeechToTextDriver(settings.DriverKind);
+        if (request.AudioChunks.Count > AgentVoiceInputCapacity.MaximumChunks ||
+            request.AudioChunks.Count > 0 && request.AudioBytes.Length > 0 ||
+            request.ReadAudioAsync is not null && (request.AudioBytes.Length != 0 || request.AudioChunks.Count != 0)) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Supply one recording or at most 12 audio chunks.");
+        }
+        var audioChunks = request.ReadAudioAsync is null
+            ? ResolveTranscriptionChunks(request)
+            : await request.ReadAudioAsync(cancellationToken);
+        if (audioChunks.Count is < 1 or > AgentVoiceInputCapacity.MaximumChunks ||
+            audioChunks.Sum(chunk => (long)chunk.AudioBytes.Length) > AgentVoiceInputCapacity.MaximumAudioBytes) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Invalid audio length or chunk count.");
+        }
+        for (var index = 0; index < audioChunks.Count; index++) {
+            if (audioChunks[index].AudioBytes.Length == 0) {
+                throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, $"Speech-to-text input audio chunk {index + 1} is empty.");
+            }
+        }
+
+        async ValueTask RevalidateAsync(CancellationToken token) {
+            var current = request.PreviewSettings is null ? (await GetSettingsAsync(token)).SpeechToText : settings;
+            if (!current.IsEnabled || current.ProviderProfileId != settings.ProviderProfileId ||
+                current.Model != settings.Model || current.DriverKind != settings.DriverKind ||
+                current.Prompt != settings.Prompt || current.Language != settings.Language) {
+                throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Transcription settings have changed.");
+            }
+            await VerifyProviderAsync(provider, AgentProviderOperationKind.TranscribeSpeech, request.RevalidateAsync, token);
+        }
+
         var transcriptSegments = new List<string>();
-        var models = new List<string>();
         for (var index = 0; index < audioChunks.Count; index++)
         {
+            await RevalidateAsync(cancellationToken);
             var chunk = audioChunks[index];
             var result = await driver.TranscribeAsync(
                 new SpeechToTextDriverRequest(
@@ -78,23 +103,20 @@ public sealed class AgentVoiceService(
                     settings,
                     chunk.AudioBytes,
                     NormalizeFileName(chunk.FileName),
-                    NormalizeContentType(chunk.ContentType)),
+                    NormalizeContentType(chunk.ContentType),
+                    RevalidateAsync, request.Caller),
                 cancellationToken);
-            if (string.IsNullOrWhiteSpace(result.Text))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(result.Text) || result.Model != settings.Model)
             {
-                throw new AgentVoiceException(AgentVoiceFailureKind.ProviderUnavailable, $"Speech-to-text returned empty text for audio chunk {index + 1}.");
+                throw new AgentVoiceException(AgentVoiceFailureKind.ProviderUnavailable, $"Speech-to-text returned empty text or an unexpected model for audio chunk {index + 1}.");
             }
 
             transcriptSegments.Add(result.Text.Trim());
-            if (!models.Contains(result.Model, StringComparer.OrdinalIgnoreCase))
-            {
-                models.Add(result.Model);
-            }
         }
 
-        return new AgentVoiceTranscriptionResult(
-            string.Join(Environment.NewLine, transcriptSegments),
-            string.Join(", ", models));
+        await RevalidateAsync(cancellationToken);
+        return new AgentVoiceTranscriptionResult(string.Join(Environment.NewLine, transcriptSegments), settings.Model);
     }
 
     public async Task<AgentVoiceSynthesisResult> SynthesizeAsync(
@@ -103,13 +125,7 @@ public sealed class AgentVoiceService(
     {
         var context = await CreateSynthesisContextAsync(request, cancellationToken);
 
-        var result = await context.Driver.SynthesizeAsync(
-            new TextToSpeechDriverRequest(
-                context.Provider,
-                context.Settings,
-                context.PreparedText.SpokenText,
-                context.VoiceId),
-            cancellationToken);
+        var result = await SynthesizePartAsync(context, context.PreparedText.SpokenText, cancellationToken);
 
         return result with
         {
@@ -136,13 +152,7 @@ public sealed class AgentVoiceService(
         {
             cancellationToken.ThrowIfCancellationRequested();
             var chunk = chunks[index];
-            var result = await context.Driver.SynthesizeAsync(
-                new TextToSpeechDriverRequest(
-                    context.Provider,
-                    context.Settings,
-                    chunk,
-                    context.VoiceId),
-                cancellationToken);
+            var result = await SynthesizePartAsync(context, chunk, cancellationToken);
 
             yield return result with
             {
@@ -168,6 +178,52 @@ public sealed class AgentVoiceService(
             cancellationToken);
     }
 
+    private async Task<AgentVoiceSettings> ResolveSettingsAsync(AgentVoiceSettings? preview, ProviderRuntimeKey? key,
+        Func<CancellationToken, ValueTask>? verifyAccess, CancellationToken token) {
+        if (preview is null && key is null) {
+            return await GetSettingsAsync(token);
+        }
+        if (preview is null || key is null || verifyAccess is null) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice preview requires an authorized provider selection.");
+        }
+        var snapshot = AgentVoiceSettingsNormalizer.Normalize(preview);
+        await verifyAccess(token);
+        return snapshot;
+    }
+
+    private static void EnsureTarget(ProviderProfile provider, AgentVoiceDriverKind driver, ProviderRuntimeKey? previewKey) {
+        if (previewKey is not null && ProviderRuntimeDescriptor.FromProfile(provider).Key != previewKey) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "The selected preview provider has changed.");
+        }
+        var compatible = driver switch {
+            AgentVoiceDriverKind.OpenAi => provider.Kind == ProviderKind.OpenAi,
+            AgentVoiceDriverKind.VoiceHttp => provider.Kind == ProviderKind.VoiceHttp,
+            AgentVoiceDriverKind.OpenAiRealtime => ProviderAudioCapabilityPolicy.IsAvailable(
+                provider, AgentProviderOperationKind.SynthesizeRealtimeSpeech),
+            _ => false
+        };
+        if (!compatible) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable, "The selected voice driver does not match the provider.");
+        }
+    }
+
+    private static void ValidateSpeech(ProviderProfile provider, AgentTextToSpeechSettings settings, string voiceId) {
+        var valid = settings.DriverKind switch {
+            AgentVoiceDriverKind.VoiceHttp => VoiceHttpConfiguration.Read(provider) is var configuration &&
+                configuration.SpeechModel == settings.Model && configuration.AllowsVoice(voiceId) &&
+                settings.ResponseFormat == AgentVoiceDefaults.WaveFormat && settings.Instructions.Length == 0,
+            AgentVoiceDriverKind.OpenAiRealtime => settings.Model == AgentVoiceDefaults.OpenAiRealtimeSpeechModel &&
+                AgentVoiceDefaults.OpenAiRealtimeVoiceIds.Contains(voiceId, StringComparer.Ordinal) &&
+                settings.ResponseFormat == AgentVoiceDefaults.WaveFormat && settings.Instructions.Length == 0,
+            AgentVoiceDriverKind.OpenAi => !ProviderAudioCapabilityPolicy.IsRealtimeModel(settings.Model) &&
+                AgentVoiceDefaults.OpenAiVoiceIds.Contains(voiceId, StringComparer.Ordinal),
+            _ => false
+        };
+        if (!valid) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "The model, voice, audio format or instructions are unsupported by this provider.");
+        }
+    }
+
     private async Task<ProviderProfile> ResolveProviderAsync(
         Guid? providerProfileId,
         AgentProviderOperationKind operation,
@@ -185,10 +241,12 @@ public sealed class AgentVoiceService(
             throw new AgentVoiceException(AgentVoiceFailureKind.ProviderUnavailable, "The configured voice provider is disabled.");
         }
 
-        ProviderAudioCapabilityPolicy.EnsureAvailable(provider, operation);
-        if (provider.Kind != ProviderKind.OpenAi || provider.Purpose != ProviderProfilePurpose.Chat) {
+        if (provider.IsSourceManaged) {
+            throw new ProviderAudioCapabilityException(provider.Id, operation);
+        }
+        if (!ProviderAudioCapabilityPolicy.IsAvailable(provider, operation)) {
             throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable,
-                "Voice requires an enabled native OpenAI chat provider profile.");
+                "The selected profile does not support this voice operation.");
         }
 
         return provider;
@@ -204,7 +262,8 @@ public sealed class AgentVoiceService(
             throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Text-to-speech input text is required.");
         }
 
-        var settings = (await GetSettingsAsync(cancellationToken)).TextToSpeech;
+        var settings = (await ResolveSettingsAsync(request.PreviewSettings, request.PreviewProviderKey,
+            request.RevalidateAsync, cancellationToken)).TextToSpeech;
         if (!settings.IsEnabled)
         {
             throw new AgentVoiceException(AgentVoiceFailureKind.Disabled, "Text-to-speech is disabled in AgentFramework voice settings.");
@@ -220,10 +279,12 @@ public sealed class AgentVoiceService(
             settings.ProviderProfileId,
             AgentProviderOperationKind.SynthesizeSpeech,
             cancellationToken);
+        EnsureTarget(provider, settings.DriverKind, request.PreviewProviderKey);
         var driver = driverFactory.CreateTextToSpeechDriver(settings.DriverKind);
-        var voiceId = string.IsNullOrWhiteSpace(request.VoiceIdOverride)
+        var voiceId = request.VoiceIdOverride is null
             ? AgentVoiceSettingsNormalizer.ResolveEffectiveVoiceId(settings, request.AgentVoiceAccess)
             : request.VoiceIdOverride.Trim();
+        ValidateSpeech(provider, settings, voiceId);
         var preparedText = speechTextPreprocessor.Prepare(
             request.Text,
             request.SuppressIdentifierOmissionNotice);
@@ -233,12 +294,76 @@ public sealed class AgentVoiceService(
             throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Text-to-speech prepared speech text is empty.");
         }
 
-        return new AgentVoiceSynthesisContext(
-            provider,
-            settings,
-            driver,
-            voiceId,
-            preparedText);
+        var permission = await AuthorizeSpeechAsync(request, preparedText.SpokenText, cancellationToken);
+        async ValueTask RevalidateAsync(CancellationToken token) {
+            var current = request.PreviewSettings is null ? (await GetSettingsAsync(token)).TextToSpeech : settings;
+            if (!current.IsEnabled || current.ProviderProfileId != settings.ProviderProfileId ||
+                current.Model != settings.Model || current.DriverKind != settings.DriverKind ||
+                current.VoiceId != settings.VoiceId || current.Instructions != settings.Instructions ||
+                current.ResponseFormat != settings.ResponseFormat) {
+                throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech settings have changed.");
+            }
+            await VerifyProviderAsync(provider, AgentProviderOperationKind.SynthesizeSpeech, request.RevalidateAsync, token);
+            try {
+                await permission.RequireCurrentAsync(token);
+            } catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException) {
+                throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech authorization expired.");
+            }
+        }
+        return new AgentVoiceSynthesisContext(provider, settings, driver, voiceId, preparedText, RevalidateAsync, request.Caller);
+    }
+
+    private async ValueTask<PromptAuthorization> AuthorizeSpeechAsync(AgentVoiceSynthesisRequest request, string spokenText,
+        CancellationToken token) {
+        if (firewall is null) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech policy verification is unavailable.");
+        }
+        const PromptChannel channel = PromptChannel.SpeechSynthesis;
+        var permission = await firewall.AuthorizeAsync(channel, () => new(channel, spokenText) {
+            Credential = request.Caller.ToPromptCredential(), RevalidateAsync = request.RevalidateAsync
+        }, token);
+        if (!permission.Inspection.Allowed) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech could not be authorized.");
+        }
+        if (permission.OutputMode == PromptOutputMode.None) {
+            return permission;
+        }
+        if (request.RevalidateAsync is not null) {
+            await request.RevalidateAsync(token);
+        }
+        var output = await firewall.AuthorizeOutputAsync(new(channel, spokenText) {
+            OperationId = Guid.CreateVersion7(), ParentInspectionId = permission.InspectionId,
+            Credential = request.Caller.ToPromptCredential(), RevalidateAsync = request.RevalidateAsync
+        }, PromptOutputKind.SpeechText, permission.Revision, token);
+        return output.Inspection.Allowed
+            ? output
+            : throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Speech was withheld by policy.");
+    }
+
+    private async ValueTask VerifyProviderAsync(ProviderProfile expected, AgentProviderOperationKind operation,
+        Func<CancellationToken, ValueTask>? verifyAccess, CancellationToken token) {
+        token.ThrowIfCancellationRequested();
+        var current = await ResolveProviderAsync(expected.Id, operation, token);
+        if (ProviderRuntimeDescriptor.FromProfile(expected).Key != ProviderRuntimeDescriptor.FromProfile(current).Key) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "The voice provider has changed.");
+        }
+        if (verifyAccess is not null) {
+            await verifyAccess(token);
+        }
+        token.ThrowIfCancellationRequested();
+    }
+
+    private static async Task<AgentVoiceSynthesisResult> SynthesizePartAsync(AgentVoiceSynthesisContext context,
+        string text, CancellationToken token) {
+        await context.RevalidateAsync(token);
+        var result = await context.Driver.SynthesizeAsync(new(context.Provider, context.Settings, text,
+            context.VoiceId, context.RevalidateAsync, context.Caller), token);
+        await context.RevalidateAsync(token);
+        if (result.AudioBytes.Length == 0 || result.Model != context.Settings.Model || result.VoiceId != context.VoiceId ||
+            result.ResponseFormat != context.Settings.ResponseFormat) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.ProviderUnavailable, "Invalid speech response.");
+        }
+        return result;
     }
 
     private static IReadOnlyList<AgentVoiceAudioChunk> ResolveTranscriptionChunks(
@@ -297,5 +422,7 @@ public sealed class AgentVoiceService(
         AgentTextToSpeechSettings Settings,
         ITextToSpeechVoiceDriver Driver,
         string VoiceId,
-        AgentVoiceSpeechTextPreparationResult PreparedText);
+        AgentVoiceSpeechTextPreparationResult PreparedText,
+        Func<CancellationToken, ValueTask> RevalidateAsync,
+        ProviderHistory.HistoryCaller? Caller);
 }
